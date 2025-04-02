@@ -1,0 +1,88 @@
+---
+# Configuration for the pr-labeler workflow.
+
+component/common:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/__init__.py
+              - pyrmtk/version.py
+              - pyrmtk/exceptions.py
+              - pyrmtk/util.py
+              - tests/test_version.py
+              - tests/test_util.py
+
+component/cli:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/cli/**
+              - tests/cli/**
+
+component/file:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/file/**
+              - tests/file/**
+
+component/formats:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/formats/**
+              - tests/formats/**
+
+component/formats/atari:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/formats/atari/**
+              - tests/formats/atari/**
+
+component/formats/nintendo:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - pyrmtk/formats/nintendo/**
+              - tests/formats/nintendo/**
+
+documentation:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - LICENSE.md
+              - README.md
+
+infra:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - .gitattributes
+              - .gigignore
+              - .gitmodules
+              - .github/labeler.yml
+              - .github/labels.yml
+
+infra/ci:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - .flake8
+              - .github/dependabot.yml
+              - .github/scripts/check-labels.py
+              - .github/workflows/**
+              - .mdl-style.rb
+
+infra/packaging:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - poetry.lock
+              - pyproject.toml
+
+tests:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - tests/**

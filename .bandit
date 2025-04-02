@@ -1,0 +1,3 @@
+[bandit]
+exclude = ./tests,./.cache
+skips = B101

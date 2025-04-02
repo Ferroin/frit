@@ -1,0 +1,93 @@
+---
+# Configuration of GitHub labels
+
+# Default labels
+#
+# These are derived from the standard set of default labels provided by GitHub, albeit with custom descriptions
+# in many cases.
+- name: bug
+  description: Something isn’t working
+  color: d73a4a
+- name: documentation
+  description: Improvements or additions to documentation
+  color: 0075ca
+- name: duplicate
+  description: This issue or pull request already exists
+  color: cfd3d7
+- name: enhancement
+  description: New feature or request
+  color: a2eeef
+- name: good first issue
+  description: Good for newcomers
+  color: 7057ff
+- name: help wanted
+  description: Extra attention is needed
+  color: '008672'
+- name: invalid
+  description: This issue is in some way invalid
+  color: e4e669
+- name: question
+  description: A question about femtoRE, but not nescesarily a bug
+  color: d876e3
+- name: wontfix
+  description: This will not be worked on
+  color: ffffff
+
+# Extra categorical labels
+#
+# Additional labels that describe issues or PRs
+
+- name: upstream bug
+  description: A bug resulting from an upstream issue
+  color: d93f0b
+- name: expected behavior
+  description: A bug report about intentional behavior
+  color: c2e0c6
+
+# Area labels
+#
+# These labels identify specific areas of the code.
+- name: component/common
+  description: Issues and PRs involving our package-level code.
+  color: &component '328754'
+- name: component/cli
+  description: Issues and PRs involving the cli interface.
+  color: *component
+- name: component/file
+  description: Issues and PRs involving file handling functionality.
+  color: *component
+- name: component/formats
+  description: Issues and PRs involving our ROM format support code.
+  color: *component
+- name: component/formats/atari
+  description: Issues and PRs involving support for Atari ROM formats.
+  color: *component
+- name: component/formats/nintendo
+  description: Issues and PRs involving support for Nintendo ROM formats.
+  color: *component
+- name: component/formats/new
+  description: Issues and PRs involving support for new formats.
+  color: *component
+
+- name: infra
+  description: Issues and PRs involving our infrastructure that have no more specific label.
+  color: &infra f1f6b2
+- name: infra/ci
+  description: Issues and PRs involving our CI infrastructure
+  color: *infra
+- name: infra/packaging
+  description: Issues and PRs involving our packaging code and dependencies.
+  color: *infra
+- name: infra/deps
+  description: Issues and PRs relating to dependencies.
+  color: *infra
+- name: infra/deps/python
+  description: Issues and PRs relating to Python dependencies.
+  color: *infra
+- name: infra/deps/github-actions
+  description: Issues and PRs relating to Github Actions dependencies.
+  color: *infra
+
+- name: tests
+  description: Issues and PRs involving our test suite.
+  color: afa4d5

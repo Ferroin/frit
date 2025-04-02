@@ -1,0 +1,117 @@
+[project]
+name = "pyrmtk"
+version = "0.0.1"
+description = "The Python ROM Management Tool Kit"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = {text = "GPL-3.0-or-later"}
+readme = "README.md"
+requires-python = "~=3.12"
+repository = "https://github.com/Ferroin/pyrmtk/"
+dependencies = [
+    "python-libarchive~=4.2.1",
+]
+
+[project.optional-dependencies]
+cli = [
+    "click~=8.1.8"
+]
+
+[tool.poetry.scripts]
+pyrmtk = "pyrmtk.__main__:main"
+
+[tool.poetry.dependencies]
+python = ">=3.12,<4.0"
+
+[tool.poetry.group.dev.dependencies]
+bandit = "^1.8.3"
+coverage = "^7.8.0"
+flake8-2020 = "^1.8.1"
+flake8 = "^7.1.2"
+flake8-async = "^25.3.1"
+flake8-debug = "^0.2.0"
+flake8-isort = "^6.1.2"
+flake8-quotes = "^3.4.0"
+flake8-sfs = "^1.0.0"
+isort = "^6.0.1"
+mypy = "^1.15.0"
+pydantic = "^2.10.6"
+pytest = "^8.3.5"
+pytest-cov = "^6.0.0"
+pytest-timeout = "^2.3.1"
+pytest-xdist = "^3.6.1"
+ruamel-yaml = "^0.18.10"
+yamllint = "^1.37.0"
+
+[tool.mypy]
+python_version = "3.12"
+cache_fine_grained = true
+disallow_incomplete_defs = true
+disallow_untyped_decorators = true
+disallow_untyped_defs = true
+exclude = [
+    '^.git/*',
+    '^.cache/*',
+]
+files = "**/*.py"
+sqlite_cache = true
+warn_redundant_casts = true
+warn_return_any = true
+warn_unreachable = true
+warn_unused_configs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "libarchive"
+ignore_missing_imports = true
+
+[tool.isort]
+balanced_wrapping = true
+combine_as_imports = true
+combine_star = true
+include_trailing_comma = false
+line_length = 150
+lines_between_types = 1
+remove_redundant_aliases = true
+reverse_relative = true
+skip_gitignore = true
+use_parentheses = true
+
+[tool.pytest.ini_options]
+addopts = "-n logical --dist worksteal --maxprocesses 8 --import-mode=importlib"
+minversion = 8.0
+markers = [
+    "romtest: marks tests that actually use the bundled ROM test images, and thus need Git LFS data initialized",
+]
+required_plugins = [
+    "pytest-timeout",
+    "pytest-xdist",
+]
+testpaths = "tests"
+timeout = 30
+timeout_method = "thread"
+tmp_path_retention_count = 2
+tmp_path_retention_policy = "failed"
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+omit = [
+    'pyrmtk/cli/*',
+    'pyrmtk/__main__.py',
+]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "def __repr__",
+    "return NotImplemented",
+    "\\s*raise RuntimeError$",
+]
+precision = 2
+sort = '-cover'
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

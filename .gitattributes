@@ -1,0 +1,4 @@
+*.gba filter=lfs diff=lfs merge=lfs -text
+*.gbc filter=lfs diff=lfs merge=lfs -text
+*.gb filter=lfs diff=lfs merge=lfs -text
+*.min filter=lfs diff=lfs merge=lfs -text
