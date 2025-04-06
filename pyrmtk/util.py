@@ -47,26 +47,6 @@ def bytes_to_iec(b: int) -> str:
     return f'{b / factor:.3f} {factors[factor]}'
 
 
-class FrozenMap(Mapping[K, V]):
-    '''A simple immutable mapping type.'''
-    __slots__ = (
-        '__data',
-    )
-
-    def __init__(self: Self, data: Mapping[K, V]) -> None:
-        self.__data = data
-
-    def __len__(self: Self) -> int:
-        return len(self.__data)
-
-    def __iter__(self: Self) -> Iterator[K]:
-        return iter(self.__data)
-
-    def __getitem__(self: Self, key: K) -> V:
-        return self.__data[key]
-
-
 __all__ = (
-    'FrozenMap',
     'bytes_to_iec',
 )

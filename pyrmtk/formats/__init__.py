@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Final
 from . import atari, nintendo
 from .autodetection import AutodetectionRegistry
 from .base import BaseROM, FormatMatch
-from ..util import FrozenMap
+
+from frozendict import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -76,7 +77,7 @@ def detect_format(path: Path, *, formats: Sequence[str] = [], return_all: bool =
     )
 
 
-FORMAT_MAP: Final[FrozenMap[str, type[BaseROM]]] = FrozenMap({
+FORMAT_MAP: Final[frozendict[str, type[BaseROM]]] = frozendict({
     x.INFO.id: x for x in __formats
 })
 

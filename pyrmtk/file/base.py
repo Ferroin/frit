@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING, BinaryIO, Final, Self
 
 import libarchive
 
+from frozendict import frozendict
+
 from ..exceptions import PyRMTKException
-from ..util import FrozenMap
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -36,7 +37,7 @@ ARCHIVE_DISK_THRESHOLD: Final = 67108864  # 64 MiB
 
 NAME_TAGS_REGEX: Final = re.compile(r'((?:\(.*?\))|(?:\[.*?\]))')
 
-REGION_NAME_MAP: Final = FrozenMap({
+REGION_NAME_MAP: Final = frozendict({
     '(World)': 'World',
     '(W)': 'World',
     '(USA)': 'USA',

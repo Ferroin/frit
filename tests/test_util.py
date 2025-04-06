@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pyrmtk.util import FrozenMap, bytes_to_iec
+from pyrmtk.util import bytes_to_iec
 
 
 @pytest.mark.parametrize('v', (
@@ -47,37 +47,3 @@ def test_bytes_to_iec_invalid_values(v: int) -> None:
 def test_iec_to_bytes(v: int, e: str) -> None:
     '''Test that bytes_to_iec with valid arguments.'''
     assert bytes_to_iec(v) == e
-
-
-@pytest.mark.parametrize('v', (
-    dict(),
-    {1: 2},
-    {1: 2, 3: 4, 5: 6},
-))
-def test_FrozenMap_len(v: dict) -> None:
-    '''Test that len() works correctly on FrozenMap instances.'''
-    assert len(FrozenMap(v)) == len(v)
-
-
-@pytest.mark.parametrize('v', (
-    dict(),
-    {1: 2},
-    {1: 2, 3: 4, 5: 6},
-))
-def test_FrozenMap_iter(v: dict) -> None:
-    '''Test that iteration works correctly on FrozenMap instances.'''
-    for a, b in zip(v, FrozenMap(v)):
-        assert a == b
-
-
-@pytest.mark.parametrize('v', (
-    dict(),
-    {1: 2},
-    {1: 2, 3: 4, 5: 6},
-))
-def test_FrozenMap_getitem(v: dict) -> None:
-    '''Test that item lookup works correctly on FrozenMap instances.'''
-    m = FrozenMap(v)
-
-    for k in v:
-        assert v[k] == m[k]
