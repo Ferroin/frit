@@ -13,6 +13,8 @@ PyRMTK aims to resolve that as much as possible.
 
 ## Features
 
+- Zero dependencies on external tooling. Everything pyrmtk depends on beyond the Python interpreter itself is
+  packaged as Python code.
 - Transparent handling of archive files containing a single ROM file.
 - Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
 - Support for multiple non-archive compression formats for ROM files.
@@ -21,8 +23,8 @@ PyRMTK aims to resolve that as much as possible.
 - Dumping of all computed/parsed ROM info.
 - Single-pass computation of commonly used file checksums and hashes (CRC32, MD5, SHA1).
 - Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
-- Calculation of [libretro](https://www.libretro.com/) database IDs
-(the value of the `crc32` key in libretro playlists).
+- Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
+  playlists).
 
 ### Supported ROM file types
 
@@ -41,14 +43,22 @@ PyRMTK aims to resolve that as much as possible.
 - XZ compressed ROM files
 - Zstd compressed ROM files
 
+### Supported patch file formats
+
+- IPS (both ‘classic’ and IPS32)
+- UPS
+- BPS
+
 ## Planned Features
 
 - JSON output from the CLI tool to support easy parsing in other tools.
 - Linux OCI image for easy usage of the CLI tool on any Linux system (including WSL2).
-- Support for applying IPS/BPS/UPS patches.
-- Support for [libretro-style soft-patching](https://docs.libretro.com/guides/softpatching/) with IPS/BPS/UPS patches.
-- Support for format conversion of supported ROM formats (for example, converting an ISO to a CHD) _without_
-  relying on external tooling.
+- Support for extracting ROMs from supported archive file formats.
+- Support for compressing ROMs into ZIP or 7-zip archives.
+- Support for applying patches to ROM files.
+- Support for [libretro-style soft-patching](https://docs.libretro.com/guides/softpatching/). This is significant
+  because it means you can check all the properties of a ROM file _without_ having to apply the patches to it.
+- Support for format conversion of supported ROM formats (for example, converting an ISO to a CHD).
 
 ### Planned ROM file type support
 
@@ -75,3 +85,7 @@ PyRMTK aims to resolve that as much as possible.
 - Sony PlayStation 1 disc images in ISO, BIN/CUE, or CHD format
 - Sony PlayStation 2 disc images in ISO, BIN/CUE, or CHD format
 - Sony PlayStation Portable disc images in ISO, BIN/CUE, or CHD format
+
+### Planned patch format support
+
+- xdelta/VCDIFF

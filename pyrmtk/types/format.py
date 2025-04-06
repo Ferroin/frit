@@ -108,6 +108,9 @@ class FormatBase[_FILE](ROFileBase, ABC):
     def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
+    def __del__(self: Self) -> None:
+        self.close()
+
     @property
     def name(self: Self) -> str | Path:
         return cast(ROBinaryFile, self._file).name

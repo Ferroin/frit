@@ -1,0 +1,212 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Support code for BPS patches.'''
+
+from __future__ import annotations
+
+import logging
+import os
+import struct
+import zlib
+
+from dataclasses import dataclass
+from enum import IntEnum, unique
+from pathlib import Path
+from typing import Final, Self
+
+from .base import Patch
+from .exceptions import ApplyFailed, InvalidSource
+from .util import file_crc32, file_size, ups_decode_int
+from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.format import FormatBase, FormatMatch
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@unique
+class BPSActionID(IntEnum):
+    '''Enumerable of BPS action IDs.'''
+    SOURCE_READ = 0
+    TARGET_READ = 1
+    SOURCE_COPY = 2
+    TARGET_COPY = 3
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class BPSAction:
+    '''Dataclass representing a BPS patch action.'''
+    id: BPSActionID
+    length: int
+    data: bytes = b''
+    rdo: int = 0
+
+
+class BPSPatch(Patch):
+    '''Class representing a BPS patch.
+
+       A BPS patch starts with the exact string 'BPS1'. This is folloed by
+       the source file size, output file size, an optional metadata block
+       (encoded as the metadata size followed by the actual metadata),
+       one or more patch actions, and then finally CRC32 checksums of
+       the source file, output file, and the rest of the patch file.
+
+       Each patch action consists of an integer length for the action
+       record, with the low two bits encoding the action ID (and being
+       ignored in the size value), followed by any action-specific
+       ancillary data.
+
+       BPS uses the same bit-packed variable-length integer storage
+       format for file sizes and offsets that UPS does. This has the same
+       implications for parsing that it does for UPS, and PyRMTK's BPS
+       implementation takes the simpler and marginally faster but less
+       memory-efficient approach to parsing that is done for PyRMTK's
+       UPS implementation.'''
+    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
+        super().__init__(patch, source)
+        self._actions: list[BPSAction] = []
+
+        data = self._file.read(-1)
+
+        self._source_checksum, self._output_checksum = struct.unpack('<LL', data[-12:-4])
+        data = data[4:-12]
+
+        self._input_size, consumed = ups_decode_int(data)
+        data = data[consumed:]
+
+        if self._source is not None:
+            if self._input_size != file_size(self._source):
+                raise InvalidSource('Source file size mismatch')
+
+            if self._source_checksum != file_crc32(self._source):
+                raise InvalidSource('Source file checksum mismatch')
+
+        self._size, consumed = ups_decode_int(data)
+        data = data[consumed:]
+
+        metadata_size, consumed = ups_decode_int(data)
+        data = data[consumed:]
+
+        if metadata_size > 0:
+            self._metadata = data[:metadata_size]
+            data = data[metadata_size:]
+        else:
+            self._metadata = b''
+
+        while data:
+            value, consumed = ups_decode_int(data)
+            data = data[consumed:]
+
+            action_id = BPSActionID(value & 0x03)
+            action_length = (value >> 2) - 1
+
+            match action_id:
+                case BPSActionID.SOURCE_READ:
+                    self._actions.append(BPSAction(
+                        id=action_id,
+                        length=action_length,
+                    ))
+                case BPSActionID.TARGET_READ:
+                    action_data = data[:action_length]
+                    data = data[action_length:]
+                    self._actions.append(BPSAction(
+                        id=action_id,
+                        length=action_length,
+                        data=action_data,
+                    ))
+                case BPSActionID.SOURCE_COPY | BPSActionID.TARGET_COPY:
+                    rdo, consumed = ups_decode_int(data)
+                    data = data[consumed:]
+                    self._actions.append(BPSAction(
+                        id=action_id,
+                        length=action_length,
+                        rdo=rdo,
+                    ))
+                case _:
+                    raise RuntimeError
+
+    @property
+    def metadata(self: Self) -> bytes:
+        '''Embedded metadata from the patch.'''
+        return self._metadata
+
+    @classmethod
+    def _match_format(cls: type[FormatBase], file: ROBinaryFile) -> FormatMatch:
+        cur = file.tell()
+        file.seek(0, os.SEEK_SET)
+        patch_data = file.read(-1)
+        magic = patch_data[0:4]
+        csum = struct.unpack('<L', patch_data[-4:])[0]
+        file.seek(cur, os.SEEK_SET)
+
+        head_match = magic == b'BPS1'
+        ext_match = Path(file.name).suffix == '.bps'
+        csum_valid = csum == zlib.crc32(patch_data[:-4])
+
+        match (head_match and csum_valid, ext_match):
+            case (True, True):
+                return FormatMatch.FULL_MATCH
+            case (True, False):
+                return FormatMatch.STRUCTURE_MATCH
+            case (False, _):
+                return FormatMatch.BAD_STRUCTURE
+            case _:
+                return FormatMatch.NO_MATCH
+
+    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+        if file is None:
+            if self._source is None:
+                return False
+
+            file = self._source
+
+        if self._input_size != file_size(file):
+            return False
+
+        if self._source_checksum != file_crc32(file):
+            return False
+
+        return True
+
+    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+        if not self.verify(source):
+            raise InvalidSource
+
+        cur = source.tell()
+        source.seek(0, os.SEEK_SET)
+        target.seek(0, os.SEEK_SET)
+        target.truncate()
+        src_rdo = 0
+        tgt_rdo = 0
+
+        for action in self._actions:
+            match action.id:
+                case BPSActionID.SOURCE_READ:
+                    buf = source.read(action.length)
+                case BPSActionID.TARGET_READ:
+                    buf = action.data
+                case BPSActionID.SOURCE_COPY:
+                    src_rdo += action.rdo
+                    source.seek(src_rdo, os.SEEK_SET)
+                    src_rdo += action.length
+                    buf = source.read(action.length)
+                case BPSActionID.TARGET_COPY:
+                    tgt_rdo += action.rdo
+                    cur = target.tell()
+                    target.seek(tgt_rdo, os.SEEK_SET)
+                    tgt_rdo += action.length
+                    buf = target.read(action.length)
+                    target.seek(cur, os.SEEK_SET)
+                case _:
+                    raise RuntimeError
+
+            target.write(buf)
+
+        if self._size != file_size(target):
+            raise ApplyFailed
+
+        if self._output_checksum != file_crc32(target):
+            raise ApplyFailed
+
+        source.seek(cur, os.SEEK_SET)
+        target.seek(0, os.SEEK_SET)

@@ -1,0 +1,227 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Base classes for all patch types.'''
+
+from __future__ import annotations
+
+import logging
+import os
+
+from abc import ABC, abstractmethod
+from io import BytesIO
+from pathlib import Path
+from shutil import copyfileobj
+from typing import Final, Self, cast, overload
+
+from .exceptions import InvalidSource
+from .util import file_size
+from ..tempfile import CompressedTempFile, TempFile
+from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.format import FormatBase
+
+_logger: Final = logging.getLogger(__name__)
+
+
+class Patch(FormatBase[ROBinaryFile], ABC):
+    '''Abstract base class for patch formats.
+
+       Subclasses can access the opened patch file as `self._file`,
+       and the source file as `self._source`.
+
+       Patches provide a minimal file-like interface which returns data
+       from the `source` file as if the patch had been applied to it.
+
+       The current file offset for the file-like API is stored in the
+       self._offset property for access by subclasses implementing the
+       read() and seek() methods.'''
+    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
+        FormatBase.__init__(self, patch)
+
+        self._source = source
+        self._offset = 0
+        self._temp: None | CompressedTempFile | BytesIO = None
+        self._temp_populated = False
+
+        if self._source is not None:
+            cur = self._source.tell()
+            self._source_size: int | None = self._source.seek(0, os.SEEK_END)
+            self._source.seek(cur, os.SEEK_SET)
+        else:
+            self._source_size = None
+
+        self._size = self._source_size
+
+    def with_source(self: Self, source: ROBinaryFile) -> Patch:
+        '''Return a new Patch object for the current patch attached to the specified source file.'''
+        return self.__class__(Path(self._file.name), source)
+
+    def readable(self: Self) -> bool:
+        return self._source is not None
+
+    def seekable(self: Self) -> bool:
+        return self._source is not None
+
+    def writable(self: Self) -> bool:
+        return False
+
+    def close(self: Self) -> None:
+        self._file.close()
+
+    @property
+    def name(self: Self) -> str | Path:
+        return self._file.name
+
+    @property
+    def closed(self: Self) -> bool:
+        return self._file.closed
+
+    @property
+    def source(self: Self) -> ROBinaryFile | None:
+        return self._source
+
+    def tell(self: Self) -> int:
+        return self._offset
+
+    def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
+        if self._source_size is None:
+            raise OSError('No source file attached to patch file.')
+
+        assert self._size is not None
+
+        match whence:
+            case os.SEEK_SET:
+                new = offset
+            case os.SEEK_CUR:
+                new = self._offset + offset
+            case os.SEEK_END:
+                new = self._size + offset
+            case _:
+                raise OSError(f'Unsupported seek type {whence} for patched file.')
+
+        if offset > self._size or offset < 0:
+            raise IOError('Cannot seek past boundaries of patched file.')
+
+        self._offset = new
+
+        return self._offset
+
+    @property
+    def size(self: Self) -> int | None:
+        '''Returns the size of the patched file, or None if it isn’t known.'''
+        return self._size
+
+    @abstractmethod
+    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+        '''Verify that applying the patch to the given file will work.
+
+           If `file` is None, check against the source file the patch
+           object is attached to.
+
+           If the object is not attached to a source file and file is
+           `none`, then return False.'''
+
+    @overload
+    def apply(self: Self, source: RWBinaryFile, target: None = None) -> None: ...
+
+    @overload
+    def apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None: ...
+
+    def apply(self: Self, source: ROBinaryFile | RWBinaryFile, target: RWBinaryFile | None = None) -> None:
+        '''Apply the patch to a file.
+
+           If only passed one file object, it must be a writable file which
+           will have the patch applied to it in-place.
+
+           If passed two file objects, the patch will be applied to the
+           source file, and the output will be written to the target file.
+
+           This uses the _apply() and _apply_in_place() methods for the
+           actual implementation.'''
+        if target is None or source is target:
+            self._apply_in_place(cast(RWBinaryFile, source))
+        else:
+            self._apply(source, target)
+
+    @abstractmethod
+    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+        '''Apply the patch to a given source file, and write the modified file to a given target file.'''
+
+    def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
+        '''Apply the patch to a given source file in-place.
+
+           By default, this creates a temporary file to serve as a
+           target, runs the _apply() method with the source file and
+           the temporary file, and then rewrites the source file with
+           the conents of the temporary file.
+
+           Subclasses can provide their own implementation of this method
+           to allow for optimized in-place patching.'''
+        sz = self.size if self.size is not None else file_size(source)
+
+        with TempFile(size=sz) as f:
+            self._apply(source, cast(RWBinaryFile, f))
+
+            source.seek(0, os.SEEK_SET)
+            f.seek(0, os.SEEK_SET)
+            copyfileobj(f, source)
+
+    def _read(self: Self, size: int, /) -> bytes:
+        '''Actual implementation of reading data for read().
+
+           This method is expected to return the patched data from the
+           current location of self._offset up to self._offset + size,
+           and update self._offset correctly before returning. It may
+           return less than the requested amount of data, though this
+           should only be done if returning all the requested data is
+           not possible.
+
+           Patch.read() will call this method if and only if:
+           - The patch instance actually has a source file attached to it.
+           - The Patch.verify() method passes on the source file.
+           - The size argument for Patch.read() is not 0.
+
+           The size argument will always be >= 1, and will also always
+           be no larger than the amount of data remaining in the file.
+
+           The defualt implementation uses the _apply() method to create
+           a temporary file with the changes and then reads the data
+           from that.'''
+        assert self._source is not None
+
+        if self._temp is None:
+            sz = self.size if self.size is not None else file_size(self._source)
+
+            self._temp = TempFile(
+                size=sz,
+                suffix=Path(self._source.name).suffix,
+                prefix=Path(self._source.name).stem,
+            )
+
+        if not self._temp_populated:
+            self._apply(self._source, cast(RWBinaryFile, self._temp))
+            self._temp_populated = True
+
+        self._temp.seek(self._offset)
+        self._offset += size
+        return self._temp.read(size)
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        '''Read data from the source file as if it had the patch applied.'''
+        if self._source is None:
+            raise OSError('No source file attached to patch file.')
+
+        if not self.verify():
+            raise InvalidSource('Source file size or checksum does not match patch.')
+
+        assert self._size is not None
+
+        if size == -1 or size is None:
+            size = self._size - self._offset
+        else:
+            size = min(self._size - self._offset, size)
+
+        if size == 0:
+            return b''
+
+        return self._read(size)
