@@ -9,12 +9,15 @@ import os
 
 from io import BytesIO
 from shutil import copyfileobj
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
-from ..types import RWBinaryFile
+from ..types import RWBinaryFile, RWFileBase
+
+if TYPE_CHECKING:
+    from types import TracebackType
 
 
-class SpooledFile:
+class SpooledFile(RWFileBase):
     '''File wrapper that writes to memory until a size limit is hit, then flushes to disk.
 
        This works similarly to tempfile.SpooledTemporaryFile from the
@@ -36,7 +39,7 @@ class SpooledFile:
     def __enter__(self: Self) -> Self:
         return self
 
-    def __exit__(self: Self) -> None:
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
     def __del__(self: Self) -> None:
@@ -58,8 +61,8 @@ class SpooledFile:
         self.__file.close()
 
     @property
-    def closed(self: Self) -> None:
-        self.__file.closed
+    def closed(self: Self) -> bool:
+        return self.__file.closed
 
     def read(self: Self, size: int = -1) -> bytes:
         if self.__mem.closed:
@@ -79,7 +82,10 @@ class SpooledFile:
 
         return self.__mem.tell()
 
-    def truncate(self: Self, size: int) -> None:
+    def truncate(self: Self, size: int | None = None) -> None:
+        if size is None:
+            size = 0
+
         if not self.__mem.closed:
             if size <= self.__max_size:
                 self.__mem.truncate(size)

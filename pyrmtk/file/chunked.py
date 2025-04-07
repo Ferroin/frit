@@ -9,9 +9,14 @@ import os
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self, overload
+from typing import TYPE_CHECKING, Self, overload
 
 import zstd
+
+from ..types import RWFileBase
+
+if TYPE_CHECKING:
+    from types import TracebackType
 
 
 @dataclass
@@ -194,7 +199,7 @@ class _CFBlockCache:
         del self.__data[idx]
 
 
-class ChunkedFile:
+class ChunkedFile(RWFileBase):
     '''Store a temporary file as a directory of zstd compressed blocks.
 
        This class is intended for providing reasonably fast random access
@@ -294,7 +299,7 @@ class ChunkedFile:
     def __enter__(self: Self) -> Self:
         return self
 
-    def __exit__(self: Self) -> None:
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
     def __del__(self: Self) -> None:

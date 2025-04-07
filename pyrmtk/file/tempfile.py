@@ -9,13 +9,17 @@ import os
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from .chunked import ChunkedFile
 from .spool import SpooledFile
+from ..types import RWFileBase
+
+if TYPE_CHECKING:
+    from types import TracebackType
 
 
-class ChunkedTempFile:
+class ChunkedTempFile(RWFileBase):
     '''Use a pyrmtk.file.chunked.ChunkedFile instance as a temporary file.
 
        This creates a tempfile.TemporaryDirectory instance and then uses
@@ -66,7 +70,7 @@ class ChunkedTempFile:
     def __enter__(self: Self) -> Self:
         return self
 
-    def __exit__(self: Self) -> None:
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
     def __del__(self: Self) -> None:
