@@ -13,11 +13,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+from frozendict import frozendict
+
 from . import atari, nintendo
 from .autodetection import AutodetectionRegistry
 from .base import BaseROM, FormatMatch
-
-from frozendict import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -8,8 +8,7 @@ from __future__ import annotations
 import logging
 import logging.config
 
-from collections.abc import Iterator, Mapping
-from typing import Final, Self, TypeVar
+from typing import Final, TypeVar
 
 _logger: Final = logging.getLogger(__name__)
 
