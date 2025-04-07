@@ -9,30 +9,19 @@ import logging
 import os
 import re
 
-from io import BufferedReader
 from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, BinaryIO, Final, Self
-
-import libarchive
+from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
-from .tempfile import SpooledChunkedTempFile
-from ..exceptions import PyRMTKException
+from .exceptions import ROMFileException
+from .handler import get_handler
+from ..types import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType
 
 _logger: Final = logging.getLogger(__name__)
-
-SUPPORTED_ARCHIVE_FORMATS: Final = frozenset({
-    '.7z',
-    '.zip',
-    '.rar',
-})
-
-IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'(?i).*\.(?:(?:txt)|(?:nfo))')
 
 NAME_TAGS_REGEX: Final = re.compile(r'((?:\(.*?\))|(?:\[.*?\]))')
 
@@ -76,12 +65,7 @@ REGION_NAME_MAP: Final = frozendict({
 })
 
 
-class ROMFileException(PyRMTKException):
-    '''Class for exceptions rasied by ROM file handling code.'''
-    pass
-
-
-class ROMFile(BufferedReader):
+class ROMFile(ROFileBase):
     '''Read-only IO wrapper for ROM files.
 
        ROMFile provides a file-like read-only random access interface
@@ -120,79 +104,19 @@ class ROMFile(BufferedReader):
 
         self.__path = path
         self.__cpath = path
-        self.__data: None | SpooledChunkedTempFile | BinaryIO = None
-        self.__name = ''
-        self.__extension = ''
+        self.__data: None | ROBinaryFile = None
         self.__size: None | int = None
         self.__title: None | str = None
         self.__tags: None | tuple[str, ...] = None
         self.__region: None | str = None
 
-        name_parts = self.path.name.split('#')
-        archive_name: str | None = None
+        handler = get_handler(self.__path)
 
-        if len(name_parts) > 1:
-            archive_index = -1
-
-            for idx, part in enumerate(name_parts):
-                for suffix in SUPPORTED_ARCHIVE_FORMATS:
-                    if part.endswith(suffix.lower()):
-                        archive_index = idx
-                        break
-
-            if archive_index > -1:
-                archive_name = '#'.join(name_parts[0:archive_index + 1])
-                rompath = '#'.join(name_parts[archive_index + 1:])
-
-        if archive_name is not None:
-            archive_path = self.path.with_name(archive_name)
-
-            try:
-                file = open(archive_path, 'rb')
-                archive = libarchive.SeekableArchive(file)
-            except Exception:
-                _logger.exception(f'Failed to open archive file at {str(self.path)}. Is the file extension correct?')
-                raise ROMFileException(f'Failed to open archive file at {str(self.path)}. Is the file extension correct?')
-            else:
-                try:
-                    archive.getentry(rompath)
-                except Exception:
-                    raise ROMFileException(f'Failed to open archive member {rompath} in {str(archive_path)}')
-
-                p = Path(rompath)
-                self.__name = p.stem
-                self.__extension = p.suffix
-                self.__data = SpooledChunkedTempFile()
-                f = archive.readstream(rompath)
-                copyfileobj(f, self.__data, 1024 * 1024)
-            finally:
-                archive.close()
-                file.close()
-        elif self.path.suffix.lower() in SUPPORTED_ARCHIVE_FORMATS:
-            try:
-                file = open(self.__path, 'rb')
-                archive = libarchive.SeekableArchive(file)
-            except Exception:
-                _logger.exception(f'Failed to open archive file at {str(self.path)}. Is the file extension correct?')
-                raise ROMFileException(f'Failed to open archive file at {str(self.path)}. Is the file extension correct?')
-            else:
-                members = [
-                    i for i in archive.iterpaths() if not IGNORE_ARCHIVE_MEMBERS.match(i)
-                ]
-
-                if len(members) == 1:
-                    p = Path(members[0])
-                    self.__name = p.stem
-                    self.__extension = p.suffix
-                    self.__cpath = self.path.with_name('#'.join((self.path.name, str(p))))
-                    self.__data = SpooledChunkedTempFile()
-                    f = archive.readstream(members[0])
-                    copyfileobj(f, self.__data, 1024 * 1024)
-                else:
-                    raise ROMFileException(f'Failed to identify ROM file name in archive {str(self.path)}.')
-            finally:
-                archive.close()
-                file.close()
+        if handler is not None:
+            cpath, self.__data = handler(self.__path)
+            self.__cpath = cpath
+            self.__extension = cpath.suffix
+            self.__name = cpath.stem
         else:
             self.__data = self.__path.open(mode='rb')
             self.__extension = self.__path.suffix
@@ -210,7 +134,7 @@ class ROMFile(BufferedReader):
         self.close()
 
     @property
-    def _file(self: Self) -> SpooledChunkedTempFile | BinaryIO:
+    def _file(self: Self) -> ROBinaryFile:
         '''The underlying file object managed by the ROMFile instance.
 
            This is exposed solely for testing purposes and should not
@@ -232,45 +156,17 @@ class ROMFile(BufferedReader):
     def closed(self: Self) -> bool:
         return self.__data is None
 
-    def fileno(self: Self) -> int:
-        raise OSError
-
-    def isatty(self: Self) -> bool:
-        return False
-
-    def readable(self: Self) -> bool:
-        return True
-
-    def writable(self: Self) -> bool:
-        return False
-
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
         if self.__data is not None:
             return self.__data.seek(offset, whence)
         else:
             raise ValueError('seek of closed file')
 
-    def seekable(self: Self) -> bool:
-        return True
-
     def tell(self: Self) -> int:
         if self.__data is not None:
             return self.__data.tell()
         else:
             raise ValueError('tell of closed file')
-
-    def peek(self: Self, size: int | None = 0, /) -> bytes:
-        if self.__data is not None:
-            if size is None:
-                size = -1
-
-            data = self.__data.read(size)
-
-            self.__data.seek(-len(data), os.SEEK_CUR)
-
-            return data
-        else:
-            raise ValueError('read of closed file')
 
     def read(self: Self, size: int | None = -1, /) -> bytes:
         if self.__data is not None:
@@ -407,8 +303,5 @@ class ROMFile(BufferedReader):
 
 
 __all__ = (
-    'SUPPORTED_ARCHIVE_FORMATS',
-    'IGNORE_ARCHIVE_MEMBERS',
-    'ROMFileException',
     'ROMFile',
 )

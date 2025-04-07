@@ -13,7 +13,8 @@
 
 from __future__ import annotations
 
-from .base import ROMFile, ROMFileException
+from .base import ROMFile
+from .exceptions import ROMFileException
 
 __all__ = (
     'ROMFileException',

@@ -65,20 +65,6 @@ def test_ROMFileException_type() -> None:
     assert issubclass(ROMFileException, PyRMTKException)
 
 
-def test_ROMFile_static_properties(test_file: Callable[[int, str], tuple[Path, bytes]]) -> None:
-    '''Test values of static properties of ROMFile objects.'''
-    p, _ = test_file(256, 'test.dat')
-    r = ROMFile(p)
-
-    assert not r.isatty()
-    assert r.readable()
-    assert r.seekable()
-    assert not r.writable()
-
-    with pytest.raises(OSError):
-        r.fileno()
-
-
 def test_ROMFile_close(test_file: Callable[[int, str], tuple[Path, bytes]]) -> None:
     '''Test the close() method of ROMFile objects.'''
     p, _ = test_file(256, 'test.dat')
@@ -197,26 +183,6 @@ def test_ROMFile_archive_seek(n: int, test_archive: Callable[[int, str], tuple[P
 
         f.seek(-4, os.SEEK_CUR)
         assert f.tell() == 6
-
-
-@pytest.mark.parametrize('n', TEST_SIZES)
-def test_ROMFile_flat_peek(n: int, test_file: Callable[[int, str], tuple[Path, bytes]]) -> None:
-    '''Test ROMFile.peek() on a flat file.'''
-    p, d = test_file(n, 'test.dat')
-
-    with ROMFile(p) as f:
-        assert f.peek(256) == d[0:256]
-        assert f.tell() == 0
-
-
-@pytest.mark.parametrize('n', TEST_SIZES)
-def test_ROMFile_archive_peek(n: int, test_archive: Callable[[int, str], tuple[Path, str, bytes]]) -> None:
-    '''Test ROMFile.peek() on a flat file.'''
-    p, _, d = test_archive(n, 'test.dat')
-
-    with ROMFile(p) as f:
-        assert f.peek(256) == d[0:256]
-        assert f.tell() == 0
 
 
 @pytest.mark.parametrize('n', TEST_SIZES)
