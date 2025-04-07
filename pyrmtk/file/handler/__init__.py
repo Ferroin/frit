@@ -15,6 +15,9 @@ if TYPE_CHECKING:
 
 HANDLERS: dict[str, Callable[[Path], tuple[Path, ROBinaryFile]]] = dict()
 
+from .zip import HANDLERS as ZIP_HANDLERS
+HANDLERS |= ZIP_HANDLERS
+
 try:
     import libarchive  # noqa: F401
 except ImportError:

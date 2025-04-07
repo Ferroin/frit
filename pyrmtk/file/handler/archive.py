@@ -1,12 +1,11 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Archive format handling code for PyRMTK.'''
+'''libarchive archive format handling code for PyRMTK.'''
 
 from __future__ import annotations
 
 import logging
-import re
 
 from pathlib import Path
 from shutil import copyfileobj
@@ -16,6 +15,7 @@ import libarchive
 
 from frozendict import frozendict
 
+from .common import IGNORE_ARCHIVE_MEMBERS, get_archive_path
 from ..exceptions import ROMFileException
 from ..tempfile import SpooledChunkedTempFile
 
@@ -26,40 +26,17 @@ _logger: Final = logging.getLogger(__name__)
 
 SUPPORTED_ARCHIVE_FORMATS: Final = frozenset({
     '.7z',
-    '.zip',
     '.rar',
 })
 
-IGNORE_ARCHIVE_MEMBERS: Final = re.compile(
-    r'''.*\.(?:
-        (?:txt) |       # Various text files are common
-        (?:nfo) |       # Common archive metadata format
-        (?:[iub]ps) |   # Standard binary patch formats
-        (?:xdelta)      # Less common binary patch format
-        )''',
-    re.VERBOSE | re.IGNORECASE,
-)
-
 
 def get_archive_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
-    name_parts = path.name.split('#')
-    archive_name: str | None = None
-
-    if len(name_parts) > 1:
-        archive_index = -1
-
-        for idx, part in enumerate(name_parts):
-            for suffix in SUPPORTED_ARCHIVE_FORMATS:
-                if part.endswith(suffix.lower()):
-                    archive_index = idx
-                    break
-
-        if archive_index > -1:
-            archive_name = '#'.join(name_parts[0:archive_index + 1])
-            rompath = '#'.join(name_parts[archive_index + 1:])
+    '''Handler for archive formats managed by libarchive.'''
+    archive_name = get_archive_path(path, SUPPORTED_ARCHIVE_FORMATS)
 
     if archive_name is not None:
-        archive_path = path.with_name(archive_name)
+        archive_path = path.with_name(archive_name[0])
+        rompath = archive_name[1]
 
         try:
             file = open(archive_path, 'rb')
@@ -114,7 +91,5 @@ HANDLERS: Final = frozendict({
 })
 
 __all__ = (
-    'SUPPORTED_ARCHIVE_FORMATS',
-    'HANDLERS',
     'get_archive_fileobj',
 )
