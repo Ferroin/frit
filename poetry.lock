@@ -842,9 +842,10 @@ testing = ["filelock"]
 name = "python-libarchive"
 version = "4.2.1"
 description = "A libarchive wrapper for Python supporting password protection."
-optional = false
+optional = true
 python-versions = "*"
 groups = ["main"]
+markers = "extra == \"libarchive\""
 files = [
     {file = "python-libarchive-4.2.1.tar.gz", hash = "sha256:966c40723dcb2ea4a38b29b0d4b130ad0961b9142314528edd7fceff44e8ad3f"},
     {file = "python_libarchive-4.2.1-cp310-cp310-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:17db8f8a093880a1b09f926f4335fe31e262e7970a6cbdeb965e5fc9a5eee7b6"},
@@ -1258,8 +1259,9 @@ files = [
 
 [extras]
 cli = ["click"]
+libarchive = ["python-libarchive"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4.0"
-content-hash = "f921072ca98674df5a9206b16899f4ae652ddbff02c28fb0b26c879844c81a61"
+content-hash = "b408c48f897f1ae0781364aecfcfbba27d2d9398b417a20984fd9fa90bc7913c"
