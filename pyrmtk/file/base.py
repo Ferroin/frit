@@ -11,13 +11,14 @@ import re
 
 from io import BufferedReader
 from pathlib import Path
-from tempfile import SpooledTemporaryFile
+from shutil import copyfileobj
 from typing import TYPE_CHECKING, BinaryIO, Final, Self
 
 import libarchive
 
 from frozendict import frozendict
 
+from .tempfile import SpooledChunkedTempFile
 from ..exceptions import PyRMTKException
 
 if TYPE_CHECKING:
@@ -32,8 +33,6 @@ SUPPORTED_ARCHIVE_FORMATS: Final = frozenset({
 })
 
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'(?i).*\.(?:(?:txt)|(?:nfo))')
-
-ARCHIVE_DISK_THRESHOLD: Final = 67108864  # 64 MiB
 
 NAME_TAGS_REGEX: Final = re.compile(r'((?:\(.*?\))|(?:\[.*?\]))')
 
@@ -107,9 +106,9 @@ class ROMFile(BufferedReader):
        expressions in IGNORE_ARCHIVE_MEMBERS.
 
        When dealing with files inside archives, a
-       tempfile.SpooledTemporaryFile is used to cache the file data
-       (without this, the data could only be read once and the archive
-       would have to be kept open.'''
+       pyrmtk.file.tempfile.SpooledChunkedTempFile is used to cache the
+       file data (without this, the data could only be read once and
+       the archive would have to be kept open.'''
     def __init__(self: Self, path: str | Path):
         match path:
             case Path():
@@ -121,7 +120,7 @@ class ROMFile(BufferedReader):
 
         self.__path = path
         self.__cpath = path
-        self.__data: None | SpooledTemporaryFile[bytes] | BinaryIO = None
+        self.__data: None | SpooledChunkedTempFile | BinaryIO = None
         self.__name = ''
         self.__extension = ''
         self.__size: None | int = None
@@ -163,11 +162,9 @@ class ROMFile(BufferedReader):
                 p = Path(rompath)
                 self.__name = p.stem
                 self.__extension = p.suffix
-                self.__data = SpooledTemporaryFile(
-                    max_size=ARCHIVE_DISK_THRESHOLD,
-                    mode='w+b',
-                )
-                archive.readpath(rompath, self.__data)
+                self.__data = SpooledChunkedTempFile()
+                f = archive.readstream(rompath)
+                copyfileobj(f, self.__data, 1024 * 1024)
             finally:
                 archive.close()
                 file.close()
@@ -188,11 +185,9 @@ class ROMFile(BufferedReader):
                     self.__name = p.stem
                     self.__extension = p.suffix
                     self.__cpath = self.path.with_name('#'.join((self.path.name, str(p))))
-                    self.__data = SpooledTemporaryFile(
-                        max_size=ARCHIVE_DISK_THRESHOLD,
-                        mode='w+b',
-                    )
-                    archive.readpath(members[0], self.__data)
+                    self.__data = SpooledChunkedTempFile()
+                    f = archive.readstream(members[0])
+                    copyfileobj(f, self.__data, 1024 * 1024)
                 else:
                     raise ROMFileException(f'Failed to identify ROM file name in archive {str(self.path)}.')
             finally:
@@ -215,7 +210,7 @@ class ROMFile(BufferedReader):
         self.close()
 
     @property
-    def _file(self: Self) -> SpooledTemporaryFile[bytes] | BinaryIO:
+    def _file(self: Self) -> SpooledChunkedTempFile | BinaryIO:
         '''The underlying file object managed by the ROMFile instance.
 
            This is exposed solely for testing purposes and should not
@@ -414,7 +409,6 @@ class ROMFile(BufferedReader):
 __all__ = (
     'SUPPORTED_ARCHIVE_FORMATS',
     'IGNORE_ARCHIVE_MEMBERS',
-    'ARCHIVE_DISK_THRESHOLD',
     'ROMFileException',
     'ROMFile',
 )

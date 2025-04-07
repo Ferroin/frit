@@ -1069,6 +1069,18 @@ files = [
 pbr = ">=2.0.0"
 
 [[package]]
+name = "types-zstd"
+version = "1.5.6.7.20250404"
+description = "Typing stubs for zstd"
+optional = false
+python-versions = ">=3.9"
+groups = ["dev"]
+files = [
+    {file = "types_zstd-1.5.6.7.20250404-py3-none-any.whl", hash = "sha256:409045987871edd36b10e83311e36ce220ebfef7f193138734d3014fb4578ee7"},
+    {file = "types_zstd-1.5.6.7.20250404.tar.gz", hash = "sha256:d4ddb78d5a42ae05d142d5a741fbed4ff1f9b412fdbf600e4f86fa832c905cdd"},
+]
+
+[[package]]
 name = "typing-extensions"
 version = "4.13.0"
 description = "Backported and Experimental Type Hints for Python 3.8+"
@@ -1114,10 +1126,140 @@ pyyaml = "*"
 [package.extras]
 dev = ["doc8", "flake8", "flake8-import-order", "rstcheck[sphinx]", "sphinx"]
 
+[[package]]
+name = "zstd"
+version = "1.5.6.7"
+description = "ZSTD Bindings for Python"
+optional = false
+python-versions = "*"
+groups = ["main"]
+files = [
+    {file = "zstd-1.5.6.7-cp27-cp27m-macosx_10_9_x86_64.whl", hash = "sha256:37f3eb313944052366759f57c445476dd1256a301b700e8074ceeae90825ea19"},
+    {file = "zstd-1.5.6.7-cp27-cp27m-manylinux1_i686.whl", hash = "sha256:6ec8640435d52e1513c1c245767d55d31f15bef36762fba734b60758ac1b8ae3"},
+    {file = "zstd-1.5.6.7-cp27-cp27m-manylinux1_x86_64.whl", hash = "sha256:5c08078a080aa583c4819ef357f9681df51d2fcfcd5497cf710e349083bccbd0"},
+    {file = "zstd-1.5.6.7-cp27-cp27mu-manylinux1_i686.whl", hash = "sha256:430b24d17df7378a13817a648def6e69a72c457546e4acb00cf9dbcfacb3e3ec"},
+    {file = "zstd-1.5.6.7-cp27-cp27mu-manylinux1_x86_64.whl", hash = "sha256:3163cbccef2934359d71bb7dc5acdafe3a82af6a5aee9cc60049abb945300ab2"},
+    {file = "zstd-1.5.6.7-cp27-cp27mu-manylinux_2_4_i686.whl", hash = "sha256:58296ab5be53ed230ad2611c07494dba19da47e14c645f4952781428c00d6b15"},
+    {file = "zstd-1.5.6.7-cp27-cp27mu-manylinux_2_4_x86_64.whl", hash = "sha256:57d417c48f839ebfcc84405870067f35bad3a2cefd2dc4a79b3365a186804139"},
+    {file = "zstd-1.5.6.7-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:60a2b68ac60e25a4587e49017fadb3ba99934e2afc97c2298f31b22a3737c6b0"},
+    {file = "zstd-1.5.6.7-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:9e0cc85d3d5b5cb05b21031c71343842c13946126734b71e71a123d35a62dab9"},
+    {file = "zstd-1.5.6.7-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:e27301a94f23bd10db3cef6b2c9a3aed08601dc5aff12cd87beb842f17314d1b"},
+    {file = "zstd-1.5.6.7-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:4bb87ba5fbffec01feb4d1e29202279ca620f4fd41118977c03d324fb44ce348"},
+    {file = "zstd-1.5.6.7-cp310-cp310-manylinux_2_4_i686.whl", hash = "sha256:8fec74516ed95cd3a961f0b2c787d26f394313554d2570807159a19668c63b24"},
+    {file = "zstd-1.5.6.7-cp310-cp310-manylinux_2_4_x86_64.whl", hash = "sha256:e536723b7d4aa9185d57b4b33a18775b6ac5c3d47bf02f6ae8dae7685726c4ff"},
+    {file = "zstd-1.5.6.7-cp310-cp310-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:540b0aa080f01e9cc19f8f9d01472968e9a54f0f2a9034adc7ed939e616ab8ae"},
+    {file = "zstd-1.5.6.7-cp310-cp310-musllinux_1_2_aarch64.whl", hash = "sha256:6b99bedbede3d4f1946137a4710cf40d2ece6495014cbb15e641ba4e15b7a72d"},
+    {file = "zstd-1.5.6.7-cp310-cp310-musllinux_1_2_i686.whl", hash = "sha256:76675a75382589120073ed8d5e390c7a62abd66fdbfbeb205dadf065a95f1f29"},
+    {file = "zstd-1.5.6.7-cp310-cp310-musllinux_1_2_x86_64.whl", hash = "sha256:9b5fabd0616ad5b2f7440adf78d9b8f61fa937df152f3e1470096b491ae8c7a7"},
+    {file = "zstd-1.5.6.7-cp310-cp310-win32.whl", hash = "sha256:24a8af38292c01cb1242d3d0e37bee487c21c1a694aac2556e1ebe05bf7ef840"},
+    {file = "zstd-1.5.6.7-cp310-cp310-win_amd64.whl", hash = "sha256:d9a1c02f75de4f9e20ed304bea024a74aea53736e3dc9be547832273a07d0a2b"},
+    {file = "zstd-1.5.6.7-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:ee151cc25ce718f083f026ec896f40fba86c9bc8815f9cbe65f8590fc81f6e5f"},
+    {file = "zstd-1.5.6.7-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:83f84483bffaa804f1fbf3a4d7504f0c3d804a3bb015938346bda1442f4931dc"},
+    {file = "zstd-1.5.6.7-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:d3e4fbce0953917972768b0d8bdea59795e9b22fcf7ce730e67a4f072b4330e9"},
+    {file = "zstd-1.5.6.7-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:a2f3bd6f79e9629561204f9f449eca6a259705442c8b968d187a5a3de461dc5e"},
+    {file = "zstd-1.5.6.7-cp311-cp311-manylinux_2_4_i686.whl", hash = "sha256:6272ca99303b7858837e4524b2373080bdafef7b1366852d29245805c8fca9ec"},
+    {file = "zstd-1.5.6.7-cp311-cp311-manylinux_2_4_x86_64.whl", hash = "sha256:785a7c82f54ad4e300879e5a33bb86e3eb97b0f678ee4fc31e0b5ec14693c5a5"},
+    {file = "zstd-1.5.6.7-cp311-cp311-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:5bb52fa9a37159b4a3642da62b429b26ce58993f1dd98006581a7589940b8116"},
+    {file = "zstd-1.5.6.7-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:f1bb169f99b44401eebbe558ff53971cdd93a7f408120ea243bcb53f70cb40ad"},
+    {file = "zstd-1.5.6.7-cp311-cp311-musllinux_1_2_i686.whl", hash = "sha256:7682d8183290354e268d27967a383f3c681427288cee2de073c0ed56585838f5"},
+    {file = "zstd-1.5.6.7-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:58cf8372acb391813de57a8ef1973aa4679843a21d5e92f3b7f397760be993fa"},
+    {file = "zstd-1.5.6.7-cp311-cp311-win32.whl", hash = "sha256:524bf8017ccde72d056251a15154e0e474fcf1568f80cd45ca4845b71483fb83"},
+    {file = "zstd-1.5.6.7-cp311-cp311-win_amd64.whl", hash = "sha256:2d559b3c8ef94bd313306fdb1cf5d0bf0159e4dbddd02170f84f5f56811d8a21"},
+    {file = "zstd-1.5.6.7-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:63be0e292a0b09177595674492387bfde0df7dadad72a8d98d09fc71f40899a1"},
+    {file = "zstd-1.5.6.7-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b40aa76745b5fbf2217a94369dd1bb017467acd5f1af802ab7d61ee2c3671e59"},
+    {file = "zstd-1.5.6.7-cp312-cp312-manylinux_2_4_i686.whl", hash = "sha256:f23f19592f1602932f284d82f9c8e4ff28e0ef384077ab4c2a8d80f888f729d0"},
+    {file = "zstd-1.5.6.7-cp312-cp312-win32.whl", hash = "sha256:284df0a2bba3a26eb49388a251822043afc82369c7116b11204826258963a675"},
+    {file = "zstd-1.5.6.7-cp312-cp312-win_amd64.whl", hash = "sha256:ef6d543208ec11891a2655e38b39cecee0f20e85d34cb3a94b98444908e7e844"},
+    {file = "zstd-1.5.6.7-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:9b605fdb2eb0695778049062d26105d4cc55e49f97e37fa4cfd06235ae08f1f5"},
+    {file = "zstd-1.5.6.7-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:b903ebb449bbf38c5c444e9685150f6683e828f50be420e184cef5908399df52"},
+    {file = "zstd-1.5.6.7-cp313-cp313-manylinux_2_14_x86_64.whl", hash = "sha256:3824899d171f2ce88435e59fbb05505515aae5e47861fc4b1b04b93cb4c25f0b"},
+    {file = "zstd-1.5.6.7-cp313-cp313-win32.whl", hash = "sha256:fd2b83dbe62e2ede13d39c7b52a72ea7a0d98f7fbddddfaaf6c6d598284a0483"},
+    {file = "zstd-1.5.6.7-cp313-cp313-win_amd64.whl", hash = "sha256:c6658f5b4650e885181db4f23a9eb43f342a8a68aedc2490f7f0b93f8ffa3f90"},
+    {file = "zstd-1.5.6.7-cp314-cp314-manylinux_2_34_x86_64.whl", hash = "sha256:48b6031d6a0c0382f3543895f9876d4582e801033a4715c29858815ba22c7d02"},
+    {file = "zstd-1.5.6.7-cp34-cp34m-manylinux_2_4_i686.whl", hash = "sha256:4437fa33ea65f6ecd2a18ef1def3a054238d186e6de585211ff8116d7147bba6"},
+    {file = "zstd-1.5.6.7-cp34-cp34m-manylinux_2_4_x86_64.whl", hash = "sha256:8d719dd0bcbb8394e05d65a1c3d667ea7ee22ef8a91d24d871ac1fb63612c0c6"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-manylinux1_i686.whl", hash = "sha256:52c9d348d1f3ddfcede9cbb8e2652cce053e6fa070092d2e71f968ea7eab60d4"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-manylinux1_x86_64.whl", hash = "sha256:01ae79da90adf8c6da7411a1463c1d8bb7b2c26b63cd749b3cbb14e9a61d2ae5"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-manylinux2014_aarch64.whl", hash = "sha256:3cc8ee78ca40b543b2cdc791e67ac07fd8c34a46220061f0cbaf0f447450f15e"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-manylinux_2_14_x86_64.whl", hash = "sha256:4d7c0520ec42b38c63cb09c7ac774a1b3eff05f5c07ad4204b85f8beefb389ee"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-manylinux_2_4_i686.whl", hash = "sha256:85708a3126a44d5a9e527f9b4b22a818a20bad9db7996af343d05ea92d64346e"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-win32.whl", hash = "sha256:119705778f23564ff19a9c758f5b6433ee7952d9e01494f02cf306580ded7304"},
+    {file = "zstd-1.5.6.7-cp35-cp35m-win_amd64.whl", hash = "sha256:abfd747ca4d67cfe87bf9517420a1d8525b52dc4f1c0290394390dab544767dd"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-macosx_10_9_x86_64.whl", hash = "sha256:116e073b07d3a85edc665f3fa1c07838833922e6f05314d7fd8ed1d7ff1c6998"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-manylinux1_i686.whl", hash = "sha256:841a038441cfa5de224e90a2f0975fc67b7f3af31b8f599a9e617d6b8cb2b550"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-manylinux1_x86_64.whl", hash = "sha256:c44bac0a62cd0bc9ed2d5139491fe62e1510fccbae5d8d4a58e84c8fb147d0b0"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-manylinux2014_aarch64.whl", hash = "sha256:c81ff4b13695272dd8512f2ea658cde6ade5d3ba41a923b74781c05a8bed47a3"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-manylinux_2_14_x86_64.whl", hash = "sha256:577f30e0f6e88cd2163bc13ae319ac2af44463b2526cf6d39db672a2a9bfcc16"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-manylinux_2_4_i686.whl", hash = "sha256:10f8a6b722b4948a5dde799b61f887daa426a430660d128a89033b1a440dbc7e"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-win32.whl", hash = "sha256:8c7d7573e99c86abb2bfacf396c2af3fda990c34cb99dbb263d228835482f2ad"},
+    {file = "zstd-1.5.6.7-cp36-cp36m-win_amd64.whl", hash = "sha256:ee361dc19230c12e40fafede6ee15087091e0842cb2717b79f10e6f14d409ce2"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-macosx_10_9_x86_64.whl", hash = "sha256:f6c3006180b7aba2216c78d9fffd375127945282c85360c00224021b8e2d51aa"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:f8ecd167066c50c729119a29063d634a5f625a8f2d9bc2235a4dea382e265ce1"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:6bf03b529510f475831ca5d9e88838d01cb4bfff53722fee869388466ceddc5e"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-manylinux_2_4_i686.whl", hash = "sha256:9fe3d4d29fa99ea11cc0dc7b2b82b97dafd693d6c2e732d98a94edbf708f3978"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-manylinux_2_4_x86_64.whl", hash = "sha256:2a46bed908432dd321719b11ae794868e9af317e764f2a9464e70c46f36122b6"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:8a2985ed549df388fa7f4516b78ebe0c35f3959651814bbd783783983f9fba5e"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-musllinux_1_2_aarch64.whl", hash = "sha256:5371a17331e8fc27458b23ae97058913ccddf9c45533f3b0b1c4c1a2112151d3"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-musllinux_1_2_i686.whl", hash = "sha256:3e0d33e100b9772beb43edac3a42055f11105edc5c34e6b9b468310a8c4201f2"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-musllinux_1_2_x86_64.whl", hash = "sha256:b938d8dba7903175836b2024d538ba43bfcf48294e1832e9a3cb8736b48ce275"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-win32.whl", hash = "sha256:a74c7a0b0bef3e36987ed0a2df2a38e24d5041b753f8114054e1ac9c8456dd01"},
+    {file = "zstd-1.5.6.7-cp37-cp37m-win_amd64.whl", hash = "sha256:bb2f1346833ca24fa6b2c6213989ed3597c924e109dad2a45ef8fde668ee2991"},
+    {file = "zstd-1.5.6.7-cp38-cp38-macosx_10_9_x86_64.whl", hash = "sha256:e889093fde19e4a502f1527d74bb3127bd5b8eadb7275371073dbfab73e820e8"},
+    {file = "zstd-1.5.6.7-cp38-cp38-macosx_11_0_arm64.whl", hash = "sha256:ae28acd5adec2aa5468a7a5eced6ecac8cf5687dd6bd7b95af14128af4427daa"},
+    {file = "zstd-1.5.6.7-cp38-cp38-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:57fbbae3d5224dd4644703595b83df6075b21d9fbbfd7891ad3ca405814a7abe"},
+    {file = "zstd-1.5.6.7-cp38-cp38-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:6911b3a7c609b57c2f45b90e94d5845d5eb11261b9bba2690a9dde5f5286736c"},
+    {file = "zstd-1.5.6.7-cp38-cp38-manylinux_2_4_i686.whl", hash = "sha256:69d3d89465b124d7ecad1feb6b1ff2abc2460ed629d9d3356b7875e2c707ec11"},
+    {file = "zstd-1.5.6.7-cp38-cp38-manylinux_2_4_x86_64.whl", hash = "sha256:32bcc2826d524bff61207da32b2c3aa137aad4298e98f22f686b4edcd2ca0606"},
+    {file = "zstd-1.5.6.7-cp38-cp38-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:552cad182762f0d952f0a5981d03dcffe0654948b5bdec86c085779b79619f51"},
+    {file = "zstd-1.5.6.7-cp38-cp38-musllinux_1_2_aarch64.whl", hash = "sha256:8c8cc758ca3fc2a4de1e4f985682de6c9322b93b32187d780d83e41ec83c6a20"},
+    {file = "zstd-1.5.6.7-cp38-cp38-musllinux_1_2_i686.whl", hash = "sha256:fbeaca90807f0c72a0f269f6e6c94c493083e0fc271d252272d3541af61d9224"},
+    {file = "zstd-1.5.6.7-cp38-cp38-musllinux_1_2_x86_64.whl", hash = "sha256:994ef935ebc630ec8c64e308ef92ed9460ac2a18c8e15c96d08f273696f639f2"},
+    {file = "zstd-1.5.6.7-cp38-cp38-win32.whl", hash = "sha256:b2d25fbc6291a7205944f6d0ffbfa04c148fa758d3932081186eef84ba8b144f"},
+    {file = "zstd-1.5.6.7-cp38-cp38-win_amd64.whl", hash = "sha256:ac9b361794f151484e687aaaf40f92bc0b6343f359102b5fcdd0b078fcd42226"},
+    {file = "zstd-1.5.6.7-cp39-cp39-macosx_10_9_x86_64.whl", hash = "sha256:052c5edf5971c02aeb5ae115d1f084a4951230824012ba261190f324736daded"},
+    {file = "zstd-1.5.6.7-cp39-cp39-macosx_11_0_arm64.whl", hash = "sha256:889cf91e0c5fa804cbc9313e9d5a8b1334a46894668b8fd0c1b75377f5eb7e82"},
+    {file = "zstd-1.5.6.7-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:c2d9c40577438c9c5ccac142b6f0e6e41867c01cdcffb1f82a670cbeb0ef8e04"},
+    {file = "zstd-1.5.6.7-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:d641779c8ac0d8dd0888c83fc2f2b6e1519da8381eb318a7523eae1f43e79837"},
+    {file = "zstd-1.5.6.7-cp39-cp39-manylinux_2_4_i686.whl", hash = "sha256:0d5efd9770134b4297adb8384f2a824bc26837d577086d891908c577c03b86c5"},
+    {file = "zstd-1.5.6.7-cp39-cp39-manylinux_2_4_x86_64.whl", hash = "sha256:3c649ef2f78f27905ef2bc8034a5626da751870bb2e4f376a753cc93519f008f"},
+    {file = "zstd-1.5.6.7-cp39-cp39-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:bc69a72eb4af89070f9e253f995b7199053fa8ca26ae4d3b797ca07e445b8c3c"},
+    {file = "zstd-1.5.6.7-cp39-cp39-musllinux_1_2_aarch64.whl", hash = "sha256:9df4211a12f4c8c2c93f0a719bf0dbfd58cc00f43c2be50d6be625f9f5213a6f"},
+    {file = "zstd-1.5.6.7-cp39-cp39-musllinux_1_2_i686.whl", hash = "sha256:020f6ef47f08f0bb2cf2ef00ce237f3103a3bfd670c43db8f3ccccb8105f1bf6"},
+    {file = "zstd-1.5.6.7-cp39-cp39-musllinux_1_2_x86_64.whl", hash = "sha256:107c00ad66437314048879c3ee79596806a8635884110b56a878ccca2ec39646"},
+    {file = "zstd-1.5.6.7-cp39-cp39-win32.whl", hash = "sha256:ffef97137864523e59bedcf5d1af9109b143bbf9a8525592d17a7d88ed106435"},
+    {file = "zstd-1.5.6.7-cp39-cp39-win_amd64.whl", hash = "sha256:0df299adef48ad55176d135e11a25c9ed973da20c23cf82b74206d5eedf6e959"},
+    {file = "zstd-1.5.6.7-pp27-pypy_73-manylinux1_x86_64.whl", hash = "sha256:810b64bab8c4223ac65e69fc3f0440f4b531b6f85c6ef26c28d38132e604ebd3"},
+    {file = "zstd-1.5.6.7-pp27-pypy_73-manylinux2010_x86_64.whl", hash = "sha256:4f5810562b0a9ae9adc10349ca49fb9c2d6b3409fef6fc06a2170e983b48a872"},
+    {file = "zstd-1.5.6.7-pp310-pypy310_pp73-macosx_10_15_x86_64.whl", hash = "sha256:38044c539b2bc2bbc1a220a1dde5707ba76459aebbb9f90635b053d34fe6d09d"},
+    {file = "zstd-1.5.6.7-pp310-pypy310_pp73-macosx_11_0_arm64.whl", hash = "sha256:61e2fa10380b4b0fc28927ca2ae7fb3adf4fabcb2270f0b5f4c19d5be6af4890"},
+    {file = "zstd-1.5.6.7-pp310-pypy310_pp73-win_amd64.whl", hash = "sha256:95d1abeb4e68f82dd591c2cdd6658ec120521c0a1433643f5b209f2d0d27fa58"},
+    {file = "zstd-1.5.6.7-pp36-pypy36_pp73-manylinux1_x86_64.whl", hash = "sha256:a4507a906b3fa92a63620193b58ea74f2b217b8c94f380989e2560aa8e6f1bf6"},
+    {file = "zstd-1.5.6.7-pp36-pypy36_pp73-manylinux2010_x86_64.whl", hash = "sha256:cfb2f782c5e7e9aceffe7626e036f10fde76c27742d1a67f3a9bf68dce14af6e"},
+    {file = "zstd-1.5.6.7-pp36-pypy36_pp73-win32.whl", hash = "sha256:276fe40913fed9dd25d6e4ef996b33b86c7cefcf76c2c3375870528e53fed2a0"},
+    {file = "zstd-1.5.6.7-pp37-pypy37_pp73-macosx_10_9_x86_64.whl", hash = "sha256:1ac1c5dcdb3ddc1d83eca4c7433661020ca6cf4bf804b1ac7492ec4a9840b7e3"},
+    {file = "zstd-1.5.6.7-pp37-pypy37_pp73-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:4b268320edca6347e536b4640b4108c0b9fe534207b8b16917ae464b62770543"},
+    {file = "zstd-1.5.6.7-pp37-pypy37_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:ac9055e67bb15e37787c9903c398b727cd4e48b049e78097ff111381c7ef6a50"},
+    {file = "zstd-1.5.6.7-pp37-pypy37_pp73-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:6071c2c756222ef648e744bdc71222f8f348a17575f54cff445b81e4dc84e665"},
+    {file = "zstd-1.5.6.7-pp37-pypy37_pp73-win_amd64.whl", hash = "sha256:ddf3192dcb503fda5b1dce4ae2f75f53229db0fd67ea7eadd1f1e1facfa4a5a9"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-macosx_10_9_x86_64.whl", hash = "sha256:096d1cd552fd444497fe0de3a56895f3ad7deceaf84ee76b4b567dfaa378a85d"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-macosx_11_0_arm64.whl", hash = "sha256:b8d7952bedf71e2611bc302d272baa503f32bb3dbc8c2d2bf94ece99237c359e"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:5280481f5c0a7d69d8cf53b8ef4662253504821a9b3bbc805603ebeee27b92a1"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:bb5d334a520c3c6ba55ffc20183a954cb6f381f962533407dd03b48b1cb3b7c8"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:85ef25a742aa7ade9a188adb372bda9b83bad3967597b7790cc1b1e256a78e28"},
+    {file = "zstd-1.5.6.7-pp38-pypy38_pp73-win_amd64.whl", hash = "sha256:94ada11c185146691e4f087208de52198b454df896c4ea53affa5e141e566a01"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-macosx_10_15_x86_64.whl", hash = "sha256:9ce9e30ed01b9b068290654956731dfc1cb001fa14f74a69e5a73c2ecb05e294"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-macosx_11_0_arm64.whl", hash = "sha256:962a957ecac7b37691db1a74a1145be3c61caf53ab5aa5a0efa499c4da7f83f4"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-manylinux_2_17_aarch64.manylinux2014_aarch64.manylinux_2_24_aarch64.whl", hash = "sha256:40e9e1efe4dec682388ff15577dc7f20b60bc1d61c1e6c0983e18100868a5ce6"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_24_x86_64.whl", hash = "sha256:2d17736f22bd6c32d0faf59b4349ae42f679ce5dd65e87e5b9d4f55ded42d5d5"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-manylinux_2_5_i686.manylinux1_i686.manylinux_2_24_i686.whl", hash = "sha256:c4482db818dde7307c159f1e4651ae91f456d565266f75185bf3f36bc3fcce11"},
+    {file = "zstd-1.5.6.7-pp39-pypy39_pp73-win_amd64.whl", hash = "sha256:3969a590c91a220b8a3661c9873317331cb17869c8ee7416eb49e7bf4a65e86d"},
+    {file = "zstd-1.5.6.7.tar.gz", hash = "sha256:b3fa8f6bfb5e116b950ad633edccae4f65055a213ab4c00c1d4397f4b257b697"},
+]
+
 [extras]
 cli = ["click"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4.0"
-content-hash = "82642f7a589aa33d26af6efb31c63dbb2d4a07a260294bf1c1869dad1471ae54"
+content-hash = "f921072ca98674df5a9206b16899f4ae652ddbff02c28fb0b26c879844c81a61"
