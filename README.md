@@ -13,8 +13,9 @@ PyRMTK aims to resolve that as much as possible.
 
 ## Features
 
-- Largely transparent handling of ZIP, 7-zip, and RAR compressed ROM images using libarchive.
+- Transparent handling of archive files containing a single ROM file.
 - Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
+- Support for multiple non-archive compression formats for ROM files.
 - ROM format autodetection that prioritizes internal structure over file extensions.
 - Automatic parsing of file/ROM headers into easily manageable formats.
 - Dumping of all computed/parsed ROM info.
@@ -29,6 +30,13 @@ PyRMTK aims to resolve that as much as possible.
 - Atari 7800 cartridge dumps, with or without the A78 file header
 - Nintendo Game Boy, Game Boy Color, and Game Boy Advance cartridge dumps
 - Nintendo Pokémon Mini cartridge dumps
+
+### Supported archive and file compression types
+
+- ZIP/ZIP64 archives
+- 7-Zip archives (using libarchive)
+- RAR archives (original and v5, using libarchive)
+- GZip compressed ROM files
 
 ## Planned Features
 
