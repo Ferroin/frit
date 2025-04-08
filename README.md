@@ -37,6 +37,8 @@ PyRMTK aims to resolve that as much as possible.
 - 7-Zip archives (using libarchive)
 - RAR archives (original and v5, using libarchive)
 - GZip compressed ROM files
+- BZip2 compressed ROM files
+- XZ compressed ROM files
 
 ## Planned Features
 

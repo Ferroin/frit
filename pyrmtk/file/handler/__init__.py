@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .bzip2 import HANDLERS as BZ2_HANDLERS
 from .gzip import HANDLERS as GZ_HANDLERS
+from .xz import HANDLERS as XZ_HANDLERS
 from .zip import HANDLERS as ZIP_HANDLERS
 
 if TYPE_CHECKING:
@@ -17,7 +19,9 @@ if TYPE_CHECKING:
     from ...types import ROBinaryFile
 
 HANDLERS: dict[str, Callable[[Path], tuple[Path, ROBinaryFile]]] = dict()
+HANDLERS |= BZ2_HANDLERS
 HANDLERS |= GZ_HANDLERS
+HANDLERS |= XZ_HANDLERS
 HANDLERS |= ZIP_HANDLERS
 
 try:
