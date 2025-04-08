@@ -11,6 +11,7 @@ from .bzip2 import HANDLERS as BZ2_HANDLERS
 from .gzip import HANDLERS as GZ_HANDLERS
 from .xz import HANDLERS as XZ_HANDLERS
 from .zip import HANDLERS as ZIP_HANDLERS
+from .zstd import HANDLERS as ZSTD_HANDLERS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -23,6 +24,7 @@ HANDLERS |= BZ2_HANDLERS
 HANDLERS |= GZ_HANDLERS
 HANDLERS |= XZ_HANDLERS
 HANDLERS |= ZIP_HANDLERS
+HANDLERS |= ZSTD_HANDLERS
 
 try:
     import libarchive  # noqa: F401

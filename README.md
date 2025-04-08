@@ -39,6 +39,7 @@ PyRMTK aims to resolve that as much as possible.
 - GZip compressed ROM files
 - BZip2 compressed ROM files
 - XZ compressed ROM files
+- Zstd compressed ROM files
 
 ## Planned Features
 

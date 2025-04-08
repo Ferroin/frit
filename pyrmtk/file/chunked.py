@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, overload
 
-import zstd
+import pyzstd
 
 from ..types import RWFileBase
 
@@ -261,7 +261,6 @@ class ChunkedFile(RWFileBase):
         '__root_path',
         '__size',
         '__zstd_level',
-        '__zstd_threads',
     )
 
     def __init__(
@@ -274,7 +273,6 @@ class ChunkedFile(RWFileBase):
         hash_characters: int = 2,
         hash_levels: int = 2,
         compression_level: int = 3,
-        compression_threads: int = 1,
     ) -> None:
         self.__root_path = dir
 
@@ -288,7 +286,6 @@ class ChunkedFile(RWFileBase):
         self.__hash_levels = hash_levels
         self.__max_sz = (2 ** (self.__idx_bits + self.__leaf_bits + (self.__hash_bits * self.__hash_levels))) - 1
         self.__zstd_level = compression_level
-        self.__zstd_threads = compression_threads
 
         self.__block_cache = _CFBlockCache(block_cache)
         self.__index_cache = _CFIndexCache(index_cache, self.__idx_bits)
@@ -369,14 +366,14 @@ class ChunkedFile(RWFileBase):
         if not path.exists():
             return b'\0' * self.__blk_sz
 
-        data = zstd.decompress(path.read_bytes())
+        data = pyzstd.decompress(path.read_bytes())
         self.__block_cache.add(idx >> self.__idx_bits, data)
         return data
 
     def __write_block(self: Self, idx: int, data: bytes) -> None:
         path = self.__index_to_path(idx)
         self.__prep_block(idx)
-        path.write_bytes(zstd.compress(data, self.__zstd_level, self.__zstd_threads))
+        path.write_bytes(pyzstd.compress(data, self.__zstd_level))
         self.__block_cache.add(idx >> self.__idx_bits, data)
 
     def __del_block(self: Self, idx: int) -> None:
