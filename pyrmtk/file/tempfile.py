@@ -47,7 +47,6 @@ class ChunkedTempFile(RWFileBase):
         hash_characters: int = 2,
         hash_levels: int = 2,
         compression_level: int = 3,
-        compression_threads: int = 1,
     ) -> None:
         self.__dir: None | TemporaryDirectory = TemporaryDirectory(
             prefix=prefix,
@@ -64,7 +63,6 @@ class ChunkedTempFile(RWFileBase):
             hash_characters=hash_characters,
             hash_levels=hash_levels,
             compression_level=compression_level,
-            compression_threads=compression_threads,
         )
 
     def __enter__(self: Self) -> Self:
@@ -134,7 +132,6 @@ class SpooledChunkedTempFile(SpooledFile):
         hash_characters: int = 2,
         hash_levels: int = 2,
         compression_level: int = 3,
-        compression_threads: int = 1,
     ) -> None:
         super().__init__(
             ChunkedTempFile(
@@ -148,7 +145,6 @@ class SpooledChunkedTempFile(SpooledFile):
                 hash_characters=hash_characters,
                 hash_levels=hash_levels,
                 compression_level=compression_level,
-                compression_threads=compression_threads,
             ),
             max_size=max_size,
         )

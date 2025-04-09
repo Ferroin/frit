@@ -241,9 +241,8 @@ class ChunkedFile(RWFileBase):
        block size, and provide good lookup performance for blocks on
        essentially all systems.
 
-       The `compression_level` and `compression_threads` parameters
-       control the zstd compression level and the number of threads used
-       for compression.'''
+       The `compression_level` parameter controls the zstd compression
+       level used for compression.'''
     __slots__ = (
         '__blk_sz',
         '__block_cache',
