@@ -6,9 +6,8 @@
    This provides a high-level interface intended to operate consistently
    with how most emulators would interact with the ROM files.
 
-   Archive handling is done via libarchive, and thus includes support
-   the three major archive formats typically used with ROMs and emulators
-   (ZIP, 7-ZIP, and RAR).'''
+   Archive and compression support is done in the pyrmtk.file.handler
+   sub-package.'''
 
 
 from __future__ import annotations

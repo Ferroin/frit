@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final, Self
 from frozendict import frozendict
 
 from .exceptions import ROMFileException
-from .handler import get_handler
+from .handler import get_fileobj
 from ..types import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
@@ -110,17 +110,18 @@ class ROMFile(ROFileBase):
         self.__tags: None | tuple[str, ...] = None
         self.__region: None | str = None
 
-        handler = get_handler(self.__path)
-
-        if handler is not None:
-            cpath, self.__data = handler(self.__path)
-            self.__cpath = cpath
-            self.__extension = cpath.suffix
-            self.__name = cpath.stem
-        else:
-            self.__data = self.__path.open(mode='rb')
-            self.__extension = self.__path.suffix
-            self.__name = self.__path.stem
+        match get_fileobj(self.__path):
+            case None:
+                self.__data = self.__path.open(mode='rb')
+                self.__extension = self.__path.suffix
+                self.__name = self.__path.stem
+            case (cpath, fileobj):
+                self.__data = fileobj
+                self.__cpath = cpath
+                self.__extension = cpath.suffix
+                self.__name = cpath.stem
+            case _:
+                raise RuntimeError
 
         self.__data.seek(0)
 

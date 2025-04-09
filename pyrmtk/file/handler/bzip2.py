@@ -8,33 +8,33 @@ from __future__ import annotations
 import bz2
 import logging
 
-from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
-from frozendict import frozendict
-
-from ..exceptions import ROMFileException
+from .base import BaseHandler, HandlerInfo
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ...types import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
 
-def get_bzip2_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
+class BZip2Handler(BaseHandler):
     '''Handler for bzip2 compressed files.'''
-    if path.suffix != '.bz2':
-        raise ROMFileException
+    INFO = HandlerInfo(
+        name='bzip2',
+        archive=False,
+        types={
+            '.bz2': 10,
+        },
+    )
 
-    data = bz2.open(path, 'rb')
+    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+        with bz2.open(path, 'rb') as f:
+            return (path, self.tempfile(f))
 
-    return (path, data)
-
-
-HANDLERS: Final = frozendict({
-    '.bz2': get_bzip2_fileobj,
-})
 
 __all__ = (
-    'get_bzip2_fileobj',
+    'BZip2Handler',
 )

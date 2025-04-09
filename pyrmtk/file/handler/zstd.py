@@ -7,41 +7,36 @@ from __future__ import annotations
 
 import logging
 
-from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
 import pyzstd
 
-from frozendict import frozendict
-
-from ..exceptions import ROMFileException
-from ..tempfile import SpooledChunkedTempFile
+from .base import BaseHandler, HandlerInfo
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ...types import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
 
-def get_zstd_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
+class ZstdHandler(BaseHandler):
     '''Handler for zstd compressed files.'''
-    if path.suffix not in {'.zst', '.zstd'}:
-        raise ROMFileException
+    INFO = HandlerInfo(
+        name='zstandard',
+        archive=False,
+        types={
+            '.zst': 10,
+            '.zstd': 10,
+        },
+    )
 
-    data = SpooledChunkedTempFile()
+    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+        with pyzstd.open(path, 'rb') as f:
+            return (path, self.tempfile(f))
 
-    with pyzstd.open(path, 'rb') as f:
-        copyfileobj(f, data)
-
-    return (path, data)
-
-
-HANDLERS: Final = frozendict({
-    '.zst': get_zstd_fileobj,
-    '.zstd': get_zstd_fileobj,
-})
 
 __all__ = (
-    'get_zstd_fileobj',
+    'ZstdHandler',
 )

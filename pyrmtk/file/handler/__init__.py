@@ -1,55 +1,54 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Archive and compression format handler code for PyRMTK.'''
+'''Archive and compression format handler code for PyRMTK.
+
+   Archive and compression format handling is done via a prioritized
+   plugin system that matches on file extensions. The stock version of
+   PyRMTK provides support for:
+
+   - gzip, bzip2, and xz compressed files using Python’s standard library modules.
+   - zstd compressed files using pyzstd.
+   - zip archives using either Python’s standard library modules or libarchive.
+   - 7-zip, RAR, LHA/LZH, and XAR archives using libarchive.
+
+   Users can provide their own additional format handlers as plugins. For
+   details, see pyrmtk.file.handler.base.'''
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from importlib import import_module
+from typing import TYPE_CHECKING, Final
 
-from .bzip2 import HANDLERS as BZ2_HANDLERS
-from .gzip import HANDLERS as GZ_HANDLERS
-from .xz import HANDLERS as XZ_HANDLERS
-from .zip import HANDLERS as ZIP_HANDLERS
-from .zstd import HANDLERS as ZSTD_HANDLERS
+from .base import REGISTRY
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
     from ...types import ROBinaryFile
 
-HANDLERS: dict[str, Callable[[Path], tuple[Path, ROBinaryFile]]] = dict()
-HANDLERS |= BZ2_HANDLERS
-HANDLERS |= GZ_HANDLERS
-HANDLERS |= XZ_HANDLERS
-HANDLERS |= ZIP_HANDLERS
-HANDLERS |= ZSTD_HANDLERS
+__HANDLER_MODULES: Final = (
+    'archive',
+    'bzip2',
+    'gzip',
+    'xz',
+    'zip',
+    'zstd',
+)
 
-try:
-    import libarchive  # noqa: F401
-except ImportError:
-    pass
-else:
-    from .archive import HANDLERS as ARCHIVE_HANDLERS
-    HANDLERS |= ARCHIVE_HANDLERS
+for mod in __HANDLER_MODULES:
+    import_module(f'.{mod}', package=__package__)
 
 
-def get_handler(p: Path) -> Callable[[Path], tuple[Path, ROBinaryFile]] | None:
-    '''Return a handler for the specified path based on the filename.
+def get_fileobj(path: Path) -> tuple[Path, ROBinaryFile] | None:
+    '''Handle a given path using the built-in registry.
 
-       If no handler matches, return None instead.'''
-    for ext, handler in HANDLERS.items():
-        if ext == p.suffix:
-            return handler
-
-        if f'{ext}#' in p.name:
-            return handler
-
-    return None
+       Returns either a tuple of canonical path and file object, or None
+       if no handler handled the file.'''
+    return REGISTRY.handle(path)
 
 
 __all__ = (
-    'HANDLERS',
-    'get_handler',
+    'REGISTRY',
+    'get_fileobj',
 )

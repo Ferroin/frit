@@ -8,88 +8,84 @@ from __future__ import annotations
 import logging
 
 from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
-import libarchive
-
-from frozendict import frozendict
-
-from .common import IGNORE_ARCHIVE_MEMBERS, get_archive_path
+from .base import BaseHandler, HandlerInfo, UnsupportedHandler
 from ..exceptions import ROMFileException
-from ..tempfile import SpooledChunkedTempFile
 
 if TYPE_CHECKING:
     from ...types import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
-SUPPORTED_ARCHIVE_FORMATS: Final = frozenset({
-    '.7z',
-    '.rar',
-})
 
+class LibarchiveHandler(BaseHandler):
+    '''Handler for archive formats managed by libarchive.
 
-def get_archive_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
-    '''Handler for archive formats managed by libarchive.'''
-    archive_name = get_archive_path(path, SUPPORTED_ARCHIVE_FORMATS)
+       This (obviously) depends on libarchive. If libarchive is
+       not available, instantiating the handler will raise an
+       pyrmtk.file.handler.base.UnsupportedHandler exception.'''
+    INFO = HandlerInfo(
+        name='libarchive',
+        archive=True,
+        types={
+            '.7z': 20,
+            '.lha': 20,
+            '.lzh': 20,
+            '.rar': 20,
+            '.xar': 20,
+            '.zip': 20,
+        },
+    )
 
-    if archive_name is not None:
-        archive_path = path.with_name(archive_name[0])
-        rompath = archive_name[1]
-
+    def __init__(self: Self) -> None:
         try:
-            file = open(archive_path, 'rb')
-            archive = libarchive.SeekableArchive(file)
-        except Exception:
-            _logger.exception(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
-            raise ROMFileException(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
-        else:
-            try:
-                archive.getentry(rompath)
-            except Exception:
-                raise ROMFileException(f'Failed to open archive member {rompath} in {str(archive_path)}')
+            import libarchive
+        except ImportError:
+            raise UnsupportedHandler
 
-            data = SpooledChunkedTempFile()
-            cpath = path
-            f = archive.readstream(rompath)
-            copyfileobj(f, data, 1024 * 1024)
-        finally:
-            archive.close()
-            file.close()
-    elif path.suffix.lower() in SUPPORTED_ARCHIVE_FORMATS:
-        try:
-            file = open(path, 'rb')
-            archive = libarchive.SeekableArchive(file)
-        except Exception:
-            _logger.exception(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
-            raise ROMFileException(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
-        else:
-            members = [
-                i for i in archive.iterpaths() if not IGNORE_ARCHIVE_MEMBERS.match(i)
-            ]
+        self.__libarchive = libarchive
 
-            if len(members) == 1:
-                p = Path(members[0])
-                cpath = path.with_name('#'.join((path.name, str(p))))
-                data = SpooledChunkedTempFile()
-                f = archive.readstream(members[0])
-                copyfileobj(f, data, 1024 * 1024)
-            else:
-                raise ROMFileException(f'Failed to identify ROM file name in archive {str(path)}.')
-        finally:
-            archive.close()
-            file.close()
-    else:
-        raise ValueError
+    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+        match self.get_archive_path(path):
+            case None:
+                try:
+                    file = path.open('rb')
+                    archive = self.__libarchive.SeekableArchive(file)
+                except Exception:
+                    _logger.exception(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
+                    return None
+                else:
+                    member = self.select_archive_member(archive.iterpaths())
+                    data = self.tempfile(archive.readstream(member))
+                    cpath = self.get_canonical_path(path, member)
+                finally:
+                    archive.close()
+                    file.close()
+            case (archive_path, member_name):
+                try:
+                    file = archive_path.open('rb')
+                    archive = self.__libarchive.SeekableArchive(file)
+                except Exception:
+                    _logger.exception(f'Failed to open archive file at {str(path)}. Is the file extension correct?')
+                    return None
+                else:
+                    try:
+                        archive.getentry(member_name)
+                    except Exception:
+                        raise ROMFileException(f'Failed to open archive member {member_name} in {str(archive_path)}')
 
-    return (cpath, data)
+                    data = self.tempfile(archive.readstream(member_name))
+                    cpath = path
+                finally:
+                    archive.close()
+                    file.close()
+            case _:
+                raise RuntimeError
 
+        return (cpath, data)
 
-HANDLERS: Final = frozendict({
-    x: get_archive_fileobj for x in SUPPORTED_ARCHIVE_FORMATS
-})
 
 __all__ = (
-    'get_archive_fileobj',
+    'LibarchiveHandler',
 )

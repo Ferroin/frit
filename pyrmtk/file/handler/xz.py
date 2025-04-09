@@ -8,34 +8,34 @@ from __future__ import annotations
 import logging
 import lzma
 
-from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
-from frozendict import frozendict
-
-from ..exceptions import ROMFileException
+from .base import BaseHandler, HandlerInfo
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ...types import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
 
-def get_xz_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
+class XZHandler(BaseHandler):
     '''Handler for xz compressed files.'''
-    if path.suffix not in {'.xz', '.lzma'}:
-        raise ROMFileException
+    INFO = HandlerInfo(
+        name='xz',
+        archive=False,
+        types={
+            '.lzma': 10,
+            '.xz': 10,
+        },
+    )
 
-    data = lzma.open(path, 'rb')
+    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+        with lzma.open(path, 'rb') as f:
+            return (path, self.tempfile(f))
 
-    return (path, data)
-
-
-HANDLERS: Final = frozendict({
-    '.lzma': get_xz_fileobj,
-    '.xz': get_xz_fileobj,
-})
 
 __all__ = (
-    'get_xz_fileobj',
+    'XZHandler',
 )

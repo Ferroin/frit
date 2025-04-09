@@ -9,12 +9,9 @@ import logging
 import zipfile
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
-from frozendict import frozendict
-
-from .common import IGNORE_ARCHIVE_MEMBERS, get_archive_path
-from ..exceptions import ROMFileException
+from .base import BaseHandler, HandlerInfo
 
 if TYPE_CHECKING:
     from ...types import ROBinaryFile
@@ -22,49 +19,45 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
-def get_zip_fileobj(path: Path) -> tuple[Path, ROBinaryFile]:
-    '''Handler for ZIP archives.'''
-    archive_name = get_archive_path(path, {'.zip'})
+class ZipHandler(BaseHandler):
+    '''File handler for ZIP archives.'''
+    INFO = HandlerInfo(
+        name='zip',
+        archive=True,
+        types={
+            '.zip': 10,
+        },
+    )
 
-    if archive_name is not None:
-        archive_path = path.with_name(archive_name[0])
-        rompath = archive_name[1]
+    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+        match self.get_archive_path(path):
+            case None:
+                try:
+                    with zipfile.ZipFile(path, 'r') as z:
+                        member = self.select_archive_member(z.namelist())
 
-        try:
-            z = zipfile.ZipFile(archive_path)
-            data = z.open(rompath, 'r')
-            cpath = path
-        except (zipfile.BadZipFile, OSError, IOError):
-            _logger.exception(f'Failed to open archive file at {str(path)}.')
-            raise ROMFileException(f'Failed to open archive file at {str(path)}.')
-        finally:
-            z.close()
-    else:
-        try:
-            z = zipfile.ZipFile(path)
-        except (zipfile.BadZipFile, OSError, IOError):
-            _logger.exception(f'Failed to open archive file at {str(path)}.')
-            raise ROMFileException(f'Failed to open archive file at {str(path)}.')
-        else:
-            members = [
-                x for x in z.namelist() if not IGNORE_ARCHIVE_MEMBERS.match(x)
-            ]
+                        with z.open(member, 'r') as f:
+                            data = self.tempfile(f)
+                            cpath = self.get_canonical_path(path, member)
+                except (zipfile.BadZipFile, OSError, IOError):
+                    _logger.exception(f'Failed to open archive file at {str(path)}.')
+                    return None
+            case (archive_path, member_name):
+                try:
+                    with zipfile.ZipFile(archive_path, 'r') as z:
+                        with z.open(member_name, 'r') as f:
+                            data = self.tempfile(f)
 
-            if len(members) == 1:
-                data = z.open(members[0], 'r')
-                cpath = path.with_name('#'.join((path.name, members[0])))
-            else:
-                raise ROMFileException(f'Failed to identify ROM file name in archive {str(path)}.')
-        finally:
-            z.close()
+                    cpath = path
+                except (zipfile.BadZipFile, OSError, IOError):
+                    _logger.exception(f'Failed to open archive file at {str(path)}.')
+                    return None
+            case _:
+                raise RuntimeError
 
-    return (cpath, data)
+        return (cpath, data)
 
-
-HANDLERS: Final = frozendict({
-    '.zip': get_zip_fileobj,
-})
 
 __all__ = (
-    'get_zip_fileobj',
+    'ZipHandler',
 )
