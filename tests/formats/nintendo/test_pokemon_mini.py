@@ -5,10 +5,7 @@
 
 from __future__ import annotations
 
-import json
-
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -16,27 +13,26 @@ from pyrmtk.file import ROMFile
 from pyrmtk.formats import FormatMatch
 from pyrmtk.formats.nintendo.pokemon_mini import PokemonMini
 
-SRC_PATH: Final = Path(__file__)
-ROMS_JSON: Final = SRC_PATH.parent.parent.parent / 'testdata' / 'roms.json'
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
-with ROMS_JSON.open('r') as f:
-    ROM_DATA: Final[list[dict[str, str]]] = json.load(f)
-
-ROMS: Final = tuple([
-    ROMS_JSON.parent / x['path'] for x in ROM_DATA if x['format'] == 'pkmn-mini'
-])
+ROMS: Final = (
+    '6shades.min',
+    'popscrol.min',
+)
 
 
 @pytest.mark.romtest
-@pytest.mark.parametrize('p', ROMS)
-def test_PokemonMini_file_match(p: Path) -> None:
+@pytest.mark.parametrize('n', ROMS)
+def test_PokemonMini_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that PokemonMini.file_match() identifies valid ROMs.'''
-    with ROMFile(p) as f:
+    with ROMFile(get_test_data(n)) as f:
         assert PokemonMini.file_match(f) is FormatMatch.FULL_MATCH
 
 
 @pytest.mark.romtest
-@pytest.mark.parametrize('p', ROMS)
-def test_PokemonMini_instantiate(p: Path) -> None:
+@pytest.mark.parametrize('n', ROMS)
+def test_PokemonMini_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating PokemonMini ROM instances works.'''
-    PokemonMini(p)
+    PokemonMini(get_test_data(n))

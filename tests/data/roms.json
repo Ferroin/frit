@@ -1,62 +1,48 @@
 [
     {
-        "path": "gb/clk.gb",
+        "path": "clk.gb.zst",
         "format": "gb",
         "source": "https://hh.gbdev.io/game/gbclock-v1-2",
         "author": "Jeff Frohwein",
         "license": "De-facto public domain"
     },
     {
-        "path": "gb/gb240p.gb",
+        "path": "gb240p.gb.zst",
         "format": "gb",
         "source": "https://github.com/pinobatch/240p-test-mini",
         "author": "pinobatch",
         "license": "GPL-2.0-or-later"
     },
     {
-        "path": "gbc/colors.gbc",
+        "path": "colors.gbc.zst",
         "format": "gbc",
         "source": "https://hh.gbdev.io/game/2560-colors-demo",
         "author": "Icarus Productions",
         "license": "De-facto public domain"
     },
     {
-        "path": "gbc/gb240p.gb",
-        "format": "gbc",
-        "source": "https://github.com/pinobatch/240p-test-mini",
-        "author": "pinobatch",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "gba/240pee_mb.gba",
+        "path": "240pee_mb.gba.zst",
         "format": "gba",
         "source": "https://github.com/pinobatch/240p-test-mini",
         "author": "pinobatch",
         "license": "GPL-2.0-or-later"
     },
     {
-        "path": "gba/gba-dvd.gba",
+        "path": "gba-dvd.gba.zst",
         "format": "gba",
         "source": "https://github.com/Hpmason/gba-dvd",
         "author": "Hpmason",
         "license": "Apache-2.0/MIT/Zlib"
     },
     {
-        "path": "gba/gba-niccc.gba",
-        "format": "gba",
-        "source": "https://github.com/GValiente/gba-niccc",
-        "author": "GValiente",
-        "license": "Zlib"
-    },
-    {
-        "path": "mini/6shades.min",
+        "path": "6shades.min.zst",
         "format": "pkmn-mini",
         "source": "https://www.pokemon-mini.net/games/6-color-demo/",
         "author": "Lupin",
         "license": "De-facto public domain"
     },
     {
-        "path": "mini/popscrol.min",
+        "path": "popscrol.min.zst",
         "format": "pkmn-mini",
         "source": "https://www.pokemon-mini.net/games/p0p-scroll-demo/",
         "author": "p0p",
