@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from ..exceptions import PyRMTKException
+from ..types.exceptions import PyRMTKException
 
 
 class ROMFileException(PyRMTKException):

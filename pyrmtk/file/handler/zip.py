@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final, Self
 from .base import BaseHandler, HandlerInfo
 
 if TYPE_CHECKING:
-    from ...types import ROBinaryFile
+    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 

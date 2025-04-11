@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, overload
 
 import pyzstd
 
-from ..types import RWFileBase
+from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType

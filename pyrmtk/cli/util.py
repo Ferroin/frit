@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Final
 
 import click
 
-from ..exceptions import PyRMTKException
 from ..formats import FORMAT_MAP, BaseROM, detect_format
+from ..types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:
     from pathlib import Path

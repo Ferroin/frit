@@ -11,7 +11,7 @@ from io import BytesIO
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, Self
 
-from ..types import RWBinaryFile, RWFileBase
+from ..types.file import RWBinaryFile, RWFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType

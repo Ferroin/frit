@@ -12,18 +12,14 @@ import json
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict
-from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, Union, overload
+from typing import Self, Union, overload
 
 import yaml
 
 from frozendict import frozendict
 
-from .types import Dataclass
-
-if TYPE_CHECKING:
-    from _typeshed import SupportsWrite
+from .dataclass import Dataclass
 
 type infoprop = Union[
     None,

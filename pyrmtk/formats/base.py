@@ -12,13 +12,11 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from textwrap import indent, wrap
 from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
 
-from ..exceptions import PyRMTKException
 from ..file import ROMFile
-from ..info import ObjectInfo, infoprop
-from ..util import bytes_to_iec
+from ..types.exceptions import PyRMTKException
+from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
     import re

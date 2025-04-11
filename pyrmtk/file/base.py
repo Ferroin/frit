@@ -16,7 +16,7 @@ from frozendict import frozendict
 
 from .exceptions import ROMFileException
 from .handler import get_fileobj
-from ..types import ROBinaryFile, ROFileBase
+from ..types.file import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType

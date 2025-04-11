@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self
 
 from .chunked import ChunkedFile
 from .spool import SpooledFile
-from ..types import RWFileBase
+from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType

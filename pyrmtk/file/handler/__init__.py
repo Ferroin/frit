@@ -25,7 +25,7 @@ from .base import REGISTRY
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ...types import ROBinaryFile
+    from ...types.file import ROBinaryFile
 
 __HANDLER_MODULES: Final = (
     'archive',

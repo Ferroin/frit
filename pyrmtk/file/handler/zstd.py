@@ -16,7 +16,7 @@ from .base import BaseHandler, HandlerInfo
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ...types import ROBinaryFile
+    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 

@@ -17,13 +17,13 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 from ..exceptions import ROMFileException
 from ..tempfile import SpooledChunkedTempFile
-from ...exceptions import PyRMTKException
+from ...types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
 
-    from ...types import ROBinaryFile
+    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 

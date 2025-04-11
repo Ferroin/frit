@@ -1,22 +1,15 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Custom type hint types for PyRMTK.'''
+'''File protocols and base classes for PyRMTK.'''
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, Self
 
 if TYPE_CHECKING:
     from types import TracebackType
-
-
-@runtime_checkable
-@dataclass
-class Dataclass(Protocol):
-    '''Runtime checkable protocol for dataclasses.'''
 
 
 class ROBinaryFile(Protocol):
@@ -40,7 +33,7 @@ class ROBinaryFile(Protocol):
 class ROFileBase(ABC, ROBinaryFile):
     '''ABC for our own internal read-only file implementations.
 
-       This enforces compliance with the ROBinaryFile protocol.'''
+       This enforces compliance with our ROBinaryFile protocol.'''
     @abstractmethod
     def __enter__(self: Self) -> Self: ...
 
@@ -76,7 +69,7 @@ class RWBinaryFile(ROBinaryFile, Protocol):
 class RWFileBase(ABC, RWBinaryFile):
     '''ABC for our own internal read-write file implementations.
 
-       This enforces compliance with the RWBinaryFile protocol.'''
+       This enforces compliance with our RWBinaryFile protocol.'''
     @abstractmethod
     def truncate(self: Self, size: int | None = None) -> None: ...
 

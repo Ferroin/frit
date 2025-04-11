@@ -14,7 +14,7 @@ from .base import BaseHandler, HandlerInfo, UnsupportedHandler
 from ..exceptions import ROMFileException
 
 if TYPE_CHECKING:
-    from ...types import ROBinaryFile
+    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
