@@ -40,7 +40,7 @@ def format_list(
         if short:
             click.echo(fmt_id)
         else:
-            click.echo(f'{fmt_id}: {FORMAT_MAP[fmt_id].INFO.name}')
+            click.echo(f'{fmt_id}: {FORMAT_MAP[fmt_id].META.name}')
 
 
 @format_cmd.command()
@@ -55,7 +55,7 @@ def info(
         click.echo(f'{format_id} is not a recognized format ID', err=True)
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    click.echo(str(FORMAT_MAP[format_id].INFO))
+    click.echo(FORMAT_MAP[format_id].META.yaml)
 
 
 @format_cmd.command()
@@ -102,7 +102,7 @@ def detect(
             click.echo(f'Detected ROM formats for {romfile}:')
 
             for f, m in detected:
-                click.echo(f'{f.INFO.id}:{m.name} {f.INFO.name}')
+                click.echo(f'{f.META.id}:{m.name} {f.META.name}')
         else:
             click.echo(f'No ROM formats detected for {romfile}')
 

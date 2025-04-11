@@ -16,7 +16,7 @@ class Atari2600(FlatSimpleROM):
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Atari 2600 Cartridge Dump',
         id='a2600',
         file_extensions=frozenset({'.a26'}),

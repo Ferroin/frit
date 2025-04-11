@@ -8,7 +8,7 @@ from __future__ import annotations
 from struct import Struct
 from typing import TYPE_CHECKING, Final, Never
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, HeaderField, HeaderFieldInfo, HeaderInfo, LibretroCRC, ROMHeader, parse_decode
+from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, HeaderField, HeaderFieldMeta, HeaderMeta, LibretroCRC, ROMHeader, parse_decode
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -264,59 +264,59 @@ class GBHeader(ROMHeader):
        - The header is exactly 0x50 bytes long.
        - The first 24 bytes of the Nintendo logo at offset 0x04 are correct.
        - The header checksum is correct.'''
-    INFO = HeaderInfo(
+    META = HeaderMeta(
         name='Game Boy / Game Boy Color cartridge header',
         offset=0x0100,
         required=True,
         structure=Struct('>4s48s16s2sc4Bc2BH'),
         fields=(
-            HeaderFieldInfo(name='Reset Vector'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='Reset Vector'),
+            HeaderFieldMeta(
                 name='Nintendo Logo',
                 validate=_gb_validate_nintendo_logo,
                 must_validate=True,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Game Title',
                 parse=_gb_parse_game_title,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Maunfacturer Code',
                 auto_unpack=False,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='CGB',
                 auto_unpack=False,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='New Licensee Code',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(name='SGB'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='SGB'),
+            HeaderFieldMeta(
                 name='Cartridge Type',
                 parse=_gb_parse_cart_type,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='ROM Size',
                 parse=lambda x, _: (32768 * (1 << x), [])
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='RAM Size',
                 parse=_gb_parse_ram_size,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Destination Code',
                 parse=_gb_parse_dest_code,
             ),
-            HeaderFieldInfo(name='Old Licensee Code'),
-            HeaderFieldInfo(name='ROM Version'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='Old Licensee Code'),
+            HeaderFieldMeta(name='ROM Version'),
+            HeaderFieldMeta(
                 name='Header Checksum',
                 validate=_gb_validate_header_checksum,
                 must_validate=True,
             ),
-            HeaderFieldInfo(name='Global Checksum'),
+            HeaderFieldMeta(name='Global Checksum'),
         ),
         title_field='Game Title',
         version_field=None,
@@ -331,7 +331,7 @@ class GameBoy(FlatHeaderROM):
 
        This class will reject GBC ROMs based on the value of the CGB
        flag in the header.'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Nintendo Game Boy Cartridge Dump',
         id='gb',
         file_extensions=frozenset({'.gb', '.sgb'}),
@@ -373,7 +373,7 @@ class GameBoyColor(FlatHeaderROM):
 
        This class will reject GB ROMs based on the value of the CGB
        flag in the header.'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Nintendo Game Boy Color Cartridge Dump',
         id='gbc',
         file_extensions=frozenset({'.gbc'}),
@@ -511,39 +511,39 @@ class GBAHeader(ROMHeader):
        - The Nintendo logo at offset 0x04 is correct.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
        - The header checksum is correct.'''
-    INFO = HeaderInfo(
+    META = HeaderMeta(
         name='Game Boy Advance cartridge header',
         offset=0,
         required=True,
         structure=Struct('>4s156s12s4s2s1B1B1c7x1B1B2x'),
         fields=(
-            HeaderFieldInfo(name='Reset Vector'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='Reset Vector'),
+            HeaderFieldMeta(
                 name='Nintendo Logo',
                 validate=_gba_validate_nintendo_logo,
                 must_validate=True,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Game Title',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Game Code',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Maker Code',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Fixed Flag',
                 validate=lambda x, _: (True, '') if x == 0x96 else (False, 'Invalid magic number'),
                 must_validate=True,
             ),
-            HeaderFieldInfo(name='Main Unit Code'),
-            HeaderFieldInfo(name='Device Type'),
-            HeaderFieldInfo(name='ROM Version'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='Main Unit Code'),
+            HeaderFieldMeta(name='Device Type'),
+            HeaderFieldMeta(name='ROM Version'),
+            HeaderFieldMeta(
                 name='Header Checksum',
                 validate=_gba_validate_header_checksum,
                 must_validate=True,
@@ -566,7 +566,7 @@ class GameBoyAdvance(FlatHeaderROM):
        smaller. The class limits things to at least 4 KiB, but it’s
        technically possible to have an even smaller ROM file (though
        you couldn’t do much with it).'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Nintendo Game Boy Advance Cartridge Dump',
         id='gba',
         file_extensions=frozenset({'.gba', '.agb'}),

@@ -72,7 +72,7 @@ class AutodetectionRegistry:
         rom = ROMFile(path)
 
         for f in self.formats():
-            if formats and f.INFO.id not in formats:
+            if formats and f.META.id not in formats:
                 continue
 
             r = f.file_match(rom)

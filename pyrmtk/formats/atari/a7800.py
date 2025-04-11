@@ -10,7 +10,7 @@ import re
 from struct import Struct
 from typing import TYPE_CHECKING
 
-from ..base import (FlatHeaderROM, FormatInfo, HeaderFieldInfo, HeaderInfo, LibretroCRC,
+from ..base import (FlatHeaderROM, FormatInfo, HeaderFieldMeta, HeaderMeta, LibretroCRC,
                     RAHeaderlessMD5, ROMHeader, parse_decode, validate_magic_number)
 
 if TYPE_CHECKING:
@@ -36,17 +36,17 @@ class A78Header(ROMHeader):
        - The requisite magic numbers at offsets 0x01 and 0x64 are present and correct.
 
        This class supports version 1, 3, and 4 headers.'''
-    INFO = HeaderInfo(
+    META = HeaderMeta(
         name='A78 file header',
         offset=0,
         required=False,
         structure=Struct('>1B16s32sIH4B4x3B2H30x28s'),
         fields=(
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Header Version',
                 validate=_validate_header_version,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='ATARI7800 Magic Text',
                 validate=validate_magic_number({
                     b'ATARI7800\0\0\0\0\0\0\0',
@@ -54,22 +54,22 @@ class A78Header(ROMHeader):
                 }),
                 must_validate=True,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Cart Title',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(name='ROM Size'),
-            HeaderFieldInfo(name='Cart Type'),
-            HeaderFieldInfo(name='Controller 1 Type'),
-            HeaderFieldInfo(name='Controller 2 Type'),
-            HeaderFieldInfo(name='TV Type'),
-            HeaderFieldInfo(name='Save Device'),
-            HeaderFieldInfo(name='Slot Passthrough Device'),
-            HeaderFieldInfo(name='v4+ Mapper'),
-            HeaderFieldInfo(name='v4+ Mapper Options'),
-            HeaderFieldInfo(name='v4+ Audio'),
-            HeaderFieldInfo(name='v4+ Interrupt'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='ROM Size'),
+            HeaderFieldMeta(name='Cart Type'),
+            HeaderFieldMeta(name='Controller 1 Type'),
+            HeaderFieldMeta(name='Controller 2 Type'),
+            HeaderFieldMeta(name='TV Type'),
+            HeaderFieldMeta(name='Save Device'),
+            HeaderFieldMeta(name='Slot Passthrough Device'),
+            HeaderFieldMeta(name='v4+ Mapper'),
+            HeaderFieldMeta(name='v4+ Mapper Options'),
+            HeaderFieldMeta(name='v4+ Audio'),
+            HeaderFieldMeta(name='v4+ Interrupt'),
+            HeaderFieldMeta(
                 name='Header End Magic Text',
                 validate=validate_magic_number(b'ACTUAL CART DATA STARTS HERE'),
                 must_validate=True,
@@ -87,7 +87,7 @@ class A78RAHash(RAHeaderlessMD5):
        RA looks for the exact ASCII string 'ATARI7800' starting at offset
        0x01 within the file. If found it skips the first 128 bytes,
        if not it hashes the whole file.'''
-    HEADER_SIZE = A78Header.INFO.structure.size
+    HEADER_SIZE = A78Header.META.structure.size
     HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
@@ -98,7 +98,7 @@ class Atari7800(FlatHeaderROM):
        specific structure, which includes information about the cartridge
        type, supported controllers, and numerous other things an emulator
        needs to know to run the ROM.'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Atari 7800 Cartridge Dump',
         id='a7800',
         file_extensions=frozenset({'.a78'}),
@@ -114,4 +114,4 @@ class Atari7800(FlatHeaderROM):
 
     @staticmethod
     def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        return header.data_size == (rom.size - header.INFO.structure.size)
+        return header.data_size == (rom.size - header.META.size)

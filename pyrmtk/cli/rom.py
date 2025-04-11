@@ -39,7 +39,7 @@ def info(
 ) -> None:
     '''Dump information about a ROM.'''
     rom = get_rom(ctx, romfile, fmt)
-    click.echo(str(rom))
+    click.echo(rom.yaml)
 
 
 COMMANDS: Final = (

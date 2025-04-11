@@ -13,10 +13,11 @@ from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
 from textwrap import indent, wrap
-from typing import TYPE_CHECKING, Any, ClassVar, Never, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
 
 from ..exceptions import PyRMTKException
 from ..file import ROMFile
+from ..info import ObjectInfo, infoprop
 from ..util import bytes_to_iec
 
 if TYPE_CHECKING:
@@ -86,8 +87,8 @@ class FormatMatch(IntEnum):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderField:
-    '''Dataclass representing the value of a ROM header field.
+class HeaderField(ObjectInfo):
+    '''ObjectInfo representing the value of a ROM header field.
 
        `name` is the name of the field.
 
@@ -105,6 +106,24 @@ class HeaderField:
     parsed: Any
     valid: bool | None
     validation_status: str = ''
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        ret = {
+            'name': self.name,
+            'raw': self.raw,
+        }
+
+        if self.parsed != self.raw:
+            ret['parsed'] = self.parsed
+
+        if self.valid is not None:
+            ret['valid'] = self.valid
+
+            if not self.valid:
+                ret['validation_status'] = self.validation_status
+
+        return ret
 
 
 def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes], tuple[bool, str]]:
@@ -141,7 +160,7 @@ def parse_decode(encoding: str) -> Callable[[bytes, bytes], tuple[str | bytes, l
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderFieldInfo:
+class HeaderFieldMeta(ObjectInfo):
     '''Dataclass for describing the properties of a field in a ROM header.
 
        `name` is the name of the field.
@@ -175,16 +194,17 @@ class HeaderFieldInfo:
     auto_unpack: bool = True
     must_validate: bool = False
 
-    def __str__(self: Self) -> str:
-        ret = '{self.name}:\n'
-        ret += '  Unpack: {self.auto_unpack}\n'
-        ret += '  Validate: {self.must_validate}\n'
-
-        return ret
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'name': self.name,
+            'auto_unpack': self.auto_unpack,
+            'must_validate': self.must_validate,
+        }
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderInfo:
+class HeaderMeta(ObjectInfo):
     '''Dataclass for describing the general properties of a ROM header.
 
        `name` is a descriptive name of what the header is.
@@ -213,24 +233,23 @@ class HeaderInfo:
     offset: int = 0
     required: bool = True
     structure: Struct
-    fields: Sequence[HeaderFieldInfo]
+    fields: Sequence[HeaderFieldMeta]
     title_field: str | None
     version_field: str | None
     rom_size_field: str | None
 
-    def __str__(self: Self) -> str:
-        ret = ''
-        ret += f'{self.name}:\n'
-        ret += f'  File Offset: {self.offset}\n'
-        ret += f'  Header Size: {self.size}\n'
-        ret += f'  Required: {self.required}\n'
-        ret += f'  Structure: {self.structure}\n'
-        ret += '  Fields:\n'
-
-        for field in self.fields:
-            ret += indent(str(field), '    ')
-
-        return ret
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'name': self.name,
+            'offset': self.offset,
+            'size': self.size,
+            'required': self.required,
+            'structure': self.structure.format,
+            'fields': [
+                x.info for x in self.fields
+            ],
+        }
 
     @property
     def size(self: Self) -> int:
@@ -238,23 +257,17 @@ class HeaderInfo:
         return self.structure.size
 
 
-class ROMHeader:
+class ROMHeader(ObjectInfo):
     '''Base class used to represent the header for a ROM.
 
-       Subclasses are epxected to extend the __init__() method to validate
-       and parse the ROM header data and populate the attributes.
-
-       Subclasses should also override the INFO class variable with a
-       valid HeaderInfo instance describing the header.
-
-       The subclass __init__() method should raise BadHeader if the ROM
-       header is invalid.
+       Subclasses should override the META class variable with a valid
+       HeaderMeta instance describing the header.
 
        Each property has a corresponding internal instance variable with
        the same name prefixed by _. Subclasses should prefer populating
        those instance variables in their __init__() method over redefining
        the properties themselves.'''
-    INFO: ClassVar[HeaderInfo]
+    META: ClassVar[HeaderMeta]
 
     def __init__(self: Self, data: bytes) -> None:
         self._data = data
@@ -263,12 +276,12 @@ class ROMHeader:
         self._title: None | str = None
         self._data_size: None | int = None
 
-        if len(data) != self.INFO.structure.size:
-            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.INFO.structure.size} bytes instead.')
+        if len(data) != self.META.structure.size:
+            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.structure.size} bytes instead.')
 
         for f, v in zip(
-            [x for x in self.INFO.fields if x.auto_unpack],
-            self.INFO.structure.unpack(data),
+            [x for x in self.META.fields if x.auto_unpack],
+            self.META.structure.unpack(data),
         ):
             valid, msg = f.validate(v, data)
 
@@ -277,13 +290,13 @@ class ROMHeader:
 
             parsed, extra_headers = f.parse(v, data)
 
-            if f.name == self.INFO.title_field:
+            if f.name == self.META.title_field:
                 self._title = parsed
 
-            if f.name == self.INFO.version_field:
+            if f.name == self.META.version_field:
                 self._header_version = parsed
 
-            if f.name == self.INFO.rom_size_field:
+            if f.name == self.META.rom_size_field:
                 self._data_size = parsed
 
             self._fields.append(HeaderField(
@@ -296,43 +309,33 @@ class ROMHeader:
 
             self._fields.extend(extra_headers)
 
-    def __str__(self: Self) -> str:
-        ret = ''
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        ret: dict[str, infoprop] = {
+            'name': self.META.name,
+        }
 
         if self.header_version is not None:
-            ret += f'  Header Version: {self.header_version}\n'
+            ret |= {
+                'version': self.header_version,
+            }
 
         if self.title is not None:
-            ret += f'  ROM Title: {self.title}\n'
+            ret |= {
+                'rom_title': self.title,
+            }
 
-        if self.data_size:
-            ret += f'  Reported ROM Size: {self.data_size} ({bytes_to_iec(self.data_size)})\n'
+        if self.data_size is not None:
+            ret |= {
+                'reported_rom_size': self.data_size,
+            }
 
         if self.fields:
-            ret += '  Header Fields:\n'
-
-            for f in self.fields:
-                ret += f'    {f.name}:\n'
-
-                raw = f.raw
-
-                if isinstance(raw, bytes):
-                    raw = f'0x{raw.hex()}'
-
-                ret += f'      Raw Value: {raw}\n'
-                if f.raw != f.parsed:
-                    ret += f'      Parsed Value: {f.parsed}\n'
-
-                if f.valid is not None:
-                    ret += f'      Valid: {f.valid}\n'
-
-                if not f.valid and f.validation_status:
-                    ret += f'        {f.validation_status}\n'
-
-        if not ret:
-            ret = f'{self.INFO.name}\n'
-        else:
-            ret = f'{self.INFO.name}:\n{ret}'
+            ret |= {
+                'fields': [
+                    x.info for x in self.fields
+                ],
+            }
 
         return ret
 
@@ -511,7 +514,7 @@ class LibretroCRC(CustomHash):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FormatInfo:
+class FormatInfo(ObjectInfo):
     '''Dataclass providing information about a ROM format.
 
        `name` is a user-friendly name for the format. This should include
@@ -576,54 +579,34 @@ class FormatInfo:
     ra_hash: type[CustomHash]
     lr_crc: type[CustomHash]
 
-    def __str__(self: Self) -> str:
-        ret = ''
-        ret += f'{self.name}\n'
-        ret += f'  PyRMTK ID: {self.id}\n'
-        ret += '  Recognzied File Extensions:\n'
-
-        for ext in sorted(list(self.file_extensions)):
-            ret += f'    {ext}\n'
-
-        ret += f'  Preferred file extension: {self.preferred_file_extension}\n'
-        ret += f'  Recognized with BIN extension: {"Yes" if self.bin_valid else "No"}\n'
-        ret += '  ROM file size constraints:\n'
-
-        match (self.minimum_size, self.word_size):
-            case (0, 1):
-                ret += '    No ROM file size constraints\n'
-            case (0, w):
-                ret += f'    ROM file size must be a multiple of {w} bytes\n'
-            case (m, 1):
-                ret += f'    ROM file must be at least {m} bytes long\n'
-            case (m, w):
-                ret += f'    ROM file must be at least {m} bytes long\n'
-                ret += f'    ROM file size must be a multiple of {w} bytes\n'
-
-        ret += '  Recognized Headers:\n'
-
-        if self.headers:
-            for header in self.headers:
-                ret += indent(str(header.INFO), '    ')
-        else:
-            ret += '    None\n'
-
-        ret += f'  RetroAchievements Hash Type: {self.ra_hash.NAME}\n'
-        ret += f"  libretro 'crc32' ID Type: {self.lr_crc.NAME}\n"
-
-        if self.description:
-            ret += '\n'
-            ret += '\n'.join(wrap(self.description))
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        ret: dict[str, infoprop] = {
+            'name': self.name,
+            'id': self.id,
+            'file_extensions': cast(list[infoprop], sorted(list(self.file_extensions))),
+            'preferred_file_extension': self.preferred_file_extension,
+            'bin_recognized': self.bin_valid,
+            'size_constraints': {
+                'minimum': self.minimum_size,
+                'alignment': self.word_size,
+            },
+            'recognized_headers': [
+                x.META.info for x in self.headers
+            ],
+            'retroachievements_hash_type': self.ra_hash.NAME,
+            'libretro_crc32_id_type': self.lr_crc.NAME,
+        }
 
         return ret
 
 
-class BaseROM(ABC):
+class BaseROM(ObjectInfo, ABC):
     '''Base class to be used for all ROM format classes.
 
        The INFO class variable must be overridden by subclasses to
        contain correct format information.'''
-    INFO: ClassVar[FormatInfo]
+    META: ClassVar[FormatInfo]
 
     def __init__(self: Self, path: Path) -> None:
         self._path = path
@@ -637,31 +620,29 @@ class BaseROM(ABC):
         if not self._size_check(self.file):
             raise BadFile
 
-    def __str__(self: Self) -> str:
-        ret = f'{self.file.path}:\n'
-        ret += f'  ROM Format: {self.INFO.name}\n'
-        ret += '  File Information:\n'
-
-        if self.file.path != self.file.canonical_path:
-            ret += f'    Canonical Path: {self.file.canonical_path}\n'
-
-        ret += f'    Uncompressed Size: {self.file.size} ({bytes_to_iec(self.file.size)})\n'
-        ret += f'    Title: {self.file.title}\n'
-        ret += f'    Region: {self.file.region}\n'
-        ret += f'    Tags: {" ".join(self.file.tags)}\n'
-        ret += '  Hashes:\n'
-        ret += f'    CRC32: {self.crc}\n'
-        ret += f'    MD5: {self.md5}\n'
-        ret += f'    SHA1: {self.sha1}\n'
-        ret += f'    RetroAchievements Hash: {self.ra_hash}\n'
-        ret += f"    Libretro 'crc32' ID: {self.lr_crc}\n"
-        ret += '  Headers:\n'
-
-        if not self.headers:
-            ret += '    None\n'
-        else:
-            for h in self.headers:
-                ret += indent(str(h), '    ')
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        ret: dict[str, infoprop] = {
+            'name': self.file.path,
+            'format': self.META.name,
+            'file_info': {
+                'canonical_path': self.file.canonical_path,
+                'uncompressed_size': self.file.size,
+                'title': self.file.title,
+                'region': self.file.region,
+                'tags': self.file.tags,
+            },
+            'hashes': {
+                'crc32': self.crc,
+                'md5': self.md5,
+                'sha1': self.sha1,
+                'retroachievements_hash': self.ra_hash,
+                'libretro_crc32_id': self.lr_crc,
+            },
+            'headers': [
+                x.info for x in self.headers
+            ],
+        }
 
         return ret
 
@@ -778,9 +759,9 @@ class BaseROM(ABC):
         crc = zlib.crc32(block)
         md5 = hashlib.md5(block, usedforsecurity=False)
         sha1 = hashlib.sha1(block, usedforsecurity=False)
-        ra = self.INFO.ra_hash()
+        ra = self.META.ra_hash()
         ra.update(block)
-        lr = self.INFO.lr_crc()
+        lr = self.META.lr_crc()
         lr.update(block)
 
         while len(block) == blk_sz:
@@ -800,10 +781,10 @@ class BaseROM(ABC):
     @classmethod
     def _size_check(cls: type[BaseROM], rom: ROMFile) -> bool:
         '''Check the size of a ROMFile against this format’s size constraints.'''
-        if rom.size < cls.INFO.minimum_size:
+        if rom.size < cls.META.minimum_size:
             return False
 
-        if rom.size % cls.INFO.word_size != 0:
+        if rom.size % cls.META.word_size != 0:
             return False
 
         return True
@@ -837,16 +818,16 @@ class FlatHeaderROM(BaseROM):
         super().__init__(path)
         self._headers: list[ROMHeader] = []
 
-        assert self.INFO.headers
+        assert self.META.headers
 
-        for hdr in self.INFO.headers:
-            self.file.seek(hdr.INFO.offset)
-            data = self.file.read(hdr.INFO.size)
+        for hdr in self.META.headers:
+            self.file.seek(hdr.META.offset)
+            data = self.file.read(hdr.META.size)
 
             try:
                 header = hdr(data)
             except BadHeader:
-                if hdr.INFO.required:
+                if hdr.META.required:
                     raise BadHeader
                 else:
                     continue
@@ -905,20 +886,20 @@ class FlatHeaderROM(BaseROM):
         if not cls._size_check(rom):
             return FormatMatch.INVALID
 
-        optional_headers = [x for x in cls.INFO.headers if not x.INFO.required]
-        required_headers = [x for x in cls.INFO.headers if x.INFO.required]
+        optional_headers = [x for x in cls.META.headers if not x.META.required]
+        required_headers = [x for x in cls.META.headers if x.META.required]
         has_headers = True
         headers: list[ROMHeader] = []
         cur = rom.tell()
 
-        for hdr in cls.INFO.headers:
-            rom.seek(hdr.INFO.offset)
-            data = rom.read(hdr.INFO.size)
+        for hdr in cls.META.headers:
+            rom.seek(hdr.META.offset)
+            data = rom.read(hdr.META.size)
 
             try:
                 header = hdr(data)
             except BadHeader:
-                if hdr.INFO.required:
+                if hdr.META.required:
                     return FormatMatch.BAD_STRUCTURE
                 else:
                     continue
@@ -944,15 +925,15 @@ class FlatHeaderROM(BaseROM):
         ret = FormatMatch.NO_MATCH
 
         match (rom.extension, has_headers, valid):
-            case (e, True, True) if e in cls.INFO.file_extensions:
+            case (e, True, True) if e in cls.META.file_extensions:
                 ret = FormatMatch.FULL_MATCH
             case (_, True, True):
                 ret = FormatMatch.STRUCTURE_MATCH
             case (_, True, False):
                 ret = FormatMatch.PARTIAL_STRUCTURE_MATCH
-            case (e, False, False) if e in cls.INFO.file_extensions:
+            case (e, False, False) if e in cls.META.file_extensions:
                 ret = FormatMatch.EXTENSION_MATCH
-            case ('bin', False, False) if cls.INFO.bin_valid:
+            case ('bin', False, False) if cls.META.bin_valid:
                 ret = FormatMatch.POSSIBLE_MATCH
 
         return cls._extra_match_checks(
@@ -977,10 +958,10 @@ class FlatSimpleROM(BaseROM):
         if not cls._size_check(rom):
             return FormatMatch.INVALID
 
-        if rom.extension in cls.INFO.file_extensions:
+        if rom.extension in cls.META.file_extensions:
             return FormatMatch.EXTENSION_MATCH
 
-        if rom.extension == 'bin' and cls.INFO.bin_valid:
+        if rom.extension == 'bin' and cls.META.bin_valid:
             return FormatMatch.POSSIBLE_MATCH
 
         return FormatMatch.NO_MATCH

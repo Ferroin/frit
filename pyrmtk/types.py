@@ -6,10 +6,17 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Protocol, Self
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
 
 if TYPE_CHECKING:
     from types import TracebackType
+
+
+@runtime_checkable
+@dataclass
+class Dataclass(Protocol):
+    '''Runtime checkable protocol for dataclasses.'''
 
 
 class ROBinaryFile(Protocol):

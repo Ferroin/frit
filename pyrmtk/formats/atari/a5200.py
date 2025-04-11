@@ -16,7 +16,7 @@ class Atari5200(FlatSimpleROM):
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
-    INFO = FormatInfo(
+    META = FormatInfo(
         name='Atari 5200 Cartridge Dump',
         id='a5200',
         file_extensions=frozenset({'.a52'}),

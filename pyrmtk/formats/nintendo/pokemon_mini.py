@@ -1,21 +1,21 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM class for Nintendo Pokémon Mini ROMs'''
+'''ROM class for Nintendo Pokemon Mini ROMs'''
 
 from __future__ import annotations
 
 from struct import Struct
 from typing import TYPE_CHECKING
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, HeaderFieldInfo, HeaderInfo, LibretroCRC, ROMHeader, parse_decode, validate_magic_number
+from ..base import RAMD5, FlatHeaderROM, FormatInfo, HeaderFieldMeta, HeaderMeta, LibretroCRC, ROMHeader, parse_decode, validate_magic_number
 
 if TYPE_CHECKING:
     from ...file import ROMFile
 
 
 class MiniHeader(ROMHeader):
-    '''Class for Pokémon Mini ROM headers.
+    '''Class for Pokemon Mini ROM headers.
 
        The ROM header for these is inherent to the cartridge data format
        itself, not something added by external tools.
@@ -42,37 +42,37 @@ class MiniHeader(ROMHeader):
        - ‘MN’ is found in the right place.
        - ‘NINTENDO’ is found in the right place.
        - ‘2P’ is found in the right place'''
-    INFO = HeaderInfo(
-        name='Pokémon Mini cartridge header',
+    META = HeaderMeta(
+        name='Pokemon Mini cartridge header',
         offset=0x2100,
         required=True,
         structure=Struct('>2s162s8s4s12s2s18s'),
         fields=(
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='PM Marker',
                 validate=validate_magic_number(b'MN'),
                 must_validate=True,
             ),
-            HeaderFieldInfo(name='Interrupt Table'),
-            HeaderFieldInfo(
+            HeaderFieldMeta(name='Interrupt Table'),
+            HeaderFieldMeta(
                 name='Nintendo Logo',
                 validate=validate_magic_number(b'NINTENDO'),
                 must_validate=True,
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Game ID',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='Game Title',
                 parse=parse_decode('ascii'),
             ),
-            HeaderFieldInfo(
+            HeaderFieldMeta(
                 name='2P Marker',
                 validate=validate_magic_number(b'2P'),
                 must_validate=True,
             ),
-            HeaderFieldInfo(name='Padding'),
+            HeaderFieldMeta(name='Padding'),
         ),
         title_field='Game Title',
         version_field=None,
@@ -81,17 +81,17 @@ class MiniHeader(ROMHeader):
 
 
 class PokemonMini(FlatHeaderROM):
-    '''Class for Pokémon Mini format ROMs.
+    '''Class for Pokemon Mini format ROMs.
 
-       All Pokémon Mini ROMs include an internal ROM header 208 bytes
+       All Pokemon Mini ROMs include an internal ROM header 208 bytes
        in size starting at address 0x2100 within the ROM file (this
        strange offset is a side-effect of the equally strange memory
        map the hardware uses).
 
        This, in turn, means that they have to be at least 0x21CF bytes
        in size to be valid.'''
-    INFO = FormatInfo(
-        name='Nintendo Pokémon Mini Cartridge Dump',
+    META = FormatInfo(
+        name='Nintendo Pokemon Mini Cartridge Dump',
         id='pkmn-mini',
         file_extensions=frozenset({
             '.mini',
@@ -99,7 +99,7 @@ class PokemonMini(FlatHeaderROM):
         }),
         preferred_file_extension='.mini',
         bin_valid=False,
-        platform='Nintendo Pokémon Mini',
+        platform='Nintendo Pokemon Mini',
         minimum_size=0x21cf,
         headers=(
             MiniHeader,

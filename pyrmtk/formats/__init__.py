@@ -78,7 +78,7 @@ def detect_format(path: Path, *, formats: Sequence[str] = [], return_all: bool =
 
 
 FORMAT_MAP: Final[frozendict[str, type[BaseROM]]] = frozendict({
-    x.INFO.id: x for x in __formats
+    x.META.id: x for x in __formats
 })
 
 

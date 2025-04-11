@@ -68,12 +68,12 @@ def get_rom(ctx: click.Context, path: Path, fmt: str | None = None) -> BaseROM:
             case [(Format, _)]:
                 f = Format
             case formats:
-                click.echo(f'Multiple ROM formats detected: {" ".join([x[0].INFO.id for x in formats])}')
-                f = click.prompt(
+                click.echo(f'Multiple ROM formats detected: {" ".join([x[0].META.id for x in formats])}')
+                f = FORMAT_MAP[click.prompt(
                     'Select format to use',
-                    type=click.Choice(sorted([x[0].INFO.id for x in formats]), case_sensitive=False),
+                    type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
                     show_choices=True,
-                )
+                )]
 
         try:
             return f(path)
