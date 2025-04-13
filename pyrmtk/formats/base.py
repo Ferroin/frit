@@ -10,12 +10,11 @@ import zlib
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from enum import IntEnum, unique
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
 
 from ..file import ROMFile
-from ..types.exceptions import PyRMTKException
+from ..types.format import FormatBase, FormatMatch, InvalidFormat
 from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
@@ -25,63 +24,9 @@ if TYPE_CHECKING:
     from struct import Struct
 
 
-class BadFile(PyRMTKException):
-    '''Raised to indicate that a ROM file does not meet format requirements.'''
-    pass
-
-
-class BadHeader(BadFile):
+class BadHeader(InvalidFormat):
     '''Raised to indicate that an invalid ROM header was encountered.'''
     pass
-
-
-@unique
-class FormatMatch(IntEnum):
-    '''Indicates the degree to which a ROMFile matches a given ROM format.
-
-       BAD_STRUCTURE means that the file does not match the format due
-       to required internal structures not existing. For example, if a
-       ROM format requires a header and the file does not include the
-       required header.
-
-       INVALID means that the file does not match the format due to
-       non-internal properties of the ROM being invalid for the
-       format. For example, a ROM format that has a hard upper limit on
-       ROM size, and the file is larger than that limit.
-
-       NO_MATCH means that the file does not meet any positive
-       requirements for a match (for example, a specific file extension),
-       but also does not fail any negative requirements (for example,
-       it’s the right size). This should generally not be returned
-       for formats that have a strict internal structure requirement
-       (such as most ROMs for systems that use a standard disk format
-       with a specific file layout).
-
-       POSSIBLE_MATCH means that the file may match, but it’s not
-       reasonably possible to determine for certain. The canonical
-       example of this code is the special case of a `.bin` extension
-       for a flat ROM file that cannot match on internal structure.
-
-       EXTENSION_MATCH means that the file extension matches, but no
-       other checks can be done to further clarify the match.
-
-       PARTIAL_STRUCTURE_MATCH means that the file structure matches,
-       but some parts appear to be incorrect. For example, the ROM has
-       a header that matches the expected format, but the ROM size or
-       checksum in the header is wrong.
-
-       STRUCTURE_MATCH means that the file structure matches (whether
-       the extension matches or not).
-
-       FULL_MATCH means that the file extension and structure match.'''
-    BAD_STRUCTURE = -20
-    INVALID = -10
-    NO_MATCH = 0
-    POSSIBLE_MATCH = 10
-    EXTENSION_MATCH = 20
-    PARTIAL_STRUCTURE_MATCH = 30
-    STRUCTURE_MATCH = 40
-    FULL_MATCH = 50
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -599,24 +544,29 @@ class FormatInfo(ObjectInfo):
         return ret
 
 
-class BaseROM(ObjectInfo, ABC):
+class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
     '''Base class to be used for all ROM format classes.
 
-       The INFO class variable must be overridden by subclasses to
-       contain correct format information.'''
+       The META class variable must be overridden by subclasses to
+       contain correct format information.
+
+       Subclasses must override the _match_format() class method if
+       they require more stringent format checking than the simple size
+       and file extension checks the default implementation provides.'''
     META: ClassVar[FormatInfo]
 
     def __init__(self: Self, path: Path) -> None:
-        self._path = path
-        self._file = ROMFile(path)
+        FormatBase.__init__(self, path)
+
         self.__crc: int | None = None
         self.__md5: bytes | None = None
         self.__sha1: bytes | None = None
         self.__ra_hash: str | None = None
         self.__lr_crc: str | None = None
 
-        if not self._size_check(self.file):
-            raise BadFile
+    @staticmethod
+    def _open_file(path: Path) -> ROMFile:
+        return ROMFile(path)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -777,20 +727,23 @@ class BaseROM(ObjectInfo, ABC):
         self.file.seek(cur)
 
     @classmethod
-    def _size_check(cls: type[BaseROM], rom: ROMFile) -> bool:
-        '''Check the size of a ROMFile against this format’s size constraints.'''
-        if rom.size < cls.META.minimum_size:
-            return False
+    def _match_format(cls: type[BaseROM], file: ROMFile) -> FormatMatch:
+        if not isinstance(file, ROMFile):
+            raise RuntimeError
 
-        if rom.size % cls.META.word_size != 0:
-            return False
+        if file.size < cls.META.minimum_size:
+            return FormatMatch.INVALID
 
-        return True
+        if file.size % cls.META.word_size != 0:
+            return FormatMatch.INVALID
 
-    @classmethod
-    @abstractmethod
-    def file_match(cls: type[BaseROM], rom: ROMFile) -> FormatMatch:
-        '''Determine if a given ROMFile matches the format of the class.'''
+        if file.extension in cls.META.file_extensions:
+            return FormatMatch.EXTENSION_MATCH
+
+        if file.extension == 'bin' and cls.META.bin_valid:
+            return FormatMatch.POSSIBLE_MATCH
+
+        return FormatMatch.NO_MATCH
 
 
 class FlatHeaderROM(BaseROM):
@@ -876,23 +829,31 @@ class FlatHeaderROM(BaseROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        '''Hook for additional validation of the matching of the ROM.'''
+        '''Hook for additional validation of the matching of the ROM.
+
+           This is called after all other format matching logic has
+           run and will be passed a list of parsed ROM headers, the
+           ROM file itself, and the evaluation so far of the format
+           matching. It should return a final verdict regarding the
+           format match status.'''
         return result
 
     @classmethod
-    def file_match(cls: type[FlatHeaderROM], rom: ROMFile) -> FormatMatch:
-        if not cls._size_check(rom):
-            return FormatMatch.INVALID
+    def _match_format(cls: type[FlatHeaderROM], file: ROMFile) -> FormatMatch:
+        base_match = super()._match_format(file)
+
+        if base_match < FormatMatch.NO_MATCH:
+            return base_match
 
         optional_headers = [x for x in cls.META.headers if not x.META.required]
         required_headers = [x for x in cls.META.headers if x.META.required]
         has_headers = True
         headers: list[ROMHeader] = []
-        cur = rom.tell()
+        cur = file.tell()
 
         for hdr in cls.META.headers:
-            rom.seek(hdr.META.offset)
-            data = rom.read(hdr.META.size)
+            file.seek(hdr.META.offset)
+            data = file.read(hdr.META.size)
 
             try:
                 header = hdr(data)
@@ -904,7 +865,7 @@ class FlatHeaderROM(BaseROM):
 
             headers.append(header)
 
-        rom.seek(cur)
+        file.seek(cur)
 
         if optional_headers and not required_headers and len(headers) < len(optional_headers):
             has_headers = False
@@ -912,7 +873,7 @@ class FlatHeaderROM(BaseROM):
         valid = None
 
         for h in headers:
-            v = cls._header_valid(h, rom)
+            v = cls._header_valid(h, file)
 
             if v is not None:
                 if valid is None:
@@ -922,48 +883,20 @@ class FlatHeaderROM(BaseROM):
 
         ret = FormatMatch.NO_MATCH
 
-        match (rom.extension, has_headers, valid):
-            case (e, True, True) if e in cls.META.file_extensions:
+        match (base_match, has_headers, valid):
+            case (m, True, True) if m > FormatMatch.NO_MATCH:
                 ret = FormatMatch.FULL_MATCH
             case (_, True, True):
                 ret = FormatMatch.STRUCTURE_MATCH
             case (_, True, False):
                 ret = FormatMatch.PARTIAL_STRUCTURE_MATCH
-            case (e, False, False) if e in cls.META.file_extensions:
+            case (FormatMatch.EXTENSION_MATCH, False, False):
                 ret = FormatMatch.EXTENSION_MATCH
-            case ('bin', False, False) if cls.META.bin_valid:
+            case (FormatMatch.POSSIBLE_MATCH, False, False):
                 ret = FormatMatch.POSSIBLE_MATCH
 
         return cls._extra_match_checks(
             headers,
-            rom,
+            file,
             ret,
         )
-
-
-class FlatSimpleROM(BaseROM):
-    '''Base class for simple ROM formats that only match on file extensions.
-
-       This provides a minimal implementation of ra_hash() that
-       just returns the MD5 hash of the ROM file, as that is what
-       RetroAchievements expects for most ROMS that do not include
-       headers.
-
-       It also provides an implementation of the file_match() static
-       method that only matches on the size and the file extension.'''
-    @classmethod
-    def file_match(cls: type[FlatSimpleROM], rom: ROMFile) -> FormatMatch:
-        if not cls._size_check(rom):
-            return FormatMatch.INVALID
-
-        if rom.extension in cls.META.file_extensions:
-            return FormatMatch.EXTENSION_MATCH
-
-        if rom.extension == 'bin' and cls.META.bin_valid:
-            return FormatMatch.POSSIBLE_MATCH
-
-        return FormatMatch.NO_MATCH
-
-    @property
-    def ra_hash(self: Self) -> str:
-        return self.md5

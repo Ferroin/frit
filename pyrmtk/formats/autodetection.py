@@ -8,7 +8,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self
 
 from .base import BaseROM, FormatMatch
-from ..file import ROMFile
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -69,13 +68,11 @@ class AutodetectionRegistry:
         ret: list[tuple[type[BaseROM], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
 
-        rom = ROMFile(path)
-
         for f in self.formats():
             if formats and f.META.id not in formats:
                 continue
 
-            r = f.file_match(rom)
+            r = f.file_match(path)
 
             if return_all:
                 ret.append((f, r))

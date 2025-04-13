@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.file import ROMFile
 from pyrmtk.formats import FormatMatch
 from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyAdvance, GameBoyColor
 
@@ -27,8 +26,7 @@ GB_ROMS: Final = (
 @pytest.mark.parametrize('n', GB_ROMS)
 def test_GameBoy_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that GameBoy.file_match() identifies valid ROMs.'''
-    with ROMFile(get_test_data(n)) as f:
-        assert GameBoy.file_match(f) > FormatMatch.EXTENSION_MATCH
+    assert GameBoy.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
@@ -48,8 +46,7 @@ GBC_ROMS: Final = (
 @pytest.mark.parametrize('n', GBC_ROMS)
 def test_GameBoyColor_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that GameBoyColor.file_match() identifies valid ROMs.'''
-    with ROMFile(get_test_data(n)) as f:
-        assert GameBoyColor.file_match(f) > FormatMatch.EXTENSION_MATCH
+    assert GameBoyColor.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
@@ -69,8 +66,7 @@ GBA_ROMS: Final = (
 @pytest.mark.parametrize('n', GBA_ROMS)
 def test_GameBoyAdvance_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that GameBoyAdvance.file_match() identifies valid ROMs.'''
-    with ROMFile(get_test_data(n)) as f:
-        assert GameBoyAdvance.file_match(f) > FormatMatch.EXTENSION_MATCH
+    assert GameBoyAdvance.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest

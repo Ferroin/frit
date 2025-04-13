@@ -324,7 +324,20 @@ class GBHeader(ROMHeader):
     )
 
 
-class GameBoy(FlatHeaderROM):
+class GBHeaderValidator:
+    '''Mixin class for validation of GameBoy headers.'''
+    @staticmethod
+    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool | None:
+        if rom.size != header.data_size:
+            return False
+
+        if gb_cart_checksum(rom) != header['Global Checksum']:
+            return False
+
+        return True
+
+
+class GameBoy(GBHeaderValidator, FlatHeaderROM):
     '''Class for GameBoy format ROMs
 
        The smallest official GameBoy ROM size is 32 KiB.
@@ -346,13 +359,6 @@ class GameBoy(FlatHeaderROM):
         lr_crc=LibretroCRC,
     )
 
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        actual = gb_cart_checksum(rom)
-        expected = header['Global Checksum']
-
-        return bool(actual == expected)
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatHeaderROM],
@@ -366,7 +372,7 @@ class GameBoy(FlatHeaderROM):
         return result
 
 
-class GameBoyColor(FlatHeaderROM):
+class GameBoyColor(GBHeaderValidator, FlatHeaderROM):
     '''Class for GameBoyColor format ROMs
 
        The smallest official GameBoyColor ROM size is 32 KiB.
@@ -387,13 +393,6 @@ class GameBoyColor(FlatHeaderROM):
         ra_hash=RAMD5,
         lr_crc=LibretroCRC,
     )
-
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        actual = gb_cart_checksum(rom)
-        expected = header['Global Checksum']
-
-        return bool(actual == expected)
 
     @classmethod
     def _extra_match_checks(

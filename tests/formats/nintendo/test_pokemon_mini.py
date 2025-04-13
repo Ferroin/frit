@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.file import ROMFile
 from pyrmtk.formats import FormatMatch
 from pyrmtk.formats.nintendo.pokemon_mini import PokemonMini
 
@@ -27,8 +26,7 @@ ROMS: Final = (
 @pytest.mark.parametrize('n', ROMS)
 def test_PokemonMini_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that PokemonMini.file_match() identifies valid ROMs.'''
-    with ROMFile(get_test_data(n)) as f:
-        assert PokemonMini.file_match(f) is FormatMatch.FULL_MATCH
+    assert PokemonMini.file_match(get_test_data(n)) is FormatMatch.FULL_MATCH
 
 
 @pytest.mark.romtest

@@ -5,10 +5,10 @@
 
 from __future__ import annotations
 
-from ..base import FlatSimpleROM, FormatInfo, LibretroCRC, RAUnsupported
+from ..base import BaseROM, FormatInfo, LibretroCRC, RAUnsupported
 
 
-class Atari5200(FlatSimpleROM):
+class Atari5200(BaseROM):
     '''Class for Atari 5200 format ROMs.
 
        Atari 5200 ROMs are functionally just raw code dumps with little

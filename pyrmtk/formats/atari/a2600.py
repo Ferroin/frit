@@ -5,10 +5,10 @@
 
 from __future__ import annotations
 
-from ..base import RAMD5, FlatSimpleROM, FormatInfo, LibretroCRC
+from ..base import RAMD5, BaseROM, FormatInfo, LibretroCRC
 
 
-class Atari2600(FlatSimpleROM):
+class Atari2600(BaseROM):
     '''Class for Atari 2600/VCS format ROMs.
 
        Atari 2600 ROMs are functionally just raw code dumps with little
