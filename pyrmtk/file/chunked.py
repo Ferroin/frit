@@ -384,6 +384,10 @@ class ChunkedFile(RWFileBase):
         self.__offset = -1
 
     @property
+    def name(self: Self) -> Path:
+        return self.__root_path
+
+    @property
     def closed(self: Self) -> bool:
         return self.__offset < 0
 

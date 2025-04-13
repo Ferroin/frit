@@ -9,6 +9,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Protocol, Self
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from types import TracebackType
 
 
@@ -29,16 +30,19 @@ class ROBinaryFile(Protocol):
     @property
     def closed(self: Self) -> bool: ...
 
+    @property
+    def name(self: Self) -> str | Path: ...
+
 
 class ROFileBase(ABC, ROBinaryFile):
     '''ABC for our own internal read-only file implementations.
 
        This enforces compliance with our ROBinaryFile protocol.'''
-    @abstractmethod
-    def __enter__(self: Self) -> Self: ...
+    def __enter__(self: Self) -> Self:
+        return self
 
-    @abstractmethod
-    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None: ...
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
+        self.close()
 
     @abstractmethod
     def read(self: Self, size: int = -1) -> bytes: ...
@@ -55,6 +59,10 @@ class ROFileBase(ABC, ROBinaryFile):
     @property
     @abstractmethod
     def closed(self: Self) -> bool: ...
+
+    @property
+    @abstractmethod
+    def name(self: Self) -> str | Path: ...
 
 
 class RWBinaryFile(ROBinaryFile, Protocol):

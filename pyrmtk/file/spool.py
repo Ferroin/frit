@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Self
 from ..types.file import RWBinaryFile, RWFileBase
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from types import TracebackType
 
 
@@ -59,6 +60,10 @@ class SpooledFile(RWFileBase):
     def close(self: Self) -> None:
         self.__mem.close()
         self.__file.close()
+
+    @property
+    def name(self: Self) -> str | Path:
+        return self.__file.name
 
     @property
     def closed(self: Self) -> bool:

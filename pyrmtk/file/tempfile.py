@@ -33,6 +33,7 @@ class ChunkedTempFile(RWFileBase):
     __slots__ = (
         '__dir',
         '__file',
+        '__name',
     )
 
     def __init__(
@@ -54,6 +55,7 @@ class ChunkedTempFile(RWFileBase):
             dir=dir,
             ignore_cleanup_errors=True,
         )
+        self.__name: str = self.__dir.name
         self.__file: None | ChunkedFile = ChunkedFile(
             dir=Path(self.__dir.name),
             block_cache=block_cache,
@@ -77,6 +79,10 @@ class ChunkedTempFile(RWFileBase):
     def close(self: Self) -> None:
         self.__file = None
         self.__dir = None
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
 
     @property
     def closed(self: Self) -> bool:
