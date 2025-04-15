@@ -13,10 +13,63 @@ from typing import Final
 
 import click
 
-from .util import ROM_ID_TYPE, ExitStatus, get_rom
-from ..formats import FORMAT_MAP, detect_format
+from .util import ExitStatus
+from ..formats import FORMAT_MAP, BaseROM, detect_format
+from ..types.exceptions import PyRMTKException
 
 _logger: Final = logging.getLogger(__name__)
+
+ROM_ID_TYPE: Final = click.Choice(sorted(list(FORMAT_MAP.keys())), case_sensitive=False)
+
+
+def get_rom(ctx: click.Context, path: Path, fmt: str | None = None) -> BaseROM:
+    '''Get a BaseROM instance for the given path.
+
+       fmt should be a format ID for the format to try to use for the
+       ROM. If fmt is None (the default) then format autodetection will
+       be done. If autodetection returns exactly _one_ format, then that
+       format will be used, otherwise the user will be prompted to choose
+       from the detected formats.
+
+       If autodetection fails or the ROM can't be parsed as a given
+       format, exit.'''
+    if fmt is not None:
+        if fmt in FORMAT_MAP:
+            try:
+                return FORMAT_MAP[fmt](path)
+            except (OSError, IOError):
+                click.echo(f'Failed to open file {path}', err=True)
+                ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+            except PyRMTKException:
+                click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
+                ctx.exit(ExitStatus.BAD_ROM)
+        else:
+            click.echo(f'{fmt} is not a recognized ROM format', err=True)
+            ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    try:
+        match detect_format(path):
+            case []:
+                click.echo(f'Could not determine format of {path}', err=True)
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(Format, _)]:
+                f = Format
+            case formats:
+                click.echo(f'Multiple ROM formats detected: {" ".join([x[0].META.id for x in formats])}')
+                f = FORMAT_MAP[click.prompt(
+                    'Select format to use',
+                    type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
+                    show_choices=True,
+                )]
+
+        try:
+            return f(path)
+        except PyRMTKException:
+            click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
+            ctx.exit(ExitStatus.BAD_ROM)
+    except (OSError, IOError):
+        click.echo(f'Failed to open file {path}', err=True)
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 
 @click.group()

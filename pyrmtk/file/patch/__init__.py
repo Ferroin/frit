@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final
 from frozendict import frozendict
 
 from . import bps, ips, ups
+from .base import Patch
 from .exceptions import InvalidPatch, InvalidSource, PatchError
 from .registry import REGISTRY
 
@@ -17,7 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from .base import Patch
     from ...types.format import FormatMatch
 
 
@@ -55,6 +55,7 @@ __all__ = (
     'bps',
     'ips',
     'ups',
+    'Patch',
     'InvalidPatch',
     'InvalidSource',
     'PatchError',

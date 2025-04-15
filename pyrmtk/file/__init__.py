@@ -14,14 +14,12 @@ from __future__ import annotations
 
 from .base import ROMFile
 from .exceptions import ROMFileException
-from .patch import InvalidPatch, InvalidSource, IPSPatch, PatchError, UPSPatch
+from .patch import InvalidPatch, InvalidSource, PatchError
 
 __all__ = (
     'InvalidPatch',
     'InvalidSource',
-    'IPSPatch',
     'PatchError',
     'ROMFile',
     'ROMFileException',
-    'UPSPatch',
 )
