@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
 
+from .registry import REGISTRY
 from ..file import ROMFile
-from ..types.format import FormatBase, FormatMatch, InvalidFormat
+from ..types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
@@ -457,7 +458,7 @@ class LibretroCRC(CustomHash):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FormatInfo(ObjectInfo):
+class FormatInfo(FormatMeta, ObjectInfo):
     '''Dataclass providing information about a ROM format.
 
        `name` is a user-friendly name for the format. This should include
@@ -552,7 +553,11 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
 
        Subclasses must override the _match_format() class method if
        they require more stringent format checking than the simple size
-       and file extension checks the default implementation provides.'''
+       and file extension checks the default implementation provides.
+
+       Subclasses that define the META class variable will be
+       automatically registered in PyRMTK's ROM format autodetection
+       registry.'''
     META: ClassVar[FormatInfo]
 
     def __init__(self: Self, path: Path) -> None:
@@ -563,6 +568,11 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
         self.__sha1: bytes | None = None
         self.__ra_hash: str | None = None
         self.__lr_crc: str | None = None
+
+    @classmethod
+    def __init_subclass__(cls: type[BaseROM]) -> None:
+        if hasattr(cls, 'META'):
+            REGISTRY.register(cls)
 
     @staticmethod
     def _open_file(path: Path) -> ROMFile:

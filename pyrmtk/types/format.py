@@ -6,14 +6,17 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Self, TypeVar, cast
 
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
+from .info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from types import TracebackType
 
 _FILE = TypeVar('_FILE', bound=ROBinaryFile)
@@ -70,8 +73,24 @@ class FormatMatch(IntEnum):
     FULL_MATCH = 50
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class FormatMeta(ObjectInfo):
+    '''Base class for format class metadata.'''
+    name: str
+    id: str
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'name': self.name,
+            'id': self.id,
+        }
+
+
 class FormatBase[_FILE](ROFileBase, ABC):
     '''Base class for objects representing files that must match a specific format.'''
+    META: ClassVar[FormatMeta]
+
     def __init__(self: Self, file: Path) -> None:
         self._path = file
         self._file: _FILE = self._open_file(file)
@@ -117,3 +136,79 @@ class FormatBase[_FILE](ROFileBase, ABC):
     @abstractmethod
     def _match_format(cls: type[FormatBase], file: _FILE) -> FormatMatch:
         '''Check a given path against the required format constraints.'''
+
+
+T = TypeVar('T', bound=FormatBase)
+
+
+class AutodetectionRegistry(Generic[T]):
+    '''Class for managing format autodetection.
+
+       Most users will not need to instantiate this class themselves and
+       can instead use the global registry managed by the pyrmtk.format
+       module.'''
+    __slots__ = (
+        '__formats',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__formats: set[type[T]] = set()
+
+    def formats(self: Self) -> frozenset[type[T]]:
+        '''A set containing all currently registered format classes.'''
+        return frozenset(self.__formats)
+
+    def register(self: Self, fmt: type[T]) -> None:
+        '''Register a format for autodetection.
+
+           This method is idempotent.'''
+        self.__formats.add(fmt)
+
+    def unregister(self: Self, fmt: type[T]) -> None:
+        '''Unregister a format for autodetection.
+
+           This method is idempotent.'''
+        self.__formats.remove(fmt)
+
+    def detect_format(
+        self: Self,
+        /,
+        path: Path,
+        *,
+        formats: Sequence[str] = [],
+        return_all: bool = False,
+    ) -> list[tuple[type[T], FormatMatch]]:
+        '''Run autodetection on a given path.
+
+           This will try the file_match() method of every registered
+           format class on it, returning a list of tuples consisting
+           of a format class and the FormatMatch value returned by the
+           file_match method.
+
+           Only formats with their ID listed in `formats` will be
+           checked. If `formats` is empty (the default), then all
+           registered formats will be checked.
+
+           If `return_all` is the False (the default), then only the
+           best matches will be returned. Otherwise, results from all
+           registered formats will be returned.'''
+        ret: list[tuple[type[T], FormatMatch]] = []
+        best_match = FormatMatch.POSSIBLE_MATCH
+
+        for f in self.formats():
+            if formats and f.META.id not in formats:
+                continue
+
+            r = f.file_match(path)
+
+            if return_all:
+                ret.append((f, r))
+            else:
+                if r > best_match:
+                    best_match = r
+                    ret.clear()
+
+                if r == best_match:
+                    ret.append((f, r))
+
+        return ret
