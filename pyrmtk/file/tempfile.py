@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from tempfile import mkstemp
 from typing import TYPE_CHECKING, Self
 
@@ -13,6 +14,33 @@ from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def TempFile(
+    *,
+    size: int,
+    suffix: str | None = None,
+    prefix: str | None = None,
+    dir: str | None = None,
+    level: int = 3,
+    max_block: int = 1024 * 1024,
+) -> CompressedTempFile | BytesIO:
+    '''Return a temporary file of an appropriate type for the given size.
+
+       For files of 128 MiB or less, returns a BytesIO object.
+
+       For files larger than 128 MiB, returns a CompressedTempFile object
+       generated using the other parameters.'''
+    if size <= 1024 * 1024 * 128:
+        return BytesIO()
+
+    return CompressedTempFile(
+        prefix=prefix,
+        suffix=suffix,
+        dir=dir,
+        level=level,
+        max_block=max_block,
+    )
 
 
 class CompressedTempFile(RWFileBase):
