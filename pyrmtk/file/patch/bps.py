@@ -77,9 +77,9 @@ class BPSPatch(Patch):
        UPS implementation.'''
     META = PatchMeta(
         name='BPS Patch',
-        extensions={
+        extensions=frozenset({
             '.bps',
-        },
+        }),
         id='bps',
     )
 
@@ -119,7 +119,7 @@ class BPSPatch(Patch):
             data = data[consumed:]
 
             action_id = BPSActionID(value & 0x03)
-            action_length = (value >> 2) - 1
+            action_length = (value >> 2) + 1
 
             match action_id:
                 case BPSActionID.SOURCE_READ:
@@ -138,6 +138,7 @@ class BPSPatch(Patch):
                 case BPSActionID.SOURCE_COPY | BPSActionID.TARGET_COPY:
                     rdo, consumed = ups_decode_int(data)
                     data = data[consumed:]
+                    rdo = (-1 if rdo & 0x1 else 1) * (rdo >> 1)
                     self._actions.append(BPSAction(
                         id=action_id,
                         length=action_length,
@@ -150,7 +151,7 @@ class BPSPatch(Patch):
     def info(self: Self) -> dict[str, infoprop]:
         return super().info | {
             'input': {
-                'size': self._source_size,
+                'size': self._input_size,
                 'checksum': self._source_checksum,
             },
             'output': {
@@ -221,24 +222,37 @@ class BPSPatch(Patch):
             match action.id:
                 case BPSActionID.SOURCE_READ:
                     buf = source.read(action.length)
+                    target.write(buf)
                 case BPSActionID.TARGET_READ:
-                    buf = action.data
+                    target.write(action.data)
                 case BPSActionID.SOURCE_COPY:
                     src_rdo += action.rdo
                     source.seek(src_rdo, os.SEEK_SET)
                     src_rdo += action.length
                     buf = source.read(action.length)
+                    target.write(buf)
                 case BPSActionID.TARGET_COPY:
+                    # This case is unfortunately more complicated because
+                    # the length to copy may be longer than the current
+                    # size of the target file.
+                    #
+                    # If that is the case, then data that has already
+                    # been copied is supposed to be copied again to fill
+                    # the remaining length.
+                    #
+                    # This implementation chooses to optimize for code
+                    # simplicity over performance.
                     tgt_rdo += action.rdo
-                    cur = target.tell()
-                    target.seek(tgt_rdo, os.SEEK_SET)
+
+                    for idx in range(tgt_rdo, tgt_rdo + action.length):
+                        target.seek(idx, os.SEEK_SET)
+                        buf = target.read(1)
+                        target.seek(0, os.SEEK_END)
+                        target.write(buf)
+
                     tgt_rdo += action.length
-                    buf = target.read(action.length)
-                    target.seek(cur, os.SEEK_SET)
                 case _:
                     raise RuntimeError
-
-            target.write(buf)
 
         if self._size != file_size(target):
             raise ApplyFailed
