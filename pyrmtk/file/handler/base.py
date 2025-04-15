@@ -8,22 +8,23 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from io import BytesIO
 from shutil import copyfileobj
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from ..exceptions import ROMFileException
-from ..tempfile import SpooledChunkedTempFile
+from ..tempfile import CompressedTempFile
 from ...types.exceptions import PyRMTKException
+from ...types.file import ROBinaryFile, RWBinaryFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
-
-    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -194,7 +195,13 @@ class BaseHandler(ABC):
            If it is not possible to efficiently seek to and read from
            arbitrary locations in the underlying file, this function
            should be used to get a file object to return.'''
-        ret = SpooledChunkedTempFile()
+        sz = file.seek(0, os.SEEK_END)
+        file.seek(0, os.SEEK_SET)
+
+        if sz < 1024 * 1024 * 64:
+            ret: RWBinaryFile = cast(RWBinaryFile, BytesIO())
+        else:
+            ret = CompressedTempFile()
 
         copyfileobj(file, ret, 1024 * 1024)
 
