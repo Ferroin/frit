@@ -15,17 +15,18 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import Final, Self
 
-from .base import Patch
+from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
 from .util import file_crc32, file_size, ups_decode_int
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch
+from ...types.format import FormatMatch
+from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class UPSRecord:
+class UPSRecord(ObjectInfo):
     '''A dataclass representing a single patch block in a UPS file.
 
        The UPS format uses offsets relative to the previous patch block
@@ -45,6 +46,13 @@ class UPSRecord:
     @property
     def range(self: Self) -> range:
         return range(self.offset, self.offset + self.size + 1)
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'absolute_offset': self.offset,
+            'relative_offset': self.rdo,
+        }
 
 
 class UPSPatch(Patch):
@@ -76,6 +84,14 @@ class UPSPatch(Patch):
        it’s expected to deal with are not expected to be larger than
        a few dozen MiB in size and the code ends up much _much_ cleaner
        (and marginally faster) this way.'''
+    META = PatchMeta(
+        name='UPS Patch',
+        extensions=frozenset({
+            '.ups',
+        }),
+        id='ups',
+    )
+
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
         super().__init__(patch, source)
         self._records: list[UPSRecord] = []
@@ -83,17 +99,8 @@ class UPSPatch(Patch):
         data = self._file.read(-1)
         off = 0
 
-        if not data.startswith(b'UPS1'):
-            raise InvalidPatch
-
-        patch_checksum = struct.unpack('<L', data[-4:])[0]
-        data = data[:-4]
-
-        if not zlib.crc32(data) == patch_checksum:
-            raise InvalidPatch
-
-        self._source_checksum, self._output_checksum = struct.unpack('<LL', data[-8:])
-        data = data[4:-8]
+        self._source_checksum, self._output_checksum, self._patch_checksum = struct.unpack('<LLL', data[-12:])
+        data = data[4:-12]
 
         self._source_size, consumed = ups_decode_int(data)
         data = data[consumed:]
@@ -132,8 +139,25 @@ class UPSPatch(Patch):
             if not data:
                 break
 
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return super().info | {
+            'input': {
+                'size': self._source_size,
+                'checksum': self._source_checksum,
+            },
+            'output': {
+                'size': self.size,
+                'checksum': self._output_checksum,
+            },
+            'patch_checksum': self._patch_checksum,
+            'records': [
+                x.info for x in self._records
+            ],
+        }
+
     @classmethod
-    def _match_format(cls: type[FormatBase], file: ROBinaryFile) -> FormatMatch:
+    def _match_format(cls: type[UPSPatch], file: ROBinaryFile) -> FormatMatch:
         cur = file.tell()
         file.seek(0, os.SEEK_SET)
         patch_data = file.read(-1)
@@ -142,8 +166,8 @@ class UPSPatch(Patch):
         file.seek(cur, os.SEEK_SET)
 
         head_match = magic == b'UPS1'
-        ext_match = Path(file.name).suffix == '.ups'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
+        ext_match = super()._format_match(file) > FormatMatch.NO_MATCH
 
         match (head_match and csum_valid, ext_match):
             case (True, True):

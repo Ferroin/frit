@@ -9,21 +9,45 @@ import logging
 import os
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from shutil import copyfileobj
-from typing import Final, Self, cast, overload
+from typing import ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidSource
 from .util import file_size
 from ..tempfile import CompressedTempFile, TempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase
+from ...types.format import FormatBase, FormatMatch
+from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
 
 
-class Patch(FormatBase[ROBinaryFile], ABC):
+@dataclass(kw_only=True, frozen=True, slots=True)
+class PatchMeta(ObjectInfo):
+    '''Dataclass representing information about a patch format.
+
+       `name` is the patch format name.
+
+       `extensions` is a frozenset of file extensions for the patch format.
+
+       `id` is the patch format id.'''
+    name: str
+    extensions: frozenset[str]
+    id: str
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'name': self.name,
+            'extensions': cast(list[infoprop], sorted([x for x in self.extensions])),
+            'id': self.id,
+        }
+
+
+class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
     '''Abstract base class for patch formats.
 
        Subclasses can access the opened patch file as `self._file`,
@@ -35,6 +59,8 @@ class Patch(FormatBase[ROBinaryFile], ABC):
        The current file offset for the file-like API is stored in the
        self._offset property for access by subclasses implementing the
        read() and seek() methods.'''
+    META: ClassVar[PatchMeta]
+
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
         FormatBase.__init__(self, patch)
 
@@ -67,6 +93,21 @@ class Patch(FormatBase[ROBinaryFile], ABC):
 
     def close(self: Self) -> None:
         self._file.close()
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'name': self._file.name,
+            'format': self.META.name,
+            'patched_file_size': self.size,
+        }
+
+    @classmethod
+    def _format_match(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
+        if Path(file.name).suffix in cls.META.extensions:
+            return FormatMatch.EXTENSION_MATCH
+
+        return FormatMatch.NO_MATCH
 
     @property
     def name(self: Self) -> str | Path:

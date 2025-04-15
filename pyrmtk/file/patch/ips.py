@@ -13,17 +13,18 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import Final, Self
 
-from .base import Patch
+from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
 from .util import be16_to_int, be24_to_int, be32_to_int, file_size, range_overlap
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch
+from ...types.format import FormatMatch
+from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class IPSRecord:
+class IPSRecord(ObjectInfo):
     '''Dataclass representing an IPS file record.'''
     offset: int
     size: int
@@ -32,6 +33,13 @@ class IPSRecord:
     @property
     def range(self: Self) -> range:
         return range(self.offset, self.offset + self.size)
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'offset': self.offset,
+            'size': self.size,
+        }
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -49,6 +57,14 @@ class IPSRLERecord:
     @property
     def data(self: Self) -> bytes:
         return self.value * self.rle_size
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return {
+            'type': 'RLE Data',
+            'offset': self.offset,
+            'size': self.rle_size,
+        }
 
 
 class IPSPatch(Patch):
@@ -68,12 +84,20 @@ class IPSPatch(Patch):
 
        The IPS32 format is structured in the same way, except:
 
-       - It uses the exact string 'IPS32' instead of 'PATCH',
-       - It uses a 32-bit big endian integer to indicate the offset instead of a 24-bit big endian integer.
+       - It uses the exact string 'IPS32' instead of 'PATCH' as it’s file marker.
+       - It uses 32-bit big endian integers to indicate offsets instead of 24-bit big endian integers.
 
        This class supports both formats and auto-detects which to use
        based on the five character magic number at the start of the
        file.'''
+    META = PatchMeta(
+        name='IPS Patch',
+        extensions=frozenset({
+            '.ips',
+        }),
+        id='ips',
+    )
+
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
         super().__init__(patch, source)
 
@@ -152,8 +176,17 @@ class IPSPatch(Patch):
                     data=data,
                 ))
 
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return super().info | {
+            'format': 'IPS Patch' if self._off_sz == 3 else 'IPS32 Patch',
+            'records': [
+                x.info for x in self._records
+            ],
+        }
+
     @classmethod
-    def _match_format(cls: type[FormatBase], file: ROBinaryFile) -> FormatMatch:
+    def _match_format(cls: type[IPSPatch], file: ROBinaryFile) -> FormatMatch:
         cur = file.tell()
         file.seek(0, os.SEEK_SET)
         magic = file.read(5)
@@ -162,9 +195,9 @@ class IPSPatch(Patch):
         file.seek(cur, os.SEEK_SET)
 
         head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
-        ext_match = Path(file.name).suffix == '.ips'
+        ext_match = super()._format_match(file)
 
-        match (head_match, ext_match):
+        match (head_match, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
                 return FormatMatch.FULL_MATCH
             case (True, False):

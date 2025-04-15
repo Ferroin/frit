@@ -15,11 +15,12 @@ from enum import IntEnum, unique
 from pathlib import Path
 from typing import Final, Self
 
-from .base import Patch
+from .base import Patch, PatchMeta
 from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32, file_size, ups_decode_int
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch
+from ...types.format import FormatMatch
+from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -34,12 +35,24 @@ class BPSActionID(IntEnum):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class BPSAction:
+class BPSAction(ObjectInfo):
     '''Dataclass representing a BPS patch action.'''
     id: BPSActionID
     length: int
     data: bytes = b''
     rdo: int = 0
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        ret: dict[str, infoprop] = {
+            'action': self.id.name,
+            'length': self.length,
+        }
+
+        if self.id in {BPSActionID.SOURCE_COPY, BPSActionID.TARGET_COPY}:
+            ret['relative_offset'] = self.rdo
+
+        return ret
 
 
 class BPSPatch(Patch):
@@ -62,13 +75,21 @@ class BPSPatch(Patch):
        implementation takes the simpler and marginally faster but less
        memory-efficient approach to parsing that is done for PyRMTK's
        UPS implementation.'''
+    META = PatchMeta(
+        name='BPS Patch',
+        extensions={
+            '.bps',
+        },
+        id='bps',
+    )
+
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
         super().__init__(patch, source)
         self._actions: list[BPSAction] = []
 
         data = self._file.read(-1)
 
-        self._source_checksum, self._output_checksum = struct.unpack('<LL', data[-12:-4])
+        self._source_checksum, self._output_checksum, self._patch_checksum = struct.unpack('<LLL', data[-12:])
         data = data[4:-12]
 
         self._input_size, consumed = ups_decode_int(data)
@@ -126,12 +147,29 @@ class BPSPatch(Patch):
                     raise RuntimeError
 
     @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return super().info | {
+            'input': {
+                'size': self._source_size,
+                'checksum': self._source_checksum,
+            },
+            'output': {
+                'size': self.size,
+                'checksum': self._output_checksum,
+            },
+            'patch_checksum': self._patch_checksum,
+            'actions': [
+                x.info for x in self._actions
+            ],
+        }
+
+    @property
     def metadata(self: Self) -> bytes:
         '''Embedded metadata from the patch.'''
         return self._metadata
 
     @classmethod
-    def _match_format(cls: type[FormatBase], file: ROBinaryFile) -> FormatMatch:
+    def _match_format(cls: type[BPSPatch], file: ROBinaryFile) -> FormatMatch:
         cur = file.tell()
         file.seek(0, os.SEEK_SET)
         patch_data = file.read(-1)
@@ -140,10 +178,10 @@ class BPSPatch(Patch):
         file.seek(cur, os.SEEK_SET)
 
         head_match = magic == b'BPS1'
-        ext_match = Path(file.name).suffix == '.bps'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
+        ext_match = super()._match_format(file)
 
-        match (head_match and csum_valid, ext_match):
+        match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
                 return FormatMatch.FULL_MATCH
             case (True, False):
