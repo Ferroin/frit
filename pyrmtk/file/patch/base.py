@@ -16,17 +16,18 @@ from shutil import copyfileobj
 from typing import ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidSource
+from .registry import REGISTRY
 from .util import file_size
 from ..tempfile import CompressedTempFile, TempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch
+from ...types.format import FormatBase, FormatMatch, FormatMeta
 from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class PatchMeta(ObjectInfo):
+class PatchMeta(FormatMeta, ObjectInfo):
     '''Dataclass representing information about a patch format.
 
        `name` is the patch format name.
@@ -77,6 +78,11 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
             self._source_size = None
 
         self._size = self._source_size
+
+    @classmethod
+    def __init_subclass__(cls: type[Patch]) -> None:
+        if hasattr(cls, 'META'):
+            REGISTRY.register(cls)
 
     def with_source(self: Self, source: ROBinaryFile) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
