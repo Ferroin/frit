@@ -167,9 +167,9 @@ class UPSPatch(Patch):
 
         head_match = magic == b'UPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._format_match(file) > FormatMatch.NO_MATCH
+        ext_match = super()._match_format(file)
 
-        match (head_match and csum_valid, ext_match):
+        match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
                 return FormatMatch.FULL_MATCH
             case (True, False):

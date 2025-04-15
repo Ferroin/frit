@@ -37,6 +37,7 @@ class IPSRecord(ObjectInfo):
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return {
+            'type': 'Data',
             'offset': self.offset,
             'size': self.size,
         }
@@ -195,7 +196,7 @@ class IPSPatch(Patch):
         file.seek(cur, os.SEEK_SET)
 
         head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
-        ext_match = super()._format_match(file)
+        ext_match = super()._match_format(file)
 
         match (head_match, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

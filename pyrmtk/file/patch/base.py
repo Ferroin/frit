@@ -81,7 +81,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
     @classmethod
     def __init_subclass__(cls: type[Patch]) -> None:
-        if hasattr(cls, 'META'):
+        if hasattr(cls, 'META') and cls.META is not None:
             REGISTRY.register(cls)
 
     def with_source(self: Self, source: ROBinaryFile) -> Patch:
@@ -109,7 +109,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         }
 
     @classmethod
-    def _format_match(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
+    def _match_format(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
         if Path(file.name).suffix in cls.META.extensions:
             return FormatMatch.EXTENSION_MATCH
 
