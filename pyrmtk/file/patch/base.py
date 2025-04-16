@@ -113,8 +113,9 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
     @classmethod
     def _match_format(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
-        if Path(file.name).suffix in cls.META.extensions:
-            return FormatMatch.EXTENSION_MATCH
+        for ext in cls.META.extensions:
+            if Path(file.name).suffix.startswith(ext):
+                return FormatMatch.EXTENSION_MATCH
 
         return FormatMatch.NO_MATCH
 
