@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar, cast
 
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
@@ -91,15 +91,15 @@ class FormatBase[_FILE](ROFileBase, ABC):
     '''Base class for objects representing files that must match a specific format.'''
     META: ClassVar[FormatMeta]
 
-    def __init__(self: Self, file: Path) -> None:
+    def __init__(self: Self, file: Path, *args: Any, **kwargs: Any) -> None:
         self._path = file
-        self._file: _FILE = self._open_file(file)
+        self._file: _FILE = self._open_file(file, *args, **kwargs)
 
         if self._match_format(self._file) <= FormatMatch.NO_MATCH:
             raise InvalidFormat
 
     @staticmethod
-    def _open_file(path: Path) -> _FILE:
+    def _open_file(path: Path, *args: Any, **kwargs: Any) -> _FILE:
         return cast(_FILE, path.open('rb'))
 
     def __enter__(self: Self) -> Self:

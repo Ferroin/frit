@@ -9,19 +9,20 @@ import hashlib
 import zlib
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
 
 from .registry import REGISTRY
 from ..file import ROMFile
+from ..file.patch import Patch
 from ..types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
     import re
 
-    from collections.abc import Callable, Sequence
     from struct import Struct
 
 
@@ -560,8 +561,12 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
        registry.'''
     META: ClassVar[FormatInfo]
 
-    def __init__(self: Self, path: Path) -> None:
-        FormatBase.__init__(self, path)
+    def __init__(
+        self: Self,
+        path: Path,
+        patches: Sequence[str | Path | Patch] = [],
+    ) -> None:
+        FormatBase.__init__(self, path, patches)
 
         self.__crc: int | None = None
         self.__md5: bytes | None = None
@@ -575,8 +580,8 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
             REGISTRY.register(cls)
 
     @staticmethod
-    def _open_file(path: Path) -> ROMFile:
-        return ROMFile(path)
+    def _open_file(path: Path, patches: Sequence[str | Path | Patch]) -> ROMFile:
+        return ROMFile(path, patches)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -597,6 +602,9 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
                 'retroachievements_hash': self.ra_hash,
                 'libretro_crc32_id': self.lr_crc,
             },
+            'patches': [
+                x.info for x in self.file.patches
+            ],
             'headers': [
                 x.info for x in self.headers
             ],

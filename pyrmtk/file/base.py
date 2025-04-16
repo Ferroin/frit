@@ -16,10 +16,11 @@ from frozendict import frozendict
 
 from .exceptions import ROMFileException
 from .handler import get_fileobj
+from .patch import Patch, detect_format
 from ..types.file import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
-    from types import TracebackType
+    from collections.abc import Sequence
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -71,7 +72,10 @@ class ROMFile(ROFileBase):
        ROMFile provides a file-like read-only random access interface
        for ROM files, with the following additional functionality:
 
-       - Automatic handling of common archive formats using libarchive.
+       - Automatic handling of common archive and compression formats.
+       - Support for manual handling of archives in a manner similar
+         to libretro.
+       - Manual softpatching support.
        - Additional properties are provided for quick access to
          information that is commonly needed with ROM files.
 
@@ -82,18 +86,38 @@ class ROMFile(ROFileBase):
        ISO files are _not_ managed by this (ISO ROM files need their
        own special handling).
 
-       When an archive is detected, instead of opening it as the ROM
-       file, it’s contents are scanned to try to find a ROM file to
-       load. This currently is done by simply assuming that a single
-       archive member is the file to load, and ignoring the existence
-       of any archive members with path names that match the regular
-       expressions in IGNORE_ARCHIVE_MEMBERS.
+       When an archive is detected, instead of opening it as the ROM file,
+       it’s contents are scanned to try to find a ROM file to load. This
+       currently is done by simply assuming that a single archive member
+       is the file to load, and ignoring the existence of any archive
+       members with path names that are obviously not ROM files.
 
-       When dealing with files inside archives, a
-       pyrmtk.file.tempfile.SpooledChunkedTempFile is used to cache the
-       file data (without this, the data could only be read once and
-       the archive would have to be kept open.'''
-    def __init__(self: Self, path: str | Path):
+       Manual archive handling involves the user explicitly specifying
+       the path within the archive, separated from the path to the archive
+       with a single `#` character (this was chosen to mirror libretro's
+       behavior, though it means that such paths must be quoted in most
+       command line environments). For example, to access a file called
+       `rom.bin` in an archive called `archive.zip`, you would specify
+       `archive.zip#rom.bin` as the path.
+
+       When dealing with files inside archives, a temporary file is used
+       to cache the file data (without this, the data could only be read
+       once and the archive would have to be kept open).i
+
+       Manual softpatching involves passing a list of patches to the
+       constructor via the `patches` argument. Path and str instances
+       in this list are treated as paths to patches and will use format
+       autodetection to figure out what types of patches they are. This
+       argument also accepts Patch instances directly, in which case
+       they will be used to construct new patch instances for the ROMFile
+       using the Patch.with_source() class method. Patches will be
+       applied to the ROM file in the order in which they are specified
+       in this argument.'''
+    def __init__(
+        self: Self,
+        path: str | Path,
+        patches: Sequence[str | Path | Patch] = [],
+    ) -> None:
         match path:
             case Path():
                 pass
@@ -104,15 +128,15 @@ class ROMFile(ROFileBase):
 
         self.__path = path
         self.__cpath = path
-        self.__data: None | ROBinaryFile = None
         self.__size: None | int = None
         self.__title: None | str = None
         self.__tags: None | tuple[str, ...] = None
+        self.__patches: list[Patch] = []
         self.__region: None | str = None
 
         match get_fileobj(self.__path):
             case None:
-                self.__data = self.__path.open(mode='rb')
+                self.__data: ROBinaryFile = self.__path.open(mode='rb')
                 self.__extension = self.__path.suffix
                 self.__name = self.__path.stem
             case (cpath, fileobj):
@@ -124,53 +148,71 @@ class ROMFile(ROFileBase):
                 raise RuntimeError
 
         self.__data.seek(0)
+        self.__base_data = self.__data
 
-    def __enter__(self: Self) -> Self:
-        if self.__data is not None:
-            self.__data.__enter__()
+        if patches:
+            for patch in patches:
+                match patch:
+                    case str() | Path():
+                        match detect_format(Path(patch)):
+                            case []:
+                                raise ROMFileException(f'Could not determine format of {patch} patch file')
+                            case [(fmt, _)]:
+                                self.__patches.append(fmt(
+                                    Path(patch),
+                                    self.__data,
+                                ))
+                            case _:
+                                raise ROMFileException(f'Multiple patch formats match {patch}')
+                    case Patch():
+                        self.__patches.append(patch.with_source(self.__data))
+                    case _:
+                        raise ROMFileException(f'Invalid patch specification: {patch}')
 
-        return self
-
-    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
-        self.close()
+                self.__data = self.__patches[-1]
 
     @property
-    def _file(self: Self) -> ROBinaryFile:
-        '''The underlying file object managed by the ROMFile instance.
+    def patches(self: Self) -> Sequence[Patch]:
+        '''A sequence of Patch objects that have been applied to the ROMFile instance.'''
+        return tuple(self.__patches)
 
-           This is exposed solely for testing purposes and should not
-           be used by application code.
+    @property
+    def file(self: Self) -> ROMFile:
+        '''A ROMFile instance representing the unmodified ROM file.
 
-           Writes to this file object may not show up correctly when
-           reading the ROMFile object.'''
-        if self.__data is not None:
-            return self.__data
-        else:
-            raise ROMFileException('ROMFile is already closed.')
+           If there are no patches applied to the ROMFile instance,
+           then this will return the instance directly. Otherwise, it
+           will return a newly constructed ROMFile instance with the
+           patches removed.'''
+        if not self.__patches:
+            return self
+
+        return self.__class__(self.__path, [])
 
     def close(self: Self) -> None:
-        if self.__data is not None:
-            self.__data.close()
-            self.__data = None
+        for p in reversed(self.__patches):
+            p.close()
+
+        self.__base_data.close()
 
     @property
     def closed(self: Self) -> bool:
-        return self.__data is None
+        return self.__data.closed
 
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
-        if self.__data is not None:
+        if not self.__data.closed:
             return self.__data.seek(offset, whence)
         else:
             raise ValueError('seek of closed file')
 
     def tell(self: Self) -> int:
-        if self.__data is not None:
+        if not self.__data.closed:
             return self.__data.tell()
         else:
             raise ValueError('tell of closed file')
 
     def read(self: Self, size: int | None = -1, /) -> bytes:
-        if self.__data is not None:
+        if not self.__data.closed:
             if size is None:
                 size = -1
 
