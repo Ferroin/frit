@@ -78,7 +78,14 @@ def format_info(
     '--quiet', is_flag=True, default=False,
     help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
 )
-@click.argument('ROMFILE', type=Path)
+@click.argument('ROMFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
 @click.pass_context
 def detect(
     ctx: click.Context,
@@ -124,7 +131,14 @@ def detect(
     type=ROM_ID_TYPE,
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
-@click.argument('ROMFILE', type=Path)
+@click.argument('ROMFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
 @click.pass_context
 def info(
     ctx: click.Context,
