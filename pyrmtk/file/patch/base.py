@@ -15,12 +15,12 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import ClassVar, Final, Self, cast, overload
 
-from .exceptions import InvalidSource
+from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
 from .util import file_size
 from ..tempfile import CompressedTempFile, TempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch, FormatMeta
+from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ...types.info import ObjectInfo, infoprop
 
 _logger: Final = logging.getLogger(__name__)
@@ -63,7 +63,10 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
     META: ClassVar[PatchMeta]
 
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
-        FormatBase.__init__(self, patch)
+        try:
+            FormatBase.__init__(self, patch)
+        except InvalidFormat:
+            raise InvalidPatch
 
         self._source = source
         self._offset = 0

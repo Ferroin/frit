@@ -25,6 +25,7 @@ PyRMTK aims to resolve that as much as possible.
 - Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
   playlists).
+- Support for applying patches to ROM files.
 
 ### Supported ROM file types
 
@@ -55,7 +56,6 @@ PyRMTK aims to resolve that as much as possible.
 - Linux OCI image for easy usage of the CLI tool on any Linux system (including WSL2).
 - Support for extracting ROMs from supported archive file formats.
 - Support for compressing ROMs into ZIP or 7-zip archives.
-- Support for applying patches to ROM files.
 - Support for [libretro-style soft-patching](https://docs.libretro.com/guides/softpatching/). This is significant
   because it means you can check all the properties of a ROM file _without_ having to apply the patches to it.
 - Support for format conversion of supported ROM formats (for example, converting an ISO to a CHD).

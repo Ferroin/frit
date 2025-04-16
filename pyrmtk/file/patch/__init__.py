@@ -11,7 +11,7 @@ from frozendict import frozendict
 
 from . import bps, ips, ups
 from .base import Patch
-from .exceptions import InvalidPatch, InvalidSource, PatchError
+from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from .registry import REGISTRY
 
 if TYPE_CHECKING:
@@ -56,6 +56,7 @@ __all__ = (
     'ips',
     'ups',
     'Patch',
+    'ApplyFailed',
     'InvalidPatch',
     'InvalidSource',
     'PatchError',

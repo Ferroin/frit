@@ -9,13 +9,14 @@ import logging
 import logging.config
 
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 
 import click
 
 from .util import ExitStatus
-from ..file.patch import FORMAT_MAP, Patch, detect_format
+from ..file.patch import FORMAT_MAP, ApplyFailed, InvalidPatch, InvalidSource, Patch, detect_format
 from ..types.exceptions import PyRMTKException
+from ..types.file import ROBinaryFile, RWBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -40,9 +41,9 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
             except (OSError, IOError):
                 click.echo(f'Failed to open file {path}', err=True)
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
-            except PyRMTKException:
+            except InvalidPatch:
                 click.echo(f'Parsing {path} as {fmt} patch failed', err=True)
-                ctx.exit(ExitStatus.BAD_ROM)
+                ctx.exit(ExitStatus.BAD_PATCH)
         else:
             click.echo(f'{fmt} is not a recognized patch format', err=True)
             ctx.exit(ExitStatus.INVALID_FORMAT)
@@ -201,6 +202,116 @@ def info(
     '''Dump information about a patch.'''
     patch = get_patch(ctx, patchfile, fmt)
     click.echo(patch.yaml)
+
+
+@patch.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def check(
+    ctx: click.Context,
+    inputfile: Path,
+    patchfile: Path,
+    fmt: str | None = None,
+) -> None:
+    '''Check if a patch can be applied to a file.
+
+       This performs verification of INPUTFILE based on information
+       embedded in PATCHFILE (usually this checks the size and checksum
+       of the file).'''
+    patch = get_patch(ctx, patchfile, fmt)
+
+    with inputfile.open('rb') as infile:
+        if patch.verify(
+            cast(ROBinaryFile, infile),
+        ):
+            click.echo(f'{inputfile} is a valid input file for {patchfile}')
+            ctx.exit(ExitStatus.SUCCESS)
+        else:
+            click.echo(f'{inputfile} is not a valid input file for {patchfile}')
+            ctx.exit(ExitStatus.PATCH_FAILED)
+
+
+@patch.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def apply(
+    ctx: click.Context,
+    inputfile: Path,
+    patchfile: Path,
+    outputfile: Path,
+    fmt: str | None = None,
+) -> None:
+    '''Apply a patch to a file.
+
+       Apply PATCHFILE to INPUTFILE and write the result to OUTPUTFILE.
+
+       If the patch embeds information about the expected properties
+       of the input file, then INPUTFILE will be verified against those
+       properties prior to applying the patch. Similarly, if the patch
+       embeds information about the expected state of the output file,
+       it will be verified prior to the command exiting.'''
+    patch = get_patch(ctx, patchfile, fmt)
+
+    with inputfile.open('rb') as infile, outputfile.open('w+b') as outfile:
+        try:
+            patch.apply(
+                cast(ROBinaryFile, infile),
+                cast(RWBinaryFile, outfile),
+            )
+        except InvalidSource:
+            click.echo('Source file is not valid for patch')
+            ctx.exit(ExitStatus.INVALID_SOURCE)
+        except ApplyFailed:
+            click.echo('Failed to apply patch correctly')
+            ctx.exit(ExitStatus.PATCH_FAILED)
 
 
 COMMANDS: Final = (

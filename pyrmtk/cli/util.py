@@ -22,3 +22,6 @@ class ExitStatus(IntEnum):
     AUTODETECTION_FAILED = 3
     BAD_ROM = 4
     INVALID_FORMAT = 5
+    BAD_PATCH = 6
+    INVALID_SOURCE = 7
+    PATCH_FAILED = 8
