@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from typing import TYPE_CHECKING, Final, Self
 
@@ -37,7 +38,9 @@ class ZstdHandler(BaseHandler):
             return (path, ROSeekableZstdWrapper(path))
 
         with ZstdWrapper(path) as f:
-            return (path, self.tempfile(f))
+            sz = f.seek(0, os.SEEK_END)
+            f.seek(0, os.SEEK_SET)
+            return (path, self.tempfile(f, sz))
 
 
 __all__ = (

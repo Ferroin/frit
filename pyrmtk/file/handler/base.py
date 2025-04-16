@@ -187,7 +187,7 @@ class BaseHandler(ABC):
            If the handler cannot handle a given file for some reason,
            it should log an error and return None.'''
 
-    def tempfile(self: Self, file: ROBinaryFile) -> ROBinaryFile:
+    def tempfile(self: Self, file: ROBinaryFile, size: int) -> ROBinaryFile:
         '''Copy the contents of a file object to a temporary file.
 
            Returns the temporary file as a file object.
@@ -195,10 +195,7 @@ class BaseHandler(ABC):
            If it is not possible to efficiently seek to and read from
            arbitrary locations in the underlying file, this function
            should be used to get a file object to return.'''
-        sz = file.seek(0, os.SEEK_END)
-        file.seek(0, os.SEEK_SET)
-
-        if sz < 1024 * 1024 * 64:
+        if size < 1024 * 1024 * 64:
             ret: RWBinaryFile = cast(RWBinaryFile, BytesIO())
         else:
             ret = CompressedTempFile()

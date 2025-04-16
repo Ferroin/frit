@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import bz2
 import logging
+import os
 
 from typing import TYPE_CHECKING, Final, Self
 
@@ -32,7 +33,9 @@ class BZip2Handler(BaseHandler):
 
     def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
         with bz2.open(path, 'rb') as f:
-            return (path, self.tempfile(f))
+            sz = f.seek(0, os.SEEK_END)
+            f.seek(0, os.SEEK_SET)
+            return (path, self.tempfile(f, sz))
 
 
 __all__ = (
