@@ -221,6 +221,7 @@ class BPSPatch(Patch):
         for action in self._actions:
             match action.id:
                 case BPSActionID.SOURCE_READ:
+                    source.seek(target.tell(), os.SEEK_SET)
                     buf = source.read(action.length)
                     target.write(buf)
                 case BPSActionID.TARGET_READ:

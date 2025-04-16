@@ -243,11 +243,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         if self._temp is None:
             sz = self.size if self.size is not None else file_size(self._source)
 
-            self._temp = TempFile(
-                size=sz,
-                suffix=Path(self._source.name).suffix,
-                prefix=Path(self._source.name).stem,
-            )
+            self._temp = TempFile(size=sz)
 
         if not self._temp_populated:
             self._apply(self._source, cast(RWBinaryFile, self._temp))
