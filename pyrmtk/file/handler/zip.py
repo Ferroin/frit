@@ -35,7 +35,7 @@ class ZipHandler(BaseHandler):
                 try:
                     with zipfile.ZipFile(path, 'r') as z:
                         member = self.select_archive_member(z.namelist())
-                        sz = z.get_info(member).file_size
+                        sz = z.getinfo(member).file_size
 
                         with z.open(member, 'r') as f:
                             data = self.tempfile(f, sz)
@@ -46,7 +46,7 @@ class ZipHandler(BaseHandler):
             case (archive_path, member_name):
                 try:
                     with zipfile.ZipFile(archive_path, 'r') as z:
-                        sz = z.get_info(member_name).file_size
+                        sz = z.getinfo(member_name).file_size
 
                         with z.open(member_name, 'r') as f:
                             data = self.tempfile(f, sz)
