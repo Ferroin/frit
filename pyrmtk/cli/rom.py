@@ -32,6 +32,7 @@ def get_rom(
     fmt: str | None = None,
     pfmt: str | None = None,
     patches: Sequence[Path] = [],
+    autopatch: bool = True,
 ) -> BaseROM:
     '''Get a BaseROM instance for the given path.
 
@@ -53,7 +54,7 @@ def get_rom(
     if fmt is not None:
         if fmt in FORMAT_MAP:
             try:
-                return FORMAT_MAP[fmt](path, apply_patches)
+                return FORMAT_MAP[fmt](path, apply_patches, autopatch)
             except (OSError, IOError):
                 click.echo(f'Failed to open file {path}', err=True)
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -80,7 +81,7 @@ def get_rom(
                 )]
 
         try:
-            return f(path, apply_patches)
+            return f(path, apply_patches, autopatch)
         except PyRMTKException:
             click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
             ctx.exit(ExitStatus.BAD_ROM)
@@ -219,6 +220,10 @@ def detect(
     type=PATCH_ID_TYPE,
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
+@click.option(
+    '--autopatch/--no-autopatch', default=True,
+    help='Automaticaly softpatch the ROM with discovered patches.',
+)
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -234,9 +239,20 @@ def info(
     patch: list[Path] = [],
     fmt: str | None = None,
     pfmt: str | None = None,
+    autopatch: bool = True,
 ) -> None:
-    '''Dump information about a ROM.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch)
+    '''Dump information about a ROM.
+
+       This command supports softpatching of ROM images. The output will
+       reflect the values after the ROM is modified by any patches for the
+       ROM that were either manually specified with the --patch option,
+       or automatically detected.
+
+       Automatic detection of patches uses PyRMTK's standard rules for
+       finding patches. YOu can list what patches would be applied using
+       the `patch auto list` command. Automatic softpatching can be
+       disabled by specifying the `--no-autopatch` option.'''
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
     click.echo(rom.yaml)
 
 

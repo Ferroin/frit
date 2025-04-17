@@ -86,7 +86,7 @@ class UPSPatch(Patch):
        (and marginally faster) this way.'''
     META = PatchMeta(
         name='UPS Patch',
-        extensions=frozenset({
+        file_extensions=frozenset({
             '.ups',
         }),
         id='ups',

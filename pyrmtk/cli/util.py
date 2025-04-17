@@ -25,3 +25,4 @@ class ExitStatus(IntEnum):
     BAD_PATCH = 6
     INVALID_SOURCE = 7
     PATCH_FAILED = 8
+    NO_PATCHES = 9

@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Never, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Never, Self
 
 from .registry import REGISTRY
 from ..file import ROMFile
@@ -459,7 +459,7 @@ class LibretroCRC(CustomHash):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FormatInfo(FormatMeta, ObjectInfo):
+class FormatInfo(FormatMeta):
     '''Dataclass providing information about a ROM format.
 
        `name` is a user-friendly name for the format. This should include
@@ -477,7 +477,7 @@ class FormatInfo(FormatMeta, ObjectInfo):
 
        `file_extensions` is a frozenset of file extensions that are
        used for the ROM format. If the format uses the `bin` extension and
-       is agsingle-file format, flag that with `bin_valid` instead. If
+       is a single-file format, flag that with `bin_valid` instead. If
        the format is a multi-file format, then only the extensions for
        the primary file should be listed (for example, for optical media
        formats that support bin/cue, only 'cue' should be listed).
@@ -511,9 +511,6 @@ class FormatInfo(FormatMeta, ObjectInfo):
 
        `lr_crc` is a CustomHash class that implements the libretro
        'crc32' ID for the ROM format.'''
-    name: str
-    id: str
-    file_extensions: frozenset[str]
     preferred_file_extension: str
     bin_valid: bool
     platform: str
@@ -526,10 +523,7 @@ class FormatInfo(FormatMeta, ObjectInfo):
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
-        ret: dict[str, infoprop] = {
-            'name': self.name,
-            'id': self.id,
-            'file_extensions': cast(list[infoprop], sorted(list(self.file_extensions))),
+        return super().info | {
             'preferred_file_extension': self.preferred_file_extension,
             'bin_recognized': self.bin_valid,
             'size_constraints': {
@@ -542,8 +536,6 @@ class FormatInfo(FormatMeta, ObjectInfo):
             'retroachievements_hash_type': self.ra_hash.NAME,
             'libretro_crc32_id_type': self.lr_crc.NAME,
         }
-
-        return ret
 
 
 class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
@@ -565,8 +557,9 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
         self: Self,
         path: Path,
         patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = True,
     ) -> None:
-        FormatBase.__init__(self, path, patches)
+        FormatBase.__init__(self, path, patches, autopatch)
 
         self.__crc: int | None = None
         self.__md5: bytes | None = None
@@ -580,8 +573,12 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
             REGISTRY.register(cls)
 
     @staticmethod
-    def _open_file(path: Path, patches: Sequence[str | Path | Patch] = []) -> ROMFile:
-        return ROMFile(path, patches)
+    def _open_file(
+        path: Path,
+        patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = True
+    ) -> ROMFile:
+        return ROMFile(path, patches, autopatch)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -783,8 +780,12 @@ class FlatHeaderROM(BaseROM):
        HEADERS class variable.
 
        Also includes a simple implementation of the file_match() method.'''
-    def __init__(self: Self, path: Path, patches: Sequence[str | Path | Patch] = []) -> None:
-        super().__init__(path, patches)
+    def __init__(
+        self: Self,
+        path: Path, patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = True,
+    ) -> None:
+        super().__init__(path, patches, autopatch)
         self._headers: list[ROMHeader] = []
 
         assert self.META.headers

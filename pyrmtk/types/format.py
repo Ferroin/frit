@@ -78,12 +78,14 @@ class FormatMeta(ObjectInfo):
     '''Base class for format class metadata.'''
     name: str
     id: str
+    file_extensions: frozenset[str]
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return {
             'name': self.name,
             'id': self.id,
+            'file_extensions': cast(list[infoprop], sorted(list(self.file_extensions))),
         }
 
 
@@ -160,6 +162,12 @@ class AutodetectionRegistry(Generic[T]):
     def formats(self: Self) -> frozenset[type[T]]:
         '''A set containing all currently registered format classes.'''
         return frozenset(self.__formats)
+
+    def extensions(self: Self) -> frozenset[str]:
+        '''A set containing all file extensions for all currently registered format classes.'''
+        return frozenset.union(*[
+            x.META.file_extensions for x in self.__formats
+        ])
 
     def register(self: Self, fmt: type[T]) -> None:
         '''Register a format for autodetection.

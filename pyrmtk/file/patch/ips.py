@@ -93,7 +93,7 @@ class IPSPatch(Patch):
        file.'''
     META = PatchMeta(
         name='IPS Patch',
-        extensions=frozenset({
+        file_extensions=frozenset({
             '.ips',
         }),
         id='ips',

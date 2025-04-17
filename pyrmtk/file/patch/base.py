@@ -27,25 +27,14 @@ _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class PatchMeta(FormatMeta, ObjectInfo):
+class PatchMeta(FormatMeta):
     '''Dataclass representing information about a patch format.
 
        `name` is the patch format name.
 
-       `extensions` is a frozenset of file extensions for the patch format.
+       `file_extensions` is a frozenset of file extensions for the patch format.
 
        `id` is the patch format id.'''
-    name: str
-    extensions: frozenset[str]
-    id: str
-
-    @property
-    def info(self: Self) -> dict[str, infoprop]:
-        return {
-            'name': self.name,
-            'extensions': cast(list[infoprop], sorted([x for x in self.extensions])),
-            'id': self.id,
-        }
 
 
 class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
@@ -113,7 +102,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
     @classmethod
     def _match_format(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
-        for ext in cls.META.extensions:
+        for ext in cls.META.file_extensions:
             if Path(file.name).suffix.startswith(ext):
                 return FormatMatch.EXTENSION_MATCH
 

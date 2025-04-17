@@ -77,7 +77,7 @@ class BPSPatch(Patch):
        UPS implementation.'''
     META = PatchMeta(
         name='BPS Patch',
-        extensions=frozenset({
+        file_extensions=frozenset({
             '.bps',
         }),
         id='bps',

@@ -85,14 +85,8 @@ def _prep_serialize(value: infoprop) -> safe_infoprop:
         case None | '':
             return 'None'
         case list() | tuple() | set() | frozenset():
-            if not value:
-                return 'None'
-
             return list([_prep_serialize(x) for x in value])
         case dict() | frozendict():
-            if not value:
-                return 'None'
-
             return {
                 k: _prep_serialize(v) for k, v in value.items()
             }

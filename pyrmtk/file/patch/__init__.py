@@ -21,9 +21,31 @@ if TYPE_CHECKING:
     from ...types.format import FormatMatch
 
 
+def get_autopatches(path: Path) -> Sequence[str]:
+    '''Get a list of patches to apply for automatic softpatching for a givne path.'''
+    ret = []
+    patch_name = path.stem
+
+    for extension in sorted([x for x in extensions()]):
+        for item in sorted(
+            [
+                x for x in path.parent.glob(f'{patch_name}{extension}*')
+            ],
+            key=lambda x: x.suffix,
+        ):
+            ret.append(str(item))
+
+    return ret
+
+
 def formats() -> frozenset[type[Patch]]:
     '''Return a set of all formats registered for autodetection.'''
     return REGISTRY.formats()
+
+
+def extensions() -> frozenset[str]:
+    '''Return a set of all file extensions for all formats registered for autodetection.'''
+    return REGISTRY.extensions()
 
 
 def detect_format(path: Path, *, formats: Sequence[str] = [], return_all: bool = False) -> list[tuple[type[Patch], FormatMatch]]:

@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Final, cast
 
 import click
+import yaml
 
 from .util import ExitStatus
-from ..file.patch import FORMAT_MAP, ApplyFailed, InvalidPatch, InvalidSource, Patch, detect_format
+from ..file.patch import FORMAT_MAP, ApplyFailed, InvalidPatch, InvalidSource, Patch, detect_format, get_autopatches
 from ..types.exceptions import PyRMTKException
 from ..types.file import ROBinaryFile, RWBinaryFile
 
@@ -312,6 +313,105 @@ def apply(
         except ApplyFailed:
             click.echo('Failed to apply patch correctly')
             ctx.exit(ExitStatus.PATCH_FAILED)
+
+
+@patch.group('auto')
+def auto_cmd() -> None:
+    '''Commands for handling automatic softpatching.'''
+    pass
+
+
+@auto_cmd.command('list')
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def auto_list(
+    ctx: click.Context,
+    inputfile: Path,
+) -> None:
+    '''List patches that would be used for automatic softpatching.
+
+       This searches for patches that would be used for automatic
+       softpatching of INPUTFILE and prints a list of those patches.'''
+    autopatches = get_autopatches(inputfile)
+    click.echo(yaml.dump(
+        autopatches,
+        default_flow_style=False,
+        sort_keys=False,
+    ))
+
+
+@auto_cmd.command('apply')
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def auto_apply(
+    ctx: click.Context,
+    inputfile: Path,
+    outputfile: Path,
+) -> None:
+    '''Automatically apply patches.
+
+       Detect patches for INPUTFILE, apply them, and then write the result to OUTPUTFILE.
+
+       If no patches are detected, this command will exit with a non-zero exit status.
+
+       This uses the same logic as pyrmtk's automatic softpatching. You
+       can list the patches that would be applied using the `patch auto
+       list` command.'''
+    autopatches = get_autopatches(inputfile)
+
+    if not autopatches:
+        click.echo(f'No patches found for {inputfile}', err=True)
+        ctx.exit(ExitStatus.NO_PATCHES)
+
+    with outputfile.open('w+b') as outfile:
+        with inputfile.open('rb') as infile:
+            p = get_patch(ctx, Path(autopatches[0]))
+            try:
+                p.apply(
+                    cast(ROBinaryFile, infile),
+                    cast(RWBinaryFile, outfile),
+                )
+            except InvalidSource:
+                click.echo('Source file is not valid for patch')
+                ctx.exit(ExitStatus.INVALID_SOURCE)
+            except ApplyFailed:
+                click.echo('Failed to apply patch correctly')
+                ctx.exit(ExitStatus.PATCH_FAILED)
+
+        for item in autopatches[1:]:
+            p = get_patch(ctx, Path(item))
+            try:
+                p.apply(
+                    cast(RWBinaryFile, outfile),
+                )
+            except InvalidSource:
+                click.echo('Source file is not valid for patch')
+                ctx.exit(ExitStatus.INVALID_SOURCE)
+            except ApplyFailed:
+                click.echo('Failed to apply patch correctly')
+                ctx.exit(ExitStatus.PATCH_FAILED)
 
 
 COMMANDS: Final = (

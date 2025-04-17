@@ -9,6 +9,7 @@ import logging
 import os
 import re
 
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
@@ -16,7 +17,7 @@ from frozendict import frozendict
 
 from .exceptions import ROMFileException
 from .handler import get_fileobj
-from .patch import Patch, detect_format
+from .patch import Patch, detect_format, get_autopatches
 from ..types.file import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
@@ -76,6 +77,7 @@ class ROMFile(ROFileBase):
        - Support for manual handling of archives in a manner similar
          to libretro.
        - Manual softpatching support.
+       - Automatic softpatching using the same logic as libretro.
        - Additional properties are provided for quick access to
          information that is commonly needed with ROM files.
 
@@ -112,11 +114,20 @@ class ROMFile(ROFileBase):
        they will be used to construct new patch instances for the ROMFile
        using the Patch.with_source() class method. Patches will be
        applied to the ROM file in the order in which they are specified
-       in this argument.'''
+       in this argument.
+
+       Automatic softpatching is controlled by the `autopatch` parameter
+       and is disabled by default. When enabled, it will search for
+       patch files in reocgnized formats alongside the ROM file, sort
+       them lexically by extension, and then apply them to the ROM file
+       in the same manner as with manually specified patches. Manual
+       patches are applied _after_ any patches detected by automatic
+       softpatching.'''
     def __init__(
         self: Self,
         path: str | Path,
         patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = False,
     ) -> None:
         match path:
             case Path():
@@ -150,8 +161,13 @@ class ROMFile(ROFileBase):
         self.__data.seek(0)
         self.__base_data = self.__data
 
-        if patches:
-            for patch in patches:
+        if autopatch:
+            autopatches = get_autopatches(self.__cpath.with_name(self.__cpath.name.split('#')[0]))
+        else:
+            autopatches = []
+
+        if patches or autopatches:
+            for patch in chain(autopatches, patches):
                 match patch:
                     case str() | Path():
                         match detect_format(Path(patch)):
