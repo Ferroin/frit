@@ -274,7 +274,7 @@ def check(
     path_type=Path,
 ))
 @click.argument('OUTPUTFILE', type=click.Path(
-    exists=True,
+    exists=False,
     file_okay=True,
     dir_okay=False,
     readable=True,

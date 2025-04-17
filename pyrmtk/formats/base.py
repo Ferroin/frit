@@ -580,7 +580,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
             REGISTRY.register(cls)
 
     @staticmethod
-    def _open_file(path: Path, patches: Sequence[str | Path | Patch]) -> ROMFile:
+    def _open_file(path: Path, patches: Sequence[str | Path | Patch] = []) -> ROMFile:
         return ROMFile(path, patches)
 
     @property
@@ -783,8 +783,8 @@ class FlatHeaderROM(BaseROM):
        HEADERS class variable.
 
        Also includes a simple implementation of the file_match() method.'''
-    def __init__(self: Self, path: Path) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, patches: Sequence[str | Path | Patch] = []) -> None:
+        super().__init__(path, patches)
         self._headers: list[ROMHeader] = []
 
         assert self.META.headers

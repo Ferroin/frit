@@ -9,20 +9,30 @@ import logging
 import logging.config
 
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import click
 
+from .patch import PATCH_ID_TYPE, get_patch
 from .util import ExitStatus
 from ..formats import FORMAT_MAP, BaseROM, detect_format
 from ..types.exceptions import PyRMTKException
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 _logger: Final = logging.getLogger(__name__)
 
 ROM_ID_TYPE: Final = click.Choice(sorted(list(FORMAT_MAP.keys())), case_sensitive=False)
 
 
-def get_rom(ctx: click.Context, path: Path, fmt: str | None = None) -> BaseROM:
+def get_rom(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    patches: Sequence[Path] = [],
+) -> BaseROM:
     '''Get a BaseROM instance for the given path.
 
        fmt should be a format ID for the format to try to use for the
@@ -33,10 +43,17 @@ def get_rom(ctx: click.Context, path: Path, fmt: str | None = None) -> BaseROM:
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
+    if patches:
+        apply_patches = [
+            get_patch(ctx, x, pfmt) for x in patches
+        ]
+    else:
+        apply_patches = []
+
     if fmt is not None:
         if fmt in FORMAT_MAP:
             try:
-                return FORMAT_MAP[fmt](path)
+                return FORMAT_MAP[fmt](path, apply_patches)
             except (OSError, IOError):
                 click.echo(f'Failed to open file {path}', err=True)
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -63,7 +80,7 @@ def get_rom(ctx: click.Context, path: Path, fmt: str | None = None) -> BaseROM:
                 )]
 
         try:
-            return f(path)
+            return f(path, apply_patches)
         except PyRMTKException:
             click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
             ctx.exit(ExitStatus.BAD_ROM)
@@ -102,7 +119,7 @@ def format_list(
             click.echo(f'{fmt_id}: {FORMAT_MAP[fmt_id].META.name}')
 
 
-@format_cmd.command()
+@format_cmd.command('info')
 @click.argument('format_id')
 @click.pass_context
 def format_info(
@@ -184,6 +201,24 @@ def detect(
     type=ROM_ID_TYPE,
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
+@click.option(
+    '--patch', '-p', 'patch', default=[],
+    multiple=True,
+    type=click.Path(
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+        allow_dash=False,
+        path_type=Path,
+    ),
+    help='Specify patches to softpatch the ROM with. May be specified more than once.',
+)
+@click.option(
+    '--patch-format', 'pfmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
+)
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -196,10 +231,12 @@ def detect(
 def info(
     ctx: click.Context,
     romfile: Path,
+    patch: list[Path] = [],
     fmt: str | None = None,
+    pfmt: str | None = None,
 ) -> None:
     '''Dump information about a ROM.'''
-    rom = get_rom(ctx, romfile, fmt)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch)
     click.echo(rom.yaml)
 
 

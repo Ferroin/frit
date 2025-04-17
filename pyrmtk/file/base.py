@@ -143,7 +143,7 @@ class ROMFile(ROFileBase):
                 self.__data = fileobj
                 self.__cpath = cpath
                 self.__extension = cpath.suffix
-                self.__name = cpath.stem
+                self.__name = cpath.stem.split('#')[-1]
             case _:
                 raise RuntimeError
 
@@ -193,7 +193,8 @@ class ROMFile(ROFileBase):
         for p in reversed(self.__patches):
             p.close()
 
-        self.__base_data.close()
+            if hasattr(self, '__base_data'):
+                self.__base_data.close()
 
     @property
     def closed(self: Self) -> bool:
