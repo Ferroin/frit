@@ -12,15 +12,14 @@ import re
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path
 from shutil import copyfileobj
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 from ..exceptions import ROMFileException
-from ..tempfile import CompressedTempFile
+from ..tempfile import SpooledCompressedTempFile
 from ...types.exceptions import PyRMTKException
-from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.file import ROBinaryFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Set
@@ -270,7 +269,7 @@ class BaseHandler(ABC):
            If the handler cannot handle a given file for some reason,
            it should log an error and return None.'''
 
-    def tempfile(self: Self, file: ROBinaryFile, size: int) -> ROBinaryFile:
+    def tempfile(self: Self, file: ROBinaryFile) -> ROBinaryFile:
         '''Copy the contents of a file object to a temporary file.
 
            Returns the temporary file as a file object.
@@ -278,10 +277,7 @@ class BaseHandler(ABC):
            If it is not possible to efficiently seek to and read from
            arbitrary locations in the underlying file, this function
            should be used to get a file object to return.'''
-        if size < 1024 * 1024 * 64:
-            ret: RWBinaryFile = cast(RWBinaryFile, BytesIO())
-        else:
-            ret = CompressedTempFile()
+        ret = SpooledCompressedTempFile()
 
         copyfileobj(file, ret, 1024 * 1024)
 

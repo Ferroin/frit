@@ -38,9 +38,7 @@ class ZstdHandler(BaseHandler):
             return (CanonicalPath(path), ROSeekableZstdWrapper(path))
 
         with ZstdWrapper(path) as f:
-            sz = f.seek(0, os.SEEK_END)
-            f.seek(0, os.SEEK_SET)
-            return (CanonicalPath(path), self.tempfile(f, sz))
+            return (CanonicalPath(path), self.tempfile(f))
 
 
 __all__ = (

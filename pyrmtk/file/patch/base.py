@@ -18,7 +18,7 @@ from typing import ClassVar, Final, Self, cast, overload
 from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
 from .util import file_size
-from ..tempfile import CompressedTempFile, TempFile
+from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ...types.info import ObjectInfo, infoprop
@@ -59,7 +59,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
         self._source = source
         self._offset = 0
-        self._temp: None | CompressedTempFile | BytesIO = None
+        self._temp: None | SpooledCompressedTempFile = None
         self._temp_populated = False
 
         if self._source is not None:
@@ -197,9 +197,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
            Subclasses can provide their own implementation of this method
            to allow for optimized in-place patching.'''
-        sz = self.size if self.size is not None else file_size(source)
-
-        with TempFile(size=sz) as f:
+        with SpooledCompressedTempFile() as f:
             self._apply(source, cast(RWBinaryFile, f))
 
             source.seek(0, os.SEEK_SET)
@@ -230,9 +228,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         assert self._source is not None
 
         if self._temp is None:
-            sz = self.size if self.size is not None else file_size(self._source)
-
-            self._temp = TempFile(size=sz)
+            self._temp = SpooledCompressedTempFile()
 
         if not self._temp_populated:
             self._apply(self._source, cast(RWBinaryFile, self._temp))

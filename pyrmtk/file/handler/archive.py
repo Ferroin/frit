@@ -57,8 +57,7 @@ class LibarchiveHandler(BaseHandler):
                     return None
                 else:
                     member = self.select_archive_member(archive.iterpaths())
-                    rs = archive.readstream(member)
-                    data = self.tempfile(rs, rs.size)
+                    data = self.tempfile(archive.readstream(member))
                     cpath = self.get_canonical_path(path, member)
                 finally:
                     archive.close()
@@ -76,8 +75,7 @@ class LibarchiveHandler(BaseHandler):
                     except Exception:
                         raise ROMFileException(f'Failed to open archive member {member_name} in {str(archive_path)}')
 
-                    rs = archive.readstream(member)
-                    data = self.tempfile(rs, rs.size)
+                    data = self.tempfile(archive.readstream(member))
                     cpath = CanonicalPath(archive_path, member_name)
                 finally:
                     archive.close()

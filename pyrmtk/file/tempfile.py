@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
+import os
+
 from io import BytesIO
+from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Self
 
@@ -14,29 +17,6 @@ from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-def TempFile(
-    *,
-    size: int,
-    suffix: str | None = None,
-    prefix: str | None = None,
-    dir: str | None = None,
-) -> CompressedTempFile | BytesIO:
-    '''Return a temporary file of an appropriate type for the given size.
-
-       For files of 128 MiB or less, returns a BytesIO object.
-
-       For files larger than 128 MiB, returns a CompressedTempFile object
-       generated using the other parameters.'''
-    if size <= 1024 * 1024 * 128:
-        return BytesIO()
-
-    return CompressedTempFile(
-        prefix=prefix,
-        suffix=suffix,
-        dir=dir,
-    )
 
 
 class CompressedTempFile(RWFileBase):
@@ -102,3 +82,104 @@ class CompressedTempFile(RWFileBase):
     @property
     def closed(self: Self) -> bool:
         return self.__file.closed
+
+
+class SpooledCompressedTempFile(RWFileBase):
+    '''Class for spooled compressed temporary files.
+
+       This functions like the standard library’s
+       tempfile.SpooledTemporaryFile class, except:
+
+       - It uses a CompressedTempFile instance for the on-disk storage.
+       - It does not provide a fileno() method.
+       - It has no way to force rollover.
+
+       Internally this uses a pyzstd.SeekableZstdFile instance for on-disk
+       data storage.'''
+    __slots__ = (
+        '__disk',
+        '__max_block',
+        '__max_size',
+        '__mem',
+    )
+
+    def __init__(
+        self: Self,
+        /, *,
+        suffix: str | None = None,
+        prefix: str | None = None,
+        dir: str | None = None,
+        level: int = 3,
+        max_block: int = 1024 * 1024,
+        max_size: int = 1024 * 1024 * 64,
+    ) -> None:
+        self.__disk = CompressedTempFile(
+            suffix=suffix,
+            prefix=prefix,
+            dir=dir,
+        )
+        self.__mem = BytesIO(b'')
+        self.__max_size = max_size
+        self.__max_block = max_block
+
+    def __rollover(self: Self) -> None:
+        if self.__mem.closed:
+            return
+
+        cur = self.__mem.tell()
+        self.__mem.seek(0, os.SEEK_SET)
+        copyfileobj(self.__mem, self.__disk, self.__max_block)
+        self.__disk.seek(cur)
+        self.__mem.close()
+
+    def read(self: Self, size: int = -1) -> bytes:
+        if not self.__mem.closed:
+            return self.__mem.read(size)
+
+        return self.__disk.read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if not self.__mem.closed:
+            return self.__mem.seek(offset, whence)
+
+        return self.__disk.seek(offset, whence)
+
+    def tell(self: Self) -> int:
+        if not self.__mem.closed:
+            return self.__mem.tell()
+
+        return self.__disk.tell()
+
+    def truncate(self: Self, size: int | None = None) -> None:
+        if not self.__mem.closed:
+            if size is not None and size > self.__max_size:
+                self.__rollover()
+            else:
+                self.__mem.truncate(size)
+                return
+
+        self.__disk.truncate(size)
+
+    def write(self: Self, data: bytes) -> int:
+        if not self.__mem.closed:
+            if self.__mem.tell() + len(data) > self.__max_size:
+                self.__rollover()
+            else:
+                return self.__mem.write(data)
+
+        return self.__disk.write(data)
+
+    def flush(self: Self) -> None:
+        self.__disk.flush()
+
+    def close(self: Self) -> None:
+        self.__mem.close()
+        self.__disk.close()
+
+    @property
+    def name(self: Self) -> str | Path:
+        return self.__disk.name
+
+    @property
+    def closed(self: Self) -> bool:
+        return self.__disk.closed and self.__mem.closed

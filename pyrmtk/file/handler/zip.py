@@ -35,10 +35,8 @@ class ZipHandler(BaseHandler):
                 try:
                     with zipfile.ZipFile(path, 'r') as z:
                         member = self.select_archive_member(z.namelist())
-                        sz = z.getinfo(member).file_size
-
                         with z.open(member, 'r') as f:
-                            data = self.tempfile(f, sz)
+                            data = self.tempfile(f)
                             cpath = self.get_canonical_path(path, member)
                 except (zipfile.BadZipFile, OSError, IOError):
                     _logger.exception(f'Failed to open archive file at {str(path)}.')
@@ -46,10 +44,8 @@ class ZipHandler(BaseHandler):
             case CanonicalPath(archive_path, member_name):
                 try:
                     with zipfile.ZipFile(archive_path, 'r') as z:
-                        sz = z.getinfo(str(member_name)).file_size
-
                         with z.open(str(member_name), 'r') as f:
-                            data = self.tempfile(f, sz)
+                            data = self.tempfile(f)
 
                     cpath = CanonicalPath(archive_path, member_name)
                 except (zipfile.BadZipFile, OSError, IOError):
