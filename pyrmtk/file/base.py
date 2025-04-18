@@ -18,6 +18,7 @@ from frozendict import frozendict
 from .exceptions import ROMFileException
 from .handler import CanonicalPath, get_fileobj
 from .patch import Patch, detect_format, get_autopatches
+from .tempfile import SpooledCompressedTempFile
 from ..types.file import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
@@ -176,16 +177,17 @@ class ROMFile(ROFileBase):
                             case [(fmt, _)]:
                                 self.__patches.append(fmt(
                                     Path(patch),
-                                    self.__data,
                                 ))
                             case _:
                                 raise ROMFileException(f'Multiple patch formats match {patch}')
                     case Patch():
-                        self.__patches.append(patch.with_source(self.__data))
+                        self.__patches.append(patch)
                     case _:
                         raise ROMFileException(f'Invalid patch specification: {patch}')
 
-                self.__data = self.__patches[-1]
+                new_data = SpooledCompressedTempFile()
+                self.__patches[-1].apply(self.__data, new_data)
+                self.__data = new_data
 
     @property
     def patches(self: Self) -> Sequence[Patch]:
