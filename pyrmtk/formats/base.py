@@ -586,7 +586,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
             'name': self.file.path,
             'format': self.META.name,
             'file_info': {
-                'canonical_path': self.file.canonical_path,
+                'canonical_path': str(self.file.canonical_path),
                 'uncompressed_size': self.file.size,
                 'title': self.file.title,
                 'region': self.file.region,

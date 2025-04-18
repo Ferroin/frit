@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 import pyzstd
 
-from .base import BaseHandler, HandlerInfo
+from .base import BaseHandler, CanonicalPath, HandlerInfo
 from ..zstd import ROSeekableZstdWrapper, ZstdWrapper
 from ...types.file import ROBinaryFile
 
@@ -24,7 +24,7 @@ _logger: Final = logging.getLogger(__name__)
 
 class ZstdHandler(BaseHandler):
     '''Handler for zstd compressed files.'''
-    INFO = HandlerInfo(
+    META = HandlerInfo(
         name='zstandard',
         archive=False,
         types={
@@ -33,14 +33,14 @@ class ZstdHandler(BaseHandler):
         },
     )
 
-    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+    def __call__(self: Self, path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
         if pyzstd.SeekableZstdFile.is_seekable_format_file(path):
-            return (path, ROSeekableZstdWrapper(path))
+            return (CanonicalPath(path), ROSeekableZstdWrapper(path))
 
         with ZstdWrapper(path) as f:
             sz = f.seek(0, os.SEEK_END)
             f.seek(0, os.SEEK_SET)
-            return (path, self.tempfile(f, sz))
+            return (CanonicalPath(path), self.tempfile(f, sz))
 
 
 __all__ = (

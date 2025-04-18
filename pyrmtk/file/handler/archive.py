@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
-from .base import BaseHandler, HandlerInfo, UnsupportedHandler
+from .base import BaseHandler, CanonicalPath, HandlerInfo, UnsupportedHandler
 from ..exceptions import ROMFileException
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ class LibarchiveHandler(BaseHandler):
        This (obviously) depends on libarchive. If libarchive is
        not available, instantiating the handler will raise an
        pyrmtk.file.handler.base.UnsupportedHandler exception.'''
-    INFO = HandlerInfo(
+    META = HandlerInfo(
         name='libarchive',
         archive=True,
         types={
@@ -46,7 +46,7 @@ class LibarchiveHandler(BaseHandler):
 
         self.__libarchive = libarchive
 
-    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+    def __call__(self: Self, path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
         match self.get_archive_path(path):
             case None:
                 try:
@@ -63,7 +63,7 @@ class LibarchiveHandler(BaseHandler):
                 finally:
                     archive.close()
                     file.close()
-            case (archive_path, member_name):
+            case CanonicalPath(archive_path, member_name):
                 try:
                     file = archive_path.open('rb')
                     archive = self.__libarchive.SeekableArchive(file)
@@ -78,7 +78,7 @@ class LibarchiveHandler(BaseHandler):
 
                     rs = archive.readstream(member)
                     data = self.tempfile(rs, rs.size)
-                    cpath = path
+                    cpath = CanonicalPath(archive_path, member_name)
                 finally:
                     archive.close()
                     file.close()

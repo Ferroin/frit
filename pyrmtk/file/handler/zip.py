@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
-from .base import BaseHandler, HandlerInfo
+from .base import BaseHandler, CanonicalPath, HandlerInfo
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -21,7 +21,7 @@ _logger: Final = logging.getLogger(__name__)
 
 class ZipHandler(BaseHandler):
     '''File handler for ZIP archives.'''
-    INFO = HandlerInfo(
+    META = HandlerInfo(
         name='zip',
         archive=True,
         types={
@@ -29,7 +29,7 @@ class ZipHandler(BaseHandler):
         },
     )
 
-    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+    def __call__(self: Self, path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
         match self.get_archive_path(path):
             case None:
                 try:
@@ -43,15 +43,15 @@ class ZipHandler(BaseHandler):
                 except (zipfile.BadZipFile, OSError, IOError):
                     _logger.exception(f'Failed to open archive file at {str(path)}.')
                     return None
-            case (archive_path, member_name):
+            case CanonicalPath(archive_path, member_name):
                 try:
                     with zipfile.ZipFile(archive_path, 'r') as z:
-                        sz = z.getinfo(member_name).file_size
+                        sz = z.getinfo(str(member_name)).file_size
 
-                        with z.open(member_name, 'r') as f:
+                        with z.open(str(member_name), 'r') as f:
                             data = self.tempfile(f, sz)
 
-                    cpath = path
+                    cpath = CanonicalPath(archive_path, member_name)
                 except (zipfile.BadZipFile, OSError, IOError):
                     _logger.exception(f'Failed to open archive file at {str(path)}.')
                     return None

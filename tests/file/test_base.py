@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyrmtk.file.base import REGION_NAME_MAP, ROMFile, ROMFileException
+from pyrmtk.file.handler import CanonicalPath
 from pyrmtk.types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:
@@ -192,7 +193,7 @@ def test_ROMFile_flat_path_lookup(n: int, test_file: Callable[[int, str], tuple[
 
     with ROMFile(p) as f:
         assert f.path == p
-        assert f.canonical_path == p
+        assert f.canonical_path == CanonicalPath(p)
 
 
 @pytest.mark.parametrize('n', TEST_SIZES)
@@ -202,7 +203,7 @@ def test_ROMFile_auto_archive_path_lookup(n: int, test_archive: Callable[[int, s
 
     with ROMFile(p) as f:
         assert f.path == p
-        assert f.canonical_path == p.with_name(f'{p.name}#{m}')
+        assert f.canonical_path == CanonicalPath(p, Path(m))
 
 
 @pytest.mark.parametrize('n', TEST_SIZES)
@@ -214,7 +215,7 @@ def test_ROMFile_explicit_archive_path_lookup(n: int, test_archive: Callable[[in
 
     with ROMFile(cp) as f:
         assert f.path == cp
-        assert f.canonical_path == cp
+        assert f.canonical_path == CanonicalPath(p, Path(m))
 
 
 @pytest.mark.parametrize('n, r', [

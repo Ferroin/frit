@@ -20,7 +20,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import TYPE_CHECKING, Final
 
-from .base import REGISTRY
+from .base import REGISTRY, CanonicalPath
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +40,7 @@ for mod in __HANDLER_MODULES:
     import_module(f'.{mod}', package=__package__)
 
 
-def get_fileobj(path: Path) -> tuple[Path, ROBinaryFile] | None:
+def get_fileobj(path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
     '''Handle a given path using the built-in registry.
 
        Returns either a tuple of canonical path and file object, or None
@@ -50,5 +50,6 @@ def get_fileobj(path: Path) -> tuple[Path, ROBinaryFile] | None:
 
 __all__ = (
     'REGISTRY',
+    'CanonicalPath',
     'get_fileobj',
 )

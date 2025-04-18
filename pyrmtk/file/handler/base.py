@@ -13,6 +13,7 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
@@ -22,8 +23,7 @@ from ...types.exceptions import PyRMTKException
 from ...types.file import ROBinaryFile, RWBinaryFile
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
-    from pathlib import Path
+    from collections.abc import Iterable, Mapping, Set
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -60,10 +60,10 @@ class _HandlerRegistry:
     def __str__(self: Self) -> str:
         ret = ''
 
-        for h in sorted(list(self.handlers), key=lambda x: x.INFO.name):
-            ret += f'{h.INFO.name}:\n'
+        for h in sorted(list(self.handlers), key=lambda x: x.META.name):
+            ret += f'{h.META.name}:\n'
             ret += f'  Source: {h.__class__.__module__}.{h.__class__.__name__}\n'
-            ret += f'  Supported file types: {" ".join(h.INFO.types.keys())}\n'
+            ret += f'  Supported file types: {" ".join(h.META.types.keys())}\n'
 
         if not ret:
             return 'No handlers registered.'
@@ -77,7 +77,18 @@ class _HandlerRegistry:
             x for y in self.__handlers.values() for x in y
         })
 
-    def handle(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+    @property
+    def archive_extensions(self: Self) -> frozenset[str]:
+        '''A set of all extensions recognized by archive handlers.'''
+        archive_handlers = {
+            x for x in self.handlers if x.META.archive
+        }
+
+        return frozenset({
+            x for y in archive_handlers for x in y.META.types.keys()
+        })
+
+    def handle(self: Self, path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
         '''Handle a given file using registered file handlers.
 
            Returns either a tuple of the canonical path and file object
@@ -88,7 +99,7 @@ class _HandlerRegistry:
             handler_list = self.__handlers[path.suffix]
         else:
             for ext in self.__handlers:
-                if not self.__handlers[ext][0].INFO.archive:
+                if not self.__handlers[ext][0].META.archive:
                     continue
 
                 if f'{ext}#' in path.name:
@@ -110,13 +121,13 @@ class _HandlerRegistry:
         except UnsupportedHandler:
             return
 
-        for ext, prio in handler.INFO.types.items():
+        for ext, prio in handler.META.types.items():
             if ext not in self.__handlers:
                 self.__handlers[ext] = [h]
                 continue
 
             self.__handlers[ext].append(h)
-            self.__handlers[ext].sort(key=lambda x: x.INFO.types[ext])
+            self.__handlers[ext].sort(key=lambda x: x.META.types[ext])
 
 
 REGISTRY: Final = _HandlerRegistry()
@@ -140,12 +151,85 @@ class HandlerInfo:
     types: Mapping[str, int]
 
 
+class CanonicalPath:
+    '''Class representing the canonical path to a member of an archive.'''
+    __slots__ = (
+        '__archive',
+        '__member',
+    )
+    __match_args__ = (
+        'archive',
+        'member',
+    )
+
+    def __init__(self: Self, archive: Path, member: Path | None = None) -> None:
+        self.__archive = archive
+
+        if member is None:
+            self.__member = Path('.')
+        else:
+            self.__member = member
+
+    def __str__(self: Self) -> str:
+        if self.full:
+            return '#'.join((str(self.__archive), str(self.__member)))
+        else:
+            return str(self.__archive)
+
+    def __eq__(self: Self, other: Any) -> bool:
+        match other:
+            case CanonicalPath(a, m):
+                return a == self.archive and m == self.member
+            case _:
+                return False
+
+    @classmethod
+    def from_path(cls: type[CanonicalPath], path: Path, suffixes: Set[str] = set()) -> CanonicalPath:
+        '''Convert a path to a CanonicalPath object.'''
+        name_parts = path.name.split('#')
+        archive_name: str | None = None
+
+        if not suffixes:
+            suffixes = REGISTRY.archive_extensions
+
+        if len(name_parts) > 1:
+            archive_index = -1
+
+            for idx, part in enumerate(name_parts):
+                for suffix in suffixes:
+                    if part.endswith(suffix.lower()):
+                        archive_index = idx
+                        break
+
+            if archive_index > -1:
+                archive_name = '#'.join(name_parts[0:archive_index + 1])
+                rompath = Path('#'.join(name_parts[archive_index + 1:]))
+                return cls(path.with_name(archive_name), rompath)
+
+        return cls(path, Path('.'))
+
+    @property
+    def full(self: Self) -> bool:
+        '''Returns true if the CanonicalPath represents a member of an archive.'''
+        return self.member != Path('.')
+
+    @property
+    def archive(self: Self) -> Path:
+        '''The archive file the canonical path represents a member of.'''
+        return self.__archive
+
+    @property
+    def member(self: Self) -> Path:
+        '''The member within the archive the canonical path represents.'''
+        return self.__member
+
+
 class BaseHandler(ABC):
     '''Base class for file type handlers.
 
        All handlers must implement a __call__() method with the specified
        type signature to actually handle files of the handled types. They
-       additionally must override the INFO class variable with a valid
+       additionally must override the META class variable with a valid
        HandlerInfo instance describing the files they handle.
 
        File handlers are automatically registered to PyRMTK's built-in
@@ -161,19 +245,19 @@ class BaseHandler(ABC):
 
        The BaseHandler class also provides an assortment of utility
        methods for commonly used functionality in file handlers.'''
-    INFO: ClassVar[HandlerInfo]
+    META: ClassVar[HandlerInfo]
 
     @classmethod
     def __init_subclass__(cls: type[BaseHandler], **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        if not hasattr(cls, 'INFO') or not isinstance(cls.INFO, HandlerInfo):
-            raise PyRMTKException('Cannot define file handler without a valid INFO class variable.')
+        if not hasattr(cls, 'META') or not isinstance(cls.META, HandlerInfo):
+            raise PyRMTKException('Cannot define file handler without a valid META class variable.')
 
         REGISTRY.register(cls)
 
     @abstractmethod
-    def __call__(self: Self, path: Path) -> tuple[Path, ROBinaryFile] | None:
+    def __call__(self: Self, path: Path) -> tuple[CanonicalPath, ROBinaryFile] | None:
         '''Actually handle a file of a supported type.
 
            The `path` argument will be the path to the file to handle
@@ -220,7 +304,7 @@ class BaseHandler(ABC):
 
         raise ROMFileException('Failed to identify ROM file name in archive.')
 
-    def get_archive_path(self: Self, path: Path) -> tuple[Path, str] | None:
+    def get_archive_path(self: Self, path: Path) -> CanonicalPath | None:
         '''Split a canonical path for an archive file to the archive path and member name.
 
            Handlers which provide support for archive formats should
@@ -229,26 +313,13 @@ class BaseHandler(ABC):
            auto-selection logic in select_archive_member to figure out
            what archive member to use. Otheriwse, they should use the
            archive path and member returned by this function.'''
-        suffixes = self.INFO.types.keys()
-        name_parts = path.name.split('#')
-        archive_name: str | None = None
+        ret = CanonicalPath.from_path(path)
 
-        if len(name_parts) > 1:
-            archive_index = -1
+        if not ret.full:
+            return None
 
-            for idx, part in enumerate(name_parts):
-                for suffix in suffixes:
-                    if part.endswith(suffix.lower()):
-                        archive_index = idx
-                        break
+        return ret
 
-            if archive_index > -1:
-                archive_name = '#'.join(name_parts[0:archive_index + 1])
-                rompath = '#'.join(name_parts[archive_index + 1:])
-                return (path.with_name(archive_name), rompath)
-
-        return None
-
-    def get_canonical_path(self: Self, archive: Path, member: str) -> Path:
+    def get_canonical_path(self: Self, path: Path, member: str) -> CanonicalPath:
         '''Return the canonical path for a given member of a specified archive.'''
-        return archive.with_name('#'.join((archive.name, member)))
+        return CanonicalPath(path, Path(member))

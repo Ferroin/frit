@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final, Self
 from frozendict import frozendict
 
 from .exceptions import ROMFileException
-from .handler import get_fileobj
+from .handler import CanonicalPath, get_fileobj
 from .patch import Patch, detect_format, get_autopatches
 from ..types.file import ROBinaryFile, ROFileBase
 
@@ -138,7 +138,7 @@ class ROMFile(ROFileBase):
                 raise TypeError
 
         self.__path = path
-        self.__cpath = path
+        self.__cpath: CanonicalPath = CanonicalPath(path)
         self.__size: None | int = None
         self.__title: None | str = None
         self.__tags: None | tuple[str, ...] = None
@@ -153,8 +153,8 @@ class ROMFile(ROFileBase):
             case (cpath, fileobj):
                 self.__data = fileobj
                 self.__cpath = cpath
-                self.__extension = cpath.suffix
-                self.__name = cpath.stem.split('#')[-1]
+                self.__extension = cpath.member.suffix
+                self.__name = cpath.member.stem.split('#')[-1]
             case _:
                 raise RuntimeError
 
@@ -162,7 +162,7 @@ class ROMFile(ROFileBase):
         self.__base_data = self.__data
 
         if autopatch:
-            autopatches = get_autopatches(self.__cpath.with_name(self.__cpath.name.split('#')[0]))
+            autopatches = get_autopatches(self.__cpath.archive)
         else:
             autopatches = []
 
@@ -209,8 +209,10 @@ class ROMFile(ROFileBase):
         for p in reversed(self.__patches):
             p.close()
 
-            if hasattr(self, '__base_data'):
-                self.__base_data.close()
+        if hasattr(self, '__base_data'):
+            self.__base_data.close()
+
+        self.__data.close()
 
     @property
     def closed(self: Self) -> bool:
@@ -357,7 +359,7 @@ class ROMFile(ROFileBase):
         return self.__path
 
     @property
-    def canonical_path(self: Self) -> Path:
+    def canonical_path(self: Self) -> CanonicalPath:
         '''The path that uniquely identifies the ROM file.'''
         return self.__cpath
 
