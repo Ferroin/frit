@@ -54,6 +54,14 @@ class CompressedTempFile(RWFileBase):
             dir=Path(self.__dir.name),
         )
 
+    def __del__(self: Self) -> None:
+        self.close()
+
+        try:
+            self.__dir.cleanup()
+        except Exception:
+            pass
+
     def read(self: Self, size: int = -1) -> bytes:
         return self.__file.read(size)
 
