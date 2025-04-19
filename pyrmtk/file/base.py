@@ -188,6 +188,9 @@ class ROMFile(ROFileBase):
                 new_data = SpooledCompressedTempFile()
                 self.__patches[-1].apply(self.__data, new_data)
                 self.__data = new_data
+                self.__data.seek(0)
+
+            self.__base_data.seek(0)
 
     @property
     def patches(self: Self) -> Sequence[Patch]:
