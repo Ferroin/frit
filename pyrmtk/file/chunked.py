@@ -382,7 +382,6 @@ class ChunkedFile(RWFileBase):
         self.__index_to_path(idx).unlink()
 
     def close(self: Self) -> None:
-        del self.__block_cache
         self.__offset = -1
 
     @property
