@@ -8,15 +8,12 @@ from __future__ import annotations
 import os
 
 from io import BytesIO
-from shutil import copyfileobj
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
 from .chunked import ChunkedFile
 from ..types.file import RWFileBase
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class CompressedTempFile(RWFileBase):
@@ -136,7 +133,8 @@ class SpooledCompressedTempFile(RWFileBase):
 
         cur = self.__mem.tell()
         self.__mem.seek(0, os.SEEK_SET)
-        copyfileobj(self.__mem, self.__disk, self.__max_block)
+        self.__disk.seek(0, os.SEEK_SET)
+        self.__disk.write(self.__mem.getbuffer())
         self.__disk.seek(cur)
         self.__mem.close()
 
