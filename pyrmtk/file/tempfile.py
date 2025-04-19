@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from io import BytesIO
-from tempfile import mkstemp
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Self
 
-from .zstd import RWSeekableZstdWrapper
+from .chunked import ChunkedFile
 from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
@@ -22,8 +22,6 @@ def TempFile(
     suffix: str | None = None,
     prefix: str | None = None,
     dir: str | None = None,
-    level: int = 3,
-    max_block: int = 1024 * 1024,
 ) -> CompressedTempFile | BytesIO:
     '''Return a temporary file of an appropriate type for the given size.
 
@@ -38,17 +36,16 @@ def TempFile(
         prefix=prefix,
         suffix=suffix,
         dir=dir,
-        level=level,
-        max_block=max_block,
     )
 
 
 class CompressedTempFile(RWFileBase):
     '''Class for compressed temporary files.
 
-       Internally this uses a pyzstd.SeekableZstdFile instance for the
-       data storage.'''
+       Internally this uses a pyrmtk.file.chunked.ChunkedFile() instance
+       for the data storage.'''
     __slots__ = (
+        '__dir',
         '__file',
     )
 
@@ -58,20 +55,23 @@ class CompressedTempFile(RWFileBase):
         suffix: str | None = None,
         prefix: str | None = None,
         dir: str | None = None,
-        level: int = 3,
-        max_block: int = 1024 * 1024,
+        block_cache: int = 128,
+        index_cache: int = 1024,
+        block_size: int = 0x100000,
+        leaf_characters: int = 2,
+        hash_characters: int = 2,
+        hash_levels: int = 2,
+        compression_level: int = 3,
     ) -> None:
-        _, p = mkstemp(
+        self.__dir = TemporaryDirectory(
             suffix=suffix,
             prefix=prefix,
             dir=dir,
-            text=False,
+            ignore_cleanup_errors=True,
+            delete=True,
         )
-
-        self.__file = RWSeekableZstdWrapper(
-            p,
-            level=level,
-            max_block=max_block,
+        self.__file = ChunkedFile(
+            dir=Path(self.__dir.name),
         )
 
     def read(self: Self, size: int = -1) -> bytes:
