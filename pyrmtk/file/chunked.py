@@ -297,15 +297,12 @@ class ChunkedFile(RWFileBase):
     def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
-    def __del__(self: Self) -> None:
-        self.close()
-
     def __index_to_path(self: Self, idx: int) -> Path:
         if idx not in range(0, self.__max_sz):
             raise ValueError
 
         try:
-            return self.__index_cache[idx]
+            return self.__root_path / self.__index_cache[idx]
         except IndexError:
             pass
 
@@ -369,7 +366,7 @@ class ChunkedFile(RWFileBase):
         return data
 
     def __write_block(self: Self, idx: int, data: bytes) -> None:
-        if data == (b'\0' * self.__blk_sz):
+        if data == b'\0' * self.__blk_sz:
             self.__del_block(idx)
         else:
             path = self.__index_to_path(idx)
@@ -488,9 +485,13 @@ class ChunkedFile(RWFileBase):
         data_start = self.__offset - block_idx
         overwrite_size = (block_idx + self.__blk_sz) - data_start
 
+        if data_sz + self.__offset > self.__size:
+            self.__size = data_sz + self.__offset
+
         if len(data) <= overwrite_size:
             block[data_start:len(data)] = data
             self.__write_block(block_idx, bytes(block))
+            self.__offset += data_sz
             return data_sz
 
         block[data_start:] = data[0:overwrite_size]
@@ -504,6 +505,7 @@ class ChunkedFile(RWFileBase):
                 block = bytearray(self.__read_block(block_idx))
                 block[0:len(data)] = data
                 self.__write_block(block_idx, bytes(block))
+                self.__offset += data_sz
                 return data_sz
 
             self.__write_block(block_idx, data[:self.__blk_sz])
