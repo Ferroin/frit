@@ -201,7 +201,8 @@ class UPSPatch(Patch):
         self._apply_in_place(target)
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
-        for record in self._records:
+        for idx, record in enumerate(self._records):
+            _logger.debug(f'Applying patch {idx} from {self.name} to {source.name}')
             source.seek(record.offset)
             data = bytearray(source.read(record.size))
 

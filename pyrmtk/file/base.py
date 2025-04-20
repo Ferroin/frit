@@ -138,6 +138,8 @@ class ROMFile(ROFileBase):
             case _:
                 raise TypeError
 
+        _logger.info('Opening ROM file at {path}')
+
         self.__path = path
         self.__cpath: CanonicalPath = CanonicalPath(path)
         self.__size: None | int = None
@@ -163,6 +165,7 @@ class ROMFile(ROFileBase):
         self.__base_data = self.__data
 
         if autopatch:
+            _logger.info('Collecting autodetected patches for softpatching of {path}')
             autopatches = get_autopatches(self.__cpath.archive)
         else:
             autopatches = []
@@ -186,6 +189,7 @@ class ROMFile(ROFileBase):
                         raise ROMFileException(f'Invalid patch specification: {patch}')
 
                 new_data = SpooledCompressedTempFile()
+                _logger.info(f'Softpatching {path} with {self.__patches[-1].name}')
                 self.__patches[-1].apply(self.__data, new_data)
                 self.__data = new_data
                 self.__data.seek(0)

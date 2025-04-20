@@ -218,7 +218,8 @@ class BPSPatch(Patch):
         src_rdo = 0
         tgt_rdo = 0
 
-        for action in self._actions:
+        for idx, action in enumerate(self._actions):
+            _logger.debug(f'Performing action {idx} (action.id.name) from {self.name} on {source.name}')
             match action.id:
                 case BPSActionID.SOURCE_READ:
                     source.seek(target.tell(), os.SEEK_SET)
@@ -255,6 +256,7 @@ class BPSPatch(Patch):
                 case _:
                     raise RuntimeError
 
+        _logger.info(f'Verifying successful application of patch {self.name}')
         if self._size != file_size(target):
             raise ApplyFailed
 

@@ -41,6 +41,7 @@ def file_crc32(file: ROBinaryFile) -> int:
     '''Calculate the CRC32 of a file.
 
        This works in blocks of 256 kiB at a time to limit memory usage.'''
+    _logger.info(f'Computing CRC32 checksum of {file.name}')
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     block = file.read(CRC32_BLOCK_SIZE)

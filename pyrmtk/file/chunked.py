@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from dataclasses import dataclass
@@ -17,6 +18,8 @@ from ..types.file import RWFileBase
 
 if TYPE_CHECKING:
     from types import TracebackType
+
+_logger: Final = logging.getLogger(__name__)
 
 
 @dataclass
@@ -298,6 +301,7 @@ class ChunkedFile(RWFileBase):
         self.close()
 
     def __index_to_path(self: Self, idx: int) -> Path:
+        _logger.debug(f'Converting index {idx} to path')
         if idx not in range(0, self.__max_sz):
             raise ValueError
 
@@ -320,6 +324,7 @@ class ChunkedFile(RWFileBase):
         return self.__root_path / p
 
     def __path_to_index(self: Self, path: Path) -> int:
+        _logger.debug(f'Converting {path} to index')
         try:
             return self.__index_cache[path]
         except IndexError:
@@ -351,6 +356,7 @@ class ChunkedFile(RWFileBase):
         )
 
     def __read_block(self: Self, idx: int) -> bytes:
+        _logger.debug(f'Reading block at index {idx}')
         try:
             return self.__block_cache[idx]
         except IndexError:
@@ -359,6 +365,7 @@ class ChunkedFile(RWFileBase):
         path = self.__index_to_path(idx)
 
         if not path.exists():
+            _logger.debug('Block is empty, returning null data')
             return b'\0' * self.__blk_sz
 
         data = pyzstd.decompress(path.read_bytes())
@@ -366,7 +373,9 @@ class ChunkedFile(RWFileBase):
         return data
 
     def __write_block(self: Self, idx: int, data: bytes) -> None:
+        _logger.debug(f'Writing block at index {idx}')
         if data == b'\0' * self.__blk_sz:
+            _logger.debug('Block to write is empty, dropping existing data')
             self.__del_block(idx)
         else:
             path = self.__index_to_path(idx)
@@ -375,6 +384,7 @@ class ChunkedFile(RWFileBase):
             self.__block_cache.add(idx >> self.__idx_bits, data)
 
     def __del_block(self: Self, idx: int) -> None:
+        _logger.debug(f'Dropping block at index {idx}')
         self.__block_cache.drop(idx >> self.__idx_bits)
         self.__index_to_path(idx).unlink()
 
@@ -392,6 +402,8 @@ class ChunkedFile(RWFileBase):
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET) -> int:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
+
+        _logger.debug(f'Seeking to offset ({offset}, {whence})')
 
         match whence:
             case os.SEEK_SET:
@@ -421,12 +433,15 @@ class ChunkedFile(RWFileBase):
             raise OSError('Attempting to operate on closed file.')
 
         if size is None:
+            _logger.debug('Truncating to current file offset')
             size = self.__offset
+        else:
+            if size < 0:
+                raise OSError('Cannot create file with negative size.')
 
-        if size < 0:
-            raise OSError('Cannot create file with negative size.')
+            _logger.debug(f'Truncating to {size} bytes')
 
-        self.__size == size
+            self.__size == size
 
         for block in [x for x in self.__blocks if x > self.__size]:
             self.__del_block(block)
@@ -434,6 +449,8 @@ class ChunkedFile(RWFileBase):
     def read(self: Self, size: int = -1) -> bytes:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
+
+        _logger.debug(f'Reading {size} bytes')
 
         if size == -1:
             size = self.__size - self.__offset
@@ -475,6 +492,8 @@ class ChunkedFile(RWFileBase):
     def write(self: Self, data: bytes) -> int:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
+
+        _logger.debug(f'Writing {len(data)} bytes')
 
         if data == b'':
             return 0

@@ -222,7 +222,8 @@ class IPSPatch(Patch):
         self._apply_in_place(target)
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
-        for record in self._records:
+        for idx, record in enumerate(self._records):
+            _logger.debug(f'Applying patch {idx} from {self.name} to {source.name}')
             source.seek(record.offset)
             source.write(record.data)
 
@@ -235,11 +236,13 @@ class IPSPatch(Patch):
         self._source.seek(self._offset)
         ret = bytearray(self._source.read(size))
 
-        for record in self._records:
+        for idx, record in enumerate(self._records):
             r = range_overlap(region, record.range)
 
             if r is None:
                 continue
+
+            _logger.debug(f'Applying patch {idx} from {self.name} to {self._source.name}')
 
             a1 = r.start - self._offset
             a2 = r.start - record.range[0]

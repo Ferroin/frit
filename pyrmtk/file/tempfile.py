@@ -5,16 +5,19 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from io import BytesIO
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
-from typing import Self
+from typing import Final, Self
 
 from .chunked import ChunkedFile
 from ..types.file import RWFileBase
+
+_logger: Final = logging.getLogger(__name__)
 
 
 class CompressedTempFile(RWFileBase):
@@ -127,6 +130,8 @@ class SpooledCompressedTempFile(RWFileBase):
     def __rollover(self: Self) -> None:
         if self.__mem.closed:
             return
+
+        _logger.debug(f'Tempfile size exceeded {self.__max_size} bytes, rolling over to disk')
 
         cur = self.__mem.tell()
         self.__mem.seek(0, os.SEEK_SET)

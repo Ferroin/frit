@@ -93,6 +93,7 @@ class _HandlerRegistry:
            Returns either a tuple of the canonical path and file object
            for the file, or None if there is no handler for it.'''
         handler_list = []
+        _logger.info(f'Checking file type handlers for {path}')
 
         if path.suffix in self.__handlers:
             handler_list = self.__handlers[path.suffix]
@@ -109,8 +110,10 @@ class _HandlerRegistry:
             r = handler(path)
 
             if r is not None:
+                _logger.info(f'Using {handler.META.name} handler')
                 return r
 
+        _logger.info('No file handlers required')
         return None
 
     def register(self: Self, handler: type[BaseHandler]) -> None:
@@ -277,6 +280,7 @@ class BaseHandler(ABC):
            If it is not possible to efficiently seek to and read from
            arbitrary locations in the underlying file, this function
            should be used to get a file object to return.'''
+        _logger.debug('Copying file data to temporary file for fast access')
         ret = SpooledCompressedTempFile()
 
         copyfileobj(file, ret, 1024 * 1024)
@@ -291,6 +295,7 @@ class BaseHandler(ABC):
            embedded member name to figure out what archive memeber to
            return. It will raise a ROMFileException if it cannot figure
            out what archive member to use.'''
+        _logger.info('Autodetecting archive member to use')
         possible_members = [
             x for x in members if not IGNORE_ARCHIVE_MEMBERS.match(x)
         ]
