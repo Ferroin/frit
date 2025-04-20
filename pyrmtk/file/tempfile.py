@@ -9,6 +9,7 @@ import os
 
 from io import BytesIO
 from pathlib import Path
+from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from typing import Self
 
@@ -103,7 +104,6 @@ class SpooledCompressedTempFile(RWFileBase):
        data storage.'''
     __slots__ = (
         '__disk',
-        '__max_block',
         '__max_size',
         '__mem',
     )
@@ -114,9 +114,7 @@ class SpooledCompressedTempFile(RWFileBase):
         suffix: str | None = None,
         prefix: str | None = None,
         dir: str | None = None,
-        level: int = 3,
-        max_block: int = 1024 * 1024,
-        max_size: int = 1024 * 1024 * 64,
+        max_size: int = 1024 * 1024 * 16,
     ) -> None:
         self.__disk = CompressedTempFile(
             suffix=suffix,
@@ -125,7 +123,6 @@ class SpooledCompressedTempFile(RWFileBase):
         )
         self.__mem = BytesIO(b'')
         self.__max_size = max_size
-        self.__max_block = max_block
 
     def __rollover(self: Self) -> None:
         if self.__mem.closed:
@@ -134,7 +131,7 @@ class SpooledCompressedTempFile(RWFileBase):
         cur = self.__mem.tell()
         self.__mem.seek(0, os.SEEK_SET)
         self.__disk.seek(0, os.SEEK_SET)
-        self.__disk.write(self.__mem.getbuffer())
+        copyfileobj(self.__mem, self.__disk, 1024 * 1024)
         self.__disk.seek(cur)
         self.__mem.close()
 
