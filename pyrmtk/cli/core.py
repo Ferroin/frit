@@ -17,38 +17,36 @@ _logger: Final = logging.getLogger(__name__)
 
 @click.group()
 @click.option(
-    '--log-level', '-l', default=None,
-    type=click.Choice(('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'), case_sensitive=False),
+    '--log-level', '-l', default='NONE',
+    type=click.Choice(('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE'), case_sensitive=False),
     help='Specify the lowest level of log messages to display.',
 )
 @click.version_option(package_name='pyrmtk')
 def cli(
-    log_level: str | int | None = None,
+    log_level: str | int,
 ) -> None:
-    '''The Advanced ROM Management Tool Kit - CLI Edition.'''
-    if log_level is None:
-        log_level = logging.WARNING
-
-    logging.config.dictConfig({
-        'version': 1,
-        'formatters': {
-            'basic': {
-                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                'datefmt': '%Y-%m-%d %H:%M:%S',
+    '''The Python ROM Management Tool Kit - CLI Edition.'''
+    if log_level != 'NONE':
+        logging.config.dictConfig({
+            'version': 1,
+            'formatters': {
+                'basic': {
+                    'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
+                    'datefmt': '%Y-%m-%d %H:%M:%S',
+                },
             },
-        },
-        'handlers': {
-            'console': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'basic',
+            'handlers': {
+                'console': {
+                    'class': 'logging.StreamHandler',
+                    'formatter': 'basic',
+                    'level': log_level,
+                },
+            },
+            'root': {
+                'handlers': [
+                    'console'
+                ],
                 'level': log_level,
             },
-        },
-        'root': {
-            'handlers': [
-                'console'
-            ],
-            'level': log_level,
-        },
-        'disable_existing_loggers': False,
-    })
+            'disable_existing_loggers': False,
+        })
