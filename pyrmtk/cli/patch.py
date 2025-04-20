@@ -14,7 +14,7 @@ from typing import Final, cast
 import click
 import yaml
 
-from .util import ExitStatus
+from .util import ExitStatus, log_message
 from ..file.patch import FORMAT_MAP, ApplyFailed, InvalidPatch, InvalidSource, Patch, detect_format, get_autopatches
 from ..types.exceptions import PyRMTKException
 from ..types.file import ROBinaryFile, RWBinaryFile
@@ -38,26 +38,27 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
     if fmt is not None:
         if fmt in FORMAT_MAP:
             try:
+                logging.info(f'Parsing {path} as a {fmt} patch')
                 return FORMAT_MAP[fmt](path)
             except (OSError, IOError):
-                click.echo(f'Failed to open file {path}', err=True)
+                log_message(_logger, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except InvalidPatch:
-                click.echo(f'Parsing {path} as {fmt} patch failed', err=True)
+                log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
                 ctx.exit(ExitStatus.BAD_PATCH)
         else:
-            click.echo(f'{fmt} is not a recognized patch format', err=True)
+            log_message(_logger, logging.ERROR, f'{fmt} is not a recognized patch format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         match detect_format(path):
             case []:
-                click.echo(f'Could not determine format of {path}', err=True)
+                log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format
             case formats:
-                click.echo(f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
+                log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
                 f = FORMAT_MAP[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
@@ -67,10 +68,10 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
         try:
             return f(path)
         except PyRMTKException:
-            click.echo(f'Parsing {path} as {fmt} failed', err=True)
+            log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
-        click.echo(f'Failed to open file {path}', err=True)
+        log_message(_logger, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 
@@ -101,7 +102,7 @@ def format_list(
         if short:
             click.echo(fmt_id)
         else:
-            click.echo(f'{fmt_id}: {FORMAT_MAP[fmt_id].META.name}')
+            log_message(_logger, logging.ERROR, f'{fmt_id}: {FORMAT_MAP[fmt_id].META.name}')
 
 
 @format_cmd.command('info')
@@ -113,7 +114,7 @@ def format_info(
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
     if format_id not in FORMAT_MAP:
-        click.echo(f'{format_id} is not a recognized format ID', err=True)
+        log_message(_logger, logging.ERROR, f'{format_id} is not a recognized format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     click.echo(FORMAT_MAP[format_id].META.yaml)
@@ -167,12 +168,14 @@ def detect(
 
     if not quiet:
         if detected:
-            click.echo(f'Detected ROM formats for {patchfile}:')
-
-            for f, m in detected:
-                click.echo(f'{f.META.id}:{m.name} {f.META.name}')
+            click.echo(yaml.dump(
+                {
+                    x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected
+                },
+                default_flow_style=False,
+            ))
         else:
-            click.echo(f'No ROM formats detected for {patchfile}')
+            log_message(_logger, logging.ERROR, f'No known patch formats detected for {patchfile}')
 
     if detected:
         ctx.exit(ExitStatus.SUCCESS)
@@ -245,10 +248,10 @@ def check(
         if patch.verify(
             cast(ROBinaryFile, infile),
         ):
-            click.echo(f'{inputfile} is a valid input file for {patchfile}')
+            log_message(_logger, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
             ctx.exit(ExitStatus.SUCCESS)
         else:
-            click.echo(f'{inputfile} is not a valid input file for {patchfile}')
+            log_message(_logger, logging.ERROR, f'{inputfile} is not a valid input file for {patchfile}')
             ctx.exit(ExitStatus.PATCH_FAILED)
 
 
@@ -308,10 +311,10 @@ def apply(
                 cast(RWBinaryFile, outfile),
             )
         except InvalidSource:
-            click.echo('Source file is not valid for patch')
+            log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
             ctx.exit(ExitStatus.INVALID_SOURCE)
         except ApplyFailed:
-            click.echo('Failed to apply patch correctly')
+            log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
             ctx.exit(ExitStatus.PATCH_FAILED)
 
 
@@ -382,7 +385,7 @@ def auto_apply(
     autopatches = get_autopatches(inputfile)
 
     if not autopatches:
-        click.echo(f'No patches found for {inputfile}', err=True)
+        log_message(_logger, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
     with outputfile.open('w+b') as outfile:
@@ -394,10 +397,10 @@ def auto_apply(
                     cast(RWBinaryFile, outfile),
                 )
             except InvalidSource:
-                click.echo('Source file is not valid for patch')
+                log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
                 ctx.exit(ExitStatus.INVALID_SOURCE)
             except ApplyFailed:
-                click.echo('Failed to apply patch correctly')
+                log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
                 ctx.exit(ExitStatus.PATCH_FAILED)
 
         for item in autopatches[1:]:
@@ -407,10 +410,10 @@ def auto_apply(
                     cast(RWBinaryFile, outfile),
                 )
             except InvalidSource:
-                click.echo('Source file is not valid for patch')
+                log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
                 ctx.exit(ExitStatus.INVALID_SOURCE)
             except ApplyFailed:
-                click.echo('Failed to apply patch correctly')
+                log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
                 ctx.exit(ExitStatus.PATCH_FAILED)
 
 

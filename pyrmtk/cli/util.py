@@ -8,9 +8,8 @@ from __future__ import annotations
 import logging
 
 from enum import IntEnum, unique
-from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+import click
 
 
 @unique
@@ -26,3 +25,11 @@ class ExitStatus(IntEnum):
     INVALID_SOURCE = 7
     PATCH_FAILED = 8
     NO_PATCHES = 9
+
+
+def log_message(log: logging.Logger, level: int, msg: str) -> None:
+    '''Log a message either via the logger or to stderr.'''
+    if bool(logging.getLogger().handlers):
+        log.log(level, msg)
+    else:
+        click.echo(msg, err=True)

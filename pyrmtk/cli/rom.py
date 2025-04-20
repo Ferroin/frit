@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import click
+import yaml
 
 from .patch import PATCH_ID_TYPE, get_patch
-from .util import ExitStatus
+from .util import ExitStatus, log_message
 from ..formats import FORMAT_MAP, BaseROM, detect_format
 from ..types.exceptions import PyRMTKException
 
@@ -56,19 +57,19 @@ def get_rom(
             try:
                 return FORMAT_MAP[fmt](path, apply_patches, autopatch)
             except (OSError, IOError):
-                click.echo(f'Failed to open file {path}', err=True)
+                log_message(_logger, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except PyRMTKException:
-                click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
+                log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
                 ctx.exit(ExitStatus.BAD_ROM)
         else:
-            click.echo(f'{fmt} is not a recognized ROM format', err=True)
+            log_message(_logger, logging.ERROR, f'{fmt} is not a recognized ROM format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         match detect_format(path):
             case []:
-                click.echo(f'Could not determine format of {path}', err=True)
+                log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format
@@ -83,10 +84,10 @@ def get_rom(
         try:
             return f(path, apply_patches, autopatch)
         except PyRMTKException:
-            click.echo(f'Parsing {path} as {fmt} ROM failed', err=True)
+            log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
-        click.echo(f'Failed to open file {path}', err=True)
+        log_message(_logger, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 
@@ -129,7 +130,7 @@ def format_info(
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
     if format_id not in FORMAT_MAP:
-        click.echo(f'{format_id} is not a recognized format ID', err=True)
+        log_message(_logger, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     click.echo(FORMAT_MAP[format_id].META.yaml)
@@ -167,11 +168,7 @@ def detect(
 ) -> None:
     '''Run format autodetection.
 
-       Scans the contents of ROMFILE to determine what format it is.
-
-       Individual format detection lines consist of the format ID
-       and detection level separated by a ':', and then the name of
-       the format.'''
+       Scans the contents of ROMFILE to determine what format it is.'''
     try:
         detected = detect_format(
             path=romfile,
@@ -183,12 +180,14 @@ def detect(
 
     if not quiet:
         if detected:
-            click.echo(f'Detected ROM formats for {romfile}:')
-
-            for f, m in detected:
-                click.echo(f'{f.META.id}:{m.name} {f.META.name}')
+            click.echo(yaml.dump(
+                {
+                    x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected
+                },
+                default_flow_style=False,
+            ))
         else:
-            click.echo(f'No ROM formats detected for {romfile}')
+            log_message(_logger, logging.ERROR, f'No known ROM formats detected for {romfile}')
 
     if detected:
         ctx.exit(ExitStatus.SUCCESS)

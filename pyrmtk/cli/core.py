@@ -5,14 +5,9 @@
 
 from __future__ import annotations
 
-import logging
 import logging.config
 
-from typing import Final
-
 import click
-
-_logger: Final = logging.getLogger(__name__)
 
 
 @click.group()
