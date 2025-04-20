@@ -44,9 +44,6 @@ class ROFileBase(ABC, ROBinaryFile):
     def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
-    def __del__(self: Self) -> None:
-        self.close()
-
     @abstractmethod
     def read(self: Self, size: int = -1) -> bytes: ...
 
