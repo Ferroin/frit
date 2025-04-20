@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
+import logging
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 _FILE = TypeVar('_FILE', bound=ROBinaryFile)
+_logger: Final = logging.getLogger(__name__)
 
 
 class InvalidFormat(PyRMTKException):
@@ -110,9 +113,6 @@ class FormatBase[_FILE](ROFileBase, ABC):
     def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
         self.close()
 
-    def __del__(self: Self) -> None:
-        self.close()
-
     @property
     def name(self: Self) -> str | Path:
         return cast(ROBinaryFile, self._file).name
@@ -135,6 +135,7 @@ class FormatBase[_FILE](ROFileBase, ABC):
 
     @classmethod
     def file_match(cls: type[FormatBase], file: Path) -> FormatMatch:
+        _logger.debug(f'Checking {file} against format {cls.META.id}')
         return cls._match_format(cls._open_file(file))
 
     @classmethod
@@ -173,12 +174,14 @@ class AutodetectionRegistry(Generic[T]):
         '''Register a format for autodetection.
 
            This method is idempotent.'''
+        _logger.debug(f'Registering format {fmt.META.id} for autodetection')
         self.__formats.add(fmt)
 
     def unregister(self: Self, fmt: type[T]) -> None:
         '''Unregister a format for autodetection.
 
            This method is idempotent.'''
+        _logger.debug(f'Unregistering format {fmt.META.id} for autodetection')
         self.__formats.remove(fmt)
 
     def detect_format(
@@ -205,6 +208,7 @@ class AutodetectionRegistry(Generic[T]):
            registered formats will be returned.'''
         ret: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
+        _logger.info(f'Running format autodetection for {path}')
 
         for f in self.formats():
             if formats and f.META.id not in formats:

@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from struct import Struct
 from typing import TYPE_CHECKING, Final, Never
 
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ...file import ROMFile
+
+_logger: Final = logging.getLogger(__name__)
 
 
 def _gb_validate_nintendo_logo(data: bytes, _: bytes) -> tuple[bool, str]:
@@ -198,6 +202,7 @@ def _gb_parse_dest_code(field: int, _: bytes) -> tuple[str, list[Never]]:
 
 def gb_header_checksum(data: bytes) -> int:
     '''Compute the header checksum for a GB/GBC header.'''
+    _logger.debug('Computing GameBoy cartridge header checksum.')
     csum = 0
 
     for i in range(0x34, 0x4d):
@@ -218,6 +223,7 @@ def _gb_validate_header_checksum(csum: bytes, data: bytes) -> tuple[bool, str]:
 
 def gb_cart_checksum(rom: ROMFile) -> int:
     '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
+    _logger.debug('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
     rom.seek(0)
     data = rom.read(0x014d)
@@ -461,6 +467,7 @@ def _gba_validate_nintendo_logo(field: bytes, _: bytes) -> tuple[bool, str]:
 
 def gba_header_checksum(data: bytes) -> int:
     '''Calculate the GBA header checksum of the given data.'''
+    _logger.debug('Computing GameBoy Advance cartridge header checksum')
     csum = 0
 
     for i in range(0xa0, 0xbd):

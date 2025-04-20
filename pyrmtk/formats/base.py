@@ -6,13 +6,14 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import zlib
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Never, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from .registry import REGISTRY
 from ..file import ROMFile
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     import re
 
     from struct import Struct
+
+_logger: Final = logging.getLogger(__name__)
 
 
 class BadHeader(InvalidFormat):
@@ -629,7 +632,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
 
     @property
     def headers_ok(self: Self) -> None | bool:
-        '''Indicates the ROM headers are valid.
+        '''I ndicates the ROM headers are valid.
 
            If the ROM does not have a header, this should return
            None. Similarly, if the format class does not provide any
@@ -715,6 +718,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
 
            It will be called automatically the first time any of the
            hash properties is accessed.'''
+        _logger.info(f'Computing hashes for {self.path}')
         blk_sz = 262144
         cur = self.file.tell()
         self.file.seek(0)
