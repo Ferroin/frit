@@ -217,21 +217,21 @@ class BPSPatch(Patch):
         target.truncate()
         src_rdo = 0
         tgt_rdo = 0
-        off = 0
-        wbuf = bytearray()
 
         for action in self._actions:
             match action.id:
                 case BPSActionID.SOURCE_READ:
-                    source.seek(off, os.SEEK_SET)
-                    wbuf += source.read(action.length)
+                    source.seek(target.tell(), os.SEEK_SET)
+                    buf = source.read(action.length)
+                    target.write(buf)
                 case BPSActionID.TARGET_READ:
-                    wbuf += action.data
+                    target.write(action.data)
                 case BPSActionID.SOURCE_COPY:
                     src_rdo += action.rdo
                     source.seek(src_rdo, os.SEEK_SET)
                     src_rdo += action.length
-                    wbuf += source.read(action.length)
+                    buf = source.read(action.length)
+                    target.write(buf)
                 case BPSActionID.TARGET_COPY:
                     # This case is unfortunately more complicated because
                     # the length to copy may be longer than the current
@@ -243,33 +243,17 @@ class BPSPatch(Patch):
                     #
                     # This implementation chooses to optimize for code
                     # simplicity over performance.
-                    target.write(bytes(wbuf))
-                    wbuf.clear()
                     tgt_rdo += action.rdo
 
-                    if tgt_rdo + action.length < target.tell():
-                        target.seek(tgt_rdo, os.SEEK_SET)
-                        buf = target.read(action.length)
+                    for idx in range(tgt_rdo, tgt_rdo + action.length):
+                        target.seek(idx, os.SEEK_SET)
+                        buf = target.read(1)
                         target.seek(0, os.SEEK_END)
                         target.write(buf)
-                    else:
-                        for idx in range(tgt_rdo, tgt_rdo + action.length):
-                            target.seek(idx, os.SEEK_SET)
-                            buf = target.read(1)
-                            target.seek(0, os.SEEK_END)
-                            target.write(buf)
 
                     tgt_rdo += action.length
                 case _:
                     raise RuntimeError
-
-            off += action.length
-
-            if len(wbuf) >= 1024 * 1024:
-                target.write(bytes(wbuf))
-                wbuf.clear()
-
-        target.write(bytes(wbuf))
 
         if self._size != file_size(target):
             raise ApplyFailed
