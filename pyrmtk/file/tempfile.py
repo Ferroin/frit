@@ -55,14 +55,6 @@ class CompressedTempFile(RWFileBase):
             dir=Path(self.__dir.name),
         )
 
-    def __del__(self: Self) -> None:
-        self.close()
-
-        try:
-            self.__dir.cleanup()
-        except Exception:
-            pass
-
     def read(self: Self, size: int = -1) -> bytes:
         return self.__file.read(size)
 
@@ -115,9 +107,9 @@ class SpooledCompressedTempFile(RWFileBase):
         self: Self,
         /, *,
         suffix: str | None = None,
-        prefix: str | None = None,
+        prefix: str | None = 'pyrmtk-',
         dir: str | None = None,
-        max_size: int = 1024 * 1024 * 16,
+        max_size: int = 1024 * 1024 * 128,
     ) -> None:
         self.__disk = CompressedTempFile(
             suffix=suffix,
