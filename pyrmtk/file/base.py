@@ -9,6 +9,7 @@ import logging
 import os
 import re
 
+from functools import lru_cache
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
@@ -82,12 +83,10 @@ class ROMFile(ROFileBase):
        - Additional properties are provided for quick access to
          information that is commonly needed with ROM files.
 
-       The automatic archive handling uses (case-insensitive) file
-       extensions to detect archives (treating any file with an extension
-       in SUPPORTED_ARCHIVE_FORMATS as an archive), but lets libarchive
-       itself handle the format detection. This is done to ensure that
-       ISO files are _not_ managed by this (ISO ROM files need their
-       own special handling).
+       The automatic archive handling is done using the
+       pyrmtk.file.handler package. This does extension-based matching
+       (instead of relying on file contents), so it generally requires
+       the file to have the correct extension.
 
        When an archive is detected, instead of opening it as the ROM file,
        it’s contents are scanned to try to find a ROM file to load. This
@@ -123,7 +122,11 @@ class ROMFile(ROFileBase):
        them lexically by extension, and then apply them to the ROM file
        in the same manner as with manually specified patches. Manual
        patches are applied _after_ any patches detected by automatic
-       softpatching.'''
+       softpatching.
+
+       Note that creating a ROMFile instance is potentially very
+       computationally expensive, so you should prefer to reuse existing
+       instances when possible.'''
     def __init__(
         self: Self,
         path: str | Path,
@@ -211,44 +214,35 @@ class ROMFile(ROFileBase):
         if not self.__patches:
             return self
 
-        return self.__class__(self.__path, [])
+        return self.__class__(self.__path, [], False)
 
     def close(self: Self) -> None:
-        for p in reversed(self.__patches):
-            p.close()
-
-        if hasattr(self, '__base_data'):
-            self.__base_data.close()
-
-        self.__data.close()
+        pass
 
     @property
     def closed(self: Self) -> bool:
-        return self.__data.closed
+        return False
 
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
-        if not self.__data.closed:
+        if not self.closed:
             return self.__data.seek(offset, whence)
         else:
             raise ValueError('seek of closed file')
 
     def tell(self: Self) -> int:
-        if not self.__data.closed:
+        if not self.closed:
             return self.__data.tell()
         else:
             raise ValueError('tell of closed file')
 
     def read(self: Self, size: int | None = -1, /) -> bytes:
-        if not self.__data.closed:
+        if not self.closed:
             if size is None:
                 size = -1
 
             return self.__data.read(size)
         else:
             raise ValueError('read of closed file')
-
-    def read1(self: Self, size: int | None = -1, /) -> bytes:
-        return self.read(size)
 
     @property
     def size(self: Self) -> int:
@@ -372,6 +366,27 @@ class ROMFile(ROFileBase):
         return self.__cpath
 
 
+@lru_cache(maxsize=8, typed=True)
+def get_romfile(
+    path: Path,
+    patches: Sequence[Path] = [],
+    autopatch: bool = False,
+) -> ROMFile:
+    '''Get a ROMFile instance for the given parameters.
+
+       This uses an LRU cache to avoid recreating ROMFile instances when
+       possible, as creating a ROMFile can be very expensive.
+
+       However, it also (intentionally) only supports a subset of the
+       ROMFile arguments for performance reasons.'''
+    return ROMFile(
+        path=path,
+        patches=patches,
+        autopatch=autopatch,
+    )
+
+
 __all__ = (
     'ROMFile',
+    'get_romfile',
 )

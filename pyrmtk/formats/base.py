@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from .registry import REGISTRY
-from ..file import ROMFile
-from ..file.patch import Patch
+from ..file import ROMFile, get_romfile
 from ..types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ..types.info import ObjectInfo, infoprop
 
@@ -559,7 +558,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
     def __init__(
         self: Self,
         path: Path,
-        patches: Sequence[str | Path | Patch] = [],
+        patches: Sequence[Path] = [],
         autopatch: bool = True,
     ) -> None:
         FormatBase.__init__(self, path, patches, autopatch)
@@ -578,10 +577,10 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
     @staticmethod
     def _open_file(
         path: Path,
-        patches: Sequence[str | Path | Patch] = [],
+        patches: Sequence[Path] = [],
         autopatch: bool = True
     ) -> ROMFile:
-        return ROMFile(path, patches, autopatch)
+        return get_romfile(path, tuple(patches), autopatch)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -786,7 +785,7 @@ class FlatHeaderROM(BaseROM):
        Also includes a simple implementation of the file_match() method.'''
     def __init__(
         self: Self,
-        path: Path, patches: Sequence[str | Path | Patch] = [],
+        path: Path, patches: Sequence[Path] = [],
         autopatch: bool = True,
     ) -> None:
         super().__init__(path, patches, autopatch)
