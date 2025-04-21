@@ -138,7 +138,7 @@ class ROMFile(ROFileBase):
             case _:
                 raise TypeError
 
-        _logger.info('Opening ROM file at {path}')
+        _logger.info(f'Opening ROM file at {path}')
 
         self.__path = path
         self.__cpath: CanonicalPath = CanonicalPath(path)
@@ -165,7 +165,6 @@ class ROMFile(ROFileBase):
         self.__base_data = self.__data
 
         if autopatch:
-            _logger.info('Collecting autodetected patches for softpatching of {path}')
             autopatches = get_autopatches(self.__cpath.archive)
         else:
             autopatches = []

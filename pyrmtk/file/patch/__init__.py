@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from typing import TYPE_CHECKING, Final
 
 from frozendict import frozendict
@@ -20,11 +22,15 @@ if TYPE_CHECKING:
 
     from ...types.format import FormatMatch
 
+_logger: Final = logging.getLogger(__name__)
+
 
 def get_autopatches(path: Path) -> Sequence[str]:
     '''Get a list of patches to apply for automatic softpatching for a givne path.'''
     ret = []
     patch_name = path.stem
+
+    _logger.info(f'Collecting autodetected patches for softpatching of {path}')
 
     for extension in sorted([x for x in extensions()]):
         for item in sorted(
@@ -33,6 +39,7 @@ def get_autopatches(path: Path) -> Sequence[str]:
             ],
             key=lambda x: x.suffix,
         ):
+            _logger.info(f'Found patch {item}')
             ret.append(str(item))
 
     return ret
