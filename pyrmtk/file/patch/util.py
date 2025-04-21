@@ -19,7 +19,7 @@ _logger: Final = logging.getLogger(__name__)
 BE16: Final = struct.Struct('>H')
 BE32: Final = struct.Struct('>L')
 
-CRC32_BLOCK_SIZE: Final = 256 * 1024
+CRC32_BLOCK_SIZE: Final = 1024 * 1024
 
 
 def range_overlap(r1: range, r2: range) -> range | None:
@@ -40,14 +40,16 @@ def range_overlap(r1: range, r2: range) -> range | None:
 def file_crc32(file: ROBinaryFile) -> int:
     '''Calculate the CRC32 of a file.
 
-       This works in blocks of 256 kiB at a time to limit memory usage.'''
+       This works in blocks of 1 MiB at a time to limit memory usage.'''
     _logger.info(f'Computing CRC32 checksum of {file.name}')
+    sz = file_size(file)
+    blocks = sz // CRC32_BLOCK_SIZE + 1
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     block = file.read(CRC32_BLOCK_SIZE)
     crc = zlib.crc32(block)
 
-    while block:
+    for idx in range(1, blocks):
         block = file.read(CRC32_BLOCK_SIZE)
         crc = zlib.crc32(block, crc)
 
