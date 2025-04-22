@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import re
 
-from struct import Struct
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from ..base import (FlatHeaderROM, FormatInfo, HeaderFieldMeta, HeaderMeta, LibretroCRC,
-                    RAHeaderlessMD5, ROMHeader, parse_decode, validate_magic_number)
+from ..base import FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
 
 if TYPE_CHECKING:
     from ...file import ROMFile
@@ -23,6 +22,177 @@ def _validate_header_version(b: int, _: bytes) -> tuple[bool, str]:
         return (True, '')
 
     return (False, f'{b} is not a recognized A78 header version')
+
+
+def _parse_tv_type(fields: HeaderFieldMap, _: bytes) -> str:
+    '''Parse the TV type byte.'''
+    ret = ''
+    b = cast(int, fields['TV Type'])
+
+    if b in range(0, 8):
+        if bool(b & 0x1):
+            ret = 'PAL'
+        else:
+            ret = 'NTSC'
+
+        if bool(b & 0x2):
+            ret += ', composite'
+        else:
+            ret += ', component'
+
+        if bool(b & 0x4):
+            ret += ', multi-region'
+        else:
+            ret += ', single-region'
+    else:
+        ret = f'Unknown ({b})'
+
+    return ret
+
+
+def _parse_v4_mapper(fields: HeaderFieldMap, _: bytes) -> str | None:
+    '''Parse the v4+ mapper type byte.'''
+    assert isinstance(fields['Header Version'], int)
+    assert isinstance(fields['v4+ Mapper'], int)
+
+    if fields['Header Version'] < 4:
+        return None
+
+    match fields['v4+ Mapper']:
+        case 0x00:
+            return 'Linear'
+        case 0x01:
+            return 'SuperGame'
+        case 0x02:
+            return 'Activision'
+        case 0x03:
+            return 'Absolute'
+        case 0x04:
+            return 'Souper'
+        case _:
+            return f'Unknown ({fields["v4 Mapper"]})'  # type: ignore
+
+
+def _parse_v4_mapper_options(fields: HeaderFieldMap, _: bytes) -> str | None:
+    '''Parse the v4+ mapper options byte.'''
+    assert isinstance(fields['Header Version'], int)
+    assert isinstance(fields['v4+ Mapper'], int)
+    assert isinstance(fields['v4+ Mapper Options'], int)
+
+    if fields['Header Version'] < 4:
+        return None
+
+    opts: list[str] = []
+
+    match fields['v4+ Mapper']:
+        case 0x00:
+            if bool(fields['v4+ Mapper Options'] & 0x80):
+                opts.append('Bankset ROM')
+
+            match fields['v4+ Mapper Options'] & 0x03:
+                case 0x01:
+                    opts.append('16 KiB RAM at 0x4000')
+                case 0x02:
+                    opts.append('8 KiB EXRAM/A8 at 0x4000')
+                case 0x03:
+                    opts.append('32K EXRAM/M2 at 0x4000')
+        case 0x01:
+            if bool(fields['v4+ Mapper Options'] & 0x80):
+                opts.append('Bankset ROM')
+
+            match fields['v4+ Mapper Options'] & 0x07:
+                case 0x01:
+                    opts.append('16 KiB RAM at 0x4000')
+                case 0x02:
+                    opts.append('8 KiB EXRAM/A8 at 0x4000')
+                case 0x03:
+                    opts.append('32K EXRAM/M2 at 0x4000')
+                case 0x04:
+                    opts.append('EXROM at 0x4000')
+                case 0x05:
+                    opts.append('EXFIX at 0x4000')
+                case 0x06:
+                    opts.append('32K EXRAM/X2 at 0x4000')
+        case _:
+            return None
+
+    return ', '.join(opts)
+
+
+def _parse_v4_audio(fields: HeaderFieldMap, _: bytes) -> str | None:
+    '''Parse the v4+ audio data.'''
+    assert isinstance(fields['Header Version'], int)
+    assert isinstance(fields['v4+ Audio'], int)
+
+    if fields['Header Version'] < 4:
+        return None
+
+    opts: list[str] = []
+
+    v = fields['v4+ Audio'] & 0x1f
+
+    match v & 0x07:
+        case 0x0:
+            pass
+        case 0x1:
+            opts.append('POKEY at 0x440')
+        case 0x2:
+            opts.append('POKEY at 0x450')
+        case 0x3:
+            opts.append('POKEY at 0x450 and 0x440')
+        case 0x4:
+            opts.append('POKEY at 0x800')
+        case 0x5:
+            opts.append('POKEY at 0x4000')
+        case _:
+            opts.append('POKEY at unknown address')
+
+    if bool(v & 0x08):
+        opts.append('YM2151 at 0x460')
+
+    if bool(v & 0x10):
+        opts.append('COVOX at 0x430')
+
+    if bool(v & 0x20):
+        opts.append('ADPCM Audio Stream at 0x420')
+
+    if fields['v4+ Audio'] ^ v:
+        opts.append('Unknown Audio Device')
+
+    if not opts:
+        return None
+
+    return ', '.join(opts)
+
+
+def _parse_v4_interrupt(fields: HeaderFieldMap, _: bytes) -> str | None:
+    '''Parse the v4+ interrupt data.'''
+    assert isinstance(fields['Header Version'], int)
+    assert isinstance(fields['v4+ Interrupt'], int)
+
+    if fields['Header Version'] < 4:
+        return None
+
+    opts: list[str] = []
+
+    v = fields['v4+ Interrupt'] & 0x7
+
+    if bool(v & 0x1):
+        opts.append('POKEY 1 (at 0x450, 0x800, or 0x4000)')
+
+    if bool(v & 0x2):
+        opts.append('POKEY 2 (at 0x440)')
+
+    if bool(v & 0x4):
+        opts.append('YM2151')
+
+    if fields['v4+ Interrupt'] ^ v:
+        opts.append('Unknown Interrupt')
+
+    if not opts:
+        return None
+
+    return ', '.join(opts)
 
 
 class A78Header(ROMHeader):
@@ -39,14 +209,85 @@ class A78Header(ROMHeader):
     META = HeaderMeta(
         name='A78 file header',
         offset=0,
+        size=128,
+        little_endian=False,
         required=False,
-        structure=Struct('>1B16s32sIH4B4x3B2H30x28s'),
         fields=(
             HeaderFieldMeta(
                 name='Header Version',
-                validate=_validate_header_version,
+                fmt='1B',
             ),
             HeaderFieldMeta(
+                name='ATARI7800 Magic Text',
+                fmt='16s',
+            ),
+            HeaderFieldMeta(
+                name='Cart Title',
+                fmt='32s',
+            ),
+            HeaderFieldMeta(
+                name='ROM Size',
+                fmt='1I',
+            ),
+            HeaderFieldMeta(
+                name='Cart Type',
+                fmt='1H',
+            ),
+            HeaderFieldMeta(
+                name='Controller 1 Type',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Controller 2 Type',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='TV Type',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Save Device',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Reserved 1',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='Slot Passthrough Device',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='v4+ Mapper',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='v4+ Mapper Options',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='v4+ Audio',
+                fmt='1H',
+            ),
+            HeaderFieldMeta(
+                name='v4+ Interrupt',
+                fmt='1H',
+            ),
+            HeaderFieldMeta(
+                name='Reserved 2',
+                fmt='30s',
+            ),
+            HeaderFieldMeta(
+                name='Header End Magic Text',
+                fmt='28s',
+            ),
+        ),
+        data=(
+            HeaderDataMeta(
+                name='Header Version',
+                validate=_validate_header_version,
+            ),
+            HeaderDataMeta(
                 name='ATARI7800 Magic Text',
                 validate=validate_magic_number({
                     b'ATARI7800\0\0\0\0\0\0\0',
@@ -54,30 +295,54 @@ class A78Header(ROMHeader):
                 }),
                 must_validate=True,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Cart Title',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'Cart Title'),
             ),
-            HeaderFieldMeta(name='ROM Size'),
-            HeaderFieldMeta(name='Cart Type'),
-            HeaderFieldMeta(name='Controller 1 Type'),
-            HeaderFieldMeta(name='Controller 2 Type'),
-            HeaderFieldMeta(name='TV Type'),
-            HeaderFieldMeta(name='Save Device'),
-            HeaderFieldMeta(name='Slot Passthrough Device'),
-            HeaderFieldMeta(name='v4+ Mapper'),
-            HeaderFieldMeta(name='v4+ Mapper Options'),
-            HeaderFieldMeta(name='v4+ Audio'),
-            HeaderFieldMeta(name='v4+ Interrupt'),
-            HeaderFieldMeta(
+            HeaderDataMeta(
+                name='ROM Size',
+            ),
+            HeaderDataMeta(
+                name='Cart Type',
+            ),
+            HeaderDataMeta(
+                name='Controller 1 Type',
+            ),
+            HeaderDataMeta(
+                name='Controller 2 Type',
+            ),
+            HeaderDataMeta(
+                name='TV Type',
+                parse=_parse_tv_type,
+            ),
+            HeaderDataMeta(
+                name='Save Device',
+            ),
+            HeaderDataMeta(
+                name='Slot Passthrough Device',
+            ),
+            HeaderDataMeta(
+                name='v4+ Mapper',
+                parse=_parse_v4_mapper,
+            ),
+            HeaderDataMeta(
+                name='v4+ Mapper Options',
+                parse=_parse_v4_mapper_options,
+            ),
+            HeaderDataMeta(
+                name='v4+ Audio',
+                parse=_parse_v4_audio,
+            ),
+            HeaderDataMeta(
+                name='v4+ Interrupt',
+                parse=_parse_v4_interrupt,
+            ),
+            HeaderDataMeta(
                 name='Header End Magic Text',
                 validate=validate_magic_number(b'ACTUAL CART DATA STARTS HERE'),
                 must_validate=True,
             ),
         ),
-        rom_size_field='ROM Size',
-        version_field='Header Version',
-        title_field='Cart Title',
     )
 
 
@@ -87,7 +352,7 @@ class A78RAHash(RAHeaderlessMD5):
        RA looks for the exact ASCII string 'ATARI7800' starting at offset
        0x01 within the file. If found it skips the first 128 bytes,
        if not it hashes the whole file.'''
-    HEADER_SIZE = A78Header.META.structure.size
+    HEADER_SIZE = A78Header.META.size
     HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
@@ -114,4 +379,4 @@ class Atari7800(FlatHeaderROM):
 
     @staticmethod
     def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        return header.data_size == (rom.size - header.META.size)
+        return header['ROM Size'] == (rom.size - header.META.size)

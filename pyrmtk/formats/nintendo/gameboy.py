@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import logging
 
-from struct import Struct
-from typing import TYPE_CHECKING, Final, Never
+from typing import TYPE_CHECKING, Final, cast
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, HeaderField, HeaderFieldMeta, HeaderMeta, LibretroCRC, ROMHeader, parse_decode
+from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
+from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -37,7 +37,7 @@ def _gb_validate_nintendo_logo(data: bytes, _: bytes) -> tuple[bool, str]:
     return (False, 'Nintendo Logo data is invalid')
 
 
-def _gb_parse_game_title(data: bytes, _: bytes) -> tuple[str, list[HeaderField]]:
+def _gb_parse_game_title(fields: HeaderFieldMap, _: bytes) -> str:
     '''Parse the game title in a GB/GBC header.
 
        The last byte represents GBC support status. If it’s 0x80,
@@ -45,66 +45,68 @@ def _gb_parse_game_title(data: bytes, _: bytes) -> tuple[str, list[HeaderField]]
        only GBC is supported. Otherwise only original GB is supported.
 
        If GBC is supported, then the title may be either 11 or 15
-       characters eepending on how old the cartridge is.'''
-    match data[-1]:
-        case 0x80 | 0xC0:
-            mfg_valid = False
-            mfg_invalid_msg = ''
-            parsed_mfg = parse_decode('ascii')(data[12:15], data)[0]
+       characters depending on how old the cartridge is.'''
+    assert isinstance(fields['Game Title'], bytes)
+    assert isinstance(fields['Manufacturer Code'], bytes)
+    assert isinstance(fields['CGB'], int)
 
-            if isinstance(parsed_mfg, str):
-                mfg_valid = all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in data[12:16]])
-
-            if not mfg_valid:
-                mfg_invalid_msg = 'Manufacturer code is not uppercase ASCII'
-
-            headers = [
-                HeaderField(
-                    name='CGB',
-                    raw=data[-1],
-                    parsed='CGB and GB' if data[-1] == 0x80 else 'CGB Only',
-                    valid=None,
-                    validation_status='',
-                ),
-                HeaderField(
-                    name='Manufacturer Code',
-                    raw=data[12:16],
-                    parsed=parsed_mfg,
-                    valid=mfg_valid,
-                    validation_status=mfg_invalid_msg,
-                ),
-            ]
-
-            if any([x < 0x20 for x in data[11:15]]):
-                v = data[0:11].decode('ascii').rstrip('\0 ')
-            else:
+    match fields['CGB']:
+        case 0x80 | 0xc0:
+            if all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in fields['Manufacturer Code']]):
                 try:
-                    v = data[0:15].decode('ascii').rstrip('\0 ')
+                    return (fields['Game Title'] + fields['Manufacturer Code']).decode('ascii').rstrip('\0 ')
                 except UnicodeDecodeError:
-                    v = data[0:11].decode('ascii').rstrip('\0 ')
-
-            return (
-                v,
-                headers,
-            )
+                    return fields['Game Title'].decode('ascii').rstrip('\0 ')
+            else:
+                return fields['Game Title'].decode('ascii').rstrip('\0 ')
         case _:
-            return (
-                data.decode('ascii').rstrip('\0 '),
-                [
-                    HeaderField(
-                        name='CGB',
-                        raw=data[-1],
-                        parsed='Unsupported',
-                        valid=None,
-                        validation_status='',
-                    ),
-                ],
-            )
+            try:
+                return (
+                    fields['Game Title'] +
+                    fields['Manufacturer Code'] +
+                    fields['CGB'].to_bytes(1, byteorder='big')
+                ).decode('ascii').rstrip('\0 ')
+            except UnicodeDecodeError:
+                try:
+                    return (fields['Game Title'] + fields['Manufacturer Code']).decode('ascii').rstrip('\0 ')
+                except UnicodeDecodeError:
+                    return fields['Game Title'].decode('ascii').rstrip('\0 ')
 
 
-def _gb_parse_cart_type(field: int, data: bytes) -> tuple[str, list[Never]]:
+def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _: bytes) -> str | bytes:
+    '''Parse the manufacturer code for a GB/GBC header.'''
+    assert isinstance(fields['Manufacturer Code'], bytes)
+    assert isinstance(fields['CGB'], int)
+
+    if bool(fields['CGB'] & 0x80) and all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in fields['Manufacturer Code']]):
+        return fields['Manufacturer Code'].decode('ascii')
+
+    return fields['Manufacturer Code']
+
+
+def _gb_parse_cgb_flag(fields: HeaderFieldMap, _: bytes) -> str:
+    '''Parse the CGB flag in a GB/GBC header.'''
+    assert isinstance(fields['CGB'], int)
+
+    match fields['CGB']:
+        case 0x80:
+            return 'CGB Supported'
+        case 0xC0:
+            return 'CGB Only'
+        case 0x00:
+            return 'CGB Unsupported'
+        case _:
+            if fields['CGB'] in range(0x20, 0x80):
+                return 'CGB Unsupported'
+            else:
+                return f'Unknown (0x{fields["CGB"]:20X})'
+
+
+def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes) -> str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
-    match field:
+    assert isinstance(fields['Cartridge Type'], int)
+
+    match fields['Cartridge Type']:
         case 0x00 if data[0x48] == 0 and data[0x34:0x3F] in {b'WISDOM TREE', b'WISDOM\0TREE'}:
             ret = 'Wisdom Tree'
         case 0x00:
@@ -170,34 +172,38 @@ def _gb_parse_cart_type(field: int, data: bytes) -> tuple[str, list[Never]]:
         case 0xff:
             ret = 'HuC1+RAM+Battery'
         case _:
-            ret = f'Unknown ({field})'
+            ret = f'Unknown ({fields["Cartridge Type"]})'
 
-    return (ret, [])
+    return ret
 
 
-def _gb_parse_ram_size(field: int, _: bytes) -> tuple[int, list[Never]]:
+def _gb_parse_ram_size(fields: HeaderFieldMap, _: bytes) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
-    match field:
+    assert isinstance(fields['RAM Size'], int)
+
+    match fields['RAM Size']:
         case 0x01:
-            return (2 * 1024, [])
+            return 2 * 1024
         case 0x02:
-            return (8 * 1024, [])
+            return 8 * 1024
         case 0x03:
-            return (32 * 1024, [])
+            return 32 * 1024
         case 0x04:
-            return (128 * 1024, [])
+            return 128 * 1024
         case 0x05:
-            return (64 * 1024, [])
+            return 64 * 1024
         case _:
-            return (0, [])
+            return 0
 
 
-def _gb_parse_dest_code(field: int, _: bytes) -> tuple[str, list[Never]]:
+def _gb_parse_dest_code(fields: HeaderFieldMap, _: bytes) -> str:
     '''Parse the destination code for a GB/GBC header.'''
-    if field & 0x01 == 0:
-        return ('Japan (and possibly overseas)', [])
+    assert isinstance(fields['Destination Code'], int)
 
-    return ('Overseas only', [])
+    if fields['Destination Code'] & 0x01 == 0:
+        return 'Japan (and possibly overseas)'
+
+    return 'Overseas only'
 
 
 def gb_header_checksum(data: bytes) -> int:
@@ -211,14 +217,14 @@ def gb_header_checksum(data: bytes) -> int:
     return csum & 0xff
 
 
-def _gb_validate_header_checksum(csum: bytes, data: bytes) -> tuple[bool, str]:
+def _gb_validate_header_checksum(csum: int, data: bytes) -> tuple[bool, str]:
     '''Validate the GB/GBC cartridge header checksum.'''
     actual = gb_header_checksum(data)
 
     if csum == actual:
         return (True, '')
 
-    return (False, f'Invalid header checksum (expected: 0x{csum.hex()}, actual: {actual:#x})')
+    return (False, f'Invalid header checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
 def gb_cart_checksum(rom: ROMFile) -> int:
@@ -273,60 +279,131 @@ class GBHeader(ROMHeader):
     META = HeaderMeta(
         name='Game Boy / Game Boy Color cartridge header',
         offset=0x0100,
+        size=0x50,
+        little_endian=False,
         required=True,
-        structure=Struct('>4s48s16s2sc4Bc2BH'),
         fields=(
-            HeaderFieldMeta(name='Reset Vector'),
             HeaderFieldMeta(
+                name='Reset Vector',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='Nintendo Logo',
+                fmt='48s',
+            ),
+            HeaderFieldMeta(
+                name='Game Title',
+                fmt='11s',
+            ),
+            HeaderFieldMeta(
+                name='Maunfacturer Code',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='CGB',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='New Licensee Code',
+                fmt='2s',
+            ),
+            HeaderFieldMeta(
+                name='SGB',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Cartridge Type',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='ROM Size',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='RAM Size',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Destination Code',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Old Licensee Code',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='ROM Version',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Header Checksum',
+                fmt='1H',
+            ),
+            HeaderFieldMeta(
+                name='Global Checksum',
+                fmt='1H',
+            ),
+        ),
+        data=(
+            HeaderDataMeta(
+                name='Reset Vector',
+            ),
+            HeaderDataMeta(
                 name='Nintendo Logo',
                 validate=_gb_validate_nintendo_logo,
                 must_validate=True,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Game Title',
                 parse=_gb_parse_game_title,
             ),
-            HeaderFieldMeta(
-                name='Maunfacturer Code',
-                auto_unpack=False,
+            HeaderDataMeta(
+                name='Manufacturer Code',
+                parse=_gb_parse_manufacturer_code,
+                validate=lambda x, _: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
             ),
-            HeaderFieldMeta(
-                name='CGB',
-                auto_unpack=False,
+            HeaderDataMeta(
+                name='CGB Support',
+                parse=_gb_parse_cgb_flag,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='New Licensee Code',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'New Licensee Code'),
             ),
-            HeaderFieldMeta(name='SGB'),
-            HeaderFieldMeta(
+            HeaderDataMeta(
+                name='SGB',
+                parse=lambda x, _: 'Supported' if x['SGB'] == 0x03 else 'Unsupported',
+            ),
+            HeaderDataMeta(
                 name='Cartridge Type',
                 parse=_gb_parse_cart_type,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='ROM Size',
-                parse=lambda x, _: (32768 * (1 << x), [])
+                parse=lambda x, _: 32768 * (1 << cast(int, x)),
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='RAM Size',
                 parse=_gb_parse_ram_size,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Destination Code',
-                parse=_gb_parse_dest_code,
             ),
-            HeaderFieldMeta(name='Old Licensee Code'),
-            HeaderFieldMeta(name='ROM Version'),
-            HeaderFieldMeta(
+            HeaderDataMeta(
+                name='Old Licensee Code',
+            ),
+            HeaderDataMeta(
+                name='ROM Version',
+            ),
+            HeaderDataMeta(
                 name='Header Checksum',
                 validate=_gb_validate_header_checksum,
                 must_validate=True,
             ),
-            HeaderFieldMeta(name='Global Checksum'),
+            HeaderDataMeta(
+                name='Global Checksum',
+            ),
         ),
-        title_field='Game Title',
-        version_field=None,
-        rom_size_field='ROM Size',
     )
 
 
@@ -334,7 +411,7 @@ class GBHeaderValidator:
     '''Mixin class for validation of GameBoy headers.'''
     @staticmethod
     def _header_valid(header: ROMHeader, rom: ROMFile) -> bool | None:
-        if rom.size != header.data_size:
+        if rom.size != header['ROM Size']:
             return False
 
         if gb_cart_checksum(rom) != header['Global Checksum']:
@@ -520,44 +597,100 @@ class GBAHeader(ROMHeader):
     META = HeaderMeta(
         name='Game Boy Advance cartridge header',
         offset=0,
+        size=196,
+        little_endian=False,
         required=True,
-        structure=Struct('>4s156s12s4s2s1B1B1c7x1B1B2x'),
         fields=(
-            HeaderFieldMeta(name='Reset Vector'),
             HeaderFieldMeta(
+                name='Reset Vector',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='Nintendo Logo',
+                fmt='156s',
+            ),
+            HeaderFieldMeta(
+                name='Game Title',
+                fmt='12s',
+            ),
+            HeaderFieldMeta(
+                name='Game Code',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='Maker Code',
+                fmt='2s',
+            ),
+            HeaderFieldMeta(
+                name='Fixed Flag',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Main Unit Code',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Device Type',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Padding 1',
+                fmt='7s',
+            ),
+            HeaderFieldMeta(
+                name='ROM Version',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Header Checksum',
+                fmt='1B',
+            ),
+            HeaderFieldMeta(
+                name='Padding 2',
+                fmt='2s',
+            ),
+        ),
+        data=(
+            HeaderDataMeta(
+                name='Reset Vector',
+            ),
+            HeaderDataMeta(
                 name='Nintendo Logo',
                 validate=_gba_validate_nintendo_logo,
                 must_validate=True,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Game Title',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'Game Title'),
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Game Code',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'Game Code'),
             ),
-            HeaderFieldMeta(
-                name='Maker Code',
-                parse=parse_decode('ascii'),
+            HeaderDataMeta(
+                name='Manufacturer Code',
+                parse=parse_decode('ascii', 'Manufacturer Code'),
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Fixed Flag',
-                validate=lambda x, _: (True, '') if x == 0x96 else (False, 'Invalid magic number'),
+                validate=lambda x, _: (True, '') if x == 0x96 else (False, 'Fixed flag at 0xB2 is not valid'),
                 must_validate=True,
             ),
-            HeaderFieldMeta(name='Main Unit Code'),
-            HeaderFieldMeta(name='Device Type'),
-            HeaderFieldMeta(name='ROM Version'),
-            HeaderFieldMeta(
+            HeaderDataMeta(
+                name='Main Unit Code',
+            ),
+            HeaderDataMeta(
+                name='Device Type',
+            ),
+            HeaderDataMeta(
+                name='ROM Version',
+            ),
+            HeaderDataMeta(
                 name='Header Checksum',
                 validate=_gba_validate_header_checksum,
                 must_validate=True,
             ),
         ),
-        title_field='Game Title',
-        version_field=None,
-        rom_size_field=None,
     )
 
 

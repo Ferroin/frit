@@ -8,7 +8,8 @@ from __future__ import annotations
 from struct import Struct
 from typing import TYPE_CHECKING
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, HeaderFieldMeta, HeaderMeta, LibretroCRC, ROMHeader, parse_decode, validate_magic_number
+from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
+from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
 
 if TYPE_CHECKING:
     from ...file import ROMFile
@@ -45,38 +46,64 @@ class MiniHeader(ROMHeader):
     META = HeaderMeta(
         name='Pokemon Mini cartridge header',
         offset=0x2100,
+        size=0xD0,
+        little_endian=False,
         required=True,
-        structure=Struct('>2s162s8s4s12s2s18s'),
         fields=(
             HeaderFieldMeta(
+                name='PM Marker',
+                fmt='2s',
+            ),
+            HeaderFieldMeta(
+                name='Interrupt Table',
+                fmt='162s',
+            ),
+            HeaderFieldMeta(
+                name='Nintendo Logo',
+                fmt='8s',
+            ),
+            HeaderFieldMeta(
+                name='Game ID',
+                fmt='4s',
+            ),
+            HeaderFieldMeta(
+                name='Game Title',
+                fmt='12s',
+            ),
+            HeaderFieldMeta(
+                name='2P Marker',
+                fmt='2s',
+            ),
+            HeaderFieldMeta(
+                name='Padding',
+                fmt='18s',
+            ),
+        ),
+        data=(
+            HeaderDataMeta(
                 name='PM Marker',
                 validate=validate_magic_number(b'MN'),
                 must_validate=True,
             ),
-            HeaderFieldMeta(name='Interrupt Table'),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Nintendo Logo',
                 validate=validate_magic_number(b'NINTENDO'),
                 must_validate=True,
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Game ID',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'Game ID'),
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='Game Title',
-                parse=parse_decode('ascii'),
+                parse=parse_decode('ascii', 'Game Title'),
             ),
-            HeaderFieldMeta(
+            HeaderDataMeta(
                 name='2P Marker',
                 validate=validate_magic_number(b'2P'),
                 must_validate=True,
             ),
-            HeaderFieldMeta(name='Padding'),
         ),
-        title_field='Game Title',
-        version_field=None,
-        rom_size_field=None,
     )
 
 
