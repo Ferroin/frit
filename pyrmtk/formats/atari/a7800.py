@@ -14,9 +14,10 @@ from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta
 
 if TYPE_CHECKING:
     from ...file import ROMFile
+    from ...types.file import ROBinaryFile
 
 
-def _validate_header_version(b: int, _: bytes) -> tuple[bool, str]:
+def _validate_header_version(b: int, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the header version.'''
     if b in {1, 3, 4}:
         return (True, '')
@@ -24,7 +25,7 @@ def _validate_header_version(b: int, _: bytes) -> tuple[bool, str]:
     return (False, f'{b} is not a recognized A78 header version')
 
 
-def _parse_tv_type(fields: HeaderFieldMap, _: bytes) -> str:
+def _parse_tv_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
     '''Parse the TV type byte.'''
     ret = ''
     b = cast(int, fields['TV Type'])
@@ -50,7 +51,7 @@ def _parse_tv_type(fields: HeaderFieldMap, _: bytes) -> str:
     return ret
 
 
-def _parse_v4_mapper(fields: HeaderFieldMap, _: bytes) -> str | None:
+def _parse_v4_mapper(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
     '''Parse the v4+ mapper type byte.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Mapper'], int)
@@ -73,7 +74,7 @@ def _parse_v4_mapper(fields: HeaderFieldMap, _: bytes) -> str | None:
             return f'Unknown ({fields["v4 Mapper"]})'  # type: ignore
 
 
-def _parse_v4_mapper_options(fields: HeaderFieldMap, _: bytes) -> str | None:
+def _parse_v4_mapper_options(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
     '''Parse the v4+ mapper options byte.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Mapper'], int)
@@ -119,7 +120,7 @@ def _parse_v4_mapper_options(fields: HeaderFieldMap, _: bytes) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_audio(fields: HeaderFieldMap, _: bytes) -> str | None:
+def _parse_v4_audio(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
     '''Parse the v4+ audio data.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Audio'], int)
@@ -165,7 +166,7 @@ def _parse_v4_audio(fields: HeaderFieldMap, _: bytes) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_interrupt(fields: HeaderFieldMap, _: bytes) -> str | None:
+def _parse_v4_interrupt(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
     '''Parse the v4+ interrupt data.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Interrupt'], int)

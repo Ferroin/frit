@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 import logging
-import logging.config
+import os
 
-from typing import Final, TypeVar
+from typing import TYPE_CHECKING, Final, TypeVar
+
+if TYPE_CHECKING:
+    from .types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -46,6 +49,15 @@ def bytes_to_iec(b: int) -> str:
     return f'{b / factor:.3f} {factors[factor]}'
 
 
+def file_size(file: ROBinaryFile) -> int:
+    '''Determine the size of a file.'''
+    cur = file.tell()
+    size = file.seek(0, os.SEEK_END)
+    file.seek(cur)
+    return size
+
+
 __all__ = (
     'bytes_to_iec',
+    'file_size',
 )

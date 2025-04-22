@@ -13,6 +13,7 @@ import zlib
 from typing import Final, cast
 
 from ...types.file import ROBinaryFile
+from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -56,14 +57,6 @@ def file_crc32(file: ROBinaryFile) -> int:
     file.seek(cur, os.SEEK_SET)
 
     return crc
-
-
-def file_size(file: ROBinaryFile) -> int:
-    '''Determine the size of a file.'''
-    cur = file.tell()
-    size = file.seek(0, os.SEEK_END)
-    file.seek(cur)
-    return size
 
 
 def be16_to_int(b: bytes) -> int:

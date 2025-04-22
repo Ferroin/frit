@@ -10,10 +10,13 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from struct import Struct
-from typing import Any, ClassVar, Final, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from ..types.format import InvalidFormat
 from ..types.info import ObjectInfo, infoprop
+
+if TYPE_CHECKING:
+    from ..types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 _HeaderFieldValue = int | bool | float | bytes
@@ -59,10 +62,10 @@ class HeaderData(ObjectInfo):
         return ret
 
 
-def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes], tuple[bool, str]]:
+def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, ROBinaryFile], tuple[bool, str]]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
     if isinstance(v, bytes):
-        def f(b: bytes, _: bytes) -> tuple[bool, str]:
+        def f(b: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
             if b == v:
                 return (True, '')
 
@@ -70,7 +73,7 @@ def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes], tup
 
         return f
     elif isinstance(v, set):
-        def f(b: bytes, _: bytes) -> tuple[bool, str]:
+        def f(b: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
             if b in v:
                 return (True, '')
 
@@ -84,9 +87,9 @@ def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes], tup
 def parse_direct(
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes], _HeaderFieldValue]:
+) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], _HeaderFieldValue]:
     '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
-    def f(v: HeaderFieldMap, _: bytes) -> _HeaderFieldValue:
+    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> _HeaderFieldValue:
         raw = v[field]
 
         if subfield is not None:
@@ -103,9 +106,9 @@ def parse_decode(
     encoding: str,
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes], str]:
+) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], str]:
     '''Factory function for creating text decoding parsing functions.'''
-    def f(v: HeaderFieldMap, _: bytes) -> str:
+    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
         raw = v[field]
 
         if subfield is not None:
@@ -189,18 +192,18 @@ class HeaderDataMeta(ObjectInfo):
        of the data failing should be treated as failing to parse the
        header.'''
     name: str
-    parse: Callable[[HeaderFieldMap, bytes], Any] | None = None
-    validate: Callable[[Any, bytes], tuple[bool | None, str]] = lambda x, _: (None, '')
+    parse: Callable[[HeaderFieldMap, bytes, ROBinaryFile], Any] | None = None
+    validate: Callable[[Any, bytes, ROBinaryFile], tuple[bool | None, str]] = lambda x, _1, _2: (None, '')
     must_validate: bool = False
 
-    def parse_value(self: Self, fields: HeaderFieldMap, data: bytes) -> Any:
+    def parse_value(self: Self, fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> Any:
         if self.parse is None:
             raw = fields[self.name]
 
             assert not isinstance(raw, dict)
             return raw
         else:
-            return self.parse(fields, data)
+            return self.parse(fields, data, file)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -266,16 +269,18 @@ class ROMHeader(ObjectInfo):
        the properties themselves.'''
     META: ClassVar[HeaderMeta]
 
-    def __init__(self: Self, data: bytes) -> None:
-        self._data = data
+    def __init__(self: Self, file: ROBinaryFile) -> None:
+        file.seek(self.META.offset)
+        self._data = file.read(self.META.size)
+
         self._fields: HeaderFieldMap = dict()
         self._entries: dict[str, HeaderData] = dict()
         self._header_version: None | str | int = None
         self._title: None | str = None
         self._data_size: None | int = None
 
-        if len(data) != self.META.size:
-            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.size} bytes instead.')
+        if len(self._data) != self.META.size:
+            raise BadHeader(f'Got {len(self._data)} bytes of data but expected {self.META.size} bytes instead.')
 
         structure = Struct(
             '<' if self.META.little_endian else '>' +
@@ -286,7 +291,7 @@ class ROMHeader(ObjectInfo):
 
         for f, v in zip(
             [x for x in self.META.fields],
-            structure.unpack(data),
+            structure.unpack(self._data),
         ):
             if f.subfields:
                 if not isinstance(v, int):
@@ -298,13 +303,17 @@ class ROMHeader(ObjectInfo):
                 for subfield in f.subfields:
                     mask = int('1' * subfield.size, base=2)
                     field[subfield.name] = val & mask
+
+                    if subfield.size == 1:
+                        field[subfield.name] = bool(field[subfield.name])
+
                     val >> subfield.size
             else:
                 self._fields[f.name] = v
 
         for d in self.META.data:
-            value = d.parse_value(self._fields, self._data)
-            valid, validation_info = d.validate(value, self._data)
+            value = d.parse_value(self._fields, self._data, file)
+            valid, validation_info = d.validate(value, self._data, file)
 
             if not valid and d.must_validate:
                 raise BadHeader

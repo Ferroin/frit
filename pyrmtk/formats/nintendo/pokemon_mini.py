@@ -5,11 +5,10 @@
 
 from __future__ import annotations
 
-from struct import Struct
 from typing import TYPE_CHECKING
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
+from ..header import HeaderDataMeta, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
 
 if TYPE_CHECKING:
     from ...file import ROMFile

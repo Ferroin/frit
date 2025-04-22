@@ -480,7 +480,8 @@ class FlatHeaderROM(BaseROM):
        Also includes a simple implementation of the file_match() method.'''
     def __init__(
         self: Self,
-        path: Path, patches: Sequence[Path] = [],
+        path: Path,
+        patches: Sequence[Path] = [],
         autopatch: bool = True,
     ) -> None:
         super().__init__(path, patches, autopatch)
@@ -489,11 +490,8 @@ class FlatHeaderROM(BaseROM):
         assert self.META.headers
 
         for hdr in self.META.headers:
-            self.file.seek(hdr.META.offset)
-            data = self.file.read(hdr.META.size)
-
             try:
-                header = hdr(data)
+                header = hdr(self.file)
             except BadHeader:
                 if hdr.META.required:
                     raise BadHeader
@@ -569,11 +567,8 @@ class FlatHeaderROM(BaseROM):
         cur = file.tell()
 
         for hdr in cls.META.headers:
-            file.seek(hdr.META.offset)
-            data = file.read(hdr.META.size)
-
             try:
-                header = hdr(data)
+                header = hdr(file)
             except BadHeader:
                 if hdr.META.required:
                     return FormatMatch.BAD_STRUCTURE

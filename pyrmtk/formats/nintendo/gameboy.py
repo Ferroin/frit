@@ -11,16 +11,18 @@ from typing import TYPE_CHECKING, Final, cast
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode
+from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ...file import ROMFile
+    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
 
-def _gb_validate_nintendo_logo(data: bytes, _: bytes) -> tuple[bool, str]:
+def _gb_validate_nintendo_logo(data: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the Nintendo Logo in a GB/GBC header.
 
        This only checks the first half of the logo, just like the actual
@@ -37,7 +39,7 @@ def _gb_validate_nintendo_logo(data: bytes, _: bytes) -> tuple[bool, str]:
     return (False, 'Nintendo Logo data is invalid')
 
 
-def _gb_parse_game_title(fields: HeaderFieldMap, _: bytes) -> str:
+def _gb_parse_game_title(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
     '''Parse the game title in a GB/GBC header.
 
        The last byte represents GBC support status. If it’s 0x80,
@@ -73,7 +75,7 @@ def _gb_parse_game_title(fields: HeaderFieldMap, _: bytes) -> str:
                     return fields['Game Title'].decode('ascii').rstrip('\0 ')
 
 
-def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _: bytes) -> str | bytes:
+def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | bytes:
     '''Parse the manufacturer code for a GB/GBC header.'''
     assert isinstance(fields['Manufacturer Code'], bytes)
     assert isinstance(fields['CGB'], int)
@@ -84,7 +86,7 @@ def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _: bytes) -> str | bytes
     return fields['Manufacturer Code']
 
 
-def _gb_parse_cgb_flag(fields: HeaderFieldMap, _: bytes) -> str:
+def _gb_parse_cgb_flag(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
     '''Parse the CGB flag in a GB/GBC header.'''
     assert isinstance(fields['CGB'], int)
 
@@ -102,7 +104,7 @@ def _gb_parse_cgb_flag(fields: HeaderFieldMap, _: bytes) -> str:
                 return f'Unknown (0x{fields["CGB"]:20X})'
 
 
-def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes) -> str:
+def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _file: ROBinaryFile) -> str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
     assert isinstance(fields['Cartridge Type'], int)
 
@@ -177,7 +179,17 @@ def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes) -> str:
     return ret
 
 
-def _gb_parse_ram_size(fields: HeaderFieldMap, _: bytes) -> int:
+def _gb_validate_rom_size(value: int, _data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+    '''Validate the ROM size for a GB/GBC game.'''
+    actual = file_size(file)
+
+    if actual == value:
+        return (True, '')
+
+    return (False, f'ROM size does not match file size (actual: {actual}, expected: {expected})')
+
+
+def _gb_parse_ram_size(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
     assert isinstance(fields['RAM Size'], int)
 
@@ -196,7 +208,7 @@ def _gb_parse_ram_size(fields: HeaderFieldMap, _: bytes) -> int:
             return 0
 
 
-def _gb_parse_dest_code(fields: HeaderFieldMap, _: bytes) -> str:
+def _gb_parse_dest_code(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
     '''Parse the destination code for a GB/GBC header.'''
     assert isinstance(fields['Destination Code'], int)
 
@@ -217,7 +229,7 @@ def gb_header_checksum(data: bytes) -> int:
     return csum & 0xff
 
 
-def _gb_validate_header_checksum(csum: int, data: bytes) -> tuple[bool, str]:
+def _gb_validate_header_checksum(csum: int, data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the GB/GBC cartridge header checksum.'''
     actual = gb_header_checksum(data)
 
@@ -227,7 +239,7 @@ def _gb_validate_header_checksum(csum: int, data: bytes) -> tuple[bool, str]:
     return (False, f'Invalid header checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
-def gb_cart_checksum(rom: ROMFile) -> int:
+def gb_cart_checksum(rom: ROBinaryFile) -> int:
     '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
     _logger.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
@@ -238,6 +250,19 @@ def gb_cart_checksum(rom: ROMFile) -> int:
     rom.seek(cur)
 
     return sum(list(data)) & 0xffff
+
+
+def _gb_validate_cart_checksum(csum: int, data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+    '''Validate the GB/GBC cartridge header checksum.'''
+    cur = file.tell()
+    file.seek(0, 0)
+    actual = gb_cart_checksum(file)
+    file.seek(cur, 0)
+
+    if csum == actual:
+        return (True, '')
+
+    return (False, f'Invalid cartridge checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
 class GBHeader(ROMHeader):
@@ -360,7 +385,7 @@ class GBHeader(ROMHeader):
             HeaderDataMeta(
                 name='Manufacturer Code',
                 parse=_gb_parse_manufacturer_code,
-                validate=lambda x, _: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
+                validate=lambda x, _1, _2: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
             ),
             HeaderDataMeta(
                 name='CGB Support',
@@ -372,7 +397,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='SGB',
-                parse=lambda x, _: 'Supported' if x['SGB'] == 0x03 else 'Unsupported',
+                parse=lambda x, _1, _2: 'Supported' if x['SGB'] == 0x03 else 'Unsupported',
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
@@ -380,7 +405,8 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parse=lambda x, _: 32768 * (1 << cast(int, x)),
+                parse=lambda x, _1, _2: 32768 * (1 << cast(int, x)),
+                validate=_gb_validate_rom_size,
             ),
             HeaderDataMeta(
                 name='RAM Size',
@@ -402,6 +428,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Global Checksum',
+                validate=_gb_validate_cart_checksum,
             ),
         ),
     )
@@ -490,7 +517,7 @@ class GameBoyColor(GBHeaderValidator, FlatHeaderROM):
         return result
 
 
-def _gba_validate_nintendo_logo(field: bytes, _: bytes) -> tuple[bool, str]:
+def _gba_validate_nintendo_logo(field: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Check the Nintendo logo for a GBA cartridge header.
 
        The logo itself is 156 bytes of Huffman encoded data without the
@@ -555,14 +582,14 @@ def gba_header_checksum(data: bytes) -> int:
     return csum
 
 
-def _gba_validate_header_checksum(csum: int, data: bytes) -> tuple[bool, str]:
+def _gba_validate_header_checksum(csum: int, data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the GBA header checkum.'''
     actual = gba_header_checksum(data)
 
     if csum == actual:
         return (True, '')
 
-    return (False, f'Invalid header checksum (expected: 0x{csum.to_bytes().hex()}, actual: {actual:#x})')
+    return (False, f'Invalid header checksum (expected: {csum:#X}, actual: {actual:#X})')
 
 
 class GBAHeader(ROMHeader):
@@ -673,7 +700,7 @@ class GBAHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Fixed Flag',
-                validate=lambda x, _: (True, '') if x == 0x96 else (False, 'Fixed flag at 0xB2 is not valid'),
+                validate=lambda x, _1, _2: (True, '') if x == 0x96 else (False, 'Fixed flag at 0xB2 is not valid'),
                 must_validate=True,
             ),
             HeaderDataMeta(
