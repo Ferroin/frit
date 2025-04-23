@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.formats import FormatMatch
 from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyAdvance, GameBoyColor
+from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
