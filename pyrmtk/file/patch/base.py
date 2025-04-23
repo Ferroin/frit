@@ -10,14 +10,12 @@ import os
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path
 from shutil import copyfileobj
 from typing import ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
-from .util import file_size
 from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat

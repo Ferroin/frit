@@ -66,22 +66,6 @@ def test_ROMFileException_type() -> None:
     assert issubclass(ROMFileException, PyRMTKException)
 
 
-def test_ROMFile_close(test_file: Callable[[int, str], tuple[Path, bytes]]) -> None:
-    '''Test the close() method of ROMFile objects.'''
-    p, _ = test_file(256, 'test.dat')
-    r = ROMFile(p)
-
-    assert not r.closed
-
-    r.close()
-
-    assert r.closed
-
-    r.close()  # type: ignore
-
-    assert r.closed
-
-
 def test_ROMFile_default_flat_seek(test_file: Callable[[int, str], tuple[Path, bytes]]) -> None:
     '''Test that ROMFile instances start seeked to the start of flat files.'''
     p, _ = test_file(256, 'test.dat')

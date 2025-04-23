@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from ..types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
-_HeaderFieldValue = int | bool | float | bytes
-HeaderFieldMap = dict[str, _HeaderFieldValue | dict[str, _HeaderFieldValue]]
+HeaderFieldValue = int | bool | float | bytes
+HeaderFieldMap = dict[str, HeaderFieldValue | dict[str, HeaderFieldValue]]
 
 
 class BadHeader(InvalidFormat):
@@ -87,9 +87,9 @@ def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, ROBi
 def parse_direct(
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], _HeaderFieldValue]:
+) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop]:
     '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
-    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> _HeaderFieldValue:
+    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> HeaderFieldValue:
         raw = v[field]
 
         if subfield is not None:
@@ -192,7 +192,7 @@ class HeaderDataMeta(ObjectInfo):
        of the data failing should be treated as failing to parse the
        header.'''
     name: str
-    parse: Callable[[HeaderFieldMap, bytes, ROBinaryFile], Any] | None = None
+    parse: Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop] | None = None
     validate: Callable[[Any, bytes, ROBinaryFile], tuple[bool | None, str]] = lambda x, _1, _2: (None, '')
     must_validate: bool = False
 

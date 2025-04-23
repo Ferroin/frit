@@ -186,7 +186,7 @@ def _gb_validate_rom_size(value: int, _data: bytes, file: ROBinaryFile) -> tuple
     if actual == value:
         return (True, '')
 
-    return (False, f'ROM size does not match file size (actual: {actual}, expected: {expected})')
+    return (False, f'ROM size does not match file size (actual: {actual}, expected: {value})')
 
 
 def _gb_parse_ram_size(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> int:
@@ -321,12 +321,12 @@ class GBHeader(ROMHeader):
                 fmt='11s',
             ),
             HeaderFieldMeta(
-                name='Maunfacturer Code',
+                name='Manufacturer Code',
                 fmt='4s',
             ),
             HeaderFieldMeta(
                 name='CGB',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='New Licensee Code',
@@ -334,39 +334,39 @@ class GBHeader(ROMHeader):
             ),
             HeaderFieldMeta(
                 name='SGB',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Cartridge Type',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='ROM Size',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='RAM Size',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Destination Code',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Old Licensee Code',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='ROM Version',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Header Checksum',
-                fmt='1H',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Global Checksum',
-                fmt='1H',
+                fmt='H',
             ),
         ),
         data=(
@@ -388,7 +388,7 @@ class GBHeader(ROMHeader):
                 validate=lambda x, _1, _2: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
             ),
             HeaderDataMeta(
-                name='CGB Support',
+                name='CGB',
                 parse=_gb_parse_cgb_flag,
             ),
             HeaderDataMeta(
@@ -405,7 +405,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parse=lambda x, _1, _2: 32768 * (1 << cast(int, x)),
+                parse=lambda x, _1, _2: 32768 * (1 << cast(int, x['ROM Size'])),
                 validate=_gb_validate_rom_size,
             ),
             HeaderDataMeta(
@@ -624,7 +624,7 @@ class GBAHeader(ROMHeader):
     META = HeaderMeta(
         name='Game Boy Advance cartridge header',
         offset=0,
-        size=196,
+        size=192,
         little_endian=False,
         required=True,
         fields=(
@@ -645,20 +645,20 @@ class GBAHeader(ROMHeader):
                 fmt='4s',
             ),
             HeaderFieldMeta(
-                name='Maker Code',
+                name='Manufacturer Code',
                 fmt='2s',
             ),
             HeaderFieldMeta(
                 name='Fixed Flag',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Main Unit Code',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Device Type',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Padding 1',
@@ -666,11 +666,11 @@ class GBAHeader(ROMHeader):
             ),
             HeaderFieldMeta(
                 name='ROM Version',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Header Checksum',
-                fmt='1B',
+                fmt='B',
             ),
             HeaderFieldMeta(
                 name='Padding 2',

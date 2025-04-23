@@ -24,6 +24,8 @@ from ..types.info import ObjectInfo, infoprop
 if TYPE_CHECKING:
     import re
 
+    from ..file.patch import Patch
+
 _logger: Final = logging.getLogger(__name__)
 
 
@@ -253,7 +255,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
     def __init__(
         self: Self,
         path: Path,
-        patches: Sequence[Path] = [],
+        patches: Sequence[Path | Patch] = [],
         autopatch: bool = True,
     ) -> None:
         FormatBase.__init__(self, path, patches, autopatch)
@@ -272,7 +274,7 @@ class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
     @staticmethod
     def _open_file(
         path: Path,
-        patches: Sequence[Path] = [],
+        patches: Sequence[Path | Patch] = [],
         autopatch: bool = True
     ) -> ROMFile:
         return get_romfile(path, tuple(patches), autopatch)
