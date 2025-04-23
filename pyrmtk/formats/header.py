@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 _logger: Final = logging.getLogger(__name__)
 HeaderFieldValue = int | bool | float | bytes
-HeaderFieldMap = dict[str, HeaderFieldValue | dict[str, HeaderFieldValue]]
+HeaderFieldMap = dict[str, HeaderFieldValue | dict[str, int | bool]]
 
 
 class BadHeader(InvalidFormat):
@@ -49,7 +49,6 @@ class HeaderData(ObjectInfo):
     @property
     def info(self: Self) -> dict[str, infoprop]:
         ret = {
-            'name': self.name,
             'value': self.value,
         }
 
@@ -308,6 +307,8 @@ class ROMHeader(ObjectInfo):
                         field[subfield.name] = bool(field[subfield.name])
 
                     val >> subfield.size
+
+                self._fields[f.name] = field
             else:
                 self._fields[f.name] = v
 
@@ -330,9 +331,9 @@ class ROMHeader(ObjectInfo):
         return {
             'name': self.META.name,
             'fields': cast(dict[str, infoprop], self._fields),
-            'data': [
-                x.info for x in self._entries.values()
-            ],
+            'data': {
+                x.name: x.info for x in self._entries.values()
+            },
         }
 
     def __getitem__(self: Self, key: str) -> HeaderData:

@@ -117,6 +117,7 @@ class ObjectInfo(ABC):
             _prep_serialize(self.info),
             default_flow_style=False,
             sort_keys=False,
+            width=float('inf'),
         )
 
     @property
