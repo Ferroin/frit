@@ -456,8 +456,15 @@ class GameBoy(GBHeaderValidator, FlatHeaderROM):
        flag in the header.'''
     META = FormatInfo(
         name='Nintendo Game Boy Cartridge Dump',
-        id='gb',
-        file_extensions=frozenset({'.gb', '.sgb'}),
+        id='nintendo-gameboy',
+        aliases=frozenset({
+            'gameboy',
+            'gb',
+        }),
+        file_extensions=frozenset({
+            '.gb',
+            '.sgb',
+        }),
         preferred_file_extension='.gb',
         bin_valid=False,
         platform='Nintendo Game Boy',
@@ -491,7 +498,12 @@ class GameBoyColor(GBHeaderValidator, FlatHeaderROM):
        flag in the header.'''
     META = FormatInfo(
         name='Nintendo Game Boy Color Cartridge Dump',
-        id='gbc',
+        id='nintendo-gameboy-color',
+        aliases=frozenset({
+            'cgb',
+            'gameboy-color',
+            'gbc',
+        }),
         file_extensions=frozenset({'.gbc'}),
         preferred_file_extension='.gbc',
         bin_valid=False,
@@ -724,17 +736,22 @@ class GBAHeader(ROMHeader):
 class GameBoyAdvance(FlatHeaderROM):
     '''Class for GameBoy Advance format ROMs.
 
-       GBA ROMs have a mandatory 196 byte header starting at the beginning
+       GBA ROMs have a mandatory 192 byte header starting at the beginning
        of the ROM file.
 
        Most commercial ROM images are at least 512 KiB in size, though
-       in theory it’s possible for a valid ROM image to be much
-       smaller. The class limits things to at least 4 KiB, but it’s
-       technically possible to have an even smaller ROM file (though
-       you couldn’t do much with it).'''
+       in it’s possible for a valid ROM image to be much smaller. The
+       class limits things to at least 4 KiB, but it’s technically
+       possible to have an even smaller ROM file (though you couldn’t
+       do much with it).'''
     META = FormatInfo(
         name='Nintendo Game Boy Advance Cartridge Dump',
-        id='gba',
+        id='nintendo-gameboy-advance',
+        aliases=frozenset({
+            'agb',
+            'gameboy-advance',
+            'gba',
+        }),
         file_extensions=frozenset({'.gba', '.agb'}),
         preferred_file_extension='.gba',
         bin_valid=False,

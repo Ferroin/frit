@@ -18,7 +18,11 @@ class Atari5200(BaseROM):
        but this is not a hard requirement.'''
     META = FormatInfo(
         name='Atari 5200 Cartridge Dump',
-        id='a5200',
+        id='atari-5200',
+        aliases=frozenset({
+            'a5200',
+            'atari-supersystem',
+        }),
         file_extensions=frozenset({'.a52'}),
         preferred_file_extension='.a52',
         bin_valid=True,

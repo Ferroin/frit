@@ -174,6 +174,10 @@ class FormatInfo(FormatMeta):
        one format exists for a platform, all formats for that platform
        should share a common prefix.
 
+       `aliases` is an optional frozenset of format ID aliases that
+       should map to this format. Aliases have the same restrictions
+       that format IDs do.
+
        `file_extensions` is a frozenset of file extensions that are
        used for the ROM format. If the format uses the `bin` extension and
        is a single-file format, flag that with `bin_valid` instead. If

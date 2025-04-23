@@ -13,6 +13,8 @@ from enum import IntEnum, unique
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
+from frozendict import frozendict
+
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
 from .info import ObjectInfo, infoprop
@@ -78,9 +80,23 @@ class FormatMatch(IntEnum):
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatMeta(ObjectInfo):
-    '''Base class for format class metadata.'''
+    '''Base class for format class metadata.
+
+       All formats must define a name, ID, and set of file extensions
+       they support.
+
+       The name is intended to be a user-friendly identifier for the format.
+
+       The ID may only contain lowercase ASCII characters, the ASCII
+       digits 0-9, '-', '_', or '.', and the first character must be a
+       letter or digit.
+
+       Formats may additionally define a set of aliases which will
+       map to that format when lookups are done. Aliases have the same
+       restrictions as format IDs.'''
     name: str
     id: str
+    aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
 
     @property
@@ -88,6 +104,7 @@ class FormatMeta(ObjectInfo):
         return {
             'name': self.name,
             'id': self.id,
+            'aliases': cast(list[infoprop], sorted(list(self.aliases))),
             'file_extensions': cast(list[infoprop], sorted(list(self.file_extensions))),
         }
 
@@ -154,35 +171,55 @@ class AutodetectionRegistry(Generic[T]):
        can instead use the global registry managed by the pyrmtk.format
        module.'''
     __slots__ = (
+        '__aliases',
         '__formats',
     )
 
     def __init__(self: Self) -> None:
-        self.__formats: set[type[T]] = set()
+        self.__aliases: dict[str, str] = dict()
+        self.__formats: dict[str, type[T]] = dict()
 
     def formats(self: Self) -> frozenset[type[T]]:
         '''A set containing all currently registered format classes.'''
-        return frozenset(self.__formats)
+        return frozenset(self.__formats.values())
 
     def extensions(self: Self) -> frozenset[str]:
         '''A set containing all file extensions for all currently registered format classes.'''
         return frozenset.union(*[
-            x.META.file_extensions for x in self.__formats
+            x.META.file_extensions for x in self.__formats.values()
         ])
+
+    def aliases(self: Self) -> frozendict[str, str]:
+        '''A frozendict mapping aliases for registered formats to format IDs.'''
+        return frozendict(self.__aliases)
 
     def register(self: Self, fmt: type[T]) -> None:
         '''Register a format for autodetection.
 
            This method is idempotent.'''
         _logger.debug(f'Registering format {fmt.META.id} for autodetection')
-        self.__formats.add(fmt)
+        self.__formats[fmt.META.id] = fmt
+
+        for alias in fmt.META.aliases:
+            self.__aliases[alias] = fmt.META.id
 
     def unregister(self: Self, fmt: type[T]) -> None:
         '''Unregister a format for autodetection.
 
            This method is idempotent.'''
         _logger.debug(f'Unregistering format {fmt.META.id} for autodetection')
-        self.__formats.remove(fmt)
+        del self.__formats[fmt.META.id]
+
+    def get_format(
+        self: Self,
+        /,
+        fmt: str,
+    ) -> type[T] | None:
+        '''Look up a format by ID.'''
+        if fmt in self.__aliases:
+            fmt = self.__aliases[fmt]
+
+        return self.__formats.get(fmt, None)
 
     def detect_format(
         self: Self,
@@ -208,10 +245,13 @@ class AutodetectionRegistry(Generic[T]):
            registered formats will be returned.'''
         ret: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
+        match_formats = {x for x in formats}
         _logger.info(f'Running format autodetection for {path}')
 
-        for f in self.formats():
-            if formats and f.META.id not in formats:
+        for f in self.__formats.values():
+            if match_formats and \
+               f.META.id not in match_formats and \
+               not f.META.aliases.isdisjoint(match_formats):
                 continue
 
             r = f.file_match(path)

@@ -18,7 +18,11 @@ class Atari2600(BaseROM):
        but this is not a hard requirement.'''
     META = FormatInfo(
         name='Atari 2600 Cartridge Dump',
-        id='a2600',
+        id='atari-2600',
+        aliases=frozenset({
+            'a2600',
+            'atari-vcs',
+        }),
         file_extensions=frozenset({'.a26'}),
         preferred_file_extension='.a26',
         bin_valid=True,

@@ -366,7 +366,11 @@ class Atari7800(FlatHeaderROM):
        needs to know to run the ROM.'''
     META = FormatInfo(
         name='Atari 7800 Cartridge Dump',
-        id='a7800',
+        id='atari-7800',
+        aliases=frozenset({
+            'a7800',
+            'atari-prosystem',
+        }),
         file_extensions=frozenset({'.a78'}),
         preferred_file_extension='.a78',
         bin_valid=True,

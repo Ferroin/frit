@@ -118,7 +118,10 @@ class PokemonMini(FlatHeaderROM):
        in size to be valid.'''
     META = FormatInfo(
         name='Nintendo Pokemon Mini Cartridge Dump',
-        id='pkmn-mini',
+        id='nintendo-pokemon-mini',
+        aliases=frozenset({
+            'pkmn-mini',
+        }),
         file_extensions=frozenset({
             '.mini',
             '.min',

@@ -752,7 +752,18 @@ class iNES(FlatHeaderROM):
     '''Class for iNES/NES 2.0.'''
     META = FormatInfo(
         name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES / NES 2.0 format)',
-        id='ines',
+        id='nintendo-entertainment-system-nes2.0',
+        aliases=frozenset({
+            'famicom-ines',
+            'famicom-nes2.0',
+            'ines',
+            'nes2.0',
+            'nes-ines',
+            'nes-nes2.0',
+            'nintendo-entertainment-system-ines',
+            'nintendo-family-computer-ines',
+            'nintendo-family-computer-nes2.0',
+        }),
         file_extensions=frozenset({'.nes'}),
         preferred_file_extension='.nes',
         bin_valid=False,
