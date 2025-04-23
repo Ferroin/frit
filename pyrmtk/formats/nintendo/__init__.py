@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from .gameboy import GameBoy, GameBoyAdvance, GameBoyColor, GBAHeader, GBHeader
+from .nes import iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
 
 __all__ = (
@@ -14,6 +15,8 @@ __all__ = (
     'GameBoyColor',
     'GBAHeader',
     'GBHeader',
+    'iNES',
+    'iNESHeader',
     'MiniHeader',
     'PokemonMini',
 )
