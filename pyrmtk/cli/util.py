@@ -8,8 +8,10 @@ from __future__ import annotations
 import logging
 
 from enum import IntEnum, unique
+from typing import Any
 
 import click
+import yaml
 
 
 @unique
@@ -25,6 +27,16 @@ class ExitStatus(IntEnum):
     INVALID_SOURCE = 7
     PATCH_FAILED = 8
     NO_PATCHES = 9
+
+
+def dump_yaml(data: Any) -> str:
+    '''Convert the specified data to YAML.'''
+    return yaml.dump(
+        data,
+        default_flow_style=False,
+        sort_keys=False,
+        width=float('inf'),
+    )
 
 
 def log_message(log: logging.Logger, level: int, msg: str) -> None:

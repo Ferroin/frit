@@ -8,10 +8,11 @@ from __future__ import annotations
 import logging
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
 
 from frozendict import frozendict
 
@@ -20,7 +21,6 @@ from .file import ROBinaryFile, ROFileBase
 from .info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from types import TracebackType
 
 _FILE = TypeVar('_FILE', bound=ROBinaryFile)
@@ -164,7 +164,7 @@ class FormatBase[_FILE](ROFileBase, ABC):
 T = TypeVar('T', bound=FormatBase)
 
 
-class AutodetectionRegistry(Generic[T]):
+class AutodetectionRegistry(Mapping[str, type[T]]):
     '''Class for managing format autodetection.
 
        Most users will not need to instantiate this class themselves and
@@ -179,16 +179,38 @@ class AutodetectionRegistry(Generic[T]):
         self.__aliases: dict[str, str] = dict()
         self.__formats: dict[str, type[T]] = dict()
 
+    @property
+    def __keys(self: Self) -> set[str]:
+        return {x for x in self.__formats.keys()} | {x for x in self.__aliases.keys()}
+
+    def __len__(self: Self) -> int:
+        return len(self.__keys)
+
+    def __iter__(self: Self) -> Iterator[str]:
+        return iter(self.__formats)
+
+    def __contains__(self: Self, key: Any) -> bool:
+        return key in self.__keys
+
+    def __getitem__(self: Self, key: Any) -> type[T]:
+        try:
+            return self.__formats[key]
+        except KeyError:
+            return self.__formats[self.__aliases[key]]
+
+    @property
     def formats(self: Self) -> frozenset[type[T]]:
         '''A set containing all currently registered format classes.'''
         return frozenset(self.__formats.values())
 
+    @property
     def extensions(self: Self) -> frozenset[str]:
         '''A set containing all file extensions for all currently registered format classes.'''
         return frozenset.union(*[
             x.META.file_extensions for x in self.__formats.values()
         ])
 
+    @property
     def aliases(self: Self) -> frozendict[str, str]:
         '''A frozendict mapping aliases for registered formats to format IDs.'''
         return frozendict(self.__aliases)
@@ -209,17 +231,6 @@ class AutodetectionRegistry(Generic[T]):
            This method is idempotent.'''
         _logger.debug(f'Unregistering format {fmt.META.id} for autodetection')
         del self.__formats[fmt.META.id]
-
-    def get_format(
-        self: Self,
-        /,
-        fmt: str,
-    ) -> type[T] | None:
-        '''Look up a format by ID.'''
-        if fmt in self.__aliases:
-            fmt = self.__aliases[fmt]
-
-        return self.__formats.get(fmt, None)
 
     def detect_format(
         self: Self,

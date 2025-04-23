@@ -226,7 +226,7 @@ class FormatInfo(FormatMeta):
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
-        return super().info | {
+        return super(FormatInfo, self).info | {
             'preferred_file_extension': self.preferred_file_extension,
             'bin_recognized': self.bin_valid,
             'size_constraints': {

@@ -14,14 +14,14 @@ from typing import Final, cast
 import click
 import yaml
 
-from .util import ExitStatus, log_message
-from ..file.patch import FORMAT_MAP, ApplyFailed, InvalidPatch, InvalidSource, Patch, detect_format, get_autopatches
+from .util import ExitStatus, dump_yaml, log_message
+from ..file.patch import REGISTRY, ApplyFailed, InvalidPatch, InvalidSource, Patch, get_autopatches
 from ..types.exceptions import PyRMTKException
 from ..types.file import ROBinaryFile, RWBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
-PATCH_ID_TYPE: Final = click.Choice(sorted(list(FORMAT_MAP.keys())), case_sensitive=False)
+PATCH_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
 
 
 def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
@@ -36,10 +36,10 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
        If autodetection fails or the patch can't be parsed as a given
        format, exit.'''
     if fmt is not None:
-        if fmt in FORMAT_MAP:
+        if fmt in REGISTRY:
             try:
                 logging.info(f'Parsing {path} as a {fmt} patch')
-                return FORMAT_MAP[fmt](path)
+                return REGISTRY[fmt](path)
             except (OSError, IOError):
                 log_message(_logger, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -51,7 +51,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match detect_format(path):
+        match REGISTRY.detect_format(path):
             case []:
                 log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
@@ -59,7 +59,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                 f = Format
             case formats:
                 log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
-                f = FORMAT_MAP[click.prompt(
+                f = REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
                     show_choices=True,
@@ -89,20 +89,20 @@ def format_cmd() -> None:
 
 @format_cmd.command('list')
 @click.option(
-    '--short',
-    is_flag=True,
+    '--aliases/--no-aliases',
     default=False,
-    help='List only the format IDs, not the ID and name.',
+    help='Control whether format ID aliases are listed or not.',
 )
 def format_list(
-    short: bool = False
+    aliases: bool = False
 ) -> None:
     '''List supported patch formats.'''
-    for fmt_id in sorted(list(FORMAT_MAP.keys())):
-        if short:
-            click.echo(fmt_id)
-        else:
-            log_message(_logger, logging.ERROR, f'{fmt_id}: {FORMAT_MAP[fmt_id].META.name}')
+    formats = set(REGISTRY.keys())
+
+    if aliases:
+        formats |= set(REGISTRY.aliases.keys())
+
+    click.echo(dump_yaml(sorted([x for x in formats])))
 
 
 @format_cmd.command('info')
@@ -113,11 +113,11 @@ def format_info(
     format_id: str,
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
-    if format_id not in FORMAT_MAP:
+    if format_id not in REGISTRY:
         log_message(_logger, logging.ERROR, f'{format_id} is not a recognized format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    click.echo(FORMAT_MAP[format_id].META.yaml)
+    click.echo(REGISTRY[format_id].META.yaml)
 
 
 @format_cmd.command()
@@ -158,7 +158,7 @@ def detect(
        and detection level separated by a ':', and then the name of
        the format.'''
     try:
-        detected = detect_format(
+        detected = REGISTRY.detect_format(
             path=patchfile,
             formats=fmt,
             return_all=include_all,
