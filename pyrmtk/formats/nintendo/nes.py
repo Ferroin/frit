@@ -10,7 +10,7 @@ import re
 
 from typing import TYPE_CHECKING, Final
 
-from ..base import CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
 from ..header import (HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderFieldValue, HeaderMeta,
                       HeaderSubFieldMeta, ROMHeader, parse_direct, validate_magic_number)
 from ...types.format import FormatMatch
@@ -752,7 +752,7 @@ class iNESRAHash(RAHeaderlessMD5):
 class iNES(FlatHeaderROM):
     '''Class for NES ROMs with classic iNES headers.'''
     META = FormatInfo(
-        name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES / NES 2.0 format)',
+        name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)',
         id='nintendo-entertainment-system-ines',
         aliases=frozenset({
             'famicom-ines',
@@ -776,7 +776,7 @@ class iNES(FlatHeaderROM):
 class NES2(FlatHeaderROM):
     '''Class for NES ROMs with NES 2.0 headers.'''
     META = FormatInfo(
-        name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES / NES 2.0 format)',
+        name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
         id='nintendo-entertainment-system-nes2.0',
         aliases=frozenset({
             'famicom-nes2.0',
@@ -809,6 +809,25 @@ class NES2(FlatHeaderROM):
         return result
 
 
+class NESRaw(BaseROM):
+    '''Class for NES ROMs without headers.'''
+    META = FormatInfo(
+        name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
+        id='nintendo-entertainment-system-raw',
+        aliases=frozenset({
+            'famicom-raw',
+            'nes-raw',
+            'nintendo-family-computer-raw',
+        }),
+        file_extensions=frozenset({'.nes'}),
+        preferred_file_extension='.nes',
+        bin_valid=False,
+        platform='Nintendo Entertainment System / Family Computer',
+        ra_hash=iNESRAHash,
+        lr_crc=LibretroCRC,
+    )
+
+
 NES: Final = CompoundROMFormat(
     name='Nintendo Entertainment System Cartridge Dump',
     id='nintendo-entertainment-system',
@@ -822,5 +841,6 @@ NES: Final = CompoundROMFormat(
     formats=(
         NES2,
         iNES,
+        NESRaw,
     ),
 )
