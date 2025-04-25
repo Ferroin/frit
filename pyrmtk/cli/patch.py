@@ -55,15 +55,15 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
             case []:
                 log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
-            case [(Format, _)]:
-                f = Format
+            case [(matched_fmt, _)]:
+                f = matched_fmt
             case formats:
                 log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
-                f = REGISTRY[click.prompt(
+                f = cast(type[Patch], REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
                     show_choices=True,
-                )]
+                )])
 
         try:
             return f(path)
