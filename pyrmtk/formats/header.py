@@ -192,7 +192,7 @@ class HeaderDataMeta(ObjectInfo):
        header.'''
     name: str
     parse: Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop] | None = None
-    validate: Callable[[Any, bytes, ROBinaryFile], tuple[bool | None, str]] = lambda x, _1, _2: (None, '')
+    validate: Callable[[Any, bytes, ROBinaryFile], tuple[bool | None, str]] | None = None
     must_validate: bool = False
 
     def parse_value(self: Self, fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> Any:
@@ -208,6 +208,7 @@ class HeaderDataMeta(ObjectInfo):
     def info(self: Self) -> dict[str, infoprop]:
         return {
             'name': self.name,
+            'validated': self.validate is not None,
             'must_validate': self.must_validate,
         }
 
@@ -314,7 +315,11 @@ class ROMHeader(ObjectInfo):
 
         for d in self.META.data:
             value = d.parse_value(self._fields, self._data, file)
-            valid, validation_info = d.validate(value, self._data, file)
+
+            if d.validate is not None:
+                valid, validation_info = d.validate(value, self._data, file)
+            else:
+                valid, validation_info = None, ''
 
             if not valid and d.must_validate:
                 raise BadHeader
