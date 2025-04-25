@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.formats.nintendo.nes import iNES
+from pyrmtk.formats.nintendo.nes import NES, NES2, iNES
 from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -20,16 +20,48 @@ iNES_ROMS: Final = (
     '240pee.nes',
 )
 
+NES2_ROMS: Final[tuple[str]] = tuple()  # type: ignore
+
+NES_ROMS: Final = iNES_ROMS + NES2_ROMS
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', NES_ROMS)
+def test_NES_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that NES.file_match() identifies valid ROMs.'''
+    assert NES.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', NES_ROMS)
+def test_NES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that creating NES ROM instances works.'''
+    NES(get_test_data(n))
+
 
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', iNES_ROMS)
-def test_GameBoy_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that GameBoy.file_match() identifies valid ROMs.'''
+def test_iNES_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that iNES.file_match() identifies valid ROMs.'''
     assert iNES.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', iNES_ROMS)
-def test_GameBoy_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoy ROM instances works.'''
+def test_iNES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that creating iNES ROM instances works.'''
     iNES(get_test_data(n))
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', NES2_ROMS)
+def test_NES2_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that NES2.file_match() identifies valid ROMs.'''
+    assert NES2.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', NES2_ROMS)
+def test_NES2_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that creating NES2 ROM instances works.'''
+    NES2(get_test_data(n))

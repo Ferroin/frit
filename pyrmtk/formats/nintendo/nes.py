@@ -10,13 +10,14 @@ import re
 
 from typing import TYPE_CHECKING, Final
 
-from ..base import FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..base import CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
 from ..header import (HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderFieldValue, HeaderMeta,
                       HeaderSubFieldMeta, ROMHeader, parse_direct, validate_magic_number)
+from ...types.format import FormatMatch
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from ...file import ROMFile
     from ...types.file import ROBinaryFile
@@ -749,19 +750,38 @@ class iNESRAHash(RAHeaderlessMD5):
 
 
 class iNES(FlatHeaderROM):
-    '''Class for iNES/NES 2.0.'''
+    '''Class for NES ROMs with classic iNES headers.'''
+    META = FormatInfo(
+        name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES / NES 2.0 format)',
+        id='nintendo-entertainment-system-ines',
+        aliases=frozenset({
+            'famicom-ines',
+            'ines',
+            'nes-ines',
+            'nintendo-family-computer-ines',
+        }),
+        file_extensions=frozenset({'.nes'}),
+        preferred_file_extension='.nes',
+        bin_valid=False,
+        platform='Nintendo Entertainment System / Family Computer',
+        minimum_size=16,
+        headers=(
+            iNESHeader,
+        ),
+        ra_hash=iNESRAHash,
+        lr_crc=LibretroCRC,
+    )
+
+
+class NES2(FlatHeaderROM):
+    '''Class for NES ROMs with NES 2.0 headers.'''
     META = FormatInfo(
         name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES / NES 2.0 format)',
         id='nintendo-entertainment-system-nes2.0',
         aliases=frozenset({
-            'famicom-ines',
             'famicom-nes2.0',
-            'ines',
             'nes2.0',
-            'nes-ines',
             'nes-nes2.0',
-            'nintendo-entertainment-system-ines',
-            'nintendo-family-computer-ines',
             'nintendo-family-computer-nes2.0',
         }),
         file_extensions=frozenset({'.nes'}),
@@ -776,7 +796,31 @@ class iNES(FlatHeaderROM):
         lr_crc=LibretroCRC,
     )
 
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        '''Header validity is an implicit part of the checks done when loading the header.'''
-        return True
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatHeaderROM],
+        headers: Sequence[ROMHeader],
+        rom: ROMFile,
+        result: FormatMatch
+    ) -> FormatMatch:
+        if headers[0]['NES 2.0 Identifier'].value != 2:
+            return FormatMatch.BAD_STRUCTURE
+
+        return result
+
+
+NES: Final = CompoundROMFormat(
+    name='Nintendo Entertainment System Cartridge Dump',
+    id='nintendo-entertainment-system',
+    aliases=frozenset({
+        'famicom',
+        'nes',
+        'nintendo-family-computer',
+    }),
+    preferred_file_extension='.nes',
+    platform='Nintendo Entertainment System / Family Computer',
+    formats=(
+        NES2,
+        iNES,
+    ),
+)
