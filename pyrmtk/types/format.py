@@ -10,9 +10,9 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from enum import IntEnum, unique
+from enum import IntEnum, auto, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
 from frozendict import frozendict
 
@@ -68,14 +68,14 @@ class FormatMatch(IntEnum):
        the extension matches or not).
 
        FULL_MATCH means that the file extension and structure match.'''
-    BAD_STRUCTURE = -20
-    INVALID = -10
-    NO_MATCH = 0
-    POSSIBLE_MATCH = 10
-    EXTENSION_MATCH = 20
-    PARTIAL_STRUCTURE_MATCH = 30
-    STRUCTURE_MATCH = 40
-    FULL_MATCH = 50
+    BAD_STRUCTURE = auto()
+    INVALID = auto()
+    NO_MATCH = auto()
+    POSSIBLE_MATCH = auto()
+    EXTENSION_MATCH = auto()
+    PARTIAL_STRUCTURE_MATCH = auto()
+    STRUCTURE_MATCH = auto()
+    FULL_MATCH = auto()
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -114,11 +114,13 @@ class FormatBase[_FILE](ROFileBase, ABC):
     META: ClassVar[FormatMeta]
 
     def __init__(self: Self, file: Path, *args: Any, **kwargs: Any) -> None:
+        match = self.file_match(file)
+
+        if match <= FormatMatch.NO_MATCH:
+            raise InvalidFormat(f'{self.__class__.__name__}: {match.name}')
+
         self._path = file
         self._file: _FILE = self._open_file(file, *args, **kwargs)
-
-        if self._match_format(self._file) <= FormatMatch.NO_MATCH:
-            raise InvalidFormat
 
     @staticmethod
     def _open_file(path: Path, *args: Any, **kwargs: Any) -> _FILE:
@@ -164,12 +166,79 @@ class FormatBase[_FILE](ROFileBase, ABC):
 T = TypeVar('T', bound=FormatBase)
 
 
-class AutodetectionRegistry(Mapping[str, type[T]]):
+class CompoundFormat(Generic[T]):
+    '''Class associating a format ID with a group of formats.
+
+       Compound formats are used to provide generic IDs that match
+       what a normal user would expect in terms of format names, and
+       can be thought of as functioning like aliases for autodetection.
+
+       A CompoundFormat instance provides essentially the same API as
+       a FormatBase class.
+
+       Calling a CompoundFormat instance will produce an instance
+       of one of the formats that were specified when creating the
+       CompoundFormat, selected by determining what format indicates
+       the best match. The formats are tried in order, and if multiple
+       formats return the same match level from their file_match()
+       method the first one tested will be used. If no format indicates
+       a better match than FormatMatch.NO_MATCH, then an InvalidFormat
+       exception will be raised.
+
+       The file_match() method for a CompoundFormat will return the
+       highest FormatMatch value returned by any of the formats specified
+       when creating the CompoundFormat instance.'''
+    __slots__ = (
+        '__formats',
+        '__meta',
+    )
+
+    def __init__(self: Self, /, *, meta: FormatMeta, formats: Sequence[type[T]]) -> None:
+        self.__formats = formats
+        self.__meta = meta
+
+    def __call__(self: Self, file: Path, *args: Any, **kwargs: Any) -> T:
+        best_fmt = None
+        best_match = FormatMatch.NO_MATCH
+
+        for fmt in self.__formats:
+            match = fmt.file_match(file)
+
+            if match > best_match:
+                best_fmt = fmt
+                best_match = match
+
+        if best_fmt is None:
+            raise InvalidFormat
+
+        return fmt(file, *args, **kwargs)
+
+    @property
+    def META(self: Self) -> FormatMeta:
+        return self.__meta
+
+    @property
+    def formats(self: Self) -> Sequence[type[T]]:
+        return tuple(self.__formats)
+
+    def file_match(self: Self, file: Path) -> FormatMatch:
+        return max([x.file_match(file) for x in self.__formats])
+
+
+class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
     '''Class for managing format autodetection.
 
        Most users will not need to instantiate this class themselves and
-       can instead use the global registry managed by the pyrmtk.format
-       module.'''
+       can instead use the global registries managed by the various
+       pyrmtk modules.
+
+       Mapping access to an AutodetectionRegistry instance allows lookup
+       of the registered formats by format ID.
+
+       Iteration ignores any aliases for registered formats, but other
+       aspects of mapping access take them into account. This is
+       intentional because it ensures that iteration will only see any
+       given format class once.'''
     __slots__ = (
         '__aliases',
         '__formats',
@@ -177,7 +246,7 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
 
     def __init__(self: Self) -> None:
         self.__aliases: dict[str, str] = dict()
-        self.__formats: dict[str, type[T]] = dict()
+        self.__formats: dict[str, type[T] | CompoundFormat[T]] = dict()
 
     @property
     def __keys(self: Self) -> set[str]:
@@ -192,14 +261,14 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
     def __contains__(self: Self, key: Any) -> bool:
         return key in self.__keys
 
-    def __getitem__(self: Self, key: Any) -> type[T]:
+    def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T]:
         try:
             return self.__formats[key]
         except KeyError:
             return self.__formats[self.__aliases[key]]
 
     @property
-    def formats(self: Self) -> frozenset[type[T]]:
+    def formats(self: Self) -> frozenset[type[T] | CompoundFormat[T]]:
         '''A set containing all currently registered format classes.'''
         return frozenset(self.__formats.values())
 
@@ -215,7 +284,7 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
         '''A frozendict mapping aliases for registered formats to format IDs.'''
         return frozendict(self.__aliases)
 
-    def register(self: Self, fmt: type[T]) -> None:
+    def register(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
         '''Register a format for autodetection.
 
            This method is idempotent.'''
@@ -225,7 +294,7 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
         for alias in fmt.META.aliases:
             self.__aliases[alias] = fmt.META.id
 
-    def unregister(self: Self, fmt: type[T]) -> None:
+    def unregister(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
         '''Unregister a format for autodetection.
 
            This method is idempotent.'''
@@ -253,7 +322,10 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
 
            If `return_all` is the False (the default), then only the
            best matches will be returned. Otherwise, results from all
-           registered formats will be returned.'''
+           registered formats will be returned.
+
+           Registered CompoundFormat instances will be skipped during
+           autodetection.'''
         ret: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
@@ -263,6 +335,9 @@ class AutodetectionRegistry(Mapping[str, type[T]]):
             if match_formats and \
                f.META.id not in match_formats and \
                not f.META.aliases.isdisjoint(match_formats):
+                continue
+
+            if isinstance(f, CompoundFormat):
                 continue
 
             r = f.file_match(path)
