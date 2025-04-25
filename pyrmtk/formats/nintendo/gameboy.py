@@ -9,7 +9,7 @@ import logging
 
 from typing import TYPE_CHECKING, Final, cast
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
+from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode
 from ...util import file_size
 
@@ -92,16 +92,15 @@ def _gb_parse_cgb_flag(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile
 
     match fields['CGB']:
         case 0x80:
-            return 'CGB Supported'
+            return 'Supported'
         case 0xC0:
             return 'CGB Only'
         case 0x00:
-            return 'CGB Unsupported'
+            return 'Unsupported'
+        case cgb if cgb in range(0x20, 0x7F):
+            return 'Unsupported'
         case _:
-            if fields['CGB'] in range(0x20, 0x80):
-                return 'CGB Unsupported'
-            else:
-                return f'Unknown (0x{fields["CGB"]:20X})'
+            return f'Unknown (0x{fields["CGB"]:20X})'
 
 
 def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _file: ROBinaryFile) -> str:
@@ -434,35 +433,43 @@ class GBHeader(ROMHeader):
     )
 
 
-class GBHeaderValidator:
-    '''Mixin class for validation of GameBoy headers.'''
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool | None:
-        if rom.size != header['ROM Size']:
-            return False
-
-        if gb_cart_checksum(rom) != header['Global Checksum']:
-            return False
-
-        return True
-
-
-class GameBoy(GBHeaderValidator, FlatHeaderROM):
-    '''Class for GameBoy format ROMs
-
-       The smallest official GameBoy ROM size is 32 KiB.
-
-       This class will reject GBC ROMs based on the value of the CGB
-       flag in the header.'''
+class GameBoyCGBUnsupported(FlatHeaderROM):
+    '''Class for GameBoy format ROMs that only support original hardware.'''
     META = FormatInfo(
-        name='Nintendo Game Boy Cartridge Dump',
-        id='nintendo-gameboy',
+        name='Nintendo Game Boy Cartridge Dump (CGB Unsupported)',
+        id='nintendo-gameboy-cgb-unsupported',
         aliases=frozenset({
-            'gameboy',
-            'gb',
+            'gameboy-cgb-unsupported',
+            'gb-cgb-unsupported',
         }),
         file_extensions=frozenset({
             '.gb',
+            '.sgb',
+        }),
+        preferred_file_extension='.gb',
+        bin_valid=False,
+        platform='Nintendo Game Boy',
+        minimum_size=32 * 1024,
+        headers=(
+            GBHeader,
+        ),
+        ra_hash=RAMD5,
+        lr_crc=LibretroCRC,
+    )
+
+
+class GameBoyCGBSupported(FlatHeaderROM):
+    '''Class for GameBoy format ROMs with GameBoy Color support.'''
+    META = FormatInfo(
+        name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
+        id='nintendo-gameboy-cgb-supported',
+        aliases=frozenset({
+            'gameboy-cgb-supported',
+            'gb-cgb-supported',
+        }),
+        file_extensions=frozenset({
+            '.gb',
+            '.gbc',
             '.sgb',
         }),
         preferred_file_extension='.gb',
@@ -483,19 +490,30 @@ class GameBoy(GBHeaderValidator, FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['CGB'] == 'CGB Only':
+        if headers[0]['CGB'].value != 'Supported':
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class GameBoyColor(GBHeaderValidator, FlatHeaderROM):
-    '''Class for GameBoyColor format ROMs
+GameBoy: Final = CompoundROMFormat(
+    name='Nintendo Game Boy Cartridge Dump',
+    id='nintendo-gameboy',
+    aliases=frozenset({
+        'gameboy',
+        'gb',
+    }),
+    preferred_file_extension='.gb',
+    platform='Nintendo Game Boy',
+    formats=(
+        GameBoyCGBSupported,
+        GameBoyCGBUnsupported,
+    ),
+)
 
-       The smallest official GameBoyColor ROM size is 32 KiB.
 
-       This class will reject GB ROMs based on the value of the CGB
-       flag in the header.'''
+class GameBoyColor(FlatHeaderROM):
+    '''Class for GameBoyColor format ROMs'''
     META = FormatInfo(
         name='Nintendo Game Boy Color Cartridge Dump',
         id='nintendo-gameboy-color',

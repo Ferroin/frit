@@ -9,17 +9,22 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyAdvance, GameBoyColor
+from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyAdvance, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
 from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-GB_ROMS: Final = (
+CGB_UNSUPPORTED_ROMS: Final = (
     'clk.gb',
+)
+
+CGB_SUPPORTED_ROMS: Final = (
     'gb240p.gb',
 )
+
+GB_ROMS: Final = tuple(CGB_UNSUPPORTED_ROMS + CGB_SUPPORTED_ROMS)
 
 
 @pytest.mark.romtest
@@ -34,6 +39,34 @@ def test_GameBoy_file_match(n: str, get_test_data: Callable[[str], Path]) -> Non
 def test_GameBoy_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating GameBoy ROM instances works.'''
     GameBoy(get_test_data(n))
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', CGB_SUPPORTED_ROMS)
+def test_GameBoyCGBSupported_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that GameBoyCGBSupported.file_match() identifies valid ROMs.'''
+    assert GameBoyCGBSupported.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', CGB_SUPPORTED_ROMS)
+def test_GameBoyCGBSupported_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that creating GameBoyCGBSupported ROM instances works.'''
+    GameBoyCGBSupported(get_test_data(n))
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', CGB_UNSUPPORTED_ROMS)
+def test_GameBoyCGBUnsupported_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that GameBoyCGBUnsupported.file_match() identifies valid ROMs.'''
+    assert GameBoyCGBUnsupported.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', CGB_UNSUPPORTED_ROMS)
+def test_GameBoyCGBUnsupported_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that creating GameBoyCGBUnsupported ROM instances works.'''
+    GameBoyCGBUnsupported(get_test_data(n))
 
 
 GBC_ROMS: Final = (
