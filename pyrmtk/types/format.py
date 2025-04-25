@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import warnings
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
@@ -233,12 +234,13 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
        pyrmtk modules.
 
        Mapping access to an AutodetectionRegistry instance allows lookup
-       of the registered formats by format ID.
+       of the registered formats by format ID. Lookups will prioritize
+       primary IDs over aliases.
 
        Iteration ignores any aliases for registered formats, but other
        aspects of mapping access take them into account. This is
        intentional because it ensures that iteration will only see any
-       given format class once.'''
+       given format class once.i'''
     __slots__ = (
         '__aliases',
         '__formats',
@@ -287,8 +289,23 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
     def register(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
         '''Register a format for autodetection.
 
-           This method is idempotent.'''
-        _logger.debug(f'Registering format {fmt.META.id} for autodetection')
+           This method is idempotent.
+
+           Attempting to register a format with the same ID as a format
+           that is already registered will issue a warning and then
+           override the existing format.'''
+        if fmt.META.id in self.__formats:
+            if fmt is self.__formats[fmt.META.id]:
+                return
+
+            _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            warnings.warn(
+                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self.__formats[fmt.META.id].__class__.__name__}',
+                RuntimeWarning,
+            )
+        else:
+            _logger.debug(f'Registering format {fmt.META.id} for autodetection')
+
         self.__formats[fmt.META.id] = fmt
 
         for alias in fmt.META.aliases:
@@ -332,12 +349,12 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
         _logger.info(f'Running format autodetection for {path}')
 
         for f in self.__formats.values():
-            if match_formats and \
-               f.META.id not in match_formats and \
-               not f.META.aliases.isdisjoint(match_formats):
+            if isinstance(f, CompoundFormat):
                 continue
 
-            if isinstance(f, CompoundFormat):
+            if match_formats and \
+               f.META.id not in match_formats and \
+               f.META.aliases.isdisjoint(match_formats):
                 continue
 
             r = f.file_match(path)
