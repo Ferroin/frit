@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
-from ..base import FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
 from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
+from ...util import file_size
 
 if TYPE_CHECKING:
-    from ...file import ROMFile
     from ...types.file import ROBinaryFile
 
 
@@ -23,6 +23,19 @@ def _validate_header_version(b: int, _data: bytes, _file: ROBinaryFile) -> tuple
         return (True, '')
 
     return (False, f'{b} is not a recognized A78 header version')
+
+
+def _a78_validate_rom_size(sz: int, _data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+    '''Validate the ROM size field.'''
+    if sz == 0:
+        return (False, 'Header indicates zero ROM size')
+
+    actual = file_size(file) - 128
+
+    if sz == actual:
+        return (True, '')
+
+    return (False, f'Actual ROM size {actual}')
 
 
 def _parse_tv_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
@@ -212,7 +225,7 @@ class A78Header(ROMHeader):
         offset=0,
         size=128,
         little_endian=False,
-        required=False,
+        required=True,
         fields=(
             HeaderFieldMeta(
                 name='Header Version',
@@ -302,6 +315,7 @@ class A78Header(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ROM Size',
+                validate=_a78_validate_rom_size,
             ),
             HeaderDataMeta(
                 name='Cart Type',
@@ -357,19 +371,18 @@ class A78RAHash(RAHeaderlessMD5):
     HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
-class Atari7800(FlatHeaderROM):
-    '''Class for Atari 7800 format ROMs.
+class Atari7800Headered(FlatHeaderROM):
+    '''Class for Atari 7800 format ROMs with A78 Headers.
 
        Many (but not all) Atari 7800 ROMs have a 128 byte header with a
        specific structure, which includes information about the cartridge
        type, supported controllers, and numerous other things an emulator
        needs to know to run the ROM.'''
     META = FormatInfo(
-        name='Atari 7800 Cartridge Dump',
-        id='atari-7800',
+        name='Atari 7800 Cartridge Dump with A78 Header',
+        id='atari-7800-a78',
         aliases=frozenset({
-            'a7800',
-            'atari-prosystem',
+            'atari-prosystem-a78',
         }),
         file_extensions=frozenset({'.a78'}),
         preferred_file_extension='.a78',
@@ -382,6 +395,38 @@ class Atari7800(FlatHeaderROM):
         lr_crc=LibretroCRC,
     )
 
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        return header['ROM Size'] == (rom.size - header.META.size)
+
+class Atari7800Headerless(BaseROM):
+    '''Class for Atari 7800 format ROMs without A78 headers.
+
+       These are functionally just raw code dumps with little to no
+       recognizable structure.'''
+    META = FormatInfo(
+        name='Atari 7800 Catridge Dump without headers',
+        id='atari-7800-raw',
+        aliases=frozenset({
+            'atari-prosystem-raw',
+        }),
+        file_extensions=Atari7800Headered.META.file_extensions,
+        preferred_file_extension=Atari7800Headered.META.preferred_file_extension,
+        bin_valid=Atari7800Headered.META.bin_valid,
+        platform=Atari7800Headered.META.platform,
+        ra_hash=A78RAHash,
+        lr_crc=LibretroCRC,
+    )
+
+
+Atari7800: Final = CompoundROMFormat(
+    name='Atari 7800 Cartridge Dump',
+    id='atari-7800',
+    aliases=frozenset({
+        'a7800',
+        'atari-prosystem',
+    }),
+    preferred_file_extension='.a78',
+    platform='Atari 7800',
+    formats=(
+        Atari7800Headered,
+        Atari7800Headerless,
+    ),
+)
