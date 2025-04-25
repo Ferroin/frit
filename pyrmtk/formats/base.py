@@ -621,6 +621,9 @@ class FlatHeaderROM(BaseROM):
             case (FormatMatch.POSSIBLE_MATCH, False, False):
                 ret = FormatMatch.POSSIBLE_MATCH
 
+        if ret <= FormatMatch.NO_MATCH:
+            return ret
+
         return cls._extra_match_checks(
             headers,
             file,
