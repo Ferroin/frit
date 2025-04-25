@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, Never, Self
 from .header import BadHeader, ROMHeader
 from .registry import REGISTRY
 from ..file import ROMFile, get_romfile
-from ..types.format import FormatBase, FormatMatch, FormatMeta
+from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta
 from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
@@ -241,7 +241,7 @@ class FormatInfo(FormatMeta):
         }
 
 
-class BaseROM(ObjectInfo, FormatBase[ROMFile], ABC):
+class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
     '''Base class to be used for all ROM format classes.
 
        The META class variable must be overridden by subclasses to
@@ -514,16 +514,27 @@ class FlatHeaderROM(BaseROM):
     def _header_valid(header: ROMHeader, rom: ROMFile) -> bool | None:
         '''Hook for ROM header validation.
 
-           Subclasses that have some form of header validation should
-           override this static method to perform the required validation.
-
            It will be used by the default headers_ok property and the
            default file_match() method to perform header validation.
 
-           The default implementation simply returns None in all cases,
-           which is correct behavior if no header validation can be
-           performed.'''
-        return None
+           The default implementation checks that all header data entries
+           that define validators are valid.
+
+           If possible, subclasses should try to have the validation done
+           in the header data entries themselves by specifying appropriate
+           validation functions instead of overriding this method.'''
+        check_data = [
+            x.name for x in header.META.data if x.validate is not None and not x.must_validate
+        ]
+
+        if not check_data:
+            return None
+
+        for item in check_data:
+            if not header[item].valid:
+                return False
+
+        return True
 
     @property
     def headers_ok(self: Self) -> bool | None:
@@ -588,16 +599,13 @@ class FlatHeaderROM(BaseROM):
         if optional_headers and not required_headers and len(headers) < len(optional_headers):
             has_headers = False
 
-        valid = None
+        valid = True
 
         for h in headers:
             v = cls._header_valid(h, file)
 
             if v is not None:
-                if valid is None:
-                    valid = v
-                else:
-                    valid = valid and v
+                valid = valid and v
 
         ret = FormatMatch.NO_MATCH
 
@@ -618,3 +626,113 @@ class FlatHeaderROM(BaseROM):
             file,
             ret,
         )
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _CompoundInfo(FormatMeta):
+    '''Dataclass providing information about a compound ROM format.
+
+       `name` is a user-friendly name for the format. This should include
+       the name of the platform the ROM is for.
+
+       `id` is a unique ID for the format type. The ID may only contain
+       lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
+       '.', and the first character must be a letter or digit.
+
+       Format IDs should be kept terse but descriptive. If there is a
+       de-facto standard abbreviation for the platform name the ROM is
+       for, that should be included in the format name. If more than
+       one format exists for a platform, all formats for that platform
+       should share a common prefix.
+
+       `aliases` is an optional frozenset of format ID aliases that
+       should map to this format. Aliases have the same restrictions
+       that format IDs do.
+
+       `file_extensions` is a frozenset of file extensions that are
+       used for the ROM format. If the format uses the `bin` extension and
+       is a single-file format, flag that with `bin_valid` instead. If
+       the format is a multi-file format, then only the extensions for
+       the primary file should be listed (for example, for optical media
+       formats that support bin/cue, only 'cue' should be listed).
+
+       `preferred_file_extension` is the preferred file extension that
+       pyrmtk should use when _writing_ ROMs of this format. This extension
+       still needs to be included in the `file_extensions` property.
+
+       `bin_valid` is a boolean indicating whether pyrmtk should try to
+       recognize `bin` files as this format. It should only be set if
+       this extension is widely used for this type of ROM.
+
+       `platform` is a string describing the platform the ROM is for.
+
+       `description` is an optional, user-facing, description of the ROM
+       format. For platforms that include multiple ROM formats, this
+       should explain what makes this format different (and possibly
+       why it exists).'''
+    preferred_file_extension: str
+    bin_valid: bool
+    platform: str
+    formats: Sequence[type[BaseROM]]
+    description: str | None = None
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return super(_CompoundInfo, self).info | {
+            'preferred_file_extension': self.preferred_file_extension,
+            'bin_recognized': self.bin_valid,
+            'platform': self.platform,
+            'formats': [x.META.info for x in self.formats],
+            'description': self.description
+        }
+
+
+class CompoundROMFormat(CompoundFormat[BaseROM]):
+    '''CompoundFormat class for ROM formats.
+
+       This will auto-register the format on creation.'''
+    def __init__(
+        self: Self,
+        /, *,
+        name: str,
+        id: str,
+        aliases: frozenset[str],
+        preferred_file_extension: str,
+        platform: str,
+        formats: Sequence[type[BaseROM]],
+    ) -> None:
+        extensions: set[str] = set()
+        bin_valid = False
+
+        if not formats:
+            raise RuntimeError
+
+        for fmt in formats:
+            assert fmt.META.id != id
+            assert fmt.META.id not in aliases
+            assert fmt.META.aliases.isdisjoint(aliases)
+            assert id not in fmt.META.aliases
+            assert fmt.META.platform == platform
+
+            extensions |= fmt.META.file_extensions
+            bin_valid = bin_valid or fmt.META.bin_valid
+
+        assert preferred_file_extension in extensions
+
+        meta = _CompoundInfo(
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=frozenset(extensions),
+            preferred_file_extension=preferred_file_extension,
+            bin_valid=bin_valid,
+            platform=platform,
+            formats=formats,
+        )
+
+        super().__init__(
+            meta=meta,
+            formats=formats,
+        )
+
+        REGISTRY.register(self)
