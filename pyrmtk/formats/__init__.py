@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
-from . import atari, nintendo
+from . import atari, gce, nintendo
 from .registry import REGISTRY
 
 __all__ = (
     'atari',
+    'gce',
     'nintendo',
     'REGISTRY',
 )

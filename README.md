@@ -31,7 +31,8 @@ PyRMTK aims to resolve that as much as possible.
 
 - Atari VCS/2600/5200 cartridge dumps
 - Atari 7800 cartridge dumps, with or without the A78 file header
-- Nintendo Entertainment System cartridge dumps in iNES or NES 2.0 formats
+- GCE Vectrex cartridge dumps
+- Nintendo Entertainment System cartridge dumps in iNES, NES 2.0, and raw formats
 - Nintendo Game Boy, Game Boy Color, and Game Boy Advance cartridge dumps
 - Nintendo Pokémon Mini cartridge dumps
 
@@ -68,7 +69,6 @@ PyRMTK aims to resolve that as much as possible.
 - Atari Jaguar cartridge dumps and Jaguar Server executables
 - Bandai WonderSwan and WonderSwan Color cartridge dumps
 - Coleco ColecoVision cartridge dumps
-- GCE Vectrex cartridge dumps
 - Neo Geo Pocket and Pocket Color cartridge dumps
 - Nintendo Entertainment System cartridge dumps, in UNIF and TNES formats
 - Nintendo SNES cartridge dumps in SMC, SFC, FIG, and SWC formats, with or without copier headers
