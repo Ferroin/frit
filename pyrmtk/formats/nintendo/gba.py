@@ -1,0 +1,227 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM classes for Nintendo GameBoy Advance ROMs.'''
+
+from __future__ import annotations
+
+import logging
+import re
+
+from typing import TYPE_CHECKING, Final
+
+from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
+from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, ROMHeader, parse_decode, validate_via_header_regex
+
+if TYPE_CHECKING:
+    from ...types.file import ROBinaryFile
+
+_logger: Final = logging.getLogger(__name__)
+
+GBA_HEADER_REGEX: Final = re.compile(rb'''
+....                                                             # Entry point
+\x24\xff\xae\x51\x69\x9a\xa2\x21\x3d\x84\x82\x0a                 # Nintendo logo, part 1
+\x84\xe4\x09\xad\x11\x24\x8b\x98\xc0\x81\x7f\x21\xa3\x52\xbe\x19 # Nintendo logo, part 2
+\x93\x09\xce\x20\x10\x46\x4a\x4a\xf8\x27\x31\xec\x58\xc7\xe8\x33 # Nintendo logo, part 3
+\x82\xe3\xce\xbf\x85\xf4\xdf\x94\xce\x4b\x09\xc1\x94\x56\x8a\xc0 # Nintendo logo, part 4
+\x13\x72\xa7\xfc\x9f\x84\x4d\x73\xa3\xca\x9a\x61\x58\x97\xa3\x27 # Nintendo logo, part 5
+\xfc\x03\x98\x76\x23\x1d\xc7\x61\x03\x04\xae\x56\xbf\x38\x84\x00 # Nintendo logo, part 6
+\x40\xa7\x0e\xfd\xff\x52\xfe\x03\x6f\x95\x30\xf1\x97\xfb\xc0\x85 # Nintendo logo, part 7
+\x60\xd6\x80\x25\xa9\x63\xbe\x03\x01\x4e\x38\xe2\xf9\xa2\x34\xff # Nintendo logo, part 8
+\xbb\x3e\x03\x44\x78\x00\x90\xcb\x88\x11\x3a\x94\x65\xc0\x7c\x63 # Nintendo logo, part 9
+\x87\xf0\x3c\xaf\xd6\x25\xe4\x8b\x38\x0a\xac\x72                 # Nintendo logo, part 10
+[\x21\x23\xa1\xa3]\xd4[\xf8\xf9\xfa\xfb]\x07                     # Nintendo logo, part 11
+[ -~\0]{12}                                                      # Game title
+[A-Z0-9\0]{4}                                                    # Game code
+[A-Z0-9\0]{2}                                                    # Maker code
+\x96                                                             # Fixed value
+..                                                               # Header fields
+\0{7}                                                            # Reserved area
+..                                                               # Header fields
+\0\0                                                             # Reserved area
+''', re.VERBOSE | re.DOTALL)
+
+
+def gba_header_checksum(data: bytes) -> int:
+    '''Calculate the GBA header checksum of the given data.'''
+    _logger.info('Computing GameBoy Advance cartridge header checksum')
+    csum = 0
+
+    for i in range(0xa0, 0xbd):
+        csum = (csum - data[i])
+
+    csum = (csum - 0x19) & 0xff
+
+    return csum
+
+
+def _gba_validate_header_checksum(csum: int, data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+    '''Validate the GBA header checkum.'''
+    actual = gba_header_checksum(data)
+
+    if csum == actual:
+        return (True, '')
+
+    return (False, f'Invalid header checksum (expected: {csum:#X}, actual: {actual:#X})')
+
+
+class GBAHeader(ROMHeader):
+    '''Class for GameBoy Advance ROM headers.
+
+       GameBoy Advance games include a 196 byte header starting at the
+       beginning of the ROM.
+
+       This header consists of:
+
+       - 4 bytes for the reset vector (many games use the same value here,
+         but not all do).
+       - 156 bytes for the Nintendo Logo. This is checked by the boot ROM,
+         though certain bits in bytes 0x9C and 0x9E are variable.
+       - 12 bytes for the game title.
+       - 4 bytes for the game code (a unique ID for the game itself).
+       - 2 bytes for the maker code
+       - 1 byte with a fixed value of 0x96.
+       - 1 byte indicating the minimum required hardware revision.
+       - 1 byte indicating the device type.
+       - 7 reserved bytes which must be 0x00.
+       - 1 byte for software version number.
+       - 1 byte for a header checksum.
+       - 2 reserved bytes which must be 0x00.
+
+       When validating the header, this class checks that:
+
+       - The header is exactly 0xBF bytes long.
+       - The Nintendo logo at offset 0x04 is correct.
+       - The fixed value byte at offset 0xb2 has a value of 0x96.
+       - The header checksum is correct.'''
+    META = FixedHeaderMeta(
+        name='Game Boy Advance cartridge header',
+        regex=GBA_HEADER_REGEX,
+        offset=0,
+        size=192,
+        little_endian=False,
+        required=True,
+        fields=(
+            FixedHeaderFieldMeta(
+                name='Reset Vector',
+                fmt='4s',
+            ),
+            FixedHeaderFieldMeta(
+                name='Nintendo Logo',
+                fmt='156s',
+            ),
+            FixedHeaderFieldMeta(
+                name='Game Title',
+                fmt='12s',
+            ),
+            FixedHeaderFieldMeta(
+                name='Game Code',
+                fmt='4s',
+            ),
+            FixedHeaderFieldMeta(
+                name='Manufacturer Code',
+                fmt='2s',
+            ),
+            FixedHeaderFieldMeta(
+                name='Fixed Flag',
+                fmt='B',
+            ),
+            FixedHeaderFieldMeta(
+                name='Main Unit Code',
+                fmt='B',
+            ),
+            FixedHeaderFieldMeta(
+                name='Device Type',
+                fmt='B',
+            ),
+            FixedHeaderFieldMeta(
+                name='Padding 1',
+                fmt='7s',
+            ),
+            FixedHeaderFieldMeta(
+                name='ROM Version',
+                fmt='B',
+            ),
+            FixedHeaderFieldMeta(
+                name='Header Checksum',
+                fmt='B',
+            ),
+            FixedHeaderFieldMeta(
+                name='Padding 2',
+                fmt='2s',
+            ),
+        ),
+        data=(
+            HeaderDataMeta(
+                name='Reset Vector',
+            ),
+            HeaderDataMeta(
+                name='Nintendo Logo',
+                validate=validate_via_header_regex,
+                must_validate=True,
+            ),
+            HeaderDataMeta(
+                name='Game Title',
+                parse=parse_decode('ascii', 'Game Title'),
+            ),
+            HeaderDataMeta(
+                name='Game Code',
+                parse=parse_decode('ascii', 'Game Code'),
+            ),
+            HeaderDataMeta(
+                name='Manufacturer Code',
+                parse=parse_decode('ascii', 'Manufacturer Code'),
+            ),
+            HeaderDataMeta(
+                name='Fixed Flag',
+                validate=validate_via_header_regex,
+                must_validate=True,
+            ),
+            HeaderDataMeta(
+                name='Main Unit Code',
+            ),
+            HeaderDataMeta(
+                name='Device Type',
+            ),
+            HeaderDataMeta(
+                name='ROM Version',
+            ),
+            HeaderDataMeta(
+                name='Header Checksum',
+                validate=_gba_validate_header_checksum,
+                must_validate=True,
+            ),
+        ),
+    )
+
+
+class GameBoyAdvance(FlatHeaderROM):
+    '''Class for GameBoy Advance format ROMs.
+
+       GBA ROMs have a mandatory 192 byte header starting at the beginning
+       of the ROM file.
+
+       Most commercial ROM images are at least 512 KiB in size, though
+       in it’s possible for a valid ROM image to be much smaller. The
+       class limits things to at least 4 KiB, but it’s technically
+       possible to have an even smaller ROM file (though you couldn’t
+       do much with it).'''
+    META = FormatInfo(
+        name='Nintendo Game Boy Advance Cartridge Dump',
+        id='nintendo-gameboy-advance',
+        aliases=frozenset({
+            'agb',
+            'gameboy-advance',
+            'gba',
+        }),
+        file_extensions=frozenset({'.gba', '.agb'}),
+        preferred_file_extension='.gba',
+        bin_valid=False,
+        platform='Nintendo Game Boy Advance',
+        minimum_size=4 * 1024,
+        headers=(
+            GBAHeader,
+        ),
+        ra_hash=RAMD5,
+        lr_crc=LibretroCRC,
+    )

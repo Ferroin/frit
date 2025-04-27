@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.formats.ninteno.pokemon_mini'''
+'''Tests for pyrmtk.formats.ninteno.gameboy'''
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyAdvance, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
+from pyrmtk.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
 from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -87,23 +87,3 @@ def test_GameBoyColor_file_match(n: str, get_test_data: Callable[[str], Path]) -
 def test_GameBoyColor_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating GameBoyColor ROM instances works.'''
     GameBoyColor(get_test_data(n))
-
-
-GBA_ROMS: Final = (
-    '240pee_mb.gba',
-    'gba-dvd.gba',
-)
-
-
-@pytest.mark.romtest
-@pytest.mark.parametrize('n', GBA_ROMS)
-def test_GameBoyAdvance_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that GameBoyAdvance.file_match() identifies valid ROMs.'''
-    assert GameBoyAdvance.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
-
-
-@pytest.mark.romtest
-@pytest.mark.parametrize('n', GBA_ROMS)
-def test_GameBoyAdvance_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoyAdvance ROM instances works.'''
-    GameBoyAdvance(get_test_data(n))

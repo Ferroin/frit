@@ -5,7 +5,8 @@
 
 from __future__ import annotations
 
-from .gameboy import GameBoy, GameBoyAdvance, GameBoyColor, GBAHeader, GBHeader
+from .gameboy import GameBoy, GameBoyColor, GBHeader
+from .gba import GameBoyAdvance, GBAHeader
 from .nes import iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
 
