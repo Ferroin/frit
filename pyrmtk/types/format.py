@@ -318,11 +318,17 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
             )
 
         if isinstance(fmt, CompoundFormat):
-            del self.__formats[fmt.META.id]
+            try:
+                del self.__formats[fmt.META.id]
+            except KeyError:
+                pass
 
             self.__compound[fmt.META.id] = fmt
         else:
-            del self.__compound[fmt.META.id]
+            try:
+                del self.__compound[fmt.META.id]
+            except KeyError:
+                pass
 
             self.__formats[fmt.META.id] = fmt
 

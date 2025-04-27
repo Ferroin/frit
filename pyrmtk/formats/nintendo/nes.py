@@ -11,8 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
-from ..header import (HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderFieldValue, HeaderMeta,
-                      HeaderSubFieldMeta, ROMHeader, parse_direct, validate_magic_number)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, HeaderFieldValue,
+                      HeaderSubFieldMeta, ROMHeader, parse_direct, validate_via_header_regex)
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -24,6 +24,11 @@ if TYPE_CHECKING:
     from ...types.info import infoprop
 
 _logger: Final = logging.getLogger(__name__)
+
+INES_HEADER_REGEX: Final = re.compile(rb'''
+NES\x1a # Header magic number
+.{12}   # Header fields
+''', re.VERBOSE | re.DOTALL)
 
 
 def __is_nes2(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> bool:
@@ -98,6 +103,7 @@ def _parse_require_nes2(
             raw = raw[subfield]
 
         assert not isinstance(raw, dict)
+        assert not isinstance(raw, list)
         return raw
 
     return f
@@ -524,26 +530,27 @@ class iNESHeader(ROMHeader):
 
        When validating the header, this class checks that:
        - The magic number at the start of the header is correct.'''
-    META = HeaderMeta(
+    META = FixedHeaderMeta(
         name='iNES/NES 2.0 ROM header',
+        regex=INES_HEADER_REGEX,
         offset=0x0,
         size=16,
         little_endian=False,
         required=False,
         fields=(
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='iNES magic number',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='PRG ROM Size',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='CHR ROM Size',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Flags 6',
                 fmt='B',
                 subfields=(
@@ -569,7 +576,7 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Flags 7',
                 fmt='B',
                 subfields=(
@@ -587,7 +594,7 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Mapper/Submapper',
                 fmt='B',
                 subfields=(
@@ -601,7 +608,7 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='PRG/CHR ROM Size MSB',
                 fmt='B',
                 subfields=(
@@ -615,7 +622,7 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='PRG RAM/EEPROM Size',
                 fmt='B',
                 subfields=(
@@ -629,7 +636,7 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='CHR RAM Size',
                 fmt='B',
                 subfields=(
@@ -643,19 +650,19 @@ class iNESHeader(ROMHeader):
                     ),
                 ),
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='CPU/PPU Timing',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Extended Console Type',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Miscellaneous ROMs',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Default Expansion Device',
                 fmt='B',
             ),
@@ -663,7 +670,7 @@ class iNESHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='iNES magic number',
-                validate=validate_magic_number(b'NES\x1a'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(

@@ -10,11 +10,22 @@ import re
 from typing import TYPE_CHECKING, Final, cast
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
-from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
+from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, ROMHeader, parse_decode, validate_via_header_regex
 from ...util import file_size
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
+
+A78_HEADER_REGEX: Final = re.compile(rb'''
+.                                # Header version
+ATARI7800[ \0]{7}                # Atari 7800 magic text
+[ -~]+\0+                        # Cartridge title
+.{10}                            # Various header fields
+\0{4}                            # Reserved area
+.{7}                             # v4+ header fields
+\0{30}                           # Reserved area
+ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
+''', re.VERBOSE | re.DOTALL)
 
 
 def _validate_header_version(b: int, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
@@ -220,78 +231,79 @@ class A78Header(ROMHeader):
        - The requisite magic numbers at offsets 0x01 and 0x64 are present and correct.
 
        This class supports version 1, 3, and 4 headers.'''
-    META = HeaderMeta(
+    META = FixedHeaderMeta(
         name='A78 file header',
+        regex=A78_HEADER_REGEX,
         offset=0,
         size=128,
         little_endian=False,
         required=True,
         fields=(
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Header Version',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='ATARI7800 Magic Text',
                 fmt='16s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Cart Title',
                 fmt='32s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='ROM Size',
                 fmt='1I',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Cart Type',
                 fmt='1H',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Controller 1 Type',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Controller 2 Type',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='TV Type',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Save Device',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Reserved 1',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Slot Passthrough Device',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='v4+ Mapper',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='v4+ Mapper Options',
                 fmt='1B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='v4+ Audio',
                 fmt='1H',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='v4+ Interrupt',
                 fmt='1H',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Reserved 2',
                 fmt='30s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Header End Magic Text',
                 fmt='28s',
             ),
@@ -303,10 +315,7 @@ class A78Header(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ATARI7800 Magic Text',
-                validate=validate_magic_number({
-                    b'ATARI7800\0\0\0\0\0\0\0',
-                    b'ATARI7800       ',
-                }),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
@@ -354,7 +363,7 @@ class A78Header(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Header End Magic Text',
-                validate=validate_magic_number(b'ACTUAL CART DATA STARTS HERE'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
         ),

@@ -6,11 +6,12 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from typing import TYPE_CHECKING, Final, cast
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header import HeaderDataMeta, HeaderFieldMap, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode
+from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, ROMHeader, parse_decode, validate_via_header_regex
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -21,22 +22,37 @@ if TYPE_CHECKING:
 
 _logger: Final = logging.getLogger(__name__)
 
+GB_HEADER_REGEX: Final = re.compile(rb'''
+....                                                             # Entry point
+\xce\xed\x66\x66\xcc\x0d\x00\x0b\x03\x73\x00\x83\x00\x0c\x00\x0d # Nintendo logo, part 1
+\x00\x08\x11\x1f\x88\x89\x00\x0e\xdc\xcc\x6e\xe6\xdd\xdd\xd9\x99 # Nintendo logo, part 2
+\xbb\xbb\x67\x63\x6e\x0e\xec\xcc\xdd\xdc\x99\x9f\xbb\xb9\x33\x3e # Nintendo logo, part 3
+[ -~\0]{15}                                                      # Game title
+.{13}                                                            # Remaining header fields
+''', re.VERBOSE | re.DOTALL)
 
-def _gb_validate_nintendo_logo(data: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
-    '''Validate the Nintendo Logo in a GB/GBC header.
-
-       This only checks the first half of the logo, just like the actual
-       GBC firmware does.'''
-    GB_NINTENDO_LOGO_FIRST_HALF: Final = bytes([
-        0xce, 0xed, 0x66, 0x66, 0xcc, 0x0d, 0x00, 0x0b,
-        0x03, 0x73, 0x00, 0x83, 0x00, 0x0c, 0x00, 0x0d,
-        0x00, 0x08, 0x11, 0x1f, 0x88, 0x89, 0x00, 0x0e,
-    ])
-
-    if data[0:24] == GB_NINTENDO_LOGO_FIRST_HALF:
-        return (True, '')
-
-    return (False, 'Nintendo Logo data is invalid')
+GBA_HEADER_REGEX: Final = re.compile(rb'''
+....                                                             # Entry point
+\x24\xff\xae\x51\x69\x9a\xa2\x21\x3d\x84\x82\x0a                 # Nintendo logo, part 1
+\x84\xe4\x09\xad\x11\x24\x8b\x98\xc0\x81\x7f\x21\xa3\x52\xbe\x19 # Nintendo logo, part 2
+\x93\x09\xce\x20\x10\x46\x4a\x4a\xf8\x27\x31\xec\x58\xc7\xe8\x33 # Nintendo logo, part 3
+\x82\xe3\xce\xbf\x85\xf4\xdf\x94\xce\x4b\x09\xc1\x94\x56\x8a\xc0 # Nintendo logo, part 4
+\x13\x72\xa7\xfc\x9f\x84\x4d\x73\xa3\xca\x9a\x61\x58\x97\xa3\x27 # Nintendo logo, part 5
+\xfc\x03\x98\x76\x23\x1d\xc7\x61\x03\x04\xae\x56\xbf\x38\x84\x00 # Nintendo logo, part 6
+\x40\xa7\x0e\xfd\xff\x52\xfe\x03\x6f\x95\x30\xf1\x97\xfb\xc0\x85 # Nintendo logo, part 7
+\x60\xd6\x80\x25\xa9\x63\xbe\x03\x01\x4e\x38\xe2\xf9\xa2\x34\xff # Nintendo logo, part 8
+\xbb\x3e\x03\x44\x78\x00\x90\xcb\x88\x11\x3a\x94\x65\xc0\x7c\x63 # Nintendo logo, part 9
+\x87\xf0\x3c\xaf\xd6\x25\xe4\x8b\x38\x0a\xac\x72                 # Nintendo logo, part 10
+[\x21\x23\xa1\xa3]\xd4[\xf8\xf9\xfa\xfb]\x07                     # Nintendo logo, part 11
+[ -~\0]{12}                                                      # Game title
+[A-Z0-9\0]{4}                                                    # Game code
+[A-Z0-9\0]{2}                                                    # Maker code
+\x96                                                             # Fixed value
+..                                                               # Header fields
+\0{7}                                                            # Reserved area
+..                                                               # Header fields
+\0\0                                                             # Reserved area
+''', re.VERBOSE | re.DOTALL)
 
 
 def _gb_parse_game_title(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
@@ -300,70 +316,71 @@ class GBHeader(ROMHeader):
        - The header is exactly 0x50 bytes long.
        - The first 24 bytes of the Nintendo logo at offset 0x04 are correct.
        - The header checksum is correct.'''
-    META = HeaderMeta(
+    META = FixedHeaderMeta(
         name='Game Boy / Game Boy Color cartridge header',
+        regex=GB_HEADER_REGEX,
         offset=0x0100,
         size=0x50,
         little_endian=False,
         required=True,
         fields=(
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Reset Vector',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Nintendo Logo',
                 fmt='48s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Game Title',
                 fmt='11s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Manufacturer Code',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='CGB',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='New Licensee Code',
                 fmt='2s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='SGB',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Cartridge Type',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='ROM Size',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='RAM Size',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Destination Code',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Old Licensee Code',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='ROM Version',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Header Checksum',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Global Checksum',
                 fmt='H',
             ),
@@ -374,7 +391,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=_gb_validate_nintendo_logo,
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
@@ -547,58 +564,6 @@ class GameBoyColor(FlatHeaderROM):
         return result
 
 
-def _gba_validate_nintendo_logo(field: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
-    '''Check the Nintendo logo for a GBA cartridge header.
-
-       The logo itself is 156 bytes of Huffman encoded data without the
-       compression header and with four specific bits that are variable:
-
-       - Bit 7 of byte 0x98.
-       - Bit 2 of byte 0x98.
-       - Bit 1 of byte 0x9a.
-       - Bit 0 of byte 0x9a.
-
-       This function checks for all possible combinations of those
-       four bits.'''
-    valid = True
-
-    # First line starts at actual offset 0x04
-    if field[0x00:0x98] != bytes([
-        0x24, 0xff, 0xae, 0x51, 0x69, 0x9a, 0xa2, 0x21, 0x3d, 0x84, 0x82, 0x0a,
-        0x84, 0xe4, 0x09, 0xad, 0x11, 0x24, 0x8b, 0x98, 0xc0, 0x81, 0x7f, 0x21, 0xa3, 0x52, 0xbe, 0x19,
-        0x93, 0x09, 0xce, 0x20, 0x10, 0x46, 0x4a, 0x4a, 0xf8, 0x27, 0x31, 0xec, 0x58, 0xc7, 0xe8, 0x33,
-        0x82, 0xe3, 0xce, 0xbf, 0x85, 0xf4, 0xdf, 0x94, 0xce, 0x4b, 0x09, 0xc1, 0x94, 0x56, 0x8a, 0xc0,
-        0x13, 0x72, 0xa7, 0xfc, 0x9f, 0x84, 0x4d, 0x73, 0xa3, 0xca, 0x9a, 0x61, 0x58, 0x97, 0xa3, 0x27,
-        0xfc, 0x03, 0x98, 0x76, 0x23, 0x1d, 0xc7, 0x61, 0x03, 0x04, 0xae, 0x56, 0xbf, 0x38, 0x84, 0x00,
-        0x40, 0xa7, 0x0e, 0xfd, 0xff, 0x52, 0xfe, 0x03, 0x6f, 0x95, 0x30, 0xf1, 0x97, 0xfb, 0xc0, 0x85,
-        0x60, 0xd6, 0x80, 0x25, 0xa9, 0x63, 0xbe, 0x03, 0x01, 0x4e, 0x38, 0xe2, 0xf9, 0xa2, 0x34, 0xff,
-        0xbb, 0x3e, 0x03, 0x44, 0x78, 0x00, 0x90, 0xcb, 0x88, 0x11, 0x3a, 0x94, 0x65, 0xc0, 0x7c, 0x63,
-        0x87, 0xf0, 0x3c, 0xaf, 0xd6, 0x25, 0xe4, 0x8b, 0x38, 0x0a, 0xac, 0x72,
-    ]):
-        valid = False
-
-    if field[0x98] not in {
-        0x21, 0x23, 0xa1, 0xa3
-    }:
-        valid = False
-
-    if field[0x99] != 0xd4:
-        valid = False
-
-    if field[0x9a] not in {
-        0xf8, 0xf9, 0xfa, 0xfb,
-    }:
-        valid = False
-
-    if field[0x9b] != 0x07:
-        valid = False
-
-    if not valid:
-        return (False, 'Nintendo Logo data is invalid')
-
-    return (True, '')
-
-
 def gba_header_checksum(data: bytes) -> int:
     '''Calculate the GBA header checksum of the given data.'''
     _logger.info('Computing GameBoy Advance cartridge header checksum')
@@ -651,58 +616,59 @@ class GBAHeader(ROMHeader):
        - The Nintendo logo at offset 0x04 is correct.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
        - The header checksum is correct.'''
-    META = HeaderMeta(
+    META = FixedHeaderMeta(
         name='Game Boy Advance cartridge header',
+        regex=GBA_HEADER_REGEX,
         offset=0,
         size=192,
         little_endian=False,
         required=True,
         fields=(
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Reset Vector',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Nintendo Logo',
                 fmt='156s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Game Title',
                 fmt='12s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Game Code',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Manufacturer Code',
                 fmt='2s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Fixed Flag',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Main Unit Code',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Device Type',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Padding 1',
                 fmt='7s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='ROM Version',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Header Checksum',
                 fmt='B',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Padding 2',
                 fmt='2s',
             ),
@@ -713,7 +679,7 @@ class GBAHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=_gba_validate_nintendo_logo,
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
@@ -730,7 +696,7 @@ class GBAHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Fixed Flag',
-                validate=lambda x, _1, _2: (True, '') if x == 0x96 else (False, 'Fixed flag at 0xB2 is not valid'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(

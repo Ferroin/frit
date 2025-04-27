@@ -5,13 +5,22 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+
+from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import HeaderDataMeta, HeaderFieldMeta, HeaderMeta, ROMHeader, parse_decode, validate_magic_number
+from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, ROMHeader, parse_decode, validate_via_header_regex
 
-if TYPE_CHECKING:
-    from ...file import ROMFile
+PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
+MN                  # Header start marker
+.{162}              # Interrupt table
+NINTENDO            # Copyright logo
+[ -~]{4}            # Game ID
+[ -~]{1,12}\0{0,11} # Game title
+2P                  # Header end marker
+[\0\xff]{18}        # Padding
+''', re.VERBOSE | re.DOTALL)
 
 
 class MiniHeader(ROMHeader):
@@ -34,7 +43,7 @@ class MiniHeader(ROMHeader):
        - 12 bytes for a zero-padded game title.
        - 2 ASCII bytes, always ‘2P’, which also appears to be checked
          by the system boot ROM.
-       - 18 bytes of zero padding. Some homebrew images instead us 0xff
+       - 18 bytes of zero padding. Some homebrew images instead use 0xff
          instead of 0x00 for padding.
 
        This class matches on the following parts of the header:
@@ -42,38 +51,39 @@ class MiniHeader(ROMHeader):
        - ‘MN’ is found in the right place.
        - ‘NINTENDO’ is found in the right place.
        - ‘2P’ is found in the right place'''
-    META = HeaderMeta(
+    META = FixedHeaderMeta(
         name='Pokemon Mini cartridge header',
+        regex=PKMN_MINI_HEADER_REGEX,
         offset=0x2100,
         size=0xD0,
         little_endian=False,
         required=True,
         fields=(
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='PM Marker',
                 fmt='2s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Interrupt Table',
                 fmt='162s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Nintendo Logo',
                 fmt='8s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Game ID',
                 fmt='4s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Game Title',
                 fmt='12s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='2P Marker',
                 fmt='2s',
             ),
-            HeaderFieldMeta(
+            FixedHeaderFieldMeta(
                 name='Padding',
                 fmt='18s',
             ),
@@ -81,12 +91,12 @@ class MiniHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='PM Marker',
-                validate=validate_magic_number(b'MN'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=validate_magic_number(b'NINTENDO'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
@@ -99,7 +109,7 @@ class MiniHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='2P Marker',
-                validate=validate_magic_number(b'2P'),
+                validate=validate_via_header_regex,
                 must_validate=True,
             ),
         ),
@@ -136,8 +146,3 @@ class PokemonMini(FlatHeaderROM):
         ra_hash=RAMD5,
         lr_crc=LibretroCRC,
     )
-
-    @staticmethod
-    def _header_valid(header: ROMHeader, rom: ROMFile) -> bool:
-        '''Header validity is an implicit part of the checks done when loading the header.'''
-        return True
