@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyrmtk.file.base import REGION_NAME_MAP, ROMFile, ROMFileException
-from pyrmtk.file.handler import CanonicalPath
+from pyrmtk.file.container import CanonicalPath
 from pyrmtk.types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:

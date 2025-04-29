@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from . import bzip2, gzip, libarchive, xz, zip, zstd
-from .base import CanonicalPath
+from .base import CanonicalPath, Container
 from .registry import REGISTRY
 
 __all__ = (
@@ -23,5 +23,6 @@ __all__ = (
     'zip',
     'zstd',
     'CanonicalPath',
+    'Container',
     'REGISTRY',
 )

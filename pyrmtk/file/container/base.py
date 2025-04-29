@@ -229,10 +229,18 @@ class Container(FormatBase[ROBinaryFile], ABC):
     def extract(cls: type[Container], path: Path, target: Path) -> None:
         '''Extract the specified path to the specified target.'''
 
-
-class Archive(Container, ABC):
-    '''Container base class for archive formats.'''
     @classmethod
-    @abstractmethod
-    def list_members(cls: type[Archive], path: Path) -> list[str]:
-        '''Return a list of filess within the archive.'''
+    def members(cls: type[Container], path: Path) -> list[str]:
+        '''Return a list of files within the container.
+
+           For archive formats this should return a list of the archive
+           members.
+
+           For non-archive formats that store the original filename, this
+           should return a single item list containing just that filename.
+
+           For non-archive formats that do not store the original
+           filename, this should return an empty list.
+
+           The default implementation produces an empty list.'''
+        return []

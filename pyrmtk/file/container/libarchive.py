@@ -10,7 +10,7 @@ import logging
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, Final
 
-from .base import Archive, ContainerMeta, select_archive_member
+from .base import Container, ContainerMeta, select_archive_member
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
-class LibarchiveBase(Archive):
+class LibarchiveBase(Container):
     '''Base class for libarchive-based container formats.'''
     @classmethod
     def supported(cls: type[LibarchiveBase]) -> bool:
