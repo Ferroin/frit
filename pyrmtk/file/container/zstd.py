@@ -1,0 +1,76 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''zstd compression handling for PyRMTK.'''
+
+from __future__ import annotations
+
+import logging
+
+from shutil import copyfileobj
+from typing import TYPE_CHECKING, Final
+
+import pyzstd
+
+from .base import Container, ContainerMeta
+from ..zstd import ROSeekableZstdWrapper, ZstdWrapper
+from ...types.format import FormatMatch
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from ...types.file import ROBinaryFile
+
+_logger: Final = logging.getLogger(__name__)
+
+
+class Zstd(Container):
+    '''Container format for zstd compressed files.'''
+    META = ContainerMeta(
+        name='zstandard',
+        id='zstd',
+        aliases=frozenset({
+            'zstandard',
+        }),
+        file_extensions=frozenset({
+            '.zst',
+            '.zstd',
+        }),
+        archive=False,
+    )
+
+    @classmethod
+    def _get_file(cls: type[Zstd], path: Path) -> tuple[ROBinaryFile, bool]:
+        if pyzstd.SeekableZstdFile.is_seekable_format_file(path):
+            return (
+                ROSeekableZstdWrapper(path),
+                True,
+            )
+
+        return (
+            ZstdWrapper(path),
+            False,
+        )
+
+    @classmethod
+    def file_match(cls: type[Zstd], path: Path) -> FormatMatch:
+        if path.suffix not in cls.META.file_extensions:
+            return FormatMatch.NO_MATCH
+
+        if pyzstd.SeekableZstdFile.is_seekable_format_file(path):
+            return FormatMatch.FULL_MATCH
+
+        f = pyzstd.open(path, 'rb')
+
+        try:
+            f.read()
+        except pyzstd.ZstdError:
+            return FormatMatch.BAD_STRUCTURE
+
+        return FormatMatch.FULL_MATCH
+
+    @classmethod
+    def extract(cls: type[Zstd], path: Path, target: Path) -> None:
+        with pyzstd.open(path, 'rb') as s, target.open('w+b') as t:
+            t.truncate(0)
+            copyfileobj(s, t, 1024 * 1024)

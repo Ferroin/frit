@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import warnings
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
@@ -124,8 +124,8 @@ class FormatBase[_FILE](ROFileBase, ABC):
         self._path = file
         self._file: _FILE = self._open_file(file, *args, **kwargs)
 
-    @staticmethod
-    def _open_file(path: Path, *args: Any, **kwargs: Any) -> _FILE:
+    @classmethod
+    def _open_file(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> _FILE:
         return cast(_FILE, path.open('rb'))
 
     def __enter__(self: Self) -> Self:
@@ -160,9 +160,15 @@ class FormatBase[_FILE](ROFileBase, ABC):
         return cls._match_format(cls._open_file(file))
 
     @classmethod
-    @abstractmethod
     def _match_format(cls: type[FormatBase], file: _FILE) -> FormatMatch:
-        '''Check a given path against the required format constraints.'''
+        '''Check a given file against the required format constraints.
+
+           Formats that open raw files should override this method to
+           implement their format matching logic.
+
+           If actually opening the file implicitly checks the format,
+           then the file_match() method should be overridden instead.'''
+        return NotImplemented  # type: ignore
 
 
 T = TypeVar('T', bound=FormatBase)

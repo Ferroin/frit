@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
+from .container import REGISTRY as ContainerRegistry, CanonicalPath
 from .exceptions import ROMFileException
-from .handler import CanonicalPath, get_fileobj
-from .patch import REGISTRY, Patch, get_autopatches
+from .patch import REGISTRY as PatchRegistry, Patch, get_autopatches
 from .tempfile import SpooledCompressedTempFile
 from ..types.file import ROBinaryFile, ROFileBase
 
@@ -145,24 +145,26 @@ class ROMFile(ROFileBase):
 
         self.__path = path
         self.__cpath: CanonicalPath = CanonicalPath(path)
+        self.__container: None | str = None
         self.__size: None | int = None
         self.__title: None | str = None
         self.__tags: None | tuple[str, ...] = None
         self.__patches: list[Patch] = []
         self.__region: None | str = None
 
-        match get_fileobj(self.__path):
-            case None:
+        match ContainerRegistry.detect_format(self.__path):
+            case []:
                 self.__data: ROBinaryFile = self.__path.open(mode='rb')
                 self.__extension = self.__path.suffix
                 self.__name = self.__path.stem
-            case (cpath, fileobj):
-                self.__data = fileobj
-                self.__cpath = cpath
-                self.__extension = cpath.member.suffix
-                self.__name = cpath.member.stem.split('#')[-1]
+            case [(container, _)]:
+                self.__data = container(self.__path)
+                self.__cpath = self.__data.canonical_path
+                self.__extension = self.__cpath.member.suffix
+                self.__name = self.__cpath.member.stem
+                self.__container = container.META.name
             case _:
-                raise RuntimeError
+                raise ROMFileException(f'Multiple container formats match {self.__path}')
 
         self.__data.seek(0)
         self.__base_data = self.__data
@@ -176,7 +178,7 @@ class ROMFile(ROFileBase):
             for patch in chain(autopatches, patches):
                 match patch:
                     case str() | Path():
-                        match REGISTRY.detect_format(Path(patch)):
+                        match PatchRegistry.detect_format(Path(patch)):
                             case []:
                                 raise ROMFileException(f'Could not determine format of {patch} patch file')
                             case [(fmt, _)]:
