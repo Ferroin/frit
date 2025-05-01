@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import os
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.file.container.canonical_path import CanonicalPath
+from pyrmtk.file.container.canonical_path import CanonicalPath, select_archive_member
 from pyrmtk.file.container.zip import Zip
 from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 BLK_SZ: Final = 65536
 DATA_SZ: Final = 1024 * 1024
@@ -170,10 +170,12 @@ def test_Zip_canonical_path(
 ) -> None:
     '''Test canonical_path property of Zip files.'''
     p = get_test_data(d)
+    bp = p
 
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
     container = Zip(p)
+    member = select_archive_member(p, m)
 
-    assert container.canonical_path == CanonicalPath.from_path(p)
+    assert container.canonical_path == CanonicalPath(bp, Path(member))

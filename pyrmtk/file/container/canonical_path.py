@@ -66,17 +66,16 @@ class CanonicalPath:
 
     def __init__(self: Self, archive: Path, member: Path | None = None) -> None:
         self.__archive = archive
-
-        if member is None:
-            self.__member = Path('.')
-        else:
-            self.__member = member
+        self.__member = member
 
     def __str__(self: Self) -> str:
         if self.full:
             return '#'.join((str(self.__archive), str(self.__member)))
         else:
             return str(self.__archive)
+
+    def __repr__(self: Self) -> str:
+        return f'CanonicalPath(archive={self.archive}, member={self.member})'
 
     def __eq__(self: Self, other: Any) -> bool:
         match other:
@@ -105,17 +104,17 @@ class CanonicalPath:
                         archive_index = idx
                         break
 
-            if archive_index > -1:
+            if archive_index > -1 and archive_index < len(name_parts) - 1:
                 archive_name = '#'.join(name_parts[0:archive_index + 1])
                 rompath = Path('#'.join(name_parts[archive_index + 1:]))
                 return cls(path.with_name(archive_name), rompath)
 
-        return cls(path, Path('.'))
+        return cls(path)
 
     @property
     def full(self: Self) -> bool:
         '''Returns true if the CanonicalPath represents a member of an archive.'''
-        return self.member != Path('.')
+        return self.member is not None
 
     @property
     def archive(self: Self) -> Path:
@@ -123,6 +122,6 @@ class CanonicalPath:
         return self.__archive
 
     @property
-    def member(self: Self) -> Path:
+    def member(self: Self) -> Path | None:
         '''The member within the archive the canonical path represents.'''
         return self.__member

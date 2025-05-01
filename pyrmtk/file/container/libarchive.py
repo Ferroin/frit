@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Final
 
 from .base import Container, ContainerMeta
 from .canonical_path import CanonicalPath, select_archive_member
+from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -39,10 +40,18 @@ class LibarchiveBase(Container):
 
         import libarchive
 
-        file = cpath.archive.open('rb')
-        archive = libarchive.SeekableArchive(file)
-        member = select_archive_member(path, archive.iterpaths())
-        return (archive.readstream(member), False)
+        with cpath.archive.open('rb') as f:
+            with libarchive.Archive(f) as a:
+                member = select_archive_member(path, a.iterpaths())
+
+            file = SpooledCompressedTempFile()
+            f.seek(0, 0)
+
+            with libarchive.SeekableArchive(f) as a:
+                copyfileobj(a.readstream(member), file, 1024 * 1024)
+
+        file.seek(0, 0)
+        return (file, True)
 
     @classmethod
     def file_match(cls: type[LibarchiveBase], path: Path) -> FormatMatch:
@@ -65,11 +74,14 @@ class LibarchiveBase(Container):
         import libarchive
 
         with cpath.archive.open('rb') as f, target.open('w+b') as t:
-            archive = libarchive.SeekableArchive(f)
-            member = select_archive_member(path, archive.iterpaths())
-            t.truncate(0)
-            copyfileobj(archive.readstream(member), t)
-            archive.close()
+            with libarchive.Archive(f) as a:
+                member = select_archive_member(path, a.iterpaths())
+
+            f.seek(0, 0)
+
+            with libarchive.SeekableArchive(f) as a:
+                t.truncate(0)
+                copyfileobj(a.readstream(member), t)
 
     @classmethod
     def members(cls: type[LibarchiveBase], path: Path) -> list[str]:
@@ -78,11 +90,8 @@ class LibarchiveBase(Container):
         import libarchive
 
         with cpath.archive.open('rb') as f:
-            archive = libarchive.SeekableArchive(f)
-            ret = list(archive.iterpaths())
-            archive.close()
-
-        return ret
+            with libarchive.Archive(f) as a:
+                return list(a.iterpaths())
 
 
 class SevenZip(LibarchiveBase):
@@ -90,6 +99,9 @@ class SevenZip(LibarchiveBase):
     META = ContainerMeta(
         name='7-zip',
         id='7zip',
+        aliases=frozenset({
+            '7z',
+        }),
         file_extensions=frozenset({
             '.7z',
         }),
@@ -126,6 +138,9 @@ class LHA(LibarchiveBase):
     META = ContainerMeta(
         name='LHA/LZH',
         id='lha',
+        aliases=frozenset({
+            'lzh',
+        }),
         file_extensions=frozenset({
             '.lha',
             '.lzh',

@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import os
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.file.container.canonical_path import CanonicalPath
+from pyrmtk.file.container.canonical_path import CanonicalPath, select_archive_member
 from pyrmtk.file.container.libarchive import LHA, RAR, XAR, SevenZip
 from pyrmtk.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 BLK_SZ: Final = 65536
 DATA_SZ: Final = 1024 * 1024
@@ -179,13 +179,15 @@ def test_SevenZip_canonical_path(
 ) -> None:
     '''Test canonical_path property of SevenZip files.'''
     p = get_test_data(d)
+    bp = p
 
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
     container = SevenZip(p)
+    member = select_archive_member(p, m)
 
-    assert container.canonical_path == CanonicalPath.from_path(p)
+    assert container.canonical_path == CanonicalPath(bp, Path(member))
 
 
 @pytest.mark.skipif(not RAR.supported(), reason='Requires libarchive')
@@ -305,13 +307,15 @@ def test_RAR_canonical_path(
 ) -> None:
     '''Test canonical_path property of RAR files.'''
     p = get_test_data(d)
+    bp = p
 
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
     container = RAR(p)
+    member = select_archive_member(p, m)
 
-    assert container.canonical_path == CanonicalPath.from_path(p)
+    assert container.canonical_path == CanonicalPath(bp, Path(member))
 
 
 @pytest.mark.skipif(not XAR.supported(), reason='Requires libarchive')
@@ -431,13 +435,15 @@ def test_XAR_canonical_path(
 ) -> None:
     '''Test canonical_path property of XAR files.'''
     p = get_test_data(d)
+    bp = p
 
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
     container = XAR(p)
+    member = select_archive_member(p, m)
 
-    assert container.canonical_path == CanonicalPath.from_path(p)
+    assert container.canonical_path == CanonicalPath(bp, Path(member))
 
 
 @pytest.mark.skipif(not LHA.supported(), reason='Requires libarchive')
@@ -557,10 +563,11 @@ def test_LHA_canonical_path(
 ) -> None:
     '''Test canonical_path property of LHA files.'''
     p = get_test_data(d)
+    bp = p
 
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
-    container = LHA(p)
+    member = select_archive_member(p, m)
 
-    assert container.canonical_path == CanonicalPath.from_path(p)
+    assert container.canonical_path == CanonicalPath(bp, Path(member))

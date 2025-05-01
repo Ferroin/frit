@@ -13,7 +13,7 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import ClassVar, Final, Self
 
-from .canonical_path import CanonicalPath
+from .canonical_path import CanonicalPath, select_archive_member
 from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile
@@ -63,6 +63,12 @@ class Container(FormatBase[ROBinaryFile], ABC):
     META: ClassVar[ContainerMeta]
 
     def __init__(self: Self, path: Path) -> None:
+        self.__canonical_path = CanonicalPath.from_path(path)
+
+        if not self.__canonical_path.full and self.META.archive:
+            member = select_archive_member(path, self.members(path))
+            self.__canonical_path = CanonicalPath(path, Path(member))
+
         super().__init__(path)
         self._path = path
 
@@ -111,7 +117,7 @@ class Container(FormatBase[ROBinaryFile], ABC):
     @property
     def canonical_path(self: Self) -> CanonicalPath:
         '''The canonical path of the ROM file within the container.'''
-        return CanonicalPath.from_path(self._path)
+        return self.__canonical_path
 
     @classmethod
     @abstractmethod

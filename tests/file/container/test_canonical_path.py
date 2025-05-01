@@ -30,12 +30,11 @@ def test_CanonicalPath_init(a: Path, m: Path | None) -> None:
     c = CanonicalPath(a, m)
 
     assert c.archive == a
+    assert c.member == m
 
     if m is None:
-        assert c.member == Path('.')
         assert not c.full
     else:
-        assert c.member == m
         assert c.full
 
 
@@ -48,12 +47,11 @@ def test_CanonicalPath_from_path(a: Path, m: Path | None) -> None:
         c = CanonicalPath.from_path(Path(f'{a}#{m}'))
 
     assert c.archive == a
+    assert c.member == m
 
     if m is None:
-        assert c.member == Path('.')
         assert not c.full
     else:
-        assert c.member == m
         assert c.full
 
 
