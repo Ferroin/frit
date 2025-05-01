@@ -43,7 +43,7 @@ class GZip(Container):
 
     @classmethod
     def file_match(cls: type[GZip], path: Path) -> FormatMatch:
-        if path.suffix not in cls.META.file_extensions:
+        if super().file_match(path) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
         try:

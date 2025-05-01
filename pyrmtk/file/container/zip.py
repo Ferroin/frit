@@ -8,9 +8,11 @@ from __future__ import annotations
 import logging
 import zipfile
 
+from shutil import copyfileobj
 from typing import TYPE_CHECKING, Final
 
-from .base import Container, ContainerMeta, select_archive_member
+from .base import Container, ContainerMeta
+from .canonical_path import CanonicalPath, select_archive_member
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -34,28 +36,39 @@ class Zip(Container):
 
     @classmethod
     def _get_file(cls: type[Zip], path: Path) -> tuple[ROBinaryFile, bool]:
-        with zipfile.ZipFile(path, 'r') as z:
+        cpath = CanonicalPath.from_path(path)
+
+        with zipfile.ZipFile(cpath.archive, 'r') as z:
             member = select_archive_member(path, z.namelist())
 
             return (z.open(member, 'r'), False)
 
     @classmethod
     def file_match(cls: type[Zip], path: Path) -> FormatMatch:
-        if path.suffix not in cls.META.file_extensions:
+        cpath = CanonicalPath.from_path(path)
+
+        if super().file_match(cpath.archive) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
-        if zipfile.is_zipfile(path):
+        if zipfile.is_zipfile(cpath.archive):
             return FormatMatch.FULL_MATCH
 
         return FormatMatch.BAD_STRUCTURE
 
     @classmethod
     def extract(cls: type[Zip], path: Path, target: Path) -> None:
-        with zipfile.ZipFile(path, 'r') as z:
+        cpath = CanonicalPath.from_path(path)
+
+        with zipfile.ZipFile(cpath.archive, 'r') as z:
             member = select_archive_member(path, z.namelist())
-            z.extract(member, path=target)
+
+            with z.open(member, 'r') as s, target.open('w+b') as t:
+                t.truncate(0)
+                copyfileobj(s, t, 1024 * 1024)
 
     @classmethod
     def members(cls: type[Zip], path: Path) -> list[str]:
-        with zipfile.ZipFile(path, 'r') as z:
+        cpath = CanonicalPath.from_path(path)
+
+        with zipfile.ZipFile(cpath.archive, 'r') as z:
             return z.namelist()

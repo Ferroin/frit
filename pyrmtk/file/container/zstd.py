@@ -54,7 +54,7 @@ class Zstd(Container):
 
     @classmethod
     def file_match(cls: type[Zstd], path: Path) -> FormatMatch:
-        if path.suffix not in cls.META.file_extensions:
+        if super().file_match(path) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
         if pyzstd.SeekableZstdFile.is_seekable_format_file(path):

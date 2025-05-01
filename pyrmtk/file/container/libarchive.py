@@ -10,7 +10,8 @@ import logging
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, Final
 
-from .base import Container, ContainerMeta, select_archive_member
+from .base import Container, ContainerMeta
+from .canonical_path import CanonicalPath, select_archive_member
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -34,30 +35,36 @@ class LibarchiveBase(Container):
 
     @classmethod
     def _get_file(cls: type[LibarchiveBase], path: Path) -> tuple[ROBinaryFile, bool]:
+        cpath = CanonicalPath.from_path(path)
+
         import libarchive
 
-        file = path.open('rb')
+        file = cpath.archive.open('rb')
         archive = libarchive.SeekableArchive(file)
         member = select_archive_member(path, archive.iterpaths())
         return (archive.readstream(member), False)
 
     @classmethod
     def file_match(cls: type[LibarchiveBase], path: Path) -> FormatMatch:
-        if path.suffix not in cls.META.file_extensions:
+        cpath = CanonicalPath.from_path(path)
+
+        if super().file_match(cpath.archive) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
         import libarchive
 
-        if libarchive.is_archive(path, formats=(cls.META.id,)):
+        if libarchive.is_archive(str(cpath.archive), formats=(cls.META.id,)):
             return FormatMatch.FULL_MATCH
 
         return FormatMatch.BAD_STRUCTURE
 
     @classmethod
     def extract(cls: type[LibarchiveBase], path: Path, target: Path) -> None:
+        cpath = CanonicalPath.from_path(path)
+
         import libarchive
 
-        with path.open('rb') as f, target.open('w+b') as t:
+        with cpath.archive.open('rb') as f, target.open('w+b') as t:
             archive = libarchive.SeekableArchive(f)
             member = select_archive_member(path, archive.iterpaths())
             t.truncate(0)
@@ -66,9 +73,11 @@ class LibarchiveBase(Container):
 
     @classmethod
     def members(cls: type[LibarchiveBase], path: Path) -> list[str]:
+        cpath = CanonicalPath.from_path(path)
+
         import libarchive
 
-        with path.open('rb') as f:
+        with cpath.archive.open('rb') as f:
             archive = libarchive.SeekableArchive(f)
             ret = list(archive.iterpaths())
             archive.close()
