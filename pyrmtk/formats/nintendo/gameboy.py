@@ -11,7 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final, cast
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, ROMHeader, parse_decode, validate_via_header_regex
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
+                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -32,7 +33,8 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _gb_parse_game_title(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _gb_parse_game_title(fields: HeaderFieldMap) -> str:
     '''Parse the game title in a GB/GBC header.
 
        The last byte represents GBC support status. If it’s 0x80,
@@ -68,7 +70,8 @@ def _gb_parse_game_title(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFi
                     return fields['Game Title'].decode('ascii').rstrip('\0 ')
 
 
-def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | bytes:
+@simple_parser
+def _gb_parse_manufacturer_code(fields: HeaderFieldMap) -> str | bytes:
     '''Parse the manufacturer code for a GB/GBC header.'''
     assert isinstance(fields['Manufacturer Code'], bytes)
     assert isinstance(fields['CGB'], int)
@@ -79,7 +82,8 @@ def _gb_parse_manufacturer_code(fields: HeaderFieldMap, _data: bytes, _file: ROB
     return fields['Manufacturer Code']
 
 
-def _gb_parse_cgb_flag(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _gb_parse_cgb_flag(fields: HeaderFieldMap) -> str:
     '''Parse the CGB flag in a GB/GBC header.'''
     assert isinstance(fields['CGB'], int)
 
@@ -96,7 +100,7 @@ def _gb_parse_cgb_flag(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile
             return f'Unknown (0x{fields["CGB"]:20X})'
 
 
-def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _file: ROBinaryFile) -> str:
+def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _offset: int, _file: ROBinaryFile) -> str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
     assert isinstance(fields['Cartridge Type'], int)
 
@@ -171,7 +175,7 @@ def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _file: ROBinaryFile
     return ret
 
 
-def _gb_validate_rom_size(value: int, _data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_rom_size(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the ROM size for a GB/GBC game.'''
     actual = file_size(file)
 
@@ -181,7 +185,8 @@ def _gb_validate_rom_size(value: int, _data: bytes, file: ROBinaryFile) -> tuple
     return (False, f'ROM size does not match file size (actual: {actual}, expected: {value})')
 
 
-def _gb_parse_ram_size(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> int:
+@simple_parser
+def _gb_parse_ram_size(fields: HeaderFieldMap) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
     assert isinstance(fields['RAM Size'], int)
 
@@ -200,7 +205,8 @@ def _gb_parse_ram_size(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile
             return 0
 
 
-def _gb_parse_dest_code(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _gb_parse_dest_code(fields: HeaderFieldMap) -> str:
     '''Parse the destination code for a GB/GBC header.'''
     assert isinstance(fields['Destination Code'], int)
 
@@ -221,7 +227,7 @@ def gb_header_checksum(data: bytes) -> int:
     return csum & 0xff
 
 
-def _gb_validate_header_checksum(csum: int, data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the GB/GBC cartridge header checksum.'''
     actual = gb_header_checksum(data)
 
@@ -244,7 +250,7 @@ def gb_cart_checksum(rom: ROBinaryFile) -> int:
     return sum(list(data)) & 0xffff
 
 
-def _gb_validate_cart_checksum(csum: int, data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_cart_checksum(csum: int, data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the GB/GBC cartridge header checksum.'''
     cur = file.tell()
     file.seek(0, 0)
@@ -378,7 +384,7 @@ class GBHeader(ROMHeader):
             HeaderDataMeta(
                 name='Manufacturer Code',
                 parse=_gb_parse_manufacturer_code,
-                validate=lambda x, _1, _2: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
+                validate=lambda x, _1, _2, _3: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
             ),
             HeaderDataMeta(
                 name='CGB',
@@ -390,7 +396,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='SGB',
-                parse=lambda x, _1, _2: 'Supported' if x['SGB'] == 0x03 else 'Unsupported',
+                parse=simple_parser(lambda x: 'Supported' if x['SGB'] == 0x03 else 'Unsupported'),
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
@@ -398,7 +404,7 @@ class GBHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parse=lambda x, _1, _2: 32768 * (1 << cast(int, x['ROM Size'])),
+                parse=simple_parser(lambda x: 32768 * (1 << cast(int, x['ROM Size']))),
                 validate=_gb_validate_rom_size,
             ),
             HeaderDataMeta(

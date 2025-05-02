@@ -11,7 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, ROMHeader, parse_decode, validate_via_header_regex
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
+                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -42,7 +43,8 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _parse_gba_cart_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _parse_gba_cart_type(fields: HeaderFieldMap) -> str:
     '''Parse the cartridge type out of the game code field.'''
     assert isinstance(fields['Game Code'], bytes)
 
@@ -72,7 +74,8 @@ def _parse_gba_cart_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFi
             return f'Unknown cartridge type ({ct:#02X})'
 
 
-def _parse_gba_region(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _parse_gba_region(fields: HeaderFieldMap) -> str:
     '''Parse the cartridge region/language out of the game code field.'''
     assert isinstance(fields['Game Code'], bytes)
 
@@ -113,7 +116,7 @@ def gba_header_checksum(data: bytes) -> int:
     return csum
 
 
-def _gba_validate_header_checksum(csum: int, data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+def _gba_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the GBA header checkum.'''
     actual = gba_header_checksum(data)
 

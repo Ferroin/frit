@@ -7,26 +7,24 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header import (FixedHeaderFieldMeta, HeaderDataMeta, HeaderFieldMap, HeaderFieldSequenceMeta, ROMHeader,
-                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_decode, validate_via_header_regex)
-
-if TYPE_CHECKING:
-    from ...types.file import ROBinaryFile
+                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_decode, simple_parser, validate_via_header_regex)
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
 
 
-def _parse_vectrex_game_title(value: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _parse_vectrex_game_title(fields: HeaderFieldMap) -> str:
     '''Parse the game title out of a list of header fields.'''
     ret = ''
 
-    assert isinstance(value['Title Data'], list)
+    assert isinstance(fields['Title Data'], list)
 
-    for f in value['Title Data']:
+    for f in fields['Title Data']:
         assert isinstance(f['Title Line'], bytes)
 
         ret += f' {f["Title Line"].decode("ascii")}'

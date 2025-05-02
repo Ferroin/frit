@@ -12,10 +12,11 @@ import struct
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Protocol, Self, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
 from ..types.format import InvalidFormat
 from ..types.info import ObjectInfo, infoprop
+from ..util import file_size
 
 if TYPE_CHECKING:
     from ..types.file import ROBinaryFile
@@ -31,24 +32,6 @@ HeaderFieldMapAny = HeaderFieldMap | HeaderFieldSubMap
 class BadHeader(InvalidFormat):
     '''Raised to indicate that an invalid ROM header was encountered.'''
     pass
-
-
-class HeaderExtractor(Protocol):
-    '''Protocol for callables that extract variable length data from a header.
-
-       This is used for things like parsing variable length strings out of a header.
-
-       Such callables should take a bytes-like object and return a tuple of:
-       - A boolean indicating whether a full field could be extracted or not.
-       - An integer indicating how many bytes were consumed.
-       - A bytes-like object containing the extracted field.
-
-       The extracted field should generally not include framing bytes
-       (such as the length counter in a Pascal-style string, or the
-       terminator in a C-style string), but these must be included in
-       the number of bytes consumed.'''
-    @staticmethod
-    def __call__(data: bytes | bytearray) -> tuple[bool, int, bytes | bytearray]: ...
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -84,10 +67,23 @@ class HeaderData(ObjectInfo):
         return ret
 
 
-def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, ROBinaryFile], tuple[bool, str]]:
+def simple_parser(func: Callable[[HeaderFieldMap], infoprop]) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop]:
+    '''Decorator to wrap a parsing function that only cares about the header fields.
+
+       Most parsing functions don’t care about the full header data,
+       file offset, or other file contents. Those functions can thus
+       just be defined in terms of the header fields and then wrapped
+       with this decorator to make a valid parsing function.'''
+    def f(headers: HeaderFieldMap, _d: bytes, _o: int, _f: ROBinaryFile) -> infoprop:
+        return func(headers)
+
+    return f
+
+
+def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, int, ROBinaryFile], tuple[bool, str]]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
     if isinstance(v, bytes):
-        def f(b: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+        def f(b: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
             if b == v:
                 return (True, '')
 
@@ -95,7 +91,7 @@ def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, ROBi
 
         return f
     elif isinstance(v, set):
-        def f(b: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+        def f(b: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
             if b in v:
                 return (True, '')
 
@@ -106,7 +102,7 @@ def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, ROBi
     raise RuntimeError
 
 
-def validate_via_header_regex(_value: bytes, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+def validate_via_header_regex(_value: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validation function for fields validated by the header regex.
 
        This always returns (True, '').
@@ -120,9 +116,9 @@ def validate_via_header_regex(_value: bytes, _data: bytes, _file: ROBinaryFile) 
 def parse_direct(
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop]:
+) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop]:
     '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
-    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> HeaderFieldValue:
+    def f(v: HeaderFieldMap, _data: bytes, _offset: int, _file: ROBinaryFile) -> HeaderFieldValue:
         raw = v[field]
 
         if subfield is not None:
@@ -140,9 +136,9 @@ def parse_decode(
     encoding: str,
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], str]:
+) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], str]:
     '''Factory function for creating text decoding parsing functions.'''
-    def f(v: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+    def f(v: HeaderFieldMap, _data: bytes, _offset: int, _file: ROBinaryFile) -> str:
         raw = v[field]
 
         if subfield is not None:
@@ -151,6 +147,28 @@ def parse_decode(
 
         assert isinstance(raw, bytes)
         return raw.decode(encoding).rstrip('\0 ')
+
+    return f
+
+
+def parse_bool(
+    values: tuple[str, str],
+    field: str,
+    subfield: str | None = None,
+) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], str]:
+    '''Factory function for creating parsing functions that convert a bool to a string.
+
+       The `values` tuple should contain the string values to return
+       for raw values of True and False respectively.'''
+    def f(v: HeaderFieldMap, _data: bytes, _offset: int, _file: ROBinaryFile) -> str:
+        raw = v[field]
+
+        if subfield is not None:
+            assert isinstance(raw, dict)
+            raw = raw[subfield]
+
+        assert isinstance(raw, bool)
+        return values[0] if raw else values[1]
 
     return f
 
@@ -285,18 +303,18 @@ class HeaderDataMeta(ObjectInfo):
        of the data failing should be treated as failing to parse the
        header.'''
     name: str
-    parse: Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop] | None = None
-    validate: Callable[[Any, bytes, ROBinaryFile], tuple[bool | None, str]] | None = None
+    parse: Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop] | None = None
+    validate: Callable[[Any, bytes, int, ROBinaryFile], tuple[bool | None, str]] | None = None
     must_validate: bool = False
 
-    def parse_value(self: Self, fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> Any:
+    def parse_value(self: Self, fields: HeaderFieldMap, data: bytes, offset: int, file: ROBinaryFile) -> Any:
         if self.parse is None:
             raw = fields[self.name]
 
             assert not isinstance(raw, dict)
             return raw
         else:
-            return self.parse(fields, data, file)
+            return self.parse(fields, data, offset, file)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -329,7 +347,10 @@ class FixedHeaderMeta(_HeaderMetaBase):
        header data will be passed to the fullmatch() method of this
        object.
 
-       `offset` is the offset within the file where the header is found.
+       `offset` is the offset within the file where the header is
+       found. If specified as a sequence of integers, each of those
+       locations will be tried in turn, and the first one that validates
+       successfully will be used.
 
        `size` is the size of the header data.
 
@@ -342,7 +363,7 @@ class FixedHeaderMeta(_HeaderMetaBase):
 
        `data` is a sequence of HeaderDataMeta objects describing the
        actual data encoded by the header.'''
-    offset: int = 0
+    offset: int | Sequence[int] = 0
     size: int
     fields: Sequence[FixedHeaderFieldMeta]
 
@@ -351,7 +372,7 @@ class FixedHeaderMeta(_HeaderMetaBase):
         return {
             'name': self.name,
             'regex': repr(self.regex.pattern),
-            'offset': self.offset,
+            'offset': self.offset if isinstance(self.offset, int) else list(self.offset),  # type: ignore
             'size': self.size,
             'little_endian': self.little_endian,
             'required': self.required,
@@ -426,6 +447,7 @@ class ROMHeader(ObjectInfo):
         self._data = b''
         self._fields: HeaderFieldMap = dict()
         self._entries: dict[str, HeaderData] = dict()
+        self._offset = 0
 
         match self.META:
             case FixedHeaderMeta():
@@ -436,10 +458,10 @@ class ROMHeader(ObjectInfo):
                 raise RuntimeError
 
         for d in self.META.data:
-            value = d.parse_value(self._fields, self._data, file)
+            value = d.parse_value(self._fields, self._data, self._offset, file)
 
             if d.validate is not None:
-                valid, validation_info = d.validate(value, self._data, file)
+                valid, validation_info = d.validate(value, self._data, self._offset, file)
             else:
                 valid, validation_info = None, ''
 
@@ -456,13 +478,36 @@ class ROMHeader(ObjectInfo):
     def __init_fixed_header(self: Self, file: ROBinaryFile) -> None:
         assert isinstance(self.META, FixedHeaderMeta)
 
-        file.seek(self.META.offset, os.SEEK_SET)
-        self._data = file.read(self.META.size)
+        sz = file_size(file)
 
-        if len(self._data) != self.META.size:
-            raise BadHeader(f'Got {len(self._data)} bytes of data but expected {self.META.size} bytes instead.')
+        if isinstance(self.META.offset, int):
+            file.seek(self.META.offset, os.SEEK_SET)
+            self.__init_fixed_header_from_data(file.read(self.META.size))
+            self._offset = self.META.offset
+        else:
+            for offset in self.META.offset:
+                if offset + self.META.size > sz:
+                    continue
 
-        if self.META.regex.fullmatch(self._data) is None:
+                file.seek(offset, os.SEEK_SET)
+
+                try:
+                    self.__init_fixed_header_from_data(file.read(self.META.size))
+                except BadHeader:
+                    continue
+
+                self._offset = offset
+
+            if not self._data:
+                raise BadHeader('Failed to parse header')
+
+    def __init_fixed_header_from_data(self: Self, data: bytes) -> None:
+        assert isinstance(self.META, FixedHeaderMeta)
+
+        if len(data) != self.META.size:
+            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.size} bytes instead.')
+
+        if self.META.regex.fullmatch(data) is None:
             raise BadHeader('Header data does not match the required format')
 
         structure = struct.Struct(
@@ -474,9 +519,11 @@ class ROMHeader(ObjectInfo):
 
         for f, v in zip(
             [x for x in self.META.fields],
-            structure.unpack(self._data),
+            structure.unpack(data),
         ):
             self._fields = self._store_field(v, f, self._fields)
+
+        self._data = data
 
     def __init_variable_header(self: Self, file: ROBinaryFile) -> None:
         assert isinstance(self.META, VariableHeaderMeta)
@@ -488,6 +535,7 @@ class ROMHeader(ObjectInfo):
             raise BadHeader('No valid header data found matching required format')
 
         data = header[1]
+        self._offset = header.start() + self.META.min_offset
         self._data = data
 
         for f in self.META.fields:

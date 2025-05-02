@@ -10,7 +10,8 @@ import re
 from typing import TYPE_CHECKING, Final, cast
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
-from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, ROMHeader, parse_decode, validate_via_header_regex
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
+                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _validate_header_version(b: int, _data: bytes, _file: ROBinaryFile) -> tuple[bool, str]:
+def _validate_header_version(b: int, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the header version.'''
     if b in {1, 3, 4}:
         return (True, '')
@@ -36,7 +37,7 @@ def _validate_header_version(b: int, _data: bytes, _file: ROBinaryFile) -> tuple
     return (False, f'{b} is not a recognized A78 header version')
 
 
-def _a78_validate_rom_size(sz: int, _data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
     '''Validate the ROM size field.'''
     if sz == 0:
         return (False, 'Header indicates zero ROM size')
@@ -49,7 +50,8 @@ def _a78_validate_rom_size(sz: int, _data: bytes, file: ROBinaryFile) -> tuple[b
     return (False, f'Actual ROM size {actual}')
 
 
-def _parse_tv_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str:
+@simple_parser
+def _parse_tv_type(fields: HeaderFieldMap) -> str:
     '''Parse the TV type byte.'''
     ret = ''
     b = cast(int, fields['TV Type'])
@@ -75,7 +77,8 @@ def _parse_tv_type(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) ->
     return ret
 
 
-def _parse_v4_mapper(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
+@simple_parser
+def _parse_v4_mapper(fields: HeaderFieldMap) -> str | None:
     '''Parse the v4+ mapper type byte.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Mapper'], int)
@@ -98,7 +101,8 @@ def _parse_v4_mapper(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) 
             return f'Unknown ({fields["v4 Mapper"]})'  # type: ignore
 
 
-def _parse_v4_mapper_options(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
+@simple_parser
+def _parse_v4_mapper_options(fields: HeaderFieldMap) -> str | None:
     '''Parse the v4+ mapper options byte.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Mapper'], int)
@@ -144,7 +148,8 @@ def _parse_v4_mapper_options(fields: HeaderFieldMap, _data: bytes, _file: ROBina
     return ', '.join(opts)
 
 
-def _parse_v4_audio(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
+@simple_parser
+def _parse_v4_audio(fields: HeaderFieldMap) -> str | None:
     '''Parse the v4+ audio data.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Audio'], int)
@@ -190,7 +195,8 @@ def _parse_v4_audio(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -
     return ', '.join(opts)
 
 
-def _parse_v4_interrupt(fields: HeaderFieldMap, _data: bytes, _file: ROBinaryFile) -> str | None:
+@simple_parser
+def _parse_v4_interrupt(fields: HeaderFieldMap) -> str | None:
     '''Parse the v4+ interrupt data.'''
     assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Interrupt'], int)

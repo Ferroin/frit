@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, HeaderFieldValue,
-                      HeaderSubFieldMeta, ROMHeader, parse_direct, validate_via_header_regex)
+                      HeaderSubFieldMeta, ROMHeader, parse_direct, simple_parser, validate_via_header_regex)
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -90,9 +90,9 @@ def __compute_nes2_rom_size(value: int, msn: int, mult: int) -> int:
 def _parse_require_nes2(
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop]:
+) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop]:
     '''Parse a given field only if the header is a NES 2.0 header.'''
-    def f(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> None | HeaderFieldValue:
+    def f(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> None | HeaderFieldValue:
         if not __is_nes2(fields, data, file):
             return None
 
@@ -112,9 +112,9 @@ def _parse_require_nes2(
 def _parse_nes2_shift_count(
     field: str,
     subfield: str,
-) -> Callable[[HeaderFieldMap, bytes, ROBinaryFile], infoprop]:
+) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop]:
     '''Parse a shift-count encoded NES 2.0 value.'''
-    def f(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> None | HeaderFieldValue:
+    def f(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> None | HeaderFieldValue:
         if not __is_nes2(fields, data, file):
             return None
 
@@ -129,7 +129,7 @@ def _parse_nes2_shift_count(
     return f
 
 
-def _parse_prg_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> int:
+def _parse_prg_rom_size(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> int:
     '''Parse the PRG ROM size.'''
     assert isinstance(fields['PRG ROM Size'], int)
     assert isinstance(fields['PRG/CHR ROM Size MSB'], dict)
@@ -145,7 +145,7 @@ def _parse_prg_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile)
         return (0x4000 * fields['PRG ROM Size'])
 
 
-def _parse_chr_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> int:
+def _parse_chr_rom_size(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> int:
     '''Parse the CHR ROM size.'''
     assert isinstance(fields['CHR ROM Size'], int)
     assert isinstance(fields['PRG/CHR ROM Size MSB'], dict)
@@ -161,7 +161,7 @@ def _parse_chr_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile)
         return (0x2000 * fields['CHR ROM Size'])
 
 
-def _parse_mapper_id(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> int:
+def _parse_mapper_id(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> int:
     '''Parse the Mapper ID.'''
     assert isinstance(fields['Flags 6'], dict)
     assert isinstance(fields['Flags 6']['Mapper ID Low Nybble'], int)
@@ -185,7 +185,7 @@ def _parse_mapper_id(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) ->
         return fields['Flags 6']['Mapper ID Low Nybble']
 
 
-def _parse_console_type(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> str:
+def _parse_console_type(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> str:
     '''Parse the Console Type fields.'''
     assert isinstance(fields['Flags 7'], dict)
     assert isinstance(fields['Flags 7']['Console Type'], int)
@@ -274,7 +274,7 @@ def _parse_console_type(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile)
             raise RuntimeError
 
 
-def _parse_nes2_cpu_timing(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> str | None:
+def _parse_nes2_cpu_timing(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> str | None:
     '''Parse the NES 2.0 CPU/PPU timing mode'''
     if not __is_nes2(fields, data, file):
         return None
@@ -294,7 +294,7 @@ def _parse_nes2_cpu_timing(fields: HeaderFieldMap, data: bytes, file: ROBinaryFi
             return f'Unknown ({fields["CPU/PPU Timing"]:#02X})'
 
 
-def _parse_nes2_ded(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> str | None:
+def _parse_nes2_ded(fields: HeaderFieldMap, data: bytes, _offset: int, file: ROBinaryFile) -> str | None:
     '''Parse the NES 2.0 Default Expansion Device'''
     if not __is_nes2(fields, data, file):
         return None
@@ -434,25 +434,25 @@ def _parse_nes2_ded(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> 
             return f'Unknown ({fields["Default Expansion Device"]:#02X})'
 
 
-def _parse_expected_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinaryFile) -> str | int:
+def _parse_expected_rom_size(fields: HeaderFieldMap, data: bytes, offset: int, file: ROBinaryFile) -> str | int:
     '''Compute the expected total size of the ROM file based on the header fields.'''
     assert isinstance(fields['Flags 6'], dict)
     assert isinstance(fields['Flags 6']['512-Byte Trainer at 0x7000'], bool)
 
     expected_sz = 16
     expected_sz += 512 if fields['Flags 6']['512-Byte Trainer at 0x7000'] else 0
-    expected_sz += _parse_prg_rom_size(fields, data, file)
-    expected_sz += _parse_chr_rom_size(fields, data, file)
+    expected_sz += _parse_prg_rom_size(fields, data, offset, file)
+    expected_sz += _parse_chr_rom_size(fields, data, offset, file)
 
-    match _parse_console_type(fields, data, file):
+    match _parse_console_type(fields, data, offset, file):
         case 'Nintendo PlayChoice 10':
             expected_sz += 8256
         case 'V.R. Technology VT369':
             expected_sz += 4096
 
-    match _parse_mapper_id(fields, data, file):
+    match _parse_mapper_id(fields, data, offset, file):
         case 86:
-            if _parse_require_nes2('Mapper/Submapper', 'Submapper ID')(fields, data, file) == 1:
+            if _parse_require_nes2('Mapper/Submapper', 'Submapper ID')(fields, data, offset, file) == 1:
                 expected_sz += 256 * 1024
         case 355:
             expected_sz += 1024
@@ -462,7 +462,7 @@ def _parse_expected_rom_size(fields: HeaderFieldMap, data: bytes, file: ROBinary
     return expected_sz
 
 
-def _validate_nes_rom_size(value: str | int, _data: bytes, file: ROBinaryFile) -> tuple[bool, str]:
+def _validate_nes_rom_size(value: str | int, _data: bytes, offset: int, file: ROBinaryFile) -> tuple[bool, str]:
     '''Cross-check the expected total ROM file size.'''
     actual = file_size(file)
 
@@ -683,7 +683,9 @@ class iNESHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Nametable Layout',
-                parse=lambda x, _1, _2: 'Mirrored Vertically' if x['Flags 6']['Nametable Layout'] else 'Mirrored Horizontally',  # type: ignore
+                parse=simple_parser(
+                    lambda x: 'Mirrored Vertically' if x['Flags 6']['Nametable Layout'] else 'Mirrored Horizontally',  # type: ignore
+                ),
             ),
             HeaderDataMeta(
                 name='512-Byte Trainer at 0x7000',
