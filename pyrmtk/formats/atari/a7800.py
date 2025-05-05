@@ -241,13 +241,12 @@ class A78Header(ROMHeader):
         name='A78 file header',
         regex=A78_HEADER_REGEX,
         offset=0,
-        size=128,
         little_endian=False,
         required=True,
         fields=(
             FixedHeaderFieldMeta(
                 name='Header Version',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='ATARI7800 Magic Text',
@@ -259,27 +258,27 @@ class A78Header(ROMHeader):
             ),
             FixedHeaderFieldMeta(
                 name='ROM Size',
-                fmt='1I',
+                fmt='I',
             ),
             FixedHeaderFieldMeta(
                 name='Cart Type',
-                fmt='1H',
+                fmt='H',
             ),
             FixedHeaderFieldMeta(
                 name='Controller 1 Type',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='Controller 2 Type',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='TV Type',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='Save Device',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='Reserved 1',
@@ -287,23 +286,23 @@ class A78Header(ROMHeader):
             ),
             FixedHeaderFieldMeta(
                 name='Slot Passthrough Device',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='v4+ Mapper',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='v4+ Mapper Options',
-                fmt='1B',
+                fmt='B',
             ),
             FixedHeaderFieldMeta(
                 name='v4+ Audio',
-                fmt='1H',
+                fmt='H',
             ),
             FixedHeaderFieldMeta(
                 name='v4+ Interrupt',
-                fmt='1H',
+                fmt='H',
             ),
             FixedHeaderFieldMeta(
                 name='Reserved 2',

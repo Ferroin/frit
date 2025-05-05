@@ -534,7 +534,6 @@ class iNESHeader(ROMHeader):
         name='iNES/NES 2.0 ROM header',
         regex=INES_HEADER_REGEX,
         offset=0x0,
-        size=16,
         little_endian=False,
         required=False,
         fields=(

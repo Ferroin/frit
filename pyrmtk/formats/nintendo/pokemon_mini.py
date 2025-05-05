@@ -55,7 +55,6 @@ class MiniHeader(ROMHeader):
         name='Pokemon Mini cartridge header',
         regex=PKMN_MINI_HEADER_REGEX,
         offset=0x2100,
-        size=0xD0,
         little_endian=False,
         required=True,
         fields=(

@@ -12,7 +12,7 @@ import struct
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast, overload
 
 from ..types.format import InvalidFormat
 from ..types.info import ObjectInfo, infoprop
@@ -22,11 +22,14 @@ if TYPE_CHECKING:
     from ..types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
+
 HeaderFieldValue = int | bool | float | bytes
 HeaderFieldSequence = list[dict[str, HeaderFieldValue | dict[str, int | bool]]]
 HeaderFieldMap = dict[str, HeaderFieldValue | dict[str, int | bool] | HeaderFieldSequence]
 HeaderFieldSubMap = dict[str, HeaderFieldValue | dict[str, int | bool]]
 HeaderFieldMapAny = HeaderFieldMap | HeaderFieldSubMap
+
+T = TypeVar('T')
 
 
 class BadHeader(InvalidFormat):
@@ -80,22 +83,36 @@ def simple_parser(func: Callable[[HeaderFieldMap], infoprop]) -> Callable[[Heade
     return f
 
 
-def validate_magic_number(v: bytes | set[bytes]) -> Callable[[bytes, bytes, int, ROBinaryFile], tuple[bool, str]]:
+def simple_validator(func: Callable[[T], tuple[bool, str]]) -> Callable[[T, bytes, int, ROBinaryFile], tuple[bool, str]]:
+    '''Decorator to wrap a validation function that only cares about the data value.
+
+       Some validators only need to check that a value has specific
+       inherent properties independent of the other header data, header
+       offset, or file contents. Those functions can thus just be defined
+       in terms of the value to be validated and then wrapped with this
+       decorator to make a valid validator function.'''
+    def f(value: T, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+        return func(value)
+
+    return f
+
+
+def validate_magic_number(v: HeaderFieldValue | set[HeaderFieldValue]) -> Callable[[HeaderFieldValue, bytes, int, ROBinaryFile], tuple[bool, str]]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
-    if isinstance(v, bytes):
-        def f(b: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
-            if b == v:
-                return (True, '')
-
-            return (False, 'Invalid magic number')
-
-        return f
-    elif isinstance(v, set):
-        def f(b: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+    if isinstance(v, set):
+        def f(b: HeaderFieldValue, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
             if b in v:
                 return (True, '')
 
-            return (False, 'Invalid magic number')
+            return (False, f'Invalid magic number (got {b!r}, expected one of {v})')
+
+        return f
+    else:
+        def f(b: HeaderFieldValue, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+            if b == v:
+                return (True, '')
+
+            return (False, f'Invalid magic number (got {b!r}, expected {v!r})')
 
         return f
 
@@ -364,8 +381,20 @@ class FixedHeaderMeta(_HeaderMetaBase):
        `data` is a sequence of HeaderDataMeta objects describing the
        actual data encoded by the header.'''
     offset: int | Sequence[int] = 0
-    size: int
     fields: Sequence[FixedHeaderFieldMeta]
+
+    @property
+    def size(self: Self) -> int:
+        return self.structure.size
+
+    @property
+    def structure(self: Self) -> struct.Struct:
+        return struct.Struct(
+            ('<' if self.little_endian else '>') +
+            ''.join([
+                x.fmt for x in self.fields
+            ])
+        )
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -444,6 +473,7 @@ class ROMHeader(ObjectInfo):
     META: ClassVar[_HeaderMetaBase]
 
     def __init__(self: Self, file: ROBinaryFile) -> None:
+        _logger.debug(f'Parsing {self.META.name}')
         self._data = b''
         self._fields: HeaderFieldMap = dict()
         self._entries: dict[str, HeaderData] = dict()
@@ -477,6 +507,7 @@ class ROMHeader(ObjectInfo):
 
     def __init_fixed_header(self: Self, file: ROBinaryFile) -> None:
         assert isinstance(self.META, FixedHeaderMeta)
+        assert self.META.size >= 0
 
         sz = file_size(file)
 
@@ -510,16 +541,9 @@ class ROMHeader(ObjectInfo):
         if self.META.regex.fullmatch(data) is None:
             raise BadHeader('Header data does not match the required format')
 
-        structure = struct.Struct(
-            '<' if self.META.little_endian else '>' +
-            ''.join([
-                x.fmt for x in self.META.fields
-            ])
-        )
-
         for f, v in zip(
-            [x for x in self.META.fields],
-            structure.unpack(data),
+            self.META.fields,
+            self.META.structure.unpack(data),
         ):
             self._fields = self._store_field(v, f, self._fields)
 

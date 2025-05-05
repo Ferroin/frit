@@ -159,7 +159,6 @@ class GBAHeader(ROMHeader):
         name='Game Boy Advance cartridge header',
         regex=GBA_HEADER_REGEX,
         offset=0,
-        size=192,
         little_endian=False,
         required=True,
         fields=(

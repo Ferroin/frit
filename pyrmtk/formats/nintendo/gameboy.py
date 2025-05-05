@@ -303,7 +303,6 @@ class GBHeader(ROMHeader):
         name='Game Boy / Game Boy Color cartridge header',
         regex=GB_HEADER_REGEX,
         offset=0x0100,
-        size=0x50,
         little_endian=False,
         required=True,
         fields=(
