@@ -25,7 +25,16 @@ if TYPE_CHECKING:
 
 _logger: Final = logging.getLogger(__name__)
 
-ROM_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
+ROM_ID_TYPE: Final = click.Choice(
+    sorted(
+        list(set(
+            list(REGISTRY.formats.keys()) +
+            list(REGISTRY.compound.keys()) +
+            list(REGISTRY.aliases.keys())
+        ))
+    ),
+    case_sensitive=False,
+)
 
 
 def get_rom(

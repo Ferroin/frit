@@ -273,13 +273,19 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
         ])
 
     def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T]:
-        try:
+        if key in self.__formats:
             return self.__formats[key]
-        except KeyError:
-            try:
-                return self.__compound[key]
-            except KeyError:
+        elif key in self.__compound:
+            return self.__compound[key]
+        elif key in self.__aliases:
+            if self.__aliases[key] in self.__formats:
                 return self.__formats[self.__aliases[key]]
+            elif self.__aliases[key] in self.__compound:
+                return self.__compound[self.__aliases[key]]
+
+            raise RuntimeError
+
+        raise KeyError
 
     @property
     def extensions(self: Self) -> frozenset[str]:
