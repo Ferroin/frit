@@ -160,6 +160,12 @@ class ROMFile(ROFileBase):
             case [(container, _)]:
                 self.__data = container(self.__path)
                 self.__cpath = self.__data.canonical_path
+
+                if not self.__cpath.full:
+                    raise RuntimeError
+
+                assert self.__cpath.member is not None
+
                 self.__extension = self.__cpath.member.suffix
                 self.__name = self.__cpath.member.stem
                 self.__container = container.META.name

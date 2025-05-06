@@ -568,6 +568,7 @@ def test_LHA_canonical_path(
     if i is not None:
         p = p.with_name(f'{p.name}#{i}')
 
+    container = LHA(p)
     member = select_archive_member(p, m)
 
     assert container.canonical_path == CanonicalPath(bp, Path(member))
