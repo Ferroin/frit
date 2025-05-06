@@ -12,6 +12,7 @@ import struct
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast, overload
 
 from ..types.format import InvalidFormat
@@ -70,14 +71,14 @@ class HeaderData(ObjectInfo):
         return ret
 
 
-def simple_parser(func: Callable[[HeaderFieldMap], infoprop]) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], infoprop]:
+def simple_parser(func: Callable[[HeaderFieldMap], T]) -> Callable[[HeaderFieldMap, bytes, int, ROBinaryFile], T]:
     '''Decorator to wrap a parsing function that only cares about the header fields.
 
        Most parsing functions don’t care about the full header data,
        file offset, or other file contents. Those functions can thus
        just be defined in terms of the header fields and then wrapped
        with this decorator to make a valid parsing function.'''
-    def f(headers: HeaderFieldMap, _d: bytes, _o: int, _f: ROBinaryFile) -> infoprop:
+    def f(headers: HeaderFieldMap, _d: bytes, _o: int, _f: ROBinaryFile) -> T:
         return func(headers)
 
     return f
@@ -387,7 +388,7 @@ class FixedHeaderMeta(_HeaderMetaBase):
     def size(self: Self) -> int:
         return self.structure.size
 
-    @property
+    @cached_property
     def structure(self: Self) -> struct.Struct:
         return struct.Struct(
             ('<' if self.little_endian else '>') +
@@ -496,6 +497,7 @@ class ROMHeader(ObjectInfo):
                 valid, validation_info = None, ''
 
             if not valid and d.must_validate:
+                _logger.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
                 raise BadHeader
 
             self._entries[d.name] = HeaderData(
