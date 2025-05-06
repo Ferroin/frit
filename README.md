@@ -35,6 +35,7 @@ PyRMTK aims to resolve that as much as possible.
 - Nintendo Entertainment System cartridge dumps in iNES, NES 2.0, and raw formats
 - Nintendo Game Boy, Game Boy Color, and Game Boy Advance cartridge dumps
 - Nintendo Pokémon Mini cartridge dumps
+- Nintendo SNES cartridge dumps in SMC, SFC, FIG, and SWC formats, with or without SWC copier headers
 
 ### Supported archive and file compression types
 
@@ -71,7 +72,6 @@ PyRMTK aims to resolve that as much as possible.
 - Coleco ColecoVision cartridge dumps
 - Neo Geo Pocket and Pocket Color cartridge dumps
 - Nintendo Entertainment System cartridge dumps, in UNIF and TNES formats
-- Nintendo SNES cartridge dumps in SMC, SFC, FIG, and SWC formats, with or without copier headers
 - Nintendo 64 cartridge dumps, in little endian, big endian, and byte swapped formats
 - Nintendo GameCube disc images in ISO or RVZ format
 - Nintendo DS/DSi cartridge dumps in NDS format

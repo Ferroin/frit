@@ -9,6 +9,7 @@ from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gba import GameBoyAdvance, GBAHeader
 from .nes import iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
+from .snes import SNES
 
 __all__ = (
     'GameBoy',
@@ -20,4 +21,5 @@ __all__ = (
     'iNESHeader',
     'MiniHeader',
     'PokemonMini',
+    'SNES',
 )
