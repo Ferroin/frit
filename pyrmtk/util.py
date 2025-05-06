@@ -20,6 +20,14 @@ K = TypeVar('K')
 V = TypeVar('V')
 
 
+def is_power_of_two(v: int) -> bool:
+    '''Return True if the integer is an exact power of two.'''
+    if v <= 0:
+        return False
+
+    return (v & (v - 1)) == 0
+
+
 def bytes_to_iec(b: int) -> str:
     '''Convert bytes to a human readable string with IEC units.'''
     factors: Final = {
