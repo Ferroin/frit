@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from ...types.format import AutodetectionRegistry
+from ...types.format import LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
     from .base import Patch
 
-REGISTRY: Final[AutodetectionRegistry[Patch]] = AutodetectionRegistry()
+REGISTRY: Final[LiteAutodetectionRegistry[Patch]] = LiteAutodetectionRegistry()
 
 __all__ = (
     'REGISTRY',

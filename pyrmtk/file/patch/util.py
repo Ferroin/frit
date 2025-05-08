@@ -7,18 +7,14 @@ from __future__ import annotations
 
 import logging
 import os
-import struct
 import zlib
 
-from typing import Final, cast
+from typing import Final
 
 from ...types.file import ROBinaryFile
 from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
-
-BE16: Final = struct.Struct('>H')
-BE32: Final = struct.Struct('>L')
 
 CRC32_BLOCK_SIZE: Final = 1024 * 1024
 
@@ -59,25 +55,6 @@ def file_crc32(file: ROBinaryFile) -> int:
     return crc
 
 
-def be16_to_int(b: bytes) -> int:
-    '''Convert a big-endian 16-bit value to an integer.'''
-    return cast(int, BE16.unpack(b)[0])
-
-
-def be24_to_int(b: bytes) -> int:
-    '''Convert a big-endian 24-bit value to an integer.'''
-    return (
-        ((b[0] << 16) & 0xff0000) |
-        ((b[1] << 8) & 0x00ff00) |
-        (b[2] & 0x0000ff)
-    )
-
-
-def be32_to_int(b: bytes) -> int:
-    '''Convert a big-endian 32-bit value to an integer.'''
-    return cast(int, BE32.unpack(b)[0])
-
-
 def ups_decode_int(b: bytes) -> tuple[int, int]:
     '''Decode a variable length integer as used by UPS and BPS patches.
 
@@ -116,3 +93,21 @@ def ups_decode_int(b: bytes) -> tuple[int, int]:
         return (ret, idx + 1)
 
     raise ValueError('Integer terminator not found.')
+
+
+def ups_encode_int(v: int) -> bytes:
+    '''Encode a variable length integer as used by UPS and BPS patches.'''
+    ret = b''
+
+    while True:
+        x = v & 0x7f
+        v >>= 7
+
+        if x == 0:
+            ret += bytes([0x80 | x])
+            break
+
+        ret += bytes([x])
+        v -= 1
+
+    return ret

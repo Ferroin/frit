@@ -26,6 +26,10 @@ class InvalidSource(PatchError):
        information.'''
 
 
+class InvalidTarget(PatchError):
+    '''Raised during patch generation when a patch cannot be constructed due to issues with the target file.'''
+
+
 class ApplyFailed(PatchError):
     '''Raised when applying a patch fails in some way.
 

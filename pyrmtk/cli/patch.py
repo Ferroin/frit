@@ -59,11 +59,11 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                 f = matched_fmt
             case formats:
                 log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
-                f = cast(type[Patch], REGISTRY[click.prompt(
+                f = REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
                     show_choices=True,
-                )])
+                )]
 
         try:
             return f(path)
@@ -316,6 +316,98 @@ def apply(
         except ApplyFailed:
             log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
             ctx.exit(ExitStatus.PATCH_FAILED)
+
+
+@patch.command('create')
+@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def create(
+    ctx: click.Context,
+    fmt: str,
+    inputfile: Path,
+    outputfile: Path,
+    patchfile: Path,
+) -> None:
+    '''Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.'''
+    with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+        data = REGISTRY[fmt].generate(f1, f2)
+
+    patchfile.write_bytes(data)
+
+
+@patch.command('convert')
+@click.option(
+    '--source-format', 'sfmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the source patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def convert(
+    ctx: click.Context,
+    fmt: str,
+    sfmt: str,
+    inputfile: Path,
+    patchfile: Path,
+    outputfile: Path,
+) -> None:
+    '''Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.'''
+    patch = get_patch(ctx, patchfile, sfmt)
+
+    with inputfile.open('rb') as f:
+        patch = patch.with_source(f)
+
+        data = REGISTRY[fmt].convert(patch)
+
+    outputfile.write_bytes(data)
 
 
 @patch.group('auto')

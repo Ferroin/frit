@@ -32,7 +32,16 @@ class PatchMeta(FormatMeta):
 
        `file_extensions` is a frozenset of file extensions for the patch format.
 
-       `id` is the patch format id.'''
+       `id` is the patch format id.
+
+       `create` is a boolean indicating whether the patch format implements patch creation.'''
+    create: bool = False
+
+    @property
+    def info(self: Self) -> dict[str, infoprop]:
+        return super().info | {
+            'create': self.create,
+        }
 
 
 class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
@@ -255,3 +264,43 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
             return b''
 
         return self._read(size)
+
+    @staticmethod
+    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+        '''Generate a patch for the given source and target file.
+
+           Produces a bytestring containing the patch data.
+
+           The `flags` parameter is an arbitrary dictionary of
+           supplementary parameters for patch generation.
+
+           Patch formats that support generating patches must override
+           this method.
+
+           The default implementation returns NotImplemented.'''
+        return NotImplemented  # type: ignore
+
+    @classmethod
+    def convert(cls: type[Patch], patch: Patch, flags: dict[str, bool | int] = dict()) -> bytes:
+        '''Convert a patch to the current patch format.
+
+           The source patch is specified as a Patch object.
+
+           The `flags` parameter has the same functional meaning as for
+           the generate() method.
+
+           Produces a bytes object containing the patch data.
+
+           The default implementation passes the Patch object’s source
+           file and the Patch object itself as the source and target
+           files for the class’s generate() function.
+
+           Subclasses may choose to provide an alternative implementation
+           that is more optimal for certain source patch types.'''
+        if patch.source is None:
+            raise OSError('No source file attached to patch file.')
+
+        if not patch.verify():
+            raise InvalidSource('Source file size or checksum does not match patch.')
+
+        return cls.generate(patch.source, patch, flags)

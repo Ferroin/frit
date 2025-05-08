@@ -17,10 +17,11 @@ from typing import Final, Self
 
 from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
-from .util import file_crc32, file_size, ups_decode_int
+from .util import file_crc32, ups_decode_int, ups_encode_int
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
+from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ class UPSPatch(Patch):
             '.ups',
         }),
         id='ups',
+        create=True,
     )
 
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
@@ -138,6 +140,10 @@ class UPSPatch(Patch):
 
             if not data:
                 break
+
+    @property
+    def records(self: Self) -> tuple[UPSRecord, ...]:
+        return tuple(self._records)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -211,3 +217,59 @@ class UPSPatch(Patch):
 
             source.seek(record.offset)
             source.write(bytes(data))
+
+    @staticmethod
+    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+        '''Generate a UPS patch from the source and target files.'''
+        ssz: Final = file_size(source)
+        tsz: Final = file_size(target)
+        scur: Final = source.tell()
+        tcur: Final = target.tell()
+        scrc: Final = file_crc32(source)
+        tcrc: Final = file_crc32(target)
+
+        records: list[UPSRecord] = []
+        change_data = bytearray()
+        first_changed = -2
+        last_changed = 0
+        source.seek(0, os.SEEK_SET)
+        target.seek(0, os.SEEK_SET)
+
+        for idx in range(0, tsz):
+            if idx >= ssz:
+                src_byte = b'\0'
+            else:
+                src_byte = source.read(1)
+
+            tgt_byte = target.read(1)
+
+            if src_byte != tgt_byte:
+                if change_data == bytearray():
+                    first_changed = idx
+
+                change_data += bytes([src_byte[0] ^ tgt_byte[0]])
+            else:
+                records.append(UPSRecord(
+                    offset=first_changed,
+                    rdo=first_changed - (last_changed + 1),
+                    data=change_data,
+                ))
+
+                last_changed = first_changed
+                change_data = bytearray()
+
+        ret = bytearray(b'UPS1')
+        ret += ups_encode_int(ssz)
+        ret += ups_encode_int(tsz)
+
+        for r in records:
+            ret += ups_encode_int(r.rdo) + r.data + b'\0'
+
+        ret += struct.pack('<LL', scrc, tcrc)
+        crc = zlib.crc32(ret)
+        ret += struct.pack('<L', crc)
+
+        source.seek(scur, os.SEEK_SET)
+        target.seek(tcur, os.SEEK_SET)
+
+        return bytes(ret)

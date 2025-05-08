@@ -7,20 +7,57 @@ from __future__ import annotations
 
 import logging
 import os
+import struct
 
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import copyfileobj
-from typing import Final, Self
+from typing import Final, Self, cast
 
 from .base import Patch, PatchMeta
-from .exceptions import InvalidPatch, InvalidSource
-from .util import be16_to_int, be24_to_int, be32_to_int, file_size, range_overlap
+from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
+from .util import range_overlap
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
+from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
+
+BE16: Final = struct.Struct('>H')
+BE24: Final = struct.Struct('>BH')
+BE32: Final = struct.Struct('>L')
+
+
+def _be16_to_int(b: bytes) -> int:
+    return cast(int, BE16.unpack(b)[0])
+
+
+def _int_to_be16(v: int) -> bytes:
+    return BE16.pack(v)
+
+
+def _be24_to_int(b: bytes) -> int:
+    data = BE24.unpack(b)
+
+    return cast(int, (data[0] << 16) + data[1])
+
+
+def _int_to_be24(v: int) -> bytes:
+    assert v in range(0, 2 ** 24)
+
+    return BE24.pack(
+        (v & 0xff0000) >> 16,
+        v & 0x00ffff,
+    )
+
+
+def _be32_to_int(b: bytes) -> int:
+    return cast(int, BE32.unpack(b)[0])
+
+
+def _int_to_be32(v: int) -> bytes:
+    return BE32.pack(v)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -97,6 +134,7 @@ class IPSPatch(Patch):
             '.ips',
         }),
         id='ips',
+        create=True,
     )
 
     def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
@@ -111,10 +149,10 @@ class IPSPatch(Patch):
         match self._file.read(5):
             case b'PATCH':
                 self._off_sz = 3
-                decode_off = be24_to_int
+                decode_off = _be24_to_int
             case b'IPS32':
                 self._off_sz = 4
-                decode_off = be32_to_int
+                decode_off = _be32_to_int
             case _:
                 raise InvalidPatch
 
@@ -148,7 +186,7 @@ class IPSPatch(Patch):
                     raise InvalidPatch
 
                 off = decode_off(offset)
-                rle = be16_to_int(rle_size)
+                rle = _be16_to_int(rle_size)
 
                 if self._size is not None and off + rle > self._size:
                     self._size = off + rle
@@ -161,7 +199,7 @@ class IPSPatch(Patch):
                 ))
             else:
                 off = decode_off(offset)
-                sz = be16_to_int(size)
+                sz = _be16_to_int(size)
 
                 data = self._file.read(sz)
 
@@ -176,6 +214,10 @@ class IPSPatch(Patch):
                     size=sz,
                     data=data,
                 ))
+
+    @property
+    def records(self: Self) -> tuple[IPSRecord | IPSRLERecord, ...]:
+        return tuple(self._records)
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -250,5 +292,105 @@ class IPSPatch(Patch):
             ret[a1:len(r)] = record.data[a2:len(r)]
 
         self._offset += size
+
+        return bytes(ret)
+
+    @staticmethod
+    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+        '''Generate an IPS patch from the source and target files.
+
+           IPS versus IPS32 generation is automatic based on the file
+           size, but IPS32 can be forced by setting 'ips32' in the flags
+           to True.
+
+           RLE records are handled specially to optimize for patch size.'''
+        ips32 = flags.get('ips32', False)
+        min_rle_split: Final = 8
+        min_rle: Final = 4
+        max_record: Final = 65535
+        ssz: Final = file_size(source)
+        tsz: Final = file_size(target)
+        scur: Final = source.tell()
+        tcur: Final = target.tell()
+
+        if ssz > (2 ** 32) - 1:
+            raise InvalidSource
+        elif ssz > (2 ** 24) - 1:
+            ips32 = True
+
+        if tsz > ssz + max_record:
+            raise InvalidTarget
+
+        regions: list[IPSRecord | IPSRLERecord] = []
+        changed_data = bytearray()
+        first_changed = -2
+        change_end = False
+        source.seek(0, os.SEEK_SET)
+        target.seek(0, os.SEEK_SET)
+
+        for idx in range(0, tsz):
+            if idx >= ssz:
+                src_byte = b'\0'
+            else:
+                src_byte = source.read(1)
+
+            tgt_byte = target.read(1)
+
+            if src_byte != tgt_byte:
+                if changed_data == bytearray():
+                    first_changed = idx
+
+                changed_data += tgt_byte
+
+                if len(changed_data) >= min_rle_split + 1 and \
+                   all(map(lambda x: x == changed_data[-1], changed_data[-min_rle_split:-2])) and \
+                   changed_data[-(min_rle_split + 1)] != changed_data[-1]:
+                    regions.append(IPSRecord(
+                        offset=first_changed,
+                        data=changed_data[:-min_rle_split],
+                        size=len(changed_data) - min_rle_split,
+                    ))
+
+                    first_changed = first_changed + len(changed_data) - min_rle_split
+                    changed_data = changed_data[-min_rle_split:]
+
+                if len(changed_data) == max_record:
+                    change_end = True
+            elif changed_data:
+                change_end = True
+
+            if change_end:
+                if len(changed_data) >= min_rle and all(map(lambda x: x == changed_data[0], changed_data)):
+                    regions.append(IPSRLERecord(
+                        offset=first_changed,
+                        rle_size=len(changed_data),
+                        value=bytes(changed_data[0]),
+                    ))
+                else:
+                    regions.append(IPSRecord(
+                        offset=first_changed,
+                        size=len(changed_data),
+                        data=changed_data,
+                    ))
+
+                changed_data = bytearray()
+                change_end = False
+
+        ret = bytearray(b'IPS32') if ips32 else bytearray(b'PATCH')
+        pack_off = _int_to_be32 if ips32 else _int_to_be24
+
+        for f in regions:
+            match f:
+                case IPSRecord():
+                    ret += (pack_off(f.offset) + _int_to_be16(f.size) + f.data)
+                case IPSRLERecord():
+                    ret += (pack_off(f.offset) + _int_to_be16(0) + _int_to_be16(f.rle_size) + f.value)
+                case _:
+                    raise RuntimeError
+
+        ret += bytearray(b'EEOF') if ips32 else bytearray(b'EOF')
+
+        source.seek(scur, os.SEEK_SET)
+        target.seek(tcur, os.SEEK_SET)
 
         return bytes(ret)

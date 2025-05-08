@@ -49,9 +49,9 @@ PyRMTK aims to resolve that as much as possible.
 
 ### Supported patch file formats
 
-- IPS (both ‘classic’ and IPS32)
-- UPS
-- BPS
+- IPS (both ‘classic’ and IPS32): Verify, Apply, Create
+- UPS: Verify, Apply, Create
+- BPS: Verify, Apply
 
 ## Planned Features
 
