@@ -150,7 +150,7 @@ def format_info(
 @format_cmd.command()
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=ROM_ID_TYPE,
+    type=ROM_ID_TYPE, metavar='FORMAT',
     help='Only run detection for the specified format. If listed multiple times, all requested formats will be checked.',
 )
 @click.option(
@@ -206,7 +206,7 @@ def detect(
 @rom.command()
 @click.option(
     '--format', 'fmt', default=None,
-    type=ROM_ID_TYPE,
+    type=ROM_ID_TYPE, metavar='FORMAT',
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
@@ -224,7 +224,7 @@ def detect(
 )
 @click.option(
     '--patch-format', 'pfmt', default=None,
-    type=PATCH_ID_TYPE,
+    type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
 @click.option(
@@ -258,7 +258,11 @@ def info(
        Automatic detection of patches uses PyRMTK's standard rules for
        finding patches. YOu can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
-       disabled by specifying the `--no-autopatch` option.'''
+       disabled by specifying the `--no-autopatch` option.
+
+       For a list of supported ROM formats, run `pyrmtk rom format list`.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
     click.echo(rom.yaml)
 
@@ -266,13 +270,8 @@ def info(
 @rom.command()
 @click.option(
     '--input-format', 'ifmt', default=None,
-    type=ROM_ID_TYPE,
+    type=ROM_ID_TYPE, metavar='INPUTFORMAT',
     help='Assume the source ROM is the specified format instead of attempting to auto-detect.',
-)
-@click.option(
-    '--format', '--output-format', 'ofmt', default=None,
-    type=ROM_ID_TYPE,
-    help='Use the specified output format for the covnersion.',
 )
 @click.option(
     '--patch', '-p', 'patch', default=[],
@@ -304,6 +303,7 @@ def info(
     allow_dash=False,
     path_type=Path,
 ))
+@click.argument('OUTPUTFORMAT', metavar='OUTPUTFORMAT', type=ROM_ID_TYPE)
 @click.argument('OUTPUTFILE', type=click.Path(
     exists=False,
     file_okay=True,
@@ -316,8 +316,8 @@ def info(
 def convert(
     ctx: click.Context,
     inputfile: Path,
+    outputformat: str,
     outputfile: Path,
-    ofmt: str,
     patch: list[Path] = [],
     ifmt: str | None = None,
     pfmt: str | None = None,
@@ -325,7 +325,7 @@ def convert(
 ) -> None:
     '''Convert a ROM file from one format to another.
 
-       Converts INPUTFILE to the format specified by --format, and writes
+       Converts INPUTFILE to the format specified by OUTPUTFORMAT, and writes
        the result to OUTPUTFILE.
 
        This command supports softpatching of ROM images. The output will
@@ -336,12 +336,20 @@ def convert(
        Automatic detection of patches uses PyRMTK's standard rules for
        finding patches. YOu can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
-       disabled by specifying the `--no-autopatch` option.'''
-    R = REGISTRY[ofmt]
+       disabled by specifying the `--no-autopatch` option.
+
+       For a list of supported ROM formats, run `pyrmtk rom format list`.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.
+
+       For information about what formats can be converted to a given
+       output format, see the output of `pyrmtk rom format info` for
+       the output format.'''
+    R = REGISTRY[outputformat]
     rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch)
 
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
-        log_message(_logger, logging.ERROR, f'Conversion from {rom.META.id} to {ofmt} is not supported')
+        log_message(_logger, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     R.convert(rom, outputfile)

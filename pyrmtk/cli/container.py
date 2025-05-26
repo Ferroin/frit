@@ -166,7 +166,7 @@ def format_info(
 @format_cmd.command()
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='FORMAT',
     help='Only run detection for the specified format. If listed multiple times, all requested formats will be checked.',
 )
 @click.option(
@@ -222,7 +222,7 @@ def detect(
 @container.command('list')
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='FORMAT',
     help='Assume the container is the specified format instead of attempting to autodetect.',
 )
 @click.argument('FILE', type=click.Path(
@@ -247,7 +247,9 @@ def list_members(
        If the container is not an archive, this will either produce an
        empty list (if the container does not store the filename of the
        file it contains) or a list with a single entry (if the container
-       does store the filename of the file it contains).'''
+       does store the filename of the file it contains).
+
+       For a list of supported container formats, run `pyrmtk container format list`.'''
     container = select_container_format(ctx, file, fmt)
     dump_yaml(container.members(file))
 
@@ -255,7 +257,7 @@ def list_members(
 @container.command()
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='FORMAT',
     help='Assume the container is the specified format instead of attempting to autodetect.',
 )
 @click.argument('INPUTFILE', type=click.Path(
@@ -284,7 +286,9 @@ def extract(
     '''Extract a given file from a container.
 
        Extract the file referenced by INPUTFILE from any container file
-       it is in and writes the contents to OUTPUTFILE.'''
+       it is in and writes the contents to OUTPUTFILE.
+
+       For a list of supported container formats, run `pyrmtk container format list`.'''
     container = select_container_format(ctx, inputfile, fmt)
     container.extract(inputfile, outputfile)
 
@@ -292,7 +296,7 @@ def extract(
 @container.command()
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='FORMAT',
     help='Create a container of the specified format instead of inferring from the file extension.',
 )
 @click.argument('OUTPUTFILE', type=click.Path(
@@ -322,7 +326,9 @@ def create(
 
        Packs INPUTFILE into a container named OUTPUTFILE. If a format
        is not explicitly specified, the format will be inferred from
-       the file extension of OUTPUTFILE.'''
+       the file extension of OUTPUTFILE.
+
+       For a list of supported container formats, run `pyrmtk container format list`.'''
     C = select_writable_container_format(ctx, outputfile, fmt)
     C.create(inputfiles, outputfile)
 
@@ -330,12 +336,12 @@ def create(
 @container.command()
 @click.option(
     '--input-format', 'ifmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='INPUT_FORMAT',
     help='Assume the input container is the specified format instead of attempting to autodetect.',
 )
 @click.option(
     '--output-format', 'ofmt', multiple=True, default=[],
-    type=CONTAINER_ID_TYPE,
+    type=CONTAINER_ID_TYPE, metavar='OUTPUT_FORMAT',
     help='Create a container of the specified format instead of inferring from the file extension.',
 )
 @click.argument('INPUTFILE', type=click.Path(
@@ -369,7 +375,9 @@ def convert(
 
        If a format is not explicitly specified for INPUTFILE, it will be
        autodetected. If a format is not explicitly specified for OUTPUTFILE,
-       it will be inferred from the file extension.'''
+       it will be inferred from the file extension.
+
+       For a list of supported container formats, run `pyrmtk container format list`.'''
     container = get_container(ctx, inputfile, ifmt)
     C = select_writable_container_format(ctx, outputfile, ofmt)
     C.convert(container, outputfile)

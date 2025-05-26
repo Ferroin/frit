@@ -123,7 +123,7 @@ def format_info(
 @format_cmd.command()
 @click.option(
     '--format', 'fmt', multiple=True, default=[],
-    type=PATCH_ID_TYPE,
+    type=PATCH_ID_TYPE, metavar='FORMAT',
     help='Only run detection for the specified format. If listed multiple times, all requested formats will be checked.',
 )
 @click.option(
@@ -203,7 +203,9 @@ def info(
     patchfile: Path,
     fmt: str | None = None,
 ) -> None:
-    '''Dump information about a patch.'''
+    '''Dump information about a patch.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt)
     click.echo(patch.yaml)
 
@@ -241,7 +243,9 @@ def check(
 
        This performs verification of INPUTFILE based on information
        embedded in PATCHFILE (usually this checks the size and checksum
-       of the file).'''
+       of the file).
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt)
 
     with inputfile.open('rb') as infile:
@@ -301,7 +305,9 @@ def apply(
        of the input file, then INPUTFILE will be verified against those
        properties prior to applying the patch. Similarly, if the patch
        embeds information about the expected state of the output file,
-       it will be verified prior to the command exiting.'''
+       it will be verified prior to the command exiting.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt)
 
     with inputfile.open('rb') as infile, outputfile.open('w+b') as outfile:
@@ -352,7 +358,11 @@ def create(
     outputfile: Path,
     patchfile: Path,
 ) -> None:
-    '''Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.'''
+    '''Create a patch.
+
+       Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
         data = REGISTRY[fmt].generate(f1, f2)
 
@@ -399,7 +409,11 @@ def convert(
     patchfile: Path,
     outputfile: Path,
 ) -> None:
-    '''Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.'''
+    '''Convert a patch file from one format to another.
+
+       Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
     patch = get_patch(ctx, patchfile, sfmt)
 
     with inputfile.open('rb') as f:
