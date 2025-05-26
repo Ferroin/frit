@@ -12,9 +12,11 @@ from shutil import copyfileobj
 from typing import TYPE_CHECKING, Final
 
 from .base import Container, ContainerMeta
+from .exceptions import TooManyMembers
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from ...types.file import ROBinaryFile
@@ -34,6 +36,8 @@ class BZip2(Container):
             '.bz2',
         }),
         archive=False,
+        readable=True,
+        writable=True,
     )
 
     @classmethod
@@ -59,3 +63,33 @@ class BZip2(Container):
         with bz2.open(path, 'rb') as s, target.open('w+b') as t:
             t.truncate(0)
             copyfileobj(s, t, 1024 * 1024)
+
+    @classmethod
+    def create(cls: type[BZip2], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+        if len(members) > 1:
+            raise TooManyMembers('Bzip2 containers may only contain one member.')
+
+        level = flags.get('level', 9)
+        member = members[0]
+        _logger.info(f'Creating {target} by compressiong {member}')
+
+        with target.open('xb') as t, member.open('rb') as f:
+            with bz2.BZ2File(
+                filename=t,
+                mode='wb',
+                compresslevel=level,
+            ) as g:
+                copyfileobj(f, g, 1024 * 1024)
+
+    @classmethod
+    def _direct_convert(cls: type[BZip2], source: Container, target: Path, **flags: int | bool) -> None:
+        level = flags.get('level', 9)
+        _logger.info(f'Converting {source.name} to BZip2 at {target}')
+
+        with target.open('xb') as t:
+            with bz2.BZ2File(
+                filename=t,
+                mode='wb',
+                compresslevel=level,
+            ) as g:
+                copyfileobj(source, g, 1024 * 1024)

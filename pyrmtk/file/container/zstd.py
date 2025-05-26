@@ -13,10 +13,12 @@ from typing import TYPE_CHECKING, Final
 import pyzstd
 
 from .base import Container, ContainerMeta
+from .exceptions import TooManyMembers
 from ..zstd import ROSeekableZstdWrapper, ZstdWrapper
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from ...types.file import ROBinaryFile
@@ -37,6 +39,8 @@ class Zstd(Container):
             '.zstd',
         }),
         archive=False,
+        readable=True,
+        writable=True,
     )
 
     @classmethod
@@ -74,3 +78,41 @@ class Zstd(Container):
         with pyzstd.open(path, 'rb') as s, target.open('w+b') as t:
             t.truncate(0)
             copyfileobj(s, t, 1024 * 1024)
+
+    @classmethod
+    def create(cls: type[Zstd], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+        if len(members) > 1:
+            raise TooManyMembers('Zstd containers may only contain one member.')
+
+        level = flags.get('level', 22)
+        member = members[0]
+        _logger.info(f'Creating {target} by compressiong {member}')
+
+        with target.open('xb') as t, member.open('rb') as f:
+            with pyzstd.SeekableZstdFile(
+                filename=t,
+                mode='ab',
+                level_or_option={
+                    pyzstd.CParameter.compressionLevel: level,
+                    pyzstd.CParameter.checksumFlag: 1,
+                },
+                max_frame_content_size=1024 * 1024,
+            ) as g:
+                copyfileobj(f, g, 1024 * 1024)
+
+    @classmethod
+    def _direct_convert(cls: type[Zstd], source: Container, target: Path, **flags: int | bool) -> None:
+        level = flags.get('level', 22)
+        _logger.info(f'Converting {source.name} to Zstd at {target}')
+
+        with target.open('xb') as t:
+            with pyzstd.SeekableZstdFile(
+                filename=t,
+                mode='ab',
+                level_or_option={
+                    pyzstd.CParameter.compressionLevel: level,
+                    pyzstd.CParameter.checksumFlag: 1,
+                },
+                max_frame_content_size=1024 * 1024,
+            ) as g:
+                copyfileobj(source, g, 1024 * 1024)

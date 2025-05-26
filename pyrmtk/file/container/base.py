@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import logging
+import tempfile
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import copyfileobj
-from typing import ClassVar, Final, Self
+from typing import TYPE_CHECKING, ClassVar, Final, Self
 
 from .canonical_path import CanonicalPath, select_archive_member
 from .registry import REGISTRY
@@ -19,6 +20,11 @@ from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta
 from ...types.info import infoprop
+
+if TYPE_CHECKING:
+    import types
+
+    from collections.abc import Sequence
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -123,6 +129,53 @@ class Container(FormatBase[ROBinaryFile], ABC):
     @abstractmethod
     def extract(cls: type[Container], path: Path, target: Path) -> None:
         '''Extract the specified path to the specified target.'''
+
+    @classmethod
+    def create(cls: type[Container], members: Sequence[Path], target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+        '''Create a container of the specified type with the requested file contents.
+
+           The default implementation simply returns NotImplemented.
+
+           Implementations should log progress when possible.'''
+        return NotImplemented  # type: ignore
+
+    @classmethod
+    def convert(cls: type[Container], source: Container, target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+        '''Convert another container to this type of container.
+
+           The default implementation simply returns NotImplemented.
+
+           Implementations should log progress when possible.'''
+        if not cls.META.writable:
+            return NotImplemented  # type: ignore
+
+        assert source.canonical_path.member is not None
+
+        if cls._direct_convert(source, target, **flags) is NotImplemented:
+            _logger.warning(f'Direct conversion from {source.__class__.__name__} to {cls.__name__} not supported, using temporary files instead.')
+
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, delete=True) as tmpdir:
+                tmpfile = Path(tmpdir) / source.canonical_path.member
+
+                with tmpfile.open('wb') as t:
+                    copyfileobj(source, t, 1024 * 1024)
+
+                cls.create([tmpfile], target, **flags)
+
+        return None
+
+    @classmethod
+    def _direct_convert(cls: type[Container], source: Container, target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+        '''Hook to directly convert another container to this type of container.
+
+           Subclasses should return NotImplemented from this function
+           if they do not support direct conversion from the specified
+           source, which will cause a fall back to extracting the data
+           from the source to a temporary path and then calling the
+           class’s create() method with appropriate options.
+
+           The default implementation returns NotImplemented for all sources.'''
+        return NotImplemented  # type: ignore
 
     @classmethod
     def members(cls: type[Container], path: Path) -> list[str]:

@@ -16,6 +16,7 @@ from .canonical_path import CanonicalPath, select_archive_member
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from ...types.file import ROBinaryFile
@@ -32,6 +33,8 @@ class Zip(Container):
             '.zip',
         }),
         archive=True,
+        readable=True,
+        writable=True,
     )
 
     @classmethod
@@ -72,3 +75,32 @@ class Zip(Container):
 
         with zipfile.ZipFile(cpath.archive, 'r') as z:
             return z.namelist()
+
+    @classmethod
+    def create(cls: type[Zip], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+        level = flags.get('level', 9)
+        _logger.info(f'Creating ZIP archive {target}')
+
+        with zipfile.ZipFile(
+            target,
+            mode='x',
+            compression=zipfile.ZIP_DEFLATED,
+            allowZip64=True,
+            compresslevel=level,
+            strict_timestamps=False,
+        ) as z:
+            for member in members:
+                if member.stat().st_size < 1024:
+                    _logger.info(f'Storing {member}')
+                    z.write(
+                        member,
+                        arcname=member.name,
+                        compress_type=zipfile.ZIP_STORED,
+                    )
+                else:
+                    _logger.info(f'Deflating {member}')
+                    z.write(
+                        member,
+                        arcname=member.name,
+                        compress_type=zipfile.ZIP_DEFLATED,
+                    )

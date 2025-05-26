@@ -288,11 +288,18 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
         raise KeyError
 
     @property
-    def extensions(self: Self) -> frozenset[str]:
-        '''A set containing all file extensions for all currently registered format classes.'''
-        return frozenset.union(*[
-            self[x].META.file_extensions for x in self
-        ])
+    def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
+        '''A forzendict mapping file extensions to tuples of registered formats for those extensions.'''
+        ret: dict[str, tuple[type[T], ...]] = dict()
+
+        for f in self.__formats.values():
+            for ext in f.META.file_extensions:
+                if ext not in ret:
+                    ret[ext] = (f,)
+                else:
+                    ret[ext] = ret[ext] + (f,)
+
+        return frozendict(ret)
 
     @property
     def formats(self: Self) -> frozendict[str, type[T]]:
@@ -432,11 +439,18 @@ class LiteAutodetectionRegistry(Mapping[str, type[T]]):
             return self.__formats[self.__aliases[key]]
 
     @property
-    def extensions(self: Self) -> frozenset[str]:
-        '''A set containing all file extensions for all currently registered format classes.'''
-        return frozenset.union(*[
-            self[x].META.file_extensions for x in self
-        ])
+    def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
+        '''A forzendict mapping file extensions to tuples of registered formats for those extensions.'''
+        ret: dict[str, tuple[type[T], ...]] = dict()
+
+        for f in self.__formats.values():
+            for ext in f.META.file_extensions:
+                if ext not in ret:
+                    ret[ext] = (f,)
+                else:
+                    ret[ext] = ret[ext] + (f,)
+
+        return frozendict(ret)
 
     @property
     def formats(self: Self) -> frozendict[str, type[T]]:

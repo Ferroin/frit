@@ -16,29 +16,62 @@ from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
+    import types
+
+    from collections.abc import Sequence
     from pathlib import Path
 
     from ...types.file import ROBinaryFile
 
+try:
+    import libarchive
+    have_libarchive = True
+except ImportError:
+    have_libarchive = False
+
 _logger: Final = logging.getLogger(__name__)
+
+
+def LibarchiveMeta(name: str, id: str, aliases: frozenset[str] = frozenset()) -> ContainerMeta:
+    '''Generate a ContainerMeta instance for a libarchive container type.
+
+       The specified `id` must match the libarchive ID for the underlying
+       container format.'''
+    if not have_libarchive or id not in libarchive.FORMATS:
+        return ContainerMeta(
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=frozenset({'NONE'}),
+            preferred_file_extension='NONE',
+            archive=True,
+            readable=False,
+            writable=False,
+        )
+
+    extensions = [k for k, v in libarchive.FORMAT_EXTENSIONS.items() if v == id]
+
+    return ContainerMeta(
+        name=name,
+        id=id,
+        aliases=aliases,
+        file_extensions=frozenset(extensions),
+        preferred_file_extension=extensions[0],
+        archive=True,
+        readable=libarchive.FORMATS[id][0] is not None,
+        writable=libarchive.FORMATS[id][1] is not None,
+    )
 
 
 class LibarchiveBase(Container):
     '''Base class for libarchive-based container formats.'''
     @classmethod
     def supported(cls: type[LibarchiveBase]) -> bool:
-        try:
-            import libarchive  # noqa: F401
-        except ImportError:
-            return False
-
-        return cls.META.id in libarchive.FORMATS.keys()
+        return cls.META.readable or cls.META.writable
 
     @classmethod
     def _get_file(cls: type[LibarchiveBase], path: Path) -> tuple[ROBinaryFile, bool]:
         cpath = CanonicalPath.from_path(path)
-
-        import libarchive
 
         with cpath.archive.open('rb') as f:
             with libarchive.Archive(f) as a:
@@ -60,8 +93,6 @@ class LibarchiveBase(Container):
         if super().file_match(cpath.archive) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
-        import libarchive
-
         if libarchive.is_archive(str(cpath.archive), formats=(cls.META.id,)):
             return FormatMatch.FULL_MATCH
 
@@ -70,8 +101,6 @@ class LibarchiveBase(Container):
     @classmethod
     def extract(cls: type[LibarchiveBase], path: Path, target: Path) -> None:
         cpath = CanonicalPath.from_path(path)
-
-        import libarchive
 
         with cpath.archive.open('rb') as f, target.open('w+b') as t:
             with libarchive.Archive(f) as a:
@@ -87,63 +116,55 @@ class LibarchiveBase(Container):
     def members(cls: type[LibarchiveBase], path: Path) -> list[str]:
         cpath = CanonicalPath.from_path(path)
 
-        import libarchive
-
         with cpath.archive.open('rb') as f:
             with libarchive.Archive(f) as a:
                 return list(a.iterpaths())
 
+    @classmethod
+    def create(cls: type[LibarchiveBase], members: Sequence[Path], target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+        if not cls.META.writable:
+            return NotImplemented  # type: ignore
+
+        _logger.info(f'Creating {cls.META.name} archive {target}')
+
+        with libarchive.archive(target, 'w') as a:
+            for member in members:
+                _logger.info(f'Compressing {member}')
+                a.writepath(libarchive.Entry(member.name), member)
+
+        return None
+
 
 class SevenZip(LibarchiveBase):
     '''Container format for 7-zip archive files.'''
-    META = ContainerMeta(
+    META = LibarchiveMeta(
         name='7-zip',
         id='7zip',
         aliases=frozenset({
             '7z',
         }),
-        file_extensions=frozenset({
-            '.7z',
-        }),
-        archive=True,
     )
 
 
 class RAR(LibarchiveBase):
     '''Container format for RAR archive files.'''
-    META = ContainerMeta(
+    META = LibarchiveMeta(
         name='RAR',
         id='rar',
-        file_extensions=frozenset({
-            '.rar',
-        }),
-        archive=True,
     )
 
 
 class XAR(LibarchiveBase):
     '''Container format for XAR archive files.'''
-    META = ContainerMeta(
+    META = LibarchiveMeta(
         name='XAR',
         id='xar',
-        file_extensions=frozenset({
-            '.xar',
-        }),
-        archive=True,
     )
 
 
 class LHA(LibarchiveBase):
-    '''Container format for LHA/LZH archive files.'''
-    META = ContainerMeta(
-        name='LHA/LZH',
+    '''Container format for LHA archive files.'''
+    META = LibarchiveMeta(
+        name='LHA',
         id='lha',
-        aliases=frozenset({
-            'lzh',
-        }),
-        file_extensions=frozenset({
-            '.lha',
-            '.lzh',
-        }),
-        archive=True,
     )
