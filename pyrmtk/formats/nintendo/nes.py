@@ -10,7 +10,7 @@ import re
 
 from typing import TYPE_CHECKING, Final
 
-from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, HeaderFieldValue,
                       HeaderSubFieldMeta, ROMHeader, parse_direct, simple_parser, validate_via_header_regex)
 from ...types.format import FormatMatch
@@ -833,6 +833,10 @@ class NESRaw(BaseROM):
         platform='Nintendo Entertainment System / Family Computer',
         ra_hash=iNESRAHash,
         lr_crc=LibretroCRC,
+        converter=FormatConverter({
+            'nintendo-entertainment-system-ines': convert_strip_header(iNESHeader),
+            'nintendo-entertainment-system-nes2': convert_strip_header(iNESHeader),
+        }),
     )
 
 

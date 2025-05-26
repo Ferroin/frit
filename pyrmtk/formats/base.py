@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import zlib
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from shutil import copyfileobj
 from typing import TYPE_CHECKING, ClassVar, Final, Never, Self
 
-from .header import BadHeader, ROMHeader
+from .header import BadHeader, FixedHeaderMeta, ROMHeader
 from .registry import REGISTRY
 from ..file import ROMFile, get_romfile
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta
@@ -23,6 +24,9 @@ from ..types.info import ObjectInfo, infoprop
 
 if TYPE_CHECKING:
     import re
+    import types
+
+    from collections.abc import Callable, Mapping, Sequence
 
     from ..file.patch import Patch
 
@@ -157,6 +161,57 @@ class LibretroCRC(CustomHash):
         pass
 
 
+class FormatConverter:
+    '''Class describing format conversion behavior for a ROM format.
+
+       Takes a mapping of BaseROM subclasses to functions for converting to that format.
+
+       Each conversion function should take a BaseROM instance of the
+       associated type and a Path object pointing to the location to
+       write the new file and return nothing.
+
+       Instances can be called to perform the conversion, and will return
+       NotImplemented if the source ROM is not a supported type.'''
+    __slots__ = (
+        '__converters',
+    )
+
+    def __init__(self: Self, converters: Mapping[str, Callable[[BaseROM, Path], None]]) -> None:
+        self.__converters = converters
+
+    def __call__(self: Self, rom: BaseROM, target: Path) -> None | types.NotImplementedType:
+        if rom.META.id in self.__converters:
+            return self.__converters[rom.META.id](rom, target)
+
+        return NotImplemented  # type: ignore
+
+    @property
+    def formats(self: Self) -> frozenset[str]:
+        '''Frozen set of source formats supported by the converter.'''
+        return frozenset(self.__converters.keys())
+
+
+def convert_strip_header(header: type[ROMHeader]) -> Callable[[BaseROM, Path], None]:
+    '''Factory function for generating functions that strip ROM headers from ROM files.
+
+       Only supports fixed size headers.'''
+    if not isinstance(header.META, FixedHeaderMeta):
+        raise RuntimeError
+
+    def f(source: BaseROM, target: Path) -> None:
+        assert isinstance(header.META, FixedHeaderMeta)
+
+        cur = source.tell()
+        source.seek(header.META.size, os.SEEK_SET)
+
+        with target.open('xb') as t:
+            copyfileobj(source, t, 1024 * 1024)
+
+        source.seek(cur, os.SEEK_SET)
+
+    return f
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatInfo(FormatMeta):
     '''Dataclass providing information about a ROM format.
@@ -213,7 +268,10 @@ class FormatInfo(FormatMeta):
        RetroAchievements hash for the ROM format.
 
        `lr_crc` is a CustomHash class that implements the libretro
-       'crc32' ID for the ROM format.'''
+       'crc32' ID for the ROM format.
+
+       `conversion` is a FormatConverter instance for handling type
+       conversion _to_ this format.'''
     preferred_file_extension: str
     bin_valid: bool
     platform: str
@@ -223,6 +281,7 @@ class FormatInfo(FormatMeta):
     description: str | None = None
     ra_hash: type[CustomHash]
     lr_crc: type[CustomHash]
+    converter: FormatConverter | None = None
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -238,6 +297,7 @@ class FormatInfo(FormatMeta):
             ],
             'retroachievements_hash_type': self.ra_hash.NAME,
             'libretro_crc32_id_type': self.lr_crc.NAME,
+            'supports_conversion_from': None if self.converter is None else self.converter.formats,
         }
 
 
@@ -463,6 +523,18 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
             return FormatMatch.POSSIBLE_MATCH
 
         return FormatMatch.NO_MATCH
+
+    @classmethod
+    def convert(cls: type[BaseROM], source: BaseROM, target: Path) -> None | types.NotImplementedType:
+        '''Convert another ROM file to this format.'''
+        if cls.META.converter is None:
+            return NotImplemented  # type: ignore
+
+        if source.__class__ not in cls.META.converter.formats:
+            return NotImplemented  # type: ignore
+
+        cls.META.converter(source, target)
+        return None
 
 
 class FlatHeaderROM(BaseROM):

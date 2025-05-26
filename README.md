@@ -13,11 +13,7 @@ PyRMTK aims to resolve that as much as possible.
 
 ## Features
 
-- Zero dependencies on external tooling. Everything pyrmtk depends on beyond the Python interpreter itself is
-  packaged as Python code.
-- Transparent handling of archive files containing a single ROM file.
-- Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
-- Support for multiple non-archive compression formats for ROM files.
+- Zero dependencies on external tooling (though some features require external libraries).
 - ROM format autodetection that prioritizes internal structure over file extensions.
 - Automatic parsing of file/ROM headers into easily manageable formats.
 - Dumping of all computed/parsed ROM info.
@@ -25,7 +21,14 @@ PyRMTK aims to resolve that as much as possible.
 - Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
   playlists).
+- Transparent handling of archive files containing a single ROM file.
+- Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
+- Support for multiple non-archive compression formats for ROM files.
+- Support for creating/extracting/converting most supported archive and compression formats.
+- Support for converting between intercompatible ROM formats (including stripping copier/emulator headers).
 - Support for applying patches to ROM files.
+- Support for creation, conversion, and verification of patches.
+- Support for softpatching of ROM files, including libretro-style automatic softpatching.
 
 ### Supported ROM file types
 
@@ -71,10 +74,11 @@ PyRMTK aims to resolve that as much as possible.
 - Bandai WonderSwan and WonderSwan Color cartridge dumps
 - Coleco ColecoVision cartridge dumps
 - Neo Geo Pocket and Pocket Color cartridge dumps
-- Nintendo Entertainment System cartridge dumps, in UNIF and TNES formats
+- Nintendo Entertainment System cartridge dumps in UNIF and TNES formats
 - Nintendo 64 cartridge dumps, in little endian, big endian, and byte swapped formats
 - Nintendo GameCube disc images in ISO or RVZ format
 - Nintendo DS/DSi cartridge dumps in NDS format
+- Nintendo Virtual Boy cartridge dumps
 - Sega SG-1000 cartridge dumps
 - Sega Master System cartridge dumps
 - Sega GameGear cartridge dumps

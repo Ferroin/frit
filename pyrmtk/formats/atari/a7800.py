@@ -9,7 +9,7 @@ import re
 
 from typing import TYPE_CHECKING, Final, cast
 
-from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatInfo, LibretroCRC, RAHeaderlessMD5
+from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
                       ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
 from ...util import file_size
@@ -427,6 +427,9 @@ class Atari7800Headerless(BaseROM):
         platform=Atari7800Headered.META.platform,
         ra_hash=A78RAHash,
         lr_crc=LibretroCRC,
+        converter=FormatConverter({
+            'atari-7800-a78': convert_strip_header(A78Header),
+        }),
     )
 
 

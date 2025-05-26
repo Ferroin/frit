@@ -13,7 +13,7 @@ import struct
 
 from typing import TYPE_CHECKING, Final, Self, TypeVar, cast
 
-from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, FormatInfo, LibretroCRC
+from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, convert_strip_header
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap, HeaderSubFieldMeta, ROMHeader, parse_bool,
                       parse_decode, parse_direct, simple_parser, simple_validator, validate_magic_number, validate_via_header_regex)
 from ...util import file_size, is_power_of_two
@@ -49,7 +49,7 @@ SNES_CART_HEADER_REGEX: Final = re.compile(rb'''
 def _shiftkilo(v: int) -> int:
     '''Interpret a shift counted number of kilobytes.
 
-       This is used for size fields in the SNES header.'''
+       This is used for size fields in the SNES cartridge header.'''
     return (1 << v) * 1024
 
 
@@ -58,18 +58,19 @@ def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, N
 
        A physical cartridge will mirror its ROM chips to fill the memory
        map, but a ROM file dump will usually try to omit duplication. To
-       accommodate this, when the file's data doesn't already add to a
-       power of 2, it will be treated as a combination of two regions,
-       each a power of 2 in size. The larger of the two always comes
-       first in the file, and the smaller one will be duplicated until
-       the combined size reaches the next power of 2. The total size will
-       match what is specified in the ROM header, and when preparing
-       a dump we must ensure the result of this process matches the
-       physical cart's mirrored memory map.
+       accommodate this, when the file's size is not already a power of 2,
+       it will be treated as a combination of two regions, each a power of
+       2 in size. The larger of the two always comes first in the file,
+       and the smaller one will be duplicated until the combined size
+       reaches the next power of 2. The total size will match what is
+       specified in the ROM header, and when preparing a dump we must
+       ensure the result of this process matches the physical cart's
+       mirrored memory map.
 
        If a ROM file's data size is neither a power of 2 nor the sum of
        two powers of 2, the smaller portion will be padded using null
-       bytes to the next power of two.'''
+       bytes to the next power of two and then the above logic will
+       be applied.'''
     total_sz = len(data)
 
     if is_power_of_two(total_sz):
@@ -861,6 +862,9 @@ class SNESRaw(FlatHeaderROM):
         ),
         ra_hash=SNESRAHash,
         lr_crc=LibretroCRC,
+        converter=FormatConverter({
+            'super-nintendo-entertainment-system-swc': convert_strip_header(SWCHeader),
+        }),
     )
 
 

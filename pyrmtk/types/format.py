@@ -233,66 +233,38 @@ class CompoundFormat(Generic[T]):
         return max([x.file_match(file) for x in self.__formats])
 
 
-class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
-    '''Class for managing format autodetection.
-
-       Most users will not need to instantiate this class themselves and
-       can instead use the global registries managed by the various
-       pyrmtk modules.
-
-       Mapping access to an AutodetectionRegistry instance allows lookup
-       of the registered formats by format ID with the following behavior:
-
-       - Lookups will first search registered formats, and then aliases
-         of registered formats.
-       - Checking membership will return True if any registered format
-         ID or alias of a registered format ID matches.
-       - Length computation and iteration ignore aliases.'''
+class _RegistryBase(Generic[T]):
+    '''Base class for autodetection registries.'''
     __slots__ = (
-        '__aliases',
-        '__compound',
-        '__formats',
+        '_aliases',
+        '_compound',
+        '_formats',
     )
 
     def __init__(self: Self) -> None:
-        self.__aliases: dict[str, str] = dict()
-        self.__compound: dict[str, CompoundFormat[T]] = dict()
-        self.__formats: dict[str, type[T]] = dict()
+        self._aliases: dict[str, str] = dict()
+        self._compound: dict[str, CompoundFormat[T]] = dict()
+        self._formats: dict[str, type[T]] = dict()
 
     def __len__(self: Self) -> int:
-        return len(self.__formats) + len(self.__compound)
+        return len(self._formats) + len(self._compound)
 
     def __iter__(self: Self) -> Iterator[str]:
-        return chain(self.__formats, self.__compound)
+        return chain(self._formats, self._compound)
 
     def __contains__(self: Self, key: Any) -> bool:
         return any([
-            key in {x for x in self.__formats.keys()},
-            key in {x for x in self.__compound.keys()},
-            key in {x for x in self.__aliases.keys()},
+            key in {x for x in self._formats.keys()},
+            key in {x for x in self._compound.keys()},
+            key in {x for x in self._aliases.keys()},
         ])
-
-    def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T]:
-        if key in self.__formats:
-            return self.__formats[key]
-        elif key in self.__compound:
-            return self.__compound[key]
-        elif key in self.__aliases:
-            if self.__aliases[key] in self.__formats:
-                return self.__formats[self.__aliases[key]]
-            elif self.__aliases[key] in self.__compound:
-                return self.__compound[self.__aliases[key]]
-
-            raise RuntimeError
-
-        raise KeyError
 
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
         '''A forzendict mapping file extensions to tuples of registered formats for those extensions.'''
         ret: dict[str, tuple[type[T], ...]] = dict()
 
-        for f in self.__formats.values():
+        for f in self._formats.values():
             for ext in f.META.file_extensions:
                 if ext not in ret:
                     ret[ext] = (f,)
@@ -304,55 +276,33 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
     @property
     def formats(self: Self) -> frozendict[str, type[T]]:
         '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
-        return frozendict(self.__formats)
+        return frozendict(self._formats)
 
     @property
     def compound(self: Self) -> frozendict[str, CompoundFormat[T]]:
         '''A frozendict mapping format IDs to registered compound formats.'''
-        return frozendict(self.__compound)
+        return frozendict(self._compound)
 
     @property
     def aliases(self: Self) -> frozendict[str, str]:
         '''A frozendict mapping aliases for registered formats to format IDs.'''
-        return frozendict(self.__aliases)
+        return frozendict(self._aliases)
 
-    def register(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
-        '''Register a format for autodetection.
+    def resolve(self: Self, fmt: str) -> str:
+        '''Resolve a format ID to it’s canonical form.
 
-           This method is idempotent.
+           If the format ID does not correspond to a format in the registry, raise KeyError.
 
-           Attempting to register a format with the same ID as a format
-           that is already registered will issue a warning and then
-           override the existing format.'''
-        try:
-            if self[fmt.META.id] == fmt:
-                return
-        except KeyError:
-            _logger.debug(f'Registering format {fmt.META.id} for autodetection')
-        else:
-            _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
-            warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self.__formats[fmt.META.id].__class__.__name__}',
-                RuntimeWarning,
-            )
+           If the format ID is an alias, returns the ID of the class
+           that defines it as an alias.
 
-        if isinstance(fmt, CompoundFormat):
-            try:
-                del self.__formats[fmt.META.id]
-            except KeyError:
-                pass
+           Otherwise, returns the format ID unmodified.'''
+        if fmt not in self:
+            raise KeyError
+        elif fmt in self._aliases:
+            return self._aliases[fmt]
 
-            self.__compound[fmt.META.id] = fmt
-        else:
-            try:
-                del self.__compound[fmt.META.id]
-            except KeyError:
-                pass
-
-            self.__formats[fmt.META.id] = fmt
-
-        for alias in fmt.META.aliases:
-            self.__aliases[alias] = fmt.META.id
+        return fmt
 
     def detect_format(
         self: Self,
@@ -377,14 +327,14 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
            best matches will be returned. Otherwise, results from all
            registered formats will be returned.
 
-           Registered CompoundFormat instances will be skipped during
+           Registered CompoundFormat types will be skipped during
            autodetection.'''
         ret: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
         _logger.info(f'Running format autodetection for {path}')
 
-        for f in self.__formats.values():
+        for f in self._formats.values():
             if match_formats and \
                f.META.id not in match_formats and \
                f.META.aliases.isdisjoint(match_formats):
@@ -405,67 +355,86 @@ class AutodetectionRegistry(Mapping[str, type[T] | CompoundFormat[T]]):
         return ret
 
 
-class LiteAutodetectionRegistry(Mapping[str, type[T]]):
+class AutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T] | CompoundFormat[T]]):
+    '''Class for managing format autodetection.
+
+       Most users will not need to instantiate this class themselves and
+       can instead use the global registries managed by the various
+       pyrmtk modules.
+
+       Mapping access to an AutodetectionRegistry instance allows lookup
+       of the registered formats by format ID with the following behavior:
+
+       - Lookups will first search registered formats, and then aliases
+         of registered formats.
+       - Checking membership will return True if any registered format
+         ID or alias of a registered format ID matches.
+       - Length computation and iteration ignore aliases.'''
+    def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T]:
+        if key in self._formats:
+            return self._formats[key]
+        elif key in self._compound:
+            return self._compound[key]
+        elif key in self._aliases:
+            if self._aliases[key] in self._formats:
+                return self._formats[self._aliases[key]]
+            elif self._aliases[key] in self._compound:
+                return self._compound[self._aliases[key]]
+
+            raise RuntimeError
+
+        raise KeyError
+
+    def register(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
+        '''Register a format for autodetection.
+
+           This method is idempotent.
+
+           Attempting to register a format with the same ID as a format
+           that is already registered will issue a warning and then
+           override the existing format.'''
+        try:
+            if self[fmt.META.id] == fmt:
+                return
+        except KeyError:
+            _logger.debug(f'Registering format {fmt.META.id} for autodetection')
+        else:
+            _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            warnings.warn(
+                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
+                RuntimeWarning,
+            )
+
+        if isinstance(fmt, CompoundFormat):
+            try:
+                del self._formats[fmt.META.id]
+            except KeyError:
+                pass
+
+            self._compound[fmt.META.id] = fmt
+        else:
+            try:
+                del self._compound[fmt.META.id]
+            except KeyError:
+                pass
+
+            self._formats[fmt.META.id] = fmt
+
+        for alias in fmt.META.aliases:
+            self._aliases[alias] = fmt.META.id
+
+
+class LiteAutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T]]):
     '''Class for managing format autodetection without compound formats.
 
        This is functionally identical to the regular AutodetectionRegistry
        class, but without support for registering CompoundFOrmat
        instances.'''
-    __slots__ = (
-        '__aliases',
-        '__formats',
-    )
-
-    def __init__(self: Self) -> None:
-        self.__aliases: dict[str, str] = dict()
-        self.__formats: dict[str, type[T]] = dict()
-
-    def __len__(self: Self) -> int:
-        return len(self.__formats)
-
-    def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__formats)
-
-    def __contains__(self: Self, key: Any) -> bool:
-        return any([
-            key in {x for x in self.__formats.keys()},
-            key in {x for x in self.__aliases.keys()},
-        ])
-
     def __getitem__(self: Self, key: Any) -> type[T]:
         try:
-            return self.__formats[key]
+            return self._formats[key]
         except KeyError:
-            return self.__formats[self.__aliases[key]]
-
-    @property
-    def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
-        '''A forzendict mapping file extensions to tuples of registered formats for those extensions.'''
-        ret: dict[str, tuple[type[T], ...]] = dict()
-
-        for f in self.__formats.values():
-            for ext in f.META.file_extensions:
-                if ext not in ret:
-                    ret[ext] = (f,)
-                else:
-                    ret[ext] = ret[ext] + (f,)
-
-        return frozendict(ret)
-
-    @property
-    def formats(self: Self) -> frozendict[str, type[T]]:
-        '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
-        return frozendict(self.__formats)
-
-    @property
-    def compound(self: Self) -> frozendict[str, CompoundFormat[T]]:
-        '''A frozendict mapping format IDs to registered compound formats.'''
-        return frozendict()
-
-    @property
-    def aliases(self: Self) -> frozendict[str, str]:
-        '''A frozendict mapping aliases for registered formats to format IDs.'''
-        return frozendict(self.__aliases)
+            return self._formats[self._aliases[key]]
 
     def register(self: Self, fmt: type[T]) -> None:
         '''Register a format for autodetection.
@@ -483,58 +452,11 @@ class LiteAutodetectionRegistry(Mapping[str, type[T]]):
         else:
             _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
             warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self.__formats[fmt.META.id].__class__.__name__}',
+                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
                 RuntimeWarning,
             )
 
-        self.__formats[fmt.META.id] = fmt
+        self._formats[fmt.META.id] = fmt
 
         for alias in fmt.META.aliases:
-            self.__aliases[alias] = fmt.META.id
-
-    def detect_format(
-        self: Self,
-        /,
-        path: Path,
-        *,
-        formats: Sequence[str] = [],
-        return_all: bool = False,
-    ) -> list[tuple[type[T], FormatMatch]]:
-        '''Run autodetection on a given path.
-
-           This will try the file_match() method of every registered
-           format class on it, returning a list of tuples consisting
-           of a format class and the FormatMatch value returned by the
-           file_match method.
-
-           Only formats with their ID listed in `formats` will be
-           checked. If `formats` is empty (the default), then all
-           registered formats will be checked.
-
-           If `return_all` is the False (the default), then only the
-           best matches will be returned. Otherwise, results from all
-           registered formats will be returned.'''
-        ret: list[tuple[type[T], FormatMatch]] = []
-        best_match = FormatMatch.POSSIBLE_MATCH
-        match_formats = {x for x in formats}
-        _logger.info(f'Running format autodetection for {path}')
-
-        for f in self.__formats.values():
-            if match_formats and \
-               f.META.id not in match_formats and \
-               f.META.aliases.isdisjoint(match_formats):
-                continue
-
-            r = f.file_match(path)
-
-            if return_all:
-                ret.append((f, r))
-            else:
-                if r > best_match:
-                    best_match = r
-                    ret.clear()
-
-                if r == best_match:
-                    ret.append((f, r))
-
-        return ret
+            self._aliases[alias] = fmt.META.id
