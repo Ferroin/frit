@@ -12,7 +12,7 @@ repository = "https://github.com/Ferroin/pyrmtk/"
 dependencies = [
     "frozendict ~=2.4.6",
     "pyyaml ~=6.0.2",
-    "pyzstd ~=0.16.2",
+    "pyzstd ~=0.17.0",
 ]
 
 [project.optional-dependencies]
@@ -31,9 +31,9 @@ python = ">=3.12,<4.0"
 
 [tool.poetry.group.dev.dependencies]
 bandit = "^1.8.3"
-coverage = "^7.8.0"
+coverage = "^7.8.2"
 flake8-2020 = "^1.8.1"
-flake8 = "^7.1.2"
+flake8 = "^7.2.0"
 flake8-async = "^25.3.1"
 flake8-debug = "^0.2.0"
 flake8-isort = "^6.1.2"
@@ -45,7 +45,7 @@ pydantic = "^2.10.6"
 pytest = "^8.3.5"
 pytest-cov = "^6.0.0"
 pytest-timeout = "^2.3.1"
-pytest-xdist = "^3.6.1"
+pytest-xdist = "^3.7.0"
 ruamel-yaml = "^0.18.10"
 types-pyyaml = "^6.0.12.20250402"
 types-zstd = "^1.5.6.7.20250404"
