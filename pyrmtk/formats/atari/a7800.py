@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
-                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
+                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -51,10 +51,10 @@ def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFi
 
 
 @simple_parser
-def _parse_tv_type(fields: HeaderFieldMap) -> str:
+def _parse_tv_type(fields: HeaderFields) -> str:
     '''Parse the TV type byte.'''
     ret = ''
-    b = cast(int, fields['TV Type'])
+    b = fields.get_value(int, 'TV Type')
 
     if b in range(0, 8):
         if bool(b & 0x1):
@@ -78,15 +78,14 @@ def _parse_tv_type(fields: HeaderFieldMap) -> str:
 
 
 @simple_parser
-def _parse_v4_mapper(fields: HeaderFieldMap) -> str | None:
+def _parse_v4_mapper(fields: HeaderFields) -> str | None:
     '''Parse the v4+ mapper type byte.'''
-    assert isinstance(fields['Header Version'], int)
-    assert isinstance(fields['v4+ Mapper'], int)
-
-    if fields['Header Version'] < 4:
+    if fields.get_value(int, 'Header Version') < 4:
         return None
 
-    match fields['v4+ Mapper']:
+    mapper = fields.get_value(int, 'v4+ Mapper')
+
+    match mapper:
         case 0x00:
             return 'Linear'
         case 0x01:
@@ -98,27 +97,26 @@ def _parse_v4_mapper(fields: HeaderFieldMap) -> str | None:
         case 0x04:
             return 'Souper'
         case _:
-            return f'Unknown ({fields["v4 Mapper"]})'  # type: ignore
+            return f'Unknown ({mapper})'
 
 
 @simple_parser
-def _parse_v4_mapper_options(fields: HeaderFieldMap) -> str | None:
+def _parse_v4_mapper_options(fields: HeaderFields) -> str | None:
     '''Parse the v4+ mapper options byte.'''
-    assert isinstance(fields['Header Version'], int)
-    assert isinstance(fields['v4+ Mapper'], int)
-    assert isinstance(fields['v4+ Mapper Options'], int)
-
-    if fields['Header Version'] < 4:
+    if fields.get_value(int, 'Header Version') < 4:
         return None
+
+    mapper = fields.get_value(int, 'v4+ Mapper')
+    mapper_opts = fields.get_value(int, 'v4+ Mapper Options')
 
     opts: list[str] = []
 
-    match fields['v4+ Mapper']:
+    match mapper:
         case 0x00:
-            if bool(fields['v4+ Mapper Options'] & 0x80):
+            if bool(mapper_opts & 0x80):
                 opts.append('Bankset ROM')
 
-            match fields['v4+ Mapper Options'] & 0x03:
+            match mapper_opts & 0x03:
                 case 0x01:
                     opts.append('16 KiB RAM at 0x4000')
                 case 0x02:
@@ -126,10 +124,10 @@ def _parse_v4_mapper_options(fields: HeaderFieldMap) -> str | None:
                 case 0x03:
                     opts.append('32K EXRAM/M2 at 0x4000')
         case 0x01:
-            if bool(fields['v4+ Mapper Options'] & 0x80):
+            if bool(mapper_opts & 0x80):
                 opts.append('Bankset ROM')
 
-            match fields['v4+ Mapper Options'] & 0x07:
+            match mapper_opts & 0x07:
                 case 0x01:
                     opts.append('16 KiB RAM at 0x4000')
                 case 0x02:
@@ -149,17 +147,14 @@ def _parse_v4_mapper_options(fields: HeaderFieldMap) -> str | None:
 
 
 @simple_parser
-def _parse_v4_audio(fields: HeaderFieldMap) -> str | None:
+def _parse_v4_audio(fields: HeaderFields) -> str | None:
     '''Parse the v4+ audio data.'''
-    assert isinstance(fields['Header Version'], int)
-    assert isinstance(fields['v4+ Audio'], int)
-
-    if fields['Header Version'] < 4:
+    if fields.get_value(int, 'Header Version') < 4:
         return None
 
     opts: list[str] = []
-
-    v = fields['v4+ Audio'] & 0x1f
+    audio = fields.get_value(int, 'v4+ Audio')
+    v = audio & 0x1f
 
     match v & 0x07:
         case 0x0:
@@ -186,7 +181,7 @@ def _parse_v4_audio(fields: HeaderFieldMap) -> str | None:
     if bool(v & 0x20):
         opts.append('ADPCM Audio Stream at 0x420')
 
-    if fields['v4+ Audio'] ^ v:
+    if audio ^ v:
         opts.append('Unknown Audio Device')
 
     if not opts:
@@ -196,17 +191,16 @@ def _parse_v4_audio(fields: HeaderFieldMap) -> str | None:
 
 
 @simple_parser
-def _parse_v4_interrupt(fields: HeaderFieldMap) -> str | None:
+def _parse_v4_interrupt(fields: HeaderFields) -> str | None:
     '''Parse the v4+ interrupt data.'''
-    assert isinstance(fields['Header Version'], int)
     assert isinstance(fields['v4+ Interrupt'], int)
 
-    if fields['Header Version'] < 4:
+    if fields.get_value(int, 'Header Version') < 4:
         return None
 
     opts: list[str] = []
-
-    v = fields['v4+ Interrupt'] & 0x7
+    interrupts = fields.get_value(int, 'v4+ Interrupt')
+    v = interrupts & 0x7
 
     if bool(v & 0x1):
         opts.append('POKEY 1 (at 0x450, 0x800, or 0x4000)')
@@ -217,7 +211,7 @@ def _parse_v4_interrupt(fields: HeaderFieldMap) -> str | None:
     if bool(v & 0x4):
         opts.append('YM2151')
 
-    if fields['v4+ Interrupt'] ^ v:
+    if interrupts ^ v:
         opts.append('Unknown Interrupt')
 
     if not opts:
@@ -325,7 +319,7 @@ class A78Header(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Cart Title',
-                parse=parse_decode('ascii', 'Cart Title'),
+                parse=parse_ascii('Cart Title'),
             ),
             HeaderDataMeta(
                 name='ROM Size',
@@ -343,6 +337,7 @@ class A78Header(ROMHeader):
             HeaderDataMeta(
                 name='TV Type',
                 parse=_parse_tv_type,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Save Device',
@@ -353,6 +348,7 @@ class A78Header(ROMHeader):
             HeaderDataMeta(
                 name='v4+ Mapper',
                 parse=_parse_v4_mapper,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='v4+ Mapper Options',

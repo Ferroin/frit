@@ -10,7 +10,7 @@ import re
 from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, ROMHeader, parse_decode, validate_via_header_regex
+from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, ROMHeader, parse_ascii, validate_via_header_regex
 
 PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker
@@ -100,11 +100,11 @@ class MiniHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Game ID',
-                parse=parse_decode('ascii', 'Game ID'),
+                parse=parse_ascii('Game ID'),
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=parse_decode('ascii', 'Game Title'),
+                parse=parse_ascii('Game Title'),
             ),
             HeaderDataMeta(
                 name='2P Marker',

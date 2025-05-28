@@ -10,24 +10,23 @@ import re
 from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, HeaderDataMeta, HeaderFieldMap, HeaderFieldSequenceMeta, ROMHeader,
-                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_decode, simple_parser, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, HeaderDataMeta, HeaderFields, HeaderFieldSequenceMeta, ROMHeader,
+                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_ascii, simple_parser, validate_via_header_regex)
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
 
 
 @simple_parser
-def _parse_vectrex_game_title(fields: HeaderFieldMap) -> str:
+def _parse_vectrex_game_title(fields: HeaderFields) -> str:
     '''Parse the game title out of a list of header fields.'''
     ret = ''
+    title_data = fields.get_sequence('Title Data')
 
-    assert isinstance(fields['Title Data'], list)
-
-    for f in fields['Title Data']:
+    for f in title_data:
         assert isinstance(f['Title Line'], bytes)
 
-        ret += f' {f["Title Line"].decode("ascii")}'
+        ret += f' {f.get_value(bytes, "Title Line").decode("ascii")}'
 
     return ret.lstrip().rstrip()
 
@@ -110,7 +109,7 @@ class VectrexHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Copyright String',
-                parse=parse_decode('ascii', 'Copyright String'),
+                parse=parse_ascii('Copyright String'),
                 validate=validate_via_header_regex,
                 must_validate=True,
             ),

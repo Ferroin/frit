@@ -11,8 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
-                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
+                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -44,16 +44,14 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 
 
 @simple_parser
-def _parse_gba_cart_type(fields: HeaderFieldMap) -> str:
+def _parse_gba_cart_type(fields: HeaderFields) -> str:
     '''Parse the cartridge type out of the game code field.'''
-    assert isinstance(fields['Game Code'], bytes)
+    gcode = fields.get_value(bytes, 'Game Code')
 
-    if fields['Game Code'] == b'PASS':
+    if gcode == b'PASS':
         return 'Nintendo DS PASSme Image'
 
-    ct = fields['Game Code'][0]
-
-    match ct:
+    match gcode[0]:
         case 0x41:
             return 'Normal cartridge (Rev A)'
         case 0x42:
@@ -71,20 +69,20 @@ def _parse_gba_cart_type(fields: HeaderFieldMap) -> str:
         case 0x56:
             return 'Cartridge with rumble'
         case _:
-            return f'Unknown cartridge type ({ct:#02X})'
+            return f'Unknown cartridge type ({gcode[0]:#02X})'
 
 
 @simple_parser
-def _parse_gba_region(fields: HeaderFieldMap) -> str:
+def _parse_gba_region(fields: HeaderFields) -> str:
     '''Parse the cartridge region/language out of the game code field.'''
     assert isinstance(fields['Game Code'], bytes)
 
-    if fields['Game Code'] == b'PASS':
+    gcode = fields.get_value(bytes, 'Game Code')
+
+    if gcode == b'PASS':
         return 'Any'
 
-    region = fields['Game Code'][-1]
-
-    match region:
+    match gcode[-1]:
         case 0x44:
             return 'German'
         case 0x45:
@@ -100,7 +98,7 @@ def _parse_gba_region(fields: HeaderFieldMap) -> str:
         case 0x53:
             return 'Spanish'
         case _:
-            return f'Unknown region/language ({region:#02X})'
+            return f'Unknown region/language ({gcode[-1]:#02X})'
 
 
 def gba_header_checksum(data: bytes) -> int:
@@ -222,23 +220,25 @@ class GBAHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=parse_decode('ascii', 'Game Title'),
+                parse=parse_ascii('Game Title'),
             ),
             HeaderDataMeta(
                 name='Game Code',
-                parse=parse_decode('ascii', 'Game Code'),
+                parse=parse_ascii('Game Code'),
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
                 parse=_parse_gba_cart_type,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Region / Language',
                 parse=_parse_gba_region,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Manufacturer Code',
-                parse=parse_decode('ascii', 'Manufacturer Code'),
+                parse=parse_ascii('Manufacturer Code'),
             ),
             HeaderDataMeta(
                 name='Fixed Flag',

@@ -8,11 +8,11 @@ from __future__ import annotations
 import logging
 import re
 
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFieldMap,
-                      ROMHeader, parse_decode, simple_parser, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
+                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 
 
 @simple_parser
-def _gb_parse_game_title(fields: HeaderFieldMap) -> str:
+def _gb_parse_game_title(fields: HeaderFields) -> str:
     '''Parse the game title in a GB/GBC header.
 
        The last byte represents GBC support status. If it’s 0x80,
@@ -43,51 +43,49 @@ def _gb_parse_game_title(fields: HeaderFieldMap) -> str:
 
        If GBC is supported, then the title may be either 11 or 15
        characters depending on how old the cartridge is.'''
-    assert isinstance(fields['Game Title'], bytes)
-    assert isinstance(fields['Manufacturer Code'], bytes)
-    assert isinstance(fields['CGB'], int)
+    game_title = fields.get_value(bytes, 'Game Title')
+    mfg_code = fields.get_value(bytes, 'Manufacturer Code')
+    cgb = fields.get_value(int, 'CGB')
 
-    match fields['CGB']:
+    match cgb:
         case 0x80 | 0xc0:
-            if all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in fields['Manufacturer Code']]):
+            if all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in mfg_code]):
                 try:
-                    return (fields['Game Title'] + fields['Manufacturer Code']).decode('ascii').rstrip('\0 ')
+                    return (game_title + mfg_code).decode('ascii').rstrip('\0 ')
                 except UnicodeDecodeError:
-                    return fields['Game Title'].decode('ascii').rstrip('\0 ')
+                    return game_title.decode('ascii').rstrip('\0 ')
             else:
-                return fields['Game Title'].decode('ascii').rstrip('\0 ')
+                return game_title.decode('ascii').rstrip('\0 ')
         case _:
             try:
                 return (
-                    fields['Game Title'] +
-                    fields['Manufacturer Code'] +
-                    fields['CGB'].to_bytes(1, byteorder='big')
+                    game_title + mfg_code + cgb.to_bytes(1, byteorder='big')
                 ).decode('ascii').rstrip('\0 ')
             except UnicodeDecodeError:
                 try:
-                    return (fields['Game Title'] + fields['Manufacturer Code']).decode('ascii').rstrip('\0 ')
+                    return (game_title + mfg_code).decode('ascii').rstrip('\0 ')
                 except UnicodeDecodeError:
-                    return fields['Game Title'].decode('ascii').rstrip('\0 ')
+                    return game_title.decode('ascii').rstrip('\0 ')
 
 
 @simple_parser
-def _gb_parse_manufacturer_code(fields: HeaderFieldMap) -> str | bytes:
+def _gb_parse_manufacturer_code(fields: HeaderFields) -> str | bytes:
     '''Parse the manufacturer code for a GB/GBC header.'''
-    assert isinstance(fields['Manufacturer Code'], bytes)
-    assert isinstance(fields['CGB'], int)
+    mfg_code = fields.get_value(bytes, 'Manufacturer Code')
+    cgb = fields.get_value(int, 'CGB')
 
-    if bool(fields['CGB'] & 0x80) and all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in fields['Manufacturer Code']]):
-        return fields['Manufacturer Code'].decode('ascii')
+    if bool(cgb & 0x80) and all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in mfg_code]):
+        return mfg_code.decode('ascii')
 
-    return fields['Manufacturer Code']
+    return mfg_code
 
 
 @simple_parser
-def _gb_parse_cgb_flag(fields: HeaderFieldMap) -> str:
+def _gb_parse_cgb_flag(fields: HeaderFields) -> str:
     '''Parse the CGB flag in a GB/GBC header.'''
-    assert isinstance(fields['CGB'], int)
+    cgb = fields.get_value(int, 'CGB')
 
-    match fields['CGB']:
+    match cgb:
         case 0x80:
             return 'Supported'
         case 0xC0:
@@ -97,14 +95,14 @@ def _gb_parse_cgb_flag(fields: HeaderFieldMap) -> str:
         case cgb if cgb in range(0x20, 0x7F):
             return 'Unsupported'
         case _:
-            return f'Unknown (0x{fields["CGB"]:20X})'
+            return f'Unknown (0x{cgb:20X})'
 
 
-def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _offset: int, _file: ROBinaryFile) -> str:
+def _gb_parse_cart_type(fields: HeaderFields, data: bytes, _offset: int, _file: ROBinaryFile) -> str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
-    assert isinstance(fields['Cartridge Type'], int)
+    cart_type = fields.get_value(int, 'Cartridge Type')
 
-    match fields['Cartridge Type']:
+    match cart_type:
         case 0x00 if data[0x48] == 0 and data[0x34:0x3F] in {b'WISDOM TREE', b'WISDOM\0TREE'}:
             ret = 'Wisdom Tree'
         case 0x00:
@@ -170,7 +168,7 @@ def _gb_parse_cart_type(fields: HeaderFieldMap, data: bytes, _offset: int, _file
         case 0xff:
             ret = 'HuC1+RAM+Battery'
         case _:
-            ret = f'Unknown ({fields["Cartridge Type"]})'
+            ret = f'Unknown ({cart_type})'
 
     return ret
 
@@ -186,11 +184,9 @@ def _gb_validate_rom_size(value: int, _data: bytes, _offset: int, file: ROBinary
 
 
 @simple_parser
-def _gb_parse_ram_size(fields: HeaderFieldMap) -> int:
+def _gb_parse_ram_size(fields: HeaderFields) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
-    assert isinstance(fields['RAM Size'], int)
-
-    match fields['RAM Size']:
+    match fields.get_value(int, 'RAM Size'):
         case 0x01:
             return 2 * 1024
         case 0x02:
@@ -206,11 +202,9 @@ def _gb_parse_ram_size(fields: HeaderFieldMap) -> int:
 
 
 @simple_parser
-def _gb_parse_dest_code(fields: HeaderFieldMap) -> str:
+def _gb_parse_dest_code(fields: HeaderFields) -> str:
     '''Parse the destination code for a GB/GBC header.'''
-    assert isinstance(fields['Destination Code'], int)
-
-    if fields['Destination Code'] & 0x01 == 0:
+    if fields.get_value(int, 'Destination Code') & 0x01 == 0:
         return 'Japan (and possibly overseas)'
 
     return 'Overseas only'
@@ -388,22 +382,24 @@ class GBHeader(ROMHeader):
             HeaderDataMeta(
                 name='CGB',
                 parse=_gb_parse_cgb_flag,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='New Licensee Code',
-                parse=parse_decode('ascii', 'New Licensee Code'),
+                parse=parse_ascii('New Licensee Code'),
             ),
             HeaderDataMeta(
                 name='SGB',
-                parse=simple_parser(lambda x: 'Supported' if x['SGB'] == 0x03 else 'Unsupported'),
+                parse=simple_parser(lambda x: 'Supported' if x.get_value(int, 'SGB') == 0x03 else 'Unsupported'),
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
                 parse=_gb_parse_cart_type,
+                validate=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parse=simple_parser(lambda x: 32768 * (1 << cast(int, x['ROM Size']))),
+                parse=simple_parser(lambda x: 32768 * (1 << x.get_value(int, 'ROM Size'))),
                 validate=_gb_validate_rom_size,
             ),
             HeaderDataMeta(
