@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
+                      ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _validate_header_version(b: int, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+def _validate_header_version(b: int) -> ValidationStatus:
     '''Validate the header version.'''
     if b in {1, 3, 4}:
         return (True, '')
@@ -37,7 +37,7 @@ def _validate_header_version(b: int, _data: bytes, _offset: int, _file: ROBinary
     return (False, f'{b} is not a recognized A78 header version')
 
 
-def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
+def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM size field.'''
     if sz == 0:
         return (False, 'Header indicates zero ROM size')
@@ -50,7 +50,6 @@ def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFi
     return (False, f'Actual ROM size {actual}')
 
 
-@simple_parser
 def _parse_tv_type(fields: HeaderFields) -> str:
     '''Parse the TV type byte.'''
     ret = ''
@@ -77,7 +76,6 @@ def _parse_tv_type(fields: HeaderFields) -> str:
     return ret
 
 
-@simple_parser
 def _parse_v4_mapper(fields: HeaderFields) -> str | None:
     '''Parse the v4+ mapper type byte.'''
     if fields.get_value(int, 'Header Version') < 4:
@@ -100,7 +98,6 @@ def _parse_v4_mapper(fields: HeaderFields) -> str | None:
             return f'Unknown ({mapper})'
 
 
-@simple_parser
 def _parse_v4_mapper_options(fields: HeaderFields) -> str | None:
     '''Parse the v4+ mapper options byte.'''
     if fields.get_value(int, 'Header Version') < 4:
@@ -146,7 +143,6 @@ def _parse_v4_mapper_options(fields: HeaderFields) -> str | None:
     return ', '.join(opts)
 
 
-@simple_parser
 def _parse_v4_audio(fields: HeaderFields) -> str | None:
     '''Parse the v4+ audio data.'''
     if fields.get_value(int, 'Header Version') < 4:
@@ -190,7 +186,6 @@ def _parse_v4_audio(fields: HeaderFields) -> str | None:
     return ', '.join(opts)
 
 
-@simple_parser
 def _parse_v4_interrupt(fields: HeaderFields) -> str | None:
     '''Parse the v4+ interrupt data.'''
     assert isinstance(fields['v4+ Interrupt'], int)
@@ -310,61 +305,66 @@ class A78Header(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Header Version',
-                validate=_validate_header_version,
+                validator=_validate_header_version,
             ),
             HeaderDataMeta(
                 name='ATARI7800 Magic Text',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Cart Title',
-                parse=parse_ascii('Cart Title'),
+                parser=parse_ascii('Cart Title'),
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                validate=_a78_validate_rom_size,
+                validator=_a78_validate_rom_size,
             ),
             HeaderDataMeta(
                 name='Cart Type',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Controller 1 Type',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Controller 2 Type',
+                type=int,
             ),
             HeaderDataMeta(
                 name='TV Type',
-                parse=_parse_tv_type,
-                validate=validate_not_unknown,
+                parser=_parse_tv_type,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Save Device',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Slot Passthrough Device',
+                type=int,
             ),
             HeaderDataMeta(
                 name='v4+ Mapper',
-                parse=_parse_v4_mapper,
-                validate=validate_not_unknown,
+                parser=_parse_v4_mapper,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='v4+ Mapper Options',
-                parse=_parse_v4_mapper_options,
+                parser=_parse_v4_mapper_options,
             ),
             HeaderDataMeta(
                 name='v4+ Audio',
-                parse=_parse_v4_audio,
+                parser=_parse_v4_audio,
             ),
             HeaderDataMeta(
                 name='v4+ Interrupt',
-                parse=_parse_v4_interrupt,
+                parser=_parse_v4_interrupt,
             ),
             HeaderDataMeta(
                 name='Header End Magic Text',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
         ),

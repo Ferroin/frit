@@ -603,7 +603,7 @@ class FlatHeaderROM(BaseROM):
             return None
 
         for item in check_data:
-            if not header[item].valid:
+            if header[item].valid is not None and not header[item].valid:
                 return False
 
         return True

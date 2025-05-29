@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
+                      ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex)
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -43,7 +43,6 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-@simple_parser
 def _parse_gba_cart_type(fields: HeaderFields) -> str:
     '''Parse the cartridge type out of the game code field.'''
     gcode = fields.get_value(bytes, 'Game Code')
@@ -72,7 +71,6 @@ def _parse_gba_cart_type(fields: HeaderFields) -> str:
             return f'Unknown cartridge type ({gcode[0]:#02X})'
 
 
-@simple_parser
 def _parse_gba_region(fields: HeaderFields) -> str:
     '''Parse the cartridge region/language out of the game code field.'''
     assert isinstance(fields['Game Code'], bytes)
@@ -114,7 +112,7 @@ def gba_header_checksum(data: bytes) -> int:
     return csum
 
 
-def _gba_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+def _gba_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the GBA header checkum.'''
     actual = gba_header_checksum(data)
 
@@ -212,51 +210,55 @@ class GBAHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Reset Vector',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=parse_ascii('Game Title'),
+                parser=parse_ascii('Game Title'),
             ),
             HeaderDataMeta(
                 name='Game Code',
-                parse=parse_ascii('Game Code'),
+                parser=parse_ascii('Game Code'),
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
-                parse=_parse_gba_cart_type,
-                validate=validate_not_unknown,
+                parser=_parse_gba_cart_type,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Region / Language',
-                parse=_parse_gba_region,
-                validate=validate_not_unknown,
+                parser=_parse_gba_region,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Manufacturer Code',
-                parse=parse_ascii('Manufacturer Code'),
+                parser=parse_ascii('Manufacturer Code'),
             ),
             HeaderDataMeta(
                 name='Fixed Flag',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Main Unit Code',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Device Type',
+                type=int,
             ),
             HeaderDataMeta(
                 name='ROM Version',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Header Checksum',
-                validate=_gba_validate_header_checksum,
+                validator=_gba_validate_header_checksum,
                 must_validate=True,
             ),
         ),

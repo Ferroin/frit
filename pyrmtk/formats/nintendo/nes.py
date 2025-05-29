@@ -11,8 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final, TypeVar
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, HeaderSubFieldMeta, ROMHeader,
-                      parse_direct, simple_parser, simple_validator, validate_not_unknown, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderDataValue, HeaderFields, HeaderSubFieldMeta, ROMHeader,
+                      ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex)
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -432,11 +432,13 @@ def _parse_expected_rom_size(fields: HeaderFields, data: bytes, offset: int, fil
     return expected_sz
 
 
-@simple_validator
-def _validate_nes2_not_unknown(value: str | None) -> tuple[bool, str]:
+def _validate_nes2_not_unknown(value: HeaderDataValue) -> ValidationStatus:
     '''Validate that a NES 2.0 header field value is not unknown.'''
     if value is None:
         return (True, '')
+
+    if not isinstance(value, str):
+        raise RuntimeError
 
     if 'Unknown' in value:
         return (False, 'Unknown field value')
@@ -444,7 +446,7 @@ def _validate_nes2_not_unknown(value: str | None) -> tuple[bool, str]:
     return (True, '')
 
 
-def _validate_nes_rom_size(value: str | int, _data: bytes, offset: int, file: ROBinaryFile) -> tuple[bool, str]:
+def _validate_nes_rom_size(value: HeaderDataValue, _data: bytes, offset: int, file: ROBinaryFile) -> ValidationStatus:
     '''Cross-check the expected total ROM file size.'''
     actual = file_size(file)
 
@@ -454,6 +456,8 @@ def _validate_nes_rom_size(value: str | int, _data: bytes, offset: int, file: RO
     elif isinstance(value, str):
         if actual >= int(value.split()[-1]):
             return (True, '')
+    else:
+        raise RuntimeError
 
     return (False, f'Actual size {actual}')
 
@@ -651,82 +655,80 @@ class iNESHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='iNES magic number',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='PRG ROM Size',
-                parse=_parse_prg_rom_size,
+                parser=_parse_prg_rom_size,
             ),
             HeaderDataMeta(
                 name='CHR ROM Size',
-                parse=_parse_chr_rom_size,
+                parser=_parse_chr_rom_size,
             ),
             HeaderDataMeta(
                 name='Nametable Layout',
-                parse=simple_parser(
-                    lambda x: 'Mirrored Vertically' if x['Flags 6']['Nametable Layout'] else 'Mirrored Horizontally',  # type: ignore
-                ),
+                parser=parse_bool(('Mirrored Vertically', 'Mirrored Horizontally'), 'Flags 6', 'Nametable Layout'),
             ),
             HeaderDataMeta(
                 name='512-Byte Trainer at 0x7000',
-                parse=parse_direct(bool, 'Flags 6', '512-Byte Trainer at 0x7000'),
+                parser=parse_direct(bool, 'Flags 6', '512-Byte Trainer at 0x7000'),
             ),
             HeaderDataMeta(
                 name='Alternative Nametable Layout',
-                parse=parse_direct(bool, 'Flags 6', 'Alternative Nametable Layout'),
+                parser=parse_direct(bool, 'Flags 6', 'Alternative Nametable Layout'),
             ),
             HeaderDataMeta(
                 name='Mapper ID',
-                parse=_parse_mapper_id,
+                parser=_parse_mapper_id,
             ),
             HeaderDataMeta(
                 name='Console Type',
-                parse=_parse_console_type,
-                validate=validate_not_unknown,
+                parser=_parse_console_type,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='NES 2.0 Identifier',
-                parse=parse_direct(int, 'Flags 7', 'NES 2.0 Identifier'),
+                parser=parse_direct(int, 'Flags 7', 'NES 2.0 Identifier'),
             ),
             HeaderDataMeta(
                 name='Submapper ID',
-                parse=_parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID'),
+                parser=_parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID'),
             ),
             HeaderDataMeta(
                 name='PRG RAM Size',
-                parse=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG RAM Shift Count'),
+                parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG RAM Shift Count'),
             ),
             HeaderDataMeta(
                 name='PRG NVRAM/EEPROM Size',
-                parse=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG NVRAM/EEPROM Shift Count'),
+                parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG NVRAM/EEPROM Shift Count'),
             ),
             HeaderDataMeta(
                 name='CHR RAM Size',
-                parse=_parse_nes2_shift_count('CHR RAM Size', 'CHR RAM Shift Count'),
+                parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR RAM Shift Count'),
             ),
             HeaderDataMeta(
                 name='CHR NVRAM Size',
-                parse=_parse_nes2_shift_count('CHR RAM Size', 'CHR NVRAM Shift Count'),
+                parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR NVRAM Shift Count'),
             ),
             HeaderDataMeta(
                 name='CPU/PPU Timing',
-                parse=_parse_nes2_cpu_timing,
-                validate=_validate_nes2_not_unknown,
+                parser=_parse_nes2_cpu_timing,
+                validator=_validate_nes2_not_unknown,
             ),
             HeaderDataMeta(
                 name='Miscellaneous ROMs',
-                parse=_parse_require_nes2(int, 'Miscellaneous ROMs', None),
+                parser=_parse_require_nes2(int, 'Miscellaneous ROMs', None),
             ),
             HeaderDataMeta(
                 name='Default Expansion Device',
-                parse=_parse_nes2_ded,
-                validate=_validate_nes2_not_unknown,
+                parser=_parse_nes2_ded,
+                validator=_validate_nes2_not_unknown,
             ),
             HeaderDataMeta(
                 name='Expected ROM Size',
-                parse=_parse_expected_rom_size,
-                validate=_validate_nes_rom_size,
+                parser=_parse_expected_rom_size,
+                validator=_validate_nes_rom_size,
             ),
         ),
     )

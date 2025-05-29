@@ -11,13 +11,12 @@ from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header import (FixedHeaderFieldMeta, HeaderDataMeta, HeaderFields, HeaderFieldSequenceMeta, ROMHeader,
-                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_ascii, simple_parser, validate_via_header_regex)
+                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_ascii, validate_via_header_regex)
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
 
 
-@simple_parser
 def _parse_vectrex_game_title(fields: HeaderFields) -> str:
     '''Parse the game title out of a list of header fields.'''
     ret = ''
@@ -109,20 +108,21 @@ class VectrexHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Copyright String',
-                parse=parse_ascii('Copyright String'),
-                validate=validate_via_header_regex,
+                parser=parse_ascii('Copyright String'),
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Startup Music Address',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=_parse_vectrex_game_title,
+                parser=_parse_vectrex_game_title,
             ),
             HeaderDataMeta(
                 name='End of Header Marker',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
         ),

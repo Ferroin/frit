@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import logging
 import re
+import struct
 
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      parse_ascii, simple_parser, validate_not_unknown, validate_via_header_regex)
+                      ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex)
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -33,7 +34,6 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-@simple_parser
 def _gb_parse_game_title(fields: HeaderFields) -> str:
     '''Parse the game title in a GB/GBC header.
 
@@ -68,8 +68,7 @@ def _gb_parse_game_title(fields: HeaderFields) -> str:
                     return game_title.decode('ascii').rstrip('\0 ')
 
 
-@simple_parser
-def _gb_parse_manufacturer_code(fields: HeaderFields) -> str | bytes:
+def _gb_parse_manufacturer_code(fields: HeaderFields) -> str:
     '''Parse the manufacturer code for a GB/GBC header.'''
     mfg_code = fields.get_value(bytes, 'Manufacturer Code')
     cgb = fields.get_value(int, 'CGB')
@@ -77,10 +76,9 @@ def _gb_parse_manufacturer_code(fields: HeaderFields) -> str | bytes:
     if bool(cgb & 0x80) and all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in mfg_code]):
         return mfg_code.decode('ascii')
 
-    return mfg_code
+    return f'{struct.unpack(">I", mfg_code)[0]:04X}'
 
 
-@simple_parser
 def _gb_parse_cgb_flag(fields: HeaderFields) -> str:
     '''Parse the CGB flag in a GB/GBC header.'''
     cgb = fields.get_value(int, 'CGB')
@@ -173,7 +171,7 @@ def _gb_parse_cart_type(fields: HeaderFields, data: bytes, _offset: int, _file: 
     return ret
 
 
-def _gb_validate_rom_size(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_rom_size(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM size for a GB/GBC game.'''
     actual = file_size(file)
 
@@ -183,7 +181,6 @@ def _gb_validate_rom_size(value: int, _data: bytes, _offset: int, file: ROBinary
     return (False, f'ROM size does not match file size (actual: {actual}, expected: {value})')
 
 
-@simple_parser
 def _gb_parse_ram_size(fields: HeaderFields) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
     match fields.get_value(int, 'RAM Size'):
@@ -201,7 +198,6 @@ def _gb_parse_ram_size(fields: HeaderFields) -> int:
             return 0
 
 
-@simple_parser
 def _gb_parse_dest_code(fields: HeaderFields) -> str:
     '''Parse the destination code for a GB/GBC header.'''
     if fields.get_value(int, 'Destination Code') & 0x01 == 0:
@@ -221,7 +217,7 @@ def gb_header_checksum(data: bytes) -> int:
     return csum & 0xff
 
 
-def _gb_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the GB/GBC cartridge header checksum.'''
     actual = gb_header_checksum(data)
 
@@ -244,7 +240,7 @@ def gb_cart_checksum(rom: ROBinaryFile) -> int:
     return sum(list(data)) & 0xffff
 
 
-def _gb_validate_cart_checksum(csum: int, data: bytes, _offset: int, file: ROBinaryFile) -> tuple[bool, str]:
+def _gb_validate_cart_checksum(csum: int, data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the GB/GBC cartridge header checksum.'''
     cur = file.tell()
     file.seek(0, 0)
@@ -364,65 +360,69 @@ class GBHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Reset Vector',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=validate_via_header_regex,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=_gb_parse_game_title,
+                parser=_gb_parse_game_title,
             ),
             HeaderDataMeta(
                 name='Manufacturer Code',
-                parse=_gb_parse_manufacturer_code,
-                validate=lambda x, _1, _2, _3: (True, '') if isinstance(x, str) else (False, 'Manufacturer code is not ASCII'),
+                parser=_gb_parse_manufacturer_code,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='CGB',
-                parse=_gb_parse_cgb_flag,
-                validate=validate_not_unknown,
+                parser=_gb_parse_cgb_flag,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='New Licensee Code',
-                parse=parse_ascii('New Licensee Code'),
+                parser=parse_ascii('New Licensee Code'),
             ),
             HeaderDataMeta(
                 name='SGB',
-                parse=simple_parser(lambda x: 'Supported' if x.get_value(int, 'SGB') == 0x03 else 'Unsupported'),
+                parser=lambda x: 'Supported' if x.get_value(int, 'SGB') == 0x03 else 'Unsupported',
             ),
             HeaderDataMeta(
                 name='Cartridge Type',
-                parse=_gb_parse_cart_type,
-                validate=validate_not_unknown,
+                parser=_gb_parse_cart_type,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parse=simple_parser(lambda x: 32768 * (1 << x.get_value(int, 'ROM Size'))),
-                validate=_gb_validate_rom_size,
+                parser=lambda x: 32768 * (1 << x.get_value(int, 'ROM Size')),
+                validator=_gb_validate_rom_size,
             ),
             HeaderDataMeta(
                 name='RAM Size',
-                parse=_gb_parse_ram_size,
+                parser=_gb_parse_ram_size,
             ),
             HeaderDataMeta(
                 name='Destination Code',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Old Licensee Code',
+                type=int,
             ),
             HeaderDataMeta(
                 name='ROM Version',
+                type=int,
             ),
             HeaderDataMeta(
                 name='Header Checksum',
-                validate=_gb_validate_header_checksum,
+                validator=_gb_validate_header_checksum,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Global Checksum',
-                validate=_gb_validate_cart_checksum,
+                validator=_gb_validate_cart_checksum,
             ),
         ),
     )

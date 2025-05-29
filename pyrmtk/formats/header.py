@@ -13,13 +13,13 @@ import struct
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast, overload
 
 import frozendict
 
 from ..types.format import InvalidFormat
 from ..types.info import ObjectInfo, infoprop
-from ..util import file_size
+from ..util import file_size, get_sig, is_1_adic, is_4_adic
 
 if TYPE_CHECKING:
     from ..types.file import ROBinaryFile
@@ -36,8 +36,10 @@ type HeaderFieldSubMap = dict[str, HeaderFieldValue | dict[str, int | bool]]
 type HeaderFieldMapAny = HeaderFieldMap | HeaderFieldSubMap
 type HeaderDataBaseValue = int | bool | float | str | bytes
 type HeaderDataValue = None | HeaderDataBaseValue | list[HeaderDataBaseValue]
+type ValidationStatus = tuple[bool | None, str]
 
 T = TypeVar('T')
+HD = TypeVar('HD', bound=HeaderDataValue)
 
 
 class BadHeader(InvalidFormat):
@@ -141,37 +143,13 @@ class HeaderData(ObjectInfo):
         return ret
 
 
-def simple_parser(func: Callable[[HeaderFields], T]) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], T]:
-    '''Decorator to wrap a parsing function that only cares about the header fields.
-
-       Most parsing functions don’t care about the full header data,
-       file offset, or other file contents. Those functions can thus
-       just be defined in terms of the header fields and then wrapped
-       with this decorator to make a valid parsing function.'''
-    def f(headers: HeaderFields, _d: bytes, _o: int, _f: ROBinaryFile) -> T:
-        return func(headers)
-
-    return f
-
-
-def simple_validator(func: Callable[[T], tuple[bool, str]]) -> Callable[[T, bytes, int, ROBinaryFile], tuple[bool, str]]:
-    '''Decorator to wrap a validation function that only cares about the data value.
-
-       Some validators only need to check that a value has specific
-       inherent properties independent of the other header data, header
-       offset, or file contents. Those functions can thus just be defined
-       in terms of the value to be validated and then wrapped with this
-       decorator to make a valid validator function.'''
-    def f(value: T, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
-        return func(value)
-
-    return f
-
-
-def validate_magic_number(v: HeaderFieldValue | set[HeaderFieldValue]) -> Callable[[HeaderFieldValue, bytes, int, ROBinaryFile], tuple[bool, str]]:
+def validate_magic_number(v: HeaderFieldValue | set[HeaderFieldValue], t: type[T]) -> Callable[[T], ValidationStatus]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
     if isinstance(v, set):
-        def f(b: HeaderFieldValue, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+        if not all([isinstance(x, t) for x in v]):
+            raise RuntimeError
+
+        def f(b: T) -> ValidationStatus:
             if b in v:
                 return (True, '')
 
@@ -179,7 +157,10 @@ def validate_magic_number(v: HeaderFieldValue | set[HeaderFieldValue]) -> Callab
 
         return f
     else:
-        def f(b: HeaderFieldValue, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+        if not isinstance(v, t):
+            raise RuntimeError
+
+        def f(b: T) -> ValidationStatus:
             if b == v:
                 return (True, '')
 
@@ -190,7 +171,7 @@ def validate_magic_number(v: HeaderFieldValue | set[HeaderFieldValue]) -> Callab
     raise RuntimeError
 
 
-def validate_via_header_regex(_value: bytes, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+def validate_via_header_regex(_value: HeaderDataValue) -> ValidationStatus:
     '''Validation function for fields validated by the header regex.
 
        This always returns (True, '').
@@ -201,7 +182,7 @@ def validate_via_header_regex(_value: bytes, _data: bytes, _offset: int, _file: 
     return (True, '')
 
 
-def validate_not_unknown(value: str, _data: bytes, _offset: int, _file: ROBinaryFile) -> tuple[bool, str]:
+def validate_not_unknown(value: str) -> ValidationStatus:
     '''Validation function that ensures a field is a string that does not contain 'Unknown'.
 
        This is used to mark unknown values for fields as invalid.'''
@@ -215,9 +196,8 @@ def parse_direct(
     t: type[T],
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], T]:
+) -> Callable[[HeaderFields], T]:
     '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
-    @simple_parser
     def f(v: HeaderFields) -> T:
         return v.get_value(t, field, subfield)
 
@@ -229,9 +209,8 @@ def parse_decode(
     field: str,
     subfield: str | None = None,
     section: slice | None = None,
-) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], str]:
+) -> Callable[[HeaderFields], str]:
     '''Factory function for creating text decoding parsing functions.'''
-    @simple_parser
     def f(v: HeaderFields) -> str:
         raw = v.get_value(bytes, field, subfield)
 
@@ -250,7 +229,7 @@ def parse_ascii(
     field: str,
     subfield: str | None = None,
     section: slice | None = None,
-) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], str]:
+) -> Callable[[HeaderFields], str]:
     '''Convenience function for the common case of parse_decode('ascii', ...)'''
     return parse_decode('ascii', field, subfield, section)
 
@@ -259,12 +238,11 @@ def parse_bool(
     values: tuple[str, str],
     field: str,
     subfield: str | None = None,
-) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], str]:
+) -> Callable[[HeaderFields], str]:
     '''Factory function for creating parsing functions that convert a bool to a string.
 
        The `values` tuple should contain the string values to return
        for raw values of True and False respectively.'''
-    @simple_parser
     def f(v: HeaderFields) -> str:
         raw = v.get_value(bool, field, subfield)
 
@@ -377,51 +355,97 @@ class HeaderFieldSequenceMeta(_HeaderFieldMetaBase):
         }
 
 
-@dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderDataMeta(ObjectInfo):
+@dataclass(kw_only=True, slots=True)
+class HeaderDataMeta(ObjectInfo, Generic[HD]):
     '''Dataclass for describing data encoded in a ROM header.
 
        `name` is the name of the data.
 
-       `parse` is a function that extracts the data from the split header
-       fields. It will be passed a sequence of split header fields. It
-       should return the parsed data value. Alternatively, `parse`
-       may be `None`, in which case the data will be parsed out of the
-       fields by directly copying the value from the header field with
-       the same name.
+       `type` is a type annotation for the header data entry. If not
+       specified, it will be inferred from the function signatures of the
+       `parser` and `validator` functions.
 
-       `validate` is a function that validates the value of the data. It
-       will be passed the output of the `parse` function for the data,
-       and the raw data of the header.  It must return a 2-tuple of the
-       validation status and a validation message. The status should be
-       a boolean indicating if the header is valid or not or None if it
-       shouldn’t (or can’t) be validated. The validation message
-       is a string indicating why the header is invalid or can’t
-       be validated.
+       `parser` is a function that extracts the data from the split
+       header fields. It must take either exactly one argument or
+       exactly four arguments. If `parser` takes one argument, it will
+       be passed a HeaderFields instance representing the unpacked
+       header fields. If `parser` takes four arguments, it will be a
+       HeaderFields instance representing the unpacked header fields,
+       a bytes instance containing the raw header data, an int indicating
+       the starting offset of the header data in the file, and a read-only
+       binary file object representing the underlying file. Alternatively,
+       `parse` may be `None`, in which case the data will be parsed out
+       of the fields by directly copying the value from the header field
+       with the same name.
+
+       `validator` is a function that validates the value of the
+       data. It must take exactly one or exactly four arguments. The
+       calling behavior is the same as for the parser function, except
+       that instead of a HeaderFields object the first argument will
+       be the value returned by the parser function. The validator
+       function must return a 2-tuple of the validation status and a
+       validation message. The status should be a boolean indicating if
+       the header is valid or not or None if it shouldn’t (or can’t)
+       be validated. The validation message is a string indicating why
+       the header is invalid or can’t be validated.
 
        `must_validate` is a boolean that indicates whether validation
        of the data failing should be treated as failing to parse the
-       header.'''
+       header.
+
+       At least one of `type`, `parser`, or `validator` must be provided.'''
     name: str
-    parse: Callable[[HeaderFields, bytes, int, ROBinaryFile], HeaderDataValue] | None = None
-    validate: Callable[[Any, bytes, int, ROBinaryFile], tuple[bool | None, str]] | None = None
+    type: type[HD] | None = None
+    parser: Callable[[HeaderFields], HD] | Callable[[HeaderFields, bytes, int, ROBinaryFile], HD] | None = None
+    validator: Callable[[HD], ValidationStatus] | Callable[[HD, bytes, int, ROBinaryFile], ValidationStatus] | None = None
     must_validate: bool = False
 
-    def parse_value(self: Self, fields: HeaderFields, data: bytes, offset: int, file: ROBinaryFile) -> HeaderDataValue:
-        if self.parse is None:
+    def __post_init__(self: Self) -> None:
+        if self.type is None:
+            if self.parser is not None:
+                sig = get_sig(self.parser)
+                t = sig.return_annotation
+            elif self.validator is not None:
+                sig = get_sig(self.validator)
+                n = next(iter(sig.parameters))
+                t = sig.parameters[n].annotation
+            else:
+                raise ValueError('At least one of type, parser, or validator must be provided')
+
+            if isinstance(t, str):
+                t = eval(t)
+
+            object.__setattr__(self, 'type', t)
+
+    def parse(self: Self, fields: HeaderFields, data: bytes, offset: int, file: ROBinaryFile) -> HD:
+        if self.parser is None:
             raw = fields[self.name]
 
-            assert not isinstance(raw, frozendict.frozendict)
-            assert not isinstance(raw, tuple)
-            return raw
+            return cast(HD, raw)
         else:
-            return self.parse(fields, data, offset, file)
+            if is_1_adic(self.parser):
+                return self.parser(fields)
+            elif is_4_adic(self.parser):
+                return self.parser(fields, data, offset, file)
+            else:
+                raise RuntimeError
+
+    def validate(self: Self, value: HD, data: bytes, offset: int, file: ROBinaryFile) -> ValidationStatus:
+        if self.validator is None:
+            return (None, '')
+        else:
+            if is_1_adic(self.validator):
+                return self.validator(value)
+            elif is_4_adic(self.validator):
+                return self.validator(value, data, offset, file)
+            else:
+                raise RuntimeError
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return {
             'name': self.name,
-            'validated': self.validate is not None,
+            'validated': self.validator is not None,
             'must_validate': self.must_validate,
         }
 
@@ -572,12 +596,9 @@ class ROMHeader(ObjectInfo):
                 raise RuntimeError
 
         for d in self.META.data:
-            value = d.parse_value(self._fields, self._data, self._offset, file)
+            value = d.parse(self._fields, self._data, self._offset, file)
 
-            if d.validate is not None:
-                valid, validation_info = d.validate(value, self._data, self._offset, file)
-            else:
-                valid, validation_info = None, ''
+            valid, validation_info = d.validate(value, self._data, self._offset, file)
 
             if not valid and d.must_validate:
                 _logger.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')

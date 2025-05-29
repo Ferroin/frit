@@ -5,17 +5,22 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 
-from typing import TYPE_CHECKING, Final, TypeVar
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any, Final, TypeGuard, TypeVar
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
 
+T = TypeVar('T')
 K = TypeVar('K')
 V = TypeVar('V')
 
@@ -65,7 +70,36 @@ def file_size(file: ROBinaryFile) -> int:
     return size
 
 
+@lru_cache(maxsize=256)
+def get_sig(c: Callable) -> inspect.Signature:
+    '''Get the signature of a function.
+
+       This is identical to inspect.signature(c), except that it uses
+       a LRU cache to avoid wasting time on repeated calls.'''
+    return inspect.signature(c)
+
+
+def is_n_adic(c: Callable, n: int) -> bool:
+    '''Check that a function takes exactly `n` parameters.'''
+    return len(get_sig(c).parameters) == n
+
+
+def is_1_adic(c: Callable[..., T]) -> TypeGuard[Callable[[Any], T]]:
+    '''Type guard to check that a function takes exactly 1 parameter.'''
+    return is_n_adic(c, 1)
+
+
+def is_4_adic(c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any, Any], T]]:
+    '''Type guard to check that a function takes exactly 4 parameters.'''
+    return is_n_adic(c, 4)
+
+
 __all__ = (
+    'is_power_of_two',
     'bytes_to_iec',
     'file_size',
+    'get_sig',
+    'is_n_adic',
+    'is_1_adic',
+    'is_4_adic',
 )

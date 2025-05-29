@@ -90,25 +90,28 @@ class MiniHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='PM Marker',
-                validate=validate_via_header_regex,
+                type=bytes,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Nintendo Logo',
-                validate=validate_via_header_regex,
+                type=bytes,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='Game ID',
-                parse=parse_ascii('Game ID'),
+                parser=parse_ascii('Game ID'),
             ),
             HeaderDataMeta(
                 name='Game Title',
-                parse=parse_ascii('Game Title'),
+                parser=parse_ascii('Game Title'),
             ),
             HeaderDataMeta(
                 name='2P Marker',
-                validate=validate_via_header_regex,
+                type=bytes,
+                validator=validate_via_header_regex,
                 must_validate=True,
             ),
         ),
