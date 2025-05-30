@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 _logger: Final = logging.getLogger(__name__)
 
-
 T = TypeVar('T')
 K = TypeVar('K')
 V = TypeVar('V')

@@ -11,8 +11,8 @@ import re
 from typing import TYPE_CHECKING, Final, TypeVar
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderDataValue, HeaderFields, HeaderSubFieldMeta, ROMHeader,
-                      ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex)
+from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderDataValue, HeaderFields, HeaderSubFieldMeta,
+                      ROMHeader, ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex)
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -756,7 +756,6 @@ class iNES(FlatHeaderROM):
             'nintendo-family-computer-ines',
         }),
         file_extensions=frozenset({'.nes'}),
-        preferred_file_extension='.nes',
         bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         minimum_size=16,
@@ -780,7 +779,6 @@ class NES2(FlatHeaderROM):
             'nintendo-family-computer-nes2.0',
         }),
         file_extensions=frozenset({'.nes'}),
-        preferred_file_extension='.nes',
         bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         minimum_size=16,
@@ -815,7 +813,6 @@ class NESRaw(BaseROM):
             'nintendo-family-computer-raw',
         }),
         file_extensions=frozenset({'.nes'}),
-        preferred_file_extension='.nes',
         bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         ra_hash=iNESRAHash,
@@ -835,7 +832,6 @@ NES: Final = CompoundROMFormat(
         'nes',
         'nintendo-family-computer',
     }),
-    preferred_file_extension='.nes',
     platform='Nintendo Entertainment System / Family Computer',
     formats=(
         NES2,

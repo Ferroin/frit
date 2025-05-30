@@ -285,7 +285,6 @@ class GameBoyAdvance(FlatHeaderROM):
             'gba',
         }),
         file_extensions=frozenset({'.gba', '.agb'}),
-        preferred_file_extension='.gba',
         bin_valid=False,
         platform='Nintendo Game Boy Advance',
         minimum_size=4 * 1024,

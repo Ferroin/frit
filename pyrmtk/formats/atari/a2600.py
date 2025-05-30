@@ -24,7 +24,6 @@ class Atari2600(BaseROM):
             'atari-vcs',
         }),
         file_extensions=frozenset({'.a26'}),
-        preferred_file_extension='.a26',
         bin_valid=True,
         platform='Atari 2600',
         ra_hash=RAMD5,

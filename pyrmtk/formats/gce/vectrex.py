@@ -144,7 +144,6 @@ class Vectrex(FlatHeaderROM):
         file_extensions=frozenset({
             '.vec',
         }),
-        preferred_file_extension='.vec',
         bin_valid=False,
         platform='GCE Vectrex',
         minimum_size=5,

@@ -395,7 +395,6 @@ class Atari7800Headered(FlatHeaderROM):
             'atari-prosystem-a78',
         }),
         file_extensions=frozenset({'.a78'}),
-        preferred_file_extension='.a78',
         bin_valid=True,
         platform='Atari 7800',
         headers=(
@@ -418,7 +417,6 @@ class Atari7800Headerless(BaseROM):
             'atari-prosystem-raw',
         }),
         file_extensions=Atari7800Headered.META.file_extensions,
-        preferred_file_extension=Atari7800Headered.META.preferred_file_extension,
         bin_valid=Atari7800Headered.META.bin_valid,
         platform=Atari7800Headered.META.platform,
         ra_hash=A78RAHash,
@@ -436,7 +434,6 @@ Atari7800: Final = CompoundROMFormat(
         'a7800',
         'atari-prosystem',
     }),
-    preferred_file_extension='.a78',
     platform='Atari 7800',
     formats=(
         Atari7800Headered,

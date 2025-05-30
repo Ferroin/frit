@@ -24,7 +24,6 @@ class Atari5200(BaseROM):
             'atari-supersystem',
         }),
         file_extensions=frozenset({'.a52'}),
-        preferred_file_extension='.a52',
         bin_valid=True,
         platform='Atari 5200',
         ra_hash=RAUnsupported,

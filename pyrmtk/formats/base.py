@@ -240,10 +240,6 @@ class FormatInfo(FormatMeta):
        the primary file should be listed (for example, for optical media
        formats that support bin/cue, only 'cue' should be listed).
 
-       `preferred_file_extension` is the preferred file extension that
-       pyrmtk should use when _writing_ ROMs of this format. This extension
-       still needs to be included in the `file_extensions` property.
-
        `bin_valid` is a boolean indicating whether pyrmtk should try to
        recognize `bin` files as this format. It should only be set if
        this extension is widely used for this type of ROM.
@@ -272,7 +268,6 @@ class FormatInfo(FormatMeta):
 
        `conversion` is a FormatConverter instance for handling type
        conversion _to_ this format.'''
-    preferred_file_extension: str
     bin_valid: bool
     platform: str
     minimum_size: int = 0
@@ -286,7 +281,6 @@ class FormatInfo(FormatMeta):
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return super(FormatInfo, self).info | {
-            'preferred_file_extension': self.preferred_file_extension,
             'bin_recognized': self.bin_valid,
             'size_constraints': {
                 'minimum': self.minimum_size,
@@ -731,10 +725,6 @@ class _CompoundInfo(FormatMeta):
        the primary file should be listed (for example, for optical media
        formats that support bin/cue, only 'cue' should be listed).
 
-       `preferred_file_extension` is the preferred file extension that
-       pyrmtk should use when _writing_ ROMs of this format. This extension
-       still needs to be included in the `file_extensions` property.
-
        `bin_valid` is a boolean indicating whether pyrmtk should try to
        recognize `bin` files as this format. It should only be set if
        this extension is widely used for this type of ROM.
@@ -745,7 +735,6 @@ class _CompoundInfo(FormatMeta):
        format. For platforms that include multiple ROM formats, this
        should explain what makes this format different (and possibly
        why it exists).'''
-    preferred_file_extension: str
     bin_valid: bool
     platform: str
     formats: Sequence[type[BaseROM]]
@@ -754,7 +743,6 @@ class _CompoundInfo(FormatMeta):
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return super(_CompoundInfo, self).info | {
-            'preferred_file_extension': self.preferred_file_extension,
             'bin_recognized': self.bin_valid,
             'platform': self.platform,
             'formats': [x.META.info for x in self.formats],
@@ -772,7 +760,6 @@ class CompoundROMFormat(CompoundFormat[BaseROM]):
         name: str,
         id: str,
         aliases: frozenset[str],
-        preferred_file_extension: str,
         platform: str,
         formats: Sequence[type[BaseROM]],
     ) -> None:
@@ -792,14 +779,11 @@ class CompoundROMFormat(CompoundFormat[BaseROM]):
             extensions |= fmt.META.file_extensions
             bin_valid = bin_valid or fmt.META.bin_valid
 
-        assert preferred_file_extension in extensions
-
         meta = _CompoundInfo(
             name=name,
             id=id,
             aliases=aliases,
             file_extensions=frozenset(extensions),
-            preferred_file_extension=preferred_file_extension,
             bin_valid=bin_valid,
             platform=platform,
             formats=formats,

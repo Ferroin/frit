@@ -138,7 +138,6 @@ class PokemonMini(FlatHeaderROM):
             '.mini',
             '.min',
         }),
-        preferred_file_extension='.mini',
         bin_valid=False,
         platform='Nintendo Pokemon Mini',
         minimum_size=0x21cf,

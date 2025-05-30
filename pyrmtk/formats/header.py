@@ -182,12 +182,16 @@ def validate_via_header_regex(_value: HeaderDataValue) -> ValidationStatus:
     return (True, '')
 
 
-def validate_not_unknown(value: str) -> ValidationStatus:
-    '''Validation function that ensures a field is a string that does not contain 'Unknown'.
+def validate_not_unknown(value: HeaderDataValue) -> ValidationStatus:
+    '''Validation function that ensures a field is not a string containing ‘Unknown’.
 
        This is used to mark unknown values for fields as invalid.'''
-    if 'Unknown' in value:
-        return (False, 'Unknown value for field')
+    if value is None:
+        return (None, '')
+
+    if isinstance(value, str):
+        if 'Unknown' in value:
+            return (False, 'Unknown value for field')
 
     return (True, '')
 
@@ -411,9 +415,6 @@ class HeaderDataMeta(ObjectInfo, Generic[HD]):
                 t = sig.parameters[n].annotation
             else:
                 raise ValueError('At least one of type, parser, or validator must be provided')
-
-            if isinstance(t, str):
-                t = eval(t)
 
             object.__setattr__(self, 'type', t)
 

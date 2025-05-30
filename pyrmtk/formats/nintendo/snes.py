@@ -804,7 +804,6 @@ class SNESHeadered(FlatHeaderROM):
             '.smc',
             '.swc',
         }),
-        preferred_file_extension='.sfc',
         bin_valid=False,
         platform='Super Nintendo Entertainment System / Super Famicom',
         minimum_size=0x81ff,
@@ -833,7 +832,6 @@ class SNESRaw(FlatHeaderROM):
             '.smc',
             '.swc',
         }),
-        preferred_file_extension='.sfc',
         bin_valid=False,
         platform='Super Nintendo Entertainment System / Super Famicom',
         minimum_size=0x7fff,
@@ -856,7 +854,6 @@ SNES: Final = CompoundROMFormat(
         'snes',
         'super-famicom',
     }),
-    preferred_file_extension='.sfc',
     platform='Super Nintendo Entertainment System / Super Famicom',
     formats=(
         SNESHeadered,
