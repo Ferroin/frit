@@ -13,7 +13,8 @@ PyRMTK aims to resolve that as much as possible.
 
 ## Features
 
-- Zero dependencies on external tooling (though some features require external libraries).
+- Zero dependencies on external tooling. Unlike many other ROM managers, pyrmtk does not need external CLI commands
+  for any of it’s functionality.
 - ROM format autodetection that prioritizes internal structure over file extensions.
 - Automatic parsing of file/ROM headers into easily manageable formats.
 - Dumping of all computed/parsed ROM info.
@@ -44,13 +45,13 @@ PyRMTK aims to resolve that as much as possible.
 
 ### Supported archive and file compression types
 
-- ZIP/ZIP64 archives
-- 7-Zip archives (using libarchive)
-- RAR archives (original and v5, using libarchive)
-- GZip compressed ROM files
-- BZip2 compressed ROM files
-- XZ compressed ROM files
-- Zstd compressed ROM files
+- ZIP/ZIP64 archives: Read, Write
+- 7-Zip archives (using libarchive): Read only
+- RAR archives (original and v5, using libarchive): Read only
+- GZip compressed ROM files: Read, Write
+- BZip2 compressed ROM files: Read, Write
+- XZ compressed ROM files: Read, Write
+- Zstd compressed ROM files: Read, Write
 
 ### Supported patch file formats
 
@@ -62,11 +63,7 @@ PyRMTK aims to resolve that as much as possible.
 
 - JSON output from the CLI tool to support easy parsing in other tools.
 - Linux OCI image for easy usage of the CLI tool on any Linux system (including WSL2).
-- Support for extracting ROMs from supported archive file formats.
-- Support for compressing ROMs into ZIP or 7-zip archives.
-- Support for [libretro-style soft-patching](https://docs.libretro.com/guides/softpatching/). This is significant
-  because it means you can check all the properties of a ROM file _without_ having to apply the patches to it.
-- Support for format conversion of supported ROM formats (for example, converting an ISO to a CHD).
+- Tools for working with libretro playlists.
 
 ### Planned ROM file type support
 
