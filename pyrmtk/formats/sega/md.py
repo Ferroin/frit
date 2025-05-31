@@ -27,29 +27,29 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 MD_HEADER_REGEX: Final = re.compile(rb'''
-SEGA                      # SEGA text
-[A-Z0-9 ]{12}             # System type
-\(C\)                     # Copyright sign
-[A-Z0-9]{4}               # Publisher ID
-[ ][0-9]{4}               # Copyright year
-\.[A-Z]{3}                # Copyright month
-.{48}                     # Domestic game title (Shift-JIS)
-.{48}                     # Overseas game title (Shift-JIS)
-[A-Z]{2}                  # Software type
-[ ][A-Z0-9]{8}-           # Serial number
-[0-9]{2}                  # Revision number
-..                        # ROM checksum
-[A-Z0-9]{16}              # Device/feature support list
-\0{4}                     # ROM start address
-.{4}                      # ROM end address
-\0\xff\0{2}               # RAM start address
-\0\xff{3}                 # RAM end address
-([ ]{2}|RA)               # Extra memory field start
-.{10}                     # Extra memory field
-([ ]{12}|MO.{6}[,.].{2})  # Modem support
-.{40}                     # Padding
-([JUE]{3}|[0-9A-F][ ]{2}) # Region support code
-.{13}                     # Padding
+SEGA                       # SEGA text
+[ ][A-Z0-9 ]{11}           # System type
+\(C\)                      # Copyright sign
+[A-Z0-9 ]{4}               # Publisher ID
+[ ][0-9]{4}                # Copyright year
+\.[A-Z]{3}                 # Copyright month
+.{48}                      # Domestic game title (Shift-JIS)
+.{48}                      # Overseas game title (Shift-JIS)
+[A-Z]{2}                   # Software type
+[ ][A-Z0-9]{8}-            # Serial number
+[0-9]{2}                   # Revision number
+..                         # ROM checksum
+[A-Z0-9 ]{16}              # Device/feature support list
+\0{4}                      # ROM start address
+.{4}                       # ROM end address
+\0\xff\0{2}                # RAM start address
+\0\xff{3}                  # RAM end address
+([ ]{2}|RA)                # Extra memory field start
+.{10}                      # Extra memory field
+([ ]{12}|MO.{6}[,.].{3})   # Modem support
+.{40}                      # Padding
+([ JUE]{3}|[0-9A-F][ ]{2}) # Region support code
+.{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
 
 DEVICE_SUPPORT_MAP: Final = frozendict({
@@ -174,7 +174,7 @@ def _parse_extra_mem(fields: HeaderFields) -> str | None:
     '''Parse the extra memory information from a Sega MD cartridge header'''
     data = fields.get_value(bytes, 'Extra Memory')
 
-    if data == (b' ' * 12):
+    if data in {(b' ' * 12), b'  \0\0' + (b' ' * 8)}:
         return None
 
     if data.startswith(b'RA'):
@@ -459,19 +459,19 @@ class MDHeader(ROMHeader):
             ),
             FixedHeaderFieldMeta(
                 name='ROM Start Address',
-                fmt='L',
+                fmt='I',
             ),
             FixedHeaderFieldMeta(
                 name='ROM End Address',
-                fmt='L',
+                fmt='I',
             ),
             FixedHeaderFieldMeta(
                 name='RAM Start Address',
-                fmt='L',
+                fmt='I',
             ),
             FixedHeaderFieldMeta(
                 name='RAM End Address',
-                fmt='L',
+                fmt='I',
             ),
             FixedHeaderFieldMeta(
                 name='Extra Memory',
