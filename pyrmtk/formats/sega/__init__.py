@@ -8,8 +8,14 @@ from __future__ import annotations
 from typing import Final
 
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
+from .sms import CodemastersHeader, GameGear, MasterSystem, SDSCHeader, SMSHeader
 
 __all__: Final = (
+    'SMSHeader',
+    'SDSCHeader',
+    'CodemastersHeader',
+    'MasterSystem',
+    'GameGear',
     'MCDBoot',
     'MDHeader',
     'MegaDrive',
