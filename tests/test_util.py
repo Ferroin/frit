@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pyrmtk.util import bytes_to_iec
+from pyrmtk.util import bytes_to_iec, decode_bcd
 
 
 @pytest.mark.parametrize('v', (
@@ -47,3 +47,33 @@ def test_bytes_to_iec_invalid_values(v: int) -> None:
 def test_iec_to_bytes(v: int, e: str) -> None:
     '''Test that bytes_to_iec with valid arguments.'''
     assert bytes_to_iec(v) == e
+
+
+@pytest.mark.parametrize('v, e', (
+    (0, 0),
+    (b'\0\0\0\0', 0),
+    (1, 1),
+    (b'\x99', 99),
+    (b'\x99\x99', 9999),
+    (0x99, 99),
+    (0x9999, 9999),
+))
+def test_decode_bcd(v: int | bytes, e: int) -> None:
+    '''Test that decode_bcd works correctly for valid input.'''
+    assert decode_bcd(v) == e
+
+
+@pytest.mark.parametrize('v', (
+    0xa,
+    0xb,
+    0xc,
+    0xd,
+    0xe,
+    0xf,
+    0xf0,
+    b'\x0a',
+))
+def test_decode_invalid_bcd(v: int | bytes) -> None:
+    '''Test that decode_bcd rejects invalid input.'''
+    with pytest.raises(ValueError):
+        decode_bcd(v)

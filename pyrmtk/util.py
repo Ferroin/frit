@@ -61,6 +61,41 @@ def bytes_to_iec(b: int) -> str:
     return f'{b / factor:.3f} {factors[factor]}'
 
 
+def decode_bcd(data: bytes | int) -> int:
+    '''Decode a sequence of packed BCD digits.'''
+    ret = 0
+
+    match data:
+        case bytes():
+            shift = 0
+            value = 0
+
+            while data:
+                value += data[-1] << shift
+                shift += 8
+                data = data[:-1]
+
+            data = value
+        case int():
+            pass
+        case _:
+            raise ValueError('Must be a bytes or int')
+
+    mult = 1
+
+    while data != 0:
+        digit = data & 0xf
+
+        if digit not in range(0, 10):
+            raise ValueError(f'Invalid digit in {mult}s place')
+
+        ret += (digit) * mult
+        mult *= 10
+        data = data >> 4
+
+    return ret
+
+
 def file_size(file: ROBinaryFile) -> int:
     '''Determine the size of a file.'''
     cur = file.tell()
