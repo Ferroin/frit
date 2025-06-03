@@ -40,6 +40,7 @@ PyRMTK aims to resolve that as much as possible.
 - Nintendo Game Boy, Game Boy Color, and Game Boy Advance cartridge dumps
 - Nintendo Pokémon Mini cartridge dumps
 - Nintendo SNES cartridge dumps in SMC, SFC, FIG, and SWC formats, with or without SWC copier headers
+- Sega SG-1000 / SC-3000 cartridge dumps
 - Sega Master System cartridge dumps
 - Sega GameGear cartridge dumps
 - Sega Mega Drive/Genesis/Pico/Nomad cartridge dumps
@@ -80,7 +81,6 @@ PyRMTK aims to resolve that as much as possible.
 - Nintendo GameCube disc images in ISO or RVZ format
 - Nintendo DS/DSi cartridge dumps in NDS format
 - Nintendo Virtual Boy cartridge dumps
-- Sega SG-1000 cartridge dumps
 - Sega CD/Mega CD disc images in ISO, BIN/CUE, or CHD format
 - Sega Saturn disc images in ISO, BIN/CUE, or CHD format
 - Sega Dreamcast disc images in GDI, ISO, BIN/CUE, or CHD format
