@@ -15,8 +15,9 @@ from typing import TYPE_CHECKING, Final, cast
 from frozendict import frozendict
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC, RAUnsupported
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

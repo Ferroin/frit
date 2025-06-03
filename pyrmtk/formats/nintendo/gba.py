@@ -11,8 +11,9 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile

@@ -16,7 +16,8 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, ClassVar, Final, Never, Self
 
-from .header import BadHeader, FixedHeaderMeta, ROMHeader
+from .header.core import FixedHeaderMeta, ROMHeader
+from .header.exceptions import BadHeader
 from .registry import REGISTRY
 from ..file import ROMFile, get_romfile
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta

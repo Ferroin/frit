@@ -14,8 +14,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, HeaderSubFieldMeta, ROMHeader,
-                      ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderSubFieldMeta
 from ...util import decode_bcd, file_size
 
 if TYPE_CHECKING:

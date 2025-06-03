@@ -14,8 +14,10 @@ import struct
 from typing import TYPE_CHECKING, Final, Self, TypeVar
 
 from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, convert_strip_header
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, HeaderSubFieldMeta, ROMHeader, ValidationStatus,
-                      parse_ascii, parse_bool, parse_direct, validate_magic_number, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
+                           validate_magic_number, validate_not_unknown, validate_via_header_regex)
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderSubFieldMeta
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:

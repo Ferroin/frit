@@ -12,8 +12,9 @@ import struct
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderFields, ROMHeader,
-                      ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields
 from ...util import file_size
 
 if TYPE_CHECKING:

@@ -11,8 +11,9 @@ import re
 from typing import TYPE_CHECKING, Final, TypeVar
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header import (FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, HeaderDataValue, HeaderFields, HeaderSubFieldMeta,
-                      ROMHeader, ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex)
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderSubFieldMeta
 from ...types.format import FormatMatch
 from ...util import file_size
 

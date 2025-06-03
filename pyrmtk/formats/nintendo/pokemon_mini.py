@@ -10,7 +10,9 @@ import re
 from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import FixedHeaderFieldMeta, FixedHeaderMeta, HeaderDataMeta, ROMHeader, parse_ascii, validate_via_header_regex
+from ..header.core import FixedHeaderMeta, ROMHeader
+from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta
 
 PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker

@@ -10,8 +10,9 @@ import re
 from typing import Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header import (FixedHeaderFieldMeta, HeaderDataMeta, HeaderFields, HeaderFieldSequenceMeta, ROMHeader,
-                      VariableHeaderFieldMeta, VariableHeaderMeta, parse_ascii, validate_via_header_regex)
+from ..header.core import ROMHeader, VariableHeaderMeta
+from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
+from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta, VariableHeaderFieldMeta
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
