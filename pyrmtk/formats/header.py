@@ -631,10 +631,10 @@ class ROMHeader(ObjectInfo):
 
                 try:
                     self.__init_fixed_header_from_data(file.read(self.META.size))
+                    self._offset = offset
+                    break
                 except BadHeader:
-                    continue
-
-                self._offset = offset
+                    pass
 
             if not self._data:
                 raise BadHeader('Failed to parse header')
@@ -801,14 +801,14 @@ class ROMHeader(ObjectInfo):
             f = dict()
             v = value
 
-            for subfield in field.subfields:
+            for subfield in reversed(field.subfields):
                 mask = int('1' * subfield.size, base=2)
                 f[subfield.name] = v & mask
 
                 if subfield.size == 1:
                     f[subfield.name] = bool(f[subfield.name])
 
-                v >> subfield.size
+                v = v >> subfield.size
 
             fields[field.name] = f
         else:
