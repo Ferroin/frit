@@ -17,7 +17,7 @@ from frozendict import frozendict
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC, RAUnsupported
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields
+from ..header.fields import FixedHeaderFieldMeta
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -74,11 +74,11 @@ DEVICE_SUPPORT_MAP: Final = frozendict({
 })
 
 
-def _parse_md_system_type(fields: HeaderFields) -> str:
+def _parse_md_system_type(header: ROMHeader) -> str:
     '''Parse a Sega MD cartridge header system type value.'''
-    assert isinstance(fields['System Type'], bytes)
+    sys_type = header.fields.get_value(bytes, 'System Type').rstrip()
 
-    match fields['System Type'].rstrip():
+    match sys_type:
         case b' MEGA DRIVE' | b' GENESIS':
             return 'Sega Mega Drive / Genesis'
         case b' 32X':
@@ -96,14 +96,12 @@ def _parse_md_system_type(fields: HeaderFields) -> str:
         case b' TERA286':
             return 'Sega Tera Drive (boot from x86 side)'
         case _:
-            return f'Unknown ({fields["System Type"]!r})'
+            return f'Unknown ({sys_type!r})'
 
 
-def _parse_md_software_type(fields: HeaderFields) -> str:
+def _parse_md_software_type(header: ROMHeader) -> str:
     '''Parse a Sega MD cartridge header software type value.'''
-    f = fields['Serial Number']
-
-    assert isinstance(f, bytes)
+    f = header.fields.get_value(bytes, 'Serial Number')
 
     match f[0:2]:
         case b'GM':
@@ -118,16 +116,13 @@ def _parse_md_software_type(fields: HeaderFields) -> str:
             return 'Unknown ({f[0:2]!r})'
 
 
-def _parse_md_rom_version(fields: HeaderFields) -> int:
+def _parse_md_rom_version(header: ROMHeader) -> int:
     '''Parse the ROM version from a Sega MD cartridge header.'''
-    f = fields['Serial Number']
-
-    assert isinstance(f, bytes)
-
+    f = header.fields.get_value(bytes, 'Serial Number')
     return int(f[-2:].decode('ascii'))
 
 
-def _validate_md_checksum(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_md_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate a MD ROM image checksum.
 
        The checksum is a simple unsigned 16-bit sum of all bytes from
@@ -146,11 +141,9 @@ def _validate_md_checksum(value: int, _data: bytes, _offset: int, file: ROBinary
     return (True, '')
 
 
-def _parse_md_dev_support(fields: HeaderFields) -> list[str]:
+def _parse_md_dev_support(header: ROMHeader) -> list[str]:
     '''Parse the device support list from a Sega MD cartridge header'''
-    f = fields['Device Support']
-
-    assert isinstance(f, bytes)
+    f = header.fields.get_value(bytes, 'Device Support')
 
     ret: list[str] = []
 
@@ -171,9 +164,9 @@ def _validate_md_dev_support(value: list[str]) -> ValidationStatus:
     return (True, '')
 
 
-def _parse_extra_mem(fields: HeaderFields) -> str | None:
+def _parse_extra_mem(header: ROMHeader) -> str | None:
     '''Parse the extra memory information from a Sega MD cartridge header'''
-    data = fields.get_value(bytes, 'Extra Memory')
+    data = header.fields.get_value(bytes, 'Extra Memory')
 
     if data in {(b' ' * 12), b'  \0\0' + (b' ' * 8)}:
         return None
@@ -201,9 +194,9 @@ def _parse_extra_mem(fields: HeaderFields) -> str | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_game_id(fields: HeaderFields) -> str | int | None:
+def _parse_modem_game_id(header: ROMHeader) -> str | int | None:
     '''Parse modem support ID from a Sega MD header.'''
-    data = fields.get_value(bytes, 'Modem Support')
+    data = header.fields.get_value(bytes, 'Modem Support')
 
     if data == (b' ' * 12):
         return None
@@ -219,9 +212,9 @@ def _parse_modem_game_id(fields: HeaderFields) -> str | int | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_game_version(fields: HeaderFields) -> str | int | None:
+def _parse_modem_game_version(header: ROMHeader) -> str | int | None:
     '''Parse modem support version from a Sega MD header.'''
-    data = fields.get_value(bytes, 'Modem Support')
+    data = header.fields.get_value(bytes, 'Modem Support')
 
     if data == (b' ' * 12):
         return None
@@ -237,9 +230,9 @@ def _parse_modem_game_version(fields: HeaderFields) -> str | int | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_region(fields: HeaderFields) -> str | None:
+def _parse_modem_region(header: ROMHeader) -> str | None:
     '''Parse modem support region from a Sega MD header.'''
-    data = fields.get_value(bytes, 'Modem Support')
+    data = header.fields.get_value(bytes, 'Modem Support')
 
     if data == (b' ' * 12):
         return None
@@ -268,7 +261,7 @@ def _parse_modem_region(fields: HeaderFields) -> str | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_region(fields: HeaderFields) -> str | None:
+def _parse_region(header: ROMHeader) -> str | None:
     '''Parse the region information from a Sega MD header.
 
        There are two possible formats for this three character bytestring:
@@ -290,7 +283,7 @@ def _parse_region(fields: HeaderFields) -> str | None:
        it is always interpreted using the old style.
 
        As usual this field is padded with ASCII spaces.'''
-    region = fields.get_value(bytes, 'Region Support')
+    region = header.fields.get_value(bytes, 'Region Support')
 
     if region.endswith(b'  '):
         match chr(region[0]):

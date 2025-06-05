@@ -8,15 +8,14 @@ from __future__ import annotations
 import logging
 import os
 import re
-import struct
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderSubFieldMeta
+from ..header.fields import FixedHeaderFieldMeta, HeaderSubFieldMeta
 from ...util import decode_bcd, file_size
 
 if TYPE_CHECKING:
@@ -95,9 +94,9 @@ def _compute_sms_checksum(file: ROBinaryFile, rom_size: int) -> int:
     return sum(data) & 0xffff
 
 
-def _validate_sms_checksum(value: int, data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_sms_checksum(value: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the checksum for an SMS header.'''
-    rom_size = data[-1] & 0x0f
+    rom_size = header.fields.get_value(int, 'Data 1', 'ROM Size')
 
     if rom_size in range(3, 10):
         return (None, '')
@@ -110,17 +109,17 @@ def _validate_sms_checksum(value: int, data: bytes, _offset: int, file: ROBinary
     return (True, '')
 
 
-def _parse_product_code(fields: HeaderFields) -> int:
+def _parse_product_code(header: ROMHeader) -> int:
     '''Parse the product code from a SMS header.'''
-    ret = decode_bcd(fields.get_value(bytes, 'Product Code'))
-    ret += 10000 * fields.get_value(int, 'Data 0', 'Product Code')
+    ret = decode_bcd(header.fields.get_value(bytes, 'Product Code'))
+    ret += 10000 * header.fields.get_value(int, 'Data 0', 'Product Code')
 
     return ret
 
 
-def _parse_region_code(fields: HeaderFields) -> str:
+def _parse_region_code(header: ROMHeader) -> str:
     '''Parse the region code from a SMS header.'''
-    code = fields.get_value(int, 'Data 1', 'Region')
+    code = header.fields.get_value(int, 'Data 1', 'Region')
 
     match code:
         case 0x3 | 0x5:
@@ -133,9 +132,9 @@ def _parse_region_code(fields: HeaderFields) -> str:
             return f'Unknown ({code})'
 
 
-def _parse_system_type(fields: HeaderFields) -> str:
+def _parse_system_type(header: ROMHeader) -> str:
     '''Parse the system type from a SMS header.'''
-    code = fields.get_value(int, 'Data 1', 'Region')
+    code = header.fields.get_value(int, 'Data 1', 'Region')
 
     match code:
         case 0x3 | 0x4:
@@ -146,9 +145,9 @@ def _parse_system_type(fields: HeaderFields) -> str:
             return f'Unknown ({code})'
 
 
-def _parse_sms_rom_size(fields: HeaderFields) -> int | str:
+def _parse_sms_rom_size(header: ROMHeader) -> int | str:
     '''Parse the ROM size from a SMS header.'''
-    size = fields.get_value(int, 'Data 1', 'ROM Size')
+    size = header.fields.get_value(int, 'Data 1', 'ROM Size')
 
     match size:
         case 0xa:
@@ -173,7 +172,7 @@ def _parse_sms_rom_size(fields: HeaderFields) -> int | str:
             return f'Unknown ({size})'
 
 
-def _validate_sms_rom_size(value: int | str, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_sms_rom_size(value: int | str, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the reported ROM size from an SMS header.'''
     if isinstance(value, str):
         return (False, 'Unknown ROM size')
@@ -312,7 +311,7 @@ class SMSHeader(ROMHeader):
     )
 
 
-def _validate_cm_rom_size(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the reported ROM size from a Codemasters header.'''
     sz = file_size(file)
 
@@ -322,13 +321,13 @@ def _validate_cm_rom_size(value: int, _data: bytes, _offset: int, file: ROBinary
     return (True, '')
 
 
-def _parse_cm_build_date(fields: HeaderFields) -> str:
+def _parse_cm_build_date(header: ROMHeader) -> str:
     '''Parse the build date from a Codemasters header.'''
-    day = decode_bcd(fields.get_value(int, 'Build Day'))
-    month = decode_bcd(fields.get_value(int, 'Build Month'))
-    year = decode_bcd(fields.get_value(int, 'Build Year'))
-    hour = decode_bcd(fields.get_value(int, 'Build Hour'))
-    minute = decode_bcd(fields.get_value(int, 'Build Minute'))
+    day = decode_bcd(header.fields.get_value(int, 'Build Day'))
+    month = decode_bcd(header.fields.get_value(int, 'Build Month'))
+    year = decode_bcd(header.fields.get_value(int, 'Build Year'))
+    hour = decode_bcd(header.fields.get_value(int, 'Build Hour'))
+    minute = decode_bcd(header.fields.get_value(int, 'Build Minute'))
     unknown = f'Unknown ({day} {month} {year} {hour} {minute})'
 
     if year < 86:
@@ -355,7 +354,7 @@ def _compute_cm_checksum(data: bytes) -> int:
         return (sum(data[:0x7ff0]) + sum(data[0x8000:])) & 0xffff
 
 
-def _validate_cm_checksum(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM checksum from a Codemasters header.'''
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
@@ -368,9 +367,9 @@ def _validate_cm_checksum(value: int, _data: bytes, _offset: int, file: ROBinary
     return (True, '')
 
 
-def _validate_cm_checksum_complement(value: int, data: bytes, _offset: int, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_checksum_complement(value: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM checksum complement from a Codemasters header.'''
-    csum = struct.unpack('<H', data[6:8])[0]
+    csum = cast(int, header['Checksum'])
 
     if (csum + value) & 0xffff != 0:
         return (False, 'Checksum complement is not the complement of the checksum')
@@ -477,17 +476,17 @@ class CodemastersHeader(ROMHeader):
     )
 
 
-def _parse_sdsc_version(fields: HeaderFields) -> str:
+def _parse_sdsc_version(header: ROMHeader) -> str:
     '''Parse the version from a SDSC header.'''
-    major = decode_bcd(fields.get_value(int, 'Major Version'))
-    minor = decode_bcd(fields.get_value(int, 'Minor Version'))
+    major = decode_bcd(header.fields.get_value(int, 'Major Version'))
+    minor = decode_bcd(header.fields.get_value(int, 'Minor Version'))
 
     return f'{major}.{minor}'
 
 
-def _parse_sdsc_build_date(fields: HeaderFields) -> str:
+def _parse_sdsc_build_date(header: ROMHeader) -> str:
     '''Parse the build date from a SDSC header.'''
-    date = fields.get_value(bytes, 'Build Date')
+    date = header.fields.get_value(bytes, 'Build Date')
     day = decode_bcd(date[0])
     month = decode_bcd(date[1])
     year = decode_bcd(date[2]) * 100 + decode_bcd(date[3])
@@ -495,10 +494,10 @@ def _parse_sdsc_build_date(fields: HeaderFields) -> str:
     return f'{year:04}-{month:02}-{day:02}'
 
 
-def _parse_sdsc_pointer(field: str) -> Callable[[HeaderFields, bytes, int, ROBinaryFile], str | None]:
+def _parse_sdsc_pointer(field: str) -> Callable[[ROMHeader, ROBinaryFile], str | None]:
     '''Factory function to create parsers for SDSC pointer fields.'''
-    def f(fields: HeaderFields, _data: bytes, _offset: int, file: ROBinaryFile) -> str | None:
-        pointer = fields.get_value(int, field)
+    def f(header: ROMHeader, file: ROBinaryFile) -> str | None:
+        pointer = header.fields.get_value(int, field)
 
         if pointer in {0x0000, 0xffff}:
             return None

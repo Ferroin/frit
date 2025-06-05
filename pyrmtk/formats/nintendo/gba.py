@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields
+from ..header.fields import FixedHeaderFieldMeta
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -44,9 +44,9 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _parse_gba_cart_type(fields: HeaderFields) -> str:
+def _parse_gba_cart_type(header: ROMHeader) -> str:
     '''Parse the cartridge type out of the game code field.'''
-    gcode = fields.get_value(bytes, 'Game Code')
+    gcode = header.fields.get_value(bytes, 'Game Code')
 
     if gcode == b'PASS':
         return 'Nintendo DS PASSme Image'
@@ -72,11 +72,9 @@ def _parse_gba_cart_type(fields: HeaderFields) -> str:
             return f'Unknown cartridge type ({gcode[0]:#02X})'
 
 
-def _parse_gba_region(fields: HeaderFields) -> str:
+def _parse_gba_region(header: ROMHeader) -> str:
     '''Parse the cartridge region/language out of the game code field.'''
-    assert isinstance(fields['Game Code'], bytes)
-
-    gcode = fields.get_value(bytes, 'Game Code')
+    gcode = header.fields.get_value(bytes, 'Game Code')
 
     if gcode == b'PASS':
         return 'Any'
@@ -113,9 +111,9 @@ def gba_header_checksum(data: bytes) -> int:
     return csum
 
 
-def _gba_validate_header_checksum(csum: int, data: bytes, _offset: int, _file: ROBinaryFile) -> ValidationStatus:
+def _gba_validate_header_checksum(csum: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the GBA header checkum.'''
-    actual = gba_header_checksum(data)
+    actual = gba_header_checksum(header.raw)
 
     if csum == actual:
         return (True, '')

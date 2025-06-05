@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields
+from ..header.fields import FixedHeaderFieldMeta
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ def _validate_header_version(b: int) -> ValidationStatus:
     return (False, f'{b} is not a recognized A78 header version')
 
 
-def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _a78_validate_rom_size(sz: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM size field.'''
     if sz == 0:
         return (False, 'Header indicates zero ROM size')
@@ -51,10 +51,10 @@ def _a78_validate_rom_size(sz: int, _data: bytes, _offset: int, file: ROBinaryFi
     return (False, f'Actual ROM size {actual}')
 
 
-def _parse_tv_type(fields: HeaderFields) -> str:
+def _parse_tv_type(header: ROMHeader) -> str:
     '''Parse the TV type byte.'''
     ret = ''
-    b = fields.get_value(int, 'TV Type')
+    b = header.fields.get_value(int, 'TV Type')
 
     if b in range(0, 8):
         if bool(b & 0x1):
@@ -77,12 +77,12 @@ def _parse_tv_type(fields: HeaderFields) -> str:
     return ret
 
 
-def _parse_v4_mapper(fields: HeaderFields) -> str | None:
+def _parse_v4_mapper(header: ROMHeader) -> str | None:
     '''Parse the v4+ mapper type byte.'''
-    if fields.get_value(int, 'Header Version') < 4:
+    if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
-    mapper = fields.get_value(int, 'v4+ Mapper')
+    mapper = header.fields.get_value(int, 'v4+ Mapper')
 
     match mapper:
         case 0x00:
@@ -99,13 +99,13 @@ def _parse_v4_mapper(fields: HeaderFields) -> str | None:
             return f'Unknown ({mapper})'
 
 
-def _parse_v4_mapper_options(fields: HeaderFields) -> str | None:
+def _parse_v4_mapper_options(header: ROMHeader) -> str | None:
     '''Parse the v4+ mapper options byte.'''
-    if fields.get_value(int, 'Header Version') < 4:
+    if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
-    mapper = fields.get_value(int, 'v4+ Mapper')
-    mapper_opts = fields.get_value(int, 'v4+ Mapper Options')
+    mapper = header.fields.get_value(int, 'v4+ Mapper')
+    mapper_opts = header.fields.get_value(int, 'v4+ Mapper Options')
 
     opts: list[str] = []
 
@@ -144,13 +144,13 @@ def _parse_v4_mapper_options(fields: HeaderFields) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_audio(fields: HeaderFields) -> str | None:
+def _parse_v4_audio(header: ROMHeader) -> str | None:
     '''Parse the v4+ audio data.'''
-    if fields.get_value(int, 'Header Version') < 4:
+    if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
     opts: list[str] = []
-    audio = fields.get_value(int, 'v4+ Audio')
+    audio = header.fields.get_value(int, 'v4+ Audio')
     v = audio & 0x1f
 
     match v & 0x07:
@@ -187,15 +187,13 @@ def _parse_v4_audio(fields: HeaderFields) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_interrupt(fields: HeaderFields) -> str | None:
+def _parse_v4_interrupt(header: ROMHeader) -> str | None:
     '''Parse the v4+ interrupt data.'''
-    assert isinstance(fields['v4+ Interrupt'], int)
-
-    if fields.get_value(int, 'Header Version') < 4:
+    if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
     opts: list[str] = []
-    interrupts = fields.get_value(int, 'v4+ Interrupt')
+    interrupts = header.fields.get_value(int, 'v4+ Interrupt')
     v = interrupts & 0x7
 
     if bool(v & 0x1):

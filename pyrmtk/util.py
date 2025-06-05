@@ -120,9 +120,14 @@ def is_1_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any], T]]:
     return is_n_adic(c, 1)
 
 
-def is_4_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any, Any], T]]:
-    '''Type guard to check that a function takes exactly 4 parameters.'''
-    return is_n_adic(c, 4)
+def is_2_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any], T]]:
+    '''Type guard to check that a function takes exactly 2 parameters.'''
+    return is_n_adic(c, 2)
+
+
+def is_3_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any], T]]:
+    '''Type guard to check that a function takes exactly 3 parameters.'''
+    return is_n_adic(c, 3)
 
 
 def copy_file_data(
@@ -203,7 +208,8 @@ __all__ = (
     'file_size',
     'get_sig',
     'is_1_adic',
-    'is_4_adic',
+    'is_2_adic',
+    'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
 )

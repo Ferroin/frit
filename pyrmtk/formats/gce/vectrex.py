@@ -12,16 +12,16 @@ from typing import Final
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header.core import ROMHeader, VariableHeaderMeta
 from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta, VariableHeaderFieldMeta
+from ..header.fields import FixedHeaderFieldMeta, HeaderFieldSequenceMeta, VariableHeaderFieldMeta
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
 
 
-def _parse_vectrex_game_title(fields: HeaderFields) -> str:
+def _parse_vectrex_game_title(header: ROMHeader) -> str:
     '''Parse the game title out of a list of header fields.'''
     ret = ''
-    title_data = fields.get_sequence('Title Data')
+    title_data = header.fields.get_sequence('Title Data')
 
     for f in title_data:
         assert isinstance(f['Title Line'], bytes)

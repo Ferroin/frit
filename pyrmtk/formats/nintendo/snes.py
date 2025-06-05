@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
 import re
 import struct
 
@@ -17,7 +18,7 @@ from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, Format
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                            validate_magic_number, validate_not_unknown, validate_via_header_regex)
-from ..header.fields import FixedHeaderFieldMeta, HeaderFields, HeaderSubFieldMeta
+from ..header.fields import FixedHeaderFieldMeta, HeaderSubFieldMeta
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
@@ -98,9 +99,9 @@ def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, N
                 yield 0
 
 
-def _parse_swc_sram_size(fields: HeaderFields) -> int:
+def _parse_swc_sram_size(header: ROMHeader) -> int:
     '''Parse the SRAM size field of a SWC copier header.'''
-    match fields.get_value(int, 'SWC Emulation Mode', 'Emulated SRAM Size'):
+    match header.fields.get_value(int, 'SWC Emulation Mode', 'Emulated SRAM Size'):
         case 0x0:
             return 0
         case 0x1:
@@ -209,7 +210,7 @@ class SWCHeader(ROMHeader):
         data=(
             HeaderDataMeta(
                 name='Reported ROM Size',
-                parser=lambda x: 8192 * x.get_value(int, 'ROM Size'),
+                parser=lambda x: 8192 * x.fields.get_value(int, 'ROM Size'),
             ),
             HeaderDataMeta(
                 name='External Cartridge Memory Image',
@@ -247,9 +248,9 @@ class SWCHeader(ROMHeader):
     )
 
 
-def _parse_snes_map_mode(fields: HeaderFields) -> str:
+def _parse_snes_map_mode(header: ROMHeader) -> str:
     '''Parse the map mode from an SNES header.'''
-    mode = fields.get_value(int, 'ROM Speed & Map Mode', 'Map Mode')
+    mode = header.fields.get_value(int, 'ROM Speed & Map Mode', 'Map Mode')
 
     match mode:
         case 0x0:
@@ -264,23 +265,23 @@ def _parse_snes_map_mode(fields: HeaderFields) -> str:
             return f'Unknown ({mode:#X})'
 
 
-def _validate_snes_map_mode(value: str, _data: bytes, offset: int, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_map_mode(value: str, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the memory map mode in a SNES/SFC header.'''
     match value:
         case 'LoROM' | 'SA-1':
-            if offset in {
+            if header.offset in {
                 0x0081b0,
                 0x007fb0,
             }:
                 return (True, '')
         case 'HiROM':
-            if offset in {
+            if header.offset in {
                 0x0101b0,
                 0x00ffb0,
             }:
                 return (True, '')
         case 'ExHiROM':
-            if offset in {
+            if header.offset in {
                 0x4101b0,
                 0x40ffb0,
             }:
@@ -291,9 +292,9 @@ def _validate_snes_map_mode(value: str, _data: bytes, offset: int, _file: ROBina
     return (False, 'Header is not located at the correct location for the indicated map mode')
 
 
-def _parse_snes_chipset(fields: HeaderFields) -> str:
+def _parse_snes_chipset(header: ROMHeader) -> str:
     '''Parse the chipset information from a SNES/SFC header.'''
-    chipset = fields.get_value(int, 'Chipset')
+    chipset = header.fields.get_value(int, 'Chipset')
 
     match chipset:
         case 0x00:
@@ -331,7 +332,7 @@ def _parse_snes_chipset(fields: HeaderFields) -> str:
         case 0xe:
             ret += 'Other Coprocessor'
         case 0xf:
-            subtype = fields.get_value(int, 'Chipset Subtype')
+            subtype = header.fields.get_value(int, 'Chipset Subtype')
 
             match subtype:
                 case 0x00:
@@ -350,7 +351,7 @@ def _parse_snes_chipset(fields: HeaderFields) -> str:
     return ret
 
 
-def _validate_snes_rom_size(value: int, _data: bytes, _offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the ROM size in an SNES header.'''
     if value > 16777216:
         return (False, 'ROM size is impossible')
@@ -363,11 +364,9 @@ def _validate_snes_rom_size(value: int, _data: bytes, _offset: int, file: ROBina
     return (False, f'ROM size is outside of expected range (actual: {sz}, expected is between {value >> 1} and {value} inclusive)')
 
 
-def _parse_snes_destination_code(fields: HeaderFields) -> str:
+def _parse_snes_destination_code(header: ROMHeader) -> str:
     '''Parse the destination code from an SNES header.'''
-    assert isinstance(fields['Destination Code'], int)
-
-    dc = fields.get_value(int, 'Destination Code')
+    dc = header.fields.get_value(int, 'Destination Code')
 
     match dc:
         case 0x00:
@@ -406,13 +405,13 @@ def _parse_snes_destination_code(fields: HeaderFields) -> str:
             return f'Unknown ({dc:#02X})'
 
 
-def _parse_snes_developer_id(fields: HeaderFields) -> int | str:
+def _parse_snes_developer_id(header: ROMHeader) -> int | str:
     '''Parse the developer ID from an SNES header.'''
-    dev_id = fields.get_value(int, 'Developer ID')
+    dev_id = header.fields.get_value(int, 'Developer ID')
 
     if dev_id == 0x33:
         unknown = False
-        mc = fields.get_value(bytes, 'Maker Code')
+        mc = header.fields.get_value(bytes, 'Maker Code')
 
         try:
             pmc = mc.decode('ascii')
@@ -430,9 +429,9 @@ def _parse_snes_developer_id(fields: HeaderFields) -> int | str:
         return str(dev_id)
 
 
-def _validate_snes_checksum_complement(value: int, data: bytes, _offset: int, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_checksum_complement(value: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the checksum complement in an SNES header.'''
-    csum = struct.unpack('<H', data[46:48])[0]
+    csum = header.fields.get_value(int, 'ROM Checksum')
 
     if (csum + value) & 0xffff == 0xffff:
         return (True, '')
@@ -459,9 +458,12 @@ def snes_checksum(data: bytes, header_offset: int) -> int:
     return ret & 0xffff
 
 
-def _validate_snes_checksum(value: int, _data: bytes, offset: int, file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_checksum(value: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the header checksum in a SNES header.'''
-    actual = snes_checksum(file.read(-1), offset)
+    cur = file.tell()
+    file.seek(0, os.SEEK_SET)
+    actual = snes_checksum(file.read(-1), header.offset)
+    file.seek(cur, os.SEEK_SET)
 
     if actual == value:
         return (True, '')
@@ -469,41 +471,41 @@ def _validate_snes_checksum(value: int, _data: bytes, offset: int, file: ROBinar
     return (False, f'Invalid checksum (expected: {value:#04x}, actual: {actual:#04x})')
 
 
-def _parse_snes_reset_vector(fields: HeaderFields) -> int:
+def _parse_snes_reset_vector(header: ROMHeader) -> int:
     '''Parse the reset vector from an SNES header.'''
     return int(struct.unpack(
         '<H',
-        fields.get_value(bytes, 'Interrupt Vectors')[-4:-2],
+        header.fields.get_value(bytes, 'Interrupt Vectors')[-4:-2],
     )[0])
 
 
-def _snes_extended_header_parser(func: Callable[[HeaderFields], T]) -> Callable[[HeaderFields], T | None]:
+def _snes_extended_header_parser(func: Callable[[ROMHeader], T]) -> Callable[[ROMHeader], T | None]:
     '''Decorator to wrap parsers for SNES extended header fields.'''
-    def f(fields: HeaderFields) -> T | None:
-        if fields.get_value(int, 'Developer ID') != 0x33:
+    def f(header: ROMHeader) -> T | None:
+        if header.fields.get_value(int, 'Developer ID') != 0x33:
             return None
 
-        return func(fields)
+        return func(header)
 
     return f
 
 
 @_snes_extended_header_parser
-def _parse_snes_game_code(fields: HeaderFields) -> str:
+def _parse_snes_game_code(header: ROMHeader) -> str:
     '''Parse the game code from an SNES header.'''
-    return fields.get_value(bytes, 'Game Code').decode('ascii')
+    return header.fields.get_value(bytes, 'Game Code').decode('ascii')
 
 
 @_snes_extended_header_parser
-def _parse_snes_expansion_flash_size(fields: HeaderFields) -> int:
+def _parse_snes_expansion_flash_size(header: ROMHeader) -> int:
     '''Parse the expansion flash size from an SNES header.'''
-    return _shiftkilo(fields.get_value(int, 'Expansion Flash Size'))
+    return _shiftkilo(header.fields.get_value(int, 'Expansion Flash Size'))
 
 
 @_snes_extended_header_parser
-def _parse_snes_expansion_ram_size(fields: HeaderFields) -> int:
+def _parse_snes_expansion_ram_size(header: ROMHeader) -> int:
     '''Parse the expansion RAM size from an SNES header.'''
-    return _shiftkilo(fields.get_value(int, 'Expansion RAM Size'))
+    return _shiftkilo(header.fields.get_value(int, 'Expansion RAM Size'))
 
 
 class SNESCartHeader(ROMHeader):
@@ -706,13 +708,13 @@ class SNESCartHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='ROM Size',
-                parser=lambda x: _shiftkilo(x.get_value(int, 'ROM Size')),
+                parser=lambda x: _shiftkilo(x.fields.get_value(int, 'ROM Size')),
                 validator=_validate_snes_rom_size,
                 must_validate=True,
             ),
             HeaderDataMeta(
                 name='RAM Size',
-                parser=lambda x: _shiftkilo(x.get_value(int, 'RAM Size')),
+                parser=lambda x: _shiftkilo(x.fields.get_value(int, 'RAM Size')),
                 validator=lambda x: (True, '') if x <= 16777216 else (False, 'RAM Size is impossible'),
                 must_validate=True,
             ),
@@ -757,7 +759,7 @@ class SNESCartHeader(ROMHeader):
             ),
             HeaderDataMeta(
                 name='Special Version',
-                parser=_snes_extended_header_parser(lambda x: x.get_value(int, 'Special Version')),
+                parser=_snes_extended_header_parser(lambda x: x.fields.get_value(int, 'Special Version')),
             ),
         ),
     )
