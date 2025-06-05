@@ -13,15 +13,16 @@ import zlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, ClassVar, Final, Never, Self
+from typing import TYPE_CHECKING, ClassVar, Final, Never, Self, cast
 
 from .header.core import FixedHeaderMeta, ROMHeader
 from .header.exceptions import BadHeader
 from .registry import REGISTRY
 from ..file import ROMFile, get_romfile
+from ..types.file import RWBinaryFile
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta
 from ..types.info import ObjectInfo, infoprop
+from ..util import copy_file_data
 
 if TYPE_CHECKING:
     import re
@@ -206,7 +207,7 @@ def convert_strip_header(header: type[ROMHeader]) -> Callable[[BaseROM, Path], N
         source.seek(header.META.size, os.SEEK_SET)
 
         with target.open('xb') as t:
-            copyfileobj(source, t, 1024 * 1024)
+            copy_file_data(source, cast(RWBinaryFile, t))
 
         source.seek(cur, os.SEEK_SET)
 

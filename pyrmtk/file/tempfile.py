@@ -10,12 +10,12 @@ import os
 
 from io import BytesIO
 from pathlib import Path
-from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from typing import Final, Self
 
 from .chunked import ChunkedFile
 from ..types.file import RWFileBase
+from ..util import copy_file_data
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ class SpooledCompressedTempFile(RWFileBase):
         cur = self.__mem.tell()
         self.__mem.seek(0, os.SEEK_SET)
         self.__disk.seek(0, os.SEEK_SET)
-        copyfileobj(self.__mem, self.__disk, 1024 * 1024)
+        copy_file_data(self.__mem, self.__disk, buffer_size=1024 * 1024)
         self.__disk.seek(cur)
         self.__mem.close()
 

@@ -8,18 +8,17 @@ from __future__ import annotations
 import bz2
 import logging
 
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from .base import Container, ContainerMeta
 from .exceptions import TooManyMembers
+from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-
-    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -59,13 +58,24 @@ class BZip2(Container):
         return FormatMatch.FULL_MATCH
 
     @classmethod
-    def extract(cls: type[BZip2], path: Path, target: Path) -> None:
+    def extract(
+        cls: type[BZip2],
+        path: Path,
+        target: Path,
+        /,
+    ) -> None:
         with bz2.open(path, 'rb') as s, target.open('w+b') as t:
             t.truncate(0)
-            copyfileobj(s, t, 1024 * 1024)
+            copy_file_data(s, cast(RWBinaryFile, t))
 
     @classmethod
-    def create(cls: type[BZip2], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+    def create(
+        cls: type[BZip2],
+        members: Sequence[Path],
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         if len(members) > 1:
             raise TooManyMembers('Bzip2 containers may only contain one member.')
 
@@ -79,10 +89,16 @@ class BZip2(Container):
                 mode='wb',
                 compresslevel=level,
             ) as g:
-                copyfileobj(f, g, 1024 * 1024)
+                copy_file_data(f, cast(RWBinaryFile, g))
 
     @classmethod
-    def _direct_convert(cls: type[BZip2], source: Container, target: Path, **flags: int | bool) -> None:
+    def _direct_convert(
+        cls: type[Container],
+        source: Container,
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         level = flags.get('level', 9)
         _logger.info(f'Converting {source.name} to BZip2 at {target}')
 
@@ -92,4 +108,4 @@ class BZip2(Container):
                 mode='wb',
                 compresslevel=level,
             ) as g:
-                copyfileobj(source, g, 1024 * 1024)
+                copy_file_data(t, cast(RWBinaryFile, g))

@@ -8,20 +8,17 @@ from __future__ import annotations
 import inspect
 import logging
 import os
+import warnings
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Final, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from .types.file import ROBinaryFile
+    from .types.file import ROBinaryFile, RWBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
-
-T = TypeVar('T')
-K = TypeVar('K')
-V = TypeVar('V')
 
 
 def is_power_of_two(v: int) -> bool:
@@ -118,22 +115,95 @@ def is_n_adic(c: Callable, n: int) -> bool:
     return len(get_sig(c).parameters) == n
 
 
-def is_1_adic(c: Callable[..., T]) -> TypeGuard[Callable[[Any], T]]:
+def is_1_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any], T]]:
     '''Type guard to check that a function takes exactly 1 parameter.'''
     return is_n_adic(c, 1)
 
 
-def is_4_adic(c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any, Any], T]]:
+def is_4_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any, Any], T]]:
     '''Type guard to check that a function takes exactly 4 parameters.'''
     return is_n_adic(c, 4)
 
 
+def copy_file_data(
+    source: ROBinaryFile,
+    target: RWBinaryFile,
+    /, *,
+    source_offset: int = 0,
+    target_offset: int = 0,
+    buffer_size: int = -1,
+    transform: Callable[[bytes], bytes] | None = None,
+) -> None:
+    '''Copy data from source to target.
+
+       Copy data from source starting at source_offset up to the end
+       of the file to target starting at target_offset. The copy will
+       be done using a buffer with a size of buffer_size. Each buffer
+       will be modified using the specified transform function prior to
+       being written out.
+
+       If buffer_size is -1, a sane default will be used.
+
+       If the either stream is not seekable, then the respective offset
+       will be ignored.'''
+    if buffer_size == -1:
+        if transform is not None:
+            buffer_size = 128 * 1024
+        else:
+            buffer_size = 1024 * 1024
+    elif buffer_size < 0:
+        raise ValueError('Buffer size must be at least 1.')
+
+    if source_offset < 0 or target_offset < 0:
+        raise ValueError('Offsets must be at least 0.')
+
+    if hasattr(source, 'seek'):
+        scur = source.tell()
+        src_sz = source.seek(0, os.SEEK_END)
+
+        if source_offset > src_sz:
+            source.seek(scur, os.SEEK_SET)
+            raise ValueError('Offset is beyond end of source file')
+
+        source.seek(source_offset, os.SEEK_SET)
+    elif source_offset != 0:
+        warnings.warn(
+            'Non-zero source offset specified for non-seekable source stream.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    if hasattr(target, 'seek'):
+        tcur = target.tell()
+        target.seek(target_offset, os.SEEK_SET)
+    elif target_offset != 0:
+        warnings.warn(
+            'Non-zero target offset specified for non-seekable target stream.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    while buf := source.read(buffer_size):
+        if transform is not None:
+            buf = transform(buf)
+
+        target.write(buf)
+
+    if hasattr(source, 'seek'):
+        source.seek(scur, os.SEEK_SET)
+
+    if hasattr(target, 'seek'):
+        target.seek(tcur, os.SEEK_SET)
+
+
 __all__ = (
-    'is_power_of_two',
     'bytes_to_iec',
+    'copy_file_data',
+    'decode_bcd',
     'file_size',
     'get_sig',
-    'is_n_adic',
     'is_1_adic',
     'is_4_adic',
+    'is_n_adic',
+    'is_power_of_two',
 )

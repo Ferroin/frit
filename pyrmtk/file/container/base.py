@@ -11,15 +11,15 @@ import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, ClassVar, Final, Self
+from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 from .canonical_path import CanonicalPath, select_archive_member
 from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
-from ...types.file import ROBinaryFile
+from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta
 from ...types.info import infoprop
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     import types
@@ -92,8 +92,7 @@ class Container(FormatBase[ROBinaryFile], ABC):
 
         _logger.debug('Copying file data to temporary file for fast access')
         ret = SpooledCompressedTempFile()
-
-        copyfileobj(file, ret, 1024 * 1024)
+        copy_file_data(file, ret)
         ret.seek(0, 0)
 
         return ret
@@ -127,11 +126,22 @@ class Container(FormatBase[ROBinaryFile], ABC):
 
     @classmethod
     @abstractmethod
-    def extract(cls: type[Container], path: Path, target: Path) -> None:
+    def extract(
+        cls: type[Container],
+        path: Path,
+        target: Path,
+        /,
+    ) -> None:
         '''Extract the specified path to the specified target.'''
 
     @classmethod
-    def create(cls: type[Container], members: Sequence[Path], target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+    def create(
+        cls: type[Container],
+        members: Sequence[Path],
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None | types.NotImplementedType:
         '''Create a container of the specified type with the requested file contents.
 
            The default implementation simply returns NotImplemented.
@@ -140,7 +150,13 @@ class Container(FormatBase[ROBinaryFile], ABC):
         return NotImplemented  # type: ignore
 
     @classmethod
-    def convert(cls: type[Container], source: Container, target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+    def convert(
+        cls: type[Container],
+        source: Container,
+        target: Path,
+        /,
+        **flags: int | bool
+    ) -> None | types.NotImplementedType:
         '''Convert another container to this type of container.
 
            The default implementation simply returns NotImplemented.
@@ -158,14 +174,20 @@ class Container(FormatBase[ROBinaryFile], ABC):
                 tmpfile = Path(tmpdir) / source.canonical_path.member
 
                 with tmpfile.open('wb') as t:
-                    copyfileobj(source, t, 1024 * 1024)
+                    copy_file_data(source, cast(RWBinaryFile, t))
 
                 cls.create([tmpfile], target, **flags)
 
         return None
 
     @classmethod
-    def _direct_convert(cls: type[Container], source: Container, target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+    def _direct_convert(
+        cls: type[Container],
+        source: Container,
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None | types.NotImplementedType:
         '''Hook to directly convert another container to this type of container.
 
            Subclasses should return NotImplemented from this function

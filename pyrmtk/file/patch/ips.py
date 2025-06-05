@@ -11,7 +11,6 @@ import struct
 
 from dataclasses import dataclass
 from pathlib import Path
-from shutil import copyfileobj
 from typing import Final, Self, cast
 
 from .base import Patch, PatchMeta
@@ -20,7 +19,7 @@ from .util import range_overlap
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
-from ...util import file_size
+from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -260,7 +259,7 @@ class IPSPatch(Patch):
         return file_size(file) < (1 << (8 * self._off_sz))
 
     def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
-        copyfileobj(source, target)
+        copy_file_data(source, target)
         self._apply_in_place(target)
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:

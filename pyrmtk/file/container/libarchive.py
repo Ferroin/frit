@@ -7,21 +7,18 @@ from __future__ import annotations
 
 import logging
 
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from .base import Container, ContainerMeta
 from .canonical_path import CanonicalPath, select_archive_member
 from ..tempfile import SpooledCompressedTempFile
+from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    import types
-
     from collections.abc import Sequence
     from pathlib import Path
-
-    from ...types.file import ROBinaryFile
 
 try:
     import libarchive
@@ -81,7 +78,7 @@ class LibarchiveBase(Container):
             f.seek(0, 0)
 
             with libarchive.SeekableArchive(f) as a:
-                copyfileobj(a.readstream(member), file, 1024 * 1024)
+                copy_file_data(a.readstream(member), file)
 
         file.seek(0, 0)
         return (file, True)
@@ -99,7 +96,12 @@ class LibarchiveBase(Container):
         return FormatMatch.BAD_STRUCTURE
 
     @classmethod
-    def extract(cls: type[LibarchiveBase], path: Path, target: Path) -> None:
+    def extract(
+        cls: type[Container],
+        path: Path,
+        target: Path,
+        /,
+    ) -> None:
         cpath = CanonicalPath.from_path(path)
 
         with cpath.archive.open('rb') as f, target.open('w+b') as t:
@@ -110,7 +112,7 @@ class LibarchiveBase(Container):
 
             with libarchive.SeekableArchive(f) as a:
                 t.truncate(0)
-                copyfileobj(a.readstream(member), t)
+                copy_file_data(a.readstream(member), cast(RWBinaryFile, t))
 
     @classmethod
     def members(cls: type[LibarchiveBase], path: Path) -> list[str]:
@@ -121,7 +123,13 @@ class LibarchiveBase(Container):
                 return list(a.iterpaths())
 
     @classmethod
-    def create(cls: type[LibarchiveBase], members: Sequence[Path], target: Path, **flags: int | bool) -> None | types.NotImplementedType:
+    def create(
+        cls: type[Container],
+        members: Sequence[Path],
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         if not cls.META.writable:
             return NotImplemented  # type: ignore
 

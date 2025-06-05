@@ -8,18 +8,17 @@ from __future__ import annotations
 import logging
 import zipfile
 
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from .base import Container, ContainerMeta
 from .canonical_path import CanonicalPath, select_archive_member
+from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-
-    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -59,15 +58,19 @@ class Zip(Container):
         return FormatMatch.BAD_STRUCTURE
 
     @classmethod
-    def extract(cls: type[Zip], path: Path, target: Path) -> None:
+    def extract(
+        cls: type[Container],
+        path: Path,
+        target: Path,
+        /,
+    ) -> None:
         cpath = CanonicalPath.from_path(path)
 
         with zipfile.ZipFile(cpath.archive, 'r') as z:
             member = select_archive_member(path, z.namelist())
 
-            with z.open(member, 'r') as s, target.open('w+b') as t:
-                t.truncate(0)
-                copyfileobj(s, t, 1024 * 1024)
+            with z.open(member, 'r') as s, target.open('xb') as t:
+                copy_file_data(s, cast(RWBinaryFile, t))
 
     @classmethod
     def members(cls: type[Zip], path: Path) -> list[str]:
@@ -77,7 +80,13 @@ class Zip(Container):
             return z.namelist()
 
     @classmethod
-    def create(cls: type[Zip], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+    def create(
+        cls: type[Container],
+        members: Sequence[Path],
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         level = flags.get('level', 9)
         _logger.info(f'Creating ZIP archive {target}')
 

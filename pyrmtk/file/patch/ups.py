@@ -12,7 +12,6 @@ import zlib
 
 from dataclasses import dataclass
 from pathlib import Path
-from shutil import copyfileobj
 from typing import Final, Self
 
 from .base import Patch, PatchMeta
@@ -21,7 +20,7 @@ from .util import file_crc32, ups_decode_int, ups_encode_int
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
-from ...util import file_size
+from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -201,9 +200,7 @@ class UPSPatch(Patch):
         return True
 
     def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
-        copyfileobj(source, target)
+        copy_file_data(source, target)
         self._apply_in_place(target)
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:

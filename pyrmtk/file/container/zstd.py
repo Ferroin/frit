@@ -7,21 +7,20 @@ from __future__ import annotations
 
 import logging
 
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import pyzstd
 
 from .base import Container, ContainerMeta
 from .exceptions import TooManyMembers
 from ..zstd import ROSeekableZstdWrapper, ZstdWrapper
+from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-
-    from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -74,13 +73,23 @@ class Zstd(Container):
         return FormatMatch.FULL_MATCH
 
     @classmethod
-    def extract(cls: type[Zstd], path: Path, target: Path) -> None:
-        with pyzstd.open(path, 'rb') as s, target.open('w+b') as t:
-            t.truncate(0)
-            copyfileobj(s, t, 1024 * 1024)
+    def extract(
+        cls: type[Container],
+        path: Path,
+        target: Path,
+        /,
+    ) -> None:
+        with pyzstd.open(path, 'rb') as s, target.open('xb') as t:
+            copy_file_data(cast(ROBinaryFile, s), cast(RWBinaryFile, t))
 
     @classmethod
-    def create(cls: type[Zstd], members: Sequence[Path], target: Path, **flags: int | bool) -> None:
+    def create(
+        cls: type[Container],
+        members: Sequence[Path],
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         if len(members) > 1:
             raise TooManyMembers('Zstd containers may only contain one member.')
 
@@ -98,10 +107,16 @@ class Zstd(Container):
                 },
                 max_frame_content_size=1024 * 1024,
             ) as g:
-                copyfileobj(f, g, 1024 * 1024)
+                copy_file_data(f, cast(RWBinaryFile, g))
 
     @classmethod
-    def _direct_convert(cls: type[Zstd], source: Container, target: Path, **flags: int | bool) -> None:
+    def _direct_convert(
+        cls: type[Container],
+        source: Container,
+        target: Path,
+        /,
+        **flags: int | bool,
+    ) -> None:
         level = flags.get('level', 22)
         _logger.info(f'Converting {source.name} to Zstd at {target}')
 
@@ -115,4 +130,4 @@ class Zstd(Container):
                 },
                 max_frame_content_size=1024 * 1024,
             ) as g:
-                copyfileobj(source, g, 1024 * 1024)
+                copy_file_data(source, cast(RWBinaryFile, g))

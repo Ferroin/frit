@@ -11,7 +11,6 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from shutil import copyfileobj
 from typing import ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
@@ -20,6 +19,7 @@ from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
 from ...types.info import ObjectInfo, infoprop
+from ...util import copy_file_data
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -206,10 +206,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
            to allow for optimized in-place patching.'''
         with SpooledCompressedTempFile() as f:
             self._apply(source, cast(RWBinaryFile, f))
-
-            source.seek(0, os.SEEK_SET)
-            f.seek(0, os.SEEK_SET)
-            copyfileobj(f, source)
+            copy_file_data(f, source)
 
     def _read(self: Self, size: int, /) -> bytes:
         '''Actual implementation of reading data for read().
