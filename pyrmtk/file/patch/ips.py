@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 import os
-import struct
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Final, Self, cast
 from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
+from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
@@ -23,40 +23,87 @@ from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
 
-BE16: Final = struct.Struct('>H')
-BE24: Final = struct.Struct('>BH')
-BE32: Final = struct.Struct('>L')
+IPS_RECORD_STRUCT: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=3,
+        little_endian=False,
+        name='offset',
+    ),
+    Field(
+        type=FieldType.PASCAL_STRING,
+        size=2,
+        little_endian=False,
+        name='data',
+    ),
+))
 
+IPS32_RECORD_STRUCT: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=False,
+        name='offset',
+    ),
+    Field(
+        type=FieldType.PASCAL_STRING,
+        size=2,
+        little_endian=False,
+        name='data',
+    ),
+))
 
-def _be16_to_int(b: bytes) -> int:
-    return cast(int, BE16.unpack(b)[0])
+IPS_RLE_RECORD_STRUCT: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=3,
+        little_endian=False,
+        name='offset',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=2,
+        little_endian=False,
+        name='size',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=2,
+        little_endian=False,
+        name='rle_size',
+    ),
+    Field(
+        type=FieldType.FIXED_STRING,
+        size=1,
+        name='value',
+    ),
+))
 
-
-def _int_to_be16(v: int) -> bytes:
-    return BE16.pack(v)
-
-
-def _be24_to_int(b: bytes) -> int:
-    data = BE24.unpack(b)
-
-    return cast(int, (data[0] << 16) + data[1])
-
-
-def _int_to_be24(v: int) -> bytes:
-    assert v in range(0, 2 ** 24)
-
-    return BE24.pack(
-        (v & 0xff0000) >> 16,
-        v & 0x00ffff,
-    )
-
-
-def _be32_to_int(b: bytes) -> int:
-    return cast(int, BE32.unpack(b)[0])
-
-
-def _int_to_be32(v: int) -> bytes:
-    return BE32.pack(v)
+IPS32_RLE_RECORD_STRUCT: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=False,
+        name='offset',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=2,
+        little_endian=False,
+        name='size',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=2,
+        little_endian=False,
+        name='rle_size',
+    ),
+    Field(
+        type=FieldType.FIXED_STRING,
+        size=1,
+        name='value',
+    ),
+))
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -144,14 +191,19 @@ class IPSPatch(Patch):
         self._patched_ranges: list[range] = []
 
         self._file.seek(0)
+        data = self._file.read(-1)
 
-        match self._file.read(5):
+        match data[:5]:
             case b'PATCH':
                 self._off_sz = 3
-                decode_off = _be24_to_int
+                rec_struct = IPS_RECORD_STRUCT
+                rle_struct = IPS_RLE_RECORD_STRUCT
+                eof_marker = b'EOF'
             case b'IPS32':
                 self._off_sz = 4
-                decode_off = _be32_to_int
+                rec_struct = IPS32_RECORD_STRUCT
+                rle_struct = IPS32_RLE_RECORD_STRUCT
+                eof_marker = b'EEOF'
             case _:
                 raise InvalidPatch
 
@@ -159,60 +211,39 @@ class IPSPatch(Patch):
             if file_size(self._source) >= (1 << (8 * self._off_sz)):
                 raise InvalidSource('Source file too large')
 
-        while True:
-            offset = self._file.read(self._off_sz)
+        offset = 5
 
-            if offset in {b'EOF', b'EEOF'}:
+        while True:
+            if len(data[offset:]) < len(eof_marker):
+                raise InvalidPatch
+
+            if data[offset:offset + len(eof_marker)] == eof_marker:
                 break
 
-            if len(offset) < self._off_sz:
+            try:
+                d = rec_struct.unpack(data[offset:])
+            except (ValueError, TypeError):
                 raise InvalidPatch
 
-            size = self._file.read(2)
-
-            if len(size) < 2:
-                raise InvalidPatch
-
-            if size == b'\0\0':
-                rle_size = self._file.read(2)
-
-                if len(rle_size) < 2:
+            if not d['data']:
+                try:
+                    d = rle_struct.unpack(data[offset:])
+                except (ValueError, TypeError):
                     raise InvalidPatch
-
-                value = self._file.read(1)
-
-                if not value:
-                    raise InvalidPatch
-
-                off = decode_off(offset)
-                rle = _be16_to_int(rle_size)
-
-                if self._size is not None and off + rle > self._size:
-                    self._size = off + rle
 
                 self._records.append(IPSRLERecord(
-                    offset=off,
-                    size=0,
-                    rle_size=rle,
-                    value=value,
+                    offset=cast(int, d['offset']),
+                    rle_size=cast(int, d['rle_size']),
+                    value=cast(bytes, d['value']),
                 ))
             else:
-                off = decode_off(offset)
-                sz = _be16_to_int(size)
-
-                data = self._file.read(sz)
-
-                if len(data) < sz:
-                    raise InvalidPatch
-
-                if self._size is not None and off + sz > self._size:
-                    self._size = off + sz
-
                 self._records.append(IPSRecord(
-                    offset=off,
-                    size=sz,
-                    data=data,
+                    offset=cast(int, d['offset']),
+                    size=len(cast(bytes, d['data'])),
+                    data=cast(bytes, d['data']),
                 ))
+
+            offset += d.size
 
     @property
     def records(self: Self) -> tuple[IPSRecord | IPSRLERecord, ...]:
@@ -376,14 +407,23 @@ class IPSPatch(Patch):
                 change_end = False
 
         ret = bytearray(b'IPS32') if ips32 else bytearray(b'PATCH')
-        pack_off = _int_to_be32 if ips32 else _int_to_be24
+        rec_struct = IPS32_RECORD_STRUCT if ips32 else IPS_RECORD_STRUCT
+        rle_struct = IPS32_RLE_RECORD_STRUCT if ips32 else IPS_RLE_RECORD_STRUCT
 
         for f in regions:
             match f:
                 case IPSRecord():
-                    ret += (pack_off(f.offset) + _int_to_be16(f.size) + f.data)
+                    ret += rec_struct.pack((
+                        f.offset,
+                        f.data,
+                    ))
                 case IPSRLERecord():
-                    ret += (pack_off(f.offset) + _int_to_be16(0) + _int_to_be16(f.rle_size) + f.value)
+                    ret += rle_struct.pack((
+                        f.offset,
+                        0,
+                        f.rle_size,
+                        f.value,
+                    ))
                 case _:
                     raise RuntimeError
 
