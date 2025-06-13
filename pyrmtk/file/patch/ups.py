@@ -7,22 +7,76 @@ from __future__ import annotations
 
 import logging
 import os
-import struct
 import zlib
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, Self
+from typing import Final, Self, cast
 
 from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
-from .util import file_crc32, ups_decode_int, ups_encode_int
+from .util import file_crc32
+from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
 from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
+
+UPS_HEADER: Final = Structure((
+    Field(
+        type=FieldType.FIXED_STRING,
+        size=4,
+        name='magic',
+    ),
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+        name='source_size',
+    ),
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+        name='target_size',
+    ),
+))
+
+UPS_RECORD: Final = Structure((
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+        name='offset',
+    ),
+    Field(
+        type=FieldType.VARIABLE_STRING,
+        extra=b'\0',
+        name='data',
+    ),
+))
+
+UPS_TRAILER_PART1: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='source_checksum',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='target_checksum',
+    ),
+))
+
+UPS_TRAILER: Final = Structure(UPS_TRAILER_PART1.fields + (
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='patch_checksum',
+    ),
+))
+
+UPS_TRAILER_SIZE: Final = cast(int, UPS_TRAILER.size)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -98,13 +152,16 @@ class UPSPatch(Patch):
         self._records: list[UPSRecord] = []
 
         data = self._file.read(-1)
-        off = 0
 
-        self._source_checksum, self._output_checksum, self._patch_checksum = struct.unpack('<LLL', data[-12:])
-        data = data[4:-12]
+        header = UPS_HEADER.unpack(data)
+        trailer = UPS_TRAILER.unpack(data[-UPS_TRAILER_SIZE:])
 
-        self._source_size, consumed = ups_decode_int(data)
-        data = data[consumed:]
+        self._source_checksum = cast(int, trailer['source_checksum'])
+        self._output_checksum = cast(int, trailer['target_checksum'])
+        self._patch_checksum = cast(int, trailer['patch_checksum'])
+
+        self._source_size = cast(int, header['source_size'])
+        self._size = cast(int, header['target_size'])
 
         if self._source is not None:
             if self._source_size != file_size(self._source):
@@ -113,32 +170,29 @@ class UPSPatch(Patch):
             if self._source_checksum != file_crc32(self._source):
                 raise InvalidSource('Source file checksum mismatch')
 
-        self._size, consumed = ups_decode_int(data)
-        data = data[consumed:]
+        offset = header.size
+        patch_offset = 0
 
         while True:
-            rdo, consumed = ups_decode_int(data)
-            data = data[consumed:]
-            off += rdo
+            tmp = data[offset:-UPS_TRAILER_SIZE]
+            if len(tmp) <= 0:
+                break
 
             try:
-                value_end = data.index(0x00)
+                record = UPS_RECORD.unpack(tmp)
             except ValueError:
                 raise InvalidPatch
 
-            value = data[:value_end]
+            patch_offset += cast(int, record['offset'])
 
             self._records.append(UPSRecord(
-                offset=off,
-                rdo=rdo,
-                data=value,
+                offset=patch_offset,
+                rdo=cast(int, record['offset']),
+                data=cast(bytes, record['data']),
             ))
 
-            off += value_end + 1
-            data = data[value_end + 1:]
-
-            if not data:
-                break
+            patch_offset += len(cast(bytes, record['data'])) + 1
+            offset += record.size
 
     @property
     def records(self: Self) -> tuple[UPSRecord, ...]:
@@ -166,8 +220,9 @@ class UPSPatch(Patch):
         cur = file.tell()
         file.seek(0, os.SEEK_SET)
         patch_data = file.read(-1)
-        magic = patch_data[0:4]
-        csum = struct.unpack('<L', patch_data[-4:])[0]
+        magic = patch_data[:4]
+        trailer = UPS_TRAILER.unpack(patch_data[-12:])
+        csum = cast(int, trailer['patch_checksum'])
         file.seek(cur, os.SEEK_SET)
 
         head_match = magic == b'UPS1'
@@ -255,16 +310,22 @@ class UPSPatch(Patch):
                 last_changed = first_changed
                 change_data = bytearray()
 
-        ret = bytearray(b'UPS1')
-        ret += ups_encode_int(ssz)
-        ret += ups_encode_int(tsz)
+        ret = UPS_HEADER.pack((
+            b'UPS1',
+            ssz,
+            tsz,
+        ))
 
         for r in records:
-            ret += ups_encode_int(r.rdo) + r.data + b'\0'
+            ret += UPS_RECORD.pack((
+                r.rdo,
+                r.data,
+            ))
 
-        ret += struct.pack('<LL', scrc, tcrc)
-        crc = zlib.crc32(ret)
-        ret += struct.pack('<L', crc)
+        tmp = ret + UPS_TRAILER_PART1.pack((scrc, tcrc))
+
+        crc = zlib.crc32(tmp)
+        ret += UPS_TRAILER.pack((scrc, tcrc, crc))
 
         source.seek(scur, os.SEEK_SET)
         target.seek(tcur, os.SEEK_SET)

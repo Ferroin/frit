@@ -54,8 +54,8 @@ def test_UPSPatch_verify(
     '''Test UPSPatch.verify() with known valid patches.'''
     source = compressed_empty_file(s)
     patch = get_test_data(p)
-    ips = UPSPatch(patch, source)
-    ips.verify()
+    ups = UPSPatch(patch, source)
+    ups.verify()
 
 
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
@@ -69,8 +69,8 @@ def test_UPSPatch_apply(
     '''Test UPSPatch.apply() with known valid patches.'''
     source = empty_file(s)
     patch = get_test_data(p)
-    ips = UPSPatch(patch)
-    ips.apply(source)
+    ups = UPSPatch(patch)
+    ups.apply(source)
 
     for offset, size, value in e:
         source.seek(offset)
@@ -89,9 +89,9 @@ def test_UPSPatch_read(
     '''Test UPSPatch.read() with known valid patches.'''
     source = compressed_empty_file(s)
     patch = get_test_data(p)
-    ips = UPSPatch(patch, source)
+    ups = UPSPatch(patch, source)
 
     for offset, size, value in e:
-        ips.seek(offset)
-        data = ips.read(size)
+        ups.seek(offset)
+        data = ups.read(size)
         assert data == value
