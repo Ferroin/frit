@@ -11,6 +11,7 @@ import zlib
 
 from dataclasses import dataclass
 from enum import IntEnum, unique
+from math import ceil
 from pathlib import Path
 from typing import Final, Self, cast
 
@@ -179,7 +180,7 @@ class BPSPatch(Patch):
                         length=action_length,
                     ))
                 case BPSActionID.TARGET_READ:
-                    action_data = tmp[consumed:action_length + 1]
+                    action_data = tmp[consumed:consumed + action_length]
                     consumed += action_length
                     self._actions.append(BPSAction(
                         id=action_id,
@@ -279,22 +280,32 @@ class BPSPatch(Patch):
         target.truncate()
         src_rdo = 0
         tgt_rdo = 0
+        tgt_off = 0
+        last_off = 0
+        out_buf = bytearray()
 
         for idx, action in enumerate(self._actions):
             _logger.debug(f'Performing action {idx} ({action.id.name}) from {self.name} on {source.name}')
+
+            if len(out_buf) >= 65536:
+                target.write(out_buf)
+                last_off = tgt_off
+                out_buf = bytearray()
+
             match action.id:
                 case BPSActionID.SOURCE_READ:
-                    source.seek(target.tell(), os.SEEK_SET)
-                    buf = source.read(action.length)
-                    target.write(buf)
+                    source.seek(tgt_off, os.SEEK_SET)
+                    out_buf += source.read(action.length)
+                    tgt_off += action.length
                 case BPSActionID.TARGET_READ:
-                    target.write(action.data)
+                    out_buf += action.data
+                    tgt_off += action.length
                 case BPSActionID.SOURCE_COPY:
                     src_rdo += action.rdo
                     source.seek(src_rdo, os.SEEK_SET)
                     src_rdo += action.length
-                    buf = source.read(action.length)
-                    target.write(buf)
+                    out_buf += source.read(action.length)
+                    tgt_off += action.length
                 case BPSActionID.TARGET_COPY:
                     # This case is unfortunately more complicated because
                     # the length to copy may be longer than the current
@@ -303,20 +314,38 @@ class BPSPatch(Patch):
                     # If that is the case, then data that has already
                     # been copied is supposed to be copied again to fill
                     # the remaining length.
-                    #
-                    # This implementation chooses to optimize for code
-                    # simplicity over performance.
                     tgt_rdo += action.rdo
 
-                    for idx in range(tgt_rdo, tgt_rdo + action.length):
-                        target.seek(idx, os.SEEK_SET)
-                        buf = target.read(1)
+                    if tgt_rdo >= tgt_off:
+                        raise ApplyFailed
+                    elif tgt_rdo >= last_off:
+                        start = tgt_rdo - last_off
+                        tbuf = out_buf[start:start + action.length]
+                    else:
+                        target.write(out_buf)
+                        last_off = tgt_off
+                        out_buf = bytearray()
+                        target.seek(tgt_rdo, os.SEEK_SET)
+                        tbuf = bytearray(target.read(action.length))
                         target.seek(0, os.SEEK_END)
-                        target.write(buf)
+
+                    if (remaining := action.length - len(tbuf)) > 0:
+                        if len(tbuf) == 1:
+                            tbuf.extend(tbuf * remaining)
+                        elif len(tbuf) > remaining:
+                            tbuf.extend(tbuf[:remaining])
+                        else:
+                            tbuf.extend(tbuf * ceil(remaining / len(tbuf)))
+                            tbuf = tbuf[:action.length]
 
                     tgt_rdo += action.length
+                    tgt_off += action.length
+                    out_buf.extend(tbuf)
                 case _:
                     raise RuntimeError
+
+        if out_buf:
+            target.write(out_buf)
 
         _logger.info(f'Verifying successful application of patch {self.name}')
         if self._size != file_size(target):
