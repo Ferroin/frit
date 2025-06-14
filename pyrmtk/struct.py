@@ -111,11 +111,16 @@ class FieldType(Enum):
        _without_ the terminator byte. Endianess is ignored.
 
        PASCAL_STRING indicates a variable-length byte string with the
-       length encoded as an integer at the start of the string. The size
+       length encoded as an INTEGER at the start of the string. The size
        parameter indicates the number of bytes used for the integer that
        encodes the length. Parsed to a bytes object without the length
        bytes. Endianess impacts the parsing of the length, but not the
        parsing of the rest of the string.
+
+       BEATS_STRING indicates a variable length byte string with the
+       length encoded as a BEATS_VARIABLE_INTEGER at the start of the
+       string. The size and extra parameters are ignored. Parsed to a
+       bytes object without the length bytes. Endianess is ignored.
 
        COMPOUND indicates a fixed-width unsigned integer that should be
        parsed as a series of bit-packed sub-fields. The size parameter
@@ -134,6 +139,7 @@ class FieldType(Enum):
     FIXED_STRING = auto()
     VARIABLE_STRING = auto()
     PASCAL_STRING = auto()
+    BEATS_STRING = auto()
     COMPOUND = auto()
 
 
@@ -190,6 +196,7 @@ class Field:
         if self.type not in {
             FieldType.PACKED_BCD,
             FieldType.VARIABLE_STRING,
+            FieldType.BEATS_STRING,
             FieldType.COMPOUND,
         } and self.extra is not None:
             raise ValueError(f'Extra data is not supported for {self.type.name}')
@@ -197,6 +204,7 @@ class Field:
         if self.type in {
             FieldType.BEATS_VARIABLE_INTEGER,
             FieldType.VARIABLE_STRING,
+            FieldType.BEATS_STRING,
             FieldType.COMPOUND,
         }:
             if self.size != 0:
@@ -353,17 +361,17 @@ def _pack_beats_integer(value: int, _field: Field) -> bytes:
     if value < 0:
         raise ValueError('Values for BEATS_VARIABLE_INTEGER must be non-negative integers')
 
-    ret = bytearray()
+    ret = []
 
     while True:
         x = value & 0x7f
         value >>= 7
 
         if value == 0:
-            ret += bytearray([0x80 | x])
+            ret.append(0x80 | x)
             break
 
-        ret += bytearray([x])
+        ret.append(x)
         value -= 1
 
     return bytes(ret)
@@ -467,6 +475,25 @@ def _pack_pascal_string(value: bytes, field: Field) -> bytes:
         sz = _pack_integer(len(value), field)
     except ValueError:
         raise ValueError(f'Bytes object is too long to pack into a Pascal string using a {field.size} byte size field')
+
+    return sz + value
+
+
+def _unpack_beats_string(data: bytes, field: Field) -> tuple[bytes, int]:
+    size, consumed = _unpack_beats_integer(data, field)
+    total = consumed + size
+
+    if len(data) < total:
+        raise ValueError('Insufficient data to unpack')
+
+    return (
+        data[consumed:total],
+        total,
+    )
+
+
+def _pack_beats_string(value: bytes, field: Field) -> bytes:
+    sz = _pack_beats_integer(len(value), field)
 
     return sz + value
 
@@ -651,6 +678,7 @@ _FIELD_UNPACKERS: Final = frozendict({
     FieldType.FIXED_STRING: _unpack_fixed_string,
     FieldType.VARIABLE_STRING: _unpack_variable_string,
     FieldType.PASCAL_STRING: _unpack_pascal_string,
+    FieldType.BEATS_STRING: _unpack_beats_string,
     FieldType.COMPOUND: _unpack_compound,
 })
 
@@ -669,6 +697,7 @@ _FIELD_PACKERS: Final[
     FieldType.FIXED_STRING: _pack_fixed_string,
     FieldType.VARIABLE_STRING: _pack_variable_string,
     FieldType.PASCAL_STRING: _pack_pascal_string,
+    FieldType.BEATS_STRING: _pack_beats_string,
     FieldType.COMPOUND: _pack_compound,
 })
 
@@ -681,6 +710,7 @@ _FIELD_TYPES: Final = frozendict({
     FieldType.FIXED_STRING: bytes,
     FieldType.VARIABLE_STRING: bytes,
     FieldType.PASCAL_STRING: bytes,
+    FieldType.BEATS_STRING: bytes,
 })
 
 

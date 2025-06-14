@@ -7,22 +7,72 @@ from __future__ import annotations
 
 import logging
 import os
-import struct
 import zlib
 
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import Final, Self
+from typing import Final, Self, cast
 
 from .base import Patch, PatchMeta
 from .exceptions import ApplyFailed, InvalidSource
-from .util import file_crc32, file_size, ups_decode_int
+from .util import file_crc32
+from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infoprop
+from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
+
+BEATS_HEADER: Final = Structure((
+    Field(
+        type=FieldType.FIXED_STRING,
+        size=4,
+        name='magic',
+    ),
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+        name='source_size',
+    ),
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+        name='output_size',
+    ),
+    Field(
+        type=FieldType.BEATS_STRING,
+        name='metadata',
+    ),
+))
+
+BEATS_INTEGER: Final = Structure((
+    Field(
+        type=FieldType.BEATS_VARIABLE_INTEGER,
+    ),
+))
+
+BEATS_TRAILER: Final = Structure((
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='source_checksum',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='target_checksum',
+    ),
+    Field(
+        type=FieldType.INTEGER,
+        size=4,
+        little_endian=True,
+        name='patch_checksum',
+    ),
+))
+
+BEATS_TRAILER_SIZE: Final = cast(int, BEATS_TRAILER.size)
 
 
 @unique
@@ -89,11 +139,16 @@ class BPSPatch(Patch):
 
         data = self._file.read(-1)
 
-        self._source_checksum, self._output_checksum, self._patch_checksum = struct.unpack('<LLL', data[-12:])
-        data = data[4:-12]
+        header = BEATS_HEADER.unpack(data)
+        trailer = BEATS_TRAILER.unpack(data[-BEATS_TRAILER_SIZE:])
 
-        self._input_size, consumed = ups_decode_int(data)
-        data = data[consumed:]
+        self._input_size = cast(int, header['source_size'])
+        self._size = cast(int, header['output_size'])
+        self._metadata = cast(bytes, header['metadata'])
+
+        self._source_checksum = cast(int, trailer['source_checksum'])
+        self._output_checksum = cast(int, trailer['target_checksum'])
+        self._patch_checksum = cast(int, trailer['patch_checksum'])
 
         if self._source is not None:
             if self._input_size != file_size(self._source):
@@ -102,21 +157,17 @@ class BPSPatch(Patch):
             if self._source_checksum != file_crc32(self._source):
                 raise InvalidSource('Source file checksum mismatch')
 
-        self._size, consumed = ups_decode_int(data)
-        data = data[consumed:]
+        offset = header.size
 
-        metadata_size, consumed = ups_decode_int(data)
-        data = data[consumed:]
+        while True:
+            tmp = data[offset:-BEATS_TRAILER_SIZE]
 
-        if metadata_size > 0:
-            self._metadata = data[:metadata_size]
-            data = data[metadata_size:]
-        else:
-            self._metadata = b''
+            if len(tmp) == 0:
+                break
 
-        while data:
-            value, consumed = ups_decode_int(data)
-            data = data[consumed:]
+            action = BEATS_INTEGER.unpack(tmp)
+            consumed = action.size
+            value = cast(int, action[0])
 
             action_id = BPSActionID(value & 0x03)
             action_length = (value >> 2) + 1
@@ -128,16 +179,17 @@ class BPSPatch(Patch):
                         length=action_length,
                     ))
                 case BPSActionID.TARGET_READ:
-                    action_data = data[:action_length]
-                    data = data[action_length:]
+                    action_data = tmp[consumed:action_length + 1]
+                    consumed += action_length
                     self._actions.append(BPSAction(
                         id=action_id,
                         length=action_length,
                         data=action_data,
                     ))
                 case BPSActionID.SOURCE_COPY | BPSActionID.TARGET_COPY:
-                    rdo, consumed = ups_decode_int(data)
-                    data = data[consumed:]
+                    rdo_data = BEATS_INTEGER.unpack(tmp[consumed:])
+                    consumed += rdo_data.size
+                    rdo = cast(int, rdo_data[0])
                     rdo = (-1 if rdo & 0x1 else 1) * (rdo >> 1)
                     self._actions.append(BPSAction(
                         id=action_id,
@@ -146,6 +198,8 @@ class BPSPatch(Patch):
                     ))
                 case _:
                     raise RuntimeError
+
+            offset += consumed
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -165,6 +219,11 @@ class BPSPatch(Patch):
         }
 
     @property
+    def actions(self: Self) -> tuple[BPSAction, ...]:
+        '''A sequence of the actions in the patch.'''
+        return tuple(self._actions)
+
+    @property
     def metadata(self: Self) -> bytes:
         '''Embedded metadata from the patch.'''
         return self._metadata
@@ -174,9 +233,12 @@ class BPSPatch(Patch):
         cur = file.tell()
         file.seek(0, os.SEEK_SET)
         patch_data = file.read(-1)
-        magic = patch_data[0:4]
-        csum = struct.unpack('<L', patch_data[-4:])[0]
         file.seek(cur, os.SEEK_SET)
+
+        header = BEATS_HEADER.unpack(patch_data)
+        trailer = BEATS_TRAILER.unpack(patch_data[-BEATS_TRAILER_SIZE:])
+        magic = cast(bytes, header['magic'])
+        csum = cast(int, trailer['patch_checksum'])
 
         head_match = magic == b'BPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
