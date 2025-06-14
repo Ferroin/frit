@@ -7,17 +7,16 @@ from __future__ import annotations
 
 import logging
 import os
-import struct
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from .data import HeaderData, HeaderDataMeta
 from .exceptions import BadHeader
-from .fields import (FixedHeaderFieldMeta, HeaderFieldMap, HeaderFieldMapAny, HeaderFields,
-                     HeaderFieldSequenceMeta, HeaderFieldSubMap, HeaderFieldValue, VariableHeaderFieldMeta)
+from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta
+from ...struct import Data, Structure
 from ...types.info import ObjectInfo, infoprop
 from ...util import file_size
 
@@ -35,7 +34,6 @@ class _HeaderMetaBase(ObjectInfo):
     name: str
     regex: re.Pattern
     required: bool = True
-    little_endian: bool = False
     data: Sequence[HeaderDataMeta]
 
 
@@ -68,19 +66,18 @@ class FixedHeaderMeta(_HeaderMetaBase):
        `data` is a sequence of HeaderDataMeta objects describing the
        actual data encoded by the header.'''
     offset: int | Sequence[int] = 0
-    fields: Sequence[FixedHeaderFieldMeta]
+    fields: Sequence[HeaderFieldMeta]
 
     @property
     def size(self: Self) -> int:
+        assert self.structure.size is not None
+
         return self.structure.size
 
     @cached_property
-    def structure(self: Self) -> struct.Struct:
-        return struct.Struct(
-            ('<' if self.little_endian else '>') +
-            ''.join([
-                x.fmt for x in self.fields
-            ])
+    def structure(self: Self) -> Structure:
+        return Structure(
+            self.fields,
         )
 
     @property
@@ -90,7 +87,6 @@ class FixedHeaderMeta(_HeaderMetaBase):
             'regex': repr(self.regex.pattern),
             'offset': self.offset if isinstance(self.offset, int) else list(self.offset),  # type: ignore
             'size': self.size,
-            'little_endian': self.little_endian,
             'required': self.required,
             'fields': [
                 x.info for x in self.fields
@@ -99,6 +95,10 @@ class FixedHeaderMeta(_HeaderMetaBase):
                 x.info for x in self.data
             ],
         }
+
+    def __post_init__(self: Self) -> None:
+        if any([x.variable for x in self.fields]):
+            raise ValueError('Variable length fields must use VariableHeaderMeta, not FixedHeaderMeta')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -118,8 +118,6 @@ class VariableHeaderMeta(_HeaderMetaBase):
 
        `end_range` is a range describing the file offsets where the header may end.
 
-       `little_endian` indicates if the header is little endian or big endian.
-
        `required` indicates whether the header is required.
 
        `fields` is a sequence of HeaderFieldMeta objects describing the
@@ -130,7 +128,7 @@ class VariableHeaderMeta(_HeaderMetaBase):
     min_offset: int
     min_size: int
     max_size: int
-    fields: Sequence[FixedHeaderFieldMeta | VariableHeaderFieldMeta | HeaderFieldSequenceMeta]
+    fields: Sequence[HeaderFieldMeta | HeaderFieldSequenceMeta]
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -140,7 +138,6 @@ class VariableHeaderMeta(_HeaderMetaBase):
             'min_offset': self.min_offset,
             'min_size': self.min_size,
             'max_size': self.max_size,
-            'little_endian': self.little_endian,
             'required': self.required,
             'fields': [
                 x.info for x in self.fields
@@ -219,21 +216,14 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
     def __init_fixed_header_from_data(self: Self, data: bytes) -> None:
         assert isinstance(self.META, FixedHeaderMeta)
 
-        fields: HeaderFieldMap = dict()
-
         if len(data) != self.META.size:
             raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.size} bytes instead.')
 
         if self.META.regex.fullmatch(data) is None:
             raise BadHeader('Header data does not match the required format')
 
-        for f, v in zip(
-            self.META.fields,
-            self.META.structure.unpack(data),
-        ):
-            fields = self.__store_field(v, f, fields)
-
-        self.__fields = HeaderFields(fields)
+        field_data = self.META.structure.unpack(data)
+        self.__fields = HeaderFields(field_data)
         self.__raw = data
 
     def __init_variable_header(self: Self, file: ROBinaryFile) -> None:
@@ -251,41 +241,37 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
         self.__raw = data
 
         for f in self.META.fields:
+            if f.name is None:
+                raise RuntimeError
+
             match f:
-                case FixedHeaderFieldMeta():
-                    data, fields = self.__extract_single_fixed_field(data, f, fields)
-                case VariableHeaderFieldMeta():
-                    data, fields = self.__extract_variable_field(data, f, fields)
+                case HeaderFieldMeta():
+                    s = Structure((f,))
+                    v = s.unpack(data)
+                    data = data[v.size:]
+                    fields[f.name] = v[f.name]
                 case HeaderFieldSequenceMeta():
                     max_fields = f.max_count
-                    items: list[HeaderFieldSubMap] = []
+                    items: list[Data] = []
 
                     if max_fields is None:
                         max_fields = 65536
 
                     while len(items) < max_fields:
-                        new_fields: HeaderFieldSubMap = dict()
-                        tdata = data
+                        s = Structure(f.fields)
 
                         try:
-                            for g in f.fields:
-                                match g:
-                                    case FixedHeaderFieldMeta():
-                                        tdata, new_fields = self.__extract_single_fixed_field(tdata, g, new_fields)
-                                    case VariableHeaderFieldMeta():
-                                        tdata, new_fields = self.__extract_variable_field(tdata, g, new_fields)
-                                    case _:
-                                        raise RuntimeError
-
-                            data = tdata
-                            items.append(new_fields)
-                        except (BadHeader, struct.error):
+                            v = s.unpack(data)
+                        except ValueError:
                             break
+
+                        data = data[v.size:]
+                        items.append(v)
 
                     if len(items) < f.min_count:
                         raise BadHeader(f'Insufficient copies of field {f.name}')
 
-                    fields[f.name] = items
+                    fields[f.name] = items  # type: ignore
                 case _:
                     raise RuntimeError
 
@@ -337,85 +323,6 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
     def offset(self: Self) -> int:
         '''The offset in the ROM file that the header was loaded from.'''
         return self.__offset
-
-    @overload
-    def __extract_single_fixed_field(
-        self: Self,
-        data: bytes,
-        field: FixedHeaderFieldMeta,
-        fields: HeaderFieldMap,
-    ) -> tuple[bytes, HeaderFieldMap]: ...
-
-    @overload
-    def __extract_single_fixed_field(
-        self: Self,
-        data: bytes,
-        field: FixedHeaderFieldMeta,
-        fields: HeaderFieldSubMap,
-    ) -> tuple[bytes, HeaderFieldSubMap]: ...
-
-    def __extract_single_fixed_field(
-        self: Self,
-        data: bytes,
-        field: FixedHeaderFieldMeta,
-        fields: HeaderFieldMapAny,
-    ) -> tuple[bytes, HeaderFieldMapAny]:
-        fmt = f'{"<" if self.META.little_endian else ">"}{field.fmt}'
-        sz = struct.calcsize(fmt)
-        v = struct.unpack(fmt, data[:sz])
-        return data[sz:], self.__store_field(v[0], field, fields)
-
-    @overload
-    @staticmethod
-    def __extract_variable_field(data: bytes, field: VariableHeaderFieldMeta, fields: HeaderFieldMap) -> tuple[bytes, HeaderFieldMap]: ...
-
-    @overload
-    @staticmethod
-    def __extract_variable_field(data: bytes, field: VariableHeaderFieldMeta, fields: HeaderFieldSubMap) -> tuple[bytes, HeaderFieldSubMap]: ...
-
-    @staticmethod
-    def __extract_variable_field(data: bytes, field: VariableHeaderFieldMeta, fields: HeaderFieldMapAny) -> tuple[bytes, HeaderFieldMapAny]:
-        values = field.regex.match(data)
-
-        if values is None:
-            raise BadHeader(f'Could not parse field {field.name}')
-
-        fields[field.name] = field.parse(values[1])
-        data = data[len(values[0]):]
-
-        return data, fields
-
-    @overload
-    @staticmethod
-    def __store_field(value: HeaderFieldValue, field: FixedHeaderFieldMeta, fields: HeaderFieldMap) -> HeaderFieldMap: ...
-
-    @overload
-    @staticmethod
-    def __store_field(value: HeaderFieldValue, field: FixedHeaderFieldMeta, fields: HeaderFieldSubMap) -> HeaderFieldSubMap: ...
-
-    @staticmethod
-    def __store_field(value: HeaderFieldValue, field: FixedHeaderFieldMeta, fields: HeaderFieldMapAny) -> HeaderFieldMapAny:
-        if field.subfields:
-            if not isinstance(value, int):
-                raise RuntimeError
-
-            f = dict()
-            v = value
-
-            for subfield in reversed(field.subfields):
-                mask = int('1' * subfield.size, base=2)
-                f[subfield.name] = v & mask
-
-                if subfield.size == 1:
-                    f[subfield.name] = bool(f[subfield.name])
-
-                v = v >> subfield.size
-
-            fields[field.name] = f
-        else:
-            fields[field.name] = value
-
-        return fields
 
     def __populate_data_item(self: Self, key: str) -> None:
         if key in self.__data:

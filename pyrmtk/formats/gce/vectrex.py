@@ -12,7 +12,7 @@ from typing import Final
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header.core import ROMHeader, VariableHeaderMeta
 from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderFieldSequenceMeta, VariableHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta, HeaderFieldSequenceMeta
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
@@ -63,47 +63,54 @@ class VectrexHeader(ROMHeader):
         min_offset=0,
         min_size=19,
         max_size=512,
-        little_endian=False,
         required=True,
         fields=(
-            VariableHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Copyright String',
-                regex=VECTREX_STRING_REGEX,
+                type=FieldType.VARIABLE_STRING,
+                extra=b'\x80',
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Startup Music Address',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
             HeaderFieldSequenceMeta(
                 name='Title Data',
                 min_count=1,
                 max_count=None,
                 fields=(
-                    FixedHeaderFieldMeta(
+                    HeaderFieldMeta(
                         name='Line Height',
-                        fmt='B',
+                        type=FieldType.INTEGER,
+                        size=1,
                     ),
-                    FixedHeaderFieldMeta(
+                    HeaderFieldMeta(
                         name='Line Width',
-                        fmt='B',
+                        type=FieldType.INTEGER,
+                        size=1,
                     ),
-                    FixedHeaderFieldMeta(
+                    HeaderFieldMeta(
                         name='Line Position Y',
-                        fmt='b',
+                        type=FieldType.SIGNED_INTEGER,
+                        size=1,
                     ),
-                    FixedHeaderFieldMeta(
+                    HeaderFieldMeta(
                         name='Line Position X',
-                        fmt='b',
+                        type=FieldType.SIGNED_INTEGER,
+                        size=1,
                     ),
-                    VariableHeaderFieldMeta(
+                    HeaderFieldMeta(
                         name='Title Line',
-                        regex=VECTREX_STRING_REGEX,
+                        type=FieldType.VARIABLE_STRING,
+                        extra=b'\x80',
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='End of Header Marker',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
         ),
         data=(

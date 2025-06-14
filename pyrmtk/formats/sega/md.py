@@ -17,7 +17,7 @@ from frozendict import frozendict
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC, RAUnsupported
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -416,76 +416,92 @@ class MDHeader(ROMHeader):
         name='Sega Mega Drive / Genesis / 32X cartridge header',
         regex=MD_HEADER_REGEX,
         offset=0x100,
-        little_endian=False,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Sega Logo',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='System Type',
-                fmt='12s',
+                type=FieldType.FIXED_STRING,
+                size=12,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Copyright and Release Date',
-                fmt='16s',
+                type=FieldType.FIXED_STRING,
+                size=16,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Domestic Game Title',
-                fmt='48s',
+                type=FieldType.FIXED_STRING,
+                size=48,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Overseas Game Title',
-                fmt='48s',
+                type=FieldType.FIXED_STRING,
+                size=48,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Serial Number',
-                fmt='14s',
+                type=FieldType.FIXED_STRING,
+                size=14,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Checksum',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Device Support',
-                fmt='16s',
+                type=FieldType.FIXED_STRING,
+                size=16,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Start Address',
-                fmt='I',
+                type=FieldType.INTEGER,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM End Address',
-                fmt='I',
+                type=FieldType.INTEGER,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='RAM Start Address',
-                fmt='I',
+                type=FieldType.INTEGER,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='RAM End Address',
-                fmt='I',
+                type=FieldType.INTEGER,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Extra Memory',
-                fmt='12s',
+                type=FieldType.FIXED_STRING,
+                size=12,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Modem Support',
-                fmt='12s',
+                type=FieldType.FIXED_STRING,
+                size=12,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 1',
-                fmt='40s',
+                type=FieldType.FIXED_STRING,
+                size=40,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Region Support',
-                fmt='3s',
+                type=FieldType.FIXED_STRING,
+                size=3,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 2',
-                fmt='13s',
+                type=FieldType.FIXED_STRING,
+                size=13,
             ),
         ),
         data=(

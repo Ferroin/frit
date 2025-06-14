@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
@@ -154,56 +154,67 @@ class GBAHeader(ROMHeader):
         name='Game Boy Advance cartridge header',
         regex=GBA_HEADER_REGEX,
         offset=0,
-        little_endian=False,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reset Vector',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Nintendo Logo',
-                fmt='156s',
+                type=FieldType.FIXED_STRING,
+                size=156,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game Title',
-                fmt='12s',
+                type=FieldType.FIXED_STRING,
+                size=12,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game Code',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Manufacturer Code',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Fixed Flag',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Main Unit Code',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Device Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 1',
-                fmt='7s',
+                type=FieldType.FIXED_STRING,
+                size=7,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Version',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Header Checksum',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 2',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
         ),
         data=(

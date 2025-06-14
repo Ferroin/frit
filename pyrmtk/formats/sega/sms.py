@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Final, cast
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderSubFieldMeta
-from ...util import decode_bcd, file_size
+from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -111,7 +111,7 @@ def _validate_sms_checksum(value: int, header: ROMHeader, file: ROBinaryFile) ->
 
 def _parse_product_code(header: ROMHeader) -> int:
     '''Parse the product code from a SMS header.'''
-    ret = decode_bcd(header.fields.get_value(bytes, 'Product Code'))
+    ret = header.fields.get_value(int, 'Product Code')
     ret += 10000 * header.fields.get_value(int, 'Data 0', 'Product Code')
 
     return ret
@@ -223,49 +223,57 @@ class SMSHeader(ROMHeader):
             0x3ff0,
             0x1ff0,
         ),
-        little_endian=True,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Sega Logo',
-                fmt='8s',
+                type=FieldType.FIXED_STRING,
+                size=8,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reserved Bytes',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Checksum',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Product Code',
-                fmt='2s',
+                type=FieldType.PACKED_BCD,
+                extra=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Data 0',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Product Code',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Version',
+                        type=CompoundFieldType.INTEGER,
                         size=4
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Data 1',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Region',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='ROM Size',
+                        type=CompoundFieldType.INTEGER,
                         size=4
                     ),
                 ),
@@ -323,11 +331,11 @@ def _validate_cm_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) ->
 
 def _parse_cm_build_date(header: ROMHeader) -> str:
     '''Parse the build date from a Codemasters header.'''
-    day = decode_bcd(header.fields.get_value(int, 'Build Day'))
-    month = decode_bcd(header.fields.get_value(int, 'Build Month'))
-    year = decode_bcd(header.fields.get_value(int, 'Build Year'))
-    hour = decode_bcd(header.fields.get_value(int, 'Build Hour'))
-    minute = decode_bcd(header.fields.get_value(int, 'Build Minute'))
+    day = header.fields.get_value(int, 'Build Day')
+    month = header.fields.get_value(int, 'Build Month')
+    year = header.fields.get_value(int, 'Build Year')
+    hour = header.fields.get_value(int, 'Build Hour')
+    minute = header.fields.get_value(int, 'Build Minute')
     unknown = f'Unknown ({day} {month} {year} {hour} {minute})'
 
     if year < 86:
@@ -402,48 +410,59 @@ class CodemastersHeader(ROMHeader):
         name='Sega Master System / Game Gear Codemasters header',
         regex=CM_HEADER_REGEX,
         offset=0x7fe0,
-        little_endian=True,
         required=False,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Build Day',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Build Month',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Build Year',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Build Hour',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Build Minute',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Checksum',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Checksum Complement',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding',
-                fmt='6s',
+                type=FieldType.FIXED_STRING,
+                size=6,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Sega Logo',
-                fmt='8s',
+                type=FieldType.FIXED_STRING,
+                size=8,
             ),
         ),
         data=(
@@ -478,18 +497,19 @@ class CodemastersHeader(ROMHeader):
 
 def _parse_sdsc_version(header: ROMHeader) -> str:
     '''Parse the version from a SDSC header.'''
-    major = decode_bcd(header.fields.get_value(int, 'Major Version'))
-    minor = decode_bcd(header.fields.get_value(int, 'Minor Version'))
+    major = header.fields.get_value(int, 'Major Version')
+    minor = header.fields.get_value(int, 'Minor Version')
 
     return f'{major}.{minor}'
 
 
 def _parse_sdsc_build_date(header: ROMHeader) -> str:
     '''Parse the build date from a SDSC header.'''
-    date = header.fields.get_value(bytes, 'Build Date')
-    day = decode_bcd(date[0])
-    month = decode_bcd(date[1])
-    year = decode_bcd(date[2]) * 100 + decode_bcd(date[3])
+    day = header.fields.get_value(int, 'Build Day')
+    month = header.fields.get_value(int, 'Build Month')
+    year1 = header.fields.get_value(int, 'Build Year 1')
+    year2 = header.fields.get_value(int, 'Build Year 2')
+    year = year2 * 100 + year1
 
     return f'{year:04}-{month:02}-{day:02}'
 
@@ -547,40 +567,65 @@ class SDSCHeader(ROMHeader):
             0x3fe0,
             0x1fe0,
         ),
-        little_endian=True,
         required=False,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='SDSC Marker',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Major Version',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Minor Version',
-                fmt='B',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
-                name='Build Date',
-                fmt='4s',
+            HeaderFieldMeta(
+                name='Build Day',
+                type=FieldType.PACKED_BCD,
+                extra=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
+                name='Build Month',
+                type=FieldType.PACKED_BCD,
+                extra=2,
+            ),
+            HeaderFieldMeta(
+                name='Build Year 1',
+                type=FieldType.PACKED_BCD,
+                extra=2,
+            ),
+            HeaderFieldMeta(
+                name='Build Year 2',
+                type=FieldType.PACKED_BCD,
+                extra=2,
+            ),
+            HeaderFieldMeta(
                 name='Author Pointer',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Name Pointer',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Description Pointer',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Sega Logo',
-                fmt='8s',
+                type=FieldType.FIXED_STRING,
+                size=8,
             ),
         ),
         data=(

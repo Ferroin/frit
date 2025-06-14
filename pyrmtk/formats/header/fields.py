@@ -5,24 +5,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final, Self, cast
+from typing import Any, Final, Self, cast
 
 import frozendict
 
+from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
 from ...types.info import ObjectInfo, infoprop
 
-if TYPE_CHECKING:
-    import re
-
-type HeaderFieldValue = int | bool | float | bytes
-type HeaderFieldSequence = list[dict[str, HeaderFieldValue | dict[str, int | bool]]]
-type ImmutableHeaderFieldSequence = tuple[frozendict.frozendict[str, HeaderFieldValue | frozendict.frozendict[str, int | bool]], ...]
-type ImmutableHeaderFieldEntry = HeaderFieldValue | frozendict.frozendict[str, int | bool] | ImmutableHeaderFieldSequence
-type HeaderFieldMap = dict[str, HeaderFieldValue | dict[str, int | bool] | HeaderFieldSequence]
-type ImmutableHeaderFieldMap = frozendict.frozendict[str, ImmutableHeaderFieldEntry]
-type HeaderFieldSubMap = dict[str, HeaderFieldValue | dict[str, int | bool]]
+type HeaderFieldValue = int | float | bytes | CompoundData
+type HeaderFieldSequence = list[Data | dict[str, HeaderFieldValue | dict[str, int | bool]]]
+type ImmutableHeaderFieldSequence = tuple[Data | Mapping[str, HeaderFieldValue | Mapping[str, int | bool]], ...]
+type ImmutableHeaderFieldEntry = HeaderFieldValue | Mapping[str, int | bool] | CompoundData | ImmutableHeaderFieldSequence
+type HeaderFieldMap = dict[str, HeaderFieldValue | HeaderFieldSequence]
+type ImmutableHeaderFieldMap = Mapping[str, ImmutableHeaderFieldEntry]
+type HeaderFieldSubMap = dict[str, HeaderFieldValue]
 type HeaderFieldMapAny = HeaderFieldMap | HeaderFieldSubMap
 
 
@@ -35,8 +33,11 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         '__data',
     )
 
-    def __init__(self: Self, data: HeaderFieldMap | ImmutableHeaderFieldMap) -> None:
-        self.__data = cast(ImmutableHeaderFieldMap, frozendict.deepfreeze(data))
+    def __init__(self: Self, data: HeaderFieldMap | ImmutableHeaderFieldMap | Data) -> None:
+        if isinstance(data, Data):
+            self.__data: Data | ImmutableHeaderFieldMap = data
+        else:
+            self.__data = cast(ImmutableHeaderFieldMap, frozendict.deepfreeze(data))
 
     def __len__(self: Self) -> int:
         return len(self.__data)
@@ -45,7 +46,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         return self.__data[key]
 
     def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__data)
+        return iter(self.__data)  # type: ignore
 
     def get_value[T](self: Self, t: type[T], field: str, subfield: str | None = None) -> T:
         '''Get a value of the specified type from the specified field and subfield.
@@ -56,7 +57,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         f = self[field]
 
         if subfield is not None:
-            if not isinstance(f, frozendict.frozendict):
+            if not (isinstance(f, frozendict.frozendict) or isinstance(f, CompoundData)):
                 raise RuntimeError
 
             f = f[subfield]
@@ -71,8 +72,10 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
 
            Raises KeyError if the field and/or subfield do not exist.
 
-           Raises RuntimeError if the value in the field is not a sequence
-           of the requested type.'''
+           Raises RuntimeError if the value in the field is not a sequence.'''
+        if isinstance(self.__data, Data):
+            raise RuntimeError
+
         f = self[field]
 
         if not isinstance(f, tuple):
@@ -90,82 +93,87 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderSubFieldMeta(ObjectInfo):
-    '''Dataclass for describing the properties of a subfield in a ROM header.
-
-       This is used to represent sub-byte bitfields in ROM headers.
-
-       `name` is the name of the field.
-
-       `size` is the size in bits of the subfield.'''
-    name: str
-    size: int
-
-    @property
-    def info(self: Self) -> dict[str, infoprop]:
-        return {
-            'name': self.name,
-            'size': self.size,
-        }
-
-
-@dataclass(kw_only=True, frozen=True, slots=True)
-class _HeaderFieldMetaBase(ObjectInfo):
-    '''Base class for other HeaderField metadata objects.'''
-    name: str
-
-
-@dataclass(kw_only=True, frozen=True, slots=True)
-class FixedHeaderFieldMeta(_HeaderFieldMetaBase):
+class HeaderFieldMeta(Field, ObjectInfo):
     '''Dataclass for describing the properties of a fixed-size field in a ROM header.
 
-       `name` is the name of the field.
-
-       `fmt` is a struct.Struct style format character for unpacking the field.
-
-       `subfields` is a sequence of HeaderSubFieldMeta objects describing
-       the sub-fields within the field.'''
-    fmt: str
-    subfields: Sequence[HeaderSubFieldMeta] = tuple()
-
+       Follows the format of pyrmtk.struct.Field objects, except that the name is required.'''
     @property
     def info(self: Self) -> dict[str, infoprop]:
-        return {
+        ret: dict[str, infoprop] = {
             'name': self.name,
-            'fmt': self.fmt,
-            'subfields': {
-                x.name: x.size for x in self.subfields
+            'type': self.type.name,
+        }
+
+        if self.type in {
+            FieldType.INTEGER,
+            FieldType.SIGNED_INTEGER,
+            FieldType.FLOAT,
+            FieldType.FIXED_STRING,
+            FieldType.PASCAL_STRING,
+            FieldType.COMPOUND,
+        }:
+            ret |= {
+                'size': self.size,
             }
-        }
+
+        if self.type in {
+            FieldType.INTEGER,
+            FieldType.SIGNED_INTEGER,
+            FieldType.FLOAT,
+            FieldType.PASCAL_STRING,
+        }:
+            ret |= {
+                'byte_order': 'little endian' if self.little_endian else 'big endian',
+            }
+
+        if self.type is FieldType.PACKED_BCD:
+            ret |= {
+                'digits': self.extra,
+            }
+
+        if self.type is FieldType.VARIABLE_STRING:
+            ret |= {
+                'terminator': self.extra,
+            }
+
+        if self.type is FieldType.COMPOUND:
+            ret |= {
+                'subfields': [
+                    x.info for x in self.extra
+                ],
+            }
+
+        return ret
+
+    def __post_init__(self: Self) -> None:
+        Field.__post_init__(self)
+
+        if self.name is None:
+            raise ValueError('Must specify name for header field.')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class VariableHeaderFieldMeta(_HeaderFieldMetaBase):
-    '''Dataclass for describing the properties of a variable length field in a ROM header.
+class CompoundFieldMeta(CompoundField, ObjectInfo):
+    '''Dataclass describing a subfield of a COMPOUND header field.
 
-       `name` is the name of the field.
-
-       `regex` is a re.Pattern object that matches the field at the
-       start of a byte string. The match() method of this object will
-       be called on the data and should return a re.Match object with
-       exactly one capture group (which must contain the header data
-       without any framing such as string terminators).
-
-       `parse` is an optional function that can be used to convert the
-       matched header data into an integer, boolean, or float if needed.'''
-    regex: re.Pattern
-    parse: Callable[[bytes], HeaderFieldValue] = lambda x: x
-
+       Follows the format of pyrmtk.struct.CompoundField objects, except that the name is required.'''
     @property
     def info(self: Self) -> dict[str, infoprop]:
         return {
             'name': self.name,
-            'regex': repr(self.regex),
+            'type': self.type.name,
+            'bit_width': self.size,
         }
+
+    def __post_init__(self: Self) -> None:
+        CompoundField.__post_init__(self)
+
+        if self.name is None:
+            raise ValueError('Must specify name for header field.')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderFieldSequenceMeta(_HeaderFieldMetaBase):
+class HeaderFieldSequenceMeta(ObjectInfo):
     '''Dataclass describing a sequence of header fields repeated a variable number of times.
 
        `name` is the name of the field.
@@ -177,9 +185,10 @@ class HeaderFieldSequenceMeta(_HeaderFieldMetaBase):
        until parsing the set of fields fails.
 
        `fields` is a sequence of fields to be repeated.'''
+    name: str
     min_count: int = 1
     max_count: int | None
-    fields: Sequence[FixedHeaderFieldMeta | VariableHeaderFieldMeta]
+    fields: Sequence[HeaderFieldMeta]
 
     @property
     def info(self: Self) -> dict[str, infoprop]:
@@ -194,9 +203,10 @@ class HeaderFieldSequenceMeta(_HeaderFieldMetaBase):
 
 
 __all__: Final = (
-    'FixedHeaderFieldMeta',
+    'CompoundFieldMeta',
+    'CompoundFieldType',
+    'FieldType',
+    'HeaderFieldMeta',
     'HeaderFields',
     'HeaderFieldSequenceMeta',
-    'HeaderSubFieldMeta',
-    'VariableHeaderFieldMeta',
 )

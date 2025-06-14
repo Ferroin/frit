@@ -18,7 +18,7 @@ from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, Format
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                            validate_magic_number, validate_not_unknown, validate_via_header_regex)
-from ..header.fields import FixedHeaderFieldMeta, HeaderSubFieldMeta
+from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
@@ -149,62 +149,74 @@ class SWCHeader(ROMHeader):
         name='SWC/SMC copier header',
         regex=SWC_HEADER_REGEX,
         offset=0x0,
-        little_endian=True,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Size',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='SWC Emualtion Mode',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='External Cartridge Memory Image',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Mode 2/3',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Emulated SRAM Size',
+                        type=CompoundFieldType.INTEGER,
                         size=2,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='DRAM Mapping Mode',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='SRAM Mapping Mode',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Last File of Game',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Mode 1',
+                        type=CompoundFieldType.BOOLEAN,
                         size=1,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 1',
-                fmt='7s',
+                type=FieldType.FIXED_STRING,
+                size=7,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='File ID Code',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='File ID Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding 2',
-                fmt='502s',
+                type=FieldType.FIXED_STRING,
+                size=502,
             ),
         ),
         data=(
@@ -591,94 +603,114 @@ class SNESCartHeader(ROMHeader):
             0x0081b0,
             0x007fb0,
         ),
-        little_endian=True,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Maker Code',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game Code',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reserved',
-                fmt='6s',
+                type=FieldType.FIXED_STRING,
+                size=6,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Expansion Flash Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Expansion RAM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Special Version',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Chipset Subtype',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Cartridge Title',
-                fmt='21s',
+                type=FieldType.FIXED_STRING,
+                size=21,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Speed & Map Mode',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Fixed Value',
+                        type=CompoundFieldType.INTEGER,
                         size=3,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='ROM Speed',
-                        size=1,
+                        type=CompoundFieldType.BOOLEAN,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Map Mode',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Chipset',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='RAM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Destination Code',
-                fmt='B'
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Developer ID',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Version',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Checksum Complement',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Checksum',
-                fmt='H',
+                type=FieldType.INTEGER,
+                little_endian=True,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Interrupt Vectors',
-                fmt='32s',
+                type=FieldType.FIXED_STRING,
+                size=32,
             ),
         ),
         data=(

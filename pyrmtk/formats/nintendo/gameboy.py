@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -294,68 +294,82 @@ class GBHeader(ROMHeader):
         name='Game Boy / Game Boy Color cartridge header',
         regex=GB_HEADER_REGEX,
         offset=0x0100,
-        little_endian=False,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reset Vector',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Nintendo Logo',
-                fmt='48s',
+                type=FieldType.FIXED_STRING,
+                size=48,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game Title',
-                fmt='11s',
+                type=FieldType.FIXED_STRING,
+                size=11,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Manufacturer Code',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='CGB',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='New Licensee Code',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='SGB',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Cartridge Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='RAM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Destination Code',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Old Licensee Code',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Version',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Header Checksum',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Global Checksum',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
         ),
         data=(

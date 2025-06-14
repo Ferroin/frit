@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -229,76 +229,92 @@ class A78Header(ROMHeader):
         name='A78 file header',
         regex=A78_HEADER_REGEX,
         offset=0,
-        little_endian=False,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Header Version',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ATARI7800 Magic Text',
-                fmt='16s',
+                type=FieldType.FIXED_STRING,
+                size=16,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Cart Title',
-                fmt='32s',
+                type=FieldType.FIXED_STRING,
+                size=32,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='ROM Size',
-                fmt='I',
+                type=FieldType.INTEGER,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Cart Type',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Controller 1 Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Controller 2 Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='TV Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Save Device',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reserved 1',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Slot Passthrough Device',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='v4+ Mapper',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='v4+ Mapper Options',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='v4+ Audio',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='v4+ Interrupt',
-                fmt='H',
+                type=FieldType.INTEGER,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Reserved 2',
-                fmt='30s',
+                type=FieldType.FIXED_STRING,
+                size=30,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Header End Magic Text',
-                fmt='28s',
+                type=FieldType.FIXED_STRING,
+                size=28,
             ),
         ),
         data=(

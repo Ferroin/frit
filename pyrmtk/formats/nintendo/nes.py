@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final, TypeVar
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta, HeaderSubFieldMeta
+from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -519,136 +519,154 @@ class iNESHeader(ROMHeader):
         name='iNES/NES 2.0 ROM header',
         regex=INES_HEADER_REGEX,
         offset=0x0,
-        little_endian=False,
-        required=False,
+        required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='iNES magic number',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='PRG ROM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='CHR ROM Size',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Flags 6',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Nametable Layout',
-                        size=1,
+                        type=CompoundFieldType.BOOLEAN,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Persistent Memory',
-                        size=1,
+                        type=CompoundFieldType.BOOLEAN,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='512-Byte Trainer at 0x7000',
-                        size=1,
+                        type=CompoundFieldType.BOOLEAN,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Alternative Nametable Layout',
-                        size=1,
+                        type=CompoundFieldType.BOOLEAN,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Mapper ID Low Nybble',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Flags 7',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Console Type',
+                        type=CompoundFieldType.INTEGER,
                         size=2,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='NES 2.0 Identifier',
+                        type=CompoundFieldType.INTEGER,
                         size=2,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Mapper ID Mid Nybble',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Mapper/Submapper',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='Mapper ID High Nybble',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='Submapper ID',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='PRG/CHR ROM Size MSB',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='PRG ROM Size MSB',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='CHR ROM Size MSB',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='PRG RAM/EEPROM Size',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='PRG RAM Shift Count',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='PRG NVRAM/EEPROM Shift Count',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='CHR RAM Size',
-                fmt='B',
-                subfields=(
-                    HeaderSubFieldMeta(
+                type=FieldType.COMPOUND,
+                extra=(
+                    CompoundFieldMeta(
                         name='CHR RAM Shift Count',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
-                    HeaderSubFieldMeta(
+                    CompoundFieldMeta(
                         name='CHR NVRAM Shift Count',
+                        type=CompoundFieldType.INTEGER,
                         size=4,
                     ),
                 ),
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='CPU/PPU Timing',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Extended Console Type',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Miscellaneous ROMs',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Default Expansion Device',
-                fmt='B',
+                type=FieldType.INTEGER,
+                size=1,
             ),
         ),
         data=(

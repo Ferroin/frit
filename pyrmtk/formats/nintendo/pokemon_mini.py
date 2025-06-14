@@ -12,7 +12,7 @@ from typing import Final
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
 from ..header.core import FixedHeaderMeta, ROMHeader
 from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
-from ..header.fields import FixedHeaderFieldMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 
 PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker
@@ -57,36 +57,42 @@ class MiniHeader(ROMHeader):
         name='Pokemon Mini cartridge header',
         regex=PKMN_MINI_HEADER_REGEX,
         offset=0x2100,
-        little_endian=False,
         required=True,
         fields=(
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='PM Marker',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Interrupt Table',
-                fmt='162s',
+                type=FieldType.FIXED_STRING,
+                size=162,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Nintendo Logo',
-                fmt='8s',
+                type=FieldType.FIXED_STRING,
+                size=8,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game ID',
-                fmt='4s',
+                type=FieldType.FIXED_STRING,
+                size=4,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Game Title',
-                fmt='12s',
+                type=FieldType.FIXED_STRING,
+                size=12,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='2P Marker',
-                fmt='2s',
+                type=FieldType.FIXED_STRING,
+                size=2,
             ),
-            FixedHeaderFieldMeta(
+            HeaderFieldMeta(
                 name='Padding',
-                fmt='18s',
+                type=FieldType.FIXED_STRING,
+                size=18,
             ),
         ),
         data=(
