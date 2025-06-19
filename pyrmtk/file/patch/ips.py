@@ -18,7 +18,7 @@ from .util import range_overlap
 from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ class IPSRecord(ObjectInfo):
         return range(self.offset, self.offset + self.size)
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'type': 'Data',
             'offset': self.offset,
@@ -143,7 +143,7 @@ class IPSRLERecord:
         return self.value * self.rle_size
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'type': 'RLE Data',
             'offset': self.offset,
@@ -250,7 +250,7 @@ class IPSPatch(Patch):
         return tuple(self._records)
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super().info | {
             'format': 'IPS Patch' if self._off_sz == 3 else 'IPS32 Patch',
             'records': [

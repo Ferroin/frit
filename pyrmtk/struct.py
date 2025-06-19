@@ -176,8 +176,8 @@ class Field:
        `extra` indicates any type-specific extra parameters for the field.
 
        `name` is an optional name for the field. If specified, then the
-       data for the field in a StructureData instance can be accessed
-       by name instead of just by numeric index.'''
+       data for the field in a Data instance can be accessed by name
+       instead of just by numeric index.'''
     type: FieldType
     size: int = 0
     little_endian: bool = False

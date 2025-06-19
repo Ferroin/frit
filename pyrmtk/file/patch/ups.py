@@ -19,7 +19,7 @@ from .util import file_crc32
 from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
 
 _logger: Final = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ class UPSRecord(ObjectInfo):
         return range(self.offset, self.offset + self.size + 1)
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'absolute_offset': self.offset,
             'relative_offset': self.rdo,
@@ -199,7 +199,7 @@ class UPSPatch(Patch):
         return tuple(self._records)
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super().info | {
             'input': {
                 'size': self._source_size,

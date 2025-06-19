@@ -18,7 +18,7 @@ from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta
-from ...types.info import infoprop
+from ...types.info import infodict
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -55,7 +55,7 @@ class ContainerMeta(FormatMeta):
     writable: bool = False
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super().info | {
             'preferred_file_extension': self.preferred_file_extension,
             'archive': self.archive,

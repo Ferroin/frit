@@ -12,7 +12,7 @@ from typing import Any, Final, Self, cast
 import frozendict
 
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 
 type HeaderFieldValue = int | float | bytes | CompoundData
 type HeaderFieldSequence = list[Data | dict[str, HeaderFieldValue | dict[str, int | bool]]]
@@ -98,8 +98,8 @@ class HeaderFieldMeta(Field, ObjectInfo):
 
        Follows the format of pyrmtk.struct.Field objects, except that the name is required.'''
     @property
-    def info(self: Self) -> dict[str, infoprop]:
-        ret: dict[str, infoprop] = {
+    def info(self: Self) -> infodict:
+        ret: infodict = {
             'name': self.name,
             'type': self.type.name,
         }
@@ -158,7 +158,7 @@ class CompoundFieldMeta(CompoundField, ObjectInfo):
 
        Follows the format of pyrmtk.struct.CompoundField objects, except that the name is required.'''
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.name,
             'type': self.type.name,
@@ -191,7 +191,7 @@ class HeaderFieldSequenceMeta(ObjectInfo):
     fields: Sequence[HeaderFieldMeta]
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.name,
             'min_count': self.min_count,

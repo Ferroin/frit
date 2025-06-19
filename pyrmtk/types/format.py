@@ -20,7 +20,7 @@ from frozendict import frozendict
 
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
-from .info import ObjectInfo, infoprop
+from .info import ObjectInfo, infoprop, infodict
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -102,7 +102,7 @@ class FormatMeta(ObjectInfo):
     file_extensions: frozenset[str]
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.name,
             'id': self.id,

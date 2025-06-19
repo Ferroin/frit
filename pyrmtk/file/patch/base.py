@@ -18,7 +18,7 @@ from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data
 
 _logger: Final = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ class PatchMeta(FormatMeta):
     create: bool = False
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super().info | {
             'create': self.create,
         }
@@ -100,7 +100,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         self._file.close()
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self._file.name,
             'format': self.META.name,

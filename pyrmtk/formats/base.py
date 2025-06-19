@@ -12,6 +12,7 @@ import zlib
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Final, Never, Self, cast
 
@@ -19,9 +20,10 @@ from .header.core import FixedHeaderMeta, ROMHeader
 from .header.exceptions import BadHeader
 from .registry import REGISTRY
 from ..file import ROMFile, get_romfile
+from ..struct import byte_order_transform
 from ..types.file import RWBinaryFile
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta
-from ..types.info import ObjectInfo, infoprop
+from ..types.info import ObjectInfo, infodict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
@@ -214,6 +216,27 @@ def convert_strip_header(header: type[ROMHeader]) -> Callable[[BaseROM, Path], N
     return f
 
 
+def convert_byte_order(transform: Sequence[int]) -> Callable[[BaseROM, Path], None]:
+    '''Factory function for generating functions that convert ROM images between specific byte orders.'''
+    def f(source: BaseROM, target: Path) -> None:
+        cur = source.tell()
+        source.seek(0, os.SEEK_SET)
+
+        with target.open('xb') as t:
+            copy_file_data(
+                source,
+                cast(RWBinaryFile, t),
+                transform=partial(
+                    byte_order_transform,
+                    transform=transform,
+                ),
+            )
+
+        source.seek(cur, os.SEEK_SET)
+
+    return f
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatInfo(FormatMeta):
     '''Dataclass providing information about a ROM format.
@@ -281,7 +304,7 @@ class FormatInfo(FormatMeta):
     converter: FormatConverter | None = None
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super(FormatInfo, self).info | {
             'bin_recognized': self.bin_valid,
             'size_constraints': {
@@ -340,8 +363,8 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
         return get_romfile(path, tuple(patches), autopatch)
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
-        ret: dict[str, infoprop] = {
+    def info(self: Self) -> infodict:
+        return {
             'name': self.file.path,
             'format': self.META.name,
             'file_info': {
@@ -365,8 +388,6 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
                 x.info for x in self.headers
             ],
         }
-
-        return ret
 
     @property
     def path(self: Self) -> Path:
@@ -743,7 +764,7 @@ class _CompoundInfo(FormatMeta):
     description: str | None = None
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super(_CompoundInfo, self).info | {
             'bin_recognized': self.bin_valid,
             'platform': self.platform,

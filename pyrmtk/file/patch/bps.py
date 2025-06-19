@@ -21,7 +21,7 @@ from .util import file_crc32
 from ...struct import Field, FieldType, Structure
 from ...types.file import ROBinaryFile, RWBinaryFile
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
@@ -94,8 +94,8 @@ class BPSAction(ObjectInfo):
     rdo: int = 0
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
-        ret: dict[str, infoprop] = {
+    def info(self: Self) -> infodict:
+        ret: infodict = {
             'action': self.id.name,
             'length': self.length,
         }
@@ -203,7 +203,7 @@ class BPSPatch(Patch):
             offset += consumed
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return super().info | {
             'input': {
                 'size': self._input_size,

@@ -17,7 +17,7 @@ from .data import HeaderData, HeaderDataMeta
 from .exceptions import BadHeader
 from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta
 from ...struct import Data, Structure
-from ...types.info import ObjectInfo, infoprop
+from ...types.info import ObjectInfo, infodict
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -56,7 +56,9 @@ class FixedHeaderMeta(_HeaderMetaBase):
 
        `size` is the size of the header data.
 
-       `little_endian` indicates if the header is little endian or big endian.
+       `transform` is an optional byte order transformation matrix
+       as would be used with pyrmtk.struct.byte_order_transform(). If
+       specified, it will be applied to the header data prior to parsing.
 
        `required` indicates whether the header is required.
 
@@ -67,6 +69,7 @@ class FixedHeaderMeta(_HeaderMetaBase):
        actual data encoded by the header.'''
     offset: int | Sequence[int] = 0
     fields: Sequence[HeaderFieldMeta]
+    transform: Sequence[int] | None = None
 
     @property
     def size(self: Self) -> int:
@@ -78,16 +81,18 @@ class FixedHeaderMeta(_HeaderMetaBase):
     def structure(self: Self) -> Structure:
         return Structure(
             self.fields,
+            transform=self.transform,
         )
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.name,
             'regex': repr(self.regex.pattern),
             'offset': self.offset if isinstance(self.offset, int) else list(self.offset),  # type: ignore
             'size': self.size,
             'required': self.required,
+            'transform': list(self.transform) if self.transform is not None else None,
             'fields': [
                 x.info for x in self.fields
             ],
@@ -114,11 +119,12 @@ class VariableHeaderMeta(_HeaderMetaBase):
        should return a re.Match object with a single capture group
        containing th3e header data.
 
-       `start_range` is a range describing the file offsets where the header may start.
+       `min_offset` is the earliest offset in the file where the header
+       might be found.
 
-       `end_range` is a range describing the file offsets where the header may end.
+       `min_size` is the smallest expected size of the header.
 
-       `required` indicates whether the header is required.
+       `max_size is the largest expected size of the header.
 
        `fields` is a sequence of HeaderFieldMeta objects describing the
        fields of the header.
@@ -131,7 +137,7 @@ class VariableHeaderMeta(_HeaderMetaBase):
     fields: Sequence[HeaderFieldMeta | HeaderFieldSequenceMeta]
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.name,
             'regex': repr(self.regex.pattern),
@@ -297,15 +303,15 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
         return self.__data[key]
 
     def __contains__(self: Self, key: Any) -> bool:
-        return key in self.META.data
+        return key in {x.name for x in self.META.data}
 
     @property
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         return {
             'name': self.META.name,
-            'fields': cast(dict[str, infoprop], dict(self.__fields)),
+            'fields': cast(infodict, dict(self.__fields)),
             'data': {
-                k: v.info for k, v in self.__data.items()
+                k: v.info for k, v in self.items()
             },
         }
 

@@ -11,15 +11,16 @@ from __future__ import annotations
 import json
 
 from abc import ABC, abstractmethod
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Self, Union, overload
+from typing import Self, Union, cast, overload
 
 import yaml
 
 from frozendict import frozendict
 
 from .dataclass import Dataclass
+from ..struct import CompoundData
 
 type infoprop = Union[
     None,
@@ -33,8 +34,9 @@ type infoprop = Union[
     tuple[infoprop, ...],
     set[infoprop],
     frozenset[infoprop],
-    dict[str, infoprop],
-    frozendict[str, infoprop],
+    infodict,
+    frozendict[str | int, infoprop],
+    CompoundData,
     Dataclass,
 ]
 
@@ -44,8 +46,10 @@ type safe_infoprop = Union[
     float,
     str,
     list[safe_infoprop],
-    dict[str, safe_infoprop],
+    dict[str | int, safe_infoprop],
 ]
+
+type infodict = dict[str | int, infoprop]
 
 
 @overload
@@ -69,14 +73,14 @@ def _prep_serialize(value: list[infoprop] | tuple[infoprop, ...] | set[infoprop]
 
 
 @overload
-def _prep_serialize(value: dict[str, infoprop] | frozendict[str, infoprop]) -> dict[str, safe_infoprop] | str: ...
+def _prep_serialize(value: infodict | frozendict[str | int, infoprop] | CompoundData) -> dict[str | int, safe_infoprop] | str: ...
 
 
 @overload
-def _prep_serialize(value: Dataclass) -> dict[str, safe_infoprop] | str: ...
+def _prep_serialize(value: Dataclass) -> dict[str | int, safe_infoprop] | str: ...
 
 
-def _prep_serialize(value: infoprop) -> safe_infoprop:
+def _prep_serialize(value: infoprop | CompoundData) -> safe_infoprop:
     '''Prepare a value for serialization.
 
        This recurses into dictionaries, lists, tuples, and sets and
@@ -85,8 +89,8 @@ def _prep_serialize(value: infoprop) -> safe_infoprop:
         case None | '':
             return 'None'
         case list() | tuple() | set() | frozenset():
-            return list([_prep_serialize(x) for x in value])
-        case dict() | frozendict():
+            return [_prep_serialize(x) for x in value]
+        case dict() | frozendict() | CompoundData():
             return {
                 k: _prep_serialize(v) for k, v in value.items()
             }
@@ -97,8 +101,8 @@ def _prep_serialize(value: infoprop) -> safe_infoprop:
         case Path():
             return str(value)
         case _:
-            if isinstance(value, Dataclass):
-                return _prep_serialize(asdict(value))
+            if is_dataclass(value):
+                return _prep_serialize(cast(dict[str | int, infoprop], asdict(value)))
 
             raise RuntimeError
 
@@ -107,7 +111,7 @@ class ObjectInfo(ABC):
     '''Class representing an object with attached metadata.'''
     @property
     @abstractmethod
-    def info(self: Self) -> dict[str, infoprop]:
+    def info(self: Self) -> infodict:
         '''Return a dictionary representation of the object metadata.'''
 
     @property
