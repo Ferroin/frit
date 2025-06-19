@@ -69,6 +69,7 @@ PyRMTK aims to resolve that as much as possible.
 - JSON output from the CLI tool to support easy parsing in other tools.
 - Linux OCI image for easy usage of the CLI tool on any Linux system (including WSL2).
 - Tools for working with libretro playlists.
+- Command to perform ROM lookups in various databses (libretro, No-Intro, etc)
 
 ### Planned ROM file type support
 
@@ -77,7 +78,8 @@ PyRMTK aims to resolve that as much as possible.
 - Atari Jaguar cartridge dumps and Jaguar Server executables
 - Bandai WonderSwan and WonderSwan Color cartridge dumps
 - Coleco ColecoVision cartridge dumps
-- Neo Geo Pocket and Pocket Color cartridge dumps
+- NEC PC Engine / TurboGrafx-16 cartridge dumps
+- NEC TurboGrafx-CD disc images in ISO, BIN/CUE, or CHD format
 - Nintendo Entertainment System cartridge dumps in UNIF and TNES formats
 - Nintendo GameCube disc images in ISO or RVZ format
 - Nintendo DS/DSi cartridge dumps in NDS format
@@ -85,6 +87,9 @@ PyRMTK aims to resolve that as much as possible.
 - Sega CD/Mega CD disc images in ISO, BIN/CUE, or CHD format
 - Sega Saturn disc images in ISO, BIN/CUE, or CHD format
 - Sega Dreamcast disc images in GDI, ISO, BIN/CUE, or CHD format
+- SNK Neo Geo AES cartridge dumps in NeoSD format
+- SNK Neo Geo CD disc images in ISO, BIN/CUE, or CHD format
+- SNK Neo Geo Pocket and Pocket Color cartridge dumps
 - Sony PlayStation 1 disc images in ISO, BIN/CUE, or CHD format
 - Sony PlayStation 2 disc images in ISO, BIN/CUE, or CHD format
 - Sony PlayStation Portable disc images in ISO, BIN/CUE, or CHD format
