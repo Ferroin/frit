@@ -7,20 +7,17 @@ from __future__ import annotations
 
 import logging.config
 
+from typing import Final
+
 import click
 
+from ._group import Group
 
-@click.group()
-@click.option(
-    '--log-level', '-l', default='NONE',
-    type=click.Choice(('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE'), case_sensitive=False),
-    help='Specify the lowest level of log messages to display.',
-)
-@click.version_option(package_name='pyrmtk')
-def cli(
+
+def cb(
+    ctx: click.Context,
     log_level: str | int,
 ) -> None:
-    '''The Python ROM Management Tool Kit - CLI Edition.'''
     if log_level != 'NONE':
         logging.config.dictConfig({
             'version': 1,
@@ -45,3 +42,30 @@ def cli(
             },
             'disable_existing_loggers': False,
         })
+
+
+cli: Final = Group(
+    name='pyrmtk',
+    help='The Python ROM Management Tool Kit CLI interface.',
+    callback=cb,
+    lazy_commands={
+        'container': 'pyrmtk.cli.container.container',
+        'patch': 'pyrmtk.cli.patch.patch',
+        'rom': 'pyrmtk.cli.rom.rom',
+        'version': 'pyrmtk.cli.version.version',
+    },
+    params=(
+        click.Option(
+            param_decls=(
+                '--log-level',
+                '-l',
+            ),
+            type=click.Choice(
+                ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE'),
+                case_sensitive=False,
+            ),
+            default='NONE',
+            help='Specify the lowest level of log messages to display.',
+        ),
+    ),
+)

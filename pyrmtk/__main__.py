@@ -15,11 +15,7 @@ from . import cli
 def main() -> Any:
     '''Main entrypoint for PyRMTK CLI interface.'''
     if cli.SUPPORTED:
-        from .cli import container, core, patch, rom
-
-        for mod in (container, rom, patch):
-            for cmd in mod.COMMANDS:
-                core.cli.add_command(cmd)
+        from .cli import core
 
         return core.cli()
     else:

@@ -1,0 +1,85 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Patch application commands for pyrmtk.'''
+
+from __future__ import annotations
+
+import logging
+
+from pathlib import Path
+from typing import Final, cast
+
+import click
+
+from .util import PATCH_ID_TYPE, get_patch
+from ..util import ExitStatus, log_message
+from ...file.patch import ApplyFailed, InvalidSource
+from ...types.file import ROBinaryFile, RWBinaryFile
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def apply(
+    ctx: click.Context,
+    inputfile: Path,
+    patchfile: Path,
+    outputfile: Path,
+    fmt: str | None = None,
+) -> None:
+    '''Apply a patch to a file.
+
+       Apply PATCHFILE to INPUTFILE and write the result to OUTPUTFILE.
+
+       If the patch embeds information about the expected properties
+       of the input file, then INPUTFILE will be verified against those
+       properties prior to applying the patch. Similarly, if the patch
+       embeds information about the expected state of the output file,
+       it will be verified prior to the command exiting.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
+    patch = get_patch(ctx, patchfile, fmt)
+
+    with inputfile.open('rb') as infile, outputfile.open('w+b') as outfile:
+        try:
+            patch.apply(
+                cast(ROBinaryFile, infile),
+                cast(RWBinaryFile, outfile),
+            )
+        except InvalidSource:
+            log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
+            ctx.exit(ExitStatus.INVALID_SOURCE)
+        except ApplyFailed:
+            log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
+            ctx.exit(ExitStatus.PATCH_FAILED)

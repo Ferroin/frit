@@ -27,6 +27,7 @@ class ExitStatus(IntEnum):
     INVALID_SOURCE = 7
     PATCH_FAILED = 8
     NO_PATCHES = 9
+    NOT_SUPPORTED = 10
 
 
 def dump_yaml(data: Any) -> str:

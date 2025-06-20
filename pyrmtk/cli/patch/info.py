@@ -1,0 +1,39 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Patch information commands for pyrmtk.'''
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import click
+
+from .util import PATCH_ID_TYPE, get_patch
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def info(
+    ctx: click.Context,
+    patchfile: Path,
+    fmt: str | None = None,
+) -> None:
+    '''Dump information about a patch.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
+    patch = get_patch(ctx, patchfile, fmt)
+    click.echo(patch.yaml)

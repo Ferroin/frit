@@ -1,0 +1,170 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM information commands for PyRMTK CLI.'''
+
+from __future__ import annotations
+
+import logging
+
+from pathlib import Path
+from typing import Final
+
+import click
+
+from .util import ROM_ID_TYPE, get_rom
+from .._group import Group
+from ..patch import PATCH_ID_TYPE
+from ..util import ExitStatus, log_message
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=ROM_ID_TYPE, metavar='FORMAT',
+    help='Assume the ROM is the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--patch', '-p', 'patch', default=[],
+    multiple=True,
+    type=click.Path(
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+        allow_dash=False,
+        path_type=Path,
+    ),
+    help='Specify patches to softpatch the ROM with. May be specified more than once.',
+)
+@click.option(
+    '--patch-format', 'pfmt', default=None,
+    type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
+    help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--autopatch/--no-autopatch', default=True,
+    help='Automaticaly softpatch the ROM with discovered patches.',
+)
+@click.argument('ROMFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def dump(
+    ctx: click.Context,
+    romfile: Path,
+    patch: list[Path] = [],
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    autopatch: bool = True,
+) -> None:
+    '''Dump all information about a ROM.
+
+       This command supports softpatching of ROM images. The output will
+       reflect the values after the ROM is modified by any patches for the
+       ROM that were either manually specified with the --patch option,
+       or automatically detected.
+
+       Automatic detection of patches uses PyRMTK's standard rules for
+       finding patches. You can list what patches would be applied using
+       the `patch auto list` command. Automatic softpatching can be
+       disabled by specifying the `--no-autopatch` option.
+
+       For a list of supported ROM formats, run `pyrmtk rom format list`.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    click.echo(rom.yaml)
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=ROM_ID_TYPE, metavar='FORMAT',
+    help='Assume the ROM is the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--patch', '-p', 'patch', default=[],
+    multiple=True,
+    type=click.Path(
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+        allow_dash=False,
+        path_type=Path,
+    ),
+    help='Specify patches to softpatch the ROM with. May be specified more than once.',
+)
+@click.option(
+    '--patch-format', 'pfmt', default=None,
+    type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
+    help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--autopatch/--no-autopatch', default=True,
+    help='Automaticaly softpatch the ROM with discovered patches.',
+)
+@click.argument('ROMFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def rahash(
+    ctx: click.Context,
+    romfile: Path,
+    patch: list[Path] = [],
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    autopatch: bool = True,
+) -> None:
+    '''Print the RetroAchievements hash of a ROM.
+
+       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
+
+       This command supports softpatching of ROM images. The output will
+       reflect the values after the ROM is modified by any patches for the
+       ROM that were either manually specified with the --patch option,
+       or automatically detected.
+
+       Automatic detection of patches uses PyRMTK's standard rules for
+       finding patches. You can list what patches would be applied using
+       the `patch auto list` command. Automatic softpatching can be
+       disabled by specifying the `--no-autopatch` option.
+
+       For a list of supported ROM formats, run `pyrmtk rom format list`.
+
+       For a list of supported patch formats, run `pyrmtk patch format list`.'''
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+
+    if rom.META.ra_hash.NAME == 'Not Supported':
+        log_message(_logger, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
+        ctx.exit(ExitStatus.NOT_SUPPORTED)
+
+    click.echo(rom.ra_hash)
+
+
+def cb(ctx: click.Context) -> None:
+    pass
+
+
+info: Final = Group(
+    name='info',
+    help='Commands for querying ROM information',
+    callback=cb,
+    commands=(
+        dump,
+        rahash,
+    ),
+)
