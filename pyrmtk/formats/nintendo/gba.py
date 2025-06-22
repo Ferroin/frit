@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 
+from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
@@ -44,58 +45,86 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 ''', re.VERBOSE | re.DOTALL)
 
 
-def _parse_gba_cart_type(header: ROMHeader) -> str:
+class GBACartType(StrEnum):
+    '''Enumerable of GBA cartridge types'''
+    NORMAL_A = 'Normal cartridge (Rev A)'
+    NORMAL_B = 'Normal cartridge (Rev B)'
+    CLASSIC_NES = 'Famicom/Classic NES Series cartridge'
+    ACCELEROMETER = 'Cartridge with Accelerometer'
+    PASSME = 'Nintendo DS PASSme Image'
+    E_READER = 'e-Reader'
+    GYROSCOPE = 'Cartridge with rumble and z-axis gyroscope'
+    SOLAR = 'Cartridge with RTC and solar sensor'
+    RUMBLE = 'Cartridge with rumble'
+    UNKNOWN = 'Unknown'
+
+
+class GBARegion(StrEnum):
+    '''Enumerable of GBA regions/languages'''
+    ANY = 'Any'
+    ENGLISH = 'USA/English'
+    EUROPE = 'Europe'
+    FRENCH = 'French'
+    GERMAN = 'German'
+    ITALIAN = 'Italian'
+    JAPAN = 'Japan'
+    SPANISH = 'Spanish'
+    USA = 'USA/English'
+    UNKNOWN = 'Unknown'
+
+
+def _parse_gba_cart_type(header: ROMHeader) -> GBACartType:
     '''Parse the cartridge type out of the game code field.'''
     gcode = header.fields.get_value(bytes, 'Game Code')
 
     if gcode == b'PASS':
-        return 'Nintendo DS PASSme Image'
+        return GBACartType.PASSME
 
     match gcode[0]:
         case 0x41:
-            return 'Normal cartridge (Rev A)'
+            return GBACartType.NORMAL_A
         case 0x42:
-            return 'Normal cartridge (Rev B)'
+            return GBACartType.NORMAL_B
         case 0x46:
-            return 'Famicom/Classic NES Series cartridge'
+            return GBACartType.CLASSIC_NES
         case 0x4b:
-            return 'Cartridge with Accelerometer'
+            return GBACartType.ACCELEROMETER
         case 0x50:
-            return 'e-Reader'
+            return GBACartType.E_READER
         case 0x52:
-            return 'Cartridge with rumble and z-axis gyroscope'
+            return GBACartType.GYROSCOPE
         case 0x55:
-            return 'Cartridge with RTC and solar sensor'
+            return GBACartType.SOLAR
         case 0x56:
-            return 'Cartridge with rumble'
+            return GBACartType.RUMBLE
         case _:
-            return f'Unknown cartridge type ({gcode[0]:#02X})'
+            return GBACartType.UNKNOWN
 
 
-def _parse_gba_region(header: ROMHeader) -> str:
+def _parse_gba_region(header: ROMHeader) -> GBARegion:
     '''Parse the cartridge region/language out of the game code field.'''
     gcode = header.fields.get_value(bytes, 'Game Code')
 
     if gcode == b'PASS':
-        return 'Any'
+        return GBARegion.ANY
 
     match gcode[-1]:
         case 0x44:
-            return 'German'
+            return GBARegion.GERMAN
         case 0x45:
-            return 'USA/English'
+            return GBARegion.USA
         case 0x46:
-            return 'French'
+            return GBARegion.FRENCH
         case 0x49:
-            return 'Italian'
+            return GBARegion.ITALIAN
         case 0x4a:
-            return 'Japan'
+            return GBARegion.JAPAN
         case 0x50:
-            return 'Europe'
+            return GBARegion.EUROPE
         case 0x53:
-            return 'Spanish'
+            return GBARegion.SPANISH
         case _:
-            return f'Unknown region/language ({gcode[-1]:#02X})'
+            return GBARegion.UNKNOWN
 
 
 def gba_header_checksum(data: bytes) -> int:

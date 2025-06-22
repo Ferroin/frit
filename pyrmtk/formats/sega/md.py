@@ -10,7 +10,8 @@ import os
 import re
 import struct
 
-from typing import TYPE_CHECKING, Final, cast
+from enum import Flag, FlagBoundary, StrEnum, auto
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
@@ -53,67 +54,163 @@ SEGA                       # SEGA text
 .{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
 
+
+class MDSystemType(StrEnum):
+    '''Enumerable of system types for MD ROMs'''
+    MEGA_DRIVE = 'Sega Mega Drive / Genesis'
+    GENESIS = 'Sega Mega Drive / Genesis'
+    SEGA32X = 'Sega 32X'
+    EVERDRIVE = 'Sega Mega Drive / Genesis (with Everdrive extensions)'
+    SSF = 'Sega Mega Drive / Genesis (with Mega Everdrive extensions)'
+    MEGA_EVERDRIVE = 'Sega Mega Drive / Genesis (with Mega Everdrive extensions)'
+    MEGAWIFI = 'Sega Mega Drive / Genesis (with Mega WiFi extensions)'
+    PICO = 'Sega Pico'
+    TERA68K = 'Sega Tera Drive (boot from 68k side)'
+    TERA286 = 'Sega Tera Drive (boot from x86 side)'
+    UNKNOWN = 'Unknown'
+
+
+class MDSoftwareType(StrEnum):
+    '''Enumerable of software types for MD ROMs'''
+    GAME = 'Game'
+    AID = 'Aid'
+    TMSS_BOOT = 'Boot ROM (TMSS)'
+    MCD_BOOT = 'Boot ROM (Mega CD)'
+    UNKNOWN = 'Unknown'
+
+
+class MDDevice(StrEnum):
+    '''Flag enumerable of devices for device support field'''
+    CONTROLLER_3_BUTTON = '3-button controller'
+    CONTROLLER_6_BUTTON = '6-button controller'
+    CONTROLLER_MASTER_SYSTEM = 'Master System controller'
+    ANALOG_JOYSTICK = 'Analog joystick'
+    MULTITAP = 'Multitap'
+    LIGHTGUN = 'Lightgun'
+    ACTIVATOR = 'Activator'
+    MOUSE = 'Mouse'
+    TRACKBALL = 'Trackball'
+    TABLET = 'Tablet'
+    PADDLE = 'Paddle'
+    KEYBOARD = 'Keyboard or keypad'
+    RS232 = 'RS-232'
+    PRINTER = 'Printer'
+    CDROM = 'CD-ROM (Mega CD)'
+    FLOPPY = 'Floppy drive'
+    DOWNLOAD = 'Download'
+
+
+class MDRegion(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumeration of regions for MD ROMs
+
+       Includes custom __str__() method for user-friendly output.'''
+    JAPAN = 0x1
+    INVALID = 0x2
+    AMERICAS = 0x4
+    EUROPE = 0x8
+
+    def __str__(self: Self) -> str:
+        return ', '.join([x.capitalize() for x in MDRegion.__members__.keys()])
+
+
+class MDModemRegion(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumeration of modem support regions for MD ROMs
+
+       Includes custom __str__() method for user-friendly output.'''
+    JAPAN = auto()
+    JAPAN_MIC = auto()
+    OVERSEAS = auto()
+    OVERSEAS_MIC = auto()
+    UNKNOWN = auto()
+
+    def __str__(self: MDModemRegion) -> str:
+        if self == MDModemRegion(0):
+            return 'None'
+
+        if MDModemRegion.UNKNOWN in self:
+            return 'Unknown'
+
+        if self == MDModemRegion.JAPAN:
+            return 'Japan only (no mic)'
+        elif self == (MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC):
+            return 'Japan only (with mic)'
+        elif self == MDModemRegion.OVERSEAS:
+            return 'Overseas only (no mic)'
+        elif self == (MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC):
+            return 'Overseas only (with mic)'
+        elif self == (MDModemRegion.JAPAN | MDModemRegion.OVERSEAS):
+            return 'Japan (no mic) and Overseas (no mic)'
+        elif self == (MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC | MDModemRegion.OVERSEAS):
+            return 'Japan (with mic) and Overseas (no mic)'
+        elif self == (MDModemRegion.JAPAN | MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC):
+            return 'Japan (no mic) and Overseas (with mic)'
+        elif self == (MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC | MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC):
+            return 'Japan (with mic) and Overseas (with mic)'
+        else:
+            return 'Unknown'
+
+
 DEVICE_SUPPORT_MAP: Final = frozendict({
-    ord('J'): '3-button controller',
-    ord('6'): '6-button controller',
-    ord('0'): 'Master System controller',
-    ord('A'): 'Analog joystick',
-    ord('4'): 'Multitap',
-    ord('G'): 'Lightgun',
-    ord('L'): 'Activator',
-    ord('M'): 'Mouse',
-    ord('B'): 'Trackball',
-    ord('T'): 'Tablet',
-    ord('V'): 'Paddle',
-    ord('K'): 'Keyboard or keypad',
-    ord('R'): 'RS-232',
-    ord('P'): 'Printer',
-    ord('C'): 'CD-ROM (Mega CD)',
-    ord('F'): 'Floppy drive',
-    ord('D'): 'Download',
+    ord('J'): MDDevice.CONTROLLER_3_BUTTON,
+    ord('6'): MDDevice.CONTROLLER_6_BUTTON,
+    ord('0'): MDDevice.CONTROLLER_MASTER_SYSTEM,
+    ord('A'): MDDevice.ANALOG_JOYSTICK,
+    ord('4'): MDDevice.MULTITAP,
+    ord('G'): MDDevice.LIGHTGUN,
+    ord('L'): MDDevice.ACTIVATOR,
+    ord('M'): MDDevice.MOUSE,
+    ord('B'): MDDevice.TRACKBALL,
+    ord('T'): MDDevice.TABLET,
+    ord('V'): MDDevice.PADDLE,
+    ord('K'): MDDevice.KEYBOARD,
+    ord('R'): MDDevice.RS232,
+    ord('P'): MDDevice.PRINTER,
+    ord('C'): MDDevice.CDROM,
+    ord('F'): MDDevice.FLOPPY,
+    ord('D'): MDDevice.DOWNLOAD,
 })
 
 
-def _parse_md_system_type(header: ROMHeader) -> str:
+def _parse_md_system_type(header: ROMHeader) -> MDSystemType:
     '''Parse a Sega MD cartridge header system type value.'''
     sys_type = header.fields.get_value(bytes, 'System Type').rstrip()
 
     match sys_type:
         case b' MEGA DRIVE' | b' GENESIS':
-            return 'Sega Mega Drive / Genesis'
+            return MDSystemType.MEGA_DRIVE
         case b' 32X':
-            return 'Sega 32X'
+            return MDSystemType.SEGA32X
         case b' EVERDRIVE':
-            return 'Sega Mega Drive / Genesis (with Everdrive extensions)'
+            return MDSystemType.EVERDRIVE
         case b' SSF':
-            return 'Sega Mega Drive / Genesis (with Mega Everdrive extensions)'
+            return MDSystemType.SSF
         case b' MEGAWIFI':
-            return 'Sega Mega Drive / Genesis (with Mega WiFi extensions)'
+            return MDSystemType.MEGAWIFI
         case b' PICO':
-            return 'Sega Pico'
+            return MDSystemType.PICO
         case b' TERA68K':
-            return 'Sega Tera Drive (boot from 68k side)'
+            return MDSystemType.TERA68K
         case b' TERA286':
-            return 'Sega Tera Drive (boot from x86 side)'
+            return MDSystemType.TERA286
         case _:
-            return f'Unknown ({sys_type!r})'
+            return MDSystemType.UNKNOWN
 
 
-def _parse_md_software_type(header: ROMHeader) -> str:
+def _parse_md_software_type(header: ROMHeader) -> MDSoftwareType:
     '''Parse a Sega MD cartridge header software type value.'''
     f = header.fields.get_value(bytes, 'Serial Number')
 
     match f[0:2]:
         case b'GM':
-            return 'Game'
+            return MDSoftwareType.GAME
         case b'AI':
-            return 'Aid'
+            return MDSoftwareType.AID
         case b'OS':
-            return 'Boot ROM (TMSS)'
+            return MDSoftwareType.TMSS_BOOT
         case b'BR':
-            return 'Boot ROM (Mega CD)'
+            return MDSoftwareType.MCD_BOOT
         case _:
-            return 'Unknown ({f[0:2]!r})'
+            return MDSoftwareType.UNKNOWN
 
 
 def _parse_md_rom_version(header: ROMHeader) -> int:
@@ -230,38 +327,36 @@ def _parse_modem_game_version(header: ROMHeader) -> str | int | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_region(header: ROMHeader) -> str | None:
+def _parse_modem_region(header: ROMHeader) -> MDModemRegion:
     '''Parse modem support region from a Sega MD header.'''
     data = header.fields.get_value(bytes, 'Modem Support')
 
     if data == (b' ' * 12):
-        return None
+        return MDModemRegion(0)
 
     if data.startswith(b'MO'):
         match data[11:13]:
             case b'00':
-                return 'Japan Only (No Mic)'
+                return MDModemRegion.JAPAN
             case b'10':
-                return 'Japan Only (With Mic)'
+                return MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC
             case b'20':
-                return 'Overseas Only (No Mic)'
+                return MDModemRegion.OVERSEAS
             case b'30':
-                return 'Overseas Only (With Mic)'
+                return MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC
             case b'40':
-                return 'Japan (No Mic) and Overseas (No Mic)'
+                return MDModemRegion.JAPAN | MDModemRegion.OVERSEAS
             case b'50':
-                return 'Japan (With Mic) and Overseas (With Mic)'
+                return MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC | MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC
             case b'60':
-                return 'Japan (No Mic) and Overseas (With Mic)'
+                return MDModemRegion.JAPAN | MDModemRegion.OVERSEAS | MDModemRegion.OVERSEAS_MIC
             case b'70':
-                return 'Japan (With Mic) and Overseas (No Mic)'
-            case _:
-                return f'Unknown region ({data[11:13]!r})'
+                return MDModemRegion.JAPAN | MDModemRegion.JAPAN_MIC | MDModemRegion.OVERSEAS
 
-    return f'Unknown ({data!r})'
+    return MDModemRegion.UNKNOWN
 
 
-def _parse_region(header: ROMHeader) -> str | None:
+def _parse_region(header: ROMHeader) -> MDRegion:
     '''Parse the region information from a Sega MD header.
 
        There are two possible formats for this three character bytestring:
@@ -287,68 +382,46 @@ def _parse_region(header: ROMHeader) -> str | None:
 
     if region.endswith(b'  '):
         match chr(region[0]):
-            case '0' | ' ':
-                return None
-            case '1':
-                return 'Japan'
-            case '2':
-                return 'Invalid'
-            case '3':
-                return 'Japan, Invalid'
-            case '4':
-                return 'Americas'
-            case '5':
-                return 'Japan, Americas'
-            case '6':
-                return 'Invalid, Americas'
-            case '7':
-                return 'Japan, Invalid, Americas'
-            case '8':
-                return 'Europe'
-            case '9':
-                return 'Japan, Europe'
-            case 'A':
-                return 'Invalid, Europe'
-            case 'B':
-                return 'Americas, Europe'
-            case 'C':
-                return 'Japan, Invalid, Europe'
-            case 'D':
-                return 'Japan, Americas, Europe'
+            case ' ':
+                return MDRegion(0)
+            case 'J':
+                return MDRegion.JAPAN
+            case 'U':
+                return MDRegion.AMERICAS
             case 'E':
-                return 'Europe'  # See docstring
-            case 'F':
-                return 'Japan, Invalid, Americas, Europe'
+                return MDRegion.EUROPE
             case _:
-                return 'Unknown'
+                try:
+                    return MDRegion(int(chr(region[0]), 16))
+                except ValueError:
+                    return MDRegion.INVALID
     else:
-        ret = []
+        ret = MDRegion(0)
 
         for char in region:
             match chr(char):
                 case 'J':
-                    ret.append('Japan')
+                    ret |= MDRegion.JAPAN
                 case 'U':
-                    ret.append('Americas')
+                    ret |= MDRegion.AMERICAS
                 case 'E':
-                    ret.append('Europe')
+                    ret |= MDRegion.EUROPE
+                case ' ':
+                    pass
                 case _:
-                    ret.append('Unknown')
+                    ret |= MDRegion.INVALID
 
-        return ', '.join(ret)
+        return ret
 
 
-def _validate_region(regions: str | None) -> ValidationStatus:
+def _validate_region(regions: MDRegion) -> ValidationStatus:
     '''Validate the region information for a Sega MD header.
 
        This is similar to validate_not_unknown(), but also rejects strings that include ‘Invalid’ and None values.'''
-    if regions is None:
+    if regions == MDRegion(0):
         return (False, 'No regions specified')
 
-    if 'Unknown' in regions:
-        return (False, 'Unknown region value')
-
-    if 'Invalid' in regions:
+    if MDRegion.INVALID in regions:
         return (False, 'Invalid region specifier')
 
     return (True, '')
@@ -637,7 +710,7 @@ class TMSSBoot(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Software Type'].value != 'Boot ROM (TMSS)':
+        if headers[0]['Software Type'].value != MDSoftwareType.TMSS_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -671,7 +744,7 @@ class MCDBoot(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Software Type'].value != 'Boot ROM (Mega CD)':
+        if headers[0]['Software Type'].value != MDSoftwareType.MCD_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -715,10 +788,12 @@ class MegaDrive(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if not headers[0]['System Type'].value.startswith('Sega Mega Drive / Genesis'):
-            return FormatMatch.BAD_STRUCTURE
-
-        if not headers[0]['Software Type'].value in {'Game', 'Aid'}:
+        if not headers[0]['System Type'].value in {
+            MDSystemType.MEGA_DRIVE,
+            MDSystemType.EVERDRIVE,
+            MDSystemType.SSF,
+            MDSystemType.MEGAWIFI,
+        }:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -757,10 +832,7 @@ class Pico(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != 'Sega Pico':
-            return FormatMatch.BAD_STRUCTURE
-
-        if not headers[0]['Software Type'].value in {'Game', 'Aid'}:
+        if headers[0]['System Type'] != MDSystemType.PICO:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -794,10 +866,7 @@ class Sega32X(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != 'Sega 32X':
-            return FormatMatch.BAD_STRUCTURE
-
-        if not headers[0]['Software Type'].value in {'Game', 'Aid'}:
+        if headers[0]['System Type'] != MDSystemType.SEGA32X:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -832,10 +901,7 @@ class TeraDrive68k(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != 'Sega Tera Drive (boot from 68k side)':
-            return FormatMatch.BAD_STRUCTURE
-
-        if not headers[0]['Software Type'].value in {'Game', 'Aid'}:
+        if headers[0]['System Type'] != MDSystemType.TERA68K:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -870,10 +936,7 @@ class TeraDrivex86(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != 'Sega Tera Drive (boot from x86 side)':
-            return FormatMatch.BAD_STRUCTURE
-
-        if not headers[0]['Software Type'].value in {'Game', 'Aid'}:
+        if headers[0]['System Type'] != MDSystemType.TERA286:
             return FormatMatch.BAD_STRUCTURE
 
         return result

@@ -9,6 +9,7 @@ import logging
 import re
 import struct
 
+from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final
 
 from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
@@ -33,6 +34,79 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 [ -~\0]{15}                                                      # Game title
 .{13}                                                            # Remaining header fields
 ''', re.VERBOSE | re.DOTALL)
+
+
+class CGB(StrEnum):
+    '''Enumerable of CGB support statuses'''
+    SUPPORTED = 'Supported'
+    EXCLUSIVE = 'CGB Only'
+    UNSUPPORTED = 'Unsupported'
+    UNKNOWN = 'Unknown'
+
+
+class GBCartType(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumerable representing mapper types.
+
+       Includes a custom __str__() implementation for user-friendly representations.'''
+    ROM = auto()
+    MBC1 = auto()
+    MBC2 = auto()
+    MBC3 = auto()
+    MBC5 = auto()
+    MBC6 = auto()
+    MBC7 = auto()
+    MMM01 = auto()
+    EMS_MULTI = auto()
+    BUNG_MULTI = auto()
+    WISDOM_TREE = auto()
+    CAMERA = auto()
+    TAMA5 = auto()
+    HuC1 = auto()
+    HuC3 = auto()
+    SENSOR = auto()
+    RUMBLE = auto()
+    RTC = auto()
+    RAM = auto()
+    BATTERY = auto()
+    UNKNOWN = auto()
+
+    def __str__(self: GBCartType) -> str:
+        if self is GBCartType.ROM:
+            return 'ROM Only'
+
+        if GBCartType.UNKNOWN in self:
+            return 'Unknown'
+
+        names = {
+            GBCartType.ROM: 'ROM',
+            GBCartType.MBC1: 'MBC1',
+            GBCartType.MBC2: 'MBC2',
+            GBCartType.MBC3: 'MBC3',
+            GBCartType.MBC5: 'MBC5',
+            GBCartType.MBC6: 'MBC6',
+            GBCartType.MBC7: 'MBC7',
+            GBCartType.MMM01: 'MMM01',
+            GBCartType.EMS_MULTI: 'EMS Multicart',
+            GBCartType.BUNG_MULTI: 'Bung Multicart',
+            GBCartType.WISDOM_TREE: 'Wisdom Tree',
+            GBCartType.CAMERA: 'Pocket Camera',
+            GBCartType.TAMA5: 'Bandai TAMA5',
+            GBCartType.HuC1: 'HuC1',
+            GBCartType.HuC3: 'HuC3',
+            GBCartType.RAM: 'RAM',
+            GBCartType.BATTERY: 'Battery',
+            GBCartType.RTC: 'RTC',
+            GBCartType.RUMBLE: 'Rumble',
+            GBCartType.SENSOR: 'Sensor',
+        }
+
+        return '+'.join([names[x] for x in self])
+
+
+class GBDestination(StrEnum):
+    '''Enumerable of destination code values'''
+    JAPAN = 'Japan (and possibly overseas)'
+    OVERSEAS = 'Overseas only'
 
 
 def _gb_parse_game_title(header: ROMHeader) -> str:
@@ -80,96 +154,94 @@ def _gb_parse_manufacturer_code(header: ROMHeader) -> str:
     return f'{struct.unpack(">I", mfg_code)[0]:04X}'
 
 
-def _gb_parse_cgb_flag(header: ROMHeader) -> str:
+def _gb_parse_cgb_flag(header: ROMHeader) -> CGB:
     '''Parse the CGB flag in a GB/GBC header.'''
     cgb = header.fields.get_value(int, 'CGB')
 
     match cgb:
         case 0x80:
-            return 'Supported'
+            return CGB.SUPPORTED
         case 0xC0:
-            return 'CGB Only'
+            return CGB.EXCLUSIVE
         case 0x00:
-            return 'Unsupported'
+            return CGB.UNSUPPORTED
         case cgb if cgb in range(0x20, 0x7F):
-            return 'Unsupported'
+            return CGB.UNSUPPORTED
         case _:
-            return f'Unknown (0x{cgb:20X})'
+            return CGB.UNKNOWN
 
 
-def _gb_parse_cart_type(header: ROMHeader) -> str:
+def _gb_parse_cart_type(header: ROMHeader) -> GBCartType | str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
     cart_type = header.fields.get_value(int, 'Cartridge Type')
 
     match cart_type:
         case 0x00 if header.raw[0x48] == 0 and header.raw[0x34:0x3F] in {b'WISDOM TREE', b'WISDOM\0TREE'}:
-            ret = 'Wisdom Tree'
+            return GBCartType.WISDOM_TREE
         case 0x00:
-            ret = 'ROM Only'
+            return GBCartType.ROM
         case 0x01:
-            ret = 'MBC1'
+            return GBCartType.MBC1
         case 0x02:
-            ret = 'MBC1+RAM'
+            return GBCartType.MBC1 | GBCartType.RAM
         case 0x03:
-            ret = 'MBC1+RAM+Battery'
+            return GBCartType.MBC1 | GBCartType.RAM | GBCartType.BATTERY
         case 0x05:
-            ret = 'MBC2'
+            return GBCartType.MBC2
         case 0x06:
-            ret = 'MBC2+Battery'
+            return GBCartType.MBC2 | GBCartType.BATTERY
         case 0x08:
-            ret = 'ROM+RAM'
+            return GBCartType.ROM | GBCartType.RAM
         case 0x09:
-            ret = 'ROM+RAM+Battery'
+            return GBCartType.ROM | GBCartType.RAM | GBCartType.BATTERY
         case 0x0b:
-            ret = 'MMM01'
+            return GBCartType.MMM01
         case 0x0c:
-            ret = 'MMM01+RAM'
+            return GBCartType.MMM01 | GBCartType.RAM
         case 0x0d:
-            ret = 'MMM01+RAM+Battery'
+            return GBCartType.MMM01 | GBCartType.RAM | GBCartType.BATTERY
         case 0x0f:
-            ret = 'MBC3+RTC+Battery'
+            return GBCartType.MBC3 | GBCartType.RTC | GBCartType.BATTERY
         case 0x10:
-            ret = 'MBC3+RTC+RAM+Battery'
+            return GBCartType.MBC3 | GBCartType.RTC | GBCartType.RAM | GBCartType.BATTERY
         case 0x11:
-            ret = 'MBC3'
+            return GBCartType.MBC3
         case 0x12:
-            ret = 'MBC3+Battery'
+            return GBCartType.MBC3 | GBCartType.BATTERY
         case 0x13:
-            ret = 'MBC3+RAM+Battery'
+            return GBCartType.MBC3 | GBCartType.RAM | GBCartType.BATTERY
         case 0x19:
-            ret = 'MBC5'
+            return GBCartType.MBC5
         case 0x1a:
-            ret = 'MBC5+RAM'
+            return GBCartType.MBC5 | GBCartType.RAM
         case 0x1b if header.raw[0x4a] == 0xe1:
-            ret = 'EMS Multicart'
+            return GBCartType.EMS_MULTI
         case 0x1b:
-            ret = 'MBC5+RAM+Battery'
+            return GBCartType.MBC5 | GBCartType.RAM | GBCartType.BATTERY
         case 0x1c:
-            ret = 'MBC5+Rumble'
+            return GBCartType.MBC5 | GBCartType.RUMBLE
         case 0x1d:
-            ret = 'MBC5+Rumble+RAM'
+            return GBCartType.MBC5 | GBCartType.RUMBLE | GBCartType.RAM
         case 0x1e:
-            ret = 'MBC5+Rumble+RAM+Battery'
+            return GBCartType.MBC5 | GBCartType.RUMBLE | GBCartType.RAM | GBCartType.BATTERY
         case 0x20:
-            ret = 'MBC6'
+            return GBCartType.MBC6
         case 0x22:
-            ret = 'MBC7+Sensor+Rumble+RAM+Battery'
+            return GBCartType.MBC7 | GBCartType.SENSOR | GBCartType.RUMBLE | GBCartType.RAM | GBCartType.BATTERY
         case 0xbe:
-            ret = 'Bung Multicart'
+            return GBCartType.BUNG_MULTI
         case 0xc0 if header.raw[0x4a] == 0xd1:
-            ret = 'Wisdom Tree'
+            return GBCartType.WISDOM_TREE
         case 0xfc:
-            ret = 'Pocket Camera'
+            return GBCartType.CAMERA
         case 0xfd:
-            ret = 'Bandai TAMA5'
+            return GBCartType.TAMA5
         case 0xfe:
-            ret = 'HuC3'
+            return GBCartType.HuC3
         case 0xff:
-            ret = 'HuC1+RAM+Battery'
+            return GBCartType.HuC1 | GBCartType.RAM | GBCartType.BATTERY
         case _:
-            ret = f'Unknown ({cart_type})'
-
-    return ret
+            return GBCartType.UNKNOWN
 
 
 def _gb_validate_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
@@ -202,9 +274,9 @@ def _gb_parse_ram_size(header: ROMHeader) -> int:
 def _gb_parse_dest_code(header: ROMHeader) -> str:
     '''Parse the destination code for a GB/GBC header.'''
     if header.fields.get_value(int, 'Destination Code') & 0x01 == 0:
-        return 'Japan (and possibly overseas)'
+        return GBDestination.JAPAN
 
-    return 'Overseas only'
+    return GBDestination.OVERSEAS
 
 
 def gb_header_checksum(data: bytes) -> int:
@@ -498,7 +570,7 @@ class GameBoyCGBSupported(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['CGB'].value != 'Supported':
+        if headers[0]['CGB'].value != CGB.SUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -547,7 +619,7 @@ class GameBoyColor(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['CGB'] == 'Unsupported':
+        if headers[0]['CGB'] == CGB.UNSUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result

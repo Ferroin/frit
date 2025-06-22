@@ -12,6 +12,7 @@ import json
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, is_dataclass
+from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
 from typing import Self, Union, cast, overload
 
@@ -36,6 +37,9 @@ type infoprop = Union[
     frozenset[infoprop],
     infodict,
     frozendict[str | int, infoprop],
+    IntEnum,
+    IntFlag,
+    Enum,
     CompoundData,
     Dataclass,
 ]
@@ -80,7 +84,11 @@ def _prep_serialize(value: infodict | frozendict[str | int, infoprop] | Compound
 def _prep_serialize(value: Dataclass) -> dict[str | int, safe_infoprop] | str: ...
 
 
-def _prep_serialize(value: infoprop | CompoundData) -> safe_infoprop:
+@overload
+def _prep_serialize(value: Enum) -> str: ...
+
+
+def _prep_serialize(value: infoprop) -> safe_infoprop:
     '''Prepare a value for serialization.
 
        This recurses into dictionaries, lists, tuples, and sets and
@@ -94,6 +102,10 @@ def _prep_serialize(value: infoprop | CompoundData) -> safe_infoprop:
             return {
                 k: _prep_serialize(v) for k, v in value.items()
             }
+        case IntEnum() | IntFlag():
+            return int(value)
+        case Enum():
+            return str(value)
         case int() | bool() | float() | str():
             return value
         case bytes():

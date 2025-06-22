@@ -20,7 +20,7 @@ from frozendict import frozendict
 
 from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
-from .info import ObjectInfo, infoprop, infodict
+from .info import ObjectInfo, infodict, infoprop
 
 if TYPE_CHECKING:
     from types import TracebackType

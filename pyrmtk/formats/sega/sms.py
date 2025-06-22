@@ -10,6 +10,7 @@ import os
 import re
 
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
 from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
@@ -46,6 +47,21 @@ TMR SEGA                                                                        
 ''', re.VERBOSE | re.DOTALL)
 
 SDSC_STRING_REGEX: Final = re.compile(rb'^([^\0]+?)\0')
+
+
+class SMSRegion(StrEnum):
+    '''Enumerable of regions for SMS/GG games'''
+    JAPAN = 'Japan'
+    EXPORT = 'Export'
+    INTERNATIONAL = 'International'
+    UNKNOWN = 'Unknown'
+
+
+class SMSSystemType(StrEnum):
+    '''Enumerable of system types for SMS/GG games'''
+    MASTER_SYSTEM = 'Master System'
+    GAME_GEAR = 'Game Gear'
+    UNKNOWN = 'Unknown'
 
 
 def _compute_sms_checksum(file: ROBinaryFile, rom_size: int) -> int:
@@ -117,32 +133,32 @@ def _parse_product_code(header: ROMHeader) -> int:
     return ret
 
 
-def _parse_region_code(header: ROMHeader) -> str:
+def _parse_region_code(header: ROMHeader) -> SMSRegion:
     '''Parse the region code from a SMS header.'''
     code = header.fields.get_value(int, 'Data 1', 'Region')
 
     match code:
         case 0x3 | 0x5:
-            return 'Japan'
+            return SMSRegion.JAPAN
         case 0x4 | 0x6:
-            return 'Export'
+            return SMSRegion.EXPORT
         case 0x7:
-            return 'International'
+            return SMSRegion.INTERNATIONAL
         case _:
-            return f'Unknown ({code})'
+            return SMSRegion.UNKNOWN
 
 
-def _parse_system_type(header: ROMHeader) -> str:
+def _parse_system_type(header: ROMHeader) -> SMSSystemType:
     '''Parse the system type from a SMS header.'''
     code = header.fields.get_value(int, 'Data 1', 'Region')
 
     match code:
         case 0x3 | 0x4:
-            return 'Master System'
+            return SMSSystemType.MASTER_SYSTEM
         case 0x5 | 0x6 | 0x7:
-            return 'Game Gear'
+            return SMSSystemType.GAME_GEAR
         case _:
-            return f'Unknown ({code})'
+            return SMSSystemType.UNKNOWN
 
 
 def _parse_sms_rom_size(header: ROMHeader) -> int | str:
@@ -704,7 +720,7 @@ class MasterSystem(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'].value != 'Master System':
+        if headers[0]['System Type'].value != SMSSystemType.MASTER_SYSTEM:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -742,7 +758,7 @@ class GameGear(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'].value != 'Game Gear':
+        if headers[0]['System Type'].value != SMSSystemType.GAME_GEAR:
             return FormatMatch.BAD_STRUCTURE
 
         return result

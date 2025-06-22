@@ -35,8 +35,9 @@ import os
 import re
 import zlib
 
+from enum import StrEnum
 from itertools import batched
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
@@ -105,28 +106,86 @@ N64_BS_HEADER_REGEX: Final = re.compile(rb'''
 .{4032}           # IPL3 code
 ''', re.VERBOSE | re.DOTALL)
 
-N64_IPL3_CSUM_SEED: Final = frozendict({
-    '6101':        0x3f,
-    '6102 / 7101': 0x3f,
-    '7102':        0x3f,
-    '6103 / 7103': 0x78,
-    '6105 / 7105': 0x91,
-    '6106 / 7106': 0x85,
-})
-
-N64_IPL3_CSUM_MAGIC: Final = frozendict({
-    '6101':        0x5d588b65,
-    '6102 / 7101': 0x5d588b65,
-    '7102':        0x5d588b65,
-    '6103 / 7103': 0x6c078965,
-    '6105 / 7105': 0x5d588b65,
-    '6106 / 7106': 0x6c078965,
-})
-
 N64_HEADER_SIZE: Final = 0x40
 N64_IPL3_CSUM_START: Final = 0x00001000
 N64_IPL3_CSUM_SIZE: Final = 0x00100000
 N64_IPL3_CSUM_END: Final = N64_IPL3_CSUM_START + N64_IPL3_CSUM_SIZE
+
+
+class N64CIC(StrEnum):
+    '''Enumerable of CIC variants
+
+       The CIC is the chip in an N64 cartridge responsible for region
+       lockout and copy protection. Each CIC version corresponds to a
+       specific version of the IPL3 boot code.
+
+       DYNAMIC and XPLORE64 are special cases for specific
+       debugging/cheating devices.'''
+    CIC6101 = '6101'
+    CIC6102 = '6102 / 7101'
+    CIC7102 = '7102'
+    CIC6103 = '6103 / 7103'
+    CIC6105 = '6105 / 7105'
+    CIC6106 = '6106 / 7106'
+    DYNAMIC = 'Dynamic'
+    XPLORE64 = 'Xplore64'
+    UNKNOWN = 'Unknown'
+
+
+class N64MediaType(StrEnum):
+    '''Enumerable of media types for Nintendo 64 ROMs.'''
+    GAME_PAK = 'Game Pak'
+    DISK = '64DD Disk'
+    EXPANDABLE_PAK = 'Expandable Game: Game Pak Part'
+    EXPANDABLE_DISK = 'Expandable Game: 64DD Disk Part'
+    ALECK64 = 'Aleck64 Game Pak'
+    UNKNOWN = 'Unknown'
+
+
+class N64Region(StrEnum):
+    '''Enumerable of regions for Nintendo 64 ROMs.'''
+    ALL = 'All'
+    AUSTRALIA = 'Australia'
+    BRAZIL = 'Brazil'
+    CANADA = 'Canada'
+    CHINA = 'China'
+    EUROPE = 'Europe'
+    FRANCE = 'France'
+    GATEWAY64_NTSC = 'Gateway64 (NTSC)'
+    GATEWAY64_PAL = 'Gateway64 (PAL)'
+    GERMANY = 'Germany'
+    ITALY = 'Italy'
+    JAPAN = 'Japan'
+    KOREA = 'Korea'
+    NETHERLANDS = 'Netherlands'
+    NORTH_AMERICA = 'North America'
+    SCANDINAVIA = 'Scandinavia'
+    SPAIN = 'Spain'
+    UNKNOWN = 'Unknown'
+
+
+N64_64DD_MEDIA: Final = frozenset({
+    N64MediaType.DISK,
+    N64MediaType.EXPANDABLE_DISK,
+})
+
+N64_IPL3_CSUM_SEED: Final = frozendict({
+    N64CIC.CIC6101: 0x3f,
+    N64CIC.CIC6102: 0x3f,
+    N64CIC.CIC7102: 0x3f,
+    N64CIC.CIC6103: 0x78,
+    N64CIC.CIC6105: 0x91,
+    N64CIC.CIC6106: 0x85,
+})
+
+N64_IPL3_CSUM_MAGIC: Final = frozendict({
+    N64CIC.CIC6101: 0x5d588b65,
+    N64CIC.CIC6102: 0x5d588b65,
+    N64CIC.CIC7102: 0x5d588b65,
+    N64CIC.CIC6103: 0x6c078965,
+    N64CIC.CIC6105: 0x5d588b65,
+    N64CIC.CIC6106: 0x6c078965,
+})
 
 
 def __uint32(i: int) -> int:
@@ -139,7 +198,7 @@ def __rol32(i: int, b: int) -> int:
     return __uint32((i << b) | i >> __uint32(32 - b))
 
 
-def n64_ipl3_checksum(cic: str, data: bytes) -> int:
+def n64_ipl3_checksum(cic: N64CIC, data: bytes) -> int:
     '''Compute the IPL3 checksum of the given data based on the specified CIC variant.
 
        The data must be at least 0x00101000 bytes long. The checksum is
@@ -148,12 +207,15 @@ def n64_ipl3_checksum(cic: str, data: bytes) -> int:
 
        The computation itself is a custom algorithm from Nintendo only
        used for this particular purpose, and produces a 64-bit integer
-       as output. The algorithm actually varies based on the specific
-       version of the IPL3 code in the cartridge, which in turn is based
-       on the CIC variant used by the cartridge.
+       as output. The initial state is computed from the combination
+       of an 8-bit ‘seed’ provided by the CIC chip, and a ‘magic
+       number’ hard-coded in the IPL3 code itself. Additionally, certain
+       parts of the algorithm past the initial state vary based on the
+       specific IPL3 code being used (and as a result depend directly
+       on the particular CIC variant in the cartridge.
 
        Adapted from http://n64dev.org/n64crc.html, with some sanity
-       checks and a few bug fixes.'''
+       checks.'''
     if len(data) < N64_IPL3_CSUM_END:
         raise ValueError('Data is too small')
 
@@ -189,7 +251,7 @@ def n64_ipl3_checksum(cic: str, data: bytes) -> int:
         else:
             t2 ^= t6 ^ d
 
-        if cic == '6105 / 7105':
+        if cic == N64CIC.CIC6105:
             offset = N64_HEADER_SIZE + 0x0710 + (i & 0xff)
             t1 = __uint32(
                 t1 + (
@@ -206,13 +268,13 @@ def n64_ipl3_checksum(cic: str, data: bytes) -> int:
         i += 4
 
     match cic:
-        case '6103 / 7103':
+        case N64CIC.CIC6103:
             return (
                 __uint32((t6 ^ t4) + t3) << 32
             ) | (
                 __uint32((t5 ^ t2) + t1)
             )
-        case '6106 / 7106':
+        case N64CIC.CIC6106:
             return (
                 __uint32(__uint32(t6 * t4) + t3) << 32
             ) | (
@@ -250,10 +312,10 @@ def _parse_boot_address(header: ROMHeader) -> int:
        differently, using an offset in addition to this value.'''
     value = header.fields.get_value(int, 'Boot Address')
 
-    match cast(str, header['CIC Variant']):
-        case '6103 / 7103':
+    match header['CIC Variant'].value:
+        case N64CIC.CIC6103:
             return value - 0x100000
-        case '6106 / 7106':
+        case N64CIC.CIC6106:
             return value - 0x200000
         case _:
             return value
@@ -273,13 +335,13 @@ def _parse_libultra_version(header: ROMHeader) -> str:
 
 def _validate_n64_checksum(expected: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
     '''Validate the checksum of a N64 ROM.'''
-    cic = header['CIC Variant']
+    cic = header['CIC Variant'].value
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     data = file.read(N64_IPL3_CSUM_END)
     file.seek(cur, os.SEEK_SET)
 
-    if cic.value not in N64_IPL3_CSUM_MAGIC.keys():
+    if cic not in N64_IPL3_CSUM_MAGIC.keys():
         return (None, 'Unknown CIC variant')
 
     if data[:4] == b'\x40\x12\x37\x80':
@@ -287,7 +349,7 @@ def _validate_n64_checksum(expected: int, header: ROMHeader, file: ROBinaryFile)
     elif data[:4] == b'\x37\x80\x40\x12':
         data = byte_order_transform(data, (1, 0, 3, 2))
 
-    actual = n64_ipl3_checksum(cic.value, data)
+    actual = n64_ipl3_checksum(cic, data)
 
     if actual == expected:
         return (True, '')
@@ -295,65 +357,65 @@ def _validate_n64_checksum(expected: int, header: ROMHeader, file: ROBinaryFile)
     return (False, f'Actual: {actual}')
 
 
-def _parse_media_type(header: ROMHeader) -> str:
+def _parse_media_type(header: ROMHeader) -> N64MediaType:
     '''Parse the media type from the game code in a N64 header.
 
        Most documentation refers to this as the ‘Category Code’, but
        it doesn’t officially identify anything but the media type.'''
     match header.fields.get_value(bytes, 'Category Code'):
         case b'N':
-            return 'Game Pak'
+            return N64MediaType.GAME_PAK
         case b'D':
-            return '64DD Disk'
+            return N64MediaType.DISK
         case b'C':
-            return 'Expandable Game: Game Pak Part'
+            return N64MediaType.EXPANDABLE_PAK
         case b'E':
-            return 'Expandable Game: 64DD Disk Part'
+            return N64MediaType.EXPANDABLE_DISK
         case b'Z':
-            return 'Alex64 Game Pak'
-        case v:
-            return f'Unknown {v!r}'
+            return N64MediaType.ALECK64
+        case _:
+            return N64MediaType.UNKNOWN
 
 
 def _parse_region(header: ROMHeader) -> str:
     '''Parse the region from the game code in a N64 header.'''
     match header.fields.get_value(bytes, 'Destination Code'):
         case b'\0' | b'A':
-            return 'All'
+            return N64Region.ALL
         case b'B':
-            return 'Brazil'
+            return N64Region.BRAZIL
         case b'C':
-            return 'China'
+            return N64Region.CHINA
         case b'D':
-            return 'Germany'
+            return N64Region.GERMANY
         case b'E':
-            return 'North America'
+            return N64Region.NORTH_AMERICA
         case b'F':
-            return 'France'
+            return N64Region.FRANCE
         case b'G':
-            return 'Gateway64 (NTSC)'
+            return N64Region.GATEWAY64_NTSC
         case b'H':
-            return 'Netherlands'
+            return N64Region.NETHERLANDS
         case b'I':
-            return 'Italy'
+            return N64Region.ITALY
         case b'J':
-            return 'Japan'
+            return N64Region.JAPAN
         case b'K':
-            return 'Korea'
+            return N64Region.KOREA
         case b'L':
-            return 'Gateway64 (PAL)'
+            return N64Region.GATEWAY64_PAL
         case b'N':
-            return 'Canada'
+            return N64Region.CANADA
         case b'P' | b'X' | b'Y' | b'Z':
-            return 'Europe'
+            return N64Region.EUROPE
         case b'S':
-            return 'Spain'
+            return N64Region.SPAIN
         case b'U':
-            return 'Australia'
+            return N64Region.AUSTRALIA
         case b'W':
-            return 'Scandinavia'
-        case v:
-            return f'Unknown {v!r}'
+            return N64Region.SCANDINAVIA
+        case _:
+            return N64Region.UNKNOWN
 
 
 def _parse_rom_version(header: ROMHeader) -> int:
@@ -425,7 +487,7 @@ def _parse_advanced_homebrew(field: str, subfield: str) -> Callable[[ROMHeader],
     return f
 
 
-def _parse_cic_variant(header: ROMHeader) -> str:
+def _parse_cic_variant(header: ROMHeader) -> N64CIC:
     '''Infer the CIC variant ID for a N64 header.
 
        This is done by matching the CRC32 checksum of the IPL3 code in
@@ -434,23 +496,23 @@ def _parse_cic_variant(header: ROMHeader) -> str:
 
     match zlib.crc32(ipl3):
         case 0x90BB6CB5:
-            return '6102 / 7101'
+            return N64CIC.CIC6102
         case 0x0B050EE0:
-            return '6103 / 7103'
+            return N64CIC.CIC6103
         case 0x98BC2C86:
-            return '6105 / 7105'
+            return N64CIC.CIC6105
         case 0xACC8580A:
-            return '6106 / 7106'
+            return N64CIC.CIC6106
         case 0x6170A4A1:
-            return '6101'
+            return N64CIC.CIC6101
         case 0x009E9EA3:
-            return '7102'
+            return N64CIC.CIC7102
         case 0xE8B8467D:
-            return 'Dynamic'
+            return N64CIC.DYNAMIC
         case 0x2E46B62B:
-            return 'Xplore64'
+            return N64CIC.XPLORE64
         case _:
-            return 'Unknown'
+            return N64CIC.UNKNOWN
 
 
 N64_HEADER_FIELDS: Final = (
@@ -795,7 +857,7 @@ class N64Native(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'] in {'64DD Disk', 'Expandable Game: 64DD Disk Part'}:
+        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -834,7 +896,7 @@ class N64LittleEndian(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'] in {'64DD Disk', 'Expandable Game: 64DD Disk Part'}:
+        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -875,7 +937,7 @@ class N64ByteSwapped(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'] in {'64DD Disk', 'Expandable Game: 64DD Disk Part'}:
+        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -927,7 +989,7 @@ class N64DD(FlatHeaderROM):
         rom: ROMFile,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'] not in {'64DD Disk', 'Expandable Game: 64DD Disk Part'}:
+        if headers[0]['Media Type'].value not in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result

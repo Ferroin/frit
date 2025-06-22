@@ -12,7 +12,8 @@ import os
 import re
 import struct
 
-from typing import TYPE_CHECKING, Final, Self, TypeVar
+from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
+from typing import TYPE_CHECKING, Final, Self
 
 from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
@@ -27,8 +28,6 @@ if TYPE_CHECKING:
     from ...types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
-
-T = TypeVar('T')
 
 SWC_HEADER_REGEX: Final = re.compile(rb'''
 ..         # ROM size in 8k increments
@@ -260,42 +259,136 @@ class SWCHeader(ROMHeader):
     )
 
 
-def _parse_snes_map_mode(header: ROMHeader) -> str:
+class SNESHeaderOffset(IntEnum):
+    '''Enumeration of valid SNES ROM header offsets.
+
+       These must be defined in descending order.'''
+    ExHiROM_SWC = 0x4101b0
+    ExHiROM = 0x40ffb0
+    HiROM_SWC = 0x0101b0
+    HiROM = 0x00ffb0
+    LoROM_SWC = 0x0081b0
+    LoROM = 0x007fb0
+
+
+class SNESMapMode(StrEnum):
+    '''Enumerable of mapping modes for SNES ROMs.'''
+    LoROM = 'LoROM'
+    HiROM = 'HiROM'
+    SA1 = 'SA-1'
+    ExHiROM = 'ExHiROM'
+    UNKNOWN = 'Unknown'
+
+
+class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumerable representing cartridge chipset.
+
+       Includes a custom __str__() implementation for user-friendly representations.'''
+    ROM = auto()
+    RAM = auto()
+    BATTERY = auto()
+    DSP = auto()
+    SUPERFX = auto()
+    OBC1 = auto()
+    SA1 = auto()
+    SDD1 = auto()
+    SRTC = auto()
+    OTHER = auto()
+    SPC7110 = auto()
+    ST010 = auto()
+    ST011 = ST010
+    ST018 = auto()
+    CX4 = auto()
+    UNKNOWN = auto()
+    UNKNOWN_COPROCESSOR = auto()
+
+    def __str__(self: SNESChipset) -> str:
+        if self is SNESChipset.ROM:
+            return 'ROM Only'
+
+        if SNESChipset.UNKNOWN in self:
+            return 'Unknown'
+
+        names = {
+            SNESChipset.ROM: 'ROM',
+            SNESChipset.RAM: 'RAM',
+            SNESChipset.BATTERY: 'Battery',
+            SNESChipset.DSP: 'DSP',
+            SNESChipset.SUPERFX: 'SuperFX',
+            SNESChipset.OBC1: 'OBC1',
+            SNESChipset.SA1: 'SA-1',
+            SNESChipset.SDD1: 'SDD-1',
+            SNESChipset.SRTC: 'S-RTC',
+            SNESChipset.OTHER: 'Other Coprocessor',
+            SNESChipset.SPC7110: 'SPC7110',
+            SNESChipset.ST010: 'ST010/ST011',
+            SNESChipset.ST018: 'ST018',
+            SNESChipset.CX4: 'CX4',
+            SNESChipset.UNKNOWN_COPROCESSOR: 'Unknown Coprocessor',
+        }
+
+        return ' + '.join([names[x] for x in self])
+
+
+class SNESRegion(StrEnum):
+    '''Enumeration of SNES ROM regions.'''
+    AUSTRALIA = 'Australia'
+    BRAZIL = 'Brazil'
+    CANADA = 'Canada'
+    CHINESE = 'Chinese'
+    COMMON = 'Common'
+    DUTCH = 'Dutch'
+    EUROPE = 'All of Europe'
+    FRENCH = 'Europe (French only)'
+    GERMAN = 'German'
+    ITALIAN = 'Italian'
+    JAPAN = 'Japan'
+    KOREAN = 'Korean'
+    NORTH_AMERICA = 'North America (USA and Canada)'
+    OTHERX = 'Other Variation (X)'
+    OTHERY = 'Other Variation (Y)'
+    OTHERZ = 'Other Variation (Z)'
+    SCANDINAVIA = 'Scandinavia'
+    SPANISH = 'Spanish'
+    UNKNOWN = 'Unknown'
+
+
+def _parse_snes_map_mode(header: ROMHeader) -> SNESMapMode:
     '''Parse the map mode from an SNES header.'''
     mode = header.fields.get_value(int, 'ROM Speed & Map Mode', 'Map Mode')
 
     match mode:
         case 0x0:
-            return 'LoROM'
+            return SNESMapMode.LoROM
         case 0x1:
-            return 'HiROM'
+            return SNESMapMode.HiROM
         case 0x3:
-            return 'SA-1'
+            return SNESMapMode.SA1
         case 0x5:
-            return 'ExHiROM'
+            return SNESMapMode.ExHiROM
         case _:
-            return f'Unknown ({mode:#X})'
+            return SNESMapMode.UNKNOWN
 
 
 def _validate_snes_map_mode(value: str, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
     '''Validate the memory map mode in a SNES/SFC header.'''
     match value:
-        case 'LoROM' | 'SA-1':
+        case SNESMapMode.LoROM | SNESMapMode.SA1:
             if header.offset in {
-                0x0081b0,
-                0x007fb0,
+                SNESHeaderOffset.LoROM,
+                SNESHeaderOffset.LoROM_SWC,
             }:
                 return (True, '')
-        case 'HiROM':
+        case SNESMapMode.HiROM:
             if header.offset in {
-                0x0101b0,
-                0x00ffb0,
+                SNESHeaderOffset.HiROM,
+                SNESHeaderOffset.HiROM_SWC,
             }:
                 return (True, '')
-        case 'ExHiROM':
+        case SNESMapMode.ExHiROM:
             if header.offset in {
-                0x4101b0,
-                0x40ffb0,
+                SNESHeaderOffset.ExHiROM,
+                SNESHeaderOffset.ExHiROM_SWC,
             }:
                 return (True, '')
         case _:
@@ -304,61 +397,63 @@ def _validate_snes_map_mode(value: str, header: ROMHeader, _file: ROBinaryFile) 
     return (False, 'Header is not located at the correct location for the indicated map mode')
 
 
-def _parse_snes_chipset(header: ROMHeader) -> str:
+def _parse_snes_chipset(header: ROMHeader) -> SNESChipset:
     '''Parse the chipset information from a SNES/SFC header.'''
     chipset = header.fields.get_value(int, 'Chipset')
 
     match chipset:
         case 0x00:
-            return 'ROM only'
+            return SNESChipset.ROM
         case 0x01:
-            return 'ROM + RAM'
+            return SNESChipset.ROM | SNESChipset.RAM
         case 0x02:
-            return 'ROM + RAM + Battery'
+            return SNESChipset.ROM | SNESChipset.RAM | SNESChipset.BATTERY
+
+    ret = SNESChipset.ROM
 
     match chipset & 0x0f:
         case 0x3:
-            ret = 'ROM + '
+            pass
         case 0x4:
-            ret = 'ROM + RAM + '
+            ret = ret | SNESChipset.RAM
         case 0x5:
-            ret = 'ROM + RAM + Battery + '
+            ret = ret | SNESChipset.RAM | SNESChipset.BATTERY
         case 0x6:
-            ret = 'ROM + Battery + '
+            ret = ret | SNESChipset.BATTERY
         case _:
-            return f'Unknown ({chipset:#02X})'
+            return SNESChipset.UNKNOWN
 
     match chipset >> 4:
         case 0x0:
-            ret += 'DSP'
+            ret |= SNESChipset.DSP
         case 0x1:
-            ret += 'Super FX'
+            ret |= SNESChipset.SUPERFX
         case 0x2:
-            ret += 'OBC1'
+            ret |= SNESChipset.OBC1
         case 0x3:
-            ret += 'SA-1'
+            ret |= SNESChipset.SA1
         case 0x4:
-            ret += 'SDD-1'
+            ret |= SNESChipset.SDD1
         case 0x5:
-            ret += 'S-RTC'
+            ret |= SNESChipset.SRTC
         case 0xe:
-            ret += 'Other Coprocessor'
+            ret |= SNESChipset.OTHER
         case 0xf:
             subtype = header.fields.get_value(int, 'Chipset Subtype')
 
             match subtype:
                 case 0x00:
-                    ret += 'SPC7110'
+                    ret |= SNESChipset.SPC7110
                 case 0x01:
-                    ret += 'ST010/ST011'
+                    ret |= SNESChipset.ST010
                 case 0x02:
-                    ret += 'ST018'
+                    ret |= SNESChipset.ST018
                 case 0x03:
-                    ret += 'Cx4'
+                    ret |= SNESChipset.CX4
                 case _:
-                    ret += f'Unknown Custom Coprocessor ({subtype:#02X})'
+                    ret |= SNESChipset.UNKNOWN_COPROCESSOR
         case _:
-            return f'Unknown ({chipset:#02X})'
+            return SNESChipset.UNKNOWN
 
     return ret
 
@@ -376,45 +471,49 @@ def _validate_snes_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) 
     return (False, f'ROM size is outside of expected range (actual: {sz}, expected is between {value >> 1} and {value} inclusive)')
 
 
-def _parse_snes_destination_code(header: ROMHeader) -> str:
+def _parse_snes_destination_code(header: ROMHeader) -> SNESRegion:
     '''Parse the destination code from an SNES header.'''
     dc = header.fields.get_value(int, 'Destination Code')
 
     match dc:
         case 0x00:
-            return 'Japan'
+            return SNESRegion.JAPAN
         case 0x01:
-            return 'North America (USA and Canada)'
+            return SNESRegion.NORTH_AMERICA
         case 0x02:
-            return 'All of Europe'
+            return SNESRegion.EUROPE
         case 0x03:
-            return 'Scandinavia'
+            return SNESRegion.SCANDINAVIA
         case 0x06:
-            return 'Europe (French only)'
+            return SNESRegion.FRENCH
         case 0x07:
-            return 'Dutch'
+            return SNESRegion.DUTCH
         case 0x08:
-            return 'Spanish'
+            return SNESRegion.SPANISH
         case 0x09:
-            return 'German'
+            return SNESRegion.GERMAN
         case 0x0a:
-            return 'Italian'
+            return SNESRegion.ITALIAN
         case 0x0b:
-            return 'Chinese'
+            return SNESRegion.CHINESE
         case 0x0d:
-            return 'Korean'
+            return SNESRegion.KOREAN
         case 0x0e:
-            return 'Common'
+            return SNESRegion.COMMON
         case 0x0f:
-            return 'Canada'
+            return SNESRegion.CANADA
         case 0x10:
-            return 'Brazil'
+            return SNESRegion.BRAZIL
         case 0x11:
-            return 'Australia'
-        case 0x12 | 0x13 | 0x14:
-            return f'Other Variation ({dc:#02X})'
+            return SNESRegion.AUSTRALIA
+        case 0x12:
+            return SNESRegion.OTHERX
+        case 0x13:
+            return SNESRegion.OTHERY
+        case 0x14:
+            return SNESRegion.OTHERZ
         case _:
-            return f'Unknown ({dc:#02X})'
+            return SNESRegion.UNKNOWN
 
 
 def _parse_snes_developer_id(header: ROMHeader) -> int | str:
@@ -491,7 +590,7 @@ def _parse_snes_reset_vector(header: ROMHeader) -> int:
     )[0])
 
 
-def _snes_extended_header_parser(func: Callable[[ROMHeader], T]) -> Callable[[ROMHeader], T | None]:
+def _snes_extended_header_parser[T](func: Callable[[ROMHeader], T]) -> Callable[[ROMHeader], T | None]:
     '''Decorator to wrap parsers for SNES extended header fields.'''
     def f(header: ROMHeader) -> T | None:
         if header.fields.get_value(int, 'Developer ID') != 0x33:
@@ -595,14 +694,7 @@ class SNESCartHeader(ROMHeader):
     META = FixedHeaderMeta(
         name='SNES/SFC cartridge header',
         regex=SNES_CART_HEADER_REGEX,
-        offset=(
-            0x4101b0,
-            0x40ffb0,
-            0x0101b0,
-            0x00ffb0,
-            0x0081b0,
-            0x007fb0,
-        ),
+        offset=[x for x in SNESHeaderOffset],
         required=True,
         fields=(
             HeaderFieldMeta(

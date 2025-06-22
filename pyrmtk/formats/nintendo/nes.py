@@ -8,7 +8,8 @@ from __future__ import annotations
 import logging
 import re
 
-from typing import TYPE_CHECKING, Final, TypeVar
+from enum import Flag, FlagBoundary, StrEnum, auto
+from typing import TYPE_CHECKING, Final, cast
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
@@ -25,15 +26,191 @@ if TYPE_CHECKING:
 
 _logger: Final = logging.getLogger(__name__)
 
-T = TypeVar('T')
-
 INES_HEADER_REGEX: Final = re.compile(rb'''
 NES\x1a # Header magic number
 .{12}   # Header fields
 ''', re.VERBOSE | re.DOTALL)
 
 
-def __is_nes2(header: ROMHeader, file: ROBinaryFile) -> bool:
+class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumeration of NES console types.
+
+       The system type, copy protection, and PPU are all encoded as
+       separate components of the flag.
+
+       Includes a custom __str__() implementation to produce a user-friendly '''
+    NES = auto()
+    FAMICOM = NES
+    PC10 = auto()
+    VS_SYSTEM = auto()
+    VS_UNISYSTEM = auto()
+    VS_DUAL_SYSTEM = auto()
+    VS_UNKNOWN = auto()
+    UNKNOWN_EXTENDED = auto()
+    FAMICLONE_DECIMAL = auto()
+    EPSM = auto()
+    VR_VT01 = auto()
+    VR_VT02 = auto()
+    VR_VT03 = auto()
+    VR_VT09 = auto()
+    VR_VT32 = auto()
+    VR_VT369 = auto()
+    UMC_UM6578 = auto()
+    FAMINET = auto()
+    UNKNOWN = auto()
+
+    PROT_NORMAL = auto()
+    PROT_BUNGELING_BAY = auto()
+    PROT_RBI = auto()
+    PROT_TKO = auto()
+    PROT_XEVIOUS = auto()
+    PROT_ICE_CLIMBER = auto()
+
+    PPU_RP2C02 = auto()
+    PPU_RP2C03 = PPU_RP2C02
+    PPU_RP2C04_1 = auto()
+    PPU_RP2C04_2 = auto()
+    PPU_RP2C04_3 = auto()
+    PPU_RP2C04_4 = auto()
+    PPU_RP2C05_1 = auto()
+    PPU_RP2C05_2 = auto()
+    PPU_RP2C05_3 = auto()
+    PPU_RP2C05_4 = auto()
+    PPU_UNKNOWN = auto()
+
+    def __str__(self: NESConsoleType) -> str:
+        names = {
+            NESConsoleType.NES: 'Nintendo Entertainment System / Family Computer',
+            NESConsoleType.PC10: 'Nintendo PlayChoice 10',
+            NESConsoleType.VS_SYSTEM: 'Nintendo Vs. System',
+            NESConsoleType.VS_UNISYSTEM: 'Nintendo Vs. Unisystem',
+            NESConsoleType.VS_DUAL_SYSTEM: 'Nintendo Vs. Dual System',
+            NESConsoleType.VS_UNKNOWN: 'Unknown Nintendo Vs. System Variant',
+            NESConsoleType.UNKNOWN_EXTENDED: 'Unknown (NES 2.0 extended console in iNES header)',
+            NESConsoleType.FAMICLONE_DECIMAL: 'Famicom Clone with CPU Decimal Mode',
+            NESConsoleType.EPSM: 'Nintendo Entertainment System/Family Computer with EPSM or plug-through cartridge',
+            NESConsoleType.VR_VT01: 'V.R. Technology VT01 with red/cyan STN palette',
+            NESConsoleType.VR_VT02: 'V.R. Technology VT02',
+            NESConsoleType.VR_VT03: 'V.R. Technology VT03',
+            NESConsoleType.VR_VT09: 'V.R. Technology VT09',
+            NESConsoleType.VR_VT32: 'V.R. Technology VT32',
+            NESConsoleType.VR_VT369: 'V.R. Technology VT369',
+            NESConsoleType.UMC_UM6578: 'UMC UM6578',
+            NESConsoleType.FAMINET: 'Famicom Network System',
+            NESConsoleType.UNKNOWN: 'Unknown Console Type',
+
+            NESConsoleType.PROT_NORMAL: 'normal',
+            NESConsoleType.PROT_BUNGELING_BAY: 'Raid on Bungeling Bay protection',
+            NESConsoleType.PROT_RBI: 'RBI Baseball protection',
+            NESConsoleType.PROT_TKO: 'TKO Boxing protection',
+            NESConsoleType.PROT_XEVIOUS: 'Super Xevious protection',
+            NESConsoleType.PROT_ICE_CLIMBER: 'Ice Climber Japan protection',
+
+            NESConsoleType.PPU_RP2C02: 'RP2C02/RP2C03 PPU',
+            NESConsoleType.PPU_RP2C04_1: 'RP2C04-0001 PPU',
+            NESConsoleType.PPU_RP2C04_2: 'RP2C04-0002 PPU',
+            NESConsoleType.PPU_RP2C04_3: 'RP2C04-0003 PPU',
+            NESConsoleType.PPU_RP2C04_4: 'RP2C04-0004 PPU',
+            NESConsoleType.PPU_RP2C05_1: 'RP2C05-01 PPU',
+            NESConsoleType.PPU_RP2C05_2: 'RP2C05-02 PPU',
+            NESConsoleType.PPU_RP2C05_3: 'RP2C05-03 PPU',
+            NESConsoleType.PPU_RP2C05_4: 'RP2C05-04 PPU',
+            NESConsoleType.PPU_UNKNOWN: 'Unknown PPU Variant',
+        }
+
+        ALL_TYPE: Final = (
+            NESConsoleType.NES |
+            NESConsoleType.PC10 |
+            NESConsoleType.VS_SYSTEM |
+            NESConsoleType.VS_UNISYSTEM |
+            NESConsoleType.VS_DUAL_SYSTEM |
+            NESConsoleType.VS_UNKNOWN |
+            NESConsoleType.UNKNOWN_EXTENDED |
+            NESConsoleType.FAMICLONE_DECIMAL |
+            NESConsoleType.EPSM |
+            NESConsoleType.VR_VT01 |
+            NESConsoleType.VR_VT02 |
+            NESConsoleType.VR_VT03 |
+            NESConsoleType.VR_VT09 |
+            NESConsoleType.VR_VT32 |
+            NESConsoleType.VR_VT369 |
+            NESConsoleType.UMC_UM6578 |
+            NESConsoleType.FAMINET
+        )
+
+        ALL_PROT: Final = (
+            NESConsoleType.PROT_BUNGELING_BAY |
+            NESConsoleType.PROT_RBI |
+            NESConsoleType.PROT_TKO |
+            NESConsoleType.PROT_XEVIOUS |
+            NESConsoleType.PROT_ICE_CLIMBER |
+            NESConsoleType.PROT_NORMAL
+        )
+
+        ALL_PPU: Final = (
+            NESConsoleType.PPU_RP2C02 |
+            NESConsoleType.PPU_RP2C04_1 |
+            NESConsoleType.PPU_RP2C04_2 |
+            NESConsoleType.PPU_RP2C04_3 |
+            NESConsoleType.PPU_RP2C04_4 |
+            NESConsoleType.PPU_RP2C05_1 |
+            NESConsoleType.PPU_RP2C05_2 |
+            NESConsoleType.PPU_RP2C05_3 |
+            NESConsoleType.PPU_RP2C05_4 |
+            NESConsoleType.PPU_UNKNOWN
+        )
+
+        if len(self) == 1:
+            return names[self]
+
+        if (
+            NESConsoleType.VS_SYSTEM in self and (
+                NESConsoleType.VS_UNISYSTEM in self or
+                NESConsoleType.VS_DUAL_SYSTEM in self or
+                NESConsoleType.VS_UNKNOWN in self
+            ) and
+            len(self ^ ALL_TYPE) == 2 and
+            len(self ^ ALL_PROT) == 1 and
+            len(self ^ ALL_PPU) == 1
+        ):
+            ret = names[self ^ ALL_TYPE & ~NESConsoleType.VS_SYSTEM]
+
+            if self ^ ALL_PROT:
+                return f'{ret} ({names[self ^ ALL_PROT]}) with {names[self ^ ALL_PPU]}'
+            else:
+                return f'{ret} with {names[self ^ ALL_PPU]}'
+
+        return Flag.__str__(self)
+
+
+class NESPPUTiming(StrEnum):
+    '''Enumeration of PPU timings for iNES headers.'''
+    RP2C02 = 'RP2C02'
+    RP2C07 = 'RP2C07'
+    MULTI_REGION = 'Multi-Region'
+    UA6538 = 'UA6538'
+    UNKNOWN = 'Unknown'
+
+
+def __parse_nes2_exp_size(value: int) -> int:
+    '''Parse a NES 2.0 style exponential size value.'''
+    mult = (value & 0x3) * 2 - 1
+    exp = (value ^ 0x3) >> 2
+
+    return int((2 ** exp) * mult)
+
+
+def __compute_nes2_rom_size(value: int, msn: int, mult: int) -> int:
+    '''Compute the expected ROM size value for an NES 2.0 style header.'''
+    if msn != 0xf:
+        val = value
+        val += (msn << 8)
+        return (mult * val)
+    else:
+        return __parse_nes2_exp_size(value)
+
+
+def _parse_is_nes2(header: ROMHeader, file: ROBinaryFile) -> bool:
     '''Check if a header appears to be in NES 2.0 format.
 
        This verifies that bits 2-3 of byte 8 of the header are correct
@@ -61,32 +238,14 @@ def __is_nes2(header: ROMHeader, file: ROBinaryFile) -> bool:
     return (header.fields.get_value(int, 'Flags 7', 'NES 2.0 Identifier') == 0x2 and actual_sz >= expected_sz)
 
 
-def __parse_nes2_exp_size(value: int) -> int:
-    '''Parse a NES 2.0 style exponential size value.'''
-    mult = (value & 0x3) * 2 - 1
-    exp = (value ^ 0x3) >> 2
-
-    return int((2 ** exp) * mult)
-
-
-def __compute_nes2_rom_size(value: int, msn: int, mult: int) -> int:
-    '''Compute the expected ROM size value for an NES 2.0 style header.'''
-    if msn != 0xf:
-        val = value
-        val += (msn << 8)
-        return (mult * val)
-    else:
-        return __parse_nes2_exp_size(value)
-
-
-def _parse_require_nes2(
+def _parse_require_nes2[T](
     t: type[T],
     field: str,
     subfield: str | None = None,
 ) -> Callable[[ROMHeader, ROBinaryFile], T | None]:
     '''Parse a given field only if the header is a NES 2.0 header.'''
     def f(header: ROMHeader, file: ROBinaryFile) -> T | None:
-        if not __is_nes2(header, file):
+        if not header['NES 2.0']:
             return None
 
         return header.fields.get_value(t, field, subfield)
@@ -100,7 +259,7 @@ def _parse_nes2_shift_count(
 ) -> Callable[[ROMHeader, ROBinaryFile], int | None]:
     '''Parse a shift-count encoded NES 2.0 value.'''
     def f(header: ROMHeader, file: ROBinaryFile) -> int | None:
-        if not __is_nes2(header, file):
+        if not header['NES 2.0']:
             return None
 
         raw = header.fields.get_value(int, field, subfield)
@@ -114,7 +273,7 @@ def _parse_prg_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
     '''Parse the PRG ROM size.'''
     sz = header.fields.get_value(int, 'PRG ROM Size')
 
-    if __is_nes2(header, file):
+    if header['NES 2.0']:
         return __compute_nes2_rom_size(
             value=sz,
             msn=header.fields.get_value(int, 'PRG/CHR ROM Size MSB', 'PRG ROM Size MSB'),
@@ -128,7 +287,7 @@ def _parse_chr_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
     '''Parse the CHR ROM size.'''
     sz = header.fields.get_value(int, 'CHR ROM Size')
 
-    if __is_nes2(header, file):
+    if header['NES 2.0']:
         return __compute_nes2_rom_size(
             value=sz,
             msn=header.fields.get_value(int, 'PRG/CHR ROM Size MSB', 'CHR ROM Size MSB'),
@@ -138,12 +297,12 @@ def _parse_chr_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
         return (0x2000 * sz)
 
 
-def _parse_mapper_id(header: ROMHeader, file: ROBinaryFile) -> int:
+def _parse_mapper_id(header: ROMHeader) -> int:
     '''Parse the Mapper ID.'''
     id_low = header.fields.get_value(int, 'Flags 6', 'Mapper ID Low Nybble')
     id_mid = header.fields.get_value(int, 'Flags 7', 'Mapper ID Mid Nybble')
 
-    if __is_nes2(header, file):
+    if header['NES 2.0']:
         return (
             id_low +
             (id_mid << 4) +
@@ -158,117 +317,115 @@ def _parse_mapper_id(header: ROMHeader, file: ROBinaryFile) -> int:
         return id_low
 
 
-def _parse_console_type(header: ROMHeader, file: ROBinaryFile) -> str:
+def _parse_console_type(header: ROMHeader) -> NESConsoleType:
     '''Parse the Console Type fields.'''
     match header.fields.get_value(int, 'Flags 7', 'Console Type'):
         case 0x0:
-            return 'Nintendo Entertainment System/Family Computer'
+            return NESConsoleType.NES
         case 0x2:
-            return 'Nintendo PlayChoice 10'
+            return NESConsoleType.PC10
         case 0x1:
-            if not __is_nes2(header, file):
-                return 'Nintendo Vs. System'
+            if not header['NES 2.0']:
+                return NESConsoleType.VS_SYSTEM
 
             ect = header.fields.get_value(int, 'Extended Console Type')
             ppu_id = ect & 0xf
             hw_id = ect >> 4
 
-            ret = 'Nintendo Vs. '
+            ret = NESConsoleType.VS_SYSTEM
 
             match hw_id:
                 case 0x0:
-                    ret += 'Unisystem (normal)'
+                    ret |= NESConsoleType.VS_UNISYSTEM | NESConsoleType.PROT_NORMAL
                 case 0x1:
-                    ret += 'Unisystem (RBI Baseball protection)'
+                    ret |= NESConsoleType.VS_UNISYSTEM | NESConsoleType.PROT_RBI
                 case 0x2:
-                    ret += 'Unisystem (TKO Boxing protection)'
+                    ret |= NESConsoleType.VS_UNISYSTEM | NESConsoleType.PROT_TKO
                 case 0x3:
-                    ret += 'Unisystem (Super Xevious protection)'
+                    ret |= NESConsoleType.VS_UNISYSTEM | NESConsoleType.PROT_XEVIOUS
                 case 0x4:
-                    ret += 'Unisystem (Vs. Ice Climber Japan protection)'
+                    ret |= NESConsoleType.VS_UNISYSTEM | NESConsoleType.PROT_ICE_CLIMBER
                 case 0x5:
-                    ret += 'Dual System (normal)'
+                    ret |= NESConsoleType.VS_DUAL_SYSTEM | NESConsoleType.PROT_NORMAL
                 case 0x6:
-                    ret += 'Dual System (Raid on Bungeling Bay protection)'
+                    ret |= NESConsoleType.VS_DUAL_SYSTEM | NESConsoleType.PROT_BUNGELING_BAY
                 case _:
-                    ret = 'System (Unknown Variant {hw_id:#X})'
-
-            ret += ' with '
+                    ret |= NESConsoleType.VS_UNKNOWN
 
             match ppu_id:
                 case 0x0:
-                    ret += 'RP2C02/RP2C03 PPU'
+                    ret |= NESConsoleType.PPU_RP2C02
                 case 0x2 | 0x3 | 0x4 | 0x5:
-                    ret += f'RP2C04-000{ppu_id - 1} PPU'
+                    ret |= NESConsoleType[f'RP2C04_000{ppu_id - 1}']
                 case 0x8 | 0x9 | 0xA | 0xB:
-                    ret += f'RP2C05-0{ppu_id - 7} PPU'
+                    ret |= NESConsoleType[f'RP2C05_0{ppu_id - 7}']
                 case _:
-                    ret += 'Unknown PPU ({ppu_id:#X})'
+                    ret |= NESConsoleType.PPU_UNKNOWN
 
             return ret
         case 0x3:
-            if not __is_nes2(header, file):
-                return 'Unknown (NES 2.0 extended console in iNES header)'
+            if not header['NES 2.0']:
+                return NESConsoleType.UNKNOWN_EXTENDED
 
             ect = header.fields.get_value(int, 'Extended Console Type') & 0xf
 
             match ect:
                 case 0x0:
-                    return 'Nintendo Entertainment System/Family Computer'
+                    return NESConsoleType.NES
                 case 0x1:
-                    return 'Nintendo Vs. System'
+                    return NESConsoleType.VS_SYSTEM
                 case 0x2:
-                    return 'Nintendo PlayChoice 10'
+                    return NESConsoleType.PC10
                 case 0x3:
-                    return 'Famicom Clone with CPU Decimal Mode'
+                    return NESConsoleType.FAMICLONE_DECIMAL
                 case 0x4:
-                    return 'Nintendo Entertainment System/Family Computer with EPSM or plug-through cartridge'
+                    return NESConsoleType.EPSM
                 case 0x5:
-                    return 'V.R. Technology VT01 with red/cyan STN palette'
+                    return NESConsoleType.VR_VT01
                 case 0x6:
-                    return 'V.R. Technology VT02'
+                    return NESConsoleType.VR_VT02
                 case 0x7:
-                    return 'V.R. Technology VT03'
+                    return NESConsoleType.VR_VT03
                 case 0x8:
-                    return 'V.R. Technology VT09'
+                    return NESConsoleType.VR_VT09
                 case 0x9:
-                    return 'V.R. Technology VT32'
+                    return NESConsoleType.VR_VT32
                 case 0xA:
-                    return 'V.R. Technology VT369'
+                    return NESConsoleType.VR_VT369
                 case 0xB:
-                    return 'UMC UM6578'
+                    return NESConsoleType.UMC_UM6578
                 case 0xC:
-                    return 'Famicom Network System'
+                    return NESConsoleType.FAMINET
                 case _:
-                    return f'Unknown ({ect:#X})'
+                    return NESConsoleType.UNKNOWN
 
         case _:
             raise RuntimeError
 
 
-def _parse_nes2_cpu_timing(header: ROMHeader, file: ROBinaryFile) -> str | None:
+def _parse_nes2_cpu_timing(header: ROMHeader) -> NESPPUTiming | None:
     '''Parse the NES 2.0 CPU/PPU timing mode'''
-    if not __is_nes2(header, file):
+    if not header['NES 2.0']:
         return None
 
     timing = header.fields.get_value(int, 'CPU/PPU Timing')
 
     match timing:
         case 0x00:
-            return 'RP2C02'
+            return NESPPUTiming.RP2C02
         case 0x01:
-            return 'RP2C07'
+            return NESPPUTiming.RP2C07
         case 0x02:
-            return 'Multi-Region'
+            return NESPPUTiming.MULTI_REGION
         case 0x03:
-            return 'UA6538'
+            return NESPPUTiming.UA6538
         case _:
-            return f'Unknown ({timing:#20X})'
+            return NESPPUTiming.UNKNOWN
 
 
-def _parse_nes2_ded(header: ROMHeader, file: ROBinaryFile) -> str | None:
+def _parse_nes2_ded(header: ROMHeader) -> str | None:
     '''Parse the NES 2.0 Default Expansion Device'''
-    if not __is_nes2(header, file):
+    if not header['NES 2.0']:
         return None
 
     ded = header.fields.get_value(int, 'Default Expansion Device')
@@ -413,13 +570,13 @@ def _parse_expected_rom_size(header: ROMHeader, file: ROBinaryFile) -> str | int
     expected_sz += _parse_prg_rom_size(header, file)
     expected_sz += _parse_chr_rom_size(header, file)
 
-    match _parse_console_type(header, file):
-        case 'Nintendo PlayChoice 10':
+    match cast(NESConsoleType, header['Console Type']):
+        case NESConsoleType.PC10:
             expected_sz += 8256
-        case 'V.R. Technology VT369':
+        case NESConsoleType.VR_VT369:
             expected_sz += 4096
 
-    match _parse_mapper_id(header, file):
+    match cast(int, header['Mapper ID']):
         case 86:
             if _parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID')(header, file) == 1:
                 expected_sz += 256 * 1024
@@ -429,20 +586,6 @@ def _parse_expected_rom_size(header: ROMHeader, file: ROBinaryFile) -> str | int
             return 'At least {expected_sz}'
 
     return expected_sz
-
-
-def _validate_nes2_not_unknown(value: HeaderDataValue) -> ValidationStatus:
-    '''Validate that a NES 2.0 header field value is not unknown.'''
-    if value is None:
-        return (True, '')
-
-    if not isinstance(value, str):
-        raise RuntimeError
-
-    if 'Unknown' in value:
-        return (False, 'Unknown field value')
-
-    return (True, '')
 
 
 def _validate_nes_rom_size(value: HeaderDataValue, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
@@ -676,6 +819,10 @@ class iNESHeader(ROMHeader):
                 must_validate=True,
             ),
             HeaderDataMeta(
+                name='NES 2.0',
+                parser=_parse_is_nes2,
+            ),
+            HeaderDataMeta(
                 name='PRG ROM Size',
                 parser=_parse_prg_rom_size,
             ),
@@ -731,7 +878,7 @@ class iNESHeader(ROMHeader):
             HeaderDataMeta(
                 name='CPU/PPU Timing',
                 parser=_parse_nes2_cpu_timing,
-                validator=_validate_nes2_not_unknown,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Miscellaneous ROMs',
@@ -740,7 +887,7 @@ class iNESHeader(ROMHeader):
             HeaderDataMeta(
                 name='Default Expansion Device',
                 parser=_parse_nes2_ded,
-                validator=_validate_nes2_not_unknown,
+                validator=validate_not_unknown,
             ),
             HeaderDataMeta(
                 name='Expected ROM Size',

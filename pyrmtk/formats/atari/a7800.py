@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, Final
+from enum import Enum
+from typing import TYPE_CHECKING, Final, Self
 
 from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
 from ..header.core import FixedHeaderMeta, ROMHeader
@@ -28,6 +29,18 @@ ATARI7800[ \0]{7}                # Atari 7800 magic text
 \0{30}                           # Reserved area
 ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
 ''', re.VERBOSE | re.DOTALL)
+
+
+class A78Mapper(Enum):
+    '''Enumerable of recognized A78 Mappers'''
+    Linear = 0x00
+    SuperGame = 0x01
+    Activision = 0x02
+    Absolute = 0x03
+    Souper = 0x04
+
+    def __str__(self: Self) -> str:
+        return self.name
 
 
 def _validate_header_version(b: int) -> ValidationStatus:
@@ -77,26 +90,17 @@ def _parse_tv_type(header: ROMHeader) -> str:
     return ret
 
 
-def _parse_v4_mapper(header: ROMHeader) -> str | None:
+def _parse_v4_mapper(header: ROMHeader) -> A78Mapper | str | None:
     '''Parse the v4+ mapper type byte.'''
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
     mapper = header.fields.get_value(int, 'v4+ Mapper')
 
-    match mapper:
-        case 0x00:
-            return 'Linear'
-        case 0x01:
-            return 'SuperGame'
-        case 0x02:
-            return 'Activision'
-        case 0x03:
-            return 'Absolute'
-        case 0x04:
-            return 'Souper'
-        case _:
-            return f'Unknown ({mapper})'
+    if mapper in A78Mapper:
+        return A78Mapper(mapper)
+
+    return f'Unknown ({mapper})'
 
 
 def _parse_v4_mapper_options(header: ROMHeader) -> str | None:
