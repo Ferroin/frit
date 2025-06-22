@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final
 
 import click
 
-from ..patch import get_patch
+from ..patch.util import get_patch
 from ..util import ExitStatus, log_message
 from ...formats import REGISTRY
 from ...types.exceptions import PyRMTKException

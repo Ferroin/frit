@@ -13,7 +13,7 @@ from typing import Final
 import click
 
 from .util import ROM_ID_TYPE, get_rom
-from ..patch import PATCH_ID_TYPE
+from ..patch.util import PATCH_ID_TYPE
 from ..util import ExitStatus, log_message
 from ...formats import REGISTRY
 from ...types.format import CompoundFormat
