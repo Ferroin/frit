@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 
+from functools import lru_cache
 from typing import TYPE_CHECKING, Final
 
 from . import bps, ips, ups
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
+@lru_cache(maxsize=32)
 def get_autopatches(path: Path) -> Sequence[str]:
     '''Get a list of patches to apply for automatic softpatching for a givne path.'''
     ret = []
@@ -41,12 +43,23 @@ def get_autopatches(path: Path) -> Sequence[str]:
     return ret
 
 
+@lru_cache(maxsize=32)
+def load_patch(path: Path, cls: type[Patch]) -> Patch:
+    '''Load a patch from a given path.
+
+       This uses an LRU cache to avoid rebuilding Patch objects
+       too frequently.'''
+    return cls(path)
+
+
 __all__ = (
     'ApplyFailed',
     'bps',
+    'get_autopatches',
     'InvalidPatch',
     'InvalidSource',
     'ips',
+    'load_patch',
     'Patch',
     'PatchError',
     'REGISTRY',

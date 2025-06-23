@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 import click
 
 from ..util import ExitStatus, log_message
-from ...file.patch import REGISTRY, InvalidPatch, Patch
+from ...file.patch import REGISTRY, InvalidPatch, Patch, load_patch
 from ...types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
         if fmt in REGISTRY:
             try:
                 logging.info(f'Parsing {path} as a {fmt} patch')
-                return REGISTRY[fmt](path)
+                return load_patch(path, REGISTRY[fmt])
             except (OSError, IOError):
                 log_message(_logger, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -65,7 +65,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                 )]
 
         try:
-            return f(path)
+            return load_patch(path, f)
         except PyRMTKException:
             log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} failed')
             ctx.exit(ExitStatus.BAD_ROM)

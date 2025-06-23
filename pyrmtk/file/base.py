@@ -18,7 +18,7 @@ from frozendict import frozendict
 
 from .container import REGISTRY as ContainerRegistry, CanonicalPath
 from .exceptions import ROMFileException
-from .patch import REGISTRY as PatchRegistry, Patch, get_autopatches
+from .patch import REGISTRY as PatchRegistry, Patch, get_autopatches, load_patch
 from .tempfile import SpooledCompressedTempFile
 from ..types.file import ROBinaryFile, ROFileBase
 
@@ -188,9 +188,7 @@ class ROMFile(ROFileBase):
                             case []:
                                 raise ROMFileException(f'Could not determine format of {patch} patch file')
                             case [(fmt, _)]:
-                                self.__patches.append(fmt(
-                                    Path(patch),
-                                ))
+                                self.__patches.append(load_patch(Path(patch), fmt))
                             case _:
                                 raise ROMFileException(f'Multiple patch formats match {patch}')
                     case Patch():
