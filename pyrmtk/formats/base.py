@@ -346,6 +346,7 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
         self.__crc: int | None = None
         self.__md5: bytes | None = None
         self.__sha1: bytes | None = None
+        self.__sha256: bytes | None = None
         self.__ra_hash: str | None = None
         self.__lr_crc: str | None = None
 
@@ -378,6 +379,7 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
                 'crc32': self.crc,
                 'md5': self.md5,
                 'sha1': self.sha1,
+                'sha256': self.sha256,
                 'retroachievements_hash': self.ra_hash,
                 'libretro_crc32_id': self.lr_crc,
             },
@@ -451,6 +453,16 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
         return self.__sha1.hex()
 
     @property
+    def sha256(self: Self) -> str:
+        '''The SHA-256 hash of the file as a hexadecimal string.'''
+        if self.__sha256 is None:
+            self._compute_hashes()
+
+        assert self.__sha256 is not None
+
+        return self.__sha256.hex()
+
+    @property
     def ra_hash(self: Self) -> str:
         '''The RetroAchievements hash of the ROM file as a hexadecimal string.
 
@@ -503,6 +515,7 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
         crc = zlib.crc32(block)
         md5 = hashlib.md5(block, usedforsecurity=False)
         sha1 = hashlib.sha1(block, usedforsecurity=False)
+        sha256 = hashlib.sha256(block, usedforsecurity=False)
         ra = self.META.ra_hash()
         ra.update(block)
         lr = self.META.lr_crc()
@@ -513,10 +526,12 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
             crc = zlib.crc32(block, crc)
             md5.update(block)
             sha1.update(block)
+            sha256.update(block)
 
         self.__crc = crc
         self.__md5 = md5.digest()
         self.__sha1 = sha1.digest()
+        self.__sha256 = sha256.digest()
         self.__ra_hash = ra.hash(self)
         self.__lr_crc = lr.hash(self)
 
