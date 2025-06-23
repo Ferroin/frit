@@ -9,8 +9,9 @@ import logging
 import os
 
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
-from typing import Final, Self, cast
+from typing import Any, Final, Self, cast
 
 from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
@@ -106,6 +107,12 @@ IPS32_RLE_RECORD_STRUCT: Final = Structure((
 ))
 
 
+class IPSType(Enum):
+    '''IPS file type enumeration'''
+    CLASSIC = auto()
+    IPS32 = auto()
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class IPSRecord(ObjectInfo):
     '''Dataclass representing an IPS file record.'''
@@ -199,11 +206,13 @@ class IPSPatch(Patch):
                 rec_struct = IPS_RECORD_STRUCT
                 rle_struct = IPS_RLE_RECORD_STRUCT
                 eof_marker = b'EOF'
+                self._variant = IPSType.CLASSIC
             case b'IPS32':
                 self._off_sz = 4
                 rec_struct = IPS32_RECORD_STRUCT
                 rle_struct = IPS32_RLE_RECORD_STRUCT
                 eof_marker = b'EEOF'
+                self._variant = IPSType.IPS32
             case _:
                 raise InvalidPatch
 
@@ -245,9 +254,25 @@ class IPSPatch(Patch):
 
             offset += d.size
 
+    def __eq__(self: Self, other: Any) -> bool:
+        if not isinstance(other, self.__class__):
+            return False
+
+        return (
+            self.variant == other.variant and
+            self.records == other.records
+        )
+
+    def __hash__(self: Self) -> int:
+        return hash((self.variant, self.records))
+
     @property
     def records(self: Self) -> tuple[IPSRecord | IPSRLERecord, ...]:
         return tuple(self._records)
+
+    @property
+    def variant(self: Self) -> IPSType:
+        return self._variant
 
     @property
     def info(self: Self) -> infodict:

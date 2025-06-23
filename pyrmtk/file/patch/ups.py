@@ -11,7 +11,7 @@ import zlib
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, Self, cast
+from typing import Any, Final, Self, cast
 
 from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
@@ -193,6 +193,29 @@ class UPSPatch(Patch):
 
             patch_offset += len(cast(bytes, record['data'])) + 1
             offset += record.size
+
+    def __eq__(self: Self, other: Any) -> bool:
+        if not isinstance(other, self.__class__):
+            return False
+
+        return (
+            self._source_checksum == other._source_checksum and
+            self._output_checksum == other._output_checksum and
+            self._patch_checksum == other._patch_checksum and
+            self._source_size == other._source_size and
+            self._size == other._size and
+            self.records == other.records
+        )
+
+    def __hash__(self: Self) -> int:
+        return hash((
+            self._source_checksum,
+            self._output_checksum,
+            self._patch_checksum,
+            self._source_size,
+            self._size,
+            self.records,
+        ))
 
     @property
     def records(self: Self) -> tuple[UPSRecord, ...]:

@@ -11,7 +11,7 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Final, Self, cast, overload
+from typing import Any, ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
@@ -82,6 +82,19 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
     def __init_subclass__(cls: type[Patch]) -> None:
         if hasattr(cls, 'META') and cls.META is not None:
             REGISTRY.register(cls)
+
+    @abstractmethod
+    def __eq__(self: Self, other: Any) -> bool:
+        '''Patch subclasses must implement equality checking.
+
+           The equality check should be based on the processed state
+           of the data loaded from the patch file, not the patch file
+           itself. The source file should _not_ be included in the
+           equality check.'''
+
+    @abstractmethod
+    def __hash__(self: Self) -> int:
+        '''Patch subclasses must implement hash support that is consistent with their equality check.'''
 
     def with_source(self: Self, source: ROBinaryFile) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
