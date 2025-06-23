@@ -352,6 +352,8 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
 
     @classmethod
     def __init_subclass__(cls: type[BaseROM]) -> None:
+        super().__init_subclass__()
+
         if hasattr(cls, 'META'):
             REGISTRY.register(cls)
 

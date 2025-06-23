@@ -22,6 +22,8 @@ from .exceptions import PyRMTKException
 from .file import ROBinaryFile, ROFileBase
 from .info import ObjectInfo, infodict, infoprop
 
+from frozendict import deepfreeze
+
 if TYPE_CHECKING:
     from types import TracebackType
 
@@ -114,6 +116,7 @@ class FormatMeta(ObjectInfo):
 class FormatBase[_FILE](ROFileBase, ABC):
     '''Base class for objects representing files that must match a specific format.'''
     META: ClassVar[FormatMeta]
+    _MATCH_CACHE: ClassVar[dict[tuple[Path, tuple[Any, ...], frozendict[str, Any]], FormatMatch]]
 
     def __init__(self: Self, file: Path, *args: Any, **kwargs: Any) -> None:
         match = self.file_match(file)
@@ -123,6 +126,10 @@ class FormatBase[_FILE](ROFileBase, ABC):
 
         self._path = file
         self._file: _FILE = self._open_file(file, *args, **kwargs)
+
+    @classmethod
+    def __init_subclass__(cls: type[FormatBase]) -> None:
+        cls._MATCH_CACHE = dict()
 
     @classmethod
     def _open_file(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> _FILE:
@@ -157,7 +164,19 @@ class FormatBase[_FILE](ROFileBase, ABC):
     @classmethod
     def file_match(cls: type[FormatBase], file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
         _logger.debug(f'Checking {file} against format {cls.META.id}')
-        return cls._match_format(cls._open_file(file, *args, **kwargs))
+
+        key = (
+            file,
+            deepfreeze(args),
+            deepfreeze(kwargs),
+        )
+
+        if key in cls._MATCH_CACHE:
+            return cls._MATCH_CACHE[key]
+
+        ret = cls._match_format(cls._open_file(file, *args, **kwargs))
+        cls._MATCH_CACHE[key] = ret
+        return ret
 
     @classmethod
     def _match_format(cls: type[FormatBase], file: _FILE) -> FormatMatch:

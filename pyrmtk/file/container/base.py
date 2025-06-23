@@ -80,6 +80,8 @@ class Container(FormatBase[ROBinaryFile], ABC):
 
     @classmethod
     def __init_subclass__(cls: type[Container]) -> None:
+        super().__init_subclass__()
+
         if hasattr(cls, 'META') and cls.META is not None and cls.supported():
             REGISTRY.register(cls)
 

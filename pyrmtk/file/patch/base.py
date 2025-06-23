@@ -80,6 +80,8 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
 
     @classmethod
     def __init_subclass__(cls: type[Patch]) -> None:
+        super().__init_subclass__()
+
         if hasattr(cls, 'META') and cls.META is not None:
             REGISTRY.register(cls)
 
