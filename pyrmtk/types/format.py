@@ -155,9 +155,9 @@ class FormatBase[_FILE](ROFileBase, ABC):
         return cast(ROBinaryFile, self._file).tell()
 
     @classmethod
-    def file_match(cls: type[FormatBase], file: Path) -> FormatMatch:
+    def file_match(cls: type[FormatBase], file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
         _logger.debug(f'Checking {file} against format {cls.META.id}')
-        return cls._match_format(cls._open_file(file))
+        return cls._match_format(cls._open_file(file, *args, **kwargs))
 
     @classmethod
     def _match_format(cls: type[FormatBase], file: _FILE) -> FormatMatch:
@@ -229,8 +229,8 @@ class CompoundFormat(Generic[T]):
     def formats(self: Self) -> Sequence[type[T]]:
         return tuple(self.__formats)
 
-    def file_match(self: Self, file: Path) -> FormatMatch:
-        return max([x.file_match(file) for x in self.__formats])
+    def file_match(self: Self, file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+        return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
 
 
 class _RegistryBase(Generic[T]):
@@ -308,9 +308,10 @@ class _RegistryBase(Generic[T]):
         self: Self,
         /,
         path: Path,
-        *,
+        *args: Any,
         formats: Sequence[str] = [],
         return_all: bool = False,
+        **kwargs: Any,
     ) -> list[tuple[type[T], FormatMatch]]:
         '''Run autodetection on a given path.
 
@@ -340,7 +341,7 @@ class _RegistryBase(Generic[T]):
                f.META.aliases.isdisjoint(match_formats):
                 continue
 
-            r = f.file_match(path)
+            r = f.file_match(path, *args, **kwargs)
 
             if return_all:
                 ret.append((f, r))
