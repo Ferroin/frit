@@ -527,6 +527,8 @@ class BaseROM(FormatBase[ROMFile], ObjectInfo, ABC):
             md5.update(block)
             sha1.update(block)
             sha256.update(block)
+            ra.update(block)
+            lr.update(block)
 
         self.__crc = crc
         self.__md5 = md5.digest()
