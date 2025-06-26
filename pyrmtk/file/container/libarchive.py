@@ -84,8 +84,8 @@ class LibarchiveBase(Container):
         return (file, True)
 
     @classmethod
-    def file_match(cls: type[LibarchiveBase], path: Path) -> FormatMatch:
-        cpath = CanonicalPath.from_path(path)
+    def file_match(cls: type[LibarchiveBase], file: Path) -> FormatMatch:
+        cpath = CanonicalPath.from_path(file)
 
         if super().file_match(cpath.archive) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH

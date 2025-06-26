@@ -56,14 +56,14 @@ class Zstd(Container):
         )
 
     @classmethod
-    def file_match(cls: type[Zstd], path: Path) -> FormatMatch:
-        if super().file_match(path) <= FormatMatch.NO_MATCH:
+    def file_match(cls: type[Zstd], file: Path) -> FormatMatch:
+        if super().file_match(file) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
-        if pyzstd.SeekableZstdFile.is_seekable_format_file(path):
+        if pyzstd.SeekableZstdFile.is_seekable_format_file(file):
             return FormatMatch.FULL_MATCH
 
-        f = pyzstd.open(path, 'rb')
+        f = pyzstd.open(file, 'rb')
 
         try:
             f.read()

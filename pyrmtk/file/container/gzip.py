@@ -45,12 +45,12 @@ class GZip(Container):
         return (gzip.open(path, 'rb'), False)
 
     @classmethod
-    def file_match(cls: type[GZip], path: Path) -> FormatMatch:
-        if super().file_match(path) <= FormatMatch.NO_MATCH:
+    def file_match(cls: type[GZip], file: Path) -> FormatMatch:
+        if super().file_match(file) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
         try:
-            cls._get_file(path)
+            cls._get_file(file)
         except gzip.BadGzipFile:
             return FormatMatch.BAD_STRUCTURE
 

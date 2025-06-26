@@ -46,8 +46,8 @@ class Zip(Container):
             return (z.open(member, 'r'), False)
 
     @classmethod
-    def file_match(cls: type[Zip], path: Path) -> FormatMatch:
-        cpath = CanonicalPath.from_path(path)
+    def file_match(cls: type[Zip], file: Path) -> FormatMatch:
+        cpath = CanonicalPath.from_path(file)
 
         if super().file_match(cpath.archive) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH

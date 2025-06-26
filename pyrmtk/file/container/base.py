@@ -218,8 +218,8 @@ class Container(FormatBase[ROBinaryFile], ABC):
         return []
 
     @classmethod
-    def file_match(cls: type[Container], path: Path) -> FormatMatch:
-        if CanonicalPath.from_path(path).archive.suffix in cls.META.file_extensions:
+    def file_match(cls: type[Container], file: Path) -> FormatMatch:
+        if CanonicalPath.from_path(file).archive.suffix in cls.META.file_extensions:
             return FormatMatch.EXTENSION_MATCH
 
         return FormatMatch.NO_MATCH

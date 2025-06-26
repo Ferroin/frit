@@ -45,11 +45,11 @@ class XZ(Container):
         return (lzma.open(path, 'rb'), False)
 
     @classmethod
-    def file_match(cls: type[XZ], path: Path) -> FormatMatch:
-        if super().file_match(path) <= FormatMatch.NO_MATCH:
+    def file_match(cls: type[XZ], file: Path) -> FormatMatch:
+        if super().file_match(file) <= FormatMatch.NO_MATCH:
             return FormatMatch.NO_MATCH
 
-        f, _ = cls._get_file(path)
+        f, _ = cls._get_file(file)
 
         try:
             f.read()
