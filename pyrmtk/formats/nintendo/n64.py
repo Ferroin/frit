@@ -41,18 +41,21 @@ from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
-from ..base import (RAMD5, BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM,
-                    FormatConverter, FormatInfo, FormatMatch, LibretroCRC, convert_byte_order)
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat
+from ...rom.convert import ROMConverter, convert_byte_order
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...struct import CompoundData, byte_order_transform
+from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
 
-    from ...file import ROMFile
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -288,7 +291,7 @@ def n64_ipl3_checksum(cic: N64CIC, data: bytes) -> int:
             )
 
 
-def _parse_clock_rate(header: ROMHeader) -> int:
+def _parse_clock_rate(header: BaseHeader) -> int:
     '''Parse the clock rate field from a N64 cartridge header.
 
        This field is used by early versions of the official SDK as
@@ -301,7 +304,7 @@ def _parse_clock_rate(header: ROMHeader) -> int:
     return int((value & 0xfffffff0) * 0.75)
 
 
-def _parse_boot_address(header: ROMHeader) -> int:
+def _parse_boot_address(header: BaseHeader) -> int:
     '''Parse the boot address from a N64 cartridge header.
 
        As the final step of the N64 boot process, the 1 MiB of ROM data
@@ -321,7 +324,7 @@ def _parse_boot_address(header: ROMHeader) -> int:
             return value
 
 
-def _parse_libultra_version(header: ROMHeader) -> str:
+def _parse_libultra_version(header: BaseHeader) -> str:
     '''Parse the libultra version out of a N64 cartridge header.'''
     version = header.fields.get_value(int, 'libultra Version')
     rev = header.fields.get_value(bytes, 'libultra Revision')
@@ -333,7 +336,7 @@ def _parse_libultra_version(header: ROMHeader) -> str:
     return 'Unknown ({version:02x} {rev[0]:02x})'
 
 
-def _validate_n64_checksum(expected: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the checksum of a N64 ROM.'''
     cic = header['CIC Variant'].value
     cur = file.tell()
@@ -357,7 +360,7 @@ def _validate_n64_checksum(expected: int, header: ROMHeader, file: ROBinaryFile)
     return (False, f'Actual: {actual}')
 
 
-def _parse_media_type(header: ROMHeader) -> N64MediaType:
+def _parse_media_type(header: BaseHeader) -> N64MediaType:
     '''Parse the media type from the game code in a N64 header.
 
        Most documentation refers to this as the ‘Category Code’, but
@@ -377,7 +380,7 @@ def _parse_media_type(header: ROMHeader) -> N64MediaType:
             return N64MediaType.UNKNOWN
 
 
-def _parse_region(header: ROMHeader) -> str:
+def _parse_region(header: BaseHeader) -> str:
     '''Parse the region from the game code in a N64 header.'''
     match header.fields.get_value(bytes, 'Destination Code'):
         case b'\0' | b'A':
@@ -418,7 +421,7 @@ def _parse_region(header: ROMHeader) -> str:
             return N64Region.UNKNOWN
 
 
-def _parse_rom_version(header: ROMHeader) -> int:
+def _parse_rom_version(header: BaseHeader) -> int:
     '''Parse the ROM version from an N64 header.
 
        This is nontrivial because a de-facto standard extension to
@@ -436,7 +439,7 @@ def _parse_rom_version(header: ROMHeader) -> int:
     return int(version)
 
 
-def _parse_save_type(header: ROMHeader) -> str | None:
+def _parse_save_type(header: BaseHeader) -> str | None:
     '''Parse the save type from an N64 header.
 
        This is a third-party extension to the header format that uses
@@ -475,9 +478,9 @@ def _parse_save_type(header: ROMHeader) -> str | None:
             return None
 
 
-def _parse_advanced_homebrew(field: str, subfield: str) -> Callable[[ROMHeader], int | bool | None]:
+def _parse_advanced_homebrew(field: str, subfield: str) -> Callable[[BaseHeader], int | bool | None]:
     '''Create a parser for Advanced Homebrew specific fields.'''
-    def f(header: ROMHeader) -> int | bool | None:
+    def f(header: BaseHeader) -> int | bool | None:
         if header.fields.get_value(bytes, 'Unique Code') == b'ED':
             data = header.fields.get_value(CompoundData, field)
             return data[subfield]
@@ -487,7 +490,7 @@ def _parse_advanced_homebrew(field: str, subfield: str) -> Callable[[ROMHeader],
     return f
 
 
-def _parse_cic_variant(header: ROMHeader) -> N64CIC:
+def _parse_cic_variant(header: BaseHeader) -> N64CIC:
     '''Infer the CIC variant ID for a N64 header.
 
        This is done by matching the CRC32 checksum of the IPL3 code in
@@ -719,7 +722,7 @@ N64_HEADER_DATA: Final[tuple[HeaderDataMeta, ...]] = (
 )
 
 
-class N64NativeHeader(ROMHeader):
+class N64NativeHeader(FlatHeader):
     '''ROM header class for Nintendo 64 cartridge dumps in native byte order.'''
     META = FixedHeaderMeta(
         name='Nintendo 64 Cartridge Header (Big Endian)',
@@ -732,7 +735,7 @@ class N64NativeHeader(ROMHeader):
     )
 
 
-class N64LittleEndianHeader(ROMHeader):
+class N64LittleEndianHeader(FlatHeader):
     '''ROM header class for Nintendo 64 cartridge dumps in little-endian byte order.'''
     META = FixedHeaderMeta(
         name='Nintendo 64 Cartridge Header (Little Endian)',
@@ -745,7 +748,7 @@ class N64LittleEndianHeader(ROMHeader):
     )
 
 
-class N64BSHeader(ROMHeader):
+class N64BSHeader(FlatHeader):
     '''ROM header class for Nintendo 64 cartridge dumps in byte-swapped byte order.'''
     META = FixedHeaderMeta(
         name='Nintendo 64 Cartridge Header (Byte Swapped)',
@@ -758,40 +761,51 @@ class N64BSHeader(ROMHeader):
     )
 
 
-class N64LEMD5(CustomHash):
+class N64LEMD5(FullHash):
+    __slots__ = (
+        '__state',
+    )
+
     NAME = 'MD5 of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
-
-    def hash(self: Self, rom: BaseROM) -> str:
-        return self.__state.digest().hex()
 
     def update(self: Self, data: bytes) -> None:
         self.__state.update(byte_order_transform(data, (3, 2, 1, 0)))
 
+    @property
+    def value(self: Self) -> str:
+        return self.__state.digest().hex()
 
-class N64BSMD5(CustomHash):
+
+class N64BSMD5(FullHash):
+    __slots__ = (
+        '__state',
+    )
+
     NAME = 'MD5 of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
 
-    def hash(self: Self, _rom: BaseROM) -> str:
-        return self.__state.digest().hex()
-
     def update(self: Self, data: bytes) -> None:
         self.__state.update(byte_order_transform(data, (1, 0, 3, 2)))
 
+    @property
+    def value(self: Self) -> str:
+        return self.__state.digest().hex()
 
-class N64LELRCRC(CustomHash):
+
+class N64LELRCRC(FullHash):
+    __slots__ = (
+        '__state',
+    )
+
     NAME = 'Libretro CRC of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = 0
-
-    def hash(self: Self, _rom: BaseROM) -> str:
-        return f'{self.__state:08X}|crc'
 
     def update(self: Self, data: bytes) -> None:
         self.__state = zlib.crc32(
@@ -802,15 +816,20 @@ class N64LELRCRC(CustomHash):
             self.__state,
         )
 
+    @property
+    def value(self: Self) -> str:
+        return f'{self.__state:08X}|crc'
 
-class N64BSLRCRC(CustomHash):
+
+class N64BSLRCRC(FullHash):
+    __slots__ = (
+        '__state',
+    )
+
     NAME = 'Libretro CRC of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = 0
-
-    def hash(self: Self, _rom: BaseROM) -> str:
-        return f'{self.__state:08X}|crc'
 
     def update(self: Self, data: bytes) -> None:
         self.__state = zlib.crc32(
@@ -821,10 +840,14 @@ class N64BSLRCRC(CustomHash):
             self.__state,
         )
 
+    @property
+    def value(self: Self) -> str:
+        return f'{self.__state:08X}|crc'
 
-class N64Native(FlatHeaderROM):
+
+class N64Native(FlatROM):
     '''Class for N64 ROMs in native (big endian) format.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo 64 Cartridge Dump (Native Format)',
         id='nintendo-64-native',
         aliases=frozenset({
@@ -835,16 +858,15 @@ class N64Native(FlatHeaderROM):
             '.z64',
             '.n64',
         }),
-        bin_valid=False,
         platform='Nintendo 64',
         minimum_size=N64_IPL3_CSUM_END,
         word_size=4,
         headers=(
             N64NativeHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
-        converter=FormatConverter({
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
+        converter=ROMConverter({
             'nintendo-64-little-endian': convert_byte_order((3, 2, 1, 0)),
             'nintendo-64-byte-swapped': convert_byte_order((1, 0, 3, 2)),
         }),
@@ -853,19 +875,19 @@ class N64Native(FlatHeaderROM):
     @classmethod
     def _extra_match_checks(
         cls: type[N64Native],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
+        if headers['Nintendo 64 Cartridge Header (Big Endian)']['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class N64LittleEndian(FlatHeaderROM):
+class N64LittleEndian(FlatROM):
     '''Class for N64 ROMs in little endian format.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo 64 Cartridge Dump (Little Endian)',
         id='nintendo-64-little-endian',
         aliases=frozenset({
@@ -874,7 +896,6 @@ class N64LittleEndian(FlatHeaderROM):
         file_extensions=frozenset({
             '.n64',
         }),
-        bin_valid=False,
         platform='Nintendo 64',
         minimum_size=N64_IPL3_CSUM_END,
         word_size=4,
@@ -883,7 +904,7 @@ class N64LittleEndian(FlatHeaderROM):
         ),
         ra_hash=N64LEMD5,
         lr_crc=N64LELRCRC,
-        converter=FormatConverter({
+        converter=ROMConverter({
             'nintendo-64-native': convert_byte_order((3, 2, 1, 0)),
             'nintendo-64-byte-swapped': convert_byte_order((2, 3, 0, 1)),
         }),
@@ -892,19 +913,19 @@ class N64LittleEndian(FlatHeaderROM):
     @classmethod
     def _extra_match_checks(
         cls: type[N64LittleEndian],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
+        if headers['Nintendo 64 Cartridge Header (Little Endian)']['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class N64ByteSwapped(FlatHeaderROM):
+class N64ByteSwapped(FlatROM):
     '''Class for N64 ROMs in byte swapped format.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo 64 Cartridge Dump (Byte Swapped)',
         id='nintendo-64-byte-swapped',
         aliases=frozenset({
@@ -915,7 +936,6 @@ class N64ByteSwapped(FlatHeaderROM):
             '.v64',
             '.n64',
         }),
-        bin_valid=False,
         platform='Nintendo 64',
         minimum_size=N64_IPL3_CSUM_END,
         word_size=4,
@@ -924,7 +944,7 @@ class N64ByteSwapped(FlatHeaderROM):
         ),
         ra_hash=N64BSMD5,
         lr_crc=N64BSLRCRC,
-        converter=FormatConverter({
+        converter=ROMConverter({
             'nintendo-64-native': convert_byte_order((1, 0, 2, 3)),
             'nintendo-64-little-endian': convert_byte_order((2, 3, 0, 1)),
         }),
@@ -933,11 +953,11 @@ class N64ByteSwapped(FlatHeaderROM):
     @classmethod
     def _extra_match_checks(
         cls: type[N64ByteSwapped],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'].value in N64_64DD_MEDIA:
+        if headers['Nintendo 64 Cartridge Header (Byte Swapped)']['Media Type'].value in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -958,9 +978,9 @@ N64: Final = CompoundROMFormat(
 )
 
 
-class N64DD(FlatHeaderROM):
+class N64DD(FlatROM):
     '''Class for 64DD disk image ROMs.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo 64 64DD Disk Image',
         id='nintendo-64-64dd',
         aliases=frozenset({
@@ -971,25 +991,24 @@ class N64DD(FlatHeaderROM):
         file_extensions=frozenset({
             '.ndd',
         }),
-        bin_valid=False,
         platform='Nintendo 64',
         minimum_size=N64_IPL3_CSUM_END,
         word_size=4,
         headers=(
             N64NativeHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
         cls: type[N64DD],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Media Type'].value not in N64_64DD_MEDIA:
+        if headers['Nintendo 64 Cartridge Header (Big Endian)']['Media Type'].value not in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 
         return result

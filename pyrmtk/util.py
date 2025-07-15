@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Final, TypeGuard
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from .types.file import ROBinaryFile, RWBinaryFile
+    from .types.file import ROBinary, WRBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ def bytes_to_iec(b: int) -> str:
     return f'{b / factor:.3f} {factors[factor]}'
 
 
-def file_size(file: ROBinaryFile) -> int:
+def file_size(file: ROBinary) -> int:
     '''Determine the size of a file.'''
     cur = file.tell()
     size = file.seek(0, os.SEEK_END)
@@ -96,8 +96,8 @@ def is_3_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any], T]]
 
 
 def copy_file_data(
-    source: ROBinaryFile,
-    target: RWBinaryFile,
+    source: ROBinary,
+    target: WRBinary,
     /, *,
     source_offset: int = 0,
     target_offset: int = 0,
@@ -143,7 +143,7 @@ def copy_file_data(
             stacklevel=2,
         )
 
-    if hasattr(target, 'seek'):
+    if hasattr(target, 'seek') and hasattr(target, 'tell'):
         tcur = target.tell()
         target.seek(target_offset, os.SEEK_SET)
     elif target_offset != 0:

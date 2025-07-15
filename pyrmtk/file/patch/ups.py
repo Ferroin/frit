@@ -17,7 +17,7 @@ from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
-from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
@@ -138,6 +138,12 @@ class UPSPatch(Patch):
        it’s expected to deal with are not expected to be larger than
        a few dozen MiB in size and the code ends up much _much_ cleaner
        (and marginally faster) this way.'''
+    __slots__ = (
+        '_source_checksum',
+        '_output_checksum',
+        '_patch_checksum',
+    )
+
     META = PatchMeta(
         name='UPS Patch',
         file_extensions=frozenset({
@@ -147,7 +153,7 @@ class UPSPatch(Patch):
         create=True,
     )
 
-    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
+    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
         super().__init__(patch, source)
         self._records: list[UPSRecord] = []
 
@@ -239,18 +245,15 @@ class UPSPatch(Patch):
         }
 
     @classmethod
-    def _match_format(cls: type[UPSPatch], file: ROBinaryFile) -> FormatMatch:
-        cur = file.tell()
-        file.seek(0, os.SEEK_SET)
-        patch_data = file.read(-1)
+    def _match_format(cls: type[UPSPatch], path: Path) -> FormatMatch:
+        patch_data = path.read_bytes()
         magic = patch_data[:4]
         trailer = UPS_TRAILER.unpack(patch_data[-12:])
         csum = cast(int, trailer['patch_checksum'])
-        file.seek(cur, os.SEEK_SET)
 
         head_match = magic == b'UPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(file)
+        ext_match = super()._match_format(path)
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
@@ -262,7 +265,7 @@ class UPSPatch(Patch):
             case _:
                 return FormatMatch.NO_MATCH
 
-    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+    def verify(self: Self, file: ROBinary | None = None) -> bool:
         if file is None:
             if self._source is None:
                 return False
@@ -277,7 +280,7 @@ class UPSPatch(Patch):
 
         return True
 
-    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+    def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         copy_file_data(source, target)
         self._apply_in_place(target)
 
@@ -294,7 +297,7 @@ class UPSPatch(Patch):
             source.write(bytes(data))
 
     @staticmethod
-    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Generate a UPS patch from the source and target files.'''
         ssz: Final = file_size(source)
         tsz: Final = file_size(target)

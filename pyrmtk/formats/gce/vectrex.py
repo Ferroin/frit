@@ -9,16 +9,17 @@ import re
 
 from typing import Final
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header.core import ROMHeader, VariableHeaderMeta
-from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta, HeaderFieldSequenceMeta
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.header.core import BaseHeader, FlatHeader, VariableHeaderMeta
+from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFieldSequenceMeta
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')
 
 
-def _parse_vectrex_game_title(header: ROMHeader) -> str:
+def _parse_vectrex_game_title(header: BaseHeader) -> str:
     '''Parse the game title out of a list of header fields.'''
     ret = ''
     title_data = header.fields.get_sequence('Title Data')
@@ -31,7 +32,7 @@ def _parse_vectrex_game_title(header: ROMHeader) -> str:
     return ret.lstrip().rstrip()
 
 
-class VectrexHeader(ROMHeader):
+class VectrexHeader(FlatHeader):
     '''Class for Vectrex ROM headers.
 
        Vectrex ROMs consist of a variable-length header block followed
@@ -137,13 +138,13 @@ class VectrexHeader(ROMHeader):
     )
 
 
-class Vectrex(FlatHeaderROM):
+class Vectrex(FlatROM):
     '''Class for Vectrex format ROMs.
 
        All Vectrex ROMs start with the exact string ‘g GCE’ in
        ASCII. This is usually followed immediately by a space and then
        a four-digit year indicating the copyright year.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='GCE Vectrex Cartridge Dump',
         id='gce-vectrex',
         aliases=frozenset({
@@ -152,12 +153,11 @@ class Vectrex(FlatHeaderROM):
         file_extensions=frozenset({
             '.vec',
         }),
-        bin_valid=False,
         platform='GCE Vectrex',
         minimum_size=5,
         headers=(
             VectrexHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )

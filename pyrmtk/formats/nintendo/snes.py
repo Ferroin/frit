@@ -15,17 +15,20 @@ import struct
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self
 
-from ..base import BaseROM, CompoundROMFormat, CustomHash, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, convert_strip_header
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
-                           validate_magic_number, validate_not_unknown, validate_via_header_regex)
-from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.hash import FullHash, LibRetroCRC
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
+                                validate_magic_number, validate_not_unknown, validate_via_header_regex)
+from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -98,7 +101,7 @@ def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, N
                 yield 0
 
 
-def _parse_swc_sram_size(header: ROMHeader) -> int:
+def _parse_swc_sram_size(header: BaseHeader) -> int:
     '''Parse the SRAM size field of a SWC copier header.'''
     match header.fields.get_value(int, 'SWC Emulation Mode', 'Emulated SRAM Size'):
         case 0x0:
@@ -113,7 +116,7 @@ def _parse_swc_sram_size(header: ROMHeader) -> int:
             raise RuntimeError
 
 
-class SWCHeader(ROMHeader):
+class SWCHeader(FlatHeader):
     '''Class for Super Wild Card copier headers.
 
        This type of copier header was used by most widely used copiers
@@ -353,7 +356,7 @@ class SNESRegion(StrEnum):
     UNKNOWN = 'Unknown'
 
 
-def _parse_snes_map_mode(header: ROMHeader) -> SNESMapMode:
+def _parse_snes_map_mode(header: BaseHeader) -> SNESMapMode:
     '''Parse the map mode from an SNES header.'''
     mode = header.fields.get_value(int, 'ROM Speed & Map Mode', 'Map Mode')
 
@@ -370,8 +373,10 @@ def _parse_snes_map_mode(header: ROMHeader) -> SNESMapMode:
             return SNESMapMode.UNKNOWN
 
 
-def _validate_snes_map_mode(value: str, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_map_mode(value: str, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the memory map mode in a SNES/SFC header.'''
+    assert isinstance(header, FlatHeader)
+
     match value:
         case SNESMapMode.LoROM | SNESMapMode.SA1:
             if header.offset in {
@@ -397,7 +402,7 @@ def _validate_snes_map_mode(value: str, header: ROMHeader, _file: ROBinaryFile) 
     return (False, 'Header is not located at the correct location for the indicated map mode')
 
 
-def _parse_snes_chipset(header: ROMHeader) -> SNESChipset:
+def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
     '''Parse the chipset information from a SNES/SFC header.'''
     chipset = header.fields.get_value(int, 'Chipset')
 
@@ -458,7 +463,7 @@ def _parse_snes_chipset(header: ROMHeader) -> SNESChipset:
     return ret
 
 
-def _validate_snes_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM size in an SNES header.'''
     if value > 16777216:
         return (False, 'ROM size is impossible')
@@ -471,7 +476,7 @@ def _validate_snes_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) 
     return (False, f'ROM size is outside of expected range (actual: {sz}, expected is between {value >> 1} and {value} inclusive)')
 
 
-def _parse_snes_destination_code(header: ROMHeader) -> SNESRegion:
+def _parse_snes_destination_code(header: BaseHeader) -> SNESRegion:
     '''Parse the destination code from an SNES header.'''
     dc = header.fields.get_value(int, 'Destination Code')
 
@@ -516,7 +521,7 @@ def _parse_snes_destination_code(header: ROMHeader) -> SNESRegion:
             return SNESRegion.UNKNOWN
 
 
-def _parse_snes_developer_id(header: ROMHeader) -> int | str:
+def _parse_snes_developer_id(header: BaseHeader) -> int | str:
     '''Parse the developer ID from an SNES header.'''
     dev_id = header.fields.get_value(int, 'Developer ID')
 
@@ -540,7 +545,7 @@ def _parse_snes_developer_id(header: ROMHeader) -> int | str:
         return str(dev_id)
 
 
-def _validate_snes_checksum_complement(value: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_checksum_complement(value: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the checksum complement in an SNES header.'''
     csum = header.fields.get_value(int, 'ROM Checksum')
 
@@ -569,8 +574,9 @@ def snes_checksum(data: bytes, header_offset: int) -> int:
     return ret & 0xffff
 
 
-def _validate_snes_checksum(value: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_snes_checksum(value: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the header checksum in a SNES header.'''
+    assert isinstance(header, FlatHeader)
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     actual = snes_checksum(file.read(-1), header.offset)
@@ -582,7 +588,7 @@ def _validate_snes_checksum(value: int, header: ROMHeader, file: ROBinaryFile) -
     return (False, f'Invalid checksum (expected: {value:#04x}, actual: {actual:#04x})')
 
 
-def _parse_snes_reset_vector(header: ROMHeader) -> int:
+def _parse_snes_reset_vector(header: BaseHeader) -> int:
     '''Parse the reset vector from an SNES header.'''
     return int(struct.unpack(
         '<H',
@@ -590,9 +596,9 @@ def _parse_snes_reset_vector(header: ROMHeader) -> int:
     )[0])
 
 
-def _snes_extended_header_parser[T](func: Callable[[ROMHeader], T]) -> Callable[[ROMHeader], T | None]:
+def _snes_extended_header_parser[T](func: Callable[[BaseHeader], T]) -> Callable[[BaseHeader], T | None]:
     '''Decorator to wrap parsers for SNES extended header fields.'''
-    def f(header: ROMHeader) -> T | None:
+    def f(header: BaseHeader) -> T | None:
         if header.fields.get_value(int, 'Developer ID') != 0x33:
             return None
 
@@ -602,24 +608,24 @@ def _snes_extended_header_parser[T](func: Callable[[ROMHeader], T]) -> Callable[
 
 
 @_snes_extended_header_parser
-def _parse_snes_game_code(header: ROMHeader) -> str:
+def _parse_snes_game_code(header: BaseHeader) -> str:
     '''Parse the game code from an SNES header.'''
     return header.fields.get_value(bytes, 'Game Code').decode('ascii')
 
 
 @_snes_extended_header_parser
-def _parse_snes_expansion_flash_size(header: ROMHeader) -> int:
+def _parse_snes_expansion_flash_size(header: BaseHeader) -> int:
     '''Parse the expansion flash size from an SNES header.'''
     return _shiftkilo(header.fields.get_value(int, 'Expansion Flash Size'))
 
 
 @_snes_extended_header_parser
-def _parse_snes_expansion_ram_size(header: ROMHeader) -> int:
+def _parse_snes_expansion_ram_size(header: BaseHeader) -> int:
     '''Parse the expansion RAM size from an SNES header.'''
     return _shiftkilo(header.fields.get_value(int, 'Expansion RAM Size'))
 
 
-class SNESCartHeader(ROMHeader):
+class SNESCartHeader(FlatHeader):
     '''Class for SNES/SFC cartridge headers.
 
        This is an internal header found in all valid SNES/SFC ROM images
@@ -889,32 +895,50 @@ class SNESCartHeader(ROMHeader):
     )
 
 
-class SNESRAHash(CustomHash):
+class SNESRAHash(FullHash):
     '''SNES RetroAchievements hash.
 
        RA looks at the file size to identify if there is a file header
        or not. If the size is exactly 512 bytes greater than a multiple
        of 8192 bytes, it skips the first 512 bytes and hashes the rest
        of the file. Otherwise it hashes the whole file.'''
+    __slots__ = (
+        '__first_pass',
+        '__size',
+        '__state1',
+        '__state2',
+    )
+
     NAME = 'Custom (MD5 of headerless ROM)'
 
     def __init__(self: Self) -> None:
-        self.__state = hashlib.md5(usedforsecurity=False)
+        self.__state1 = hashlib.md5(usedforsecurity=False)
+        self.__state2 = hashlib.md5(usedforsecurity=False)
+        self.__first_pass = False
         self.__size = 0
 
-    def hash(self: Self, rom: BaseROM) -> str:
-        if (self.__size - 512) % 8192 == 0:
-            return rom.md5
-        else:
-            return self.__state.digest().hex()
-
     def update(self: Self, data: bytes) -> None:
-        self.__state.update(data)
+        self.__state1.update(data)
+
+        if self.__first_pass:
+            self.__state2.update(data[512:])
+            self.__first_pass = False
+        else:
+            self.__state2.update(data)
+
+        self.__size += len(data)
+
+    @property
+    def value(self: Self) -> str:
+        if (self.__size - 512) % 8192 == 0:
+            return self.__state2.digest().hex()
+
+        return self.__state1.digest().hex()
 
 
-class SNESHeadered(FlatHeaderROM):
+class SNESHeadered(HeaderROM):
     '''Format class for SNES ROMs with SWC copier headers.'''
-    META = FormatInfo(
+    META = HeaderROMMeta(
         name='Super Nintendo Entertainment System Cartridge Dump (SWC Header)',
         id='super-nintendo-entertainment-system-swc',
         aliases=frozenset({
@@ -932,21 +956,20 @@ class SNESHeadered(FlatHeaderROM):
             '.smc',
             '.swc',
         }),
-        bin_valid=False,
         platform='Super Nintendo Entertainment System / Super Famicom',
         minimum_size=0x81ff,
         headers=(
-            SWCHeader,
             SNESCartHeader,
         ),
+        copier_header=SWCHeader,
         ra_hash=SNESRAHash,
-        lr_crc=LibretroCRC,
+        lr_crc=LibRetroCRC,
     )
 
 
-class SNESRaw(FlatHeaderROM):
+class SNESRaw(FlatROM):
     '''Format class for raw SNES ROMs.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Super Nintendo Entertainment System Cartridge Dump (Raw)',
         id='super-nintendo-entertainment-system-raw',
         aliases=frozenset({
@@ -960,16 +983,15 @@ class SNESRaw(FlatHeaderROM):
             '.smc',
             '.swc',
         }),
-        bin_valid=False,
         platform='Super Nintendo Entertainment System / Super Famicom',
         minimum_size=0x7fff,
         headers=(
             SNESCartHeader,
         ),
         ra_hash=SNESRAHash,
-        lr_crc=LibretroCRC,
-        converter=FormatConverter({
-            'super-nintendo-entertainment-system-swc': convert_strip_header(SWCHeader),
+        lr_crc=LibRetroCRC,
+        converter=ROMConverter({
+            'super-nintendo-entertainment-system-swc': convert_strip_header,
         }),
     )
 

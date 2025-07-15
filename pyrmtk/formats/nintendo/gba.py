@@ -11,13 +11,14 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ class GBARegion(StrEnum):
     UNKNOWN = 'Unknown'
 
 
-def _parse_gba_cart_type(header: ROMHeader) -> GBACartType:
+def _parse_gba_cart_type(header: BaseHeader) -> GBACartType:
     '''Parse the cartridge type out of the game code field.'''
     gcode = header.fields.get_value(bytes, 'Game Code')
 
@@ -101,7 +102,7 @@ def _parse_gba_cart_type(header: ROMHeader) -> GBACartType:
             return GBACartType.UNKNOWN
 
 
-def _parse_gba_region(header: ROMHeader) -> GBARegion:
+def _parse_gba_region(header: BaseHeader) -> GBARegion:
     '''Parse the cartridge region/language out of the game code field.'''
     gcode = header.fields.get_value(bytes, 'Game Code')
 
@@ -140,8 +141,9 @@ def gba_header_checksum(data: bytes) -> int:
     return csum
 
 
-def _gba_validate_header_checksum(csum: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def _gba_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the GBA header checkum.'''
+    assert isinstance(header, FlatHeader)
     actual = gba_header_checksum(header.raw)
 
     if csum == actual:
@@ -150,7 +152,7 @@ def _gba_validate_header_checksum(csum: int, header: ROMHeader, _file: ROBinaryF
     return (False, f'Invalid header checksum (expected: {csum:#X}, actual: {actual:#X})')
 
 
-class GBAHeader(ROMHeader):
+class GBAHeader(FlatHeader):
     '''Class for GameBoy Advance ROM headers.
 
        GameBoy Advance games include a 196 byte header starting at the
@@ -304,18 +306,18 @@ class GBAHeader(ROMHeader):
     )
 
 
-class GameBoyAdvance(FlatHeaderROM):
+class GameBoyAdvance(FlatROM):
     '''Class for GameBoy Advance format ROMs.
 
        GBA ROMs have a mandatory 192 byte header starting at the beginning
        of the ROM file.
 
        Most commercial ROM images are at least 512 KiB in size, though
-       in it’s possible for a valid ROM image to be much smaller. The
-       class limits things to at least 4 KiB, but it’s technically
-       possible to have an even smaller ROM file (though you couldn’t
-       do much with it).'''
-    META = FormatInfo(
+       in theory it’s possible for a valid ROM image to be much
+       smaller. The class limits things to at least 4 KiB, but it’s
+       technically possible to have an even smaller ROM file (though
+       you couldn’t do much with it).'''
+    META = FlatROMMeta(
         name='Nintendo Game Boy Advance Cartridge Dump',
         id='nintendo-gameboy-advance',
         aliases=frozenset({
@@ -323,13 +325,15 @@ class GameBoyAdvance(FlatHeaderROM):
             'gameboy-advance',
             'gba',
         }),
-        file_extensions=frozenset({'.gba', '.agb'}),
-        bin_valid=False,
+        file_extensions=frozenset({
+            '.gba',
+            '.agb',
+        }),
         platform='Nintendo Game Boy Advance',
-        minimum_size=4 * 1024,
+        minimum_size=4096,
         headers=(
             GBAHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )

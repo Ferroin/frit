@@ -16,8 +16,8 @@ from typing import Any, ClassVar, Final, Self, cast, overload
 from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
-from ...types.file import ROBinaryFile, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch, FormatMeta, InvalidFormat
+from ...types.file import ROBinary, ROFileBase, RWBinaryFile
+from ...types.format import FormatBase, FormatMatch, FormatMeta
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data
 
@@ -44,7 +44,7 @@ class PatchMeta(FormatMeta):
         }
 
 
-class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
+class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
     '''Abstract base class for patch formats.
 
        Subclasses can access the opened patch file as `self._file`,
@@ -56,14 +56,25 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
        The current file offset for the file-like API is stored in the
        self._offset property for access by subclasses implementing the
        read() and seek() methods.'''
+    __slots__ = (
+        '_file',
+        '_path',
+        '_offset',
+        '_size',
+        '_source',
+        '_source_size',
+        '_temp',
+        '_temp_populated',
+    )
+
     META: ClassVar[PatchMeta]
 
-    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
-        try:
-            FormatBase.__init__(self, patch)
-        except InvalidFormat:
+    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
+        if self._match_format(patch) <= FormatMatch.NO_MATCH:
             raise InvalidPatch
 
+        self._path = patch
+        self._file = patch.open('rb')
         self._source = source
         self._offset = 0
         self._temp: None | SpooledCompressedTempFile = None
@@ -98,7 +109,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
     def __hash__(self: Self) -> int:
         '''Patch subclasses must implement hash support that is consistent with their equality check.'''
 
-    def with_source(self: Self, source: ROBinaryFile) -> Patch:
+    def with_source(self: Self, source: ROBinary) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
         return self.__class__(Path(self._file.name), source)
 
@@ -123,9 +134,9 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         }
 
     @classmethod
-    def _match_format(cls: type[Patch], file: ROBinaryFile) -> FormatMatch:
+    def _match_format(cls: type[Patch], path: Path) -> FormatMatch:
         for ext in cls.META.file_extensions:
-            if Path(file.name).suffix.startswith(ext):
+            if path.suffix.startswith(ext):
                 return FormatMatch.EXTENSION_MATCH
 
         return FormatMatch.NO_MATCH
@@ -139,8 +150,12 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         return self._file.closed
 
     @property
-    def source(self: Self) -> ROBinaryFile | None:
+    def source(self: Self) -> ROBinary | None:
         return self._source
+
+    @property
+    def path(self: Self) -> Path:
+        return self._path
 
     def tell(self: Self) -> int:
         return self._offset
@@ -174,7 +189,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         return self._size
 
     @abstractmethod
-    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+    def verify(self: Self, file: ROBinary | None = None) -> bool:
         '''Verify that applying the patch to the given file will work.
 
            If `file` is None, check against the source file the patch
@@ -187,9 +202,9 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
     def apply(self: Self, source: RWBinaryFile, target: None = None) -> None: ...
 
     @overload
-    def apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None: ...
+    def apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None: ...
 
-    def apply(self: Self, source: ROBinaryFile | RWBinaryFile, target: RWBinaryFile | None = None) -> None:
+    def apply(self: Self, source: ROBinary | RWBinaryFile, target: RWBinaryFile | None = None) -> None:
         '''Apply the patch to a file.
 
            If only passed one file object, it must be a writable file which
@@ -206,7 +221,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
             self._apply(source, target)
 
     @abstractmethod
-    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+    def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Apply the patch to a given source file, and write the modified file to a given target file.'''
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
@@ -278,7 +293,7 @@ class Patch(FormatBase[ROBinaryFile], ObjectInfo, ABC):
         return self._read(size)
 
     @staticmethod
-    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Generate a patch for the given source and target file.
 
            Produces a bytestring containing the patch data.

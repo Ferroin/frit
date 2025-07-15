@@ -9,10 +9,11 @@ import re
 
 from typing import Final
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, LibretroCRC
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.header.core import FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker
@@ -25,7 +26,7 @@ NINTENDO            # Copyright logo
 ''', re.VERBOSE | re.DOTALL)
 
 
-class MiniHeader(ROMHeader):
+class MiniHeader(FlatHeader):
     '''Class for Pokemon Mini ROM headers.
 
        The ROM header for these is inherent to the cartridge data format
@@ -126,7 +127,7 @@ class MiniHeader(ROMHeader):
     )
 
 
-class PokemonMini(FlatHeaderROM):
+class PokemonMini(FlatROM):
     '''Class for Pokemon Mini format ROMs.
 
        All Pokemon Mini ROMs include an internal ROM header 208 bytes
@@ -136,7 +137,7 @@ class PokemonMini(FlatHeaderROM):
 
        This, in turn, means that they have to be at least 0x21CF bytes
        in size to be valid.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo Pokemon Mini Cartridge Dump',
         id='nintendo-pokemon-mini',
         aliases=frozenset({
@@ -146,12 +147,11 @@ class PokemonMini(FlatHeaderROM):
             '.mini',
             '.min',
         }),
-        bin_valid=False,
         platform='Nintendo Pokemon Mini',
         minimum_size=0x21cf,
         headers=(
             MiniHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )

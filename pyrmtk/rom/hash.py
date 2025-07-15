@@ -1,0 +1,270 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Code for handling hashing of ROMs.'''
+
+from __future__ import annotations
+
+import hashlib
+import re
+import zlib
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterator, Mapping
+from typing import TYPE_CHECKING, Any, ClassVar, Self
+
+from ..types.info import ObjectInfo, infodict
+
+if TYPE_CHECKING:
+    from .base import ROM
+
+
+class _ROMHash(ABC):
+    '''Base class for a ROM hash.
+
+       All actual hash classes should subclass FullHash or DeferredHash
+       instead of this class.'''
+    NAME: ClassVar[str]
+
+    @property
+    @abstractmethod
+    def value(self: Self) -> str:
+        '''Returns a string containing the current value of the hash.'''
+
+
+class FullHash(_ROMHash):
+    '''Class for full hashes.
+
+       A FullHash will have it’s update method called repeatedly with subsequent blocks of the data to be hashed.'''
+    @abstractmethod
+    def update(self: Self, data: bytes) -> None:
+        '''Update the hash state based on the specified data.'''
+
+
+class DeferredHash(_ROMHash):
+    '''Class for deferred hashes.
+
+       A deferred hash will have it’s update method called once after
+       all FullHash instances have been processed for a ROM, and will
+       be passed the ROM object to be hashed.'''
+    @abstractmethod
+    def update(self: Self, rom: ROM) -> None:
+        '''Update the hash state based on the ROM object.'''
+
+
+type ROMHash = FullHash | DeferredHash
+
+
+class CRC32(FullHash):
+    '''CRC32 checksum of ROM.'''
+    __slots__ = (
+        '__value',
+    )
+
+    NAME = 'crc32'
+
+    def __init__(self: Self) -> None:
+        self.__value = 0
+
+    def update(self: Self, data: bytes) -> None:
+        self.__value = zlib.crc32(data, self.__value)
+
+    @property
+    def value(self: Self) -> str:
+        return f'{self.__value:08x}'
+
+
+class HashlibHash(FullHash):
+    '''Class for hashes using hashlib.'''
+    __slots__ = (
+        '__name',
+        '__state',
+    )
+
+    NAME = 'hashlib'
+
+    def __init__(self: Self, name: str) -> None:
+        self.__name = name
+        self.__state = hashlib.new(name, usedforsecurity=False)
+
+    def update(self: Self, data: bytes) -> None:
+        self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        return self.__state.hexdigest()
+
+
+class RAFullMD5(DeferredHash):
+    '''Deferred hash for full-file MD5 for RetroAchievements Hash'''
+    __slots__ = (
+        '__value',
+    )
+
+    NAME = 'MD5'
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        self.__value = rom.hashes['md5']
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
+class RAHeaderlessMD5(FullHash):
+    '''Full hash for using MD5 of headerless ROM.
+
+       This needs to be subclassed to actually work. Subclasses must
+       define the following class variables:
+
+       `HEADER_SIZE`: Specifies how many bytes at the start of the data
+       to ignore.
+
+       `HEADER_REGEX`: Specifies a compiled regular expression object
+       that will return a match if the data has a header. This has
+       its match() method called on the data the hash is passed,
+       and thus must anchor on the beginning of the file.
+
+       Matching is guranteed to be done on at least twice as many bytes
+       as the requested header size.'''
+    NAME = 'Custom (MD5 of headerless ROM)'
+
+    HEADER_SIZE: int
+    HEADER_REGEX: re.Pattern
+
+    def __init__(self: Self) -> None:
+        self.__state = hashlib.md5(usedforsecurity=False)
+        self.__has_header = False
+        self.__matched = False
+        self.__match_data: bytes | None = b''
+
+    def update(self: Self, data: bytes) -> None:
+        if not self.__matched:
+            if self.__match_data:
+                self.__match_data += data
+            else:
+                self.__match_data = data
+
+            if len(self.__match_data) < 2 * self.HEADER_SIZE:
+                return
+
+            if self.HEADER_REGEX.match(self.__match_data):
+                data = self.__match_data[self.HEADER_SIZE:]
+                self.__has_header = True
+            else:
+                data = self.__match_data
+                self.__has_header = False
+
+            self.__matched = True
+            self.__match_data = None
+
+        if self.__has_header:
+            self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        return self.__state.digest().hex()
+
+
+class RANotSupported(DeferredHash):
+    '''Deferred has for marking a format as not supported by RetroAchievements.'''
+    NAME = 'Not Supported'
+
+    def update(self: Self, rom: ROM) -> None: ...
+
+    @property
+    def value(self: Self) -> str:
+        return 'Not Supported'
+
+
+class LibRetroCRC(DeferredHash):
+    '''Deferred hash for libretro CRC key as CRC32 of ROM.'''
+    __slots__ = (
+        '__value',
+    )
+
+    NAME = 'CRC32 of ROM'
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        self.__value = rom.hashes['crc32']
+
+    @property
+    def value(self: Self) -> str:
+        return f'{self.__value}|crc'
+
+
+class Hashes(ObjectInfo, Mapping[str, str]):
+    '''Class for representing a collection of ROM hashes.
+
+       Provides a mapping interface for accessing the individual
+       hash values.
+
+       All hashes will be populated on first access of any hash.'''
+    __slots__ = (
+        '__deferred',
+        '__full',
+        '__map',
+        '__populated',
+        '__rom',
+    )
+
+    def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
+        self.__deferred: set[DeferredHash] = set()
+        self.__full: set[FullHash] = set()
+        self.__populated = False
+        self.__rom = rom
+
+        self.__map = {
+            'crc32': CRC32(),
+            'md5': HashlibHash('md5'),
+            'sha1': HashlibHash('sha1'),
+            'sha256': HashlibHash('sha256'),
+            'retroachievements_hash': ra_hash(),
+            'libretro_crc': lr_crc(),
+        }
+
+        for h in self.__map.values():
+            if isinstance(h, FullHash):
+                self.__full.add(h)
+            elif isinstance(h, DeferredHash):
+                self.__deferred.add(h)
+            else:
+                raise RuntimeError
+
+    def __contains__(self: Self, key: Any) -> bool:
+        return key in self.__map
+
+    def __len__(self: Self) -> int:
+        return len(self.__map)
+
+    def __iter__(self: Self) -> Iterator[str]:
+        return iter(self.__map)
+
+    def __getitem__(self: Self, key: Any) -> str:
+        self.__populate_hashes()
+        return self.__map[key].value
+
+    def __populate_hashes(self: Self) -> None:
+        if self.__populated:
+            return
+
+        for block in self.__rom._hash_data():
+            for fh in self.__full:
+                fh.update(block)
+
+        self.__populated = True
+
+        for dh in self.__deferred:
+            dh.update(self.__rom)
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            k: v.value for k, v in self.__map.items()
+        }

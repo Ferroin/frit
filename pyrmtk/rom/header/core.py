@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 
+from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -23,9 +24,32 @@ from ...util import file_size
 if TYPE_CHECKING:
     import re
 
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
+
+
+class BaseHeader(ObjectInfo, Mapping[str, HeaderData], ABC):
+    '''Base class used to represent a header for a ROM.
+
+       Provides a mapping from data names to data values.'''
+    @property
+    @abstractmethod
+    def fields(self: Self) -> HeaderFields: ...
+
+    @property
+    @abstractmethod
+    def name(self: Self) -> str: ...
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'name': self.name,
+            'fields': cast(infodict, dict(self.fields)),
+            'data': {
+                k: v.info for k, v in self.items()
+            },
+        }
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -154,15 +178,14 @@ class VariableHeaderMeta(_HeaderMetaBase):
         }
 
 
-class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
-    '''Base class used to represent the header for a ROM.
+class FlatHeader(BaseHeader):
+    '''Base class used to represent a flat header in a ROM file.
 
        Subclasses should override the META class variable with a valid
        FixedHeaderMeta or VariableHeaderMeta instance describing the
        header.'''
     __slots__ = (
         '__data',
-        '__data_meta',
         '__fields',
         '__file',
         '__offset',
@@ -171,7 +194,7 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
     )
     META: ClassVar[_HeaderMetaBase]
 
-    def __init__(self: Self, file: ROBinaryFile) -> None:
+    def __init__(self: Self, file: ROBinary) -> None:
         _logger.debug(f'Parsing {self.META.name}')
         self.__data: dict[str, HeaderData] = dict()
         self.__fields: HeaderFields = HeaderFields(dict())
@@ -192,11 +215,15 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
             if item.must_validate:
                 self.__populate_data_item(item.name)
 
-    def __init_fixed_header(self: Self, file: ROBinaryFile) -> None:
+    @classmethod
+    def __init_subclass__(cls: type[FlatHeader]) -> None:
+        if hasattr(cls, 'META'):
+            if not (isinstance(cls.META, FixedHeaderMeta) or isinstance(cls.META, VariableHeaderMeta)):
+                raise ValueError('META property of FlatHeader subclass must be a FixedHeaderMeta or VariableHeaderMeta instance.')
+
+    def __init_fixed_header(self: Self, file: ROBinary) -> None:
         assert isinstance(self.META, FixedHeaderMeta)
         assert self.META.size >= 0
-
-        sz = file_size(file)
 
         if isinstance(self.META.offset, int):
             file.seek(self.META.offset, os.SEEK_SET)
@@ -204,7 +231,7 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
             self.__offset = self.META.offset
         else:
             for offset in self.META.offset:
-                if offset + self.META.size > sz:
+                if offset + self.META.size > file_size(file):
                     continue
 
                 file.seek(offset, os.SEEK_SET)
@@ -232,7 +259,7 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
         self.__fields = HeaderFields(field_data)
         self.__raw = data
 
-    def __init_variable_header(self: Self, file: ROBinaryFile) -> None:
+    def __init_variable_header(self: Self, file: ROBinary) -> None:
         assert isinstance(self.META, VariableHeaderMeta)
 
         file.seek(self.META.min_offset, os.SEEK_SET)
@@ -306,14 +333,8 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
         return key in {x.name for x in self.META.data}
 
     @property
-    def info(self: Self) -> infodict:
-        return {
-            'name': self.META.name,
-            'fields': cast(infodict, dict(self.__fields)),
-            'data': {
-                k: v.info for k, v in self.items()
-            },
-        }
+    def name(self: Self) -> str:
+        return self.META.name
 
     @property
     def raw(self: Self) -> bytes:
@@ -356,10 +377,3 @@ class ROMHeader(ObjectInfo, Mapping[str, HeaderData]):
             valid=valid,
             validation_status=validation_info,
         )
-
-
-__all__: Final = (
-    'FixedHeaderMeta',
-    'ROMHeader',
-    'VariableHeaderMeta',
-)

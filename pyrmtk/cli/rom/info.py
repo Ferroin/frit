@@ -147,7 +147,7 @@ def crc(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.crc)
+    click.echo(rom.hashes['crc'])
 
 
 @click.command()
@@ -213,7 +213,7 @@ def md5(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.md5)
+    click.echo(rom.hashes['md5'])
 
 
 @click.command()
@@ -279,7 +279,7 @@ def sha1(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.sha1)
+    click.echo(rom.hashes['sha1'])
 
 
 @click.command()
@@ -345,7 +345,7 @@ def sha256(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.sha256)
+    click.echo(rom.hashes['sha256'])
 
 
 @click.command()
@@ -416,7 +416,7 @@ def rahash(
         log_message(_logger, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    click.echo(rom.ra_hash)
+    click.echo(rom.hashes['ra_hash'])
 
 
 @click.command()
@@ -482,7 +482,7 @@ def lrid(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.lr_crc)
+    click.echo(rom.hashes['lr_crc'])
 
 
 def cb(ctx: click.Context) -> None:

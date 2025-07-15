@@ -49,7 +49,6 @@ cli: Final = Group(
     help='The Python ROM Management Tool Kit CLI interface.',
     callback=cb,
     lazy_commands={
-        'container': 'pyrmtk.cli.container.container',
         'patch': 'pyrmtk.cli.patch.patch',
         'rom': 'pyrmtk.cli.rom.rom',
         'version': 'pyrmtk.cli.version.version',

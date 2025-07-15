@@ -15,16 +15,19 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
-from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC, RAUnsupported
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping
+    from pathlib import Path
 
-    from ...file import ROMFile
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -171,7 +174,7 @@ DEVICE_SUPPORT_MAP: Final = frozendict({
 })
 
 
-def _parse_md_system_type(header: ROMHeader) -> MDSystemType:
+def _parse_md_system_type(header: BaseHeader) -> MDSystemType:
     '''Parse a Sega MD cartridge header system type value.'''
     sys_type = header.fields.get_value(bytes, 'System Type').rstrip()
 
@@ -196,7 +199,7 @@ def _parse_md_system_type(header: ROMHeader) -> MDSystemType:
             return MDSystemType.UNKNOWN
 
 
-def _parse_md_software_type(header: ROMHeader) -> MDSoftwareType:
+def _parse_md_software_type(header: BaseHeader) -> MDSoftwareType:
     '''Parse a Sega MD cartridge header software type value.'''
     f = header.fields.get_value(bytes, 'Serial Number')
 
@@ -213,13 +216,13 @@ def _parse_md_software_type(header: ROMHeader) -> MDSoftwareType:
             return MDSoftwareType.UNKNOWN
 
 
-def _parse_md_rom_version(header: ROMHeader) -> int:
+def _parse_md_rom_version(header: BaseHeader) -> int:
     '''Parse the ROM version from a Sega MD cartridge header.'''
     f = header.fields.get_value(bytes, 'Serial Number')
     return int(f[-2:].decode('ascii'))
 
 
-def _validate_md_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate a MD ROM image checksum.
 
        The checksum is a simple unsigned 16-bit sum of all bytes from
@@ -238,7 +241,7 @@ def _validate_md_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) ->
     return (True, '')
 
 
-def _parse_md_dev_support(header: ROMHeader) -> list[str]:
+def _parse_md_dev_support(header: BaseHeader) -> list[str]:
     '''Parse the device support list from a Sega MD cartridge header'''
     f = header.fields.get_value(bytes, 'Device Support')
 
@@ -261,7 +264,7 @@ def _validate_md_dev_support(value: list[str]) -> ValidationStatus:
     return (True, '')
 
 
-def _parse_extra_mem(header: ROMHeader) -> str | None:
+def _parse_extra_mem(header: BaseHeader) -> str | None:
     '''Parse the extra memory information from a Sega MD cartridge header'''
     data = header.fields.get_value(bytes, 'Extra Memory')
 
@@ -291,7 +294,7 @@ def _parse_extra_mem(header: ROMHeader) -> str | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_game_id(header: ROMHeader) -> str | int | None:
+def _parse_modem_game_id(header: BaseHeader) -> str | int | None:
     '''Parse modem support ID from a Sega MD header.'''
     data = header.fields.get_value(bytes, 'Modem Support')
 
@@ -309,7 +312,7 @@ def _parse_modem_game_id(header: ROMHeader) -> str | int | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_game_version(header: ROMHeader) -> str | int | None:
+def _parse_modem_game_version(header: BaseHeader) -> str | int | None:
     '''Parse modem support version from a Sega MD header.'''
     data = header.fields.get_value(bytes, 'Modem Support')
 
@@ -327,7 +330,7 @@ def _parse_modem_game_version(header: ROMHeader) -> str | int | None:
     return f'Unknown ({data!r})'
 
 
-def _parse_modem_region(header: ROMHeader) -> MDModemRegion:
+def _parse_modem_region(header: BaseHeader) -> MDModemRegion:
     '''Parse modem support region from a Sega MD header.'''
     data = header.fields.get_value(bytes, 'Modem Support')
 
@@ -356,7 +359,7 @@ def _parse_modem_region(header: ROMHeader) -> MDModemRegion:
     return MDModemRegion.UNKNOWN
 
 
-def _parse_region(header: ROMHeader) -> MDRegion:
+def _parse_region(header: BaseHeader) -> MDRegion:
     '''Parse the region information from a Sega MD header.
 
        There are two possible formats for this three character bytestring:
@@ -427,7 +430,7 @@ def _validate_region(regions: MDRegion) -> ValidationStatus:
     return (True, '')
 
 
-class MDHeader(ROMHeader):
+class MDHeader(FlatHeader):
     '''Class for Mega Drive, Genesis, 32X, Pico, and TeraDrive ROM headers.
 
        The MD/Genesis and Pico used functionally identical internal
@@ -682,9 +685,9 @@ class MDHeader(ROMHeader):
     )
 
 
-class TMSSBoot(FlatHeaderROM):
+class TMSSBoot(FlatROM):
     '''Class for TMSS Boot ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega TMSS Boot ROM',
         id='sega-tmss',
         aliases=frozenset({
@@ -693,32 +696,31 @@ class TMSSBoot(FlatHeaderROM):
         file_extensions=frozenset({
             '.bin',
         }),
-        bin_valid=True,
         platform='Sega Mega Drive / Genesis',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
-        result: FormatMatch
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
+        result: FormatMatch,
     ) -> FormatMatch:
-        if headers[0]['Software Type'].value != MDSoftwareType.TMSS_BOOT:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['Software Type'].value != MDSoftwareType.TMSS_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class MCDBoot(FlatHeaderROM):
+class MCDBoot(FlatROM):
     '''Class for Sega Mega CD Boot ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega Mega CD Boot ROM',
         id='sega-mcd-boot',
         aliases=frozenset({
@@ -727,32 +729,31 @@ class MCDBoot(FlatHeaderROM):
         file_extensions=frozenset({
             '.bin',
         }),
-        bin_valid=True,
         platform='Sega Mega CD / Sega CD',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['Software Type'].value != MDSoftwareType.MCD_BOOT:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['Software Type'].value != MDSoftwareType.MCD_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class MegaDrive(FlatHeaderROM):
+class MegaDrive(FlatROM):
     '''Class for Mega Drive / Genesis format ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega Mega Drive / Genesis Cartridge Dump',
         id='sega-mega-drive',
         aliases=frozenset({
@@ -771,24 +772,23 @@ class MegaDrive(FlatHeaderROM):
             '.gen',
             '.68k',
         }),
-        bin_valid=True,
         platform='Sega Mega Drive / Genesis',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if not headers[0]['System Type'].value in {
+        if not headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'].value in {
             MDSystemType.MEGA_DRIVE,
             MDSystemType.EVERDRIVE,
             MDSystemType.SSF,
@@ -799,9 +799,9 @@ class MegaDrive(FlatHeaderROM):
         return result
 
 
-class Pico(FlatHeaderROM):
+class Pico(FlatROM):
     '''Class for Sega Pico format ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega Pico Cartridge Dump',
         id='sega-pico',
         aliases=frozenset({
@@ -815,32 +815,31 @@ class Pico(FlatHeaderROM):
             '.gen',
             '.68k',
         }),
-        bin_valid=True,
         platform='Sega Pico',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != MDSystemType.PICO:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.PICO:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class Sega32X(FlatHeaderROM):
+class Sega32X(FlatROM):
     '''Class for Sega 32X format ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega 32X Cartridge Dump',
         id='sega-32x',
         aliases=frozenset({
@@ -849,32 +848,31 @@ class Sega32X(FlatHeaderROM):
         file_extensions=frozenset({
             '.32x',
         }),
-        bin_valid=True,
         platform='Sega 32X',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != MDSystemType.SEGA32X:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.SEGA32X:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class TeraDrive68k(FlatHeaderROM):
+class TeraDrive68k(FlatROM):
     '''Class for Sega TeraDrive format ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega TeraDrive Cartridge Dump (m68k boot)',
         id='sega-tera-drive-m68k',
         aliases=frozenset({
@@ -884,32 +882,31 @@ class TeraDrive68k(FlatHeaderROM):
         file_extensions=frozenset({
             '.68k',
         }),
-        bin_valid=True,
         platform='Sega Tera Drive',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != MDSystemType.TERA68K:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.TERA68K:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class TeraDrivex86(FlatHeaderROM):
+class TeraDrivex86(FlatROM):
     '''Class for Sega TeraDrive format ROM images.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega TeraDrive Cartridge Dump (x86 boot)',
         id='sega-tera-drive-x86',
         aliases=frozenset({
@@ -919,24 +916,23 @@ class TeraDrivex86(FlatHeaderROM):
         file_extensions=frozenset({
             '.bin',
         }),
-        bin_valid=True,
         platform='Sega Tera Drive',
         minimum_size=0x400,
         headers=(
             MDHeader,
         ),
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'] != MDSystemType.TERA286:
+        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.TERA286:
             return FormatMatch.BAD_STRUCTURE
 
         return result

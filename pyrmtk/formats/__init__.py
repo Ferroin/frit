@@ -3,19 +3,16 @@
 
 '''ROM format handling for pyrmtk.
 
-   Most users will want to interact with this module through the REGISTRY
-   object, which is a pyrmtk.types.format.AutodetectionRegistry that
-   has all recognized formats registered to it by default.'''
+   Most users will want to use the pyrmtk.rom.registry module to do
+   format lookups instead of interacting directly with pyrmtk.formats.'''
 
 from __future__ import annotations
 
 from . import atari, gce, nintendo, sega
-from .registry import REGISTRY
 
 __all__ = (
     'atari',
     'gce',
     'nintendo',
     'sega',
-    'REGISTRY',
 )

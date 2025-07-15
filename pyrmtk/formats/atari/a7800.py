@@ -10,14 +10,17 @@ import re
 from enum import Enum
 from typing import TYPE_CHECKING, Final, Self
 
-from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 A78_HEADER_REGEX: Final = re.compile(rb'''
 .                                # Header version
@@ -51,7 +54,7 @@ def _validate_header_version(b: int) -> ValidationStatus:
     return (False, f'{b} is not a recognized A78 header version')
 
 
-def _a78_validate_rom_size(sz: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _a78_validate_rom_size(sz: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM size field.'''
     if sz == 0:
         return (False, 'Header indicates zero ROM size')
@@ -64,7 +67,7 @@ def _a78_validate_rom_size(sz: int, _header: ROMHeader, file: ROBinaryFile) -> V
     return (False, f'Actual ROM size {actual}')
 
 
-def _parse_tv_type(header: ROMHeader) -> str:
+def _parse_tv_type(header: BaseHeader) -> str:
     '''Parse the TV type byte.'''
     ret = ''
     b = header.fields.get_value(int, 'TV Type')
@@ -90,7 +93,7 @@ def _parse_tv_type(header: ROMHeader) -> str:
     return ret
 
 
-def _parse_v4_mapper(header: ROMHeader) -> A78Mapper | str | None:
+def _parse_v4_mapper(header: BaseHeader) -> A78Mapper | str | None:
     '''Parse the v4+ mapper type byte.'''
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
@@ -103,7 +106,7 @@ def _parse_v4_mapper(header: ROMHeader) -> A78Mapper | str | None:
     return f'Unknown ({mapper})'
 
 
-def _parse_v4_mapper_options(header: ROMHeader) -> str | None:
+def _parse_v4_mapper_options(header: BaseHeader) -> str | None:
     '''Parse the v4+ mapper options byte.'''
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
@@ -148,7 +151,7 @@ def _parse_v4_mapper_options(header: ROMHeader) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_audio(header: ROMHeader) -> str | None:
+def _parse_v4_audio(header: BaseHeader) -> str | None:
     '''Parse the v4+ audio data.'''
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
@@ -191,7 +194,7 @@ def _parse_v4_audio(header: ROMHeader) -> str | None:
     return ', '.join(opts)
 
 
-def _parse_v4_interrupt(header: ROMHeader) -> str | None:
+def _parse_v4_interrupt(header: BaseHeader) -> str | None:
     '''Parse the v4+ interrupt data.'''
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
@@ -218,7 +221,7 @@ def _parse_v4_interrupt(header: ROMHeader) -> str | None:
     return ', '.join(opts)
 
 
-class A78Header(ROMHeader):
+class A78Header(FlatHeader):
     '''Class for Atari 7800 ROM headers.
 
        The header itself is a fixed 128 byte block of binary data found
@@ -400,48 +403,47 @@ class A78RAHash(RAHeaderlessMD5):
     HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
-class Atari7800Headered(FlatHeaderROM):
+class Atari7800Headered(HeaderROM):
     '''Class for Atari 7800 format ROMs with A78 Headers.
 
        Many (but not all) Atari 7800 ROMs have a 128 byte header with a
        specific structure, which includes information about the cartridge
        type, supported controllers, and numerous other things an emulator
        needs to know to run the ROM.'''
-    META = FormatInfo(
+    META = HeaderROMMeta(
         name='Atari 7800 Cartridge Dump with A78 Header',
         id='atari-7800-a78',
         aliases=frozenset({
             'atari-prosystem-a78',
         }),
-        file_extensions=frozenset({'.a78'}),
-        bin_valid=True,
+        file_extensions=frozenset({
+                '.a78',
+                '.bin',
+            }),
         platform='Atari 7800',
-        headers=(
-            A78Header,
-        ),
-        ra_hash=A78RAHash,
-        lr_crc=LibretroCRC,
+        copier_header=A78Header,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
 
-class Atari7800Headerless(BaseROM):
+class Atari7800Headerless(FlatROM):
     '''Class for Atari 7800 format ROMs without A78 headers.
 
        These are functionally just raw code dumps with little to no
        recognizable structure.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Atari 7800 Catridge Dump without headers',
         id='atari-7800-raw',
         aliases=frozenset({
             'atari-prosystem-raw',
         }),
         file_extensions=Atari7800Headered.META.file_extensions,
-        bin_valid=Atari7800Headered.META.bin_valid,
         platform=Atari7800Headered.META.platform,
-        ra_hash=A78RAHash,
-        lr_crc=LibretroCRC,
-        converter=FormatConverter({
-            'atari-7800-a78': convert_strip_header(A78Header),
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
+        converter=ROMConverter({
+            'atari-7800-a78': convert_strip_header,
         }),
     )
 

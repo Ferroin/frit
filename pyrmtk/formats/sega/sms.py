@@ -11,19 +11,21 @@ import re
 
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
-from ..base import RAMD5, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...types.format import FormatMatch
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping
 
-    from ...file import ROMFile
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -64,7 +66,7 @@ class SMSSystemType(StrEnum):
     UNKNOWN = 'Unknown'
 
 
-def _compute_sms_checksum(file: ROBinaryFile, rom_size: int) -> int:
+def _compute_sms_checksum(file: ROBinary, rom_size: int) -> int:
     '''Compute the SMS checksum of a file.
 
        The computation is a simple sum of bytes within regions based on
@@ -110,7 +112,7 @@ def _compute_sms_checksum(file: ROBinaryFile, rom_size: int) -> int:
     return sum(data) & 0xffff
 
 
-def _validate_sms_checksum(value: int, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_sms_checksum(value: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the checksum for an SMS header.'''
     rom_size = header.fields.get_value(int, 'Data 1', 'ROM Size')
 
@@ -125,7 +127,7 @@ def _validate_sms_checksum(value: int, header: ROMHeader, file: ROBinaryFile) ->
     return (True, '')
 
 
-def _parse_product_code(header: ROMHeader) -> int:
+def _parse_product_code(header: BaseHeader) -> int:
     '''Parse the product code from a SMS header.'''
     ret = header.fields.get_value(int, 'Product Code')
     ret += 10000 * header.fields.get_value(int, 'Data 0', 'Product Code')
@@ -133,7 +135,7 @@ def _parse_product_code(header: ROMHeader) -> int:
     return ret
 
 
-def _parse_region_code(header: ROMHeader) -> SMSRegion:
+def _parse_region_code(header: BaseHeader) -> SMSRegion:
     '''Parse the region code from a SMS header.'''
     code = header.fields.get_value(int, 'Data 1', 'Region')
 
@@ -148,7 +150,7 @@ def _parse_region_code(header: ROMHeader) -> SMSRegion:
             return SMSRegion.UNKNOWN
 
 
-def _parse_system_type(header: ROMHeader) -> SMSSystemType:
+def _parse_system_type(header: BaseHeader) -> SMSSystemType:
     '''Parse the system type from a SMS header.'''
     code = header.fields.get_value(int, 'Data 1', 'Region')
 
@@ -161,7 +163,7 @@ def _parse_system_type(header: ROMHeader) -> SMSSystemType:
             return SMSSystemType.UNKNOWN
 
 
-def _parse_sms_rom_size(header: ROMHeader) -> int | str:
+def _parse_sms_rom_size(header: BaseHeader) -> int | str:
     '''Parse the ROM size from a SMS header.'''
     size = header.fields.get_value(int, 'Data 1', 'ROM Size')
 
@@ -188,7 +190,7 @@ def _parse_sms_rom_size(header: ROMHeader) -> int | str:
             return f'Unknown ({size})'
 
 
-def _validate_sms_rom_size(value: int | str, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_sms_rom_size(value: int | str, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the reported ROM size from an SMS header.'''
     if isinstance(value, str):
         return (False, 'Unknown ROM size')
@@ -201,7 +203,7 @@ def _validate_sms_rom_size(value: int | str, _header: ROMHeader, file: ROBinaryF
     return (True, '')
 
 
-class SMSHeader(ROMHeader):
+class SMSHeader(FlatHeader):
     '''Class for Sega Master System and Game Gear cartridge headers.
 
        The two systems were functionally equivalent in software terms,
@@ -335,7 +337,7 @@ class SMSHeader(ROMHeader):
     )
 
 
-def _validate_cm_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the reported ROM size from a Codemasters header.'''
     sz = file_size(file)
 
@@ -345,7 +347,7 @@ def _validate_cm_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) ->
     return (True, '')
 
 
-def _parse_cm_build_date(header: ROMHeader) -> str:
+def _parse_cm_build_date(header: BaseHeader) -> str:
     '''Parse the build date from a Codemasters header.'''
     day = header.fields.get_value(int, 'Build Day')
     month = header.fields.get_value(int, 'Build Month')
@@ -378,7 +380,7 @@ def _compute_cm_checksum(data: bytes) -> int:
         return (sum(data[:0x7ff0]) + sum(data[0x8000:])) & 0xffff
 
 
-def _validate_cm_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM checksum from a Codemasters header.'''
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
@@ -391,7 +393,7 @@ def _validate_cm_checksum(value: int, _header: ROMHeader, file: ROBinaryFile) ->
     return (True, '')
 
 
-def _validate_cm_checksum_complement(value: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def _validate_cm_checksum_complement(value: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the ROM checksum complement from a Codemasters header.'''
     csum = cast(int, header['Checksum'])
 
@@ -401,7 +403,7 @@ def _validate_cm_checksum_complement(value: int, header: ROMHeader, _file: ROBin
     return (True, '')
 
 
-class CodemastersHeader(ROMHeader):
+class CodemastersHeader(FlatHeader):
     '''Class for the supplemental header used by SMS and GG games made by Codemasters.
 
        This is an optional secondary header found just before the usual
@@ -511,7 +513,7 @@ class CodemastersHeader(ROMHeader):
     )
 
 
-def _parse_sdsc_version(header: ROMHeader) -> str:
+def _parse_sdsc_version(header: BaseHeader) -> str:
     '''Parse the version from a SDSC header.'''
     major = header.fields.get_value(int, 'Major Version')
     minor = header.fields.get_value(int, 'Minor Version')
@@ -519,7 +521,7 @@ def _parse_sdsc_version(header: ROMHeader) -> str:
     return f'{major}.{minor}'
 
 
-def _parse_sdsc_build_date(header: ROMHeader) -> str:
+def _parse_sdsc_build_date(header: BaseHeader) -> str:
     '''Parse the build date from a SDSC header.'''
     day = header.fields.get_value(int, 'Build Day')
     month = header.fields.get_value(int, 'Build Month')
@@ -530,9 +532,9 @@ def _parse_sdsc_build_date(header: ROMHeader) -> str:
     return f'{year:04}-{month:02}-{day:02}'
 
 
-def _parse_sdsc_pointer(field: str) -> Callable[[ROMHeader, ROBinaryFile], str | None]:
+def _parse_sdsc_pointer(field: str) -> Callable[[BaseHeader, ROBinary], str | None]:
     '''Factory function to create parsers for SDSC pointer fields.'''
-    def f(header: ROMHeader, file: ROBinaryFile) -> str | None:
+    def f(header: BaseHeader, file: ROBinary) -> str | None:
         pointer = header.fields.get_value(int, field)
 
         if pointer in {0x0000, 0xffff}:
@@ -554,7 +556,7 @@ def _parse_sdsc_pointer(field: str) -> Callable[[ROMHeader, ROBinaryFile], str |
     return f
 
 
-class SDSCHeader(ROMHeader):
+class SDSCHeader(FlatHeader):
     '''Class for the supplemental header used by some homebrew SMS and GG games.
 
        This header is 16-bytes long and is found just before the regular
@@ -685,9 +687,9 @@ class SDSCHeader(ROMHeader):
     )
 
 
-class MasterSystem(FlatHeaderROM):
+class MasterSystem(FlatROM):
     '''Class for Sega Master System ROMs.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega Master System / Mark III cartridge dump',
         id='sega-master-system',
         aliases=frozenset({
@@ -700,8 +702,8 @@ class MasterSystem(FlatHeaderROM):
             '.sms',
             '.bms',
             '.rom',
+            '.bin',
         }),
-        bin_valid=True,
         platform='Sega Master System / Mark III',
         minimum_size=0x1fff,
         headers=(
@@ -709,26 +711,26 @@ class MasterSystem(FlatHeaderROM):
             CodemastersHeader,
             SDSCHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'].value != SMSSystemType.MASTER_SYSTEM:
+        if headers['Sega Master System / Game Gear cartridge header']['System Type'].value != SMSSystemType.MASTER_SYSTEM:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class GameGear(FlatHeaderROM):
+class GameGear(FlatROM):
     '''Class for Sega Game Gear ROMs.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega Game Gear cartridge dump',
         id='sega-game-gear',
         aliases=frozenset({
@@ -738,8 +740,8 @@ class GameGear(FlatHeaderROM):
         file_extensions=frozenset({
             '.gg',
             '.rom',
+            '.bin',
         }),
-        bin_valid=True,
         platform='Sega Game Gear',
         minimum_size=0x1fff,
         headers=(
@@ -747,18 +749,18 @@ class GameGear(FlatHeaderROM):
             CodemastersHeader,
             SDSCHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['System Type'].value != SMSSystemType.GAME_GEAR:
+        if headers['Sega Master System / Game Gear cartridge header']['System Type'].value != SMSSystemType.GAME_GEAR:
             return FormatMatch.BAD_STRUCTURE
 
         return result

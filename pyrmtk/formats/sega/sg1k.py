@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
-from ..base import RAMD5, BaseROM, FormatInfo, LibretroCRC
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
 
 
-class SG1000(BaseROM):
+class SG1000(FlatROM):
     '''Class for Sega SG-1000 format ROMs.
 
        Sega SG-1000 ROMs are functionally just raw code dumps with little
@@ -16,7 +17,7 @@ class SG1000(BaseROM):
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Sega SG-1000/SC-3000 cartridge dump',
         id='sega-sg-1000',
         aliases=frozenset({
@@ -31,9 +32,9 @@ class SG1000(BaseROM):
         file_extensions=frozenset({
             '.sg',
             '.sgd',
+            '.bin',
         }),
-        bin_valid=True,
         platform='Sega SG-1000 / SC-3000',
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )

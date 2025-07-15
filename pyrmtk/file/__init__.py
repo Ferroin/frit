@@ -12,15 +12,10 @@
 
 from __future__ import annotations
 
-from .base import ROMFile, get_romfile
-from .exceptions import ROMFileException
 from .patch import InvalidPatch, InvalidSource, PatchError
 
 __all__ = (
     'InvalidPatch',
     'InvalidSource',
     'PatchError',
-    'ROMFile',
-    'ROMFileException',
-    'get_romfile',
 )

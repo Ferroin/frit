@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING, Final
 from ..types.format import AutodetectionRegistry
 
 if TYPE_CHECKING:
-    from .base import BaseROM
+    from .base import ROM
 
-REGISTRY: Final[AutodetectionRegistry[BaseROM]] = AutodetectionRegistry()
+REGISTRY: Final[AutodetectionRegistry[ROM]] = AutodetectionRegistry()
 
 __all__ = (
     'REGISTRY',

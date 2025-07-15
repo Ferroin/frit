@@ -15,7 +15,7 @@ import click
 from .util import ROM_ID_TYPE
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, log_message
-from ...formats import REGISTRY
+from ...rom.registry import REGISTRY
 
 _logger: Final = logging.getLogger(__name__)
 

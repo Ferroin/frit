@@ -8,25 +8,20 @@ from __future__ import annotations
 import logging
 import warnings
 
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
+from typing import Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
 from frozendict import frozendict
 
 from .exceptions import PyRMTKException
-from .file import ROBinaryFile, ROFileBase
 from .info import ObjectInfo, infodict, infoprop
 from ..types.cache import Cache
 
-if TYPE_CHECKING:
-    from types import TracebackType
-
-_FILE = TypeVar('_FILE', bound=ROBinaryFile)
 _logger: Final = logging.getLogger(__name__)
 
 
@@ -112,60 +107,24 @@ class FormatMeta(ObjectInfo):
         }
 
 
-class FormatBase[_FILE](ROFileBase, ABC):
+class FormatBase(ABC):
     '''Base class for objects representing files that must match a specific format.'''
     META: ClassVar[FormatMeta]
     _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any]], FormatMatch]]
 
-    def __init__(self: Self, file: Path, *args: Any, **kwargs: Any) -> None:
-        match = self.file_match(file)
-
-        if match <= FormatMatch.NO_MATCH:
-            raise InvalidFormat(f'{self.__class__.__name__}: {match.name}')
-
-        self._path = file
-        self._file: _FILE = self._open_file(file, *args, **kwargs)
+    @abstractmethod
+    def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
 
     @classmethod
     def __init_subclass__(cls: type[FormatBase]) -> None:
         cls._MATCH_CACHE = Cache(maxsize=256)
 
     @classmethod
-    def _open_file(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> _FILE:
-        return cast(_FILE, path.open('rb'))
-
-    def __enter__(self: Self) -> Self:
-        return self
-
-    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
-        self.close()
-
-    @property
-    def name(self: Self) -> str | Path:
-        return cast(ROBinaryFile, self._file).name
-
-    def close(self: Self) -> None:
-        cast(ROBinaryFile, self._file).close()
-
-    @property
-    def closed(self: Self) -> bool:
-        return cast(ROBinaryFile, self._file).closed
-
-    def read(self: Self, size: int = -1) -> bytes:
-        return cast(ROBinaryFile, self._file).read(size)
-
-    def seek(self: Self, offset: int, whence: int = 0) -> int:
-        return cast(ROBinaryFile, self._file).seek(offset, whence)
-
-    def tell(self: Self) -> int:
-        return cast(ROBinaryFile, self._file).tell()
-
-    @classmethod
-    def file_match(cls: type[FormatBase], file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
-        _logger.debug(f'Checking {file} against format {cls.META.id}')
+    def file_match(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+        _logger.debug(f'Checking {path} against format {cls.META.id}')
 
         key = (
-            file,
+            path,
             args,
             kwargs,
         )
@@ -173,20 +132,14 @@ class FormatBase[_FILE](ROFileBase, ABC):
         try:
             return cls._MATCH_CACHE[key]
         except KeyError:
-            ret = cls._match_format(cls._open_file(file, *args, **kwargs))
+            ret = cls._match_format(path, *args, **kwargs)
             cls._MATCH_CACHE[key] = ret
             return ret
 
     @classmethod
-    def _match_format(cls: type[FormatBase], file: _FILE) -> FormatMatch:
-        '''Check a given file against the required format constraints.
-
-           Formats that open raw files should override this method to
-           implement their format matching logic.
-
-           If actually opening the file implicitly checks the format,
-           then the file_match() method should be overridden instead.'''
-        return NotImplemented  # type: ignore
+    @abstractmethod
+    def _match_format(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a given file against the required format constraints.'''
 
 
 T = TypeVar('T', bound=FormatBase)

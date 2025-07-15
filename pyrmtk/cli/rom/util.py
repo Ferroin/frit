@@ -13,7 +13,7 @@ import click
 
 from ..patch.util import get_patch
 from ..util import ExitStatus, log_message
-from ...formats import REGISTRY
+from ...rom.registry import REGISTRY
 from ...types.exceptions import PyRMTKException
 
 _logger: Final = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from ...formats.base import BaseROM
+    from ...rom.base import ROM
 
 ROM_ID_TYPE: Final = click.Choice(
     sorted(
@@ -43,8 +43,8 @@ def get_rom(
     pfmt: str | None = None,
     patches: Sequence[Path] = [],
     autopatch: bool = True,
-) -> BaseROM:
-    '''Get a BaseROM instance for the given path.
+) -> ROM:
+    '''Get a ROM instance for the given path.
 
        fmt should be a format ID for the format to try to use for the
        ROM. If fmt is None (the default) then format autodetection will
@@ -64,7 +64,11 @@ def get_rom(
     if fmt is not None:
         if f := REGISTRY.get(fmt, None):
             try:
-                return f(path, apply_patches, autopatch)
+                return f(
+                    path,
+                    patches=apply_patches,
+                    autopatch=autopatch,
+                )
             except (OSError, IOError):
                 log_message(_logger, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -91,7 +95,11 @@ def get_rom(
                 )]
 
         try:
-            return f(path, apply_patches, autopatch)
+            return f(
+                path,
+                patches=apply_patches,
+                autopatch=autopatch,
+            )
         except PyRMTKException:
             log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)

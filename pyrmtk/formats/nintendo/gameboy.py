@@ -12,17 +12,20 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final
 
-from ..base import RAMD5, CompoundROMFormat, FlatHeaderROM, FormatInfo, FormatMatch, LibretroCRC
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
-from ..header.fields import FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import FormatMatch
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping
+    from pathlib import Path
 
-    from ...file import ROMFile
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -109,7 +112,7 @@ class GBDestination(StrEnum):
     OVERSEAS = 'Overseas only'
 
 
-def _gb_parse_game_title(header: ROMHeader) -> str:
+def _gb_parse_game_title(header: BaseHeader) -> str:
     '''Parse the game title in a GB/GBC header.
 
        The last byte represents GBC support status. If it’s 0x80,
@@ -143,7 +146,7 @@ def _gb_parse_game_title(header: ROMHeader) -> str:
                     return game_title.decode('ascii').rstrip('\0 ')
 
 
-def _gb_parse_manufacturer_code(header: ROMHeader) -> str:
+def _gb_parse_manufacturer_code(header: BaseHeader) -> str:
     '''Parse the manufacturer code for a GB/GBC header.'''
     mfg_code = header.fields.get_value(bytes, 'Manufacturer Code')
     cgb = header.fields.get_value(int, 'CGB')
@@ -154,7 +157,7 @@ def _gb_parse_manufacturer_code(header: ROMHeader) -> str:
     return f'{struct.unpack(">I", mfg_code)[0]:04X}'
 
 
-def _gb_parse_cgb_flag(header: ROMHeader) -> CGB:
+def _gb_parse_cgb_flag(header: BaseHeader) -> CGB:
     '''Parse the CGB flag in a GB/GBC header.'''
     cgb = header.fields.get_value(int, 'CGB')
 
@@ -171,8 +174,10 @@ def _gb_parse_cgb_flag(header: ROMHeader) -> CGB:
             return CGB.UNKNOWN
 
 
-def _gb_parse_cart_type(header: ROMHeader) -> GBCartType | str:
+def _gb_parse_cart_type(header: BaseHeader) -> GBCartType | str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
+    assert isinstance(header, FlatHeader)
+
     cart_type = header.fields.get_value(int, 'Cartridge Type')
 
     match cart_type:
@@ -244,7 +249,7 @@ def _gb_parse_cart_type(header: ROMHeader) -> GBCartType | str:
             return GBCartType.UNKNOWN
 
 
-def _gb_validate_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _gb_validate_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM size for a GB/GBC game.'''
     actual = file_size(file)
 
@@ -254,7 +259,7 @@ def _gb_validate_rom_size(value: int, _header: ROMHeader, file: ROBinaryFile) ->
     return (False, f'ROM size does not match file size (actual: {actual}, expected: {value})')
 
 
-def _gb_parse_ram_size(header: ROMHeader) -> int:
+def _gb_parse_ram_size(header: BaseHeader) -> int:
     '''Parse the RAM size value for a GB/GBC game.'''
     match header.fields.get_value(int, 'RAM Size'):
         case 0x01:
@@ -271,7 +276,7 @@ def _gb_parse_ram_size(header: ROMHeader) -> int:
             return 0
 
 
-def _gb_parse_dest_code(header: ROMHeader) -> str:
+def _gb_parse_dest_code(header: BaseHeader) -> str:
     '''Parse the destination code for a GB/GBC header.'''
     if header.fields.get_value(int, 'Destination Code') & 0x01 == 0:
         return GBDestination.JAPAN
@@ -290,8 +295,9 @@ def gb_header_checksum(data: bytes) -> int:
     return csum & 0xff
 
 
-def _gb_validate_header_checksum(csum: int, header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the GB/GBC cartridge header checksum.'''
+    assert isinstance(header, FlatHeader)
     actual = gb_header_checksum(header.raw)
 
     if csum == actual:
@@ -300,7 +306,7 @@ def _gb_validate_header_checksum(csum: int, header: ROMHeader, _file: ROBinaryFi
     return (False, f'Invalid header checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
-def gb_cart_checksum(rom: ROBinaryFile) -> int:
+def gb_cart_checksum(rom: ROBinary) -> int:
     '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
     _logger.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
@@ -313,12 +319,9 @@ def gb_cart_checksum(rom: ROBinaryFile) -> int:
     return sum(list(data)) & 0xffff
 
 
-def _gb_validate_cart_checksum(csum: int, _header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _gb_validate_cart_checksum(csum: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the GB/GBC cartridge header checksum.'''
-    cur = file.tell()
-    file.seek(0, 0)
     actual = gb_cart_checksum(file)
-    file.seek(cur, 0)
 
     if csum == actual:
         return (True, '')
@@ -326,7 +329,7 @@ def _gb_validate_cart_checksum(csum: int, _header: ROMHeader, file: ROBinaryFile
     return (False, f'Invalid cartridge checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
-class GBHeader(ROMHeader):
+class GBHeader(FlatHeader):
     '''Class for GameBoy and GameBoyColor ROM headers.
 
        GameBoy and GameBoy Color games include a header block 0x50 bytes
@@ -515,9 +518,9 @@ class GBHeader(ROMHeader):
     )
 
 
-class GameBoyCGBUnsupported(FlatHeaderROM):
+class GameBoyCGBUnsupported(FlatROM):
     '''Class for GameBoy format ROMs that only support original hardware.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo Game Boy Cartridge Dump (CGB Unsupported)',
         id='nintendo-gameboy-cgb-unsupported',
         aliases=frozenset({
@@ -528,20 +531,19 @@ class GameBoyCGBUnsupported(FlatHeaderROM):
             '.gb',
             '.sgb',
         }),
-        bin_valid=False,
         platform='Nintendo Game Boy',
         minimum_size=32 * 1024,
         headers=(
             GBHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
 
-class GameBoyCGBSupported(FlatHeaderROM):
+class GameBoyCGBSupported(FlatROM):
     '''Class for GameBoy format ROMs with GameBoy Color support.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
         id='nintendo-gameboy-cgb-supported',
         aliases=frozenset({
@@ -553,24 +555,23 @@ class GameBoyCGBSupported(FlatHeaderROM):
             '.gbc',
             '.sgb',
         }),
-        bin_valid=False,
         platform='Nintendo Game Boy',
         minimum_size=32 * 1024,
         headers=(
             GBHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['CGB'].value != CGB.SUPPORTED:
+        if headers['Game Boy / Game Boy Color cartridge header']['CGB'].value != CGB.SUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -591,9 +592,9 @@ GameBoy: Final = CompoundROMFormat(
 )
 
 
-class GameBoyColor(FlatHeaderROM):
+class GameBoyColor(FlatROM):
     '''Class for GameBoyColor format ROMs'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo Game Boy Color Cartridge Dump',
         id='nintendo-gameboy-color',
         aliases=frozenset({
@@ -602,24 +603,23 @@ class GameBoyColor(FlatHeaderROM):
             'gbc',
         }),
         file_extensions=frozenset({'.gbc'}),
-        bin_valid=False,
         platform='Nintendo Game Boy Color',
         minimum_size=32 * 1024,
         headers=(
             GBHeader,
         ),
-        ra_hash=RAMD5,
-        lr_crc=LibretroCRC,
+        ra_hash=RAFullMD5,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[FlatROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['CGB'] == CGB.UNSUPPORTED:
+        if headers['Game Boy / Game Boy Color cartridge header']['CGB'] == CGB.UNSUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result

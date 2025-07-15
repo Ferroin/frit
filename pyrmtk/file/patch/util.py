@@ -11,7 +11,7 @@ import zlib
 
 from typing import Final
 
-from ...types.file import ROBinaryFile
+from ...types.file import ROBinary
 from ...util import file_size
 
 _logger: Final = logging.getLogger(__name__)
@@ -34,11 +34,11 @@ def range_overlap(r1: range, r2: range) -> range | None:
     return range(start, end)
 
 
-def file_crc32(file: ROBinaryFile) -> int:
+def file_crc32(file: ROBinary) -> int:
     '''Calculate the CRC32 of a file.
 
        This works in blocks of 1 MiB at a time to limit memory usage.'''
-    _logger.info(f'Computing CRC32 checksum of {file.name}')
+    _logger.info('Computing CRC32 checksum of file')
     sz = file_size(file)
     blocks = sz // CRC32_BLOCK_SIZE + 1
     cur = file.tell()

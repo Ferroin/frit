@@ -19,7 +19,7 @@ from .base import Patch, PatchMeta
 from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
-from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import file_size
@@ -126,6 +126,14 @@ class BPSPatch(Patch):
        implementation takes the simpler and marginally faster but less
        memory-efficient approach to parsing that is done for PyRMTK's
        UPS implementation.'''
+    __slots__ = (
+        '_actions',
+        '_metadata',
+        '_source_checksum',
+        '_output_checksum',
+        '_patch_checksum',
+    )
+
     META = PatchMeta(
         name='BPS Patch',
         file_extensions=frozenset({
@@ -134,7 +142,7 @@ class BPSPatch(Patch):
         id='bps',
     )
 
-    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
+    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
         super().__init__(patch, source)
         self._actions: list[BPSAction] = []
 
@@ -253,12 +261,8 @@ class BPSPatch(Patch):
         return self._metadata
 
     @classmethod
-    def _match_format(cls: type[BPSPatch], file: ROBinaryFile) -> FormatMatch:
-        cur = file.tell()
-        file.seek(0, os.SEEK_SET)
-        patch_data = file.read(-1)
-        file.seek(cur, os.SEEK_SET)
-
+    def _match_format(cls: type[BPSPatch], path: Path) -> FormatMatch:
+        patch_data = path.read_bytes()
         header = BEATS_HEADER.unpack(patch_data)
         trailer = BEATS_TRAILER.unpack(patch_data[-BEATS_TRAILER_SIZE:])
         magic = cast(bytes, header['magic'])
@@ -266,7 +270,7 @@ class BPSPatch(Patch):
 
         head_match = magic == b'BPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(file)
+        ext_match = super()._match_format(path)
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
@@ -278,7 +282,7 @@ class BPSPatch(Patch):
             case _:
                 return FormatMatch.NO_MATCH
 
-    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+    def verify(self: Self, file: ROBinary | None = None) -> bool:
         if file is None:
             if self._source is None:
                 return False
@@ -293,7 +297,7 @@ class BPSPatch(Patch):
 
         return True
 
-    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+    def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         if not self.verify(source):
             raise InvalidSource
 
@@ -308,7 +312,7 @@ class BPSPatch(Patch):
         out_buf = bytearray()
 
         for idx, action in enumerate(self._actions):
-            _logger.debug(f'Performing action {idx} ({action.id.name}) from {self.name} on {source.name}')
+            _logger.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
 
             if len(out_buf) >= 65536:
                 target.write(out_buf)

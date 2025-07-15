@@ -17,7 +17,7 @@ from .base import Patch, PatchMeta
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
 from ...struct import Field, FieldType, Structure
-from ...types.file import ROBinaryFile, RWBinaryFile
+from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
@@ -181,6 +181,11 @@ class IPSPatch(Patch):
        This class supports both formats and auto-detects which to use
        based on the five character magic number at the start of the
        file.'''
+    __slots__ = (
+        '_records',
+        '_patched_ranges',
+    )
+
     META = PatchMeta(
         name='IPS Patch',
         file_extensions=frozenset({
@@ -190,7 +195,7 @@ class IPSPatch(Patch):
         create=True,
     )
 
-    def __init__(self: Self, patch: Path, source: ROBinaryFile | None = None) -> None:
+    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
         super().__init__(patch, source)
 
         self._records: list[IPSRecord | IPSRLERecord] = []
@@ -284,16 +289,15 @@ class IPSPatch(Patch):
         }
 
     @classmethod
-    def _match_format(cls: type[IPSPatch], file: ROBinaryFile) -> FormatMatch:
-        cur = file.tell()
-        file.seek(0, os.SEEK_SET)
-        magic = file.read(5)
-        file.seek(-3, os.SEEK_END)
-        eof = file.read(3)
-        file.seek(cur, os.SEEK_SET)
+    def _match_format(cls: type[IPSPatch], path: Path) -> FormatMatch:
+        with path.open('rb') as file:
+            file.seek(0, os.SEEK_SET)
+            magic = file.read(5)
+            file.seek(-3, os.SEEK_END)
+            eof = file.read(3)
 
         head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
-        ext_match = super()._match_format(file)
+        ext_match = super()._match_format(path)
 
         match (head_match, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
@@ -305,7 +309,7 @@ class IPSPatch(Patch):
             case _:
                 return FormatMatch.NO_MATCH
 
-    def verify(self: Self, file: ROBinaryFile | None = None) -> bool:
+    def verify(self: Self, file: ROBinary | None = None) -> bool:
         if file is None:
             if self._source is None:
                 return False
@@ -314,7 +318,7 @@ class IPSPatch(Patch):
 
         return file_size(file) < (1 << (8 * self._off_sz))
 
-    def _apply(self: Self, source: ROBinaryFile, target: RWBinaryFile) -> None:
+    def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         copy_file_data(source, target)
         self._apply_in_place(target)
 
@@ -339,7 +343,7 @@ class IPSPatch(Patch):
             if r is None:
                 continue
 
-            _logger.debug(f'Applying patch {idx} from {self.name} to {self._source.name}')
+            _logger.debug(f'Applying patch {idx} from {self.name}')
 
             a1 = r.start - self._offset
             a2 = r.start - record.range[0]
@@ -351,7 +355,7 @@ class IPSPatch(Patch):
         return bytes(ret)
 
     @staticmethod
-    def generate(source: ROBinaryFile, target: ROBinaryFile, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Generate an IPS patch from the source and target files.
 
            IPS versus IPS32 generation is automatic based on the file

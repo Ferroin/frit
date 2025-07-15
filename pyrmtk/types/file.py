@@ -13,6 +13,15 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 
+class ROBinary(Protocol):
+    '''Minimal protocol for a readable, seekable binary stream.'''
+    def read(self: Self, size: int = -1) -> bytes: ...
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int: ...
+
+    def tell(self: Self) -> int: ...
+
+
 class ROBinaryFile(Protocol):
     '''Protocol for read-only binary file-like objects as used by PyRMTK.'''
     def __enter__(self: Self) -> Self: ...
@@ -63,6 +72,11 @@ class ROFileBase(ABC, ROBinaryFile):
     @property
     @abstractmethod
     def name(self: Self) -> str | Path: ...
+
+
+class WRBinary(Protocol):
+    '''Minimal protocol for a writable binary stream.'''
+    def write(self: Self, data: bytes) -> int: ...
 
 
 class RWBinaryFile(ROBinaryFile, Protocol):

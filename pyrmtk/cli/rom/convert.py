@@ -15,7 +15,7 @@ import click
 from .util import ROM_ID_TYPE, get_rom
 from ..patch.util import PATCH_ID_TYPE
 from ..util import ExitStatus, log_message
-from ...formats import REGISTRY
+from ...rom.registry import REGISTRY
 from ...types.format import CompoundFormat
 
 _logger: Final = logging.getLogger(__name__)

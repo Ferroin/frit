@@ -1,0 +1,71 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Classes and functions for ROM format conversion.'''
+
+from __future__ import annotations
+
+import os
+import types
+
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Self
+
+from ..struct import byte_order_transform
+from ..util import copy_file_data
+
+if TYPE_CHECKING:
+    from .base import ROM
+
+
+class ROMConverter:
+    '''Class describing format conversion behavior for a ROM format.
+
+       Takes a mapping of ROM subclasses to functions for converting to that format.
+
+       Each conversion function should take a BaseROM instance of the
+       associated type and a Path object pointing to the location to
+       write the new file and return nothing.
+
+       Instances can be called to perform the conversion, and will return
+       NotImplemented if the source ROM is not a supported type.'''
+    __slots__ = (
+        '__converters',
+    )
+
+    def __init__(self: Self, converters: Mapping[str, Callable[[ROM, Path], None]]) -> None:
+        self.__converters = converters
+
+    def __call__(self: Self, rom: ROM, target: Path) -> None | types.NotImplementedType:
+        if rom.META.id in self.__converters:
+            return self.__converters[rom.META.id](rom, target)
+
+        return NotImplemented  # type: ignore
+
+    @property
+    def formats(self: Self) -> frozenset[str]:
+        '''Frozen set of source formats supported by the converter.'''
+        return frozenset(self.__converters.keys())
+
+
+def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
+    '''Factory function for generating functions that convert ROM images between specific byte orders.'''
+    def f(source: ROM, target: Path) -> None:
+        cur = source['raw'].tell()
+        source['raw'].seek(0, os.SEEK_SET)
+
+        with target.open('xb') as t:
+            copy_file_data(
+                source['raw'],
+                t,
+                transform=partial(
+                    byte_order_transform,
+                    transform=transform,
+                ),
+            )
+
+        source['raw'].seek(cur, os.SEEK_SET)
+
+    return f

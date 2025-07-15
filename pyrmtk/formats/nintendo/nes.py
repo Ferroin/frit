@@ -11,18 +11,22 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
-from ..base import BaseROM, CompoundROMFormat, FlatHeaderROM, FormatConverter, FormatInfo, LibretroCRC, RAHeaderlessMD5, convert_strip_header
-from ..header.core import FixedHeaderMeta, ROMHeader
-from ..header.data import HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool, parse_direct, validate_not_unknown, validate_via_header_regex
-from ..header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.base import CompoundROMFormat, ROMPart
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.hash import LibRetroCRC, RAHeaderlessMD5
+from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
+                                parse_direct, validate_not_unknown, validate_via_header_regex)
+from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
 
-    from ...file import ROMFile
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -210,14 +214,22 @@ def __compute_nes2_rom_size(value: int, msn: int, mult: int) -> int:
         return __parse_nes2_exp_size(value)
 
 
-def _parse_is_nes2(header: ROMHeader, file: ROBinaryFile) -> bool:
+def _parse_is_nes2(header: BaseHeader, file: ROBinary) -> bool:
     '''Check if a header appears to be in NES 2.0 format.
 
        This verifies that bits 2-3 of byte 8 of the header are correct
        (they should have a value of 2) and that the file size is at
        least as large as the decoded PRG ROM and CHR ROM sizes indicate
-       it should be.'''
-    actual_sz = file_size(file)
+       it should be.
+
+       This function notably cannot use other header fields, as the ones
+       it would need all have values that depend on whether the header
+       is in NES 2.0 format or not.'''
+    if isinstance(file, ROMPart):
+        actual_sz = file.size
+    else:
+        actual_sz = file_size(file)
+
     expected_sz = 16
 
     if header.fields.get_value(bool, 'Flags 6', '512-Byte Trainer at 0x7000'):
@@ -242,10 +254,10 @@ def _parse_require_nes2[T](
     t: type[T],
     field: str,
     subfield: str | None = None,
-) -> Callable[[ROMHeader, ROBinaryFile], T | None]:
+) -> Callable[[BaseHeader, ROBinary], T | None]:
     '''Parse a given field only if the header is a NES 2.0 header.'''
-    def f(header: ROMHeader, file: ROBinaryFile) -> T | None:
-        if not header['NES 2.0']:
+    def f(header: BaseHeader, file: ROBinary) -> T | None:
+        if not header['NES 2.0'].value:
             return None
 
         return header.fields.get_value(t, field, subfield)
@@ -256,10 +268,10 @@ def _parse_require_nes2[T](
 def _parse_nes2_shift_count(
     field: str,
     subfield: str,
-) -> Callable[[ROMHeader, ROBinaryFile], int | None]:
+) -> Callable[[BaseHeader, ROBinary], int | None]:
     '''Parse a shift-count encoded NES 2.0 value.'''
-    def f(header: ROMHeader, file: ROBinaryFile) -> int | None:
-        if not header['NES 2.0']:
+    def f(header: BaseHeader, file: ROBinary) -> int | None:
+        if not header['NES 2.0'].value:
             return None
 
         raw = header.fields.get_value(int, field, subfield)
@@ -269,11 +281,11 @@ def _parse_nes2_shift_count(
     return f
 
 
-def _parse_prg_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
+def _parse_prg_rom_size(header: BaseHeader, file: ROBinary) -> int:
     '''Parse the PRG ROM size.'''
     sz = header.fields.get_value(int, 'PRG ROM Size')
 
-    if header['NES 2.0']:
+    if header['NES 2.0'].value:
         return __compute_nes2_rom_size(
             value=sz,
             msn=header.fields.get_value(int, 'PRG/CHR ROM Size MSB', 'PRG ROM Size MSB'),
@@ -283,11 +295,11 @@ def _parse_prg_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
         return (0x4000 * sz)
 
 
-def _parse_chr_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
+def _parse_chr_rom_size(header: BaseHeader, file: ROBinary) -> int:
     '''Parse the CHR ROM size.'''
     sz = header.fields.get_value(int, 'CHR ROM Size')
 
-    if header['NES 2.0']:
+    if header['NES 2.0'].value:
         return __compute_nes2_rom_size(
             value=sz,
             msn=header.fields.get_value(int, 'PRG/CHR ROM Size MSB', 'CHR ROM Size MSB'),
@@ -297,12 +309,13 @@ def _parse_chr_rom_size(header: ROMHeader, file: ROBinaryFile) -> int:
         return (0x2000 * sz)
 
 
-def _parse_mapper_id(header: ROMHeader) -> int:
+def _parse_mapper_id(header: BaseHeader) -> int:
     '''Parse the Mapper ID.'''
+    assert isinstance(header, FlatHeader)
     id_low = header.fields.get_value(int, 'Flags 6', 'Mapper ID Low Nybble')
     id_mid = header.fields.get_value(int, 'Flags 7', 'Mapper ID Mid Nybble')
 
-    if header['NES 2.0']:
+    if header['NES 2.0'].value:
         return (
             id_low +
             (id_mid << 4) +
@@ -317,7 +330,7 @@ def _parse_mapper_id(header: ROMHeader) -> int:
         return id_low
 
 
-def _parse_console_type(header: ROMHeader) -> NESConsoleType:
+def _parse_console_type(header: BaseHeader) -> NESConsoleType:
     '''Parse the Console Type fields.'''
     match header.fields.get_value(int, 'Flags 7', 'Console Type'):
         case 0x0:
@@ -325,7 +338,7 @@ def _parse_console_type(header: ROMHeader) -> NESConsoleType:
         case 0x2:
             return NESConsoleType.PC10
         case 0x1:
-            if not header['NES 2.0']:
+            if not header['NES 2.0'].value:
                 return NESConsoleType.VS_SYSTEM
 
             ect = header.fields.get_value(int, 'Extended Console Type')
@@ -364,7 +377,7 @@ def _parse_console_type(header: ROMHeader) -> NESConsoleType:
 
             return ret
         case 0x3:
-            if not header['NES 2.0']:
+            if not header['NES 2.0'].value:
                 return NESConsoleType.UNKNOWN_EXTENDED
 
             ect = header.fields.get_value(int, 'Extended Console Type') & 0xf
@@ -403,9 +416,9 @@ def _parse_console_type(header: ROMHeader) -> NESConsoleType:
             raise RuntimeError
 
 
-def _parse_nes2_cpu_timing(header: ROMHeader) -> NESPPUTiming | None:
+def _parse_nes2_cpu_timing(header: BaseHeader) -> NESPPUTiming | None:
     '''Parse the NES 2.0 CPU/PPU timing mode'''
-    if not header['NES 2.0']:
+    if not header['NES 2.0'].value:
         return None
 
     timing = header.fields.get_value(int, 'CPU/PPU Timing')
@@ -423,9 +436,9 @@ def _parse_nes2_cpu_timing(header: ROMHeader) -> NESPPUTiming | None:
             return NESPPUTiming.UNKNOWN
 
 
-def _parse_nes2_ded(header: ROMHeader) -> str | None:
+def _parse_nes2_ded(header: BaseHeader) -> str | None:
     '''Parse the NES 2.0 Default Expansion Device'''
-    if not header['NES 2.0']:
+    if not header['NES 2.0'].value:
         return None
 
     ded = header.fields.get_value(int, 'Default Expansion Device')
@@ -563,12 +576,12 @@ def _parse_nes2_ded(header: ROMHeader) -> str | None:
             return f'Unknown ({ded:#02X})'
 
 
-def _parse_expected_rom_size(header: ROMHeader, file: ROBinaryFile) -> str | int:
+def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
     '''Compute the expected total size of the ROM file based on the header fields.'''
     expected_sz = 16
     expected_sz += 512 if header.fields.get_value(bool, 'Flags 6', '512-Byte Trainer at 0x7000') else 0
-    expected_sz += _parse_prg_rom_size(header, file)
-    expected_sz += _parse_chr_rom_size(header, file)
+    expected_sz += header['PRG ROM Size'].value
+    expected_sz += header['CHR ROM Size'].value
 
     match cast(NESConsoleType, header['Console Type']):
         case NESConsoleType.PC10:
@@ -588,9 +601,12 @@ def _parse_expected_rom_size(header: ROMHeader, file: ROBinaryFile) -> str | int
     return expected_sz
 
 
-def _validate_nes_rom_size(value: HeaderDataValue, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+def _validate_nes_rom_size(value: HeaderDataValue, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Cross-check the expected total ROM file size.'''
-    actual = file_size(file)
+    if isinstance(file, ROMPart):
+        actual = file.size
+    else:
+        actual = file_size(file)
 
     if isinstance(value, int):
         if actual == value:
@@ -604,7 +620,7 @@ def _validate_nes_rom_size(value: HeaderDataValue, header: ROMHeader, file: ROBi
     return (False, f'Actual size {actual}')
 
 
-class iNESHeader(ROMHeader):
+class iNESHeader(FlatHeader):
     '''Class for iNES and NES 2.0 copier headers.
 
        These are the de-facto standard for NES ROMs, and most emulators
@@ -908,9 +924,9 @@ class iNESRAHash(RAHeaderlessMD5):
     HEADER_REGEX = re.compile(b'NES\x1a')
 
 
-class iNES(FlatHeaderROM):
+class iNES(HeaderROM):
     '''Class for NES ROMs with classic iNES headers.'''
-    META = FormatInfo(
+    META = HeaderROMMeta(
         name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)',
         id='nintendo-entertainment-system-ines',
         aliases=frozenset({
@@ -920,20 +936,17 @@ class iNES(FlatHeaderROM):
             'nintendo-family-computer-ines',
         }),
         file_extensions=frozenset({'.nes'}),
-        bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         minimum_size=16,
-        headers=(
-            iNESHeader,
-        ),
+        copier_header=iNESHeader,
         ra_hash=iNESRAHash,
-        lr_crc=LibretroCRC,
+        lr_crc=LibRetroCRC,
     )
 
 
-class NES2(FlatHeaderROM):
+class NES2(HeaderROM):
     '''Class for NES ROMs with NES 2.0 headers.'''
-    META = FormatInfo(
+    META = HeaderROMMeta(
         name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
         id='nintendo-entertainment-system-nes2.0',
         aliases=frozenset({
@@ -943,32 +956,29 @@ class NES2(FlatHeaderROM):
             'nintendo-family-computer-nes2.0',
         }),
         file_extensions=frozenset({'.nes'}),
-        bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         minimum_size=16,
-        headers=(
-            iNESHeader,
-        ),
+        copier_header=iNESHeader,
         ra_hash=iNESRAHash,
-        lr_crc=LibretroCRC,
+        lr_crc=LibRetroCRC,
     )
 
     @classmethod
     def _extra_match_checks(
-        cls: type[FlatHeaderROM],
-        headers: Sequence[ROMHeader],
-        rom: ROMFile,
+        cls: type[HeaderROM],
+        headers: Mapping[str, FlatHeader],
+        path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[0]['NES 2.0 Identifier'].value != 2:
+        if headers['iNES/NES 2.0 ROM header']['NES 2.0 Identifier'].value != 2:
             return FormatMatch.BAD_STRUCTURE
 
         return result
 
 
-class NESRaw(BaseROM):
+class NESRaw(FlatROM):
     '''Class for NES ROMs without headers.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
         id='nintendo-entertainment-system-raw',
         aliases=frozenset({
@@ -977,13 +987,12 @@ class NESRaw(BaseROM):
             'nintendo-family-computer-raw',
         }),
         file_extensions=frozenset({'.nes'}),
-        bin_valid=False,
         platform='Nintendo Entertainment System / Family Computer',
         ra_hash=iNESRAHash,
-        lr_crc=LibretroCRC,
-        converter=FormatConverter({
-            'nintendo-entertainment-system-ines': convert_strip_header(iNESHeader),
-            'nintendo-entertainment-system-nes2': convert_strip_header(iNESHeader),
+        lr_crc=LibRetroCRC,
+        converter=ROMConverter({
+            'nintendo-entertainment-system-ines': convert_strip_header,
+            'nintendo-entertainment-system-nes2': convert_strip_header,
         }),
     )
 

@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
-from ..base import BaseROM, FormatInfo, LibretroCRC, RAUnsupported
+from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.hash import LibRetroCRC, RANotSupported
 
 
-class Atari5200(BaseROM):
+class Atari5200(FlatROM):
     '''Class for Atari 5200 format ROMs.
 
        Atari 5200 ROMs are functionally just raw code dumps with little
@@ -16,16 +17,18 @@ class Atari5200(BaseROM):
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
-    META = FormatInfo(
+    META = FlatROMMeta(
         name='Atari 5200 Cartridge Dump',
         id='atari-5200',
         aliases=frozenset({
             'a5200',
             'atari-supersystem',
         }),
-        file_extensions=frozenset({'.a52'}),
-        bin_valid=True,
+        file_extensions=frozenset({
+            '.a52',
+            '.bin',
+        }),
         platform='Atari 5200',
-        ra_hash=RAUnsupported,
-        lr_crc=LibretroCRC,
+        ra_hash=RANotSupported,
+        lr_crc=LibRetroCRC,
     )

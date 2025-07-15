@@ -14,9 +14,9 @@ from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from .core import ROMHeader
+    from .core import BaseHeader
     from .fields import HeaderFieldValue
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary
 
 type HeaderDataBaseValue = int | bool | float | str | bytes
 type HeaderDataValue = None | HeaderDataBaseValue | list[HeaderDataBaseValue]
@@ -96,8 +96,8 @@ class HeaderDataMeta[HD](ObjectInfo):
        At least one of `type`, `parser`, or `validator` must be provided.'''
     name: str
     type: type[HD] | None = None
-    parser: Callable[[ROMHeader], HD] | Callable[[ROMHeader, ROBinaryFile], HD] | None = None
-    validator: Callable[[HD], ValidationStatus] | Callable[[HD, ROMHeader, ROBinaryFile], ValidationStatus] | None = None
+    parser: Callable[[BaseHeader], HD] | Callable[[BaseHeader, ROBinary], HD] | None = None
+    validator: Callable[[HD], ValidationStatus] | Callable[[HD, BaseHeader, ROBinary], ValidationStatus] | None = None
     must_validate: bool = False
 
     def __post_init__(self: Self) -> None:
@@ -114,7 +114,7 @@ class HeaderDataMeta[HD](ObjectInfo):
 
             object.__setattr__(self, 'type', t)
 
-    def parse(self: Self, header: ROMHeader, file: ROBinaryFile) -> HD:
+    def parse(self: Self, header: BaseHeader, file: ROBinary) -> HD:
         if self.parser is None:
             raw = header.fields[self.name]
 
@@ -127,7 +127,7 @@ class HeaderDataMeta[HD](ObjectInfo):
             else:
                 raise RuntimeError
 
-    def validate(self: Self, value: HD, header: ROMHeader, file: ROBinaryFile) -> ValidationStatus:
+    def validate(self: Self, value: HD, header: BaseHeader, file: ROBinary) -> ValidationStatus:
         if self.validator is None:
             return (None, '')
         else:
@@ -147,13 +147,13 @@ class HeaderDataMeta[HD](ObjectInfo):
         }
 
 
-def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: type[T]) -> Callable[[T, ROMHeader, ROBinaryFile], ValidationStatus]:
+def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: type[T]) -> Callable[[T, BaseHeader, ROBinary], ValidationStatus]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
     if isinstance(v, set):
         if not all([isinstance(x, t) for x in v]):
             raise RuntimeError
 
-        def f(b: T, _header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+        def f(b: T, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
             if b in v:
                 return (True, '')
 
@@ -164,7 +164,7 @@ def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: typ
         if not isinstance(v, t):
             raise RuntimeError
 
-        def f(b: T, _header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+        def f(b: T, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
             if b == v:
                 return (True, '')
 
@@ -175,7 +175,7 @@ def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: typ
     raise RuntimeError
 
 
-def validate_via_header_regex(_value: HeaderDataValue, _header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def validate_via_header_regex(_value: HeaderDataValue, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validation function for fields validated by the header regex.
 
        This always returns (True, '').
@@ -186,7 +186,7 @@ def validate_via_header_regex(_value: HeaderDataValue, _header: ROMHeader, _file
     return (True, '')
 
 
-def validate_not_unknown(value: HeaderDataValue, _header: ROMHeader, _file: ROBinaryFile) -> ValidationStatus:
+def validate_not_unknown(value: HeaderDataValue, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validation function that ensures a field is not a string containing ‘Unknown’.
 
        This is used to mark unknown values for fields as invalid.'''
@@ -204,9 +204,9 @@ def parse_direct[HD](
     t: type[HD],
     field: str,
     subfield: str | None = None,
-) -> Callable[[ROMHeader, ROBinaryFile], HD]:
+) -> Callable[[BaseHeader, ROBinary], HD]:
     '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
-    def f(header: ROMHeader, _file: ROBinaryFile) -> HD:
+    def f(header: BaseHeader, _file: ROBinary) -> HD:
         return header.fields.get_value(t, field, subfield)
 
     return f
@@ -217,9 +217,9 @@ def parse_decode(
     field: str,
     subfield: str | None = None,
     section: slice | None = None,
-) -> Callable[[ROMHeader, ROBinaryFile], str]:
+) -> Callable[[BaseHeader, ROBinary], str]:
     '''Factory function for creating text decoding parsing functions.'''
-    def f(header: ROMHeader, _file: ROBinaryFile) -> str:
+    def f(header: BaseHeader, _file: ROBinary) -> str:
         raw = header.fields.get_value(bytes, field, subfield)
 
         if section is not None:
@@ -237,7 +237,7 @@ def parse_ascii(
     field: str,
     subfield: str | None = None,
     section: slice | None = None,
-) -> Callable[[ROMHeader, ROBinaryFile], str]:
+) -> Callable[[BaseHeader, ROBinary], str]:
     '''Convenience function for the common case of parse_decode('ascii', ...)'''
     return parse_decode('ascii', field, subfield, section)
 
@@ -246,12 +246,12 @@ def parse_bool(
     values: tuple[str, str],
     field: str,
     subfield: str | None = None,
-) -> Callable[[ROMHeader, ROBinaryFile], str]:
+) -> Callable[[BaseHeader, ROBinary], str]:
     '''Factory function for creating parsing functions that convert a bool to a string.
 
        The `values` tuple should contain the string values to return
        for raw values of True and False respectively.'''
-    def f(header: ROMHeader, _file: ROBinaryFile) -> str:
+    def f(header: BaseHeader, _file: ROBinary) -> str:
         raw = header.fields.get_value(bool, field, subfield)
 
         return values[0] if raw else values[1]
