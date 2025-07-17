@@ -11,7 +11,7 @@ from typing import Final
 
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import FixedHeaderMeta, FlatHeader
+from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 
@@ -26,7 +26,78 @@ NINTENDO            # Copyright logo
 ''', re.VERBOSE | re.DOTALL)
 
 
-class MiniHeader(FlatHeader):
+class MiniHeader(
+    FixedHeader,
+    name='Pokemon Mini cartridge header',
+    regex=PKMN_MINI_HEADER_REGEX,
+    offset=0x2100,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='PM Marker',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Interrupt Table',
+            type=FieldType.FIXED_STRING,
+            size=162,
+        ),
+        HeaderFieldMeta(
+            name='Nintendo Logo',
+            type=FieldType.FIXED_STRING,
+            size=8,
+        ),
+        HeaderFieldMeta(
+            name='Game ID',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Game Title',
+            type=FieldType.FIXED_STRING,
+            size=12,
+        ),
+        HeaderFieldMeta(
+            name='2P Marker',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Padding',
+            type=FieldType.FIXED_STRING,
+            size=18,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='PM Marker',
+            type=bytes,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Nintendo Logo',
+            type=bytes,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Game ID',
+            parser=parse_ascii('Game ID'),
+        ),
+        HeaderDataMeta(
+            name='Game Title',
+            parser=parse_ascii('Game Title'),
+        ),
+        HeaderDataMeta(
+            name='2P Marker',
+            type=bytes,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for Pokemon Mini ROM headers.
 
        The ROM header for these is inherent to the cartridge data format
@@ -54,77 +125,6 @@ class MiniHeader(FlatHeader):
        - ‘MN’ is found in the right place.
        - ‘NINTENDO’ is found in the right place.
        - ‘2P’ is found in the right place'''
-    META = FixedHeaderMeta(
-        name='Pokemon Mini cartridge header',
-        regex=PKMN_MINI_HEADER_REGEX,
-        offset=0x2100,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='PM Marker',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Interrupt Table',
-                type=FieldType.FIXED_STRING,
-                size=162,
-            ),
-            HeaderFieldMeta(
-                name='Nintendo Logo',
-                type=FieldType.FIXED_STRING,
-                size=8,
-            ),
-            HeaderFieldMeta(
-                name='Game ID',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Game Title',
-                type=FieldType.FIXED_STRING,
-                size=12,
-            ),
-            HeaderFieldMeta(
-                name='2P Marker',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Padding',
-                type=FieldType.FIXED_STRING,
-                size=18,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='PM Marker',
-                type=bytes,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Nintendo Logo',
-                type=bytes,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Game ID',
-                parser=parse_ascii('Game ID'),
-            ),
-            HeaderDataMeta(
-                name='Game Title',
-                parser=parse_ascii('Game Title'),
-            ),
-            HeaderDataMeta(
-                name='2P Marker',
-                type=bytes,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 class PokemonMini(

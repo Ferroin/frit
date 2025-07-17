@@ -1,7 +1,35 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM classes for Nintendo Entertainment System ROMs.'''
+'''ROM classes for Nintendo Entertainment System ROMs.
+
+   There are currently five extant formats for NES ROMs:
+
+   - iNES: The de-facto standard format. Consists of a 16-byte emulator
+     header, followed by the PRG ROM data, CHR ROM data, and then any
+     ancillary ROM data.
+   - NES 2.0: An extension of the iNES format. Structure is the same,
+     but it uses most of the reserved bits in the iNES header for
+     additional fields.
+   - TNES: A custom format developed by Nintendo and used in their newer
+     virtual console platforms. Overall structure is the same as for
+     iNES, but the header has a different internal structure. Can also
+     encapsulate FDS QD images.
+   - UNIF: The Universal NES Image Format. This is a tagged block format
+     (conceptually similar to TIFF or PNG) that was developed to address
+     the shortcomings of the iNES format, but introduced a bunch of
+     issues of it’s own.
+   - Headerless: Same format as iNES, but without the 16-byt header. This
+     format is generally avoided as the raw ROM data does not include
+     enough data on it’s own to properly emulate games unless the emulator
+     matches the ROM data against a known configuration.
+
+   PyRMTK currently supports iNES, NES 2.0, and headerless ROMs. There are
+   plans to eventually support TNES and UNIF, but they are low priority
+   at the moment.
+
+   A majority of dumps in the wild are in iNES or NES 2.0 format, with
+   a small handful only available in UNIF format.'''
 
 from __future__ import annotations
 
@@ -15,7 +43,7 @@ from ...rom.base import CompoundROMFormat, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
                                 parse_direct, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
@@ -311,7 +339,7 @@ def _parse_chr_rom_size(header: BaseHeader, file: ROBinary) -> int:
 
 def _parse_mapper_id(header: BaseHeader) -> int:
     '''Parse the Mapper ID.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
     id_low = header.fields.get_value(int, 'Flags 6', 'Mapper ID Low Nybble')
     id_mid = header.fields.get_value(int, 'Flags 7', 'Mapper ID Mid Nybble')
 
@@ -620,8 +648,246 @@ def _validate_nes_rom_size(value: HeaderDataValue, header: BaseHeader, file: ROB
     return (False, f'Actual size {actual}')
 
 
-class iNESHeader(FlatHeader):
-    '''Class for iNES and NES 2.0 copier headers.
+class iNESHeader(
+    FixedHeader,
+    name='iNES/NES 2.0 ROM header',
+    regex=INES_HEADER_REGEX,
+    offset=0x0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='iNES magic number',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='PRG ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='CHR ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Flags 6',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Nametable Layout',
+                    type=CompoundFieldType.BOOLEAN,
+                ),
+                CompoundFieldMeta(
+                    name='Persistent Memory',
+                    type=CompoundFieldType.BOOLEAN,
+                ),
+                CompoundFieldMeta(
+                    name='512-Byte Trainer at 0x7000',
+                    type=CompoundFieldType.BOOLEAN,
+                ),
+                CompoundFieldMeta(
+                    name='Alternative Nametable Layout',
+                    type=CompoundFieldType.BOOLEAN,
+                ),
+                CompoundFieldMeta(
+                    name='Mapper ID Low Nybble',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='Flags 7',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Console Type',
+                    type=CompoundFieldType.INTEGER,
+                    size=2,
+                ),
+                CompoundFieldMeta(
+                    name='NES 2.0 Identifier',
+                    type=CompoundFieldType.INTEGER,
+                    size=2,
+                ),
+                CompoundFieldMeta(
+                    name='Mapper ID Mid Nybble',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='Mapper/Submapper',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Mapper ID High Nybble',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='Submapper ID',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='PRG/CHR ROM Size MSB',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='PRG ROM Size MSB',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='CHR ROM Size MSB',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='PRG RAM/EEPROM Size',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='PRG RAM Shift Count',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='PRG NVRAM/EEPROM Shift Count',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='CHR RAM Size',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='CHR RAM Shift Count',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='CHR NVRAM Shift Count',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='CPU/PPU Timing',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Extended Console Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Miscellaneous ROMs',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Default Expansion Device',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='iNES magic number',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='NES 2.0',
+            parser=_parse_is_nes2,
+        ),
+        HeaderDataMeta(
+            name='PRG ROM Size',
+            parser=_parse_prg_rom_size,
+        ),
+        HeaderDataMeta(
+            name='CHR ROM Size',
+            parser=_parse_chr_rom_size,
+        ),
+        HeaderDataMeta(
+            name='Nametable Layout',
+            parser=parse_bool(('Mirrored Vertically', 'Mirrored Horizontally'), 'Flags 6', 'Nametable Layout'),
+        ),
+        HeaderDataMeta(
+            name='512-Byte Trainer at 0x7000',
+            parser=parse_direct(bool, 'Flags 6', '512-Byte Trainer at 0x7000'),
+        ),
+        HeaderDataMeta(
+            name='Alternative Nametable Layout',
+            parser=parse_direct(bool, 'Flags 6', 'Alternative Nametable Layout'),
+        ),
+        HeaderDataMeta(
+            name='Mapper ID',
+            parser=_parse_mapper_id,
+        ),
+        HeaderDataMeta(
+            name='Console Type',
+            parser=_parse_console_type,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='NES 2.0 Identifier',
+            parser=parse_direct(int, 'Flags 7', 'NES 2.0 Identifier'),
+        ),
+        HeaderDataMeta(
+            name='Submapper ID',
+            parser=_parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID'),
+        ),
+        HeaderDataMeta(
+            name='PRG RAM Size',
+            parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG RAM Shift Count'),
+        ),
+        HeaderDataMeta(
+            name='PRG NVRAM/EEPROM Size',
+            parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG NVRAM/EEPROM Shift Count'),
+        ),
+        HeaderDataMeta(
+            name='CHR RAM Size',
+            parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR RAM Shift Count'),
+        ),
+        HeaderDataMeta(
+            name='CHR NVRAM Size',
+            parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR NVRAM Shift Count'),
+        ),
+        HeaderDataMeta(
+            name='CPU/PPU Timing',
+            parser=_parse_nes2_cpu_timing,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Miscellaneous ROMs',
+            parser=_parse_require_nes2(int, 'Miscellaneous ROMs', None),
+        ),
+        HeaderDataMeta(
+            name='Default Expansion Device',
+            parser=_parse_nes2_ded,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Expected ROM Size',
+            parser=_parse_expected_rom_size,
+            validator=_validate_nes_rom_size,
+        ),
+    ),
+):
+    '''Class for iNES and NES 2.0 emulator headers.
 
        These are the de-facto standard for NES ROMs, and most emulators
        functionally require this header to be present.
@@ -674,244 +940,6 @@ class iNESHeader(FlatHeader):
 
        When validating the header, this class checks that:
        - The magic number at the start of the header is correct.'''
-    META = FixedHeaderMeta(
-        name='iNES/NES 2.0 ROM header',
-        regex=INES_HEADER_REGEX,
-        offset=0x0,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='iNES magic number',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='PRG ROM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='CHR ROM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Flags 6',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Nametable Layout',
-                        type=CompoundFieldType.BOOLEAN,
-                    ),
-                    CompoundFieldMeta(
-                        name='Persistent Memory',
-                        type=CompoundFieldType.BOOLEAN,
-                    ),
-                    CompoundFieldMeta(
-                        name='512-Byte Trainer at 0x7000',
-                        type=CompoundFieldType.BOOLEAN,
-                    ),
-                    CompoundFieldMeta(
-                        name='Alternative Nametable Layout',
-                        type=CompoundFieldType.BOOLEAN,
-                    ),
-                    CompoundFieldMeta(
-                        name='Mapper ID Low Nybble',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='Flags 7',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Console Type',
-                        type=CompoundFieldType.INTEGER,
-                        size=2,
-                    ),
-                    CompoundFieldMeta(
-                        name='NES 2.0 Identifier',
-                        type=CompoundFieldType.INTEGER,
-                        size=2,
-                    ),
-                    CompoundFieldMeta(
-                        name='Mapper ID Mid Nybble',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='Mapper/Submapper',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Mapper ID High Nybble',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='Submapper ID',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='PRG/CHR ROM Size MSB',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='PRG ROM Size MSB',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='CHR ROM Size MSB',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='PRG RAM/EEPROM Size',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='PRG RAM Shift Count',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='PRG NVRAM/EEPROM Shift Count',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='CHR RAM Size',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='CHR RAM Shift Count',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='CHR NVRAM Shift Count',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='CPU/PPU Timing',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Extended Console Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Miscellaneous ROMs',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Default Expansion Device',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='iNES magic number',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='NES 2.0',
-                parser=_parse_is_nes2,
-            ),
-            HeaderDataMeta(
-                name='PRG ROM Size',
-                parser=_parse_prg_rom_size,
-            ),
-            HeaderDataMeta(
-                name='CHR ROM Size',
-                parser=_parse_chr_rom_size,
-            ),
-            HeaderDataMeta(
-                name='Nametable Layout',
-                parser=parse_bool(('Mirrored Vertically', 'Mirrored Horizontally'), 'Flags 6', 'Nametable Layout'),
-            ),
-            HeaderDataMeta(
-                name='512-Byte Trainer at 0x7000',
-                parser=parse_direct(bool, 'Flags 6', '512-Byte Trainer at 0x7000'),
-            ),
-            HeaderDataMeta(
-                name='Alternative Nametable Layout',
-                parser=parse_direct(bool, 'Flags 6', 'Alternative Nametable Layout'),
-            ),
-            HeaderDataMeta(
-                name='Mapper ID',
-                parser=_parse_mapper_id,
-            ),
-            HeaderDataMeta(
-                name='Console Type',
-                parser=_parse_console_type,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='NES 2.0 Identifier',
-                parser=parse_direct(int, 'Flags 7', 'NES 2.0 Identifier'),
-            ),
-            HeaderDataMeta(
-                name='Submapper ID',
-                parser=_parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID'),
-            ),
-            HeaderDataMeta(
-                name='PRG RAM Size',
-                parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG RAM Shift Count'),
-            ),
-            HeaderDataMeta(
-                name='PRG NVRAM/EEPROM Size',
-                parser=_parse_nes2_shift_count('PRG RAM/EEPROM Size', 'PRG NVRAM/EEPROM Shift Count'),
-            ),
-            HeaderDataMeta(
-                name='CHR RAM Size',
-                parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR RAM Shift Count'),
-            ),
-            HeaderDataMeta(
-                name='CHR NVRAM Size',
-                parser=_parse_nes2_shift_count('CHR RAM Size', 'CHR NVRAM Shift Count'),
-            ),
-            HeaderDataMeta(
-                name='CPU/PPU Timing',
-                parser=_parse_nes2_cpu_timing,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Miscellaneous ROMs',
-                parser=_parse_require_nes2(int, 'Miscellaneous ROMs', None),
-            ),
-            HeaderDataMeta(
-                name='Default Expansion Device',
-                parser=_parse_nes2_ded,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Expected ROM Size',
-                parser=_parse_expected_rom_size,
-                validator=_validate_nes_rom_size,
-            ),
-        ),
-    )
 
 
 class iNESRAHash(RAHeaderlessMD5):
@@ -965,7 +993,7 @@ class NES2(
     @classmethod
     def _extra_match_checks(
         cls: type[HeaderROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:

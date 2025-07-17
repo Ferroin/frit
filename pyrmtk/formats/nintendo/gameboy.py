@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final
 from ...rom.base import CompoundROMFormat
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
@@ -177,7 +177,7 @@ def _gb_parse_cgb_flag(header: BaseHeader) -> CGB:
 
 def _gb_parse_cart_type(header: BaseHeader) -> GBCartType | str:
     '''Parse the cartridge type for a GB/GBC cartridge.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
 
     cart_type = header.fields.get_value(int, 'Cartridge Type')
 
@@ -298,7 +298,7 @@ def gb_header_checksum(data: bytes) -> int:
 
 def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the GB/GBC cartridge header checksum.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
     actual = gb_header_checksum(header.raw)
 
     if csum == actual:
@@ -330,7 +330,158 @@ def _gb_validate_cart_checksum(csum: int, _header: BaseHeader, file: ROBinary) -
     return (False, f'Invalid cartridge checksum (expected: {csum:#40x}, actual: {actual:#40x})')
 
 
-class GBHeader(FlatHeader):
+class GBHeader(
+    FixedHeader,
+    name='Game Boy / Game Boy Color cartridge header',
+    regex=GB_HEADER_REGEX,
+    offset=0x0100,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Reset Vector',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Nintendo Logo',
+            type=FieldType.FIXED_STRING,
+            size=48,
+        ),
+        HeaderFieldMeta(
+            name='Game Title',
+            type=FieldType.FIXED_STRING,
+            size=11,
+        ),
+        HeaderFieldMeta(
+            name='Manufacturer Code',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='CGB',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='New Licensee Code',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='SGB',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Cartridge Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='RAM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Destination Code',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Old Licensee Code',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ROM Version',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Header Checksum',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Global Checksum',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Reset Vector',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Nintendo Logo',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Game Title',
+            parser=_gb_parse_game_title,
+        ),
+        HeaderDataMeta(
+            name='Manufacturer Code',
+            parser=_gb_parse_manufacturer_code,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='CGB',
+            parser=_gb_parse_cgb_flag,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='New Licensee Code',
+            parser=parse_ascii('New Licensee Code'),
+        ),
+        HeaderDataMeta(
+            name='SGB',
+            parser=lambda x: 'Supported' if x.fields.get_value(int, 'SGB') == 0x03 else 'Unsupported',
+        ),
+        HeaderDataMeta(
+            name='Cartridge Type',
+            parser=_gb_parse_cart_type,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='ROM Size',
+            parser=lambda x: 32768 * (1 << x.fields.get_value(int, 'ROM Size')),
+            validator=_gb_validate_rom_size,
+        ),
+        HeaderDataMeta(
+            name='RAM Size',
+            parser=_gb_parse_ram_size,
+        ),
+        HeaderDataMeta(
+            name='Destination Code',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Old Licensee Code',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='ROM Version',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Header Checksum',
+            validator=_gb_validate_header_checksum,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Global Checksum',
+            validator=_gb_validate_cart_checksum,
+        ),
+    ),
+):
     '''Class for GameBoy and GameBoyColor ROM headers.
 
        GameBoy and GameBoy Color games include a header block 0x50 bytes
@@ -366,157 +517,6 @@ class GBHeader(FlatHeader):
        - The header is exactly 0x50 bytes long.
        - The first 24 bytes of the Nintendo logo at offset 0x04 are correct.
        - The header checksum is correct.'''
-    META = FixedHeaderMeta(
-        name='Game Boy / Game Boy Color cartridge header',
-        regex=GB_HEADER_REGEX,
-        offset=0x0100,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Reset Vector',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Nintendo Logo',
-                type=FieldType.FIXED_STRING,
-                size=48,
-            ),
-            HeaderFieldMeta(
-                name='Game Title',
-                type=FieldType.FIXED_STRING,
-                size=11,
-            ),
-            HeaderFieldMeta(
-                name='Manufacturer Code',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='CGB',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='New Licensee Code',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='SGB',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Cartridge Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ROM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='RAM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Destination Code',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Old Licensee Code',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ROM Version',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Header Checksum',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Global Checksum',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Reset Vector',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Nintendo Logo',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Game Title',
-                parser=_gb_parse_game_title,
-            ),
-            HeaderDataMeta(
-                name='Manufacturer Code',
-                parser=_gb_parse_manufacturer_code,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='CGB',
-                parser=_gb_parse_cgb_flag,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='New Licensee Code',
-                parser=parse_ascii('New Licensee Code'),
-            ),
-            HeaderDataMeta(
-                name='SGB',
-                parser=lambda x: 'Supported' if x.fields.get_value(int, 'SGB') == 0x03 else 'Unsupported',
-            ),
-            HeaderDataMeta(
-                name='Cartridge Type',
-                parser=_gb_parse_cart_type,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='ROM Size',
-                parser=lambda x: 32768 * (1 << x.fields.get_value(int, 'ROM Size')),
-                validator=_gb_validate_rom_size,
-            ),
-            HeaderDataMeta(
-                name='RAM Size',
-                parser=_gb_parse_ram_size,
-            ),
-            HeaderDataMeta(
-                name='Destination Code',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Old Licensee Code',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='ROM Version',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Header Checksum',
-                validator=_gb_validate_header_checksum,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Global Checksum',
-                validator=_gb_validate_cart_checksum,
-            ),
-        ),
-    )
 
 
 class GameBoyCGBUnsupported(
@@ -567,7 +567,7 @@ class GameBoyCGBSupported(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -614,7 +614,7 @@ class GameBoyColor(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:

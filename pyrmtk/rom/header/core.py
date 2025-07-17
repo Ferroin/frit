@@ -19,6 +19,7 @@ from .exceptions import BadHeader
 from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta
 from ...struct import Data, Structure
 from ...types.info import ObjectInfo, infodict
+from ...types.meta import MetaBase, _BaseMetaInfo
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -29,22 +30,60 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
-class BaseHeader(ObjectInfo, Mapping[str, HeaderData], ABC):
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _HeaderMetaBase(_BaseMetaInfo):
+    '''Base class for header metadata.'''
+    required: bool = True
+    data: Sequence[HeaderDataMeta]
+
+    @property
+    def info(self: Self) -> infodict:
+        return super().info | {
+            'required': self.required,
+            'data': [
+                x.info for x in self.data
+            ],
+        }
+
+
+class BaseHeader(
+    MetaBase, ObjectInfo, Mapping[str, HeaderData], ABC,
+    meta=_HeaderMetaBase,
+    base=True,
+):
     '''Base class used to represent a header for a ROM.
 
        Provides a mapping from data names to data values.'''
+    META: ClassVar[_HeaderMetaBase]
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[BaseHeader],
+        /, *,
+        base: bool = True,
+        meta: type[_HeaderMetaBase],
+        name: str | None = None,
+        required: bool = True,
+        data: Sequence[HeaderDataMeta] = [],
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            required=required,
+            data=data,
+            **kwargs,
+        )
+
     @property
     @abstractmethod
     def fields(self: Self) -> HeaderFields: ...
 
     @property
-    @abstractmethod
-    def name(self: Self) -> str: ...
-
-    @property
     def info(self: Self) -> infodict:
         return {
-            'name': self.name,
+            'name': self.META.name,
             'fields': cast(infodict, dict(self.fields)),
             'data': {
                 k: v.info for k, v in self.items()
@@ -53,16 +92,148 @@ class BaseHeader(ObjectInfo, Mapping[str, HeaderData], ABC):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _HeaderMetaBase(ObjectInfo):
-    '''Base class for header metadata.'''
-    name: str
+class _FlatHeaderMeta(_HeaderMetaBase):
     regex: re.Pattern
-    required: bool = True
-    data: Sequence[HeaderDataMeta]
+
+    @property
+    def info(self: Self) -> infodict:
+        return super().info | {
+            'regex': repr(self.regex),
+        }
+
+
+class _FlatHeader(
+    BaseHeader, ABC,
+    meta=_FlatHeaderMeta,
+    base=True,
+):
+    '''Base class used to represent a flat header in a ROM file.
+
+       Subclasses should override the META class variable with a valid
+       FixedHeaderMeta or VariableHeaderMeta instance describing the
+       header.'''
+    __slots__ = (
+        '__data',
+        '_fields',
+        '__file',
+        '_offset',
+        '_raw',
+        '__rcheck_keys',
+    )
+    META: ClassVar[_FlatHeaderMeta]
+
+    def __init__(self: Self, file: ROBinary) -> None:
+        _logger.debug(f'Parsing {self.META.name}')
+        self.__data: dict[str, HeaderData] = dict()
+        self.__file = file
+        self._fields: HeaderFields = HeaderFields(dict())
+        self._offset = 0
+        self._raw = b''
+        self.__rcheck_keys: set[str] = set()
+
+        self._init_header(file)
+
+        for item in self.META.data:
+            if item.must_validate:
+                self.__populate_data_item(item.name)
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[_FlatHeader],
+        /, *,
+        base: bool = True,
+        meta: type[_FlatHeaderMeta],
+        name: str | None = None,
+        required: bool = True,
+        data: Sequence[HeaderDataMeta] = [],
+        regex: re.Pattern | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            required=required,
+            data=data,
+            regex=regex,
+            **kwargs,
+        )
+
+    @abstractmethod
+    def _init_header(self: Self, file: ROBinary) -> None:
+        '''Method to initialize the header content.'''
+
+    def __len__(self: Self) -> int:
+        return len(self.META.data)
+
+    def __iter__(self: Self) -> Iterator[str]:
+        return iter([x.name for x in self.META.data])
+
+    def __getitem__(self: Self, key: str) -> HeaderData:
+        if key in self.__rcheck_keys:
+            raise RuntimeError(f'Recursion detected when processing header data item {key} for {self.META.name}')
+
+        self.__rcheck_keys.add(key)
+
+        try:
+            self.__populate_data_item(key)
+        finally:
+            self.__rcheck_keys.remove(key)
+
+        return self.__data[key]
+
+    def __contains__(self: Self, key: Any) -> bool:
+        return key in {x.name for x in self.META.data}
+
+    @property
+    def name(self: Self) -> str:
+        return self.META.name
+
+    @property
+    def raw(self: Self) -> bytes:
+        '''The raw header data for the ROM header.'''
+        return self._raw
+
+    @property
+    def fields(self: Self) -> HeaderFields:
+        '''The raw header fields from the ROM header.'''
+        return self._fields
+
+    @property
+    def offset(self: Self) -> int:
+        '''The offset in the ROM file that the header was loaded from.'''
+        return self._offset
+
+    def __populate_data_item(self: Self, key: str) -> None:
+        if key in self.__data:
+            return
+
+        d: HeaderDataMeta | None = None
+
+        for i in self.META.data:
+            if i.name == key:
+                d = i
+                break
+
+        if d is None:
+            raise RuntimeError
+
+        value = d.parse(self, self.__file)
+        valid, validation_info = d.validate(value, self, self.__file)
+
+        if not valid and d.must_validate:
+            _logger.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
+            raise BadHeader
+
+        self.__data[d.name] = HeaderData(
+            value=value,
+            valid=valid,
+            validation_status=validation_info,
+        )
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FixedHeaderMeta(_HeaderMetaBase):
+class _FixedHeaderMeta(_FlatHeaderMeta):
     '''Dataclass for describing the general properties of a fixed-size ROM header.
 
        `name` is a descriptive name of what the header is.
@@ -110,28 +281,92 @@ class FixedHeaderMeta(_HeaderMetaBase):
 
     @property
     def info(self: Self) -> infodict:
-        return {
-            'name': self.name,
-            'regex': repr(self.regex.pattern),
-            'offset': self.offset if isinstance(self.offset, int) else list(self.offset),  # type: ignore
+        return cast(infodict, super().info | {
+            'offset': self.offset if isinstance(self.offset, int) else list(self.offset),
             'size': self.size,
-            'required': self.required,
             'transform': list(self.transform) if self.transform is not None else None,
             'fields': [
                 x.info for x in self.fields
             ],
-            'data': [
-                x.info for x in self.data
-            ],
-        }
+        })
 
     def __post_init__(self: Self) -> None:
         if any([x.variable for x in self.fields]):
             raise ValueError('Variable length fields must use VariableHeaderMeta, not FixedHeaderMeta')
 
 
+class FixedHeader(
+    _FlatHeader,
+    meta=_FixedHeaderMeta,
+    base=True,
+):
+    '''Base class for fixed-length headers.'''
+    META: ClassVar[_FixedHeaderMeta]
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[FixedHeader],
+        /, *,
+        base: bool = False,
+        meta: type[_FixedHeaderMeta] = _FixedHeaderMeta,
+        name: str | None = None,
+        required: bool = True,
+        data: Sequence[HeaderDataMeta] = [],
+        regex: re.Pattern | None = None,
+        offset: int | Sequence[int] = 0,
+        fields: Sequence[HeaderFieldMeta],
+        transform: Sequence[int] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            required=required,
+            data=data,
+            regex=regex,
+            offset=offset,
+            fields=fields,
+            transform=transform,
+            **kwargs,
+        )
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        if isinstance(self.META.offset, int):
+            file.seek(self.META.offset, os.SEEK_SET)
+            self.__init_fixed_header_from_data(file.read(self.META.size))
+            self.__offset = self.META.offset
+        else:
+            for offset in self.META.offset:
+                if offset + self.META.size > file_size(file):
+                    continue
+
+                file.seek(offset, os.SEEK_SET)
+
+                try:
+                    self.__init_fixed_header_from_data(file.read(self.META.size))
+                    self.__offset = offset
+                    break
+                except BadHeader:
+                    pass
+
+            if not self._raw:
+                raise BadHeader('Failed to parse header')
+
+    def __init_fixed_header_from_data(self: Self, data: bytes) -> None:
+        if len(data) != self.META.size:
+            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.size} bytes instead.')
+
+        if self.META.regex.fullmatch(data) is None:
+            raise BadHeader('Header data does not match the required format')
+
+        field_data = self.META.structure.unpack(data)
+        self._fields = HeaderFields(field_data)
+        self._raw = data
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
-class VariableHeaderMeta(_HeaderMetaBase):
+class _VariableHeaderMeta(_FlatHeaderMeta):
     '''Dataclass for describing the general properties of a variable-size ROM header.
 
        `name` is a descriptive name of what the header is.
@@ -162,106 +397,55 @@ class VariableHeaderMeta(_HeaderMetaBase):
 
     @property
     def info(self: Self) -> infodict:
-        return {
-            'name': self.name,
-            'regex': repr(self.regex.pattern),
+        return super().info | {
             'min_offset': self.min_offset,
             'min_size': self.min_size,
             'max_size': self.max_size,
-            'required': self.required,
             'fields': [
                 x.info for x in self.fields
-            ],
-            'data': [
-                x.info for x in self.data
             ],
         }
 
 
-class FlatHeader(BaseHeader):
-    '''Base class used to represent a flat header in a ROM file.
-
-       Subclasses should override the META class variable with a valid
-       FixedHeaderMeta or VariableHeaderMeta instance describing the
-       header.'''
-    __slots__ = (
-        '__data',
-        '__fields',
-        '__file',
-        '__offset',
-        '__raw',
-        '__rcheck_keys',
-    )
-    META: ClassVar[_HeaderMetaBase]
-
-    def __init__(self: Self, file: ROBinary) -> None:
-        _logger.debug(f'Parsing {self.META.name}')
-        self.__data: dict[str, HeaderData] = dict()
-        self.__fields: HeaderFields = HeaderFields(dict())
-        self.__file = file
-        self.__offset = 0
-        self.__raw = b''
-        self.__rcheck_keys: set[str] = set()
-
-        match self.META:
-            case FixedHeaderMeta():
-                self.__init_fixed_header(file)
-            case VariableHeaderMeta():
-                self.__init_variable_header(file)
-            case _:
-                raise RuntimeError
-
-        for item in self.META.data:
-            if item.must_validate:
-                self.__populate_data_item(item.name)
+class VariableHeader(
+    _FlatHeader,
+    meta=_VariableHeaderMeta,
+    base=True,
+):
+    '''Base class for variable length headers.'''
+    META: ClassVar[_VariableHeaderMeta]
 
     @classmethod
-    def __init_subclass__(cls: type[FlatHeader]) -> None:
-        if hasattr(cls, 'META'):
-            if not (isinstance(cls.META, FixedHeaderMeta) or isinstance(cls.META, VariableHeaderMeta)):
-                raise ValueError('META property of FlatHeader subclass must be a FixedHeaderMeta or VariableHeaderMeta instance.')
+    def __init_subclass__(
+        cls: type[VariableHeader],
+        /, *,
+        base: bool = False,
+        meta: type[_VariableHeaderMeta] = _VariableHeaderMeta,
+        name: str | None = None,
+        required: bool = True,
+        data: Sequence[HeaderDataMeta] = [],
+        regex: re.Pattern | None = None,
+        min_offset: int,
+        min_size: int,
+        max_size: int,
+        fields: Sequence[HeaderFieldMeta | HeaderFieldSequenceMeta],
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            required=required,
+            data=data,
+            regex=regex,
+            min_offset=min_offset,
+            min_size=min_size,
+            max_size=max_size,
+            fields=fields,
+            **kwargs,
+        )
 
-    def __init_fixed_header(self: Self, file: ROBinary) -> None:
-        assert isinstance(self.META, FixedHeaderMeta)
-        assert self.META.size >= 0
-
-        if isinstance(self.META.offset, int):
-            file.seek(self.META.offset, os.SEEK_SET)
-            self.__init_fixed_header_from_data(file.read(self.META.size))
-            self.__offset = self.META.offset
-        else:
-            for offset in self.META.offset:
-                if offset + self.META.size > file_size(file):
-                    continue
-
-                file.seek(offset, os.SEEK_SET)
-
-                try:
-                    self.__init_fixed_header_from_data(file.read(self.META.size))
-                    self.__offset = offset
-                    break
-                except BadHeader:
-                    pass
-
-            if not self.__raw:
-                raise BadHeader('Failed to parse header')
-
-    def __init_fixed_header_from_data(self: Self, data: bytes) -> None:
-        assert isinstance(self.META, FixedHeaderMeta)
-
-        if len(data) != self.META.size:
-            raise BadHeader(f'Got {len(data)} bytes of data but expected {self.META.size} bytes instead.')
-
-        if self.META.regex.fullmatch(data) is None:
-            raise BadHeader('Header data does not match the required format')
-
-        field_data = self.META.structure.unpack(data)
-        self.__fields = HeaderFields(field_data)
-        self.__raw = data
-
-    def __init_variable_header(self: Self, file: ROBinary) -> None:
-        assert isinstance(self.META, VariableHeaderMeta)
-
+    def _init_header(self: Self, file: ROBinary) -> None:
         file.seek(self.META.min_offset, os.SEEK_SET)
         data = file.read(self.META.max_size)
 
@@ -270,8 +454,8 @@ class FlatHeader(BaseHeader):
 
         data = header[1]
         fields: HeaderFieldMap = dict()
-        self.__offset = header.start() + self.META.min_offset
-        self.__raw = data
+        self._offset = header.start() + self.META.min_offset
+        self._raw = data
 
         for f in self.META.fields:
             if f.name is None:
@@ -308,72 +492,4 @@ class FlatHeader(BaseHeader):
                 case _:
                     raise RuntimeError
 
-        self.__fields = HeaderFields(fields)
-
-    def __len__(self: Self) -> int:
-        return len(self.META.data)
-
-    def __iter__(self: Self) -> Iterator[str]:
-        return iter([x.name for x in self.META.data])
-
-    def __getitem__(self: Self, key: str) -> HeaderData:
-        if key in self.__rcheck_keys:
-            raise RuntimeError(f'Recursion detected when processing header data item {key} for {self.META.name}')
-
-        self.__rcheck_keys.add(key)
-
-        try:
-            self.__populate_data_item(key)
-        finally:
-            self.__rcheck_keys.remove(key)
-
-        return self.__data[key]
-
-    def __contains__(self: Self, key: Any) -> bool:
-        return key in {x.name for x in self.META.data}
-
-    @property
-    def name(self: Self) -> str:
-        return self.META.name
-
-    @property
-    def raw(self: Self) -> bytes:
-        '''The raw header data for the ROM header.'''
-        return self.__raw
-
-    @property
-    def fields(self: Self) -> HeaderFields:
-        '''The raw header fields from the ROM header.'''
-        return self.__fields
-
-    @property
-    def offset(self: Self) -> int:
-        '''The offset in the ROM file that the header was loaded from.'''
-        return self.__offset
-
-    def __populate_data_item(self: Self, key: str) -> None:
-        if key in self.__data:
-            return
-
-        d: HeaderDataMeta | None = None
-
-        for i in self.META.data:
-            if i.name == key:
-                d = i
-                break
-
-        if d is None:
-            raise RuntimeError
-
-        value = d.parse(self, self.__file)
-        valid, validation_info = d.validate(value, self, self.__file)
-
-        if not valid and d.must_validate:
-            _logger.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
-            raise BadHeader
-
-        self.__data[d.name] = HeaderData(
-            value=value,
-            valid=valid,
-            validation_status=validation_info,
-        )
+        self._fields = HeaderFields(fields)

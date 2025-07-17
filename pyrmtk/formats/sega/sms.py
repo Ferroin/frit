@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
@@ -203,7 +203,109 @@ def _validate_sms_rom_size(value: int | str, _header: BaseHeader, file: ROBinary
     return (True, '')
 
 
-class SMSHeader(FlatHeader):
+class SMSHeader(
+    FixedHeader,
+    name='Sega Master System / Game Gear cartridge header',
+    regex=SMS_HEADER_REGEX,
+    offset=(
+        0x7ff0,
+        0x3ff0,
+        0x1ff0,
+    ),
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Sega Logo',
+            type=FieldType.FIXED_STRING,
+            size=8,
+        ),
+        HeaderFieldMeta(
+            name='Reserved Bytes',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Checksum',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Product Code',
+            type=FieldType.PACKED_BCD,
+            extra=4,
+        ),
+        HeaderFieldMeta(
+            name='Data 0',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Product Code',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='Version',
+                    type=CompoundFieldType.INTEGER,
+                    size=4
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='Data 1',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Region',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+                CompoundFieldMeta(
+                    name='ROM Size',
+                    type=CompoundFieldType.INTEGER,
+                    size=4
+                ),
+            ),
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Sega Logo',
+            parser=parse_ascii('Sega Logo'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Checksum',
+            validator=_validate_sms_checksum,
+        ),
+        HeaderDataMeta(
+            name='Product Code',
+            parser=_parse_product_code,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='ROM Version',
+            parser=parse_direct(int, 'Data 0', 'Version'),
+        ),
+        HeaderDataMeta(
+            name='Region',
+            parser=_parse_region_code,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='System Type',
+            parser=_parse_system_type,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='ROM Size',
+            parser=_parse_sms_rom_size,
+            validator=_validate_sms_rom_size,
+        ),
+    ),
+):
     '''Class for Sega Master System and Game Gear cartridge headers.
 
        The two systems were functionally equivalent in software terms,
@@ -233,108 +335,6 @@ class SMSHeader(FlatHeader):
 
        When validating the header, this class checks that:
        - The ‘TMR SEGA’ text is correct.'''
-    META = FixedHeaderMeta(
-        name='Sega Master System / Game Gear cartridge header',
-        regex=SMS_HEADER_REGEX,
-        offset=(
-            0x7ff0,
-            0x3ff0,
-            0x1ff0,
-        ),
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Sega Logo',
-                type=FieldType.FIXED_STRING,
-                size=8,
-            ),
-            HeaderFieldMeta(
-                name='Reserved Bytes',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Checksum',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Product Code',
-                type=FieldType.PACKED_BCD,
-                extra=4,
-            ),
-            HeaderFieldMeta(
-                name='Data 0',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Product Code',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='Version',
-                        type=CompoundFieldType.INTEGER,
-                        size=4
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='Data 1',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Region',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                    CompoundFieldMeta(
-                        name='ROM Size',
-                        type=CompoundFieldType.INTEGER,
-                        size=4
-                    ),
-                ),
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Sega Logo',
-                parser=parse_ascii('Sega Logo'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Checksum',
-                validator=_validate_sms_checksum,
-            ),
-            HeaderDataMeta(
-                name='Product Code',
-                parser=_parse_product_code,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='ROM Version',
-                parser=parse_direct(int, 'Data 0', 'Version'),
-            ),
-            HeaderDataMeta(
-                name='Region',
-                parser=_parse_region_code,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='System Type',
-                parser=_parse_system_type,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='ROM Size',
-                parser=_parse_sms_rom_size,
-                validator=_validate_sms_rom_size,
-            ),
-        ),
-    )
 
 
 def _validate_cm_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -403,7 +403,94 @@ def _validate_cm_checksum_complement(value: int, header: BaseHeader, _file: ROBi
     return (True, '')
 
 
-class CodemastersHeader(FlatHeader):
+class CodemastersHeader(
+    FixedHeader,
+    name='Sega Master System / Game Gear Codemasters header',
+    regex=CM_HEADER_REGEX,
+    offset=0x7fe0,
+    required=False,
+    fields=(
+        HeaderFieldMeta(
+            name='ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Build Day',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Month',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Year',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Hour',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Minute',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Checksum',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Checksum Complement',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Padding',
+            type=FieldType.FIXED_STRING,
+            size=6,
+        ),
+        HeaderFieldMeta(
+            name='Sega Logo',
+            type=FieldType.FIXED_STRING,
+            size=8,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='ROM Size',
+            parser=lambda x: 16384 * x.get_value(int, 'ROM Size'),
+            validator=_validate_cm_rom_size,
+        ),
+        HeaderDataMeta(
+            name='Build Date',
+            parser=_parse_cm_build_date,
+        ),
+        HeaderDataMeta(
+            name='Checksum',
+            validator=_validate_cm_checksum,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Checksum Complement',
+            validator=_validate_cm_checksum_complement,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Sega Logo',
+            parser=parse_ascii('Sega Logo'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for the supplemental header used by SMS and GG games made by Codemasters.
 
        This is an optional secondary header found just before the usual
@@ -424,93 +511,6 @@ class CodemastersHeader(FlatHeader):
        - The checksum is valid.
        - The header is followed by the 'TMR SEGA' string that marks the
          start of a regular SMS header.'''
-    META = FixedHeaderMeta(
-        name='Sega Master System / Game Gear Codemasters header',
-        regex=CM_HEADER_REGEX,
-        offset=0x7fe0,
-        required=False,
-        fields=(
-            HeaderFieldMeta(
-                name='ROM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Build Day',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Month',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Year',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Hour',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Minute',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Checksum',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Checksum Complement',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Padding',
-                type=FieldType.FIXED_STRING,
-                size=6,
-            ),
-            HeaderFieldMeta(
-                name='Sega Logo',
-                type=FieldType.FIXED_STRING,
-                size=8,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='ROM Size',
-                parser=lambda x: 16384 * x.get_value(int, 'ROM Size'),
-                validator=_validate_cm_rom_size,
-            ),
-            HeaderDataMeta(
-                name='Build Date',
-                parser=_parse_cm_build_date,
-            ),
-            HeaderDataMeta(
-                name='Checksum',
-                validator=_validate_cm_checksum,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Checksum Complement',
-                validator=_validate_cm_checksum_complement,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Sega Logo',
-                parser=parse_ascii('Sega Logo'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 def _parse_sdsc_version(header: BaseHeader) -> str:
@@ -556,7 +556,115 @@ def _parse_sdsc_pointer(field: str) -> Callable[[BaseHeader, ROBinary], str | No
     return f
 
 
-class SDSCHeader(FlatHeader):
+class SDSCHeader(
+    FixedHeader,
+    name='Sega Master System / Game Gear SDSC header',
+    regex=SDSC_HEADER_REGEX,
+    offset=(
+        0x7fe0,
+        0x3fe0,
+        0x1fe0,
+    ),
+    required=False,
+    fields=(
+        HeaderFieldMeta(
+            name='SDSC Marker',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Major Version',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Minor Version',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Day',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Month',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Year 1',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Build Year 2',
+            type=FieldType.PACKED_BCD,
+            extra=2,
+        ),
+        HeaderFieldMeta(
+            name='Author Pointer',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Name Pointer',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Description Pointer',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Sega Logo',
+            type=FieldType.FIXED_STRING,
+            size=8,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='SDSC Marker',
+            parser=parse_ascii('SDSC Marker'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Version',
+            parser=_parse_sdsc_version,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Build Date',
+            parser=_parse_sdsc_build_date,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Author',
+            parser=_parse_sdsc_pointer('Author Pointer'),
+        ),
+        HeaderDataMeta(
+            name='Name',
+            parser=_parse_sdsc_pointer('Name Pointer'),
+        ),
+        HeaderDataMeta(
+            name='Description',
+            parser=_parse_sdsc_pointer('Description Pointer'),
+        ),
+        HeaderDataMeta(
+            name='Sega Logo',
+            parser=parse_ascii('Sega Logo'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for the supplemental header used by some homebrew SMS and GG games.
 
        This header is 16-bytes long and is found just before the regular
@@ -577,114 +685,6 @@ class SDSCHeader(FlatHeader):
        - The ROM version and release date are valid BCD
        - The header is followed by the 'TMR SEGA' string that marks the
          start of a regular SMS header.'''
-    META = FixedHeaderMeta(
-        name='Sega Master System / Game Gear SDSC header',
-        regex=SMS_HEADER_REGEX,
-        offset=(
-            0x7fe0,
-            0x3fe0,
-            0x1fe0,
-        ),
-        required=False,
-        fields=(
-            HeaderFieldMeta(
-                name='SDSC Marker',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Major Version',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Minor Version',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Day',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Month',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Year 1',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Build Year 2',
-                type=FieldType.PACKED_BCD,
-                extra=2,
-            ),
-            HeaderFieldMeta(
-                name='Author Pointer',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Name Pointer',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Description Pointer',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Sega Logo',
-                type=FieldType.FIXED_STRING,
-                size=8,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='SDSC Marker',
-                parser=parse_ascii('SDSC Marker'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Version',
-                parser=_parse_sdsc_version,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Build Date',
-                parser=_parse_sdsc_build_date,
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Author',
-                parser=_parse_sdsc_pointer('Author Pointer'),
-            ),
-            HeaderDataMeta(
-                name='Name',
-                parser=_parse_sdsc_pointer('Name Pointer'),
-            ),
-            HeaderDataMeta(
-                name='Description',
-                parser=_parse_sdsc_pointer('Description Pointer'),
-            ),
-            HeaderDataMeta(
-                name='Sega Logo',
-                parser=parse_ascii('Sega Logo'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 class MasterSystem(
@@ -717,7 +717,7 @@ class MasterSystem(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -754,7 +754,7 @@ class GameGear(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:

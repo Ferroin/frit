@@ -6,9 +6,10 @@
    There are three extant formats for N64 ROM images:
 
    - Native, commonly referred to as ‘big endian’. Uses the same
-     byte ordering that the CPU in the N64 actually sees for the cartridge
-     data. Conventionally uses the extension `.z64`, though there are
-     a number of mis-named ROMs in this format with a `.n64` extension.
+     byte ordering that the CPU in the N64 actually sees for the
+     cartridge data. Conventionally uses the extension `.z64`, though
+     there are a small number of mis-named ROMs in this format with a
+     `.n64` extension.
    - 32-bit little-endian, commonly referred to as ‘little
      endian’. Uses the format of the data as presented by some early,
      questionablly designed, cartridge dump systems. Conventionally uses
@@ -45,7 +46,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...struct import CompoundData, byte_order_transform
@@ -722,43 +723,43 @@ N64_HEADER_DATA: Final[tuple[HeaderDataMeta, ...]] = (
 )
 
 
-class N64NativeHeader(FlatHeader):
+class N64NativeHeader(
+    FixedHeader,
+    name='Nintendo 64 Cartridge Header (Big Endian)',
+    regex=N64_BE_HEADER_REGEX,
+    offset=0,
+    required=True,
+    transform=None,
+    fields=N64_HEADER_FIELDS,
+    data=N64_HEADER_DATA,
+):
     '''ROM header class for Nintendo 64 cartridge dumps in native byte order.'''
-    META = FixedHeaderMeta(
-        name='Nintendo 64 Cartridge Header (Big Endian)',
-        regex=N64_BE_HEADER_REGEX,
-        offset=0,
-        required=True,
-        transform=None,
-        fields=N64_HEADER_FIELDS,
-        data=N64_HEADER_DATA,
-    )
 
 
-class N64LittleEndianHeader(FlatHeader):
+class N64LittleEndianHeader(
+    FixedHeader,
+    name='Nintendo 64 Cartridge Header (Little Endian)',
+    regex=N64_LE_HEADER_REGEX,
+    offset=0,
+    required=True,
+    transform=(3, 2, 1, 0),
+    fields=N64_HEADER_FIELDS,
+    data=N64_HEADER_DATA,
+):
     '''ROM header class for Nintendo 64 cartridge dumps in little-endian byte order.'''
-    META = FixedHeaderMeta(
-        name='Nintendo 64 Cartridge Header (Little Endian)',
-        regex=N64_LE_HEADER_REGEX,
-        offset=0,
-        required=True,
-        transform=(3, 2, 1, 0),
-        fields=N64_HEADER_FIELDS,
-        data=N64_HEADER_DATA,
-    )
 
 
-class N64BSHeader(FlatHeader):
+class N64BSHeader(
+    FixedHeader,
+    name='Nintendo 64 Cartridge Header (Byte Swapped)',
+    regex=N64_BS_HEADER_REGEX,
+    offset=0,
+    required=True,
+    transform=(1, 0, 3, 2),
+    fields=N64_HEADER_FIELDS,
+    data=N64_HEADER_DATA,
+):
     '''ROM header class for Nintendo 64 cartridge dumps in byte-swapped byte order.'''
-    META = FixedHeaderMeta(
-        name='Nintendo 64 Cartridge Header (Byte Swapped)',
-        regex=N64_BS_HEADER_REGEX,
-        offset=0,
-        required=True,
-        transform=(1, 0, 3, 2),
-        fields=N64_HEADER_FIELDS,
-        data=N64_HEADER_DATA,
-    )
 
 
 class N64LEMD5(FullHash):
@@ -874,7 +875,7 @@ class N64Native(
     @classmethod
     def _extra_match_checks(
         cls: type[N64Native],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -911,7 +912,7 @@ class N64LittleEndian(
     @classmethod
     def _extra_match_checks(
         cls: type[N64LittleEndian],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -950,7 +951,7 @@ class N64ByteSwapped(
     @classmethod
     def _extra_match_checks(
         cls: type[N64ByteSwapped],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -1000,7 +1001,7 @@ class N64DD(
     @classmethod
     def _extra_match_checks(
         cls: type[N64DD],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:

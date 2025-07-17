@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 
@@ -143,7 +143,7 @@ def gba_header_checksum(data: bytes) -> int:
 
 def _gba_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the GBA header checkum.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
     actual = gba_header_checksum(header.raw)
 
     if csum == actual:
@@ -152,7 +152,130 @@ def _gba_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary
     return (False, f'Invalid header checksum (expected: {csum:#X}, actual: {actual:#X})')
 
 
-class GBAHeader(FlatHeader):
+class GBAHeader(
+    FixedHeader,
+    name='Game Boy Advance cartridge header',
+    regex=GBA_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Reset Vector',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Nintendo Logo',
+            type=FieldType.FIXED_STRING,
+            size=156,
+        ),
+        HeaderFieldMeta(
+            name='Game Title',
+            type=FieldType.FIXED_STRING,
+            size=12,
+        ),
+        HeaderFieldMeta(
+            name='Game Code',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Manufacturer Code',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Fixed Flag',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Main Unit Code',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Device Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Padding 1',
+            type=FieldType.FIXED_STRING,
+            size=7,
+        ),
+        HeaderFieldMeta(
+            name='ROM Version',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Header Checksum',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Padding 2',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Reset Vector',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Nintendo Logo',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Game Title',
+            parser=parse_ascii('Game Title'),
+        ),
+        HeaderDataMeta(
+            name='Game Code',
+            parser=parse_ascii('Game Code'),
+        ),
+        HeaderDataMeta(
+            name='Cartridge Type',
+            parser=_parse_gba_cart_type,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Region / Language',
+            parser=_parse_gba_region,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Manufacturer Code',
+            parser=parse_ascii('Manufacturer Code'),
+        ),
+        HeaderDataMeta(
+            name='Fixed Flag',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Main Unit Code',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Device Type',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='ROM Version',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Header Checksum',
+            validator=_gba_validate_header_checksum,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for GameBoy Advance ROM headers.
 
        GameBoy Advance games include a 196 byte header starting at the
@@ -181,129 +304,6 @@ class GBAHeader(FlatHeader):
        - The Nintendo logo at offset 0x04 is correct.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
        - The header checksum is correct.'''
-    META = FixedHeaderMeta(
-        name='Game Boy Advance cartridge header',
-        regex=GBA_HEADER_REGEX,
-        offset=0,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Reset Vector',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Nintendo Logo',
-                type=FieldType.FIXED_STRING,
-                size=156,
-            ),
-            HeaderFieldMeta(
-                name='Game Title',
-                type=FieldType.FIXED_STRING,
-                size=12,
-            ),
-            HeaderFieldMeta(
-                name='Game Code',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Manufacturer Code',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Fixed Flag',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Main Unit Code',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Device Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Padding 1',
-                type=FieldType.FIXED_STRING,
-                size=7,
-            ),
-            HeaderFieldMeta(
-                name='ROM Version',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Header Checksum',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Padding 2',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Reset Vector',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Nintendo Logo',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Game Title',
-                parser=parse_ascii('Game Title'),
-            ),
-            HeaderDataMeta(
-                name='Game Code',
-                parser=parse_ascii('Game Code'),
-            ),
-            HeaderDataMeta(
-                name='Cartridge Type',
-                parser=_parse_gba_cart_type,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Region / Language',
-                parser=_parse_gba_region,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Manufacturer Code',
-                parser=parse_ascii('Manufacturer Code'),
-            ),
-            HeaderDataMeta(
-                name='Fixed Flag',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Main Unit Code',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Device Type',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='ROM Version',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Header Checksum',
-                validator=_gba_validate_header_checksum,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 class GameBoyAdvance(

@@ -11,7 +11,7 @@ from typing import Final
 
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import BaseHeader, FlatHeader, VariableHeaderMeta
+from ...rom.header.core import BaseHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFieldSequenceMeta
 
@@ -32,7 +32,85 @@ def _parse_vectrex_game_title(header: BaseHeader) -> str:
     return ret.lstrip().rstrip()
 
 
-class VectrexHeader(FlatHeader):
+class VectrexHeader(
+    VariableHeader,
+    name='GCE Vectrex Header',
+    regex=VECTREX_HEADER_REGEX,
+    min_offset=0,
+    min_size=19,
+    max_size=512,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Copyright String',
+            type=FieldType.VARIABLE_STRING,
+            extra=b'\x80',
+        ),
+        HeaderFieldMeta(
+            name='Startup Music Address',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldSequenceMeta(
+            name='Title Data',
+            min_count=1,
+            max_count=None,
+            fields=(
+                HeaderFieldMeta(
+                    name='Line Height',
+                    type=FieldType.INTEGER,
+                    size=1,
+                ),
+                HeaderFieldMeta(
+                    name='Line Width',
+                    type=FieldType.INTEGER,
+                    size=1,
+                ),
+                HeaderFieldMeta(
+                    name='Line Position Y',
+                    type=FieldType.SIGNED_INTEGER,
+                    size=1,
+                ),
+                HeaderFieldMeta(
+                    name='Line Position X',
+                    type=FieldType.SIGNED_INTEGER,
+                    size=1,
+                ),
+                HeaderFieldMeta(
+                    name='Title Line',
+                    type=FieldType.VARIABLE_STRING,
+                    extra=b'\x80',
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='End of Header Marker',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Copyright String',
+            parser=parse_ascii('Copyright String'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Startup Music Address',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Game Title',
+            parser=_parse_vectrex_game_title,
+        ),
+        HeaderDataMeta(
+            name='End of Header Marker',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for Vectrex ROM headers.
 
        Vectrex ROMs consist of a variable-length header block followed
@@ -58,84 +136,6 @@ class VectrexHeader(FlatHeader):
 
        The ‘g GCE’ string at the start of the header must be valid
        for the class to recognize it.'''
-    META = VariableHeaderMeta(
-        name='GCE Vectrex Header',
-        regex=VECTREX_HEADER_REGEX,
-        min_offset=0,
-        min_size=19,
-        max_size=512,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Copyright String',
-                type=FieldType.VARIABLE_STRING,
-                extra=b'\x80',
-            ),
-            HeaderFieldMeta(
-                name='Startup Music Address',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-            HeaderFieldSequenceMeta(
-                name='Title Data',
-                min_count=1,
-                max_count=None,
-                fields=(
-                    HeaderFieldMeta(
-                        name='Line Height',
-                        type=FieldType.INTEGER,
-                        size=1,
-                    ),
-                    HeaderFieldMeta(
-                        name='Line Width',
-                        type=FieldType.INTEGER,
-                        size=1,
-                    ),
-                    HeaderFieldMeta(
-                        name='Line Position Y',
-                        type=FieldType.SIGNED_INTEGER,
-                        size=1,
-                    ),
-                    HeaderFieldMeta(
-                        name='Line Position X',
-                        type=FieldType.SIGNED_INTEGER,
-                        size=1,
-                    ),
-                    HeaderFieldMeta(
-                        name='Title Line',
-                        type=FieldType.VARIABLE_STRING,
-                        extra=b'\x80',
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='End of Header Marker',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Copyright String',
-                parser=parse_ascii('Copyright String'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Startup Music Address',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Game Title',
-                parser=_parse_vectrex_game_title,
-            ),
-            HeaderDataMeta(
-                name='End of Header Marker',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 class Vectrex(

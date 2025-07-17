@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
 
-    from .header.core import FlatHeader
+    from .header.core import FixedHeader, VariableHeader
     from ..types.file import ROBinary
     from ..types.info import infodict
 
@@ -90,7 +90,7 @@ class _FlatROMMeta(_ROMMeta):
        'crc32' ID for the ROM format.'''
     minimum_size: int = 0
     word_size: int = 1
-    headers: tuple[type[FlatHeader], ...] | tuple[Never] = tuple()
+    headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple()
     supports_softpatching: bool = True
 
     @property
@@ -190,7 +190,7 @@ class FlatROM(
         self._parts['data'] = ROMFile(file=patched, name='ROM data')
 
         self.__hashes: Hashes | None = None
-        headers: list[FlatHeader] = []
+        headers: list[FixedHeader | VariableHeader] = []
 
         for hdr in self.META.headers:
             try:
@@ -223,7 +223,7 @@ class FlatROM(
         converter: ROMConverter | None = None,
         minimum_size: int = 0,
         word_size: int = 1,
-        headers: tuple[type[FlatHeader], ...] | tuple[Never] = tuple(),
+        headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -280,12 +280,12 @@ class FlatROM(
         return tuple(self.__patches)
 
     @property
-    def headers(self: Self) -> frozendict[str, FlatHeader]:
+    def headers(self: Self) -> frozendict[str, FixedHeader | VariableHeader]:
         '''Mapping of header names to headers.'''
         return self.__headers
 
     @staticmethod
-    def _header_valid(header: FlatHeader, rom: ROBinary) -> bool | None:
+    def _header_valid(header: FixedHeader | VariableHeader, rom: ROBinary) -> bool | None:
         '''Hook for ROM header validation.
 
            It will be used by the default headers_ok property and the
@@ -331,7 +331,7 @@ class FlatROM(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -354,7 +354,7 @@ class FlatROM(
         optional_headers = [x for x in cls.META.headers if not x.META.required]
         required_headers = [x for x in cls.META.headers if x.META.required]
         has_headers = True
-        headers: dict[str, FlatHeader] = dict()
+        headers: dict[str, FixedHeader | VariableHeader] = dict()
 
         with path.open('rb') as file:
             cur = file.tell()
@@ -427,7 +427,7 @@ class _HeaderROMMeta(_FlatROMMeta):
 
        The `headers` property should not include the `copier_header`,
        it will be automatically added if not already included.'''
-    copier_header: type[FlatHeader]
+    copier_header: type[FixedHeader | VariableHeader]
 
     def __post_init__(self: Self) -> None:
         if self.copier_header not in self.headers:
@@ -493,8 +493,8 @@ class HeaderROM(
         converter: ROMConverter | None = None,
         minimum_size: int = 0,
         word_size: int = 1,
-        headers: tuple[type[FlatHeader], ...] | tuple[Never] = tuple(),
-        copier_header: type[FlatHeader] | None = None,
+        headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
+        copier_header: type[FixedHeader | VariableHeader] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -524,7 +524,7 @@ class HeaderROM(
         }
 
     @property
-    def copier_header(self: Self) -> FlatHeader:
+    def copier_header(self: Self) -> FixedHeader | VariableHeader:
         '''Quick reference to the copier header.'''
         return self.headers[self.META.copier_header.META.name]
 

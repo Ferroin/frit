@@ -19,7 +19,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                                 validate_magic_number, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
@@ -116,7 +116,120 @@ def _parse_swc_sram_size(header: BaseHeader) -> int:
             raise RuntimeError
 
 
-class SWCHeader(FlatHeader):
+class SWCHeader(
+    FixedHeader,
+    name='SWC/SMC copier header',
+    regex=SWC_HEADER_REGEX,
+    offset=0x0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='ROM Size',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='SWC Emualtion Mode',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='External Cartridge Memory Image',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1,
+                ),
+                CompoundFieldMeta(
+                    name='Mode 2/3',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1,
+                ),
+                CompoundFieldMeta(
+                    name='Emulated SRAM Size',
+                    type=CompoundFieldType.INTEGER,
+                    size=2,
+                ),
+                CompoundFieldMeta(
+                    name='DRAM Mapping Mode',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1
+                ),
+                CompoundFieldMeta(
+                    name='SRAM Mapping Mode',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1
+                ),
+                CompoundFieldMeta(
+                    name='Last File of Game',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1,
+                ),
+                CompoundFieldMeta(
+                    name='Mode 1',
+                    type=CompoundFieldType.BOOLEAN,
+                    size=1,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='Padding 1',
+            type=FieldType.FIXED_STRING,
+            size=7,
+        ),
+        HeaderFieldMeta(
+            name='File ID Code',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='File ID Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Padding 2',
+            type=FieldType.FIXED_STRING,
+            size=502,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Reported ROM Size',
+            parser=lambda x: 8192 * x.fields.get_value(int, 'ROM Size'),
+        ),
+        HeaderDataMeta(
+            name='External Cartridge Memory Image',
+            parser=parse_direct(bool, 'SWC Emulation Mode', 'External Cartridge Memory Image'),
+        ),
+        HeaderDataMeta(
+            name='Mode 2/3',
+            parser=parse_bool(('Mode 2', 'Mode 3'), 'SWC Emulation Mode', 'Mode 2/3'),
+        ),
+        HeaderDataMeta(
+            name='Emulated SRAM Size',
+            parser=_parse_swc_sram_size,
+        ),
+        HeaderDataMeta(
+            name='DRAM Mapping Mode',
+            parser=parse_bool(('Mode 21', 'Mode 20'), 'SWC Emulation Mode', 'DRAM Mapping Mode'),
+        ),
+        HeaderDataMeta(
+            name='SRAM Mapping Mode',
+            parser=parse_bool(('Mode 2', 'Mode 1'), 'SWC Emulation Mode', 'SRAM Mapping Mode'),
+        ),
+        HeaderDataMeta(
+            name='Last File of Game',
+            parser=parse_direct(bool, 'SWC Emulation Mode', 'Last File of Game'),
+        ),
+        HeaderDataMeta(
+            name='Mode 1',
+            parser=parse_bool(('Mode 0', 'Mode 1'), 'SWC Emulation Mode', 'Mode 1'),
+        ),
+        HeaderDataMeta(
+            name='File ID Type',
+            validator=validate_via_header_regex,
+        ),
+    ),
+):
     '''Class for Super Wild Card copier headers.
 
        This type of copier header was used by most widely used copiers
@@ -147,119 +260,6 @@ class SWCHeader(FlatHeader):
        - The parts that are supposed to be null bytes are indeed null bytes.
        - The magic numbers are correct.
        - The ROM size is correct.'''
-    META = FixedHeaderMeta(
-        name='SWC/SMC copier header',
-        regex=SWC_HEADER_REGEX,
-        offset=0x0,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='ROM Size',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='SWC Emualtion Mode',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='External Cartridge Memory Image',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1,
-                    ),
-                    CompoundFieldMeta(
-                        name='Mode 2/3',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1,
-                    ),
-                    CompoundFieldMeta(
-                        name='Emulated SRAM Size',
-                        type=CompoundFieldType.INTEGER,
-                        size=2,
-                    ),
-                    CompoundFieldMeta(
-                        name='DRAM Mapping Mode',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1
-                    ),
-                    CompoundFieldMeta(
-                        name='SRAM Mapping Mode',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1
-                    ),
-                    CompoundFieldMeta(
-                        name='Last File of Game',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1,
-                    ),
-                    CompoundFieldMeta(
-                        name='Mode 1',
-                        type=CompoundFieldType.BOOLEAN,
-                        size=1,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='Padding 1',
-                type=FieldType.FIXED_STRING,
-                size=7,
-            ),
-            HeaderFieldMeta(
-                name='File ID Code',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='File ID Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Padding 2',
-                type=FieldType.FIXED_STRING,
-                size=502,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Reported ROM Size',
-                parser=lambda x: 8192 * x.fields.get_value(int, 'ROM Size'),
-            ),
-            HeaderDataMeta(
-                name='External Cartridge Memory Image',
-                parser=parse_direct(bool, 'SWC Emulation Mode', 'External Cartridge Memory Image'),
-            ),
-            HeaderDataMeta(
-                name='Mode 2/3',
-                parser=parse_bool(('Mode 2', 'Mode 3'), 'SWC Emulation Mode', 'Mode 2/3'),
-            ),
-            HeaderDataMeta(
-                name='Emulated SRAM Size',
-                parser=_parse_swc_sram_size,
-            ),
-            HeaderDataMeta(
-                name='DRAM Mapping Mode',
-                parser=parse_bool(('Mode 21', 'Mode 20'), 'SWC Emulation Mode', 'DRAM Mapping Mode'),
-            ),
-            HeaderDataMeta(
-                name='SRAM Mapping Mode',
-                parser=parse_bool(('Mode 2', 'Mode 1'), 'SWC Emulation Mode', 'SRAM Mapping Mode'),
-            ),
-            HeaderDataMeta(
-                name='Last File of Game',
-                parser=parse_direct(bool, 'SWC Emulation Mode', 'Last File of Game'),
-            ),
-            HeaderDataMeta(
-                name='Mode 1',
-                parser=parse_bool(('Mode 0', 'Mode 1'), 'SWC Emulation Mode', 'Mode 1'),
-            ),
-            HeaderDataMeta(
-                name='File ID Type',
-                validator=validate_via_header_regex,
-            ),
-        ),
-    )
 
 
 class SNESHeaderOffset(IntEnum):
@@ -375,7 +375,7 @@ def _parse_snes_map_mode(header: BaseHeader) -> SNESMapMode:
 
 def _validate_snes_map_mode(value: str, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the memory map mode in a SNES/SFC header.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
 
     match value:
         case SNESMapMode.LoROM | SNESMapMode.SA1:
@@ -576,7 +576,7 @@ def snes_checksum(data: bytes, header_offset: int) -> int:
 
 def _validate_snes_checksum(value: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the header checksum in a SNES header.'''
-    assert isinstance(header, FlatHeader)
+    assert isinstance(header, FixedHeader)
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     actual = snes_checksum(file.read(-1), header.offset)
@@ -625,7 +625,203 @@ def _parse_snes_expansion_ram_size(header: BaseHeader) -> int:
     return _shiftkilo(header.fields.get_value(int, 'Expansion RAM Size'))
 
 
-class SNESCartHeader(FlatHeader):
+class SNESCartHeader(
+    FixedHeader,
+    name='SNES/SFC cartridge header',
+    regex=SNES_CART_HEADER_REGEX,
+    offset=[x for x in SNESHeaderOffset],
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Maker Code',
+            type=FieldType.FIXED_STRING,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Game Code',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.FIXED_STRING,
+            size=6,
+        ),
+        HeaderFieldMeta(
+            name='Expansion Flash Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Expansion RAM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Special Version',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Chipset Subtype',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Cartridge Title',
+            type=FieldType.FIXED_STRING,
+            size=21,
+        ),
+        HeaderFieldMeta(
+            name='ROM Speed & Map Mode',
+            type=FieldType.COMPOUND,
+            extra=(
+                CompoundFieldMeta(
+                    name='Fixed Value',
+                    type=CompoundFieldType.INTEGER,
+                    size=3,
+                ),
+                CompoundFieldMeta(
+                    name='ROM Speed',
+                    type=CompoundFieldType.BOOLEAN,
+                ),
+                CompoundFieldMeta(
+                    name='Map Mode',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
+                ),
+            ),
+        ),
+        HeaderFieldMeta(
+            name='Chipset',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='RAM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Destination Code',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Developer ID',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ROM Version',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ROM Checksum Complement',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='ROM Checksum',
+            type=FieldType.INTEGER,
+            little_endian=True,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Interrupt Vectors',
+            type=FieldType.FIXED_STRING,
+            size=32,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Cartridge Title',
+            parser=parse_ascii('Cartridge Title'),
+        ),
+        HeaderDataMeta(
+            name='RSM Magic Number',
+            parser=parse_direct(int, 'ROM Speed & Map Mode', 'Fixed Value'),
+            validator=validate_magic_number(1, int),
+        ),
+        HeaderDataMeta(
+            name='ROM Speed',
+            parser=parse_bool(('Fast', 'Slow'), 'ROM Speed & Map Mode', 'ROM Speed'),
+        ),
+        HeaderDataMeta(
+            name='Map Mode',
+            parser=_parse_snes_map_mode,
+            validator=_validate_snes_map_mode,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Chipset',
+            parser=_parse_snes_chipset,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='ROM Size',
+            parser=lambda x: _shiftkilo(x.fields.get_value(int, 'ROM Size')),
+            validator=_validate_snes_rom_size,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='RAM Size',
+            parser=lambda x: _shiftkilo(x.fields.get_value(int, 'RAM Size')),
+            validator=lambda x: (True, '') if x <= 16777216 else (False, 'RAM Size is impossible'),
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Region',
+            parser=_parse_snes_destination_code,
+        ),
+        HeaderDataMeta(
+            name='Developer ID',
+            parser=_parse_snes_developer_id,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='ROM Version',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='ROM Checksum Complement',
+            validator=_validate_snes_checksum_complement,
+        ),
+        HeaderDataMeta(
+            name='ROM Checksum',
+            validator=_validate_snes_checksum,
+        ),
+        HeaderDataMeta(
+            name='Reset Vector',
+            parser=_parse_snes_reset_vector,
+            validator=lambda x: (True, '') if x in range(0x8000, 0xFFBC) else (False, 'Reset vector points outside of ROM data'),
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Game Code',
+            parser=_parse_snes_game_code,
+        ),
+        HeaderDataMeta(
+            name='Expansion Flash Size',
+            parser=_parse_snes_expansion_flash_size,
+        ),
+        HeaderDataMeta(
+            name='Expansion RAM Size',
+            parser=_parse_snes_expansion_ram_size,
+        ),
+        HeaderDataMeta(
+            name='Special Version',
+            parser=_snes_extended_header_parser(lambda x: x.fields.get_value(int, 'Special Version')),
+        ),
+    ),
+):
     '''Class for SNES/SFC cartridge headers.
 
        This is an internal header found in all valid SNES/SFC ROM images
@@ -697,202 +893,6 @@ class SNESCartHeader(FlatHeader):
        The checksum and it’s complement are intentionally not validated,
        as it is not unusual for them to be wrong in ROM hacks or homebrew
        content.'''
-    META = FixedHeaderMeta(
-        name='SNES/SFC cartridge header',
-        regex=SNES_CART_HEADER_REGEX,
-        offset=[x for x in SNESHeaderOffset],
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Maker Code',
-                type=FieldType.FIXED_STRING,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Game Code',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Reserved',
-                type=FieldType.FIXED_STRING,
-                size=6,
-            ),
-            HeaderFieldMeta(
-                name='Expansion Flash Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Expansion RAM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Special Version',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Chipset Subtype',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Cartridge Title',
-                type=FieldType.FIXED_STRING,
-                size=21,
-            ),
-            HeaderFieldMeta(
-                name='ROM Speed & Map Mode',
-                type=FieldType.COMPOUND,
-                extra=(
-                    CompoundFieldMeta(
-                        name='Fixed Value',
-                        type=CompoundFieldType.INTEGER,
-                        size=3,
-                    ),
-                    CompoundFieldMeta(
-                        name='ROM Speed',
-                        type=CompoundFieldType.BOOLEAN,
-                    ),
-                    CompoundFieldMeta(
-                        name='Map Mode',
-                        type=CompoundFieldType.INTEGER,
-                        size=4,
-                    ),
-                ),
-            ),
-            HeaderFieldMeta(
-                name='Chipset',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ROM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='RAM Size',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Destination Code',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Developer ID',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ROM Version',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ROM Checksum Complement',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='ROM Checksum',
-                type=FieldType.INTEGER,
-                little_endian=True,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Interrupt Vectors',
-                type=FieldType.FIXED_STRING,
-                size=32,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Cartridge Title',
-                parser=parse_ascii('Cartridge Title'),
-            ),
-            HeaderDataMeta(
-                name='RSM Magic Number',
-                parser=parse_direct(int, 'ROM Speed & Map Mode', 'Fixed Value'),
-                validator=validate_magic_number(1, int),
-            ),
-            HeaderDataMeta(
-                name='ROM Speed',
-                parser=parse_bool(('Fast', 'Slow'), 'ROM Speed & Map Mode', 'ROM Speed'),
-            ),
-            HeaderDataMeta(
-                name='Map Mode',
-                parser=_parse_snes_map_mode,
-                validator=_validate_snes_map_mode,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Chipset',
-                parser=_parse_snes_chipset,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='ROM Size',
-                parser=lambda x: _shiftkilo(x.fields.get_value(int, 'ROM Size')),
-                validator=_validate_snes_rom_size,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='RAM Size',
-                parser=lambda x: _shiftkilo(x.fields.get_value(int, 'RAM Size')),
-                validator=lambda x: (True, '') if x <= 16777216 else (False, 'RAM Size is impossible'),
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Region',
-                parser=_parse_snes_destination_code,
-            ),
-            HeaderDataMeta(
-                name='Developer ID',
-                parser=_parse_snes_developer_id,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='ROM Version',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='ROM Checksum Complement',
-                validator=_validate_snes_checksum_complement,
-            ),
-            HeaderDataMeta(
-                name='ROM Checksum',
-                validator=_validate_snes_checksum,
-            ),
-            HeaderDataMeta(
-                name='Reset Vector',
-                parser=_parse_snes_reset_vector,
-                validator=lambda x: (True, '') if x in range(0x8000, 0xFFBC) else (False, 'Reset vector points outside of ROM data'),
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Game Code',
-                parser=_parse_snes_game_code,
-            ),
-            HeaderDataMeta(
-                name='Expansion Flash Size',
-                parser=_parse_snes_expansion_flash_size,
-            ),
-            HeaderDataMeta(
-                name='Expansion RAM Size',
-                parser=_parse_snes_expansion_ram_size,
-            ),
-            HeaderDataMeta(
-                name='Special Version',
-                parser=_snes_extended_header_parser(lambda x: x.fields.get_value(int, 'Special Version')),
-            ),
-        ),
-    )
 
 
 class SNESRAHash(FullHash):

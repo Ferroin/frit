@@ -18,7 +18,7 @@ from frozendict import frozendict
 from ...rom.base import CompoundROMFormat
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
@@ -430,7 +430,202 @@ def _validate_region(regions: MDRegion) -> ValidationStatus:
     return (True, '')
 
 
-class MDHeader(FlatHeader):
+class MDHeader(
+    FixedHeader,
+    name='Sega Mega Drive / Genesis / 32X cartridge header',
+    regex=MD_HEADER_REGEX,
+    offset=0x100,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Sega Logo',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='System Type',
+            type=FieldType.FIXED_STRING,
+            size=12,
+        ),
+        HeaderFieldMeta(
+            name='Copyright and Release Date',
+            type=FieldType.FIXED_STRING,
+            size=16,
+        ),
+        HeaderFieldMeta(
+            name='Domestic Game Title',
+            type=FieldType.FIXED_STRING,
+            size=48,
+        ),
+        HeaderFieldMeta(
+            name='Overseas Game Title',
+            type=FieldType.FIXED_STRING,
+            size=48,
+        ),
+        HeaderFieldMeta(
+            name='Serial Number',
+            type=FieldType.FIXED_STRING,
+            size=14,
+        ),
+        HeaderFieldMeta(
+            name='ROM Checksum',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Device Support',
+            type=FieldType.FIXED_STRING,
+            size=16,
+        ),
+        HeaderFieldMeta(
+            name='ROM Start Address',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='ROM End Address',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='RAM Start Address',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='RAM End Address',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Extra Memory',
+            type=FieldType.FIXED_STRING,
+            size=12,
+        ),
+        HeaderFieldMeta(
+            name='Modem Support',
+            type=FieldType.FIXED_STRING,
+            size=12,
+        ),
+        HeaderFieldMeta(
+            name='Padding 1',
+            type=FieldType.FIXED_STRING,
+            size=40,
+        ),
+        HeaderFieldMeta(
+            name='Region Support',
+            type=FieldType.FIXED_STRING,
+            size=3,
+        ),
+        HeaderFieldMeta(
+            name='Padding 2',
+            type=FieldType.FIXED_STRING,
+            size=13,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Sega Logo',
+            parser=parse_ascii('Sega Logo'),
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='System Type',
+            parser=_parse_md_system_type,
+            validator=validate_not_unknown,
+            must_validate=True
+        ),
+        HeaderDataMeta(
+            name='Publisher',
+            parser=parse_ascii('Copyright and Release Date', None, slice(3, 7)),
+        ),
+        HeaderDataMeta(
+            name='Copyright Year',
+            parser=parse_ascii('Copyright and Release Date', None, slice(8, 12)),
+        ),
+        HeaderDataMeta(
+            name='Release Month',
+            parser=parse_ascii('Copyright and Release Date', None, slice(13, 16)),
+        ),
+        HeaderDataMeta(
+            name='Domestic Game Title',
+            parser=parse_decode('shift_jis_2004', 'Domestic Game Title'),
+        ),
+        HeaderDataMeta(
+            name='Overseas Game Title',
+            parser=parse_decode('shift_jis_2004', 'Overseas Game Title'),
+        ),
+        HeaderDataMeta(
+            name='Software Type',
+            parser=_parse_md_software_type,
+            validator=validate_not_unknown,
+            must_validate=True
+        ),
+        HeaderDataMeta(
+            name='Serial Number',
+            parser=parse_ascii('Serial Number', None, slice(3, 11)),
+        ),
+        HeaderDataMeta(
+            name='ROM Version',
+            parser=_parse_md_rom_version,
+        ),
+        HeaderDataMeta(
+            name='ROM Checksum',
+            validator=_validate_md_checksum,
+        ),
+        HeaderDataMeta(
+            name='Supported Devices',
+            parser=_parse_md_dev_support,
+            validator=_validate_md_dev_support,
+        ),
+        HeaderDataMeta(
+            name='ROM Start Address',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='ROM End Address',
+            validator=lambda x: (True, '') if x <= 0x3fffff else (False, 'ROM End Address too high'),
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='RAM Start Address',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='RAM End Address',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Extra Memory',
+            parser=_parse_extra_mem,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Modem Game ID',
+            parser=_parse_modem_game_id,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Modem Game Version',
+            parser=_parse_modem_game_version,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Modem Region Support',
+            parser=_parse_modem_region,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Region',
+            parser=_parse_region,
+            validator=_validate_region,
+        ),
+    ),
+):
     '''Class for Mega Drive, Genesis, 32X, Pico, and TeraDrive ROM headers.
 
        The MD/Genesis and Pico used functionally identical internal
@@ -488,201 +683,6 @@ class MDHeader(FlatHeader):
        - The ROM end address is no larger than 0x003FFFFF (this is the
          max size of the ROM region of the memory map)
        - The ROM start address and RAM addresses are valid'''
-    META = FixedHeaderMeta(
-        name='Sega Mega Drive / Genesis / 32X cartridge header',
-        regex=MD_HEADER_REGEX,
-        offset=0x100,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Sega Logo',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='System Type',
-                type=FieldType.FIXED_STRING,
-                size=12,
-            ),
-            HeaderFieldMeta(
-                name='Copyright and Release Date',
-                type=FieldType.FIXED_STRING,
-                size=16,
-            ),
-            HeaderFieldMeta(
-                name='Domestic Game Title',
-                type=FieldType.FIXED_STRING,
-                size=48,
-            ),
-            HeaderFieldMeta(
-                name='Overseas Game Title',
-                type=FieldType.FIXED_STRING,
-                size=48,
-            ),
-            HeaderFieldMeta(
-                name='Serial Number',
-                type=FieldType.FIXED_STRING,
-                size=14,
-            ),
-            HeaderFieldMeta(
-                name='ROM Checksum',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Device Support',
-                type=FieldType.FIXED_STRING,
-                size=16,
-            ),
-            HeaderFieldMeta(
-                name='ROM Start Address',
-                type=FieldType.INTEGER,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='ROM End Address',
-                type=FieldType.INTEGER,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='RAM Start Address',
-                type=FieldType.INTEGER,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='RAM End Address',
-                type=FieldType.INTEGER,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Extra Memory',
-                type=FieldType.FIXED_STRING,
-                size=12,
-            ),
-            HeaderFieldMeta(
-                name='Modem Support',
-                type=FieldType.FIXED_STRING,
-                size=12,
-            ),
-            HeaderFieldMeta(
-                name='Padding 1',
-                type=FieldType.FIXED_STRING,
-                size=40,
-            ),
-            HeaderFieldMeta(
-                name='Region Support',
-                type=FieldType.FIXED_STRING,
-                size=3,
-            ),
-            HeaderFieldMeta(
-                name='Padding 2',
-                type=FieldType.FIXED_STRING,
-                size=13,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Sega Logo',
-                parser=parse_ascii('Sega Logo'),
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='System Type',
-                parser=_parse_md_system_type,
-                validator=validate_not_unknown,
-                must_validate=True
-            ),
-            HeaderDataMeta(
-                name='Publisher',
-                parser=parse_ascii('Copyright and Release Date', None, slice(3, 7)),
-            ),
-            HeaderDataMeta(
-                name='Copyright Year',
-                parser=parse_ascii('Copyright and Release Date', None, slice(8, 12)),
-            ),
-            HeaderDataMeta(
-                name='Release Month',
-                parser=parse_ascii('Copyright and Release Date', None, slice(13, 16)),
-            ),
-            HeaderDataMeta(
-                name='Domestic Game Title',
-                parser=parse_decode('shift_jis_2004', 'Domestic Game Title'),
-            ),
-            HeaderDataMeta(
-                name='Overseas Game Title',
-                parser=parse_decode('shift_jis_2004', 'Overseas Game Title'),
-            ),
-            HeaderDataMeta(
-                name='Software Type',
-                parser=_parse_md_software_type,
-                validator=validate_not_unknown,
-                must_validate=True
-            ),
-            HeaderDataMeta(
-                name='Serial Number',
-                parser=parse_ascii('Serial Number', None, slice(3, 11)),
-            ),
-            HeaderDataMeta(
-                name='ROM Version',
-                parser=_parse_md_rom_version,
-            ),
-            HeaderDataMeta(
-                name='ROM Checksum',
-                validator=_validate_md_checksum,
-            ),
-            HeaderDataMeta(
-                name='Supported Devices',
-                parser=_parse_md_dev_support,
-                validator=_validate_md_dev_support,
-            ),
-            HeaderDataMeta(
-                name='ROM Start Address',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='ROM End Address',
-                validator=lambda x: (True, '') if x <= 0x3fffff else (False, 'ROM End Address too high'),
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='RAM Start Address',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='RAM End Address',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Extra Memory',
-                parser=_parse_extra_mem,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Modem Game ID',
-                parser=_parse_modem_game_id,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Modem Game Version',
-                parser=_parse_modem_game_version,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Modem Region Support',
-                parser=_parse_modem_region,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Region',
-                parser=_parse_region,
-                validator=_validate_region,
-            ),
-        ),
-    )
 
 
 class TMSSBoot(
@@ -707,7 +707,7 @@ class TMSSBoot(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch,
     ) -> FormatMatch:
@@ -739,7 +739,7 @@ class MCDBoot(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -781,7 +781,7 @@ class MegaDrive(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -823,7 +823,7 @@ class Pico(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -855,7 +855,7 @@ class Sega32X(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -888,7 +888,7 @@ class TeraDrive68k(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
@@ -921,7 +921,7 @@ class TeraDrivex86(
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
-        headers: Mapping[str, FlatHeader],
+        headers: Mapping[str, FixedHeader | VariableHeader],
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:

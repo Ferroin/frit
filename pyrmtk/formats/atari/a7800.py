@@ -14,7 +14,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
-from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
+from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...util import file_size
@@ -221,7 +221,166 @@ def _parse_v4_interrupt(header: BaseHeader) -> str | None:
     return ', '.join(opts)
 
 
-class A78Header(FlatHeader):
+class A78Header(
+    FixedHeader,
+    name='A78 file header',
+    regex=A78_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Header Version',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='ATARI7800 Magic Text',
+            type=FieldType.FIXED_STRING,
+            size=16,
+        ),
+        HeaderFieldMeta(
+            name='Cart Title',
+            type=FieldType.FIXED_STRING,
+            size=32,
+        ),
+        HeaderFieldMeta(
+            name='ROM Size',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Cart Type',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Controller 1 Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Controller 2 Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='TV Type',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Save Device',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Reserved 1',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Slot Passthrough Device',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='v4+ Mapper',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='v4+ Mapper Options',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='v4+ Audio',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='v4+ Interrupt',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Reserved 2',
+            type=FieldType.FIXED_STRING,
+            size=30,
+        ),
+        HeaderFieldMeta(
+            name='Header End Magic Text',
+            type=FieldType.FIXED_STRING,
+            size=28,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Header Version',
+            validator=_validate_header_version,
+        ),
+        HeaderDataMeta(
+            name='ATARI7800 Magic Text',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Cart Title',
+            parser=parse_ascii('Cart Title'),
+        ),
+        HeaderDataMeta(
+            name='ROM Size',
+            validator=_a78_validate_rom_size,
+        ),
+        HeaderDataMeta(
+            name='Cart Type',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Controller 1 Type',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Controller 2 Type',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='TV Type',
+            parser=_parse_tv_type,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Save Device',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Slot Passthrough Device',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='v4+ Mapper',
+            parser=_parse_v4_mapper,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='v4+ Mapper Options',
+            parser=_parse_v4_mapper_options,
+        ),
+        HeaderDataMeta(
+            name='v4+ Audio',
+            parser=_parse_v4_audio,
+        ),
+        HeaderDataMeta(
+            name='v4+ Interrupt',
+            parser=_parse_v4_interrupt,
+        ),
+        HeaderDataMeta(
+            name='Header End Magic Text',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
     '''Class for Atari 7800 ROM headers.
 
        The header itself is a fixed 128 byte block of binary data found
@@ -232,165 +391,6 @@ class A78Header(FlatHeader):
        - The requisite magic numbers at offsets 0x01 and 0x64 are present and correct.
 
        This class supports version 1, 3, and 4 headers.'''
-    META = FixedHeaderMeta(
-        name='A78 file header',
-        regex=A78_HEADER_REGEX,
-        offset=0,
-        required=True,
-        fields=(
-            HeaderFieldMeta(
-                name='Header Version',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='ATARI7800 Magic Text',
-                type=FieldType.FIXED_STRING,
-                size=16,
-            ),
-            HeaderFieldMeta(
-                name='Cart Title',
-                type=FieldType.FIXED_STRING,
-                size=32,
-            ),
-            HeaderFieldMeta(
-                name='ROM Size',
-                type=FieldType.INTEGER,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Cart Type',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Controller 1 Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Controller 2 Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='TV Type',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Save Device',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='Reserved 1',
-                type=FieldType.FIXED_STRING,
-                size=4,
-            ),
-            HeaderFieldMeta(
-                name='Slot Passthrough Device',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='v4+ Mapper',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='v4+ Mapper Options',
-                type=FieldType.INTEGER,
-                size=1,
-            ),
-            HeaderFieldMeta(
-                name='v4+ Audio',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='v4+ Interrupt',
-                type=FieldType.INTEGER,
-                size=2,
-            ),
-            HeaderFieldMeta(
-                name='Reserved 2',
-                type=FieldType.FIXED_STRING,
-                size=30,
-            ),
-            HeaderFieldMeta(
-                name='Header End Magic Text',
-                type=FieldType.FIXED_STRING,
-                size=28,
-            ),
-        ),
-        data=(
-            HeaderDataMeta(
-                name='Header Version',
-                validator=_validate_header_version,
-            ),
-            HeaderDataMeta(
-                name='ATARI7800 Magic Text',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-            HeaderDataMeta(
-                name='Cart Title',
-                parser=parse_ascii('Cart Title'),
-            ),
-            HeaderDataMeta(
-                name='ROM Size',
-                validator=_a78_validate_rom_size,
-            ),
-            HeaderDataMeta(
-                name='Cart Type',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Controller 1 Type',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Controller 2 Type',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='TV Type',
-                parser=_parse_tv_type,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='Save Device',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='Slot Passthrough Device',
-                type=int,
-            ),
-            HeaderDataMeta(
-                name='v4+ Mapper',
-                parser=_parse_v4_mapper,
-                validator=validate_not_unknown,
-            ),
-            HeaderDataMeta(
-                name='v4+ Mapper Options',
-                parser=_parse_v4_mapper_options,
-            ),
-            HeaderDataMeta(
-                name='v4+ Audio',
-                parser=_parse_v4_audio,
-            ),
-            HeaderDataMeta(
-                name='v4+ Interrupt',
-                parser=_parse_v4_interrupt,
-            ),
-            HeaderDataMeta(
-                name='Header End Magic Text',
-                validator=validate_via_header_regex,
-                must_validate=True,
-            ),
-        ),
-    )
 
 
 class A78RAHash(RAHeaderlessMD5):
