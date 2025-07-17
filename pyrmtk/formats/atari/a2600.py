@@ -5,11 +5,26 @@
 
 from __future__ import annotations
 
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
 
-class Atari2600(FlatROM):
+class Atari2600(
+    FlatROM,
+    name='Atari 2600 Cartridge Dump',
+    id='atari-2600',
+    aliases=frozenset({
+        'a2600',
+        'atari-vcs',
+    }),
+    file_extensions=frozenset({
+        '.a26',
+        '.bin',
+    }),
+    platform='Atari 2600',
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Atari 2600/VCS format ROMs.
 
        Atari 2600 ROMs are functionally just raw code dumps with little
@@ -17,18 +32,3 @@ class Atari2600(FlatROM):
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
-    META = FlatROMMeta(
-        name='Atari 2600 Cartridge Dump',
-        id='atari-2600',
-        aliases=frozenset({
-            'a2600',
-            'atari-vcs',
-        }),
-        file_extensions=frozenset({
-            '.a26',
-            '.bin',
-        }),
-        platform='Atari 2600',
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )

@@ -9,8 +9,7 @@ from pathlib import Path
 
 import click
 
-from .util import PATCH_ID_TYPE, get_patch
-from ...file.patch import REGISTRY
+from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch
 
 
 @click.command('create')
@@ -53,7 +52,7 @@ def create(
 
        For a list of supported patch formats, run `pyrmtk patch format list`.'''
     with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
-        data = REGISTRY[fmt].generate(f1, f2)
+        data = get_creatable_patch(ctx, fmt).generate(f1, f2)
 
     patchfile.write_bytes(data)
 
@@ -108,6 +107,6 @@ def convert(
     with inputfile.open('rb') as f:
         patch = patch.with_source(f)
 
-        data = REGISTRY[fmt].convert(patch)
+        data = get_creatable_patch(ctx, fmt).convert(patch)
 
     outputfile.write_bytes(data)

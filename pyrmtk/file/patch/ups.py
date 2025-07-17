@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Self, cast
 
-from .base import Patch, PatchMeta
+from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
@@ -109,7 +109,14 @@ class UPSRecord(ObjectInfo):
         }
 
 
-class UPSPatch(Patch):
+class UPSPatch(
+    CreatablePatch,
+    name='UPS Patch',
+    id='ups',
+    file_extensions=frozenset({
+        '.ups',
+    }),
+):
     '''Class representing a UPS patch.
 
        A UPS patch starts with the exact string 'UPS1'. This is followed
@@ -142,15 +149,6 @@ class UPSPatch(Patch):
         '_source_checksum',
         '_output_checksum',
         '_patch_checksum',
-    )
-
-    META = PatchMeta(
-        name='UPS Patch',
-        file_extensions=frozenset({
-            '.ups',
-        }),
-        id='ups',
-        create=True,
     )
 
     def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:

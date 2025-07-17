@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter
-from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
@@ -936,64 +936,64 @@ class SNESRAHash(FullHash):
         return self.__state1.digest().hex()
 
 
-class SNESHeadered(HeaderROM):
+class SNESHeadered(
+    HeaderROM,
+    name='Super Nintendo Entertainment System Cartridge Dump (SWC Header)',
+    id='super-nintendo-entertainment-system-swc',
+    aliases=frozenset({
+        'sfc-smc',
+        'sfc-swc',
+        'snes-smc',
+        'snes-swc',
+        'super-famicom-smc',
+        'super-famicom-swc',
+        'super-nintendo-entertainment-system-smc',
+    }),
+    file_extensions=frozenset({
+        '.fig',
+        '.sfc',
+        '.smc',
+        '.swc',
+    }),
+    platform='Super Nintendo Entertainment System / Super Famicom',
+    minimum_size=0x81ff,
+    headers=(
+        SNESCartHeader,
+    ),
+    copier_header=SWCHeader,
+    ra_hash=SNESRAHash,
+    lr_crc=LibRetroCRC,
+):
     '''Format class for SNES ROMs with SWC copier headers.'''
-    META = HeaderROMMeta(
-        name='Super Nintendo Entertainment System Cartridge Dump (SWC Header)',
-        id='super-nintendo-entertainment-system-swc',
-        aliases=frozenset({
-            'sfc-smc',
-            'sfc-swc',
-            'snes-smc',
-            'snes-swc',
-            'super-famicom-smc',
-            'super-famicom-swc',
-            'super-nintendo-entertainment-system-smc',
-        }),
-        file_extensions=frozenset({
-            '.fig',
-            '.sfc',
-            '.smc',
-            '.swc',
-        }),
-        platform='Super Nintendo Entertainment System / Super Famicom',
-        minimum_size=0x81ff,
-        headers=(
-            SNESCartHeader,
-        ),
-        copier_header=SWCHeader,
-        ra_hash=SNESRAHash,
-        lr_crc=LibRetroCRC,
-    )
 
 
-class SNESRaw(FlatROM):
+class SNESRaw(
+    FlatROM,
+    name='Super Nintendo Entertainment System Cartridge Dump (Raw)',
+    id='super-nintendo-entertainment-system-raw',
+    aliases=frozenset({
+        'sfc-raw',
+        'snes-raw',
+        'super-famicom-raw',
+    }),
+    file_extensions=frozenset({
+        '.fig',
+        '.sfc',
+        '.smc',
+        '.swc',
+    }),
+    platform='Super Nintendo Entertainment System / Super Famicom',
+    minimum_size=0x7fff,
+    headers=(
+        SNESCartHeader,
+    ),
+    ra_hash=SNESRAHash,
+    lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'super-nintendo-entertainment-system-swc': convert_strip_header,
+    }),
+):
     '''Format class for raw SNES ROMs.'''
-    META = FlatROMMeta(
-        name='Super Nintendo Entertainment System Cartridge Dump (Raw)',
-        id='super-nintendo-entertainment-system-raw',
-        aliases=frozenset({
-            'sfc-raw',
-            'snes-raw',
-            'super-famicom-raw',
-        }),
-        file_extensions=frozenset({
-            '.fig',
-            '.sfc',
-            '.smc',
-            '.swc',
-        }),
-        platform='Super Nintendo Entertainment System / Super Famicom',
-        minimum_size=0x7fff,
-        headers=(
-            SNESCartHeader,
-        ),
-        ra_hash=SNESRAHash,
-        lr_crc=LibRetroCRC,
-        converter=ROMConverter({
-            'super-nintendo-entertainment-system-swc': convert_strip_header,
-        }),
-    )
 
 
 SNES: Final = CompoundROMFormat(

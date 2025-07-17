@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Final
 
 from . import bps, ips, ups
-from .base import Patch
+from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from .registry import REGISTRY
 
@@ -55,6 +55,7 @@ def load_patch(path: Path, cls: type[Patch]) -> Patch:
 __all__ = (
     'ApplyFailed',
     'bps',
+    'CreatablePatch',
     'get_autopatches',
     'InvalidPatch',
     'InvalidSource',

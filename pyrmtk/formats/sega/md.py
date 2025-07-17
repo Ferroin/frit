@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 from frozendict import frozendict
 
 from ...rom.base import CompoundROMFormat
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
@@ -685,26 +685,25 @@ class MDHeader(FlatHeader):
     )
 
 
-class TMSSBoot(FlatROM):
+class TMSSBoot(
+    FlatROM,
+    name='Sega TMSS Boot ROM',
+    id='sega-tmss',
+    aliases=frozenset({
+        'tmss',
+    }),
+    file_extensions=frozenset({
+        '.bin',
+    }),
+    platform='Sega Mega Drive / Genesis',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
     '''Class for TMSS Boot ROM images.'''
-    META = FlatROMMeta(
-        name='Sega TMSS Boot ROM',
-        id='sega-tmss',
-        aliases=frozenset({
-            'tmss',
-        }),
-        file_extensions=frozenset({
-            '.bin',
-        }),
-        platform='Sega Mega Drive / Genesis',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RANotSupported,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -718,26 +717,25 @@ class TMSSBoot(FlatROM):
         return result
 
 
-class MCDBoot(FlatROM):
+class MCDBoot(
+    FlatROM,
+    name='Sega Mega CD Boot ROM',
+    id='sega-mcd-boot',
+    aliases=frozenset({
+        'mcd-boot',
+    }),
+    file_extensions=frozenset({
+        '.bin',
+    }),
+    platform='Sega Mega CD / Sega CD',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega Mega CD Boot ROM images.'''
-    META = FlatROMMeta(
-        name='Sega Mega CD Boot ROM',
-        id='sega-mcd-boot',
-        aliases=frozenset({
-            'mcd-boot',
-        }),
-        file_extensions=frozenset({
-            '.bin',
-        }),
-        platform='Sega Mega CD / Sega CD',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RANotSupported,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -751,36 +749,35 @@ class MCDBoot(FlatROM):
         return result
 
 
-class MegaDrive(FlatROM):
+class MegaDrive(
+    FlatROM,
+    name='Sega Mega Drive / Genesis Cartridge Dump',
+    id='sega-mega-drive',
+    aliases=frozenset({
+        'sega-md',
+        'sega-genesis',
+        'mega-drive',
+        'genesis',
+        'smd',
+        'gen',
+    }),
+    file_extensions=frozenset({
+        '.md',
+        '.mdx',
+        '.smd',
+        '.sg',
+        '.gen',
+        '.68k',
+    }),
+    platform='Sega Mega Drive / Genesis',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Mega Drive / Genesis format ROM images.'''
-    META = FlatROMMeta(
-        name='Sega Mega Drive / Genesis Cartridge Dump',
-        id='sega-mega-drive',
-        aliases=frozenset({
-            'sega-md',
-            'sega-genesis',
-            'mega-drive',
-            'genesis',
-            'smd',
-            'gen',
-        }),
-        file_extensions=frozenset({
-            '.md',
-            '.mdx',
-            '.smd',
-            '.sg',
-            '.gen',
-            '.68k',
-        }),
-        platform='Sega Mega Drive / Genesis',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -788,7 +785,7 @@ class MegaDrive(FlatROM):
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if not headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'].value in {
+        if not headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'].value not in {
             MDSystemType.MEGA_DRIVE,
             MDSystemType.EVERDRIVE,
             MDSystemType.SSF,
@@ -799,31 +796,30 @@ class MegaDrive(FlatROM):
         return result
 
 
-class Pico(FlatROM):
+class Pico(
+    FlatROM,
+    name='Sega Pico Cartridge Dump',
+    id='sega-pico',
+    aliases=frozenset({
+        'pico',
+    }),
+    file_extensions=frozenset({
+        '.md',
+        '.mdx',
+        '.smd',
+        '.sg',
+        '.gen',
+        '.68k',
+    }),
+    platform='Sega Pico',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega Pico format ROM images.'''
-    META = FlatROMMeta(
-        name='Sega Pico Cartridge Dump',
-        id='sega-pico',
-        aliases=frozenset({
-            'pico',
-        }),
-        file_extensions=frozenset({
-            '.md',
-            '.mdx',
-            '.smd',
-            '.sg',
-            '.gen',
-            '.68k',
-        }),
-        platform='Sega Pico',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RANotSupported,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -837,26 +833,25 @@ class Pico(FlatROM):
         return result
 
 
-class Sega32X(FlatROM):
+class Sega32X(
+    FlatROM,
+    name='Sega 32X Cartridge Dump',
+    id='sega-32x',
+    aliases=frozenset({
+        '32x',
+    }),
+    file_extensions=frozenset({
+        '.32x',
+    }),
+    platform='Sega 32X',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega 32X format ROM images.'''
-    META = FlatROMMeta(
-        name='Sega 32X Cartridge Dump',
-        id='sega-32x',
-        aliases=frozenset({
-            '32x',
-        }),
-        file_extensions=frozenset({
-            '.32x',
-        }),
-        platform='Sega 32X',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -870,27 +865,26 @@ class Sega32X(FlatROM):
         return result
 
 
-class TeraDrive68k(FlatROM):
+class TeraDrive68k(
+    FlatROM,
+    name='Sega TeraDrive Cartridge Dump (m68k boot)',
+    id='sega-tera-drive-m68k',
+    aliases=frozenset({
+        'tera-drive-m68k',
+        'sega-td-m68k',
+    }),
+    file_extensions=frozenset({
+        '.68k',
+    }),
+    platform='Sega Tera Drive',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega TeraDrive format ROM images.'''
-    META = FlatROMMeta(
-        name='Sega TeraDrive Cartridge Dump (m68k boot)',
-        id='sega-tera-drive-m68k',
-        aliases=frozenset({
-            'tera-drive-m68k',
-            'sega-td-m68k',
-        }),
-        file_extensions=frozenset({
-            '.68k',
-        }),
-        platform='Sega Tera Drive',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RANotSupported,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -904,27 +898,26 @@ class TeraDrive68k(FlatROM):
         return result
 
 
-class TeraDrivex86(FlatROM):
+class TeraDrivex86(
+    FlatROM,
+    name='Sega TeraDrive Cartridge Dump (x86 boot)',
+    id='sega-tera-drive-x86',
+    aliases=frozenset({
+        'tera-drive-x86',
+        'sega-td-x86',
+    }),
+    file_extensions=frozenset({
+        '.bin',
+    }),
+    platform='Sega Tera Drive',
+    minimum_size=0x400,
+    headers=(
+        MDHeader,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega TeraDrive format ROM images.'''
-    META = FlatROMMeta(
-        name='Sega TeraDrive Cartridge Dump (x86 boot)',
-        id='sega-tera-drive-x86',
-        aliases=frozenset({
-            'tera-drive-x86',
-            'sega-td-x86',
-        }),
-        file_extensions=frozenset({
-            '.bin',
-        }),
-        platform='Sega Tera Drive',
-        minimum_size=0x400,
-        headers=(
-            MDHeader,
-        ),
-        ra_hash=RANotSupported,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

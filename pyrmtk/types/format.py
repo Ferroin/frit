@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from itertools import chain
 from pathlib import Path
-from typing import Any, ClassVar, Final, Generic, Self, TypeVar, cast
+from typing import Any, ClassVar, Final, Generic, Self, TypeVar
 
 from frozendict import frozendict
 
 from .exceptions import PyRMTKException
-from .info import ObjectInfo, infodict, infoprop
+from .info import ObjectInfo, infodict
 from ..types.cache import Cache
 
 _logger: Final = logging.getLogger(__name__)
@@ -77,21 +77,8 @@ class FormatMatch(IntEnum):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FormatMeta(ObjectInfo):
-    '''Base class for format class metadata.
-
-       All formats must define a name, ID, and set of file extensions
-       they support.
-
-       The name is intended to be a user-friendly identifier for the format.
-
-       The ID may only contain lowercase ASCII characters, the ASCII
-       digits 0-9, '-', '_', or '.', and the first character must be a
-       letter or digit.
-
-       Formats may additionally define a set of aliases which will
-       map to that format when lookups are done. Aliases have the same
-       restrictions as format IDs.'''
+class _FormatMeta(ObjectInfo):
+    '''Meta information about a format.'''
     name: str
     id: str
     aliases: frozenset[str] = frozenset()
@@ -102,22 +89,67 @@ class FormatMeta(ObjectInfo):
         return {
             'name': self.name,
             'id': self.id,
-            'aliases': cast(list[infoprop], sorted(list(self.aliases))),
-            'file_extensions': cast(list[infoprop], sorted(list(self.file_extensions))),
+            'aliases': self.aliases,
+            'file_extensions': self.file_extensions,
         }
 
 
 class FormatBase(ABC):
-    '''Base class for objects representing files that must match a specific format.'''
-    META: ClassVar[FormatMeta]
+    '''Base class for objects representing files that must match a specific format.
+
+       Subclasses that are base classes must specify the class parameter
+       `base` as True.
+
+       The following class parameters must be defined on a subclass that
+       does not indicate that it is a base class:
+
+       - `name`: Defines the name of the format. Any valid string is
+         acceptable.
+       - `id`: Specifies an id for the format. The ID may only contain
+         lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
+         '.', and the first character must be a letter or digit.
+       - `file_extensions`: Specifies a frozen set of file extensions
+         for the format.
+
+       Such subclasses may also define a frozen set of aliases for the ID
+       using the `aliases` class parameter. Aliases must conform to the
+       same restrictions as IDs.'''
+    META: ClassVar[_FormatMeta]
     _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any]], FormatMatch]]
 
     @abstractmethod
     def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
 
     @classmethod
-    def __init_subclass__(cls: type[FormatBase]) -> None:
-        cls._MATCH_CACHE = Cache(maxsize=256)
+    def __init_subclass__(
+        cls: type[FormatBase],
+        /, *,
+        base: bool = False,
+        meta: type[_FormatMeta],
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        **kwargs: Any,
+    ) -> None:
+        if not base:
+            if name is None:
+                raise ValueError('The `name` property must be defined')
+
+            if id is None:
+                raise ValueError('The `id` property must be defined')
+
+            if not file_extensions:
+                raise ValueError('The `file_extensions` property must be defined')
+
+            cls._MATCH_CACHE = Cache(maxsize=256)
+            cls.META = meta(
+                name=name,
+                id=id,
+                aliases=aliases,
+                file_extensions=file_extensions,
+                **kwargs,
+            )
 
     @classmethod
     def file_match(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
@@ -143,9 +175,10 @@ class FormatBase(ABC):
 
 
 T = TypeVar('T', bound=FormatBase)
+M = TypeVar('M', bound=_FormatMeta)
 
 
-class CompoundFormat(Generic[T]):
+class CompoundFormat(Generic[T, M]):
     '''Class associating a format ID with a group of formats.
 
        Compound formats are used to provide generic IDs that match
@@ -168,13 +201,43 @@ class CompoundFormat(Generic[T]):
        highest FormatMatch value returned by any of the formats specified
        when creating the CompoundFormat instance.'''
     __slots__ = (
+        '__aliases',
         '__formats',
+        '__id',
         '__meta',
+        '__meta_info_attrs',
+        '__name',
     )
 
-    def __init__(self: Self, /, *, meta: FormatMeta, formats: Sequence[type[T]]) -> None:
+    def __init__(
+        self: Self,
+        /, *,
+        meta: type[M],
+        name: str,
+        id: str,
+        aliases: frozenset[str] = frozenset(),
+        formats: Sequence[type[T]],
+        **kwargs: Any,
+    ) -> None:
+        if not formats:
+            raise RuntimeError
+
+        for fmt in formats:
+            assert fmt.META.id != id
+            assert fmt.META.id not in aliases
+            assert fmt.META.aliases.isdisjoint(aliases)
+            assert id not in fmt.META.aliases
+
         self.__formats = formats
-        self.__meta = meta
+        self.__meta = meta(
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=frozenset.union(*[
+                x.META.file_extensions for x in self.formats
+            ]),
+            **kwargs,
+        )
 
     def __call__(self: Self, file: Path, *args: Any, **kwargs: Any) -> T:
         best_fmt = None
@@ -193,7 +256,7 @@ class CompoundFormat(Generic[T]):
         return fmt(file, *args, **kwargs)
 
     @property
-    def META(self: Self) -> FormatMeta:
+    def META(self: Self) -> M:
         return self.__meta
 
     @property
@@ -203,8 +266,17 @@ class CompoundFormat(Generic[T]):
     def file_match(self: Self, file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
         return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
 
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'name': self.META.name,
+            'id': self.META.id,
+            'aliases': self.META.aliases,
+            'file_extensions': self.META.file_extensions,
+        }
 
-class _RegistryBase(Generic[T]):
+
+class _RegistryBase(Generic[T, M]):
     '''Base class for autodetection registries.'''
     __slots__ = (
         '_aliases',
@@ -214,7 +286,7 @@ class _RegistryBase(Generic[T]):
 
     def __init__(self: Self) -> None:
         self._aliases: dict[str, str] = dict()
-        self._compound: dict[str, CompoundFormat[T]] = dict()
+        self._compound: dict[str, CompoundFormat[T, M]] = dict()
         self._formats: dict[str, type[T]] = dict()
 
     def __len__(self: Self) -> int:
@@ -250,7 +322,7 @@ class _RegistryBase(Generic[T]):
         return frozendict(self._formats)
 
     @property
-    def compound(self: Self) -> frozendict[str, CompoundFormat[T]]:
+    def compound(self: Self) -> frozendict[str, CompoundFormat[T, M]]:
         '''A frozendict mapping format IDs to registered compound formats.'''
         return frozendict(self._compound)
 
@@ -327,7 +399,7 @@ class _RegistryBase(Generic[T]):
         return ret
 
 
-class AutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T] | CompoundFormat[T]]):
+class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | CompoundFormat[T, M]]):
     '''Class for managing format autodetection.
 
        Most users will not need to instantiate this class themselves and
@@ -342,7 +414,7 @@ class AutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T] | CompoundFor
        - Checking membership will return True if any registered format
          ID or alias of a registered format ID matches.
        - Length computation and iteration ignore aliases.'''
-    def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T]:
+    def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T, M]:
         if key in self._formats:
             return self._formats[key]
         elif key in self._compound:
@@ -357,7 +429,7 @@ class AutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T] | CompoundFor
 
         raise KeyError
 
-    def register(self: Self, fmt: type[T] | CompoundFormat[T]) -> None:
+    def register(self: Self, fmt: type[T] | CompoundFormat[T, M]) -> None:
         '''Register a format for autodetection.
 
            This method is idempotent.
@@ -396,7 +468,7 @@ class AutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T] | CompoundFor
             self._aliases[alias] = fmt.META.id
 
 
-class LiteAutodetectionRegistry(_RegistryBase[T], Mapping[str, type[T]]):
+class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type[T]]):
     '''Class for managing format autodetection without compound formats.
 
        This is functionally identical to the regular AutodetectionRegistry

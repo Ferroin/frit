@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter
-from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
@@ -403,49 +403,51 @@ class A78RAHash(RAHeaderlessMD5):
     HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
-class Atari7800Headered(HeaderROM):
+class Atari7800Headered(
+    HeaderROM,
+    name='Atari 7800 Cartridge Dump with A78 Header',
+    id='atari-7800-a78',
+    aliases=frozenset({
+        'a7800-a78',
+        'atari-prosystem-a78',
+    }),
+    file_extensions=frozenset({
+            '.a78',
+            '.bin',
+        }),
+    platform='Atari 7800',
+    copier_header=A78Header,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Atari 7800 format ROMs with A78 Headers.
 
        Many (but not all) Atari 7800 ROMs have a 128 byte header with a
        specific structure, which includes information about the cartridge
        type, supported controllers, and numerous other things an emulator
        needs to know to run the ROM.'''
-    META = HeaderROMMeta(
-        name='Atari 7800 Cartridge Dump with A78 Header',
-        id='atari-7800-a78',
-        aliases=frozenset({
-            'atari-prosystem-a78',
-        }),
-        file_extensions=frozenset({
-                '.a78',
-                '.bin',
-            }),
-        platform='Atari 7800',
-        copier_header=A78Header,
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
 
 
-class Atari7800Headerless(FlatROM):
+class Atari7800Headerless(
+    FlatROM,
+    name='Atari 7800 Catridge Dump without headers',
+    id='atari-7800-raw',
+    aliases=frozenset({
+        'a7800-raw',
+        'atari-prosystem-raw',
+    }),
+    file_extensions=Atari7800Headered.META.file_extensions,
+    platform=Atari7800Headered.META.platform,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'atari-7800-a78': convert_strip_header,
+    }),
+):
     '''Class for Atari 7800 format ROMs without A78 headers.
 
        These are functionally just raw code dumps with little to no
        recognizable structure.'''
-    META = FlatROMMeta(
-        name='Atari 7800 Catridge Dump without headers',
-        id='atari-7800-raw',
-        aliases=frozenset({
-            'atari-prosystem-raw',
-        }),
-        file_extensions=Atari7800Headered.META.file_extensions,
-        platform=Atari7800Headered.META.platform,
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-        converter=ROMConverter({
-            'atari-7800-a78': convert_strip_header,
-        }),
-    )
 
 
 Atari7800: Final = CompoundROMFormat(

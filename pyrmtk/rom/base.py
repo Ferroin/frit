@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .registry import REGISTRY
-from ..types.format import CompoundFormat, FormatBase, FormatMatch, FormatMeta
+from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import ObjectInfo, infodict
 
 if TYPE_CHECKING:
@@ -26,67 +26,12 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class ROMMeta(FormatMeta):
-    '''Dataclass providing information about a ROM format.
-
-       `name` is a user-friendly name for the format. This should include
-       the name of the platform the ROM is for.
-
-       `id` is a unique ID for the format type. The ID may only contain
-       lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
-       '.', and the first character must be a letter or digit.
-
-       Format IDs should be kept terse but descriptive. If there is a
-       de-facto standard abbreviation for the platform name the ROM is
-       for, that should be included in the format name. If more than
-       one format exists for a platform, all formats for that platform
-       should share a common prefix.
-
-       `aliases` is an optional frozenset of format ID aliases that
-       should map to this format. Aliases have the same restrictions
-       that format IDs do.
-
-       `file_extensions` is a frozenset of file extensions that are
-       used for the ROM format. If the format is a multi-file format,
-       then only the extensions for the primary file should be listed
-       (for example, for optical media formats that support bin/cue,
-       only 'cue' should be listed).
-
-       `platform` is a string describing the platform the ROM is for.
-
-       `description` is an optional, user-facing, description of the ROM
-       format. For platforms that include multiple ROM formats, this
-       should explain what makes this format different (and possibly
-       why it exists).
-
-       `ra_hash` is a CustomHash class that implements the
-       RetroAchievements hash for the ROM format.
-
-       `lr_crc` is a CustomHash class that implements the libretro
-       'crc32' ID for the ROM format.
-
-       `supports_softpatching` is a boolean indicating wehether PyRMTK
-       supports softpatching of this ROM format.
-
-       `convert` is a ROMConverter instance describing conversion from
-       other formats to this format.'''
+class _ROMMeta(_FormatMeta):
     platform: str
-    description: str | None = None
     ra_hash: type[DeferredHash | FullHash]
     lr_crc: type[DeferredHash | FullHash]
-    supports_softpatching: bool = False
-    supports_containers: bool = True
-    converter: ROMConverter | None = None
-
-    @property
-    def info(self: Self) -> infodict:
-        return super(ROMMeta, self).info | {
-            'platform': self.platform,
-            'retroachievements_hash_type': self.ra_hash.NAME,
-            'libretro_crc32_id_type': self.lr_crc.NAME,
-            'supports_conversion_from': None if self.converter is None else self.converter.formats,
-            'supports_softpatching': self.supports_softpatching,
-        }
+    supports_softpatching: bool
+    converter: ROMConverter | None
 
 
 class ROMPart(ABC):
@@ -220,20 +165,63 @@ class ROMFileRegion(ROMPart):
         return self.__name
 
 
-class ROM(ObjectInfo, FormatBase, Mapping[str, ROMPart], ABC):
+class ROM(
+    FormatBase, ObjectInfo, Mapping[str, ROMPart], ABC,
+    meta=_ROMMeta,
+    base=True,
+):
     '''Base class for ROM types.
 
        Provides a Mapping of names to associated parts of the
        ROM. Subclasses may choose to provide properties to access
        specific, well-defined, parts of the ROM directly in a typed
-       manner.'''
+       manner.
+
+       The following subclass parameters are supported:
+
+       - `name` is a user-friendly name for the format. This should include
+       the name of the platform the ROM is for.
+
+       - `id` is a unique ID for the format type. The ID may only
+       contain lowercase ASCII characters, the ASCII digits 0-9, '-',
+       '_', or '.', and the first character must be a letter or digit.
+       Format IDs should be kept terse but descriptive. If there is a
+       de-facto standard abbreviation for the platform name the ROM is
+       for, that should be included in the format name. If more than
+       one format exists for a platform, all formats for that platform
+       should share a common prefix.
+
+       - `aliases` is an optional frozenset of format ID aliases that
+       should map to this format. Aliases have the same restrictions
+       that format IDs do.
+
+       - `file_extensions` is a frozenset of file extensions that are
+       used for the ROM format. If the format is a multi-file format,
+       then only the extensions for the primary file should be listed
+       (for example, for optical media formats that support bin/cue,
+       only 'cue' should be listed).
+
+       - `platform` is a string describing the platform the ROM is for.
+
+       - `ra_hash` is a CustomHash class that implements the
+       RetroAchievements hash for the ROM format.
+
+       - `lr_crc` is a CustomHash class that implements the libretro
+       'crc32' ID for the ROM format.
+
+       - `supports_softpatching` is a boolean indicating wehether PyRMTK
+       supports softpatching of this ROM format.
+
+       - `convert` is an optional ROMConverter instance describing conversion from
+       other formats to this format.
+       '''
     __slots__ = (
         '_parts',
         '__path',
         '__hashes',
     )
 
-    META: ClassVar[ROMMeta]
+    META: ClassVar[_ROMMeta]
 
     def __init__(
         self: Self,
@@ -245,10 +233,38 @@ class ROM(ObjectInfo, FormatBase, Mapping[str, ROMPart], ABC):
         self.__hashes: Hashes | None = None
 
     @classmethod
-    def __init_subclass__(cls: type[ROM]) -> None:
-        super().__init_subclass__()
+    def __init_subclass__(
+        cls: type[ROM],
+        /, *,
+        meta: type[_ROMMeta] = _ROMMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        platform: str | None = None,
+        ra_hash: type[DeferredHash | FullHash] | None = None,
+        lr_crc: type[DeferredHash | FullHash] | None = None,
+        supports_softpatching: bool | None = None,
+        converter: ROMConverter | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            platform=platform,
+            ra_hash=ra_hash,
+            lr_crc=lr_crc,
+            supports_softpatching=supports_softpatching,
+            converter=converter,
+            **kwargs,
+        )
 
-        if hasattr(cls, 'META'):
+        if not base:
             REGISTRY.register(cls)
 
     def __contains__(self: Self, key: Any) -> bool:
@@ -313,58 +329,12 @@ class ROM(ObjectInfo, FormatBase, Mapping[str, ROMPart], ABC):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _CompoundInfo(FormatMeta):
-    '''Dataclass providing information about a compound ROM format.
-
-       `name` is a user-friendly name for the format. This should include
-       the name of the platform the ROM is for.
-
-       `id` is a unique ID for the format type. The ID may only contain
-       lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
-       '.', and the first character must be a letter or digit.
-
-       Format IDs should be kept terse but descriptive. If there is a
-       de-facto standard abbreviation for the platform name the ROM is
-       for, that should be included in the format name. If more than
-       one format exists for a platform, all formats for that platform
-       should share a common prefix.
-
-       `aliases` is an optional frozenset of format ID aliases that
-       should map to this format. Aliases have the same restrictions
-       that format IDs do.
-
-       `file_extensions` is a frozenset of file extensions that are
-       used for the ROM format. If the format uses the `bin` extension and
-       is a single-file format, flag that with `bin_valid` instead. If
-       the format is a multi-file format, then only the extensions for
-       the primary file should be listed (for example, for optical media
-       formats that support bin/cue, only 'cue' should be listed).
-
-       `platform` is a string describing the platform the ROM is for.
-
-       `supports_softpatching` is a boolean indicating wehether PyRMTK
-       supports softpatching of this ROM format.
-
-       `description` is an optional, user-facing, description of the ROM
-       format. For platforms that include multiple ROM formats, this
-       should explain what makes this format different (and possibly
-       why it exists).'''
+class _CompoundROMMeta(_FormatMeta):
     platform: str
-    formats: Sequence[type[ROM]]
     supports_softpatching: bool
-    description: str | None = None
-
-    @property
-    def info(self: Self) -> infodict:
-        return super(_CompoundInfo, self).info | {
-            'platform': self.platform,
-            'formats': [x.META.info for x in self.formats],
-            'supports_softpatching': self.supports_softpatching,
-            'description': self.description
-        }
 
 
-class CompoundROMFormat(CompoundFormat[ROM]):
+class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
     '''CompoundFormat class for ROM formats.
 
        This will auto-register the format on creation.'''
@@ -377,35 +347,27 @@ class CompoundROMFormat(CompoundFormat[ROM]):
         platform: str,
         formats: Sequence[type[ROM]],
     ) -> None:
-        extensions: set[str] = set()
-
-        if not formats:
-            raise RuntimeError
-
-        assert all([f.META.supports_softpatching for f in formats])
+        supports_softpatching = any([f.META.supports_softpatching for f in formats])
 
         for fmt in formats:
-            assert fmt.META.id != id
-            assert fmt.META.id not in aliases
-            assert fmt.META.aliases.isdisjoint(aliases)
-            assert id not in fmt.META.aliases
             assert fmt.META.platform == platform
+            assert fmt.META.supports_softpatching == supports_softpatching
 
-            extensions |= fmt.META.file_extensions
-
-        meta = _CompoundInfo(
+        super().__init__(
+            meta=_CompoundROMMeta,
             name=name,
             id=id,
             aliases=aliases,
-            file_extensions=frozenset(extensions),
+            formats=formats,
             platform=platform,
-            supports_softpatching=any([f.META.supports_softpatching for f in formats]),
-            formats=formats,
-        )
-
-        super().__init__(
-            meta=meta,
-            formats=formats,
+            supports_softpatching=supports_softpatching,
         )
 
         REGISTRY.register(self)
+
+    @property
+    def info(self: Self) -> infodict:
+        return super().info | {
+            'platform': self.META.platform,
+            'supports_softpatching': self.META.supports_softpatching,
+        }

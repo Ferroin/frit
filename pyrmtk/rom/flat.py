@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from frozendict import frozendict
 
-from .base import ROM, ROMFile, ROMFileRegion, ROMMeta
+from .base import ROM, ROMConverter, ROMFile, ROMFileRegion, _ROMMeta
 from .exceptions import SoftPatchFailed
-from .hash import Hashes
+from .hash import DeferredHash, FullHash, Hashes
 from .header.exceptions import BadHeader
 from ..file.patch import REGISTRY as PatchRegistry, Patch, get_autopatches, load_patch
 from ..file.tempfile import SpooledCompressedTempFile
@@ -38,7 +38,7 @@ _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class FlatROMMeta(ROMMeta):
+class _FlatROMMeta(_ROMMeta):
     '''Dataclass providing information about a FlatROM format.
 
        `name` is a user-friendly name for the format. This should include
@@ -95,7 +95,7 @@ class FlatROMMeta(ROMMeta):
 
     @property
     def info(self: Self) -> infodict:
-        return super(FlatROMMeta, self).info | {
+        return super().info | {
             'size_constraints': {
                 'minimum': self.minimum_size,
                 'alignment': self.word_size,
@@ -106,7 +106,11 @@ class FlatROMMeta(ROMMeta):
         }
 
 
-class FlatROM(ROM):
+class FlatROM(
+    ROM,
+    meta=_FlatROMMeta,
+    base=True,
+):
     '''Base class for flat ROMs.
 
        Provides three named parts:
@@ -115,14 +119,28 @@ class FlatROM(ROM):
        - `patched`: Provides direct access to the underlying file data with any applied softpatches.
        - `data`: Provides access to the actual ROM data. The default FlatROM implementation makes this an alias to
          the `patched` part, but subclasses for ROMs that include copier/emulator headers should override that behavior
-         to instead expose the data of the ROM without the header.'''
-    META: ClassVar[FlatROMMeta]
+         to instead expose the data of the ROM without the header.
 
+       Supports the following subclass properties in addition to those supported by the ROM base class:
+
+       - `minimum_size` is an integer indicating the minimum size
+       that a ROM file in this format must be for pyrmtk to recognize
+       it. Defaults to 0.
+
+       - `word_size` indicates the word size of the ROM data. The ROM
+       file must be an exact multiple of this size to be considered
+       valid. Defaults to 1.
+
+       - `headers` is a tuple of ROMHeader classes, one for each header
+       the ROM format has. Defaults to an empty tuple.
+       '''
     __slots__ = (
         '__hashes',
         '__headers',
         '__patches',
     )
+
+    META: ClassVar[_FlatROMMeta]
 
     def __init__(
         self: Self,
@@ -188,6 +206,40 @@ class FlatROM(ROM):
         self.__headers = frozendict({
             h.META.name: h for h in headers
         })
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[FlatROM],
+        /, *,
+        meta: type[_FlatROMMeta] = _FlatROMMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        platform: str | None = None,
+        ra_hash: type[DeferredHash | FullHash] | None = None,
+        lr_crc: type[DeferredHash | FullHash] | None = None,
+        converter: ROMConverter | None = None,
+        minimum_size: int = 0,
+        word_size: int = 1,
+        headers: tuple[type[FlatHeader], ...] | tuple[Never] = tuple(),
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            platform=platform,
+            ra_hash=ra_hash,
+            lr_crc=lr_crc,
+            supports_softpatching=True,
+            converter=converter,
+            **kwargs,
+        )
 
     def _hash_data(self: Self) -> Generator[bytes, None, None]:
         def inner() -> Generator[bytes, None, None]:
@@ -364,7 +416,7 @@ class FlatROM(ROM):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class HeaderROMMeta(FlatROMMeta):
+class _HeaderROMMeta(_FlatROMMeta):
     '''Dataclass providing information about a HeaderROM format.
 
        Supports all the properties of the FlatROMMeta class, plus one
@@ -390,12 +442,16 @@ class HeaderROMMeta(FlatROMMeta):
         }
 
 
-class HeaderROM(FlatROM):
+class HeaderROM(
+    FlatROM,
+    meta=_HeaderROMMeta,
+    base=True,
+):
     '''ROM class for ROMs with copier/emulator headers.
 
        Provides the same named parts as FlatROM, except that the `data`
        part contains the ROM data without the copier header.'''
-    META: ClassVar[HeaderROMMeta]
+    META: ClassVar[_HeaderROMMeta]
 
     def __init__(
         self: Self,
@@ -419,6 +475,42 @@ class HeaderROM(FlatROM):
             name='ROM data',
             start=copier_size,
             size=(self._parts['patched'].size - copier_size),
+        )
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[HeaderROM],
+        /, *,
+        meta: type[_HeaderROMMeta] = _HeaderROMMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        platform: str | None = None,
+        ra_hash: type[DeferredHash | FullHash] | None = None,
+        lr_crc: type[DeferredHash | FullHash] | None = None,
+        converter: ROMConverter | None = None,
+        minimum_size: int = 0,
+        word_size: int = 1,
+        headers: tuple[type[FlatHeader], ...] | tuple[Never] = tuple(),
+        copier_header: type[FlatHeader] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            platform=platform,
+            ra_hash=ra_hash,
+            lr_crc=lr_crc,
+            supports_softpatching=True,
+            converter=converter,
+            copier_header=copier_header,
+            **kwargs,
         )
 
     @property

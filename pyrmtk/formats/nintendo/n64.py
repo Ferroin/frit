@@ -43,7 +43,7 @@ from frozendict import frozendict
 
 from ...rom.base import CompoundROMFormat
 from ...rom.convert import ROMConverter, convert_byte_order
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
@@ -845,33 +845,32 @@ class N64BSLRCRC(FullHash):
         return f'{self.__state:08X}|crc'
 
 
-class N64Native(FlatROM):
+class N64Native(
+    FlatROM,
+    name='Nintendo 64 Cartridge Dump (Native Format)',
+    id='nintendo-64-native',
+    aliases=frozenset({
+        'n64-native',
+        'z64',
+    }),
+    file_extensions=frozenset({
+        '.z64',
+        '.n64',
+    }),
+    platform='Nintendo 64',
+    minimum_size=N64_IPL3_CSUM_END,
+    word_size=4,
+    headers=(
+        N64NativeHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-64-little-endian': convert_byte_order((3, 2, 1, 0)),
+        'nintendo-64-byte-swapped': convert_byte_order((1, 0, 3, 2)),
+    }),
+):
     '''Class for N64 ROMs in native (big endian) format.'''
-    META = FlatROMMeta(
-        name='Nintendo 64 Cartridge Dump (Native Format)',
-        id='nintendo-64-native',
-        aliases=frozenset({
-            'n64-native',
-            'z64',
-        }),
-        file_extensions=frozenset({
-            '.z64',
-            '.n64',
-        }),
-        platform='Nintendo 64',
-        minimum_size=N64_IPL3_CSUM_END,
-        word_size=4,
-        headers=(
-            N64NativeHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-        converter=ROMConverter({
-            'nintendo-64-little-endian': convert_byte_order((3, 2, 1, 0)),
-            'nintendo-64-byte-swapped': convert_byte_order((1, 0, 3, 2)),
-        }),
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[N64Native],
@@ -885,31 +884,30 @@ class N64Native(FlatROM):
         return result
 
 
-class N64LittleEndian(FlatROM):
+class N64LittleEndian(
+    FlatROM,
+    name='Nintendo 64 Cartridge Dump (Little Endian)',
+    id='nintendo-64-little-endian',
+    aliases=frozenset({
+        'n64-little-endian',
+    }),
+    file_extensions=frozenset({
+        '.n64',
+    }),
+    platform='Nintendo 64',
+    minimum_size=N64_IPL3_CSUM_END,
+    word_size=4,
+    headers=(
+        N64LittleEndianHeader,
+    ),
+    ra_hash=N64LEMD5,
+    lr_crc=N64LELRCRC,
+    converter=ROMConverter({
+        'nintendo-64-native': convert_byte_order((3, 2, 1, 0)),
+        'nintendo-64-byte-swapped': convert_byte_order((2, 3, 0, 1)),
+    }),
+):
     '''Class for N64 ROMs in little endian format.'''
-    META = FlatROMMeta(
-        name='Nintendo 64 Cartridge Dump (Little Endian)',
-        id='nintendo-64-little-endian',
-        aliases=frozenset({
-            'n64-little-endian',
-        }),
-        file_extensions=frozenset({
-            '.n64',
-        }),
-        platform='Nintendo 64',
-        minimum_size=N64_IPL3_CSUM_END,
-        word_size=4,
-        headers=(
-            N64LittleEndianHeader,
-        ),
-        ra_hash=N64LEMD5,
-        lr_crc=N64LELRCRC,
-        converter=ROMConverter({
-            'nintendo-64-native': convert_byte_order((3, 2, 1, 0)),
-            'nintendo-64-byte-swapped': convert_byte_order((2, 3, 0, 1)),
-        }),
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[N64LittleEndian],
@@ -923,33 +921,32 @@ class N64LittleEndian(FlatROM):
         return result
 
 
-class N64ByteSwapped(FlatROM):
+class N64ByteSwapped(
+    FlatROM,
+    name='Nintendo 64 Cartridge Dump (Byte Swapped)',
+    id='nintendo-64-byte-swapped',
+    aliases=frozenset({
+        'n64-byte-swapped',
+        'v64',
+    }),
+    file_extensions=frozenset({
+        '.v64',
+        '.n64',
+    }),
+    platform='Nintendo 64',
+    minimum_size=N64_IPL3_CSUM_END,
+    word_size=4,
+    headers=(
+        N64BSHeader,
+    ),
+    ra_hash=N64BSMD5,
+    lr_crc=N64BSLRCRC,
+    converter=ROMConverter({
+        'nintendo-64-native': convert_byte_order((1, 0, 2, 3)),
+        'nintendo-64-little-endian': convert_byte_order((2, 3, 0, 1)),
+    }),
+):
     '''Class for N64 ROMs in byte swapped format.'''
-    META = FlatROMMeta(
-        name='Nintendo 64 Cartridge Dump (Byte Swapped)',
-        id='nintendo-64-byte-swapped',
-        aliases=frozenset({
-            'n64-byte-swapped',
-            'v64',
-        }),
-        file_extensions=frozenset({
-            '.v64',
-            '.n64',
-        }),
-        platform='Nintendo 64',
-        minimum_size=N64_IPL3_CSUM_END,
-        word_size=4,
-        headers=(
-            N64BSHeader,
-        ),
-        ra_hash=N64BSMD5,
-        lr_crc=N64BSLRCRC,
-        converter=ROMConverter({
-            'nintendo-64-native': convert_byte_order((1, 0, 2, 3)),
-            'nintendo-64-little-endian': convert_byte_order((2, 3, 0, 1)),
-        }),
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[N64ByteSwapped],
@@ -978,29 +975,28 @@ N64: Final = CompoundROMFormat(
 )
 
 
-class N64DD(FlatROM):
+class N64DD(
+    FlatROM,
+    name='Nintendo 64 64DD Disk Image',
+    id='nintendo-64-64dd',
+    aliases=frozenset({
+        'n64-64dd',
+        '64dd',
+        'ndd',
+    }),
+    file_extensions=frozenset({
+        '.ndd',
+    }),
+    platform='Nintendo 64',
+    minimum_size=N64_IPL3_CSUM_END,
+    word_size=4,
+    headers=(
+        N64NativeHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for 64DD disk image ROMs.'''
-    META = FlatROMMeta(
-        name='Nintendo 64 64DD Disk Image',
-        id='nintendo-64-64dd',
-        aliases=frozenset({
-            'n64-64dd',
-            '64dd',
-            'ndd',
-        }),
-        file_extensions=frozenset({
-            '.ndd',
-        }),
-        platform='Nintendo 64',
-        minimum_size=N64_IPL3_CSUM_END,
-        word_size=4,
-        headers=(
-            N64NativeHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[N64DD],

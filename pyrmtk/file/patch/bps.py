@@ -15,7 +15,7 @@ from math import ceil
 from pathlib import Path
 from typing import Any, Final, Self, cast
 
-from .base import Patch, PatchMeta
+from .base import Patch
 from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
@@ -106,7 +106,14 @@ class BPSAction(ObjectInfo):
         return ret
 
 
-class BPSPatch(Patch):
+class BPSPatch(
+    Patch,
+    name='BPS Patch',
+    id='bps',
+    file_extensions=frozenset({
+        '.bps',
+    }),
+):
     '''Class representing a BPS patch.
 
        A BPS patch starts with the exact string 'BPS1'. This is folloed by
@@ -132,14 +139,6 @@ class BPSPatch(Patch):
         '_source_checksum',
         '_output_checksum',
         '_patch_checksum',
-    )
-
-    META = PatchMeta(
-        name='BPS Patch',
-        file_extensions=frozenset({
-            '.bps',
-        }),
-        id='bps',
     )
 
     def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:

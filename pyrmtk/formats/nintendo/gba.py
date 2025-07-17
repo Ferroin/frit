@@ -11,7 +11,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
@@ -306,7 +306,27 @@ class GBAHeader(FlatHeader):
     )
 
 
-class GameBoyAdvance(FlatROM):
+class GameBoyAdvance(
+    FlatROM,
+    name='Nintendo Game Boy Advance Cartridge Dump',
+    id='nintendo-gameboy-advance',
+    aliases=frozenset({
+        'agb',
+        'gameboy-advance',
+        'gba',
+    }),
+    file_extensions=frozenset({
+        '.gba',
+        '.agb',
+    }),
+    platform='Nintendo Game Boy Advance',
+    minimum_size=1024,
+    headers=(
+        GBAHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for GameBoy Advance format ROMs.
 
        GBA ROMs have a mandatory 192 byte header starting at the beginning
@@ -314,26 +334,6 @@ class GameBoyAdvance(FlatROM):
 
        Most commercial ROM images are at least 512 KiB in size, though
        in theory it’s possible for a valid ROM image to be much
-       smaller. The class limits things to at least 4 KiB, but it’s
+       smaller. The class limits things to at least 1 KiB, but it’s
        technically possible to have an even smaller ROM file (though
        you couldn’t do much with it).'''
-    META = FlatROMMeta(
-        name='Nintendo Game Boy Advance Cartridge Dump',
-        id='nintendo-gameboy-advance',
-        aliases=frozenset({
-            'agb',
-            'gameboy-advance',
-            'gba',
-        }),
-        file_extensions=frozenset({
-            '.gba',
-            '.agb',
-        }),
-        platform='Nintendo Game Boy Advance',
-        minimum_size=4096,
-        headers=(
-            GBAHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )

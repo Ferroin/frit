@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING, Final
 from ...types.format import LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
-    from .base import Patch
+    from .base import CreatablePatch, Patch
 
-REGISTRY: Final[LiteAutodetectionRegistry[Patch]] = LiteAutodetectionRegistry()
+REGISTRY: Final[LiteAutodetectionRegistry[CreatablePatch | Patch]] = LiteAutodetectionRegistry()
 
 __all__ = (
     'REGISTRY',

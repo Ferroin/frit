@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from ...rom.base import CompoundROMFormat, ROMPart
 from ...rom.convert import ROMConverter
-from ...rom.flat import FlatROM, FlatROMMeta, HeaderROM, HeaderROMMeta, convert_strip_header
+from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
@@ -924,45 +924,44 @@ class iNESRAHash(RAHeaderlessMD5):
     HEADER_REGEX = re.compile(b'NES\x1a')
 
 
-class iNES(HeaderROM):
+class iNES(
+    HeaderROM,
+    name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)',
+    id='nintendo-entertainment-system-ines',
+    aliases=frozenset({
+        'famicom-ines',
+        'ines',
+        'nes-ines',
+        'nintendo-family-computer-ines',
+    }),
+    file_extensions=frozenset({'.nes'}),
+    platform='Nintendo Entertainment System / Family Computer',
+    minimum_size=16,
+    copier_header=iNESHeader,
+    ra_hash=iNESRAHash,
+    lr_crc=LibRetroCRC,
+):
     '''Class for NES ROMs with classic iNES headers.'''
-    META = HeaderROMMeta(
-        name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)',
-        id='nintendo-entertainment-system-ines',
-        aliases=frozenset({
-            'famicom-ines',
-            'ines',
-            'nes-ines',
-            'nintendo-family-computer-ines',
-        }),
-        file_extensions=frozenset({'.nes'}),
-        platform='Nintendo Entertainment System / Family Computer',
-        minimum_size=16,
-        copier_header=iNESHeader,
-        ra_hash=iNESRAHash,
-        lr_crc=LibRetroCRC,
-    )
 
 
-class NES2(HeaderROM):
+class NES2(
+    HeaderROM,
+    name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
+    id='nintendo-entertainment-system-nes2.0',
+    aliases=frozenset({
+        'famicom-nes2.0',
+        'nes2.0',
+        'nes-nes2.0',
+        'nintendo-family-computer-nes2.0',
+    }),
+    file_extensions=frozenset({'.nes'}),
+    platform='Nintendo Entertainment System / Family Computer',
+    minimum_size=16,
+    copier_header=iNESHeader,
+    ra_hash=iNESRAHash,
+    lr_crc=LibRetroCRC,
+):
     '''Class for NES ROMs with NES 2.0 headers.'''
-    META = HeaderROMMeta(
-        name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
-        id='nintendo-entertainment-system-nes2.0',
-        aliases=frozenset({
-            'famicom-nes2.0',
-            'nes2.0',
-            'nes-nes2.0',
-            'nintendo-family-computer-nes2.0',
-        }),
-        file_extensions=frozenset({'.nes'}),
-        platform='Nintendo Entertainment System / Family Computer',
-        minimum_size=16,
-        copier_header=iNESHeader,
-        ra_hash=iNESRAHash,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[HeaderROM],
@@ -976,25 +975,25 @@ class NES2(HeaderROM):
         return result
 
 
-class NESRaw(FlatROM):
+class NESRaw(
+    FlatROM,
+    name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
+    id='nintendo-entertainment-system-raw',
+    aliases=frozenset({
+        'famicom-raw',
+        'nes-raw',
+        'nintendo-family-computer-raw',
+    }),
+    file_extensions=frozenset({'.nes'}),
+    platform='Nintendo Entertainment System / Family Computer',
+    ra_hash=iNESRAHash,
+    lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-entertainment-system-ines': convert_strip_header,
+        'nintendo-entertainment-system-nes2': convert_strip_header,
+    }),
+):
     '''Class for NES ROMs without headers.'''
-    META = FlatROMMeta(
-        name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
-        id='nintendo-entertainment-system-raw',
-        aliases=frozenset({
-            'famicom-raw',
-            'nes-raw',
-            'nintendo-family-computer-raw',
-        }),
-        file_extensions=frozenset({'.nes'}),
-        platform='Nintendo Entertainment System / Family Computer',
-        ra_hash=iNESRAHash,
-        lr_crc=LibRetroCRC,
-        converter=ROMConverter({
-            'nintendo-entertainment-system-ines': convert_strip_header,
-            'nintendo-entertainment-system-nes2': convert_strip_header,
-        }),
-    )
 
 
 NES: Final = CompoundROMFormat(

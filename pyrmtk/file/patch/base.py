@@ -17,7 +17,7 @@ from .exceptions import InvalidPatch, InvalidSource
 from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
-from ...types.format import FormatBase, FormatMatch, FormatMeta
+from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data
 
@@ -25,26 +25,21 @@ _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class PatchMeta(FormatMeta):
-    '''Dataclass representing information about a patch format.
-
-       `name` is the patch format name.
-
-       `file_extensions` is a frozenset of file extensions for the patch format.
-
-       `id` is the patch format id.
-
-       `create` is a boolean indicating whether the patch format implements patch creation.'''
-    create: bool = False
+class _PatchMeta(_FormatMeta):
+    create: bool
 
     @property
     def info(self: Self) -> infodict:
         return super().info | {
-            'create': self.create,
+            'supports_creation': self.create,
         }
 
 
-class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
+class Patch(
+    FormatBase, ObjectInfo, ROFileBase, ABC,
+    meta=_PatchMeta,
+    base=True,
+):
     '''Abstract base class for patch formats.
 
        Subclasses can access the opened patch file as `self._file`,
@@ -67,7 +62,7 @@ class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
         '_temp_populated',
     )
 
-    META: ClassVar[PatchMeta]
+    META: ClassVar[_PatchMeta]
 
     def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
         if self._match_format(patch) <= FormatMatch.NO_MATCH:
@@ -90,10 +85,26 @@ class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
         self._size = self._source_size
 
     @classmethod
-    def __init_subclass__(cls: type[Patch]) -> None:
-        super().__init_subclass__()
+    def __init_subclass__(
+        cls: type[Patch],
+        /, *,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+    ) -> None:
+        super().__init_subclass__(
+            meta=_PatchMeta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            create=issubclass(cls, CreatablePatch),
+        )
 
-        if hasattr(cls, 'META') and cls.META is not None:
+        if not base:
             REGISTRY.register(cls)
 
     @abstractmethod
@@ -292,6 +303,13 @@ class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
 
         return self._read(size)
 
+
+class CreatablePatch(
+    Patch, ABC,
+    base=True,
+):
+    '''Mixin for patch formats which support patch creation.'''
+    @abstractmethod
     @staticmethod
     def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Generate a patch for the given source and target file.
@@ -305,10 +323,9 @@ class Patch(FormatBase, ObjectInfo, ROFileBase, ABC):
            this method.
 
            The default implementation returns NotImplemented.'''
-        return NotImplemented  # type: ignore
 
     @classmethod
-    def convert(cls: type[Patch], patch: Patch, flags: dict[str, bool | int] = dict()) -> bytes:
+    def convert(cls: type[CreatablePatch], patch: Patch, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Convert a patch to the current patch format.
 
            The source patch is specified as a Patch object.

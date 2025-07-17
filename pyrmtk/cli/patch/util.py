@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import click
 
 from ..util import ExitStatus, log_message
-from ...file.patch import REGISTRY, InvalidPatch, Patch, load_patch
+from ...file.patch import REGISTRY, CreatablePatch, InvalidPatch, Patch, load_patch
 from ...types.exceptions import PyRMTKException
 
 if TYPE_CHECKING:
@@ -21,6 +21,17 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 PATCH_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
+
+
+def get_creatable_patch(ctx: click.Context, fmt: str) -> CreatablePatch:
+    '''Get a CreatablePatch instance of the given format.'''
+    p = cast(CreatablePatch | Patch, REGISTRY[fmt])
+
+    if not isinstance(p, CreatablePatch):
+        log_message(_logger, logging.ERROR, f'{fmt} does not support patch creation')
+        ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    return p
 
 
 def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:

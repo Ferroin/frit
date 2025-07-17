@@ -13,7 +13,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final
 
 from ...rom.base import CompoundROMFormat
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
@@ -37,6 +37,7 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 [ -~\0]{15}                                                      # Game title
 .{13}                                                            # Remaining header fields
 ''', re.VERBOSE | re.DOTALL)
+GB_MIN_CART_SIZE: Final = 32768
 
 
 class CGB(StrEnum):
@@ -518,52 +519,51 @@ class GBHeader(FlatHeader):
     )
 
 
-class GameBoyCGBUnsupported(FlatROM):
+class GameBoyCGBUnsupported(
+    FlatROM,
+    name='Nintendo Game Boy Cartridge Dump (CGB Unsupported)',
+    id='nintendo-gameboy-cgb-unsupported',
+    aliases=frozenset({
+        'gameboy-cgb-unsupported',
+        'gb-cgb-unsupported',
+    }),
+    file_extensions=frozenset({
+        '.gb',
+        '.sgb',
+    }),
+    platform='Nintendo Game Boy',
+    minimum_size=GB_MIN_CART_SIZE,
+    headers=(
+        GBHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for GameBoy format ROMs that only support original hardware.'''
-    META = FlatROMMeta(
-        name='Nintendo Game Boy Cartridge Dump (CGB Unsupported)',
-        id='nintendo-gameboy-cgb-unsupported',
-        aliases=frozenset({
-            'gameboy-cgb-unsupported',
-            'gb-cgb-unsupported',
-        }),
-        file_extensions=frozenset({
-            '.gb',
-            '.sgb',
-        }),
-        platform='Nintendo Game Boy',
-        minimum_size=32 * 1024,
-        headers=(
-            GBHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
 
 
-class GameBoyCGBSupported(FlatROM):
+class GameBoyCGBSupported(
+    FlatROM,
+    name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
+    id='nintendo-gameboy-cgb-supported',
+    aliases=frozenset({
+        'gameboy-cgb-supported',
+        'gb-cgb-supported',
+    }),
+    file_extensions=frozenset({
+        '.gb',
+        '.gbc',
+        '.sgb',
+    }),
+    platform='Nintendo Game Boy',
+    minimum_size=GB_MIN_CART_SIZE,
+    headers=(
+        GBHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for GameBoy format ROMs with GameBoy Color support.'''
-    META = FlatROMMeta(
-        name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
-        id='nintendo-gameboy-cgb-supported',
-        aliases=frozenset({
-            'gameboy-cgb-supported',
-            'gb-cgb-supported',
-        }),
-        file_extensions=frozenset({
-            '.gb',
-            '.gbc',
-            '.sgb',
-        }),
-        platform='Nintendo Game Boy',
-        minimum_size=32 * 1024,
-        headers=(
-            GBHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -592,26 +592,25 @@ GameBoy: Final = CompoundROMFormat(
 )
 
 
-class GameBoyColor(FlatROM):
+class GameBoyColor(
+    FlatROM,
+    name='Nintendo Game Boy Color Cartridge Dump',
+    id='nintendo-gameboy-color',
+    aliases=frozenset({
+        'cgb',
+        'gameboy-color',
+        'gbc',
+    }),
+    file_extensions=frozenset({'.gbc'}),
+    platform='Nintendo Game Boy Color',
+    minimum_size=GB_MIN_CART_SIZE,
+    headers=(
+        GBHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for GameBoyColor format ROMs'''
-    META = FlatROMMeta(
-        name='Nintendo Game Boy Color Cartridge Dump',
-        id='nintendo-gameboy-color',
-        aliases=frozenset({
-            'cgb',
-            'gameboy-color',
-            'gbc',
-        }),
-        file_extensions=frozenset({'.gbc'}),
-        platform='Nintendo Game Boy Color',
-        minimum_size=32 * 1024,
-        headers=(
-            GBHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

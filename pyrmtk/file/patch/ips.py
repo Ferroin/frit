@@ -13,7 +13,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Any, Final, Self, cast
 
-from .base import Patch, PatchMeta
+from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
 from ...struct import Field, FieldType, Structure
@@ -158,8 +158,15 @@ class IPSRLERecord:
         }
 
 
-class IPSPatch(Patch):
-    '''Class representing an IPS patch.
+class IPSPatch(
+    CreatablePatch,
+    name='IPS/IPS32 Patch',
+    id='ips',
+    file_extensions=frozenset({
+        '.ips',
+    }),
+):
+    '''Class representing an IPS or IPS32 patch.
 
        IPS patches start with the exact string 'PATCH', which is then
        followed by one or more patch entries consisting of:
@@ -184,15 +191,6 @@ class IPSPatch(Patch):
     __slots__ = (
         '_records',
         '_patched_ranges',
-    )
-
-    META = PatchMeta(
-        name='IPS Patch',
-        file_extensions=frozenset({
-            '.ips',
-        }),
-        id='ips',
-        create=True,
     )
 
     def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:

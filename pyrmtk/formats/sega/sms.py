@@ -14,7 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeaderMeta, FlatHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
@@ -687,34 +687,33 @@ class SDSCHeader(FlatHeader):
     )
 
 
-class MasterSystem(FlatROM):
+class MasterSystem(
+    FlatROM,
+    name='Sega Master System / Mark III cartridge dump',
+    id='sega-master-system',
+    aliases=frozenset({
+        'sega-mark-iii',
+        'master-system',
+        'mark-iii',
+        'sms',
+    }),
+    file_extensions=frozenset({
+        '.sms',
+        '.bms',
+        '.rom',
+        '.bin',
+    }),
+    platform='Sega Master System / Mark III',
+    minimum_size=0x1fff,
+    headers=(
+        SMSHeader,
+        CodemastersHeader,
+        SDSCHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega Master System ROMs.'''
-    META = FlatROMMeta(
-        name='Sega Master System / Mark III cartridge dump',
-        id='sega-master-system',
-        aliases=frozenset({
-            'sega-mark-iii',
-            'master-system',
-            'mark-iii',
-            'sms',
-        }),
-        file_extensions=frozenset({
-            '.sms',
-            '.bms',
-            '.rom',
-            '.bin',
-        }),
-        platform='Sega Master System / Mark III',
-        minimum_size=0x1fff,
-        headers=(
-            SMSHeader,
-            CodemastersHeader,
-            SDSCHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -728,31 +727,30 @@ class MasterSystem(FlatROM):
         return result
 
 
-class GameGear(FlatROM):
+class GameGear(
+    FlatROM,
+    name='Sega Game Gear cartridge dump',
+    id='sega-game-gear',
+    aliases=frozenset({
+        'game-gear',
+        'gg',
+    }),
+    file_extensions=frozenset({
+        '.gg',
+        '.rom',
+        '.bin',
+    }),
+    platform='Sega Game Gear',
+    minimum_size=0x1fff,
+    headers=(
+        SMSHeader,
+        CodemastersHeader,
+        SDSCHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
     '''Class for Sega Game Gear ROMs.'''
-    META = FlatROMMeta(
-        name='Sega Game Gear cartridge dump',
-        id='sega-game-gear',
-        aliases=frozenset({
-            'game-gear',
-            'gg',
-        }),
-        file_extensions=frozenset({
-            '.gg',
-            '.rom',
-            '.bin',
-        }),
-        platform='Sega Game Gear',
-        minimum_size=0x1fff,
-        headers=(
-            SMSHeader,
-            CodemastersHeader,
-            SDSCHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
-
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

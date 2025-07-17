@@ -9,7 +9,7 @@ import re
 
 from typing import Final
 
-from ...rom.flat import FlatROM, FlatROMMeta
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FlatHeader, VariableHeaderMeta
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
@@ -138,26 +138,26 @@ class VectrexHeader(FlatHeader):
     )
 
 
-class Vectrex(FlatROM):
-    '''Class for Vectrex format ROMs.
+class Vectrex(
+    FlatROM,
+    name='GCE Vectrex Cartridge Dump',
+    id='gce-vectrex',
+    aliases=frozenset({
+        'vectrex',
+    }),
+    file_extensions=frozenset({
+        '.vec',
+    }),
+    platform='GCE Vectrex',
+    minimum_size=5,
+    headers=(
+        VectrexHeader,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for GCE Vectrex format ROMs.
 
        All Vectrex ROMs start with the exact string ‘g GCE’ in
        ASCII. This is usually followed immediately by a space and then
        a four-digit year indicating the copyright year.'''
-    META = FlatROMMeta(
-        name='GCE Vectrex Cartridge Dump',
-        id='gce-vectrex',
-        aliases=frozenset({
-            'vectrex',
-        }),
-        file_extensions=frozenset({
-            '.vec',
-        }),
-        platform='GCE Vectrex',
-        minimum_size=5,
-        headers=(
-            VectrexHeader,
-        ),
-        ra_hash=RAFullMD5,
-        lr_crc=LibRetroCRC,
-    )
