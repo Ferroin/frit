@@ -18,9 +18,10 @@ from typing import Any, ClassVar, Final, Generic, Self, TypeVar
 
 from frozendict import frozendict
 
+from .cache import Cache
 from .exceptions import PyRMTKException
 from .info import ObjectInfo, infodict
-from ..types.cache import Cache
+from .meta import MetaBase, _BaseMetaInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -77,24 +78,25 @@ class FormatMatch(IntEnum):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _FormatMeta(ObjectInfo):
+class _FormatMeta(_BaseMetaInfo):
     '''Meta information about a format.'''
-    name: str
     id: str
     aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
 
     @property
     def info(self: Self) -> infodict:
-        return {
-            'name': self.name,
+        return super().info | {
             'id': self.id,
             'aliases': self.aliases,
             'file_extensions': self.file_extensions,
         }
 
 
-class FormatBase(ABC):
+class FormatBase(
+    MetaBase, ABC,
+    meta=_FormatMeta,
+):
     '''Base class for objects representing files that must match a specific format.
 
        Subclasses that are base classes must specify the class parameter
@@ -132,24 +134,18 @@ class FormatBase(ABC):
         file_extensions: frozenset[str] = frozenset(),
         **kwargs: Any,
     ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            **kwargs,
+        )
+
         if not base:
-            if name is None:
-                raise ValueError('The `name` property must be defined')
-
-            if id is None:
-                raise ValueError('The `id` property must be defined')
-
-            if not file_extensions:
-                raise ValueError('The `file_extensions` property must be defined')
-
             cls._MATCH_CACHE = Cache(maxsize=256)
-            cls.META = meta(
-                name=name,
-                id=id,
-                aliases=aliases,
-                file_extensions=file_extensions,
-                **kwargs,
-            )
 
     @classmethod
     def file_match(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
@@ -178,7 +174,7 @@ T = TypeVar('T', bound=FormatBase)
 M = TypeVar('M', bound=_FormatMeta)
 
 
-class CompoundFormat(Generic[T, M]):
+class CompoundFormat(ObjectInfo, Generic[T, M]):
     '''Class associating a format ID with a group of formats.
 
        Compound formats are used to provide generic IDs that match

@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Base classes for metainformation about PyRMTK objects.
+'''Base classes for user-facing information about PyRMTK objects.
 
    These are used to provide useful, user-friendly, dumps of information
    about internal objects, as well as providing JSON dumps of metadata.'''
