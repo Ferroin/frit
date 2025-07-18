@@ -393,14 +393,16 @@ class A78Header(
        This class supports version 1, 3, and 4 headers.'''
 
 
-class A78RAHash(RAHeaderlessMD5):
+class A78RAHash(
+    RAHeaderlessMD5,
+    header_size=A78Header.META.size,
+    header_regex=re.compile(b'(?s).ATARI7800')
+):
     '''Atari 7800 RetroAchievements hash.
 
        RA looks for the exact ASCII string 'ATARI7800' starting at offset
        0x01 within the file. If found it skips the first 128 bytes,
        if not it hashes the whole file.'''
-    HEADER_SIZE = A78Header.META.size
-    HEADER_REGEX = re.compile(b'(?s).ATARI7800')
 
 
 class Atari7800Headered(

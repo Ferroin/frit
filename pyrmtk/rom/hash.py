@@ -26,13 +26,24 @@ class _ROMHash(ABC):
        instead of this class.'''
     NAME: ClassVar[str]
 
+    @classmethod
+    def __init_subclass__(
+        cls: type[_ROMHash],
+        /, *,
+        name: str,
+    ) -> None:
+        cls.NAME = name
+
     @property
     @abstractmethod
     def value(self: Self) -> str:
         '''Returns a string containing the current value of the hash.'''
 
 
-class FullHash(_ROMHash):
+class FullHash(
+    _ROMHash,
+    name='',
+):
     '''Class for full hashes.
 
        A FullHash will have it’s update method called repeatedly with subsequent blocks of the data to be hashed.'''
@@ -41,7 +52,10 @@ class FullHash(_ROMHash):
         '''Update the hash state based on the specified data.'''
 
 
-class DeferredHash(_ROMHash):
+class DeferredHash(
+    _ROMHash,
+    name='',
+):
     '''Class for deferred hashes.
 
        A deferred hash will have it’s update method called once after
@@ -55,13 +69,14 @@ class DeferredHash(_ROMHash):
 type ROMHash = FullHash | DeferredHash
 
 
-class CRC32(FullHash):
+class CRC32(
+    FullHash,
+    name='crc32',
+):
     '''CRC32 checksum of ROM.'''
     __slots__ = (
         '__value',
     )
-
-    NAME = 'crc32'
 
     def __init__(self: Self) -> None:
         self.__value = 0
@@ -74,14 +89,15 @@ class CRC32(FullHash):
         return f'{self.__value:08x}'
 
 
-class HashlibHash(FullHash):
+class HashlibHash(
+    FullHash,
+    name='hashlib',
+):
     '''Class for hashes using hashlib.'''
     __slots__ = (
         '__name',
         '__state',
     )
-
-    NAME = 'hashlib'
 
     def __init__(self: Self, name: str) -> None:
         self.__name = name
@@ -95,13 +111,14 @@ class HashlibHash(FullHash):
         return self.__state.hexdigest()
 
 
-class RAFullMD5(DeferredHash):
+class RAFullMD5(
+    DeferredHash,
+    name='MD5',
+):
     '''Deferred hash for full-file MD5 for RetroAchievements Hash'''
     __slots__ = (
         '__value',
     )
-
-    NAME = 'MD5'
 
     def __init__(self: Self) -> None:
         self.__value = ''
@@ -114,7 +131,10 @@ class RAFullMD5(DeferredHash):
         return self.__value
 
 
-class RAHeaderlessMD5(FullHash):
+class RAHeaderlessMD5(
+    FullHash,
+    name='Custom (MD5 of headerless ROM)',
+):
     '''Full hash for using MD5 of headerless ROM.
 
        This needs to be subclassed to actually work. Subclasses must
@@ -130,16 +150,24 @@ class RAHeaderlessMD5(FullHash):
 
        Matching is guranteed to be done on at least twice as many bytes
        as the requested header size.'''
-    NAME = 'Custom (MD5 of headerless ROM)'
-
-    HEADER_SIZE: int
-    HEADER_REGEX: re.Pattern
+    _HEADER_SIZE: int
+    _HEADER_REGEX: re.Pattern
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
         self.__has_header = False
         self.__matched = False
         self.__match_data: bytes | None = b''
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[RAHeaderlessMD5],
+        /, *,
+        header_size: int,
+        header_regex: re.Pattern,
+    ) -> None:
+        cls._HEADER_SIZE = header_size
+        cls._HEADER_REGEX = header_regex
 
     def update(self: Self, data: bytes) -> None:
         if not self.__matched:
@@ -148,11 +176,11 @@ class RAHeaderlessMD5(FullHash):
             else:
                 self.__match_data = data
 
-            if len(self.__match_data) < 2 * self.HEADER_SIZE:
+            if len(self.__match_data) < 2 * self._HEADER_SIZE:
                 return
 
-            if self.HEADER_REGEX.match(self.__match_data):
-                data = self.__match_data[self.HEADER_SIZE:]
+            if self._HEADER_REGEX.match(self.__match_data):
+                data = self.__match_data[self._HEADER_SIZE:]
                 self.__has_header = True
             else:
                 data = self.__match_data
@@ -169,10 +197,11 @@ class RAHeaderlessMD5(FullHash):
         return self.__state.digest().hex()
 
 
-class RANotSupported(DeferredHash):
+class RANotSupported(
+    DeferredHash,
+    name='Not Supported',
+):
     '''Deferred has for marking a format as not supported by RetroAchievements.'''
-    NAME = 'Not Supported'
-
     def update(self: Self, rom: ROM) -> None: ...
 
     @property
@@ -180,13 +209,14 @@ class RANotSupported(DeferredHash):
         return 'Not Supported'
 
 
-class LibRetroCRC(DeferredHash):
+class LibRetroCRC(
+    DeferredHash,
+    name='CRC32 of ROM',
+):
     '''Deferred hash for libretro CRC key as CRC32 of ROM.'''
     __slots__ = (
         '__value',
     )
-
-    NAME = 'CRC32 of ROM'
 
     def __init__(self: Self) -> None:
         self.__value = ''

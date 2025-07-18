@@ -762,12 +762,13 @@ class N64BSHeader(
     '''ROM header class for Nintendo 64 cartridge dumps in byte-swapped byte order.'''
 
 
-class N64LEMD5(FullHash):
+class N64LEMD5(
+    FullHash,
+    name='Custom (MD5 of big endian ROM)',
+):
     __slots__ = (
         '__state',
     )
-
-    NAME = 'MD5 of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
@@ -780,12 +781,13 @@ class N64LEMD5(FullHash):
         return self.__state.digest().hex()
 
 
-class N64BSMD5(FullHash):
+class N64BSMD5(
+    FullHash,
+    name='Custom (MD5 of big endian ROM)',
+):
     __slots__ = (
         '__state',
     )
-
-    NAME = 'MD5 of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
@@ -798,12 +800,13 @@ class N64BSMD5(FullHash):
         return self.__state.digest().hex()
 
 
-class N64LELRCRC(FullHash):
+class N64LELRCRC(
+    FullHash,
+    name='Libretro CRC of big endian ROM',
+):
     __slots__ = (
         '__state',
     )
-
-    NAME = 'Libretro CRC of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = 0
@@ -822,12 +825,13 @@ class N64LELRCRC(FullHash):
         return f'{self.__state:08X}|crc'
 
 
-class N64BSLRCRC(FullHash):
+class N64BSLRCRC(
+    FullHash,
+    name='Libretro CRC of big endian ROM',
+):
     __slots__ = (
         '__state',
     )
-
-    NAME = 'Libretro CRC of big endian ROM'
 
     def __init__(self: Self) -> None:
         self.__state = 0

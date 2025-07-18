@@ -942,14 +942,16 @@ class iNESHeader(
        - The magic number at the start of the header is correct.'''
 
 
-class iNESRAHash(RAHeaderlessMD5):
+class iNESRAHash(
+    RAHeaderlessMD5,
+    header_size=iNESHeader.META.size,
+    header_regex=re.compile(b'NES\x1a'),
+):
     '''iNES RetroAchievements hash.
 
        RA looks for the exact byte string b'NES\\x1a' starting at offset
        0x00 within the file. If found it skips the first 16 bytes,
        if not it hashes the whole file.'''
-    HEADER_SIZE = iNESHeader.META.size
-    HEADER_REGEX = re.compile(b'NES\x1a')
 
 
 class iNES(

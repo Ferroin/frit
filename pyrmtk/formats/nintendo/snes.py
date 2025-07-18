@@ -895,7 +895,10 @@ class SNESCartHeader(
        content.'''
 
 
-class SNESRAHash(FullHash):
+class SNESRAHash(
+    FullHash,
+    name='Custom (MD5 of headerless ROM)',
+):
     '''SNES RetroAchievements hash.
 
        RA looks at the file size to identify if there is a file header
@@ -908,8 +911,6 @@ class SNESRAHash(FullHash):
         '__state1',
         '__state2',
     )
-
-    NAME = 'Custom (MD5 of headerless ROM)'
 
     def __init__(self: Self) -> None:
         self.__state1 = hashlib.md5(usedforsecurity=False)
