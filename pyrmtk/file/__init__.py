@@ -4,18 +4,111 @@
 '''File access interface for pyrmtk.
 
    This provides a high-level interface intended to operate consistently
-   with how most emulators would interact with the ROM files.
-
-   Archive and compression support is done in the pyrmtk.file.handler
-   sub-package.'''
+   with how most emulators would interact with the ROM files.'''
 
 
 from __future__ import annotations
 
-from .patch import InvalidPatch, InvalidSource, PatchError
+import logging
+
+from dataclasses import dataclass
+from itertools import chain
+from typing import TYPE_CHECKING, Final, cast
+
+from . import container, patch, tempfile
+from ..types.exceptions import SoftPatchFailed
+from ..types.file import ROBinaryFile, WRBinary
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _FileObjectInfo:
+    file: ROBinaryFile
+    patches: Sequence[patch.Patch]
+    unpatched_file: ROBinaryFile
+    path: Path
+    member: str | None
+
+
+def open_file(
+    filename: Path,
+    /, *,
+    patches: Sequence[str | Path | patch.Patch] = [],
+    autopatch: bool = False,
+    handle_containers: bool = True,
+) -> _FileObjectInfo:
+    '''Open a file, processing patches and containers as requested.'''
+    member: str | None = None
+
+    if handle_containers:
+        match container.REGISTRY.detect_format(filename):
+            case [(C, _)]:
+                file: tempfile.SpooledCompressedTempFile | ROBinaryFile = tempfile.SpooledCompressedTempFile()
+                _cont = C(filename)
+
+                try:
+                    member = _cont.name
+                except AttributeError:
+                    file = filename.open('rb')
+                else:
+                    _cont.extract(cast(WRBinary, file))
+                    file.seek(0, 0)
+                    filename = _cont.path
+            case []:
+                file = filename.open('rb')
+            case _:
+                raise ValueError(f'Multiple cotainer formats match {filename}')
+    else:
+        file = filename.open('rb')
+
+    applied_patches = []
+    patched = file
+
+    if autopatch:
+        autopatches = patch.get_autopatches(filename)
+    else:
+        autopatches = []
+
+    if patches or autopatches:
+        for p in chain(autopatches, patches):
+            match p:
+                case str() | Path():
+                    match patch.REGISTRY.detect_format(Path(p)):
+                        case []:
+                            raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
+                        case [(fmt, _)]:
+                            applied_patches.append(patch.load_patch(Path(p), fmt))
+                        case _:
+                            raise SoftPatchFailed(f'Multiple patch formats match {patch}')
+                case patch.Patch():
+                    applied_patches.append(p)
+                case _:
+                    raise SoftPatchFailed(f'Invalid patch specification: {patch}')
+
+            new_data = tempfile.SpooledCompressedTempFile()
+            _logger.info(f'Softpatching {filename} with {applied_patches[-1].name}')
+            applied_patches[-1].apply(patched, new_data)
+            patched = new_data
+            patched.seek(0)
+
+        file.seek(0)
+
+    return _FileObjectInfo(
+        file=patched,
+        patches=applied_patches,
+        unpatched_file=file,
+        path=filename,
+        member=member,
+    )
+
 
 __all__ = (
-    'InvalidPatch',
-    'InvalidSource',
-    'PatchError',
+    'container',
+    'patch',
+    'tempfile',
 )

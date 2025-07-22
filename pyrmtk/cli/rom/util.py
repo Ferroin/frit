@@ -13,7 +13,7 @@ import click
 
 from ..patch.util import get_patch
 from ..util import ExitStatus, log_message
-from ...rom.registry import REGISTRY
+from ...registry import FORMAT_REGISTRY
 from ...types.exceptions import PyRMTKException
 
 _logger: Final = logging.getLogger(__name__)
@@ -27,9 +27,9 @@ if TYPE_CHECKING:
 ROM_ID_TYPE: Final = click.Choice(
     sorted(
         list(set(
-            list(REGISTRY.formats.keys()) +
-            list(REGISTRY.compound.keys()) +
-            list(REGISTRY.aliases.keys())
+            list(FORMAT_REGISTRY.formats.keys()) +
+            list(FORMAT_REGISTRY.compound.keys()) +
+            list(FORMAT_REGISTRY.aliases.keys())
         ))
     ),
     case_sensitive=False,
@@ -62,7 +62,7 @@ def get_rom(
         apply_patches = []
 
     if fmt is not None:
-        if f := REGISTRY.get(fmt, None):
+        if f := FORMAT_REGISTRY.get(fmt, None):
             try:
                 return f(
                     path,
@@ -80,7 +80,7 @@ def get_rom(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match REGISTRY.detect_format(path, apply_patches, autopatch):
+        match FORMAT_REGISTRY.detect_format(path, apply_patches, autopatch):
             case []:
                 log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
@@ -88,7 +88,7 @@ def get_rom(
                 f = Format
             case formats:
                 click.echo(f'Multiple ROM formats detected: {" ".join([x[0].META.id for x in formats])}')
-                f = REGISTRY[click.prompt(
+                f = FORMAT_REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
                     show_choices=True,

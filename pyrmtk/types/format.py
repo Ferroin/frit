@@ -343,6 +343,13 @@ class _RegistryBase(Generic[T, M]):
 
         return fmt
 
+    def extension_match(self: Self, name: str) -> bool:
+        '''Return True if the specified filename has an extension that matches a registered format.'''
+        extensions = frozenset.union(*[x.META.file_extensions for x in self._formats.values()])
+        ext = Path(name).suffix
+
+        return ext in extensions
+
     def detect_format(
         self: Self,
         /,

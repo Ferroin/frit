@@ -14,7 +14,3 @@ class ROMException(PyRMTKException):
 
 class ROMTooSmall(ROMException):
     '''Raised when a ROM is too small for the format it is being processed as.'''
-
-
-class SoftPatchFailed(ROMException):
-    '''Raised when softpatching a ROM failed.'''

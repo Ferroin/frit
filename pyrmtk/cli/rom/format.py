@@ -15,7 +15,7 @@ import click
 from .util import ROM_ID_TYPE
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, log_message
-from ...rom.registry import REGISTRY
+from ...registry import FORMAT_REGISTRY
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -30,10 +30,10 @@ def format_list(
     aliases: bool = False
 ) -> None:
     '''List supported ROM formats.'''
-    formats = set(REGISTRY.keys())
+    formats = set(FORMAT_REGISTRY.keys())
 
     if aliases:
-        formats |= set(REGISTRY.aliases.keys())
+        formats |= set(FORMAT_REGISTRY.aliases.keys())
 
     click.echo(dump_yaml(sorted([x for x in formats])))
 
@@ -46,11 +46,11 @@ def format_info(
     format_id: str,
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
-    if format_id not in REGISTRY:
+    if format_id not in FORMAT_REGISTRY:
         log_message(_logger, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    click.echo(REGISTRY[format_id].META.yaml)
+    click.echo(FORMAT_REGISTRY[format_id].META.yaml)
 
 
 @click.command()
@@ -87,7 +87,7 @@ def detect(
 
        Scans the contents of ROMFILE to determine what format it is.'''
     try:
-        detected = REGISTRY.detect_format(
+        detected = FORMAT_REGISTRY.detect_format(
             path=romfile,
             formats=fmt,
             return_all=include_all,

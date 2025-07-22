@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Any, Final, Literal, Self, overload
 
 import pyzstd
 
@@ -96,7 +96,7 @@ class RWSeekableZstdWrapper(RWFileBase):
     def __init__(self: Self, path: str | Path, level: int = 3, max_block: int = 1024 * 1024) -> None:
         self.__file = pyzstd.SeekableZstdFile(
             path,
-            mode='w+b',
+            mode='wb',
             level_or_option=level,
             max_frame_content_size=max_block,
         )
@@ -130,6 +130,52 @@ class RWSeekableZstdWrapper(RWFileBase):
     @property
     def closed(self: Self) -> bool:
         return self.__file.closed
+
+
+@overload
+def open(
+    filename: str | Path,
+    mode: Literal['rb'],
+    *_args: Any,
+    level: int = 22,
+    max_block: int = 1024 * 1024,
+    **_kwargs: Any,
+) -> ZstdWrapper | ROSeekableZstdWrapper: ...
+
+
+@overload
+def open(
+    filename: str | Path,
+    mode: Literal['wb'],
+    *_args: Any,
+    level: int = 22,
+    max_block: int = 1024 * 1024,
+    **_kwargs: Any,
+) -> RWSeekableZstdWrapper: ...
+
+
+def open(
+    filename: str | Path,
+    mode: Literal['rb'] | Literal['wb'],
+    *_args: Any,
+    level: int = 22,
+    max_block: int = 1024 * 1024,
+    **_kwargs: Any,
+) -> ZstdWrapper | ROSeekableZstdWrapper | RWSeekableZstdWrapper:
+    match mode:
+        case 'rb':
+            if pyzstd.SeekableZstdFile.is_seekable_format_file(filename):
+                return ROSeekableZstdWrapper(filename)
+
+            return ZstdWrapper(filename)
+        case 'wb':
+            return RWSeekableZstdWrapper(
+                filename,
+                level=level,
+                max_block=max_block,
+            )
+        case _:
+            raise ValueError('Mode must be "rb" or "wb"')
 
 
 __all__ = (

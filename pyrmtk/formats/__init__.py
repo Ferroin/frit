@@ -3,14 +3,16 @@
 
 '''ROM format handling for pyrmtk.
 
-   Most users will want to use the pyrmtk.rom.registry module to do
-   format lookups instead of interacting directly with pyrmtk.formats.'''
+   Most users will want to use the REGISTRY object to do format lookups
+   instead of directly interacting with the format modules themselves.'''
 
 from __future__ import annotations
 
 from . import atari, gce, nintendo, sega
+from ..registry import FORMAT_REGISTRY as REGISTRY
 
 __all__ = (
+    'REGISTRY',
     'atari',
     'gce',
     'nintendo',

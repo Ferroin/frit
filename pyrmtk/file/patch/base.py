@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any, ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
-from .registry import REGISTRY
 from ..tempfile import SpooledCompressedTempFile
+from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import ObjectInfo, infodict
@@ -26,7 +26,7 @@ _logger: Final = logging.getLogger(__name__)
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _PatchMeta(_FormatMeta):
-    create: bool
+    create: bool = False
 
     @property
     def info(self: Self) -> infodict:
@@ -93,6 +93,7 @@ class Patch(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
+        **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
             meta=_PatchMeta,
@@ -101,11 +102,11 @@ class Patch(
             id=id,
             aliases=aliases,
             file_extensions=file_extensions,
-            create=issubclass(cls, CreatablePatch),
+            **kwargs,
         )
 
         if not base:
-            REGISTRY.register(cls)
+            PATCH_REGISTRY.register(cls)
 
     @abstractmethod
     def __eq__(self: Self, other: Any) -> bool:
@@ -309,8 +310,29 @@ class CreatablePatch(
     base=True,
 ):
     '''Mixin for patch formats which support patch creation.'''
-    @abstractmethod
+    @classmethod
+    def __init_subclass__(
+        cls: type[CreatablePatch],
+        /, *,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            create=True,
+            **kwargs,
+        )
+
     @staticmethod
+    @abstractmethod
     def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
         '''Generate a patch for the given source and target file.
 

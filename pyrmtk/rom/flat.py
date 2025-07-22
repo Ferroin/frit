@@ -12,17 +12,15 @@ import logging
 import os
 
 from dataclasses import dataclass
-from itertools import chain
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from frozendict import frozendict
 
 from .base import ROM, ROMConverter, ROMFile, ROMFileRegion, _ROMMeta
-from .exceptions import SoftPatchFailed
 from .hash import DeferredHash, FullHash, Hashes
 from .header.exceptions import BadHeader
-from ..file.patch import REGISTRY as PatchRegistry, Patch, get_autopatches, load_patch
-from ..file.tempfile import SpooledCompressedTempFile
+from ..file import open_file
+from ..file.patch import Patch
 from ..types.format import FormatMatch
 from ..util import copy_file_data
 
@@ -152,42 +150,18 @@ class FlatROM(
     ) -> None:
         super().__init__(path)
 
-        file = path.open('rb')
-        patched: ROBinary = file
-        self.__patches = []
+        file_info = open_file(
+            path,
+            patches=patches,
+            autopatch=autopatch,
+            handle_containers=True,
+        )
 
-        if autopatch:
-            autopatches = get_autopatches(path)
-        else:
-            autopatches = []
+        self.__patches = file_info.patches
 
-        if patches or autopatches:
-            for patch in chain(autopatches, patches):
-                match patch:
-                    case str() | Path():
-                        match PatchRegistry.detect_format(Path(patch)):
-                            case []:
-                                raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
-                            case [(fmt, _)]:
-                                self.__patches.append(load_patch(Path(patch), fmt))
-                            case _:
-                                raise SoftPatchFailed(f'Multiple patch formats match {patch}')
-                    case Patch():
-                        self.__patches.append(patch)
-                    case _:
-                        raise SoftPatchFailed(f'Invalid patch specification: {patch}')
-
-                new_data = SpooledCompressedTempFile()
-                _logger.info(f'Softpatching {path} with {self.__patches[-1].name}')
-                self.__patches[-1].apply(patched, new_data)
-                patched = new_data
-                patched.seek(0)
-
-            file.seek(0)
-
-        self._parts['raw'] = ROMFile(file=file, name=path.name)
-        self._parts['patched'] = ROMFile(file=patched, name=path.name)
-        self._parts['data'] = ROMFile(file=patched, name='ROM data')
+        self._parts['raw'] = ROMFile(file=file_info.unpatched_file, name=path.name)
+        self._parts['patched'] = ROMFile(file=file_info.file, name=path.name)
+        self._parts['data'] = ROMFile(file=file_info.file, name='ROM data')
 
         self.__hashes: Hashes | None = None
         headers: list[FixedHeader | VariableHeader] = []

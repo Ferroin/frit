@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 from . import bps, ips, ups
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
-from .registry import REGISTRY
+from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

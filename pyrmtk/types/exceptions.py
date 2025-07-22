@@ -8,4 +8,7 @@ from __future__ import annotations
 
 class PyRMTKException(Exception):
     '''Base exception type for all exceptions raised by pyrmtk code.'''
-    pass
+
+
+class SoftPatchFailed(PyRMTKException):
+    '''Raised when softpatching a file failed.'''

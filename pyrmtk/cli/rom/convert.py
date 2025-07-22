@@ -15,7 +15,7 @@ import click
 from .util import ROM_ID_TYPE, get_rom
 from ..patch.util import PATCH_ID_TYPE
 from ..util import ExitStatus, log_message
-from ...rom.registry import REGISTRY
+from ...registry import FORMAT_REGISTRY
 from ...types.format import CompoundFormat
 
 _logger: Final = logging.getLogger(__name__)
@@ -99,7 +99,7 @@ def convert(
        For information about what formats can be converted to a given
        output format, see the output of `pyrmtk rom format info` for
        the output format.'''
-    R = REGISTRY[outputformat]
+    R = FORMAT_REGISTRY[outputformat]
     rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch)
 
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
