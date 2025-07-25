@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
 from typing import Any, ClassVar, Self
 
@@ -49,12 +50,12 @@ class MetaBase:
                 raise ValueError(f'name must be defined for class {cls.__name__}')
 
             for arg in [
-                x.name for x in fields(meta) if x.default != MISSING or x.default_factory != MISSING
+                x.name for x in fields(meta) if x.default == MISSING and x.default_factory == MISSING and x.name != 'name'
             ]:
                 if kwargs[arg] is None:
                     raise ValueError(f'{arg} must be defined for class {cls.__name__}')
 
-                if hasattr(kwargs[arg], '__len__') and len(kwargs[arg]) == 0:
+                if isinstance(kwargs[arg], Sized) and len(kwargs[arg]) == 0:
                     raise ValueError(f'{arg} must be defined for class {cls.__name__}')
 
             cls.META = meta(

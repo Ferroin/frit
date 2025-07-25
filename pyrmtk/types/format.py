@@ -157,12 +157,12 @@ class FormatBase(
             kwargs,
         )
 
-        try:
+        if key in cls._MATCH_CACHE:
             return cls._MATCH_CACHE[key]
-        except KeyError:
-            ret = cls._match_format(path, *args, **kwargs)
-            cls._MATCH_CACHE[key] = ret
-            return ret
+
+        ret = cls._match_format(path, *args, **kwargs)
+        cls._MATCH_CACHE[key] = ret
+        return ret
 
     @classmethod
     @abstractmethod
