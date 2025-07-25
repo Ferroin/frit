@@ -8,20 +8,22 @@ from __future__ import annotations
 import types
 
 from abc import ABC, abstractmethod
-from collections.abc import Generator, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
-from .registry import REGISTRY
+from .hash import DeferredHash, FullHash, Hashes
+from ..file import open_file
+from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import ObjectInfo, infodict
 
 if TYPE_CHECKING:
-    from .hash import DeferredHash, FullHash, Hashes
+    from ..file.patch import Patch
     from ..types.file import ROBinary
 
 
@@ -31,7 +33,7 @@ class _ROMMeta(_FormatMeta):
     ra_hash: type[DeferredHash | FullHash]
     lr_crc: type[DeferredHash | FullHash]
     supports_softpatching: bool
-    converter: ROMConverter | None
+    converter: ROMConverter = dc_field(default_factory=ROMConverter)
 
 
 class ROMPart(ABC):
@@ -265,7 +267,7 @@ class ROM(
         )
 
         if not base:
-            REGISTRY.register(cls)
+            FORMAT_REGISTRY.register(cls)
 
     def __contains__(self: Self, key: Any) -> bool:
         return key in self._parts
@@ -278,6 +280,11 @@ class ROM(
 
     def __getitem__(self: Self, key: Any) -> ROMPart:
         return self._parts[key]
+
+    @property
+    @abstractmethod
+    def _hash_data(self: Self) -> ROMPart:
+        '''Provides a ROMPart that presents the data to actually be hashed when hashing the ROM.'''
 
     @property
     def path(self: Self) -> Path:
@@ -294,11 +301,30 @@ class ROM(
         }
 
     @classmethod
-    def _match_format(cls: type[ROM], path: Path) -> FormatMatch:
-        if path.suffix == '.bin' and '.bin' in cls.META.file_extensions:
+    def _match_format(
+        cls: type[ROM],
+        path: Path,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        info = open_file(
+            path,
+            patches=patches if cls.META.supports_softpatching else [],
+            autopatch=autopatch and cls.META.supports_softpatching,
+            handle_containers=True,
+        )
+
+        if info.member:
+            suffix = Path(info.member).suffix
+        else:
+            suffix = path.suffix
+
+        if suffix == '.bin' and '.bin' in cls.META.file_extensions:
             return FormatMatch.POSSIBLE_MATCH
 
-        if path.suffix in cls.META.file_extensions:
+        if suffix in cls.META.file_extensions:
             return FormatMatch.EXTENSION_MATCH
 
         return FormatMatch.NO_MATCH
@@ -310,10 +336,6 @@ class ROM(
             return NotImplemented  # type: ignore
 
         return cls.META.converter(source, target)
-
-    @abstractmethod
-    def _hash_data(self: Self) -> Generator[bytes, None, None]:
-        '''Return a generator that produces the data which should be processed when computing hashes of the ROM.'''
 
     @property
     def hashes(self: Self) -> Hashes:
@@ -363,7 +385,7 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
             supports_softpatching=supports_softpatching,
         )
 
-        REGISTRY.register(self)
+        FORMAT_REGISTRY.register(self)
 
     @property
     def info(self: Self) -> infodict:

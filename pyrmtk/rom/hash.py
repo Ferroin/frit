@@ -284,7 +284,9 @@ class Hashes(ObjectInfo, Mapping[str, str]):
         if self.__populated:
             return
 
-        for block in self.__rom._hash_data():
+        self.__rom._hash_data.seek(0, 0)
+
+        while block := self.__rom._hash_data.read(1024 * 1024):
             for fh in self.__full:
                 fh.update(block)
 
@@ -295,6 +297,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
 
     @property
     def info(self: Self) -> infodict:
+        self.__populate_hashes()
         return {
             k: v.value for k, v in self.__map.items()
         }

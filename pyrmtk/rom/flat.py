@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from frozendict import frozendict
 
-from .base import ROM, ROMConverter, ROMFile, ROMFileRegion, _ROMMeta
+from .base import ROM, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
 from .hash import DeferredHash, FullHash, Hashes
 from .header.exceptions import BadHeader
 from ..file import open_file
@@ -25,7 +25,7 @@ from ..types.format import FormatMatch
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from .header.core import FixedHeader, VariableHeader
@@ -212,19 +212,15 @@ class FlatROM(
             lr_crc=lr_crc,
             supports_softpatching=True,
             converter=converter,
+            minimum_size=minimum_size,
+            word_size=word_size,
+            headers=headers,
             **kwargs,
         )
 
-    def _hash_data(self: Self) -> Generator[bytes, None, None]:
-        def inner() -> Generator[bytes, None, None]:
-            self._parts['patched'].seek(0, 0)
-            block = self._parts['patched'].read(1024 * 1024)
-
-            while block:
-                yield block
-                block = self._parts['patched'].read(1024 * 1024)
-
-        return inner()
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['patched']
 
     @property
     def info(self: Self) -> infodict:
@@ -272,7 +268,7 @@ class FlatROM(
            in the header data entries themselves by specifying appropriate
            validation functions instead of overriding this method.'''
         check_data = [
-            x.name for x in header.META.data if x.validate is not None and not x.must_validate
+            x.name for x in header.META.data if x.validator is not None and not x.must_validate
         ]
 
         if not check_data:
@@ -319,8 +315,19 @@ class FlatROM(
         return result
 
     @classmethod
-    def _match_format(cls: type[FlatROM], path: Path) -> FormatMatch:
-        base_match = super()._match_format(path)
+    def _match_format(
+        cls: type[FlatROM],
+        path: Path,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        base_match = super()._match_format(
+            path,
+            patches=patches,
+            autopatch=autopatch,
+        )
 
         if base_match < FormatMatch.NO_MATCH:
             return base_match
@@ -330,40 +337,48 @@ class FlatROM(
         has_headers = True
         headers: dict[str, FixedHeader | VariableHeader] = dict()
 
-        with path.open('rb') as file:
-            cur = file.tell()
-            size = file.seek(0, os.SEEK_END)
-            file.seek(0, os.SEEK_SET)
+        info = open_file(
+            path,
+            patches=patches if cls.META.supports_softpatching else [],
+            autopatch=autopatch and cls.META.supports_softpatching,
+            handle_containers=True,
+        )
 
-            if size < cls.META.minimum_size:
-                return FormatMatch.INVALID
+        file = info.file
 
-            if size % cls.META.word_size != 0:
-                return FormatMatch.INVALID
+        cur = file.tell()
+        size = file.seek(0, os.SEEK_END)
+        file.seek(0, os.SEEK_SET)
 
-            for hdr in cls.META.headers:
-                try:
-                    header = hdr(file)
-                except BadHeader:
-                    if hdr.META.required:
-                        return FormatMatch.BAD_STRUCTURE
-                    else:
-                        continue
+        if size < cls.META.minimum_size:
+            return FormatMatch.INVALID
 
-                headers[header.META.name] = header
+        if size % cls.META.word_size != 0:
+            return FormatMatch.INVALID
 
-            file.seek(cur)
+        for hdr in cls.META.headers:
+            try:
+                header = hdr(file)
+            except BadHeader:
+                if hdr.META.required:
+                    return FormatMatch.BAD_STRUCTURE
+                else:
+                    continue
 
-            if optional_headers and not required_headers and len(headers) < len(optional_headers):
-                has_headers = False
+            headers[header.META.name] = header
 
-            valid = True
+        file.seek(cur)
 
-            for h in headers.values():
-                v = cls._header_valid(h, file)
+        if optional_headers and not required_headers and len(headers) < len(optional_headers):
+            has_headers = False
 
-                if v is not None:
-                    valid = valid and v
+        valid = True
+
+        for h in headers.values():
+            v = cls._header_valid(h, file)
+
+            if v is not None:
+                valid = valid and v
 
         ret = FormatMatch.NO_MATCH
 
@@ -379,7 +394,7 @@ class FlatROM(
             case (FormatMatch.POSSIBLE_MATCH, False, False):
                 ret = FormatMatch.POSSIBLE_MATCH
 
-        if ret <= FormatMatch.NO_MATCH:
+        if ret <= FormatMatch.NO_MATCH or not headers:
             return ret
 
         return cls._extra_match_checks(
@@ -481,8 +496,10 @@ class HeaderROM(
             platform=platform,
             ra_hash=ra_hash,
             lr_crc=lr_crc,
-            supports_softpatching=True,
             converter=converter,
+            minimum_size=minimum_size,
+            word_size=word_size,
+            headers=headers,
             copier_header=copier_header,
             **kwargs,
         )

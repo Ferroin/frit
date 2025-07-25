@@ -35,8 +35,11 @@ class ROMConverter:
         '__converters',
     )
 
-    def __init__(self: Self, converters: Mapping[str, Callable[[ROM, Path], None]]) -> None:
+    def __init__(self: Self, converters: Mapping[str, Callable[[ROM, Path], None]] = dict()) -> None:
         self.__converters = converters
+
+    def __bool__(self: Self) -> bool:
+        return bool(self.__converters)
 
     def __call__(self: Self, rom: ROM, target: Path) -> None | types.NotImplementedType:
         if rom.META.id in self.__converters:

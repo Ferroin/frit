@@ -130,12 +130,8 @@ class _FlatHeader(
         self._offset = 0
         self._raw = b''
         self.__rcheck_keys: set[str] = set()
-
         self._init_header(file)
-
-        for item in self.META.data:
-            if item.must_validate:
-                self.__populate_data_item(item.name)
+        self._validate_required_fields()
 
     @classmethod
     def __init_subclass__(
@@ -162,6 +158,11 @@ class _FlatHeader(
     @abstractmethod
     def _init_header(self: Self, file: ROBinary) -> None:
         '''Method to initialize the header content.'''
+
+    def _validate_required_fields(self: Self) -> None:
+        for item in self.META.data:
+            if item.must_validate:
+                self.__populate_data_item(item.name)
 
     def __len__(self: Self) -> int:
         return len(self.META.data)
@@ -344,8 +345,9 @@ class FixedHeader(
                 file.seek(offset, os.SEEK_SET)
 
                 try:
-                    self.__init_fixed_header_from_data(file.read(self.META.size))
                     self.__offset = offset
+                    self.__init_fixed_header_from_data(file.read(self.META.size))
+                    self._validate_required_fields()
                     break
                 except BadHeader:
                     pass
