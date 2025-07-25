@@ -239,4 +239,4 @@ jobs:
       - name: Install python dependencies
         run: poetry install --no-root --only=dev --sync
       - name: Run bandit
-        run: poetry run bandit -r .
+        run: poetry run bandit -c pyproject.toml -r .
