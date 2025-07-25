@@ -571,7 +571,7 @@ class GameBoyCGBSupported(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Game Boy / Game Boy Color cartridge header']['CGB'].value != CGB.SUPPORTED:
+        if headers[GBHeader.META.name]['CGB'].value != CGB.SUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -618,7 +618,7 @@ class GameBoyColor(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Game Boy / Game Boy Color cartridge header']['CGB'] == CGB.UNSUPPORTED:
+        if headers[GBHeader.META.name]['CGB'].value == CGB.UNSUPPORTED:
             return FormatMatch.BAD_STRUCTURE
 
         return result

@@ -45,7 +45,9 @@ SNES_CART_HEADER_REGEX: Final = re.compile(rb'''
 .{16}                          # Extended header data
 [ -~]{20}[ -~\0]               # Cartridge title
 [\x20\x21\x23\x25\x30\x31\x35] # ROM speed and memory map mode
-.{10}                          # Assorted header fields
+.                              # Chipset
+[\x01-\x0e]                    # ROM size
+.{8}                           # Assorted header fields
 .{32}                          # Interrupt table
 ''', re.VERBOSE | re.DOTALL)
 

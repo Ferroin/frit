@@ -711,7 +711,7 @@ class TMSSBoot(
         path: Path,
         result: FormatMatch,
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['Software Type'].value != MDSoftwareType.TMSS_BOOT:
+        if headers[MDHeader.META.name]['Software Type'].value != MDSoftwareType.TMSS_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -743,7 +743,7 @@ class MCDBoot(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['Software Type'].value != MDSoftwareType.MCD_BOOT:
+        if headers[MDHeader.META.name]['Software Type'].value != MDSoftwareType.MCD_BOOT:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -785,7 +785,7 @@ class MegaDrive(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if not headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'].value not in {
+        if headers[MDHeader.META.name]['System Type'].value not in {
             MDSystemType.MEGA_DRIVE,
             MDSystemType.EVERDRIVE,
             MDSystemType.SSF,
@@ -827,7 +827,7 @@ class Pico(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.PICO:
+        if headers[MDHeader.META.name]['System Type'] != MDSystemType.PICO:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -859,7 +859,7 @@ class Sega32X(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.SEGA32X:
+        if headers[MDHeader.META.name]['System Type'] != MDSystemType.SEGA32X:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -892,7 +892,7 @@ class TeraDrive68k(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.TERA68K:
+        if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA68K:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -925,7 +925,7 @@ class TeraDrivex86(
         path: Path,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['Sega Mega Drive / Genesis / 32X cartridge header']['System Type'] != MDSystemType.TERA286:
+        if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA286:
             return FormatMatch.BAD_STRUCTURE
 
         return result
