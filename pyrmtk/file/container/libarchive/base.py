@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 import libarchive
 
 from ..base import Archive, _ContainerMeta
+from ....util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -31,11 +32,13 @@ class LibArchive(
     '''Base class for libarchive-based container plugins.'''
     __slots__ = (
         '__archive',
+        '__file',
     )
     META: ClassVar[_LibArchiveMeta]
 
     def __init__(self: Self, path: Path, member: str | None = None, *args: Any) -> None:
-        self.__archive = libarchive.SeekableArchive(path, format=self.META.libarchive_format)
+        self.__file = path.open('rb')
+        self.__archive = libarchive.SeekableArchive(self.__file, format=self.META.libarchive_format)
 
         super().__init__(path, member, *args)
 
@@ -62,11 +65,11 @@ class LibArchive(
         )
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
-        self.__archive.readpath(member, target)
+        copy_file_data(self.__archive.readstream(member), target)
 
     def _list_members(self: Self) -> Sequence[str]:
         return [x.pathname for x in self.__archive]
 
     @classmethod
     def _structure_match(cls: type[LibArchive], path: Path) -> bool:
-        return cast(bool, libarchive.is_archive(path, format=cls.META.libarchive_format))
+        return cast(bool, libarchive.is_archive(path, formats=(cls.META.libarchive_format,)))

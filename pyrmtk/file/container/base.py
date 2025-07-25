@@ -297,7 +297,7 @@ class _SimpleCompressedProtocol(Protocol):
 
 
 class SimpleCompressed(
-    Container, WritableContainer,
+    Compressed, WritableContainer,
     base=True,
 ):
     '''Base class for simple compressed file container formats.
