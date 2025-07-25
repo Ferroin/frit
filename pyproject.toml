@@ -50,6 +50,7 @@ ruamel-yaml = "^0.18.10"
 types-pyyaml = "^6.0.12.20250402"
 types-zstd = "^1.5.6.7.20250404"
 yamllint = "^1.37.0"
+pyinstrument = "^5.0.3"
 
 [tool.mypy]
 python_version = "3.12"
