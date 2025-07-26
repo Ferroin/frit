@@ -9,6 +9,7 @@ import re
 
 from typing import Final
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
@@ -139,9 +140,12 @@ class PokemonMini(
         '.min',
     }),
     platform='Nintendo Pokemon Mini',
-    minimum_size=0x21cf,
     headers=(
         MiniHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=0x21cf,
+        maximum=2 * 1024 * 1024,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,

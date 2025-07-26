@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
-from ...rom.base import CompoundROMFormat
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
@@ -114,6 +114,11 @@ N64_HEADER_SIZE: Final = 0x40
 N64_IPL3_CSUM_START: Final = 0x00001000
 N64_IPL3_CSUM_SIZE: Final = 0x00100000
 N64_IPL3_CSUM_END: Final = N64_IPL3_CSUM_START + N64_IPL3_CSUM_SIZE
+N64_FILE_SIZE: Final = FileSizeConstraint(
+    minimum=1024 * 1024,
+    maximum=240 * 1024 * 1024,
+    alignment=4,
+)
 
 
 class N64CIC(StrEnum):
@@ -137,7 +142,14 @@ class N64CIC(StrEnum):
 
 
 class N64MediaType(StrEnum):
-    '''Enumerable of media types for Nintendo 64 ROMs.'''
+    '''Enumerable of media types for Nintendo 64 ROMs.
+
+       The ‘Expandable’ types were part of what amounts to an early
+       analog to DLC, the Game Pak would have the base game, and the
+       associated 64DD disk would provide additional content. Only one
+       game was commercially released that used this (F-Zero X).
+
+       The Aleck64 was an arcade hardware platform based on the N64.'''
     GAME_PAK = 'Game Pak'
     DISK = '64DD Disk'
     EXPANDABLE_PAK = 'Expandable Game: Game Pak Part'
@@ -863,11 +875,10 @@ class N64Native(
         '.n64',
     }),
     platform='Nintendo 64',
-    minimum_size=N64_IPL3_CSUM_END,
-    word_size=4,
     headers=(
         N64NativeHeader,
     ),
+    file_size=N64_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
@@ -900,11 +911,10 @@ class N64LittleEndian(
         '.n64',
     }),
     platform='Nintendo 64',
-    minimum_size=N64_IPL3_CSUM_END,
-    word_size=4,
     headers=(
         N64LittleEndianHeader,
     ),
+    file_size=N64_FILE_SIZE,
     ra_hash=N64LEMD5,
     lr_crc=N64LELRCRC,
     converter=ROMConverter({
@@ -939,11 +949,10 @@ class N64ByteSwapped(
         '.n64',
     }),
     platform='Nintendo 64',
-    minimum_size=N64_IPL3_CSUM_END,
-    word_size=4,
     headers=(
         N64BSHeader,
     ),
+    file_size=N64_FILE_SIZE,
     ra_hash=N64BSMD5,
     lr_crc=N64BSLRCRC,
     converter=ROMConverter({
@@ -993,10 +1002,13 @@ class N64DD(
         '.ndd',
     }),
     platform='Nintendo 64',
-    minimum_size=N64_IPL3_CSUM_END,
-    word_size=4,
     headers=(
         N64NativeHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=1024 * 1024,
+        maximum=64 * 1024 * 1024,
+        alignment=4,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,

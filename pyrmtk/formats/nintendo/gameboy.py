@@ -12,7 +12,7 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final
 
-from ...rom.base import CompoundROMFormat
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -37,7 +37,11 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 [ -~\0]{15}                                                      # Game title
 .{13}                                                            # Remaining header fields
 ''', re.VERBOSE | re.DOTALL)
-GB_MIN_CART_SIZE: Final = 32768
+
+GB_CART_SIZE: Final = FileSizeConstraint(
+    minimum=32 * 1024,
+    maximum=1024 * 1024,
+)
 
 
 class CGB(StrEnum):
@@ -532,10 +536,10 @@ class GameBoyCGBUnsupported(
         '.sgb',
     }),
     platform='Nintendo Game Boy',
-    minimum_size=GB_MIN_CART_SIZE,
     headers=(
         GBHeader,
     ),
+    file_size=GB_CART_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -556,10 +560,10 @@ class GameBoyCGBSupported(
         '.sgb',
     }),
     platform='Nintendo Game Boy',
-    minimum_size=GB_MIN_CART_SIZE,
     headers=(
         GBHeader,
     ),
+    file_size=GB_CART_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -603,10 +607,10 @@ class GameBoyColor(
     }),
     file_extensions=frozenset({'.gbc'}),
     platform='Nintendo Game Boy Color',
-    minimum_size=GB_MIN_CART_SIZE,
     headers=(
         GBHeader,
     ),
+    file_size=GB_CART_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):

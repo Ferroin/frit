@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 
@@ -22,6 +23,10 @@ class Atari5200(
         '.bin',
     }),
     platform='Atari 5200',
+    file_size=FileSizeConstraint(
+        minimum=1024,
+        maximum=1024 * 1024,
+    ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):

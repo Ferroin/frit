@@ -11,6 +11,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -320,9 +321,12 @@ class GameBoyAdvance(
         '.agb',
     }),
     platform='Nintendo Game Boy Advance',
-    minimum_size=1024,
     headers=(
         GBAHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=1024,
+        maximum=64 * 1024 * 1024,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,

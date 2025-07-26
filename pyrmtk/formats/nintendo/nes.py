@@ -39,7 +39,7 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
-from ...rom.base import CompoundROMFormat, ROMPart
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5
@@ -966,8 +966,11 @@ class iNES(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
-    minimum_size=16,
     copier_header=iNESHeader,
+    file_size=FileSizeConstraint(
+        minimum=1024 + 16,
+        maximum=(1024 * 1024) + 16,
+    ),
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
 ):
@@ -986,8 +989,11 @@ class NES2(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
-    minimum_size=16,
     copier_header=iNESHeader,
+    file_size=FileSizeConstraint(
+        minimum=1024 + 16,
+        maximum=(1024 * 1024) + 16,
+    ),
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
 ):
@@ -1016,6 +1022,10 @@ class NESRaw(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
+    file_size=FileSizeConstraint(
+        minimum=1024,
+        maximum=1024 * 1024,
+    ),
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({

@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
+import sys
 import types
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
@@ -34,6 +35,85 @@ class _ROMMeta(_FormatMeta):
     lr_crc: type[DeferredHash | FullHash]
     supports_softpatching: bool
     converter: ROMConverter = dc_field(default_factory=ROMConverter)
+
+
+class FileSizeConstraint(ObjectInfo, Container, Hashable):
+    '''Represents constraints on file size for a ROM file.
+
+       This is functionally a specialized range() type.
+
+       Checking whether a given file size meets the constraints is done
+       by simply testing for membership within the constraint.'''
+    __slots__ = (
+        '__align',
+        '__max',
+        '__min',
+        '__offset',
+    )
+
+    def __init__(
+        self: Self,
+        /, *,
+        minimum: int = 1,
+        maximum: int = sys.maxsize,
+        alignment: int = 1,
+        alignment_offset: int = 0,
+    ) -> None:
+        self.__min = minimum
+        self.__max = maximum
+        self.__align = alignment
+        self.__offset = alignment_offset
+
+    def __contains__(self: Self, value: Any) -> bool:
+        return (
+            isinstance(value, int) and
+            value >= self.__min and
+            value <= self.__max and
+            value % self.__align == 0
+        )
+
+    def __eq__(self: Self, other: Any) -> bool:
+        if isinstance(other, FileSizeConstraint):
+            if other.minimum == self.minimum and \
+               other.maximum == self.maximum and \
+               other.alignment == self.alignment and \
+               other.alignment_offset == self.alignment_offset:
+                return True
+
+        return False
+
+    def __hash__(self: Self) -> int:
+        return hash((
+            self.__min,
+            self.__max,
+            self.__align,
+            self.__offset,
+        ))
+
+    @property
+    def minimum(self: Self) -> int:
+        return self.__min
+
+    @property
+    def maximum(self: Self) -> int:
+        return self.__max
+
+    @property
+    def alignment(self: Self) -> int:
+        return self.__align
+
+    @property
+    def alignment_offset(self: Self) -> int:
+        return self.__offset
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'minimum_size': self.__min,
+            'maximum_size': self.__max,
+            'alignment': self.__align,
+            'alignment_offset': self.__offset,
+        }
 
 
 class ROMPart(ABC):

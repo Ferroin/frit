@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from frozendict import frozendict
 
-from .base import ROM, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
+from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
 from .hash import DeferredHash, FullHash, Hashes
 from .header.exceptions import BadHeader
 from ..file import open_file
@@ -64,11 +64,8 @@ class _FlatROMMeta(_ROMMeta):
 
        `platform` is a string describing the platform the ROM is for.
 
-       `minimum_size` is an integer indicating the minimum size that a
-       ROM file in this format must be for pyrmtk to recognize it.
-
-       `word_size` indicates the word size of the ROM data. The ROM file
-       must be an exact multiple of this size to be considered valid.
+       `file_size` is a FileSizeConstraint instance describing
+       constraints on the size of the ROM file.
 
        `headers` is a tuple of ROMHeader classes, one for each header
        the ROM format has.
@@ -86,18 +83,14 @@ class _FlatROMMeta(_ROMMeta):
 
        `lr_crc` is a CustomHash class that implements the libretro
        'crc32' ID for the ROM format.'''
-    minimum_size: int = 0
-    word_size: int = 1
+    file_size: FileSizeConstraint = FileSizeConstraint()
     headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple()
     supports_softpatching: bool = True
 
     @property
     def info(self: Self) -> infodict:
         return super().info | {
-            'size_constraints': {
-                'minimum': self.minimum_size,
-                'alignment': self.word_size,
-            },
+            'size_constraints': self.file_size.info,
             'recognized_headers': [
                 x.META.info for x in self.headers
             ],
@@ -120,14 +113,6 @@ class FlatROM(
          to instead expose the data of the ROM without the header.
 
        Supports the following subclass properties in addition to those supported by the ROM base class:
-
-       - `minimum_size` is an integer indicating the minimum size
-       that a ROM file in this format must be for pyrmtk to recognize
-       it. Defaults to 0.
-
-       - `word_size` indicates the word size of the ROM data. The ROM
-       file must be an exact multiple of this size to be considered
-       valid. Defaults to 1.
 
        - `headers` is a tuple of ROMHeader classes, one for each header
        the ROM format has. Defaults to an empty tuple.
@@ -195,8 +180,7 @@ class FlatROM(
         ra_hash: type[DeferredHash | FullHash] | None = None,
         lr_crc: type[DeferredHash | FullHash] | None = None,
         converter: ROMConverter | None = None,
-        minimum_size: int = 0,
-        word_size: int = 1,
+        file_size: FileSizeConstraint = FileSizeConstraint(),
         headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
         **kwargs: Any,
     ) -> None:
@@ -212,8 +196,7 @@ class FlatROM(
             lr_crc=lr_crc,
             supports_softpatching=True,
             converter=converter,
-            minimum_size=minimum_size,
-            word_size=word_size,
+            file_size=file_size,
             headers=headers,
             **kwargs,
         )
@@ -350,10 +333,7 @@ class FlatROM(
         size = file.seek(0, os.SEEK_END)
         file.seek(0, os.SEEK_SET)
 
-        if size < cls.META.minimum_size:
-            return FormatMatch.INVALID
-
-        if size % cls.META.word_size != 0:
+        if size not in cls.META.file_size:
             return FormatMatch.INVALID
 
         for hdr in cls.META.headers:
@@ -480,8 +460,7 @@ class HeaderROM(
         ra_hash: type[DeferredHash | FullHash] | None = None,
         lr_crc: type[DeferredHash | FullHash] | None = None,
         converter: ROMConverter | None = None,
-        minimum_size: int = 0,
-        word_size: int = 1,
+        file_size: FileSizeConstraint = FileSizeConstraint(),
         headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
         copier_header: type[FixedHeader | VariableHeader] | None = None,
         **kwargs: Any,
@@ -497,8 +476,7 @@ class HeaderROM(
             ra_hash=ra_hash,
             lr_crc=lr_crc,
             converter=converter,
-            minimum_size=minimum_size,
-            word_size=word_size,
+            file_size=file_size,
             headers=headers,
             copier_header=copier_header,
             **kwargs,

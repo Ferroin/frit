@@ -10,7 +10,7 @@ import re
 from enum import Enum
 from typing import TYPE_CHECKING, Final, Self
 
-from ...rom.base import CompoundROMFormat
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
@@ -419,6 +419,10 @@ class Atari7800Headered(
         }),
     platform='Atari 7800',
     copier_header=A78Header,
+    file_size=FileSizeConstraint(
+        minimum=(4 * 1024) + 128,
+        maximum=(1024 * 1024) + 128,
+    ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -440,6 +444,10 @@ class Atari7800Headerless(
     }),
     file_extensions=Atari7800Headered.META.file_extensions,
     platform=Atari7800Headered.META.platform,
+    file_size=FileSizeConstraint(
+        minimum=4 * 1024,
+        maximum=1024 * 1024,
+    ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({

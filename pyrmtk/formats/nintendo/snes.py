@@ -15,7 +15,7 @@ import struct
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self
 
-from ...rom.base import CompoundROMFormat
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
@@ -959,9 +959,14 @@ class SNESHeadered(
         '.swc',
     }),
     platform='Super Nintendo Entertainment System / Super Famicom',
-    minimum_size=0x81ff,
     headers=(
         SNESCartHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=0x81ff,
+        maximum=(16 * 1024 * 1024) + 512,
+        alignment=8192,
+        alignment_offset=512,
     ),
     copier_header=SWCHeader,
     ra_hash=SNESRAHash,
@@ -986,9 +991,12 @@ class SNESRaw(
         '.swc',
     }),
     platform='Super Nintendo Entertainment System / Super Famicom',
-    minimum_size=0x7fff,
     headers=(
         SNESCartHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=0x7fff,
+        maximum=16 * 1024 * 1024,
     ),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,

@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -30,6 +31,11 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 SMS_HEADER_REGEX: Final = re.compile(rb'TMR SEGA.{8}', re.DOTALL)
+
+SMS_FILE_SIZE: Final = FileSizeConstraint(
+    minimum=8 * 1024,
+    maximum=8 * 1024 * 1024,
+)
 
 CM_HEADER_REGEX: Final = re.compile(rb'''
 .                                                                                               # ROM bank count
@@ -704,12 +710,12 @@ class MasterSystem(
         '.bin',
     }),
     platform='Sega Master System / Mark III',
-    minimum_size=0x1fff,
     headers=(
         SMSHeader,
         CodemastersHeader,
         SDSCHeader,
     ),
+    file_size=SMS_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -741,12 +747,12 @@ class GameGear(
         '.bin',
     }),
     platform='Sega Game Gear',
-    minimum_size=0x1fff,
     headers=(
         SMSHeader,
         CodemastersHeader,
         SDSCHeader,
     ),
+    file_size=SMS_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):

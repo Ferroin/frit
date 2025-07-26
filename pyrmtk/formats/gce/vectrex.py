@@ -9,6 +9,7 @@ import re
 
 from typing import Final
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, VariableHeader
@@ -149,7 +150,10 @@ class Vectrex(
         '.vec',
     }),
     platform='GCE Vectrex',
-    minimum_size=5,
+    file_size=FileSizeConstraint(
+        minimum=4096,
+        maximum=8192,
+    ),
     headers=(
         VectrexHeader,
     ),

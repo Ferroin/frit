@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -28,6 +29,10 @@ class SG1000(
         '.bin',
     }),
     platform='Sega SG-1000 / SC-3000',
+    file_size=FileSizeConstraint(
+        minimum=8 * 1024,
+        maximum=512 * 1024,
+    ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):

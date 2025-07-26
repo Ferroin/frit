@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -22,6 +23,10 @@ class Atari2600(
         '.bin',
     }),
     platform='Atari 2600',
+    file_size=FileSizeConstraint(
+        minimum=1024,
+        maximum=64 * 1024,
+    ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):

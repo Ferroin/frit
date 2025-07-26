@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
-from ...rom.base import CompoundROMFormat
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -56,6 +56,12 @@ SEGA                       # SEGA text
 ([ JUE]{3}|[0-9A-F][ ]{2}) # Region support code
 .{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
+
+# No max size here, because the standard bank switching hardware could
+# technically support up to 32 GiB of data.
+MD_FILE_SIZE: Final = FileSizeConstraint(
+    minimum=0x400,
+)
 
 
 class MDSystemType(StrEnum):
@@ -696,9 +702,12 @@ class TMSSBoot(
         '.bin',
     }),
     platform='Sega Mega Drive / Genesis',
-    minimum_size=0x400,
     headers=(
         MDHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=2048,
+        maximum=2048,
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
@@ -728,9 +737,12 @@ class MCDBoot(
         '.bin',
     }),
     platform='Sega Mega CD / Sega CD',
-    minimum_size=0x400,
     headers=(
         MDHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=128 * 1024,
+        maximum=128 * 1024,
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
@@ -770,10 +782,10 @@ class MegaDrive(
         '.68k',
     }),
     platform='Sega Mega Drive / Genesis',
-    minimum_size=0x400,
     headers=(
         MDHeader,
     ),
+    file_size=MD_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -812,10 +824,10 @@ class Pico(
         '.68k',
     }),
     platform='Sega Pico',
-    minimum_size=0x400,
     headers=(
         MDHeader,
     ),
+    file_size=MD_FILE_SIZE,
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):
@@ -844,10 +856,10 @@ class Sega32X(
         '.32x',
     }),
     platform='Sega 32X',
-    minimum_size=0x400,
     headers=(
         MDHeader,
     ),
+    file_size=MD_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -877,10 +889,10 @@ class TeraDrive68k(
         '.68k',
     }),
     platform='Sega Tera Drive',
-    minimum_size=0x400,
     headers=(
         MDHeader,
     ),
+    file_size=MD_FILE_SIZE,
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):
@@ -910,10 +922,10 @@ class TeraDrivex86(
         '.bin',
     }),
     platform='Sega Tera Drive',
-    minimum_size=0x400,
     headers=(
         MDHeader,
     ),
+    file_size=MD_FILE_SIZE,
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):
