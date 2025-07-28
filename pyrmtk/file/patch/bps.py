@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import IntEnum, unique
 from math import ceil
 from pathlib import Path
-from typing import Any, Final, Self, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from .base import Patch
 from .exceptions import ApplyFailed, InvalidSource
@@ -23,6 +23,9 @@ from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import file_size
+
+if TYPE_CHECKING:
+    from .. import FileObjectInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -260,8 +263,8 @@ class BPSPatch(
         return self._metadata
 
     @classmethod
-    def _match_format(cls: type[BPSPatch], path: Path) -> FormatMatch:
-        patch_data = path.read_bytes()
+    def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
         header = BEATS_HEADER.unpack(patch_data)
         trailer = BEATS_TRAILER.unpack(patch_data[-BEATS_TRAILER_SIZE:])
         magic = cast(bytes, header['magic'])
@@ -269,7 +272,7 @@ class BPSPatch(
 
         head_match = magic == b'BPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(path)
+        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

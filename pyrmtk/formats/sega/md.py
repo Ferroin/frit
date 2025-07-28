@@ -25,8 +25,8 @@ from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
@@ -717,7 +717,7 @@ class TMSSBoot(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch,
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['Software Type'].value != MDSoftwareType.TMSS_BOOT:
@@ -752,7 +752,7 @@ class MCDBoot(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['Software Type'].value != MDSoftwareType.MCD_BOOT:
@@ -794,7 +794,7 @@ class MegaDrive(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['System Type'].value not in {
@@ -836,7 +836,7 @@ class Pico(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['System Type'] != MDSystemType.PICO:
@@ -868,7 +868,7 @@ class Sega32X(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['System Type'] != MDSystemType.SEGA32X:
@@ -901,7 +901,7 @@ class TeraDrive68k(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA68K:
@@ -934,7 +934,7 @@ class TeraDrivex86(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA286:

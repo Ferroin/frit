@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from itertools import chain
 from pathlib import Path
-from typing import Any, ClassVar, Final, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
 
 from frozendict import frozendict
 
@@ -22,6 +22,9 @@ from .cache import Cache
 from .exceptions import PyRMTKException
 from .info import ObjectInfo, infodict
 from .meta import MetaBase, _BaseMetaInfo
+
+if TYPE_CHECKING:
+    from ..file import FileObjectInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -148,11 +151,11 @@ class FormatBase(
             cls._MATCH_CACHE = Cache(maxsize=256)
 
     @classmethod
-    def file_match(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
-        _logger.debug(f'Checking {path} against format {cls.META.id}')
+    def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        _logger.debug(f'Checking {file} against format {cls.META.id}')
 
         key = (
-            path,
+            file if isinstance(file, Path) else file.path,
             args,
             kwargs,
         )
@@ -160,13 +163,13 @@ class FormatBase(
         if key in cls._MATCH_CACHE:
             return cls._MATCH_CACHE[key]
 
-        ret = cls._match_format(path, *args, **kwargs)
+        ret = cls._match_format(file, *args, **kwargs)
         cls._MATCH_CACHE[key] = ret
         return ret
 
     @classmethod
     @abstractmethod
-    def _match_format(cls: type[FormatBase], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+    def _match_format(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         '''Check a given file against the required format constraints.'''
 
 
@@ -259,7 +262,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
     def formats(self: Self) -> Sequence[type[T]]:
         return tuple(self.__formats)
 
-    def file_match(self: Self, file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+    def file_match(self: Self, file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
 
     @property
@@ -353,7 +356,7 @@ class _RegistryBase(Generic[T, M]):
     def detect_format(
         self: Self,
         /,
-        path: Path,
+        file: Path | FileObjectInfo,
         *args: Any,
         formats: Sequence[str] = [],
         return_all: bool = False,
@@ -379,6 +382,12 @@ class _RegistryBase(Generic[T, M]):
         ret: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
+
+        if isinstance(file, Path):
+            path = file
+        else:
+            path = file.path
+
         _logger.info(f'Running format autodetection for {path}')
 
         for f in self._formats.values():
@@ -387,7 +396,7 @@ class _RegistryBase(Generic[T, M]):
                f.META.aliases.isdisjoint(match_formats):
                 continue
 
-            r = f.file_match(path, *args, **kwargs)
+            r = f.file_match(file, *args, **kwargs)
 
             if return_all:
                 ret.append((f, r))

@@ -14,6 +14,7 @@ import logging
 
 from dataclasses import dataclass
 from itertools import chain
+from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING, Final, cast
 
@@ -24,13 +25,12 @@ from ..types.file import ROBinaryFile, WRBinary
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
-    from pathlib import Path
 
 _logger: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _FileObjectInfo:
+class FileObjectInfo:
     file: ROBinaryFile
     patches: Sequence[patch.Patch]
     unpatched_file: ROBinaryFile
@@ -41,7 +41,7 @@ class _FileObjectInfo:
 type _OPEN_FILE_KEY = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, bool]
 _OPEN_FILE_CACHE: Final[Cache[
     _OPEN_FILE_KEY,
-    _FileObjectInfo,
+    FileObjectInfo,
 ]] = Cache(maxsize=32)
 _OPEN_FILE_KEYS: Final[set[_OPEN_FILE_KEY]] = set()
 _OPEN_FILE_KEYS_LOCK: Final = RLock()
@@ -69,7 +69,7 @@ def open_file(
     patches: Sequence[str | Path | patch.Patch] = [],
     autopatch: bool = False,
     handle_containers: bool = True,
-) -> _FileObjectInfo:
+) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
        This uses a small, thread-safe, internal LRU cache to avoid having
@@ -145,7 +145,7 @@ def open_file(
 
             file.seek(0)
 
-        ret = _FileObjectInfo(
+        ret = FileObjectInfo(
             file=patched,
             patches=applied_patches,
             unpatched_file=file,

@@ -88,7 +88,7 @@ def detect(
        Scans the contents of ROMFILE to determine what format it is.'''
     try:
         detected = FORMAT_REGISTRY.detect_format(
-            path=romfile,
+            file=romfile,
             formats=fmt,
             return_all=include_all,
         )

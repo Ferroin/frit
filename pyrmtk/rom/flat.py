@@ -12,6 +12,7 @@ import logging
 import os
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 
 from frozendict import frozendict
@@ -19,14 +20,13 @@ from frozendict import frozendict
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
 from .hash import DeferredHash, FullHash, Hashes
 from .header.exceptions import BadHeader
-from ..file import open_file
+from ..file import FileObjectInfo, open_file
 from ..file.patch import Patch
 from ..types.format import FormatMatch
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from .header.core import FixedHeader, VariableHeader
     from ..types.file import ROBinary
@@ -285,7 +285,7 @@ class FlatROM(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         '''Hook for additional validation of the matching of the ROM.
@@ -294,20 +294,25 @@ class FlatROM(
            run and will be passed a list of parsed ROM headers, the
            ROM file itself, and the evaluation so far of the format
            matching. It should return a final verdict regarding the
-           format match status.'''
+           format match status.
+
+           This primarily exists to support format matching where the
+           exact format depends on the values of specific header fields,
+           but can also be used for other types of extended checks
+           as well.'''
         return result
 
     @classmethod
     def _match_format(
         cls: type[FlatROM],
-        path: Path,
+        file: Path | FileObjectInfo,
         *args: Any,
         patches: Sequence[str | Path | Patch] = [],
         autopatch: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
         base_match = super()._match_format(
-            path,
+            file,
             patches=patches,
             autopatch=autopatch,
         )
@@ -320,25 +325,24 @@ class FlatROM(
         has_headers = True
         headers: dict[str, FixedHeader | VariableHeader] = dict()
 
-        info = open_file(
-            path,
-            patches=patches if cls.META.supports_softpatching else [],
-            autopatch=autopatch and cls.META.supports_softpatching,
-            handle_containers=True,
-        )
+        if isinstance(file, Path):
+            file = open_file(
+                file,
+                patches=patches if cls.META.supports_softpatching else [],
+                autopatch=autopatch and cls.META.supports_softpatching,
+                handle_containers=True,
+            )
 
-        file = info.file
-
-        cur = file.tell()
-        size = file.seek(0, os.SEEK_END)
-        file.seek(0, os.SEEK_SET)
+        cur = file.file.tell()
+        size = file.file.seek(0, os.SEEK_END)
+        file.file.seek(0, os.SEEK_SET)
 
         if size not in cls.META.file_size:
             return FormatMatch.INVALID
 
         for hdr in cls.META.headers:
             try:
-                header = hdr(file)
+                header = hdr(file.file)
             except BadHeader:
                 if hdr.META.required:
                     return FormatMatch.BAD_STRUCTURE
@@ -347,7 +351,7 @@ class FlatROM(
 
             headers[header.META.name] = header
 
-        file.seek(cur)
+        file.file.seek(cur)
 
         if optional_headers and not required_headers and len(headers) < len(optional_headers):
             has_headers = False
@@ -355,7 +359,7 @@ class FlatROM(
         valid = True
 
         for h in headers.values():
-            v = cls._header_valid(h, file)
+            v = cls._header_valid(h, file.file)
 
             if v is not None:
                 valid = valid and v
@@ -379,7 +383,7 @@ class FlatROM(
 
         return cls._extra_match_checks(
             headers,
-            path,
+            file,
             ret,
         )
 

@@ -22,6 +22,7 @@ from ...util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
+    from .. import FileObjectInfo
     from ...types.file import ROBinary, ROBinaryFile, RWBinaryFile, WRBinary
 
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
@@ -130,8 +131,13 @@ class Container(
         '''Indicate whether the structure of the specified file is valid for this container format.'''
 
     @classmethod
-    def _match_format(cls: type[Container], path: Path, *args: Any, **kwargs: Any) -> FormatMatch:
-        archive, member = _split_archive_parts(path, cls.META.file_extensions)
+    def _match_format(cls: type[Container], file: Path | FileObjectInfo) -> FormatMatch:
+        member: str | None = None
+
+        if isinstance(file, Path):
+            archive, member = _split_archive_parts(file, cls.META.file_extensions)
+        else:
+            archive, member = file.path, file.member
 
         if not archive.is_file():
             return FormatMatch.NO_MATCH

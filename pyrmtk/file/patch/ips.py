@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Final, Self, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
@@ -21,6 +21,9 @@ from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
+
+if TYPE_CHECKING:
+    from .. import FileObjectInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -287,15 +290,13 @@ class IPSPatch(
         }
 
     @classmethod
-    def _match_format(cls: type[IPSPatch], path: Path) -> FormatMatch:
-        with path.open('rb') as file:
-            file.seek(0, os.SEEK_SET)
-            magic = file.read(5)
-            file.seek(-3, os.SEEK_END)
-            eof = file.read(3)
+    def _match_format(cls: type[IPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+        magic = patch_data[:5]
+        eof = patch_data[-3:]
 
         head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
-        ext_match = super()._match_format(path)
+        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
 
         match (head_match, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

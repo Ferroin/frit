@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .hash import DeferredHash, FullHash, Hashes
-from ..file import open_file
+from ..file import FileObjectInfo, open_file
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import ObjectInfo, infodict
@@ -383,23 +383,24 @@ class ROM(
     @classmethod
     def _match_format(
         cls: type[ROM],
-        path: Path,
+        file: Path | FileObjectInfo,
         *args: Any,
         patches: Sequence[str | Path | Patch] = [],
         autopatch: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
-        info = open_file(
-            path,
-            patches=patches if cls.META.supports_softpatching else [],
-            autopatch=autopatch and cls.META.supports_softpatching,
-            handle_containers=True,
-        )
+        if isinstance(file, Path):
+            file = open_file(
+                file,
+                patches=patches if cls.META.supports_softpatching else [],
+                autopatch=autopatch and cls.META.supports_softpatching,
+                handle_containers=True,
+            )
 
-        if info.member:
-            suffix = Path(info.member).suffix
+        if file.member:
+            suffix = Path(file.member).suffix
         else:
-            suffix = path.suffix
+            suffix = file.path.suffix
 
         if suffix == '.bin' and '.bin' in cls.META.file_extensions:
             return FormatMatch.POSSIBLE_MATCH

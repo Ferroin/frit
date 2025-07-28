@@ -52,8 +52,8 @@ from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
@@ -1002,10 +1002,10 @@ class NES2(
     def _extra_match_checks(
         cls: type[HeaderROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers['iNES/NES 2.0 ROM header']['NES 2.0 Identifier'].value != 2:
+        if not headers['iNES/NES 2.0 ROM header']['NES 2.0'].value:
             return FormatMatch.BAD_STRUCTURE
 
         return result

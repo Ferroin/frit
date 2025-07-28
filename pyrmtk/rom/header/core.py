@@ -336,7 +336,7 @@ class FixedHeader(
         if isinstance(self.META.offset, int):
             file.seek(self.META.offset, os.SEEK_SET)
             self.__init_fixed_header_from_data(file.read(self.META.size))
-            self.__offset = self.META.offset
+            self._offset = self.META.offset
         else:
             for offset in self.META.offset:
                 if offset + self.META.size > file_size(file):
@@ -345,7 +345,7 @@ class FixedHeader(
                 file.seek(offset, os.SEEK_SET)
 
                 try:
-                    self.__offset = offset
+                    self._offset = offset
                     self.__init_fixed_header_from_data(file.read(self.META.size))
                     self._validate_required_fields()
                     break

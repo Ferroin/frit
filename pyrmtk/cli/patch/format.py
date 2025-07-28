@@ -92,7 +92,7 @@ def detect(
        the format.'''
     try:
         detected = REGISTRY.detect_format(
-            path=patchfile,
+            file=patchfile,
             formats=fmt,
             return_all=include_all,
         )

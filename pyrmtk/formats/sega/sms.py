@@ -11,7 +11,6 @@ import re
 
 from datetime import datetime
 from enum import StrEnum
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
 from ...rom.base import FileSizeConstraint
@@ -26,6 +25,7 @@ from ...util import file_size
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
@@ -724,7 +724,7 @@ class MasterSystem(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Sega Master System / Game Gear cartridge header']['System Type'].value != SMSSystemType.MASTER_SYSTEM:
@@ -761,7 +761,7 @@ class GameGear(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Sega Master System / Game Gear cartridge header']['System Type'].value != SMSSystemType.GAME_GEAR:

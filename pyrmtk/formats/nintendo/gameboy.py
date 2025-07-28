@@ -23,8 +23,8 @@ from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
@@ -572,7 +572,7 @@ class GameBoyCGBSupported(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[GBHeader.META.name]['CGB'].value != CGB.SUPPORTED:
@@ -619,7 +619,7 @@ class GameBoyColor(
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers[GBHeader.META.name]['CGB'].value == CGB.UNSUPPORTED:

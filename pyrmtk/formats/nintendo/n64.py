@@ -54,8 +54,8 @@ from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
@@ -891,7 +891,7 @@ class N64Native(
     def _extra_match_checks(
         cls: type[N64Native],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Nintendo 64 Cartridge Header (Big Endian)']['Media Type'].value in N64_64DD_MEDIA:
@@ -927,7 +927,7 @@ class N64LittleEndian(
     def _extra_match_checks(
         cls: type[N64LittleEndian],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Nintendo 64 Cartridge Header (Little Endian)']['Media Type'].value in N64_64DD_MEDIA:
@@ -965,7 +965,7 @@ class N64ByteSwapped(
     def _extra_match_checks(
         cls: type[N64ByteSwapped],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Nintendo 64 Cartridge Header (Byte Swapped)']['Media Type'].value in N64_64DD_MEDIA:
@@ -1018,7 +1018,7 @@ class N64DD(
     def _extra_match_checks(
         cls: type[N64DD],
         headers: Mapping[str, FixedHeader | VariableHeader],
-        path: Path,
+        file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
         if headers['Nintendo 64 Cartridge Header (Big Endian)']['Media Type'].value not in N64_64DD_MEDIA:

@@ -11,7 +11,7 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Final, Self, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
@@ -20,6 +20,9 @@ from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data
+
+if TYPE_CHECKING:
+    from .. import FileObjectInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -146,7 +149,9 @@ class Patch(
         }
 
     @classmethod
-    def _match_format(cls: type[Patch], path: Path) -> FormatMatch:
+    def _match_format(cls: type[Patch], file: Path | FileObjectInfo) -> FormatMatch:
+        path = file if isinstance(file, Path) else file.path
+
         for ext in cls.META.file_extensions:
             if path.suffix.startswith(ext):
                 return FormatMatch.EXTENSION_MATCH

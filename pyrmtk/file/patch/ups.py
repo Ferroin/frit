@@ -11,7 +11,7 @@ import zlib
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Self, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource
@@ -21,6 +21,9 @@ from ...types.file import ROBinary, RWBinaryFile
 from ...types.format import FormatMatch
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
+
+if TYPE_CHECKING:
+    from .. import FileObjectInfo
 
 _logger: Final = logging.getLogger(__name__)
 
@@ -243,15 +246,15 @@ class UPSPatch(
         }
 
     @classmethod
-    def _match_format(cls: type[UPSPatch], path: Path) -> FormatMatch:
-        patch_data = path.read_bytes()
+    def _match_format(cls: type[UPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
         magic = patch_data[:4]
         trailer = UPS_TRAILER.unpack(patch_data[-12:])
         csum = cast(int, trailer['patch_checksum'])
 
         head_match = magic == b'UPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(path)
+        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):
