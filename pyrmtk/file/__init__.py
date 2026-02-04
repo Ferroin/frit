@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from . import container, patch, tempfile
 from ..types.cache import Cache
@@ -36,6 +36,20 @@ class FileObjectInfo:
     unpatched_file: ROBinaryFile
     path: Path
     member: str | None
+
+    def __del__(self: Self) -> None:
+        for p in self.patches:
+            try:
+                if not p.closed:
+                    p.close()
+            except OSError:
+                pass
+
+        try:
+            if not self.unpatched_file.closed:
+                self.unpatched_file.close()
+        except OSError:
+            pass
 
 
 type _OPEN_FILE_KEY = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, bool]

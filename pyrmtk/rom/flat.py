@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
 from frozendict import frozendict
 
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
-from .hash import DeferredHash, FullHash, Hashes
+from .hash import DeferredHash, FullHash
 from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
 from ..file.patch import Patch
@@ -118,9 +118,8 @@ class FlatROM(
        the ROM format has. Defaults to an empty tuple.
        '''
     __slots__ = (
-        '__hashes',
+        '__foi',
         '__headers',
-        '__patches',
     )
 
     META: ClassVar[_FlatROMMeta]
@@ -135,20 +134,17 @@ class FlatROM(
     ) -> None:
         super().__init__(path)
 
-        file_info = open_file(
+        self.__foi = open_file(
             path,
             patches=patches,
             autopatch=autopatch,
             handle_containers=True,
         )
 
-        self.__patches = file_info.patches
+        self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
+        self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name)
+        self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data')
 
-        self._parts['raw'] = ROMFile(file=file_info.unpatched_file, name=path.name)
-        self._parts['patched'] = ROMFile(file=file_info.file, name=path.name)
-        self._parts['data'] = ROMFile(file=file_info.file, name='ROM data')
-
-        self.__hashes: Hashes | None = None
         headers: list[FixedHeader | VariableHeader] = []
 
         for hdr in self.META.headers:
@@ -230,7 +226,7 @@ class FlatROM(
         '''A sequence of patch objects for patches applied to the ROM.
 
            The sequence is in the same order the patches were applied.'''
-        return tuple(self.__patches)
+        return tuple(self.__foi.patches)
 
     @property
     def headers(self: Self) -> frozendict[str, FixedHeader | VariableHeader]:
