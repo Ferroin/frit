@@ -5,14 +5,15 @@
 
 from __future__ import annotations
 
-from . import bzip2, gzip, libarchive, xz, zip, zstd
+from . import bzip2, gzip, rar, seven_zip, xz, zip, zstd
 from ...registry import CONTAINER_REGISTRY as REGISTRY
 
 __all__ = (
     'bzip2',
     'gzip',
-    'libarchive',
+    'rar',
     'REGISTRY',
+    'seven_zip',
     'xz',
     'zip',
     'zstd',

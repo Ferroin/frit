@@ -1,7 +1,7 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Base class for libarchive-based container plugins.'''
+'''Libarchive handling code for PyRMTK.'''
 
 from __future__ import annotations
 
@@ -10,15 +10,15 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 import libarchive
 
-from ...node import Archive, _ContainerMeta
-from ...tempfile import SpooledCompressedTempFile
-from ....util import copy_file_data
+from ..node import Archive, _ContainerMeta
+from ..tempfile import SpooledCompressedTempFile
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from ....types.file import ROBinaryFile, WRBinary
+    from ...types.file import ROBinaryFile, WRBinary
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
