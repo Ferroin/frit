@@ -1,9 +1,67 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Container plugins for RAR files.'''
+'''Container plugins for RAR files.
+
+   PyRMTK provides two RAR file handling plugins:
+
+   - RAR: Uses rarfile and thus requires external commands.
+   - LibArchiveRAR: Uses libarchive, and thus only supports some RAR files.
+
+   Both require external tooling to be usable.
+
+   The RAR plugin is preferred when both plugins match as it provides
+   more comprehensive support for the format.'''
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING, Self, cast
+
+import rarfile
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from ...types.file import ROBinaryFile
+
+try:
+    rarfile.tool_setup()
+
+    from pathlib import Path
+
+    from ..node import Archive
+
+    class RAR(
+        Archive,
+        name='RAR archive',
+        id='rar',
+        file_extensions=frozenset({
+            '.rar',
+        }),
+        priority=900,
+    ):
+        '''Container class for handling of RAR archive files.'''
+        __slots__ = (
+            '__rar_ref',
+        )
+
+        def __init__(self: Self, path: Path) -> None:
+            super().__init__(path)
+
+            self.__rar_ref = rarfile.RarFile(self.path, mode='r')
+
+        @property
+        def members(self: Self) -> Sequence[str]:
+            return cast(list[str], self.__rar_ref.namelist())
+
+        def open_member(self: Self, member: str) -> ROBinaryFile:
+            return cast(ROBinaryFile, self.__rar_ref.open(member, mode='r'))
+
+        @classmethod
+        def _structure_match(cls: type[RAR], path: Path) -> bool:
+            return cast(bool, rarfile.is_rarfile(path))
+except rarfile.RarCannotExec:
+    pass
 
 try:
     from ._libarchive import LibArchive

@@ -13,6 +13,7 @@ dependencies = [
     "frozendict ~=2.4.6",
     "pyyaml ~=6.0.2",
     "pyzstd ~=0.17.0",
+    "rarfile ~=4.2",
 ]
 
 [project.optional-dependencies]
@@ -72,6 +73,10 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 module = "libarchive"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "rarfile"
 ignore_missing_imports = true
 
 [tool.isort]
