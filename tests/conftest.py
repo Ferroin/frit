@@ -5,12 +5,18 @@
 
 from __future__ import annotations
 
+import sys
+
 from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, Final
 
 import pytest
-import pyzstd
+
+if sys.version_info >= (3, 14):
+    from compression import zstd
+else:
+    from backports import zstd
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,7 +41,7 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
             target = tmp_path / name
 
             with open(target, 'wb') as t:
-                with pyzstd.open(TESTDATA / f'{name}.zst', 'rb') as z:
+                with zstd.open(TESTDATA / f'{name}.zst', 'rb') as z:
                     copyfileobj(z, t)
 
             unpacked[name] = target

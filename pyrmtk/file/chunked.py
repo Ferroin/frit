@@ -7,14 +7,18 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, overload
 
-import pyzstd
-
 from ..types.file import RWFileBase
+
+if sys.version_info >= (3, 14):
+    from compression import zstd
+else:
+    from backports import zstd
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -374,7 +378,7 @@ class ChunkedFile(RWFileBase):
             _logger.debug(f'{self.name}: Block is empty, returning null data')
             return b'\0' * self.__blk_sz
 
-        data = pyzstd.decompress(path.read_bytes())
+        data = zstd.decompress(path.read_bytes())
 
         self.__block_cache.add(idx >> self.__idx_bits, data)
         return data
@@ -390,7 +394,7 @@ class ChunkedFile(RWFileBase):
             if not path.parent.exists():
                 self.__prep_block(idx)
 
-            path.write_bytes(pyzstd.compress(data, self.__zstd_level))
+            path.write_bytes(zstd.compress(data, self.__zstd_level))
             self.__block_cache.add(idx >> self.__idx_bits, data)
 
     def __del_block(self: Self, idx: int) -> None:

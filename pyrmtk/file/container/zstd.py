@@ -5,13 +5,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Self, overload
+import sys
 
-import pyzstd
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
-from .. import zstd
 from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data
+
+if sys.version_info >= (3, 14):
+    from compression import zstd
+else:
+    from backports import zstd
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,9 +47,9 @@ class Zstd(
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
         match mode:
             case 'r':
-                return zstd.open(self.path, 'rb')
+                return cast(ROBinaryFile, zstd.open(self.path, mode='rb'))
             case 'w':
-                return zstd.open(self.path, 'wb')
+                return cast(WRBinaryFile, zstd.open(self.path, mode='xb'))
             case _:
                 raise RuntimeError
 
@@ -60,7 +64,7 @@ class Zstd(
 
     @classmethod
     def _create_from_stream(cls: type[Zstd], source: ROBinary, target: Path, name: str = '') -> Zstd:
-        with pyzstd.SeekableZstdFile(target, mode='wb', level_or_option=22, max_frame_content_size=1024 * 1024) as tgt:
+        with zstd.open(target, mode='xb', level=22) as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
