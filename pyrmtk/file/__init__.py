@@ -16,12 +16,13 @@ from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self
 
 from . import container, patch, tempfile
+from .node import FileBase, Node, get_node
 from ..types.cache import Cache
-from ..types.exceptions import SoftPatchFailed
-from ..types.file import ROBinaryFile, WRBinary
+from ..types.exceptions import InvalidPath, SoftPatchFailed
+from ..types.file import ROBinaryFile
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -35,7 +36,7 @@ class FileObjectInfo:
     patches: Sequence[patch.Patch]
     unpatched_file: ROBinaryFile
     path: Path
-    member: str | None
+    node: Node
 
     def __del__(self: Self) -> None:
         for p in self.patches:
@@ -52,7 +53,7 @@ class FileObjectInfo:
             pass
 
 
-type _OPEN_FILE_KEY = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, bool]
+type _OPEN_FILE_KEY = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
 _OPEN_FILE_CACHE: Final[Cache[
     _OPEN_FILE_KEY,
     FileObjectInfo,
@@ -82,7 +83,6 @@ def open_file(
     /, *,
     patches: Sequence[str | Path | patch.Patch] = [],
     autopatch: bool = False,
-    handle_containers: bool = True,
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
@@ -92,7 +92,6 @@ def open_file(
         filename,
         tuple(patches),
         autopatch,
-        handle_containers,
     )
 
     with __of_lock(key):
@@ -104,34 +103,18 @@ def open_file(
 
             del _OPEN_FILE_CACHE[key]
 
-        member: str | None = None
+        node = get_node(filename)
 
-        if handle_containers:
-            match container.REGISTRY.detect_format(filename):
-                case [(C, _)]:
-                    file: tempfile.SpooledCompressedTempFile | ROBinaryFile = tempfile.SpooledCompressedTempFile()
-                    _cont = C(filename)
-
-                    try:
-                        member = _cont.name
-                    except AttributeError:
-                        file = filename.open('rb')
-                    else:
-                        _cont.extract(cast(WRBinary, file))
-                        file.seek(0, 0)
-                        filename = _cont.path
-                case []:
-                    file = filename.open('rb')
-                case _:
-                    raise ValueError(f'Multiple cotainer formats match {filename}')
+        if isinstance(node, FileBase):
+            file = node.open('r')
         else:
-            file = filename.open('rb')
+            raise InvalidPath
 
         applied_patches = []
         patched = file
 
         if autopatch:
-            autopatches = patch.get_autopatches(filename)
+            autopatches = patch.get_autopatches(node)
         else:
             autopatches = []
 
@@ -139,11 +122,16 @@ def open_file(
             for p in chain(autopatches, patches):
                 match p:
                     case str() | Path():
-                        match patch.REGISTRY.detect_format(Path(p)):
+                        if isinstance(p, str):
+                            p = Path(p)
+
+                        foi = open_file(p, autopatch=False)
+
+                        match patch.REGISTRY.detect_format(foi):
                             case []:
                                 raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
                             case [(fmt, _)]:
-                                applied_patches.append(patch.load_patch(Path(p), fmt))
+                                applied_patches.append(patch.load_patch(foi, fmt))
                             case _:
                                 raise SoftPatchFailed(f'Multiple patch formats match {patch}')
                     case patch.Patch():
@@ -164,7 +152,7 @@ def open_file(
             patches=applied_patches,
             unpatched_file=file,
             path=filename,
-            member=member,
+            node=node,
         )
 
         _OPEN_FILE_CACHE[key] = ret

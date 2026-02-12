@@ -13,38 +13,40 @@ from typing import TYPE_CHECKING, Final
 from . import bps, ips, ups
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
+from ..node import Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from .. import FileObjectInfo
+
 _logger: Final = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=32)
-def get_autopatches(path: Path) -> Sequence[str]:
+def get_autopatches(path: Path | Node) -> Sequence[str]:
     '''Get a list of patches to apply for automatic softpatching for a givne path.'''
     ret = []
-    patch_name = path.stem
 
-    _logger.info(f'Collecting autodetected patches for softpatching of {path}')
+    if isinstance(path, Path):
+        path = get_node(path)
 
-    for extension in sorted(REGISTRY.extensions):
-        for item in sorted(
-            [
-                x for x in path.parent.glob(f'{patch_name}{extension}*')
-            ],
-            key=lambda x: x.suffix,
-        ):
-            _logger.info(f'Found patch {item}')
+    _logger.info(f'Collecting autodetected patches for softpatching of {path.path}')
+
+    for item in path.parent.children:
+        if any(item.path.name.startswith(f'{item.path.stem}{x}') for x in REGISTRY.extensions):
             ret.append(str(item))
 
-    return ret
+    return sorted(
+        ret,
+        key=lambda x: x.split('.')[-1],
+    )
 
 
 @lru_cache(maxsize=32)
-def load_patch(path: Path, cls: type[Patch]) -> Patch:
+def load_patch(path: Path | FileObjectInfo, cls: type[Patch]) -> Patch:
     '''Load a patch from a given path.
 
        This uses an LRU cache to avoid rebuilding Patch objects

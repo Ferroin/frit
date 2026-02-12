@@ -16,5 +16,6 @@ class RAR(
         '.rar',
     }),
     libarchive_format='rar',
+    priority=1000,
 ):
     '''Container class for RAR archives.'''

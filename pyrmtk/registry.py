@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final
 from .types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
-    from .file.container.base import Container
+    from .file.node import Container
     from .file.patch.base import CreatablePatch, Patch
     from .rom.base import ROM, _CompoundROMMeta
 

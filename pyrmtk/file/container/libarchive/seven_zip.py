@@ -20,5 +20,6 @@ class SevenZip(
         '.7z',
     }),
     libarchive_format='7zip',
+    priority=1000,
 ):
     '''Container class for 7-Zip archives.'''

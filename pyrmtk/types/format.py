@@ -86,6 +86,7 @@ class _FormatMeta(_BaseMetaInfo):
     id: str
     aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
+    priority: int = 0
 
     @property
     def info(self: Self) -> infodict:
@@ -93,6 +94,7 @@ class _FormatMeta(_BaseMetaInfo):
             'id': self.id,
             'aliases': self.aliases,
             'file_extensions': self.file_extensions,
+            'priority': self.priority
         }
 
 
@@ -115,6 +117,10 @@ class FormatBase(
          '.', and the first character must be a letter or digit.
        - `file_extensions`: Specifies a frozen set of file extensions
          for the format.
+       - `priority`: Specifies the priority of the format for
+         autodetection. Formats with a lower priority will be tested
+         first. Formats with the same priority will be tested in the
+         order they are defined.
 
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
@@ -135,6 +141,7 @@ class FormatBase(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
+        priority: int = -1,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -390,7 +397,7 @@ class _RegistryBase(Generic[T, M]):
 
         _logger.info(f'Running format autodetection for {path}')
 
-        for f in self._formats.values():
+        for f in sorted([x for x in self._formats.values()], key=lambda x: x.META.priority):
             if match_formats and \
                f.META.id not in match_formats and \
                f.META.aliases.isdisjoint(match_formats):

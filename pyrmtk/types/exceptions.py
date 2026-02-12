@@ -10,5 +10,9 @@ class PyRMTKException(Exception):
     '''Base exception type for all exceptions raised by pyrmtk code.'''
 
 
+class InvalidPath(PyRMTKException):
+    '''Raised when trying to open an invalid path.'''
+
+
 class SoftPatchFailed(PyRMTKException):
     '''Raised when softpatching a file failed.'''

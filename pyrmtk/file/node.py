@@ -1,0 +1,811 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Path handling code for PyRMTK.
+
+   This is largely a thin layer on top of the pathlib module from the
+   standard library, intended to provide the required functionality for
+   transparent handling of archives and compressed files.'''
+
+from __future__ import annotations
+
+import contextlib
+import os.path
+import re
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from pathlib import Path
+from threading import RLock
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
+
+from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
+from ..types.cache import Cache
+from ..types.format import FormatBase, FormatMatch, _FormatMeta
+from ..types.info import ObjectInfo, infodict
+from ..util import copy_file_data
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
+
+    from . import FileObjectInfo
+    from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
+
+IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
+_NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)
+_NODE_CACHE_KEYS: Final[set[Path]] = set()
+_NODE_CACHE_KEYS_LOCK: Final = RLock()
+
+
+@contextlib.contextmanager
+def _node_lock(key: Path) -> Generator[None, None, None]:
+    locked = False
+
+    while not locked:
+        with _NODE_CACHE_KEYS_LOCK:
+            if key not in _NODE_CACHE_KEYS:
+                _NODE_CACHE_KEYS.add(key)
+                locked = True
+
+    yield
+
+    with _NODE_CACHE_KEYS_LOCK:
+        _NODE_CACHE_KEYS.remove(key)
+
+
+class Node(ObjectInfo):
+    '''Base class for filesystem objects in pyrmtk.file.path
+
+       The Node class itself is intended to be a fallback for unknown
+       filesystem object types. In most cases, users will be interacting
+       with subclasses instead.
+
+       Node instances should not be instantiated directly, but instead
+       the from_path() static method should be used.
+
+       Subclasses are expected to specify a priority, which is used to
+       determine the search order for selecting an appropriate class
+       for a given path in the from_Path() static method as well as any
+       methods and properties that return Node objects. Smaller numbers
+       for the priority indicate the subclass being placed earlier in
+       the search order. Subclasses with the same priority are searched
+       in the order they were defined.'''
+    __slots__ = (
+        '__path',
+    )
+    __match_args__ = (
+        'path',
+    )
+
+    def __init__(
+        self: Self,
+        path: Path | str,
+        /,
+    ) -> None:
+        if isinstance(path, str):
+            self.__path = Path(path)
+        else:
+            self.__path = path
+
+    def __repr__(self: Self) -> str:
+        return f'{__name__}.Node(path={self.__path})'
+
+    def __str__(self: Self) -> str:
+        return str(self.__path)
+
+    def __bytes__(self: Self) -> bytes:
+        return bytes(self.__path)
+
+    def __fspath__(self: Self) -> str:
+        return str(self.__path)
+
+    def __hash__(self: Self) -> int:
+        return hash(self.__path)
+
+    def __eq__(self: Self, other: Any) -> bool:
+        match other:
+            case Node(p):
+                return p == self.__path
+            case Path():
+                return other == self.__path
+
+        return False
+
+    def __gt__(self: Self, other: Any) -> bool:
+        if isinstance(other, Node):
+            return self.path > other.path
+
+        return False
+
+    def __ge__(self: Self, other: Any) -> bool:
+        if isinstance(other, Node):
+            return self.path >= other.path
+
+        return False
+
+    def __lt__(self: Self, other: Any) -> bool:
+        if isinstance(other, Node):
+            return self.path < other.path
+
+        return False
+
+    def __le__(self: Self, other: Any) -> bool:
+        if isinstance(other, Node):
+            return self.path <= other.path
+
+        return False
+
+    def __contains__(self: Self, other: Any) -> bool:
+        match other:
+            case Node(p):
+                if isinstance(p, type(self.path)):
+                    return p in self.path  # type: ignore
+            case Path():
+                if isinstance(other, type(self.path)):
+                    return other in self.path  # type: ignore
+
+        return False
+
+    def __truediv__(self: Self, other: Any) -> Node:
+        return Node(self.__path / other)
+
+    def __rtruediv__(self: Self, other: Any) -> Node:
+        return Node(other / self.__path)
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'path': self.path,
+        }
+
+    @property
+    def path(self: Self) -> Path:
+        '''The pathlib.Path object corresponding to this Node instance.'''
+        return self.__path
+
+    @property
+    def parent(self: Self) -> DirectoryBase:
+        '''The parent of the current node.'''
+        return cast(DirectoryBase, get_node(self.__path.parent))
+
+
+class DirectoryBase(Node, ABC):
+    '''Base class for Node subclasses that are directory-like.'''
+    @property
+    @abstractmethod
+    def children(self: Self) -> Sequence[Node]:
+        '''Any children of this Node, computed on access.'''
+
+
+class Directory(DirectoryBase):
+    '''Node subclass for directories.'''
+    @property
+    def children(self: Self) -> Sequence[Node]:
+        return tuple([
+            get_node(x) for x in self.path.iterdir()
+        ])
+
+
+class FileBase(Node, ABC):
+    '''Base class for Node subclasses that are file-like.'''
+    def copy_to(self: Self, target: WRBinary) -> None:
+        '''Copy the file data to a target file-like object.'''
+        with self.open('r') as source:
+            copy_file_data(source, target)
+
+    def copy_from(self: Self, source: ROBinary) -> None:
+        '''Copy the file data from a source file-like object.'''
+        with self.open('w') as target:
+            copy_file_data(source, target)
+
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    @abstractmethod
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        '''Open the file as a file-like object.
+
+           Only read-only or write-only modes are supported.'''
+
+
+class File(FileBase):
+    '''Node subclass representing a regular file.'''
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        return self.path.open(f'{mode}b')
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _ContainerMeta(_FormatMeta):
+    writable: bool
+
+
+class Container(
+    Node, FormatBase, ABC,
+    meta=_ContainerMeta,
+    base=True,
+):
+    '''Base class for container types.
+
+       Actual implementations should inherit from the Archive or
+       CompressedFile base classes instead.'''
+    META: ClassVar[_ContainerMeta]
+
+    def __init__(self: Self, path: Path | str) -> None:
+        if not issubclass(self.__class__, (Archive, CompressedFile)):
+            raise RuntimeError('Container cannot be subclassed directly')
+
+        super().__init__(path)
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[Container],
+        /, *,
+        meta: type[_ContainerMeta] = _ContainerMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        priority: int = -1,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            priority=priority,
+            writable=issubclass(cls, WritableContainer),
+            **kwargs,
+        )
+
+        if not base:
+            CONTAINER_REGISTRY.register(cls)
+
+    @property
+    def info(self: Self) -> infodict:
+        return super().info | {
+            'format': self.META.id,
+        }
+
+    @abstractmethod
+    def extract(self: Self, target: Path | Node | WRBinary) -> None:
+        '''Copy the contents of the container to the specified path or file object.'''
+
+    @abstractmethod
+    def extract_all(self: Self, target: Path | Node) -> None:
+        '''Extract all parts of the container to the specified path.
+
+           For containers that contain single files, this should be
+           equivalent to extract().
+
+           For containers that contain multiple files, this should
+           extract each individual member within the container.'''
+
+    def convert(self: Self, container: type[WritableContainer], target: Path) -> None:
+        '''Convert the container into another container format.'''
+        container.create(self, target)
+
+    @classmethod
+    @abstractmethod
+    def _structure_match(cls: type[Container], path: Path) -> bool:
+        '''Indicate whether the structure of the specified file is valid for this container format.'''
+
+    @classmethod
+    def _match_format(cls: type[Container], file: Path | FileObjectInfo) -> FormatMatch:
+        if not isinstance(file, Path):
+            file = file.path
+
+        if not file.is_file():
+            return FormatMatch.NO_MATCH
+
+        if str(file).endswith(tuple(cls.META.file_extensions)):
+            if cls._structure_match(file):
+                return FormatMatch.FULL_MATCH
+
+            return FormatMatch.EXTENSION_MATCH
+
+        return FormatMatch.NO_MATCH
+
+
+class WritableContainer(ABC):
+    '''Base class for all writable container types.'''
+    @classmethod
+    @abstractmethod
+    def create(cls: type[WritableContainer], source: Container | Path | Node, target: Path) -> Container:
+        '''Create a new Container from a specified source.'''
+
+
+class CompressedFile(
+    FileBase, Container,
+    base=True,
+):
+    '''Base class for compressed files.'''
+    def extract_all(self: Self, path: Path | Node) -> None:
+        self.extract(path)
+
+    @overload
+    def open_raw(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open_raw(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    def open_raw(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        '''Open the raw compressed file instead of the file it contains.'''
+        return self.path.open(f'{mode}b')
+
+
+class WritableCompressedFile(
+    CompressedFile, WritableContainer, ABC,
+    base=True,
+):
+    '''Base class for writable archive types.'''
+    @classmethod
+    @abstractmethod
+    def create(cls: type[WritableCompressedFile], source: Container | Path | Node, target: Path) -> CompressedFile:
+        '''Create a new compressed file from the source.
+
+           If the source is a CompressedFile, then the contents of that
+           CompressedFile will be used to create the new CompressedFile.
+
+           If the source is an Archive with a single member, a
+           CompressedFile will be created from the contents of that
+           archive.
+
+           If the source is a File, then that file will be compressed.
+
+           Otherwise, an error will be thrown.'''
+        match source:
+            case CompressedFile():
+                with source.open('r') as src:
+                    ret = cls._create_from_stream(
+                        src,
+                        target,
+                        source.path.stem,
+                    )
+            case Archive():
+                if len(source.members) == 1:
+                    with source.open('r') as src:
+                        ret = cls._create_from_stream(
+                            src,
+                            target,
+                            cast(str, source.default_member),
+                        )
+                else:
+                    raise ValueError('Cannot create a compressed file from an archive with multiple m,embers.')
+            case File():
+                with source.open('r') as src:
+                    ret = cls._create_from_stream(
+                        src,
+                        target,
+                        source.path.name,
+                    )
+            case Path():
+                with source.open('rb') as src:
+                    ret = cls._create_from_stream(
+                        src,
+                        target,
+                        source.name,
+                    )
+
+        return ret
+
+    @classmethod
+    @abstractmethod
+    def _create_from_stream(cls: type[WritableCompressedFile], source: ROBinary, target: Path, name: str = '') -> CompressedFile:
+        '''Create a compressed file from a readable binary data stream.'''
+
+
+class Archive(
+    DirectoryBase, CompressedFile, Container, ABC,
+    base=True
+):
+    '''Base class for archive files.'''
+    @property
+    @abstractmethod
+    def members(self: Self) -> Sequence[str]:
+        '''A sequence of members within the archive as strings.'''
+
+    @abstractmethod
+    def open_member(self: Self, member: str) -> ROBinaryFile:
+        '''Open an archive member as a read-only file.'''
+
+    def extract_member(self: Self, member: str, target: WRBinary) -> None:
+        '''Extract the specified member from the archive into the target file object.'''
+        with self.open_member(member) as src:
+            copy_file_data(src, target)
+
+    def extract(self: Self, target: Path | Node | WRBinary) -> None:
+        if self.default_member is None:
+            raise RuntimeError('Unable to determine default member of archive to open.')
+
+        if isinstance(target, (Path, Node)):
+            if isinstance(target, Node):
+                target = target.path
+
+            if target.is_dir():
+                target = target / Path(self.default_member).name
+            elif not target.exists():
+                pass
+            else:
+                raise RuntimeError('Unable to extract to existing path.')
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('wb') as tgt:
+                self.extract_member(self.default_member, tgt)
+        else:
+            self.extract_member(self.default_member, target)
+
+    def extract_all(self: Self, target: Path | Node) -> None:
+        if isinstance(target, Node):
+            target = target.path
+
+        target.mkdir(parents=True, exist_ok=True)
+
+        for member in self.members:
+            p = target / Path(clean_member_path(member))
+            p.parent.mkdir(parents=True, exist_ok=True)
+
+            with p.open('wb') as tgt:
+                self.extract_member(member, tgt)
+
+    @property
+    def default_member(self: Self) -> str | None:
+        '''The inferred path to use for the open() and extract() methods.
+
+           The rules used to determine this are a bit complex:
+
+           1. If there is exactly one member, return that.
+           2. All files that are known to not be ROM files are filtered
+              from the list of members.
+           3. If there is exactly one member left, return that.
+           4. If all but one remaining member has a `.bin` extension,
+              return the member that has a different extension.
+           5. If there is exactly one member left that has an extension
+              supported by a registered ROM format, return that.'''
+        if len(self.members) == 1:
+            return self.members[0]
+
+        possible = list(filter(
+            lambda x: not IGNORE_ARCHIVE_MEMBERS.match(x),
+            self.members,
+        ))
+
+        if len(possible) == 1:
+            return possible[0]
+
+        if any([x.endswith('.bin') for x in possible]):
+            nonbin = list(filter(
+                lambda x: not x.endswith('.bin'),
+                possible,
+            ))
+
+            if len(nonbin) == 1:
+                return nonbin[0]
+
+        rom_matches = list(filter(
+            lambda x: FORMAT_REGISTRY.extension_match(x),
+            self.members,
+        ))
+
+        if len(rom_matches) == 1:
+            return rom_matches[0]
+
+        return None
+
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        if mode == 'w':
+            raise ValueError('Individual archive members may only be opened for reading.')
+
+        if self.default_member is None:
+            raise RuntimeError('Unable to determine default member of archive to open.')
+
+        return self.open_member(self.default_member)
+
+    @property
+    def children(self: Self) -> Sequence[Node]:
+        members = self.members
+
+        ret: list[Node] = []
+
+        for m in members:
+            p = self.path / Path(m)
+            if p.parent is self.path:
+                ret.append(get_node(p))
+
+        return ret
+
+
+class WritableArchive[AT](
+    Archive, WritableContainer, ABC,
+    base=True,
+):
+    '''Base class for writable archive types.'''
+    @classmethod
+    def create(cls: type[WritableArchive], source: Container | Path | Node, target: Path) -> Archive:
+        '''Create a new archive from the source.
+
+           If the source is a Container object, then an archive containing
+           the contents of that Container object will be created.
+
+           If the source is a Path or a non-Container Node object,
+           then an archive will be created containing the contents of
+           the filesystem path it references.
+
+           Internally this uses the _new_archive() and _new_member() methods.'''
+        try:
+            archive = cls._new_archive(target)
+
+            match source:
+                case CompressedFile():
+                    with source.open('r') as src:
+                        cls._new_member(archive, source.path.stem, src)
+                case File():
+                    with source.open('r') as src:
+                        cls._new_member(archive, source.path.name, src)
+                case Archive():
+                    for item in source.members:
+                        with source.open_member('r') as src:
+                            cls._new_member(archive, item, src)
+                case Directory():
+                    for p in source.path.rglob('*'):
+                        if not p.is_file():
+                            continue
+
+                        with p.open('rb') as src:
+                            cls._new_member(
+                                archive,
+                                str(p.relative_to(source.path)),
+                                src,
+                            )
+                case Path():
+                    if source.is_file():
+                        with source.open('rb') as src:
+                            cls._new_member(archive, source.name, src)
+                    elif source.is_dir():
+                        for p in source.rglob('*'):
+                            if not p.is_file():
+                                continue
+
+                            with p.open('rb') as src:
+                                cls._new_member(
+                                    archive,
+                                    str(p.relative_to(source)),
+                                    src,
+                                )
+                    else:
+                        raise ValueError('Specified path is not a regular file or directory.')
+                case _:
+                    raise RuntimeError
+        finally:
+            archive.close()
+
+        return get_node(target, cls)
+
+    @classmethod
+    @abstractmethod
+    def _new_archive(cls: type[WritableArchive], path: Path) -> AT:
+        '''Create a new archive file at the given path of the associated type.
+
+           The create() method will call this once each time it is
+           invoked to get a reference to the archive being created,
+           passing in the path to the archive file to create.
+
+           If a file already exists at the specified path, this should
+           raise an exception.
+
+           This should return a reference to the archive, which will be
+           passed to the _new_member() method for each file being added
+           to the archive, and then have it’s close() method called
+           once all files have been added.'''
+
+    @classmethod
+    @abstractmethod
+    def _new_member(cls: type[WritableArchive], archive: AT, name: str, source: ROBinary) -> None:
+        '''Add the contents of a source stream to the archive with the given member name.
+
+           The create() method will call this method once for each file
+           being added to the archive, and will pass the archive reference
+           from _new_archive(), the name to use for the archive member,
+           and a read-only file-like object which contains the file data
+           for the new member.'''
+
+
+class ArchiveMemberBase(Node, ABC):
+    '''Base class for acrhive members.'''
+    __slots__ = (
+        '__archive',
+    )
+
+    def __init__(
+        self: Self,
+        path: Path,
+        /,
+    ) -> None:
+        super().__init__(path)
+
+        archive = self._get_archive(path)
+
+        if archive is None:
+            raise ValueError('Path is not within a parent archive.')
+
+        self.__archive = archive
+
+    @staticmethod
+    def _member_path(path: Path, archive: Archive) -> str:
+        '''The path to a specific member within the archive.'''
+        return str(path.relative_to(archive.path))
+
+    @classmethod
+    def _get_archive(cls: type[ArchiveMemberBase], path: Path) -> Archive | None:
+        '''Get the archive the specified path is part of.'''
+        if path.exists():
+            return None
+
+        parent = get_node(path.parent)
+        last_parent = None
+
+        while parent is not last_parent:
+            if isinstance(parent, Archive):
+                break
+
+            last_parent = parent
+            parent = last_parent.parent
+
+        if not isinstance(parent, Archive):
+            return None
+
+        try:
+            cls._member_path(path, parent)
+        except ValueError:
+            return None
+
+        return parent
+
+    @property
+    def archive(self: Self) -> Archive:
+        '''The archive the node is a member of.'''
+        return self.__archive
+
+    @property
+    def member_path(self: Self) -> str:
+        '''The path of the node within the archive.'''
+        return self._member_path(self.path, self.__archive)
+
+
+class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
+    '''Node class for directories within archive files.'''
+    @property
+    def children(self: Self) -> Sequence[Node]:
+        members = self.archive.members
+
+        ret: list[Node] = []
+
+        for m in members:
+            p = self.archive.path / Path(m)
+            if p.parent is self.path:
+                ret.append(get_node(p))
+
+        return ret
+
+
+class ArchiveMemberFile(ArchiveMemberBase, FileBase):
+    '''Node class for files within archive files.'''
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        if mode == 'w':
+            raise ValueError('Individual archive members may only be opened for reading.')
+
+        return self.archive.open_member(self.member_path)
+
+
+N = TypeVar('N', bound=Node)
+
+
+@overload
+def get_node(path: Path, node_type: None = None) -> Node: ...
+
+
+@overload
+def get_node(path: Path, node_type: type[N]) -> N: ...
+
+
+def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
+    '''Get the Node object representing the given path.'''
+    with _node_lock(path):
+        ret = _NODE_CACHE.get(path, None)
+
+        if ret is not None:
+            if node_type is not None and not isinstance(ret, node_type):
+                raise ValueError(f'Invalid node type for path {path}')
+        elif node_type is not None:
+            ret = node_type(path)
+        elif path.is_dir():
+            ret = Directory(path)
+        elif path.is_file():
+            fmts = CONTAINER_REGISTRY.detect_format(path)
+
+            if fmts:
+                fmt, match = fmts[0]
+
+                if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH:
+                    ret = fmt(path)
+
+            if ret is None:
+                ret = File(path)
+        elif not path.exists():
+            archive = ArchiveMemberBase._get_archive(path)
+
+            if archive is not None:
+                members = archive.members
+                member_path = ArchiveMemberBase._member_path(path, archive)
+
+                if any((x for x in members if x != member_path and x.startswith(member_path))):
+                    ret = ArchiveMemberDirectory(path)
+                elif member_path in members:
+                    ret = ArchiveMemberFile(path)
+                else:
+                    raise ValueError('Path does not exist within archive.')
+
+        if ret is None:
+            ret = Node(path)
+
+        _NODE_CACHE[path] = ret
+
+        return ret
+
+
+__windows_cleanup_table: Final = str.maketrans(
+    ':<>|"?*',
+    '_______',
+)
+
+
+def clean_member_path(member: str) -> str:
+    '''Clean up an archive member path.
+
+       - Convert to host path separator
+       - Remove drive letters if present
+       - Remove UNC host/share if present
+       - Remove redundant path separators
+       - Remove any '.' and '..' entries
+       - Convert illegal characters to '_'
+
+       This is generally consistent with how the zipfile module in the
+       standard library handles path cleanup.'''
+    ret = member.replace('/', os.path.sep)
+
+    if os.path.altsep:
+        ret = ret.replace(os.path.altsep, os.path.sep)
+
+    ret = os.path.splitdrive(ret)[1]
+    ret = os.path.sep.join(x for x in ret.split(os.path.sep) if x not in ('', os.path.curdir, os.path.pardir))
+
+    if os.path.sep == '\\':
+        ret = ret.translate(__windows_cleanup_table)
+        parts = (x.rstrip(' .') for x in ret.split(os.path.sep))
+        ret = os.path.sep.join(x for x in parts if x)
+
+    return ret

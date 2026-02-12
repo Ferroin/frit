@@ -1,25 +1,57 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Container class for bzip2-compressed files.'''
+'''Container class for bz2-compressed files.'''
 
 from __future__ import annotations
 
 import bz2
 
-from .base import SimpleCompressed
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
+
+from ..node import WritableCompressedFile, get_node
+from ...util import copy_file_data
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from ...types.file import ROBinary, ROBinaryFile, WRBinaryFile
 
 
-class BZip2(
-    SimpleCompressed,
-    name='BZip2 compressed file',
+class Bzip2(
+    WritableCompressedFile,
+    name='Bzip2 compressed file',
     id='bzip2',
     aliases=frozenset({
-        'bz',
+        'bz2',
     }),
     file_extensions=frozenset({
-        '.bz',
+        '.bz2',
     }),
-    module=bz2,
+    priority=1000,
 ):
-    '''Container class for handling of GZip compressed files.'''
+    '''Container class for handling of Bzip2 compressed files.'''
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
+
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
+
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        return cast(ROBinaryFile | WRBinaryFile, bz2.open(self.path, f'{mode}b'))
+
+    @classmethod
+    def _structure_match(cls: type[Bzip2], path: Path) -> bool:
+        try:
+            bz2.open(path, 'rb')
+        except Exception:
+            return False
+
+        return True
+
+    @classmethod
+    def _create_from_stream(cls: type[Bzip2], source: ROBinary, target: Path, name: str = '') -> Bzip2:
+        with bz2.BZ2File(target, mode='wb') as tgt:
+            copy_file_data(source, tgt)
+
+        return get_node(target, cls)

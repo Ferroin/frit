@@ -138,7 +138,6 @@ class FlatROM(
             path,
             patches=patches,
             autopatch=autopatch,
-            handle_containers=True,
         )
 
         self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
@@ -326,7 +325,6 @@ class FlatROM(
                 file,
                 patches=patches if cls.META.supports_softpatching else [],
                 autopatch=autopatch and cls.META.supports_softpatching,
-                handle_containers=True,
             )
 
         cur = file.file.tell()

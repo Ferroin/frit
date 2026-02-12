@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Container class for xz-compressed files.'''
@@ -7,20 +7,20 @@ from __future__ import annotations
 
 import lzma
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
-from .base import Compressed, WritableContainer
+from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ...types.file import ROBinary, WRBinary
+    from ...types.file import ROBinary, ROBinaryFile, WRBinaryFile
 
 
 class XZ(
-    Compressed, WritableContainer,
-    name='XZ/LZMA compressed file',
+    WritableCompressedFile,
+    name='GZip compressed file',
     id='xz',
     aliases=frozenset({
         'lzma',
@@ -30,20 +30,17 @@ class XZ(
         '.xz',
         '.lzma',
     }),
+    priority=1000,
 ):
     '''Container class for handling of XZ/LZMA compressed files.'''
-    def extract(self: Self, target: WRBinary) -> None:
-        with lzma.open(self.path, 'rb') as src:
-            copy_file_data(src, target)
+    @overload
+    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 
-    def convert(self: Self, container: type[WritableContainer], target: Path) -> None:
-        with lzma.open(self.path, 'rb') as src:
-            container.create(src, self.name, target)
+    @overload
+    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
-    @classmethod
-    def create(cls: type[XZ], source: ROBinary, _filename: str, target: Path) -> None:
-        with lzma.open(target, 'wb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
-            copy_file_data(source, tgt)
+    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        return cast(ROBinaryFile | WRBinaryFile, lzma.open(self.path, f'{mode}b'))
 
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
@@ -53,3 +50,10 @@ class XZ(
             return False
 
         return True
+
+    @classmethod
+    def _create_from_stream(cls: type[XZ], source: ROBinary, target: Path, name: str = '') -> XZ:
+        with lzma.open(target, 'wb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
+            copy_file_data(source, tgt)
+
+        return get_node(target, cls)

@@ -196,7 +196,7 @@ class IPSPatch(
         '_patched_ranges',
     )
 
-    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
+    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
         super().__init__(patch, source)
 
         self._records: list[IPSRecord | IPSRLERecord] = []

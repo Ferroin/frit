@@ -394,11 +394,10 @@ class ROM(
                 file,
                 patches=patches if cls.META.supports_softpatching else [],
                 autopatch=autopatch and cls.META.supports_softpatching,
-                handle_containers=True,
             )
 
-        if file.member:
-            suffix = Path(file.member).suffix
+        if hasattr(file.node, 'default_member'):
+            suffix = Path(file.node.default_member).suffix
         else:
             suffix = file.path.suffix
 

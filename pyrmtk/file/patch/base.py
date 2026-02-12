@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
-from ...types.file import ROBinary, ROFileBase, RWBinaryFile
+from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data
@@ -58,6 +58,7 @@ class Patch(
         '_file',
         '_path',
         '_offset',
+        '_ref',
         '_size',
         '_source',
         '_source_size',
@@ -67,12 +68,19 @@ class Patch(
 
     META: ClassVar[_PatchMeta]
 
-    def __init__(self: Self, patch: Path, source: ROBinary | None = None) -> None:
+    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
         if self._match_format(patch) <= FormatMatch.NO_MATCH:
             raise InvalidPatch
 
-        self._path = patch
-        self._file = patch.open('rb')
+        if isinstance(patch, Path):
+            self._path = patch
+            self._file: ROBinaryFile = patch.open('rb')
+            self._ref: FileObjectInfo | None = None
+        else:
+            self._path = patch.path
+            self._file = patch.file
+            self._ref = patch
+
         self._source = source
         self._offset = 0
         self._temp: None | SpooledCompressedTempFile = None

@@ -7,55 +7,52 @@ from __future__ import annotations
 
 import zipfile
 
-from typing import TYPE_CHECKING, Any, Self
+from pathlib import Path
+from typing import TYPE_CHECKING, Self
 
-from .base import Archive, WritableContainer
+from ..node import WritableArchive
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
-    from ...types.file import ROBinary, WRBinary
+    from ...types.file import ROBinary, ROBinaryFile
 
 
 class Zip(
-    Archive, WritableContainer,
+    WritableArchive,
     name='ZIP archive',
     id='zip',
     file_extensions=frozenset({
         '.zip',
     }),
+    priority=1000,
 ):
     '''Container class for handling of ZIP archive files.'''
     __slots__ = (
         '__zip_ref',
     )
 
-    def __init__(self: Self, path: Path, member: str | None = None, *args: Any) -> None:
+    def __init__(self: Self, path: Path) -> None:
+        super().__init__(path)
+
         self.__zip_ref = zipfile.ZipFile(self.path, mode='r')
 
-        super().__init__(path, member, *args)
-
-    def _list_members(self: Self) -> Sequence[str]:
+    @property
+    def members(self: Self) -> Sequence[str]:
         return self.__zip_ref.namelist()
 
-    def extract_member(self: Self, member: str, target: WRBinary) -> None:
-        with self.__zip_ref.open(member, mode='r') as zf:
-            copy_file_data(zf, target)
+    def open_member(self: Self, member: str) -> ROBinaryFile:
+        return self.__zip_ref.open(member, mode='r')
 
     @classmethod
-    def create(cls: type[WritableContainer], source: ROBinary, filename: str, target: Path) -> None:
-        with zipfile.ZipFile(
-            target,
-            mode='w',
-            compression=zipfile.ZIP_DEFLATED,
-        ) as container:
-            with container.open(
-                filename,
-                mode='w',
-            ) as f:
-                copy_file_data(source, f)
+    def _new_archive(cls: type[Zip], path: Path) -> zipfile.ZipFile:
+        return zipfile.ZipFile(path, mode='x', compression=zipfile.ZIP_DEFLATED)
+
+    @classmethod
+    def _new_member(cls: type[Zip], archive: zipfile.ZipFile, name: str, source: ROBinary) -> None:
+        with archive.open(name, mode='w', force_zip64=True) as target:
+            copy_file_data(source, target)
 
     @classmethod
     def _structure_match(cls: type[Zip], path: Path) -> bool:
