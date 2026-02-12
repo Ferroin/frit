@@ -83,4 +83,4 @@ class LibArchive(
 
     @classmethod
     def _structure_match(cls: type[LibArchive], path: Path) -> bool:
-        return cast(bool, libarchive.is_archive(path, formats=(cls.META.libarchive_format,)))
+        return cast(bool, libarchive.is_archive(str(path), formats=(cls.META.libarchive_format,)))
