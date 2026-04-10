@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 
 from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from . import bps, ips, ups
@@ -18,7 +19,6 @@ from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
     from .. import FileObjectInfo
 
@@ -26,7 +26,7 @@ _logger: Final = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=32)
-def get_autopatches(path: Path | Node) -> Sequence[str]:
+def get_autopatches(path: Path | Node) -> Sequence[Node]:
     '''Get a list of patches to apply for automatic softpatching for a givne path.'''
     ret = []
 
@@ -36,12 +36,12 @@ def get_autopatches(path: Path | Node) -> Sequence[str]:
     _logger.info(f'Collecting autodetected patches for softpatching of {path.path}')
 
     for item in path.parent.children:
-        if any(item.path.name.startswith(f'{item.path.stem}{x}') for x in REGISTRY.extensions):
-            ret.append(str(item))
+        if any(item.path.name.startswith(f'{path.path.stem}{x}') for x in REGISTRY.extensions):
+            ret.append(item)
 
     return sorted(
         ret,
-        key=lambda x: x.split('.')[-1],
+        key=lambda x: x.name.split('.')[-1],
     )
 
 

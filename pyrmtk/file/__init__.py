@@ -149,7 +149,7 @@ def open_file(
 
         ret = FileObjectInfo(
             file=patched,
-            patches=applied_patches,
+            patches=tuple(applied_patches),
             unpatched_file=file,
             path=filename,
             node=node,

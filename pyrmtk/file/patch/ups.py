@@ -248,6 +248,10 @@ class UPSPatch(
     @classmethod
     def _match_format(cls: type[UPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
         patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+
+        if len(patch_data) < 18:
+            return FormatMatch.NO_MATCH
+
         magic = patch_data[:4]
         trailer = UPS_TRAILER.unpack(patch_data[-12:])
         csum = cast(int, trailer['patch_checksum'])

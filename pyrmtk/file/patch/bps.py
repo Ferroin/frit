@@ -265,6 +265,10 @@ class BPSPatch(
     @classmethod
     def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
         patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+
+        if len(patch_data) < 24:
+            return FormatMatch.NO_MATCH
+
         header = BEATS_HEADER.unpack(patch_data)
         trailer = BEATS_TRAILER.unpack(patch_data[-BEATS_TRAILER_SIZE:])
         magic = cast(bytes, header['magic'])

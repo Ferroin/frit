@@ -164,6 +164,11 @@ class Node(ObjectInfo):
         return self.__path
 
     @property
+    def name(self: Self) -> str:
+        '''The base name of the Node instance.'''
+        return self.__path.name
+
+    @property
     def parent(self: Self) -> DirectoryBase:
         '''The parent of the current node.'''
         return cast(DirectoryBase, get_node(self.__path.parent))
