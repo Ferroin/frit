@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Shared text fixtures for pyrmtk tests.'''
+'''Shared text fixtures for frit tests.'''
 
 from __future__ import annotations
 

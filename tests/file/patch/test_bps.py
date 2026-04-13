@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.file.patch.bps'''
+'''Tests for frit.file.patch.bps'''
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.file.patch.bps import BPSPatch
+from frit.file.patch.bps import BPSPatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from gzip import GzipFile
     from pathlib import Path
 
-    from pyrmtk.types.file import RWBinaryFile
+    from frit.types.file import RWBinaryFile
 
 VALID_PATCHES: Final = (
     (

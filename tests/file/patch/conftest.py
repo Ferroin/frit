@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Test configuration for pyrmtk.file.patch tests.'''
+'''Test configuration for frit.file.patch tests.'''
 
 from __future__ import annotations
 

@@ -1,0 +1,18 @@
+# Copyright (c) 2023 Austin S. Hemmelgarn
+# SPDX-License-Identifier: MITNFA
+
+'''Exception types for frit.'''
+
+from __future__ import annotations
+
+
+class FRITException(Exception):
+    '''Base exception type for all exceptions raised by frit code.'''
+
+
+class InvalidPath(FRITException):
+    '''Raised when trying to open an invalid path.'''
+
+
+class SoftPatchFailed(FRITException):
+    '''Raised when softpatching a file failed.'''

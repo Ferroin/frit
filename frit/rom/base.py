@@ -1,0 +1,475 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Base ROM type for frit'''
+
+from __future__ import annotations
+
+import sys
+import types
+
+from abc import ABC, abstractmethod
+from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field as dc_field
+from pathlib import Path
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, ClassVar, Self
+
+from .convert import ROMConverter
+from .exceptions import ROMTooSmall
+from .hash import DeferredHash, FullHash, Hashes
+from ..file import FileObjectInfo, open_file
+from ..registry import FORMAT_REGISTRY
+from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
+from ..types.info import ObjectInfo, infodict
+
+if TYPE_CHECKING:
+    from ..file.patch import Patch
+    from ..types.file import ROBinary
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _ROMMeta(_FormatMeta):
+    platform: str
+    ra_hash: type[DeferredHash | FullHash]
+    lr_crc: type[DeferredHash | FullHash]
+    supports_softpatching: bool
+    converter: ROMConverter = dc_field(default_factory=ROMConverter)
+
+
+class FileSizeConstraint(ObjectInfo, Container, Hashable):
+    '''Represents constraints on file size for a ROM file.
+
+       This is functionally a specialized range() type.
+
+       Checking whether a given file size meets the constraints is done
+       by simply testing for membership within the constraint.'''
+    __slots__ = (
+        '__align',
+        '__max',
+        '__min',
+        '__offset',
+    )
+
+    def __init__(
+        self: Self,
+        /, *,
+        minimum: int = 1,
+        maximum: int = sys.maxsize,
+        alignment: int = 1,
+        alignment_offset: int = 0,
+    ) -> None:
+        self.__min = minimum
+        self.__max = maximum
+        self.__align = alignment
+        self.__offset = alignment_offset
+
+    def __contains__(self: Self, value: Any) -> bool:
+        return (
+            isinstance(value, int) and
+            value >= self.__min and
+            value <= self.__max and
+            value % self.__align == 0
+        )
+
+    def __eq__(self: Self, other: Any) -> bool:
+        if isinstance(other, FileSizeConstraint):
+            if other.minimum == self.minimum and \
+               other.maximum == self.maximum and \
+               other.alignment == self.alignment and \
+               other.alignment_offset == self.alignment_offset:
+                return True
+
+        return False
+
+    def __hash__(self: Self) -> int:
+        return hash((
+            self.__min,
+            self.__max,
+            self.__align,
+            self.__offset,
+        ))
+
+    @property
+    def minimum(self: Self) -> int:
+        return self.__min
+
+    @property
+    def maximum(self: Self) -> int:
+        return self.__max
+
+    @property
+    def alignment(self: Self) -> int:
+        return self.__align
+
+    @property
+    def alignment_offset(self: Self) -> int:
+        return self.__offset
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'minimum_size': self.__min,
+            'maximum_size': self.__max,
+            'alignment': self.__align,
+            'alignment_offset': self.__offset,
+        }
+
+
+class ROMPart(ABC):
+    '''Base class representing part of a ROM.
+
+       Provides a basic seekable file-like interface for reading the
+       data from this part of the ROM.'''
+    def __enter__(self: Self) -> Self:
+        return self
+
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
+        pass
+
+    @abstractmethod
+    def read(self: Self, size: int = -1) -> bytes: ...
+
+    @abstractmethod
+    def seek(self: Self, offset: int, whence: int = 0) -> int: ...
+
+    @abstractmethod
+    def tell(self: Self) -> int: ...
+
+    @property
+    @abstractmethod
+    def size(self: Self) -> int: ...
+
+    @property
+    @abstractmethod
+    def name(self: Self) -> str: ...
+
+
+class ROMFile(ROMPart):
+    '''ROMPart wrapper around a binary file-like object.'''
+    __slots__ = (
+        '__file',
+        '__name',
+        '__size',
+        '__offset',
+    )
+
+    def __init__(self: Self, /, *, file: ROBinary, name: str) -> None:
+        self.__file = file
+        self.__name = name
+        self.__size = file.seek(0, 2)
+        self.__offset = 0
+
+    def read(self: Self, size: int = -1) -> bytes:
+        self.__file.seek(self.__offset, 0)
+        ret = self.__file.read(size)
+        self.__offset += len(ret)
+        return ret
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                self.__offset = offset
+            case 1:
+                self.__offset += offset
+            case 2:
+                self.__offset = self.__size + offset
+            case _:
+                raise ValueError
+
+        return self.__offset
+
+    def tell(self: Self) -> int:
+        return self.__offset
+
+    @property
+    def size(self: Self) -> int:
+        return self.__size
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+
+class ROMFileRegion(ROMPart):
+    '''ROMPart that exposes only a specific region of an underlying file-like object.'''
+    __slots__ = (
+        '__file',
+        '__name',
+        '__size',
+        '__start',
+        '__offset',
+    )
+
+    def __init__(self: Self, /, *, file: ROBinary | ROMPart, name: str, start: int, size: int) -> None:
+        self.__file = file
+        self.__name = name
+        self.__size = size
+        self.__start = start
+        self.__offset = 0
+
+        file_sz = file.seek(0, 2)
+
+        if start >= file_sz:
+            raise ROMTooSmall
+
+        if file_sz < start + size:
+            self.__size = file_sz - start
+
+    def read(self: Self, size: int = -1) -> bytes:
+        self.__file.seek(self.__offset + self.__start, 0)
+        ret = self.__file.read(size)
+        self.__offset += len(ret)
+        return ret
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                self.__offset = offset
+            case 1:
+                self.__offset += offset
+            case 2:
+                self.__offset = self.__size + offset
+            case _:
+                raise ValueError
+
+        return self.__offset
+
+    def tell(self: Self) -> int:
+        return self.__offset
+
+    @property
+    def size(self: Self) -> int:
+        return self.__size
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+
+class ROM(
+    FormatBase, ObjectInfo, Mapping[str, ROMPart], ABC,
+    meta=_ROMMeta,
+    base=True,
+):
+    '''Base class for ROM types.
+
+       Provides a Mapping of names to associated parts of the
+       ROM. Subclasses may choose to provide properties to access
+       specific, well-defined, parts of the ROM directly in a typed
+       manner.
+
+       The following subclass parameters are supported:
+
+       - `name` is a user-friendly name for the format. This should include
+       the name of the platform the ROM is for.
+
+       - `id` is a unique ID for the format type. The ID may only
+       contain lowercase ASCII characters, the ASCII digits 0-9, '-',
+       '_', or '.', and the first character must be a letter or digit.
+       Format IDs should be kept terse but descriptive. If there is a
+       de-facto standard abbreviation for the platform name the ROM is
+       for, that should be included in the format name. If more than
+       one format exists for a platform, all formats for that platform
+       should share a common prefix.
+
+       - `aliases` is an optional frozenset of format ID aliases that
+       should map to this format. Aliases have the same restrictions
+       that format IDs do.
+
+       - `file_extensions` is a frozenset of file extensions that are
+       used for the ROM format. If the format is a multi-file format,
+       then only the extensions for the primary file should be listed
+       (for example, for optical media formats that support bin/cue,
+       only 'cue' should be listed).
+
+       - `platform` is a string describing the platform the ROM is for.
+
+       - `ra_hash` is a CustomHash class that implements the
+       RetroAchievements hash for the ROM format.
+
+       - `lr_crc` is a CustomHash class that implements the libretro
+       'crc32' ID for the ROM format.
+
+       - `supports_softpatching` is a boolean indicating whether frit
+       supports softpatching of this ROM format.
+
+       - `convert` is an optional ROMConverter instance describing conversion from
+       other formats to this format.
+       '''
+    __slots__ = (
+        '_parts',
+        '__path',
+        '__hashes',
+    )
+
+    META: ClassVar[_ROMMeta]
+
+    def __init__(
+        self: Self,
+        path: Path,
+        **kwargs: Any,
+    ) -> None:
+        self._parts: dict[str, ROMPart] = dict()
+        self.__path = path
+        self.__hashes: Hashes | None = None
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[ROM],
+        /, *,
+        meta: type[_ROMMeta] = _ROMMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        platform: str | None = None,
+        ra_hash: type[DeferredHash | FullHash] | None = None,
+        lr_crc: type[DeferredHash | FullHash] | None = None,
+        supports_softpatching: bool | None = None,
+        converter: ROMConverter | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            platform=platform,
+            ra_hash=ra_hash,
+            lr_crc=lr_crc,
+            supports_softpatching=supports_softpatching,
+            converter=converter,
+            **kwargs,
+        )
+
+        if not base:
+            FORMAT_REGISTRY.register(cls)
+
+    def __contains__(self: Self, key: Any) -> bool:
+        return key in self._parts
+
+    def __len__(self: Self) -> int:
+        return len(self._parts)
+
+    def __iter__(self: Self) -> Iterator[str]:
+        return iter(self._parts)
+
+    def __getitem__(self: Self, key: Any) -> ROMPart:
+        return self._parts[key]
+
+    @property
+    @abstractmethod
+    def _hash_data(self: Self) -> ROMPart:
+        '''Provides a ROMPart that presents the data to actually be hashed when hashing the ROM.'''
+
+    @property
+    def path(self: Self) -> Path:
+        '''The path used to load the ROM.'''
+        return self.__path
+
+    @property
+    def info(self: Self) -> infodict:
+        return {
+            'path': self.path,
+            'format': self.META.name,
+            'platform': self.META.platform,
+            'hashes': self.hashes.info,
+        }
+
+    @classmethod
+    def _match_format(
+        cls: type[ROM],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = [],
+        autopatch: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        if isinstance(file, Path):
+            file = open_file(
+                file,
+                patches=patches if cls.META.supports_softpatching else [],
+                autopatch=autopatch and cls.META.supports_softpatching,
+            )
+
+        if hasattr(file.node, 'default_member'):
+            suffix = Path(file.node.default_member).suffix
+        else:
+            suffix = file.path.suffix
+
+        if suffix == '.bin' and '.bin' in cls.META.file_extensions:
+            return FormatMatch.POSSIBLE_MATCH
+
+        if suffix in cls.META.file_extensions:
+            return FormatMatch.EXTENSION_MATCH
+
+        return FormatMatch.NO_MATCH
+
+    @classmethod
+    def convert(cls: type[ROM], source: ROM, target: Path) -> None | types.NotImplementedType:
+        '''Convert another ROM file to this format.'''
+        if cls.META.converter is None:
+            return NotImplemented  # type: ignore
+
+        return cls.META.converter(source, target)
+
+    @property
+    def hashes(self: Self) -> Hashes:
+        '''A mapping of hash names to specific hashes for the ROM.'''
+        if self.__hashes is None:
+            self.__hashes = Hashes(
+                rom=self,
+                ra_hash=self.META.ra_hash,
+                lr_crc=self.META.lr_crc,
+            )
+
+        return self.__hashes
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _CompoundROMMeta(_FormatMeta):
+    platform: str
+    supports_softpatching: bool
+
+
+class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
+    '''CompoundFormat class for ROM formats.
+
+       This will auto-register the format on creation.'''
+    def __init__(
+        self: Self,
+        /, *,
+        name: str,
+        id: str,
+        aliases: frozenset[str],
+        platform: str,
+        formats: Sequence[type[ROM]],
+    ) -> None:
+        supports_softpatching = any([f.META.supports_softpatching for f in formats])
+
+        for fmt in formats:
+            assert fmt.META.platform == platform
+            assert fmt.META.supports_softpatching == supports_softpatching
+
+        super().__init__(
+            meta=_CompoundROMMeta,
+            name=name,
+            id=id,
+            aliases=aliases,
+            formats=formats,
+            platform=platform,
+            supports_softpatching=supports_softpatching,
+        )
+
+        FORMAT_REGISTRY.register(self)
+
+    @property
+    def info(self: Self) -> infodict:
+        return super().info | {
+            'platform': self.META.platform,
+            'supports_softpatching': self.META.supports_softpatching,
+        }

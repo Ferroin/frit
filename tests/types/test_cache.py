@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.types.struct'''
+'''Tests for frit.types.struct'''
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pyrmtk.types.cache import Cache
+from frit.types.cache import Cache
 
 
 @pytest.mark.parametrize('v', (

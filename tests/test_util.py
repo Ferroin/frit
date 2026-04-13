@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.util'''
+'''Tests for frit.util'''
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pyrmtk.util import bytes_to_iec
+from frit.util import bytes_to_iec
 
 
 @pytest.mark.parametrize('v', (

@@ -1,0 +1,22 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Version information for frit.
+
+   VERSION is a user-friendly version string equivalent to frit.__version__.
+
+   COMPAT is a tuple of major, minor, and patch release versions. Code
+   looking to check for API compatibility should parse this instead
+   of VERSION.'''
+
+from __future__ import annotations
+
+from typing import Final
+
+VERSION: Final = '0.0.1'
+COMPAT: Final = (0, 0, 1)
+
+__all__ = (
+    'COMPAT',
+    'VERSION',
+)

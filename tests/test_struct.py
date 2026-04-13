@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.struct'''
+'''Tests for frit.struct'''
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from typing import Final
 
 import pytest
 
-from pyrmtk.struct import (CompoundData, CompoundField, CompoundFieldType, Field, FieldType, Structure, _pack_beats_integer, _pack_compound,
-                           _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
-                           _pack_variable_string, _unpack_beats_integer, _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer,
-                           _unpack_packed_bcd, _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
+from frit.struct import (CompoundData, CompoundField, CompoundFieldType, Field, FieldType, Structure, _pack_beats_integer, _pack_compound,
+                         _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
+                         _pack_variable_string, _unpack_beats_integer, _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer,
+                         _unpack_packed_bcd, _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

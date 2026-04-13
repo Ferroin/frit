@@ -1,0 +1,68 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Patch check command for frit.'''
+
+from __future__ import annotations
+
+import logging
+
+from pathlib import Path
+from typing import Final, cast
+
+import click
+
+from .util import PATCH_ID_TYPE, get_patch
+from ..util import ExitStatus, log_message
+from ...types.file import ROBinaryFile
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def check(
+    ctx: click.Context,
+    inputfile: Path,
+    patchfile: Path,
+    fmt: str | None = None,
+) -> None:
+    '''Check if a patch can be applied to a file.
+
+       This performs verification of INPUTFILE based on information
+       embedded in PATCHFILE (usually this checks the size and checksum
+       of the file).
+
+       For a list of supported patch formats, run `frit patch format list`.'''
+    patch = get_patch(ctx, patchfile, fmt)
+
+    with inputfile.open('rb') as infile:
+        if patch.verify(
+            cast(ROBinaryFile, infile),
+        ):
+            log_message(_logger, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
+            ctx.exit(ExitStatus.SUCCESS)
+        else:
+            log_message(_logger, logging.ERROR, f'{inputfile} is not a valid input file for {patchfile}')
+            ctx.exit(ExitStatus.PATCH_FAILED)

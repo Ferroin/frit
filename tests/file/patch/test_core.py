@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.file.patch'''
+'''Tests for frit.file.patch'''
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from pyrmtk.file.patch import get_autopatches
+from frit.file.patch import get_autopatches
 
 if TYPE_CHECKING:
     from pathlib import Path

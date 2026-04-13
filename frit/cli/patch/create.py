@@ -1,0 +1,112 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Patch creation commands for frit.'''
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import click
+
+from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch
+
+
+@click.command('create')
+@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def create(
+    ctx: click.Context,
+    fmt: str,
+    inputfile: Path,
+    outputfile: Path,
+    patchfile: Path,
+) -> None:
+    '''Create a patch.
+
+       Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
+
+       For a list of supported patch formats, run `frit patch format list`.'''
+    with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+        data = get_creatable_patch(ctx, fmt).generate(f1, f2)
+
+    patchfile.write_bytes(data)
+
+
+@click.command('convert')
+@click.option(
+    '--source-format', 'sfmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume the source patch is the specified format instead of attempting to auto-detect.',
+)
+@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('PATCHFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def convert(
+    ctx: click.Context,
+    fmt: str,
+    sfmt: str,
+    inputfile: Path,
+    patchfile: Path,
+    outputfile: Path,
+) -> None:
+    '''Convert a patch file from one format to another.
+
+       Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
+
+       For a list of supported patch formats, run `frit patch format list`.'''
+    patch = get_patch(ctx, patchfile, sfmt)
+
+    with inputfile.open('rb') as f:
+        patch = patch.with_source(f)
+
+        data = get_creatable_patch(ctx, fmt).convert(patch)
+
+    outputfile.write_bytes(data)

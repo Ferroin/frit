@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.formats.sega.sms'''
+'''Tests for frit.formats.sega.sms'''
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrmtk.formats.sega.sms import GameGear, MasterSystem
-from pyrmtk.types.format import FormatMatch
+from frit.formats.sega.sms import GameGear, MasterSystem
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

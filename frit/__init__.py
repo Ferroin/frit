@@ -1,0 +1,22 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''frit: Ferroin's ROM Inspection Tool
+
+   A package to supplement existing ROM managers.'''
+
+from __future__ import annotations
+
+import sys
+
+if not sys.version_info >= (3, 12):
+    raise RuntimeError('frit requires Python 3.12 or newer.')
+
+from . import file, formats
+from .version import VERSION as __version__
+
+__all__ = (
+    'file',
+    'formats',
+    '__version__',
+)

@@ -1,0 +1,109 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM conversion commands for frit CLI.'''
+
+from __future__ import annotations
+
+import logging
+
+from pathlib import Path
+from typing import Final
+
+import click
+
+from .util import ROM_ID_TYPE, get_rom
+from ..patch.util import PATCH_ID_TYPE
+from ..util import ExitStatus, log_message
+from ...registry import FORMAT_REGISTRY
+from ...types.format import CompoundFormat
+
+_logger: Final = logging.getLogger(__name__)
+
+
+@click.command()
+@click.option(
+    '--input-format', 'ifmt', default=None,
+    type=ROM_ID_TYPE, metavar='INPUTFORMAT',
+    help='Assume the source ROM is the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--patch', '-p', 'patch', default=[],
+    multiple=True,
+    type=click.Path(
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+        allow_dash=False,
+        path_type=Path,
+    ),
+    help='Specify patches to softpatch the ROM with. May be specified more than once.',
+)
+@click.option(
+    '--patch-format', 'pfmt', default=None,
+    type=PATCH_ID_TYPE,
+    help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--autopatch/--no-autopatch', default=True,
+    help='Automaticaly softpatch the ROM with discovered patches.',
+)
+@click.argument('INPUTFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('OUTPUTFORMAT', metavar='OUTPUTFORMAT', type=ROM_ID_TYPE)
+@click.argument('OUTPUTFILE', type=click.Path(
+    exists=False,
+    file_okay=True,
+    dir_okay=False,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def convert(
+    ctx: click.Context,
+    inputfile: Path,
+    outputformat: str,
+    outputfile: Path,
+    patch: list[Path] = [],
+    ifmt: str | None = None,
+    pfmt: str | None = None,
+    autopatch: bool = True,
+) -> None:
+    '''Convert a ROM file from one format to another.
+
+       Converts INPUTFILE to the format specified by OUTPUTFORMAT, and writes
+       the result to OUTPUTFILE.
+
+       This command supports softpatching of ROM images. The output will
+       reflect the values after the ROM is modified by any patches for the
+       ROM that were either manually specified with the --patch option,
+       or automatically detected.
+
+       Automatic detection of patches uses frit's standard rules for
+       finding patches. You can list what patches would be applied using
+       the `patch auto list` command. Automatic softpatching can be
+       disabled by specifying the `--no-autopatch` option.
+
+       For a list of supported ROM formats, run `frit rom format list`.
+
+       For a list of supported patch formats, run `frit patch format list`.
+
+       For information about what formats can be converted to a given
+       output format, see the output of `frit rom format info` for
+       the output format.'''
+    R = FORMAT_REGISTRY[outputformat]
+    rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch)
+
+    if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
+        log_message(_logger, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
+        ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    R.convert(rom, outputfile)

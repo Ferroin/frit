@@ -1,0 +1,108 @@
+# Copyright (c) 2025 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Utility functions for ROM commands for frit CLI.'''
+
+from __future__ import annotations
+
+import logging
+
+from typing import TYPE_CHECKING, Final
+
+import click
+
+from ..patch.util import get_patch
+from ..util import ExitStatus, log_message
+from ...registry import FORMAT_REGISTRY
+from ...types.exceptions import FRITException
+
+_logger: Final = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from ...rom.base import ROM
+
+ROM_ID_TYPE: Final = click.Choice(
+    sorted(
+        list(set(
+            list(FORMAT_REGISTRY.formats.keys()) +
+            list(FORMAT_REGISTRY.compound.keys()) +
+            list(FORMAT_REGISTRY.aliases.keys())
+        ))
+    ),
+    case_sensitive=False,
+)
+
+
+def get_rom(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    patches: Sequence[Path] = [],
+    autopatch: bool = True,
+) -> ROM:
+    '''Get a ROM instance for the given path.
+
+       fmt should be a format ID for the format to try to use for the
+       ROM. If fmt is None (the default) then format autodetection will
+       be done. If autodetection returns exactly _one_ format, then that
+       format will be used, otherwise the user will be prompted to choose
+       from the detected formats.
+
+       If autodetection fails or the ROM can't be parsed as a given
+       format, exit.'''
+    if patches:
+        apply_patches = [
+            get_patch(ctx, x, pfmt) for x in patches
+        ]
+    else:
+        apply_patches = []
+
+    if fmt is not None:
+        if f := FORMAT_REGISTRY.get(fmt, None):
+            try:
+                return f(
+                    path,
+                    patches=apply_patches,
+                    autopatch=autopatch,
+                )
+            except (OSError, IOError):
+                log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+                ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+            except FRITException:
+                log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+                ctx.exit(ExitStatus.BAD_ROM)
+        else:
+            log_message(_logger, logging.ERROR, f'{fmt} is not a recognized ROM format')
+            ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    try:
+        match FORMAT_REGISTRY.detect_format(path, apply_patches, autopatch):
+            case []:
+                log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(Format, _)]:
+                f = Format
+            case formats:
+                click.echo(f'Multiple ROM formats detected: {" ".join([x[0].META.id for x in formats])}')
+                f = FORMAT_REGISTRY[click.prompt(
+                    'Select format to use',
+                    type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
+                    show_choices=True,
+                )]
+
+        try:
+            return f(
+                path,
+                patches=apply_patches,
+                autopatch=autopatch,
+            )
+        except FRITException:
+            log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+            ctx.exit(ExitStatus.BAD_ROM)
+    except (OSError, IOError):
+        log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

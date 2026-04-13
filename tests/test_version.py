@@ -1,11 +1,11 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for pyrmtk.version.'''
+'''Tests for frit.version.'''
 
 from __future__ import annotations
 
-from pyrmtk.version import COMPAT, VERSION
+from frit.version import COMPAT, VERSION
 
 
 def test_VERSION() -> None:
