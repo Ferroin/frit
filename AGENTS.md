@@ -58,12 +58,15 @@ when documenting enforceable rules:
 - Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
   escape-avoidance rules.
 - Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data.
-- Decimal integer literals consisting of more than four digits SHOULD utilize `_` for digit grouping using groups of 3 digits.
-- Float literals SHOULD apply the same digit grouping rules as for decimal integer literals independently for the integral and fractional
-  parts. This does not apply to the exponent in literals written using scientific notation.
-- Hexadecimal literals consisting of more than four digits after the `0x` prefix SHOULD utilize `_` for digit grouping using groups of 4 digits.
-- Binary literals consisting of more than eight digits after the `0b` prefix SHOULD utilize `_` for digit grouping with groups of 8 digits.
-- Octal literals consisting of more than three digits after the `0o` prefix SHOULD utilize `_` for digit grouping with groups of 3 digits.
+- Digit grouping with `_` in integer and float literals is OPTIONAL. When used, it MUST follow the group sizes specified below.
+- Grouped decimal integer literals MUST use groups of 3 digits.
+- Float literals MAY group their integral and fractional parts independently. Each grouped part MUST use groups of 3 digits. These rules
+  do not apply to the exponent in literals written using scientific notation.
+- Grouped hexadecimal literals MUST use groups of 4 digits after the `0x` prefix.
+- Grouped binary literals MUST use groups of 8 digits after the `0b` prefix.
+- Grouped octal literals MUST use groups of 3 digits after the `0o` prefix.
+- Integral digit groups MUST be counted from the right, and the leading group MAY contain fewer digits. Fractional digit groups MUST be
+  counted from the left, and the trailing group MAY contain fewer digits.
 - `_` MUST NOT be utilized between a base prefix and a number.
 - Inline ternary if/else assignments SHOULD be utilized for conditional assignments where the possible assigned values consist of single
   variables or literals and the condition consists of a single variable, a single function invocation with no more than two arguments, or a single
