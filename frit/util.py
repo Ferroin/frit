@@ -11,15 +11,14 @@ import os
 import warnings
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 
 from frozendict import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Any, Final, TypeGuard
 
-    from .types.file import ROBinary, WRBinary
+    from .types.file import ROBinary, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -98,6 +97,20 @@ def is_3_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any], T]]
     return is_n_adic(c, 3)
 
 
+def _stream_position(stream: ROBinary | WRBinary) -> int | None:
+    '''Return a restorable stream position, or None for a non-seekable stream.'''
+    if not (hasattr(stream, 'seek') and hasattr(stream, 'tell')):
+        return None
+
+    try:
+        position = stream.tell()
+        stream.seek(position, os.SEEK_SET)
+    except OSError:
+        return None
+
+    return cast(int, position)
+
+
 def copy_file_data(
     source: ROBinary,
     target: WRBinary,
@@ -130,8 +143,9 @@ def copy_file_data(
     if source_offset < 0 or target_offset < 0:
         raise ValueError('Offsets must be at least 0.')
 
-    if hasattr(source, 'seek'):
-        scur = source.tell()
+    scur = _stream_position(source)
+
+    if scur is not None:
         src_sz = source.seek(0, os.SEEK_END)
 
         if source_offset > src_sz:
@@ -146,9 +160,10 @@ def copy_file_data(
             stacklevel=2,
         )
 
-    if hasattr(target, 'seek') and hasattr(target, 'tell'):
-        tcur = target.tell()
-        target.seek(target_offset, os.SEEK_SET)
+    tcur = _stream_position(target)
+
+    if tcur is not None:
+        cast('WRBinaryFile', target).seek(target_offset, os.SEEK_SET)
     elif target_offset != 0:
         warnings.warn(
             'Non-zero target offset specified for non-seekable target stream.',
@@ -162,11 +177,11 @@ def copy_file_data(
 
         target.write(buf)
 
-    if hasattr(source, 'seek'):
+    if scur is not None:
         source.seek(scur, os.SEEK_SET)
 
-    if hasattr(target, 'seek'):
-        target.seek(tcur, os.SEEK_SET)
+    if tcur is not None:
+        cast('WRBinaryFile', target).seek(tcur, os.SEEK_SET)
 
 
 __all__: Final = (
