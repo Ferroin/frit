@@ -204,16 +204,16 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
                 NESConsoleType.VS_DUAL_SYSTEM in self or
                 NESConsoleType.VS_UNKNOWN in self
             ) and
-            len(self ^ ALL_TYPE) == 2 and
-            len(self ^ ALL_PROT) == 1 and
-            len(self ^ ALL_PPU) == 1
+            len(self & ALL_TYPE) == 2 and
+            len(self & ALL_PROT) == 1 and
+            len(self & ALL_PPU) == 1
         ):
-            ret = names[self ^ ALL_TYPE & ~NESConsoleType.VS_SYSTEM]
+            ret = names[self & ALL_TYPE & ~NESConsoleType.VS_SYSTEM]
 
-            if self ^ ALL_PROT:
-                return f'{ret} ({names[self ^ ALL_PROT]}) with {names[self ^ ALL_PPU]}'
+            if NESConsoleType.PROT_NORMAL not in self:
+                return f'{ret} ({names[self & ALL_PROT]}) with {names[self & ALL_PPU]}'
             else:
-                return f'{ret} with {names[self ^ ALL_PPU]}'
+                return f'{ret} with {names[self & ALL_PPU]}'
 
         return Flag.__str__(self)
 
@@ -230,7 +230,7 @@ class NESPPUTiming(StrEnum):
 
 def __parse_nes2_exp_size(value: int) -> int:
     '''Parse a NES 2.0 style exponential size value.'''
-    mult = (value & 0x3) * 2 - 1
+    mult = (value & 0x3) * 2 + 1
     exp = (value ^ 0x3) >> 2
 
     return int((2 ** exp) * mult)
@@ -308,7 +308,7 @@ def _parse_nes2_shift_count(
 
         raw = header.fields.get_value(int, field, subfield)
 
-        return 64 << raw
+        return (64 << raw) if raw else 0
 
     return f
 
@@ -401,9 +401,9 @@ def _parse_console_type(header: BaseHeader) -> NESConsoleType:
                 case 0x0:
                     ret |= NESConsoleType.PPU_RP2C02
                 case 0x2 | 0x3 | 0x4 | 0x5:
-                    ret |= NESConsoleType[f'RP2C04_000{ppu_id - 1}']
+                    ret |= NESConsoleType[f'PPU_RP2C04_{ppu_id - 1}']
                 case 0x8 | 0x9 | 0xA | 0xB:
-                    ret |= NESConsoleType[f'RP2C05_0{ppu_id - 7}']
+                    ret |= NESConsoleType[f'PPU_RP2C05_{ppu_id - 7}']
                 case _:
                     ret |= NESConsoleType.PPU_UNKNOWN
 
@@ -615,20 +615,20 @@ def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
     expected_sz += cast(int, header['PRG ROM Size'].value)
     expected_sz += cast(int, header['CHR ROM Size'].value)
 
-    match cast(NESConsoleType, header['Console Type']):
+    match cast(NESConsoleType, header['Console Type'].value):
         case NESConsoleType.PC10:
             expected_sz += 8256
         case NESConsoleType.VR_VT369:
             expected_sz += 4096
 
-    match cast(int, header['Mapper ID']):
+    match cast(int, header['Mapper ID'].value):
         case 86:
             if _parse_require_nes2(int, 'Mapper/Submapper', 'Submapper ID')(header, file) == 1:
                 expected_sz += 256 * 1024
         case 355:
             expected_sz += 1024
         case 561 | 562:
-            return 'At least {expected_sz}'
+            return f'At least {expected_sz}'
 
     return expected_sz
 
@@ -679,11 +679,12 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='Nametable Layout',
-                    type=CompoundFieldType.BOOLEAN,
+                    name='Mapper ID Low Nybble',
+                    type=CompoundFieldType.INTEGER,
+                    size=4,
                 ),
                 CompoundFieldMeta(
-                    name='Persistent Memory',
+                    name='Alternative Nametable Layout',
                     type=CompoundFieldType.BOOLEAN,
                 ),
                 CompoundFieldMeta(
@@ -691,13 +692,12 @@ class iNESHeader(
                     type=CompoundFieldType.BOOLEAN,
                 ),
                 CompoundFieldMeta(
-                    name='Alternative Nametable Layout',
+                    name='Persistent Memory',
                     type=CompoundFieldType.BOOLEAN,
                 ),
                 CompoundFieldMeta(
-                    name='Mapper ID Low Nybble',
-                    type=CompoundFieldType.INTEGER,
-                    size=4,
+                    name='Nametable Layout',
+                    type=CompoundFieldType.BOOLEAN,
                 ),
             ),
         ),
@@ -727,12 +727,12 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='Mapper ID High Nybble',
+                    name='Submapper ID',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
                 CompoundFieldMeta(
-                    name='Submapper ID',
+                    name='Mapper ID High Nybble',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
@@ -743,12 +743,12 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='PRG ROM Size MSB',
+                    name='CHR ROM Size MSB',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
                 CompoundFieldMeta(
-                    name='CHR ROM Size MSB',
+                    name='PRG ROM Size MSB',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
@@ -759,12 +759,12 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='PRG RAM Shift Count',
+                    name='PRG NVRAM/EEPROM Shift Count',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
                 CompoundFieldMeta(
-                    name='PRG NVRAM/EEPROM Shift Count',
+                    name='PRG RAM Shift Count',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
@@ -775,12 +775,12 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='CHR RAM Shift Count',
+                    name='CHR NVRAM Shift Count',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
                 CompoundFieldMeta(
-                    name='CHR NVRAM Shift Count',
+                    name='CHR RAM Shift Count',
                     type=CompoundFieldType.INTEGER,
                     size=4,
                 ),
