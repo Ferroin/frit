@@ -260,7 +260,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         if best_fmt is None:
             raise InvalidFormat
 
-        return fmt(file, *args, **kwargs)
+        return best_fmt(file, *args, **kwargs)
 
     @property
     def META(self: Self) -> M:
