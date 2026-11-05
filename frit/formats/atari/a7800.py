@@ -78,10 +78,7 @@ def _parse_tv_type(header: BaseHeader) -> str:
     b = header.fields.get_value(int, 'TV Type')
 
     if b in range(0, 8):
-        if bool(b & 0x1):
-            ret = 'PAL'
-        else:
-            ret = 'NTSC'
+        ret = 'PAL' if bool(b & 0x1) else 'NTSC'
 
         if bool(b & 0x2):
             ret += ', composite'
