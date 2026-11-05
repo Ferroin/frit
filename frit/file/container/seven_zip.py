@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 import py7zr
 
@@ -25,6 +25,7 @@ from ..tempfile import SpooledCompressedTempFile
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+    from typing import Self
 
 
 class _7zIO(py7zr.Py7zIO):

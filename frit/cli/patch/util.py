@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, cast
 
 import click
 
@@ -17,6 +17,7 @@ from ...types.exceptions import FRITException
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 _logger: Final = logging.getLogger(__name__)
 

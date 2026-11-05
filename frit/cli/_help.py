@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import click
 
@@ -14,6 +14,7 @@ from .util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from typing import Self
 
     from ._group import Group
 

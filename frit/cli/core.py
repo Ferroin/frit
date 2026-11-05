@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import logging.config
 
-from typing import Final
+from typing import TYPE_CHECKING
 
 import click
 
 from ._group import Group
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def cb(

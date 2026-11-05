@@ -8,15 +8,17 @@ from __future__ import annotations
 import os
 import types
 
-from collections.abc import Callable, Mapping, Sequence
 from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, cast
 
 from ..struct import byte_order_transform
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
+    from typing import Self
+
     from .base import ROM
 
 

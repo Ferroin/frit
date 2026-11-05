@@ -9,7 +9,7 @@ import random
 
 from dataclasses import dataclass
 from itertools import product
-from typing import Final
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,6 +17,9 @@ from frit.struct import (CompoundData, CompoundField, CompoundFieldType, Field, 
                          _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
                          _pack_variable_string, _unpack_beats_integer, _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer,
                          _unpack_packed_bcd, _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

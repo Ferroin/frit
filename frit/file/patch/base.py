@@ -11,18 +11,22 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
+from typing import TYPE_CHECKING, cast, overload
 
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
-from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
+from ...types.file import ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
-from ...types.info import ObjectInfo, infodict
+from ...types.info import ObjectInfo
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
+    from typing import Any, ClassVar, Final, Self
+
     from .. import FileObjectInfo
+    from ...types.file import ROBinary, ROBinaryFile
+    from ...types.info import infodict
 
 _logger: Final = logging.getLogger(__name__)
 

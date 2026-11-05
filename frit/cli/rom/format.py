@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING
 
 import click
 
@@ -16,6 +16,9 @@ from .util import ROM_ID_TYPE
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, log_message
 from ...registry import FORMAT_REGISTRY
+
+if TYPE_CHECKING:
+    from typing import Final
 
 _logger: Final = logging.getLogger(__name__)
 

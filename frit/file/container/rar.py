@@ -15,12 +15,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import rarfile
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from typing import Self
 
     from ...types.file import ROBinaryFile
 

@@ -9,7 +9,7 @@ import sys
 
 from pathlib import Path
 from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,6 +20,7 @@ else:
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Final
 
 TESTDATA: Final = Path(__file__).parent / 'data'
 

@@ -8,18 +8,22 @@ from __future__ import annotations
 import re
 
 from enum import Enum
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING
 
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
-from ...rom.header.core import BaseHeader, FixedHeader
-from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...util import file_size
 
 if TYPE_CHECKING:
+    from typing import Final, Self
+
+    from ...rom.header.core import BaseHeader
+    from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
 A78_HEADER_REGEX: Final = re.compile(rb'''

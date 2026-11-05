@@ -9,18 +9,20 @@ import logging
 
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 from . import bps, ips, ups
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
-from ..node import Node, get_node
+from ..node import get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from typing import Final
 
     from .. import FileObjectInfo
+    from ..node import Node
 
 _logger: Final = logging.getLogger(__name__)
 

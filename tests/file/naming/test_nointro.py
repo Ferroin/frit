@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.file.naming.nointro import NoIntroInfo
+
+if TYPE_CHECKING:
+    from typing import Final
 
 _NO_INTRO_FIXED_FIELDS: Final = {
     'region',

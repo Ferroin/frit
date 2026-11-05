@@ -16,16 +16,19 @@ from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING
 
 from . import container, patch, tempfile
-from .node import FileBase, Node, get_node
+from .node import FileBase, get_node
 from ..types.cache import Cache
 from ..types.exceptions import InvalidPath, SoftPatchFailed
-from ..types.file import ROBinaryFile
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
+    from typing import Final, Self
+
+    from .node import Node
+    from ..types.file import ROBinaryFile
 
 _logger: Final = logging.getLogger(__name__)
 

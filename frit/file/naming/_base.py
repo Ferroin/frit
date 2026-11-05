@@ -6,15 +6,20 @@
 from __future__ import annotations
 
 import logging
-import re
 import warnings
 
-from collections.abc import Iterator, Mapping
-from typing import ClassVar, Final, Self, cast
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, cast
 
 from frozendict import frozendict
 
 from ...types.info import ObjectInfo, infodict
+
+if TYPE_CHECKING:
+    import re
+
+    from collections.abc import Iterator
+    from typing import ClassVar, Final, Self
 
 _logger: Final = logging.getLogger(__name__)
 NAME_INFO_VALUE = str | int | bool | tuple[str, ...]

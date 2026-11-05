@@ -13,22 +13,25 @@ import os
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
+from typing import TYPE_CHECKING
 
 from frozendict import frozendict
 
-from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
-from .hash import DeferredHash, FullHash
+from .base import ROM, FileSizeConstraint, ROMFile, ROMFileRegion, _ROMMeta
 from .header.exceptions import BadHeader
-from ..file import FileObjectInfo, open_file
-from ..file.patch import Patch
+from ..file import open_file
 from ..types.format import FormatMatch
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from typing import Any, ClassVar, Final, Never, Self
 
+    from .base import ROMConverter, ROMPart
+    from .hash import DeferredHash, FullHash
     from .header.core import FixedHeader, VariableHeader
+    from ..file import FileObjectInfo
+    from ..file.patch import Patch
     from ..types.file import ROBinary
     from ..types.info import infodict
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from typing import Final
+from typing import TYPE_CHECKING
 
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
@@ -15,6 +15,9 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+
+if TYPE_CHECKING:
+    from typing import Final
 
 PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker

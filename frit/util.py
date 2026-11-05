@@ -11,10 +11,11 @@ import os
 import warnings
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Final, TypeGuard
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Any, Final, TypeGuard
 
     from .types.file import ROBinary, WRBinary
 

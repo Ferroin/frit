@@ -11,11 +11,14 @@ import os
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Final, Self
+from typing import TYPE_CHECKING
 
 from .chunked import ChunkedFile
 from ..types.file import RWFileBase
 from ..util import copy_file_data
+
+if TYPE_CHECKING:
+    from typing import Final, Self
 
 _logger: Final = logging.getLogger(__name__)
 

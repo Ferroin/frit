@@ -6,10 +6,14 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping
-from typing import Self
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from frozendict import deepfreeze
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Self
 
 
 class Cache[K, V](Mapping[K, V]):

@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import sys
 
-from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 from ..node import WritableArchive
 from ...util import copy_file_data
@@ -30,6 +29,8 @@ else:
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
+    from typing import Self
 
     from ...types.file import ROBinary, ROBinaryFile
 

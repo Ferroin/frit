@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import gzip
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,6 +14,7 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
     from io import BufferedRandom
+    from pathlib import Path
 
 
 @pytest.fixture

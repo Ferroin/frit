@@ -16,13 +16,16 @@ from __future__ import annotations
 
 import re
 
-from typing import Final, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import pycountry
 
 from frozendict import frozendict
 
 from ._base import NAME_INFO_VALUE, NameInfo
+
+if TYPE_CHECKING:
+    from typing import Final, Self
 
 TOSEC_VIDEO_TAGS: Final = (
     'CGA',

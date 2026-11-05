@@ -22,11 +22,14 @@ from __future__ import annotations
 
 import re
 
-from typing import Final, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import pycountry
 
 from ._base import NAME_INFO_VALUE, NameInfo
+
+if TYPE_CHECKING:
+    from typing import Final, Self
 
 NO_INTRO_REGION_TAGS: Final = (
     'World',

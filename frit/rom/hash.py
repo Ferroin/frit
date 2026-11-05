@@ -6,17 +6,22 @@
 from __future__ import annotations
 
 import hashlib
-import re
 import zlib
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, ClassVar, Self
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
-from ..types.info import ObjectInfo, infodict
+from ..types.info import ObjectInfo
 
 if TYPE_CHECKING:
+    import re
+
+    from collections.abc import Iterator
+    from typing import ClassVar, Self
+
     from .base import ROM
+    from ..types.info import infodict
 
 
 class _ROMHash(ABC):

@@ -15,9 +15,14 @@ from __future__ import annotations
 
 from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
-from typing import Any, ClassVar, Self
+from typing import TYPE_CHECKING
 
-from .info import ObjectInfo, infodict
+from .info import ObjectInfo
+
+if TYPE_CHECKING:
+    from typing import Any, ClassVar, Self
+
+    from .info import infodict
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

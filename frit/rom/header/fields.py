@@ -7,12 +7,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import frozendict
 
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
-from ...types.info import ObjectInfo, infodict
+from ...types.info import ObjectInfo
+
+if TYPE_CHECKING:
+    from typing import Final, Self
+
+    from ...types.info import infodict
 
 type HeaderFieldValue = int | float | bytes | CompoundData
 type HeaderFieldSequence = list[Data | dict[str, HeaderFieldValue | dict[str, int | bool]]]

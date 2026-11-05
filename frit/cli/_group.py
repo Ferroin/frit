@@ -8,14 +8,17 @@ from __future__ import annotations
 import functools
 import importlib
 
-from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ParamSpec, TypeVar, cast
 
 import click
 
-from ._help import HelpCommand, HelpTopic
+from ._help import HelpCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
+    from typing import Concatenate, Self
+
+    from ._help import HelpTopic
 
 P = ParamSpec('P')
 T = TypeVar('T')

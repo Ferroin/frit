@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Self, cast
+from typing import TYPE_CHECKING, cast
 
 import libarchive
 
@@ -17,6 +17,7 @@ from ...util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+    from typing import ClassVar, Self
 
     from ...types.file import ROBinaryFile, WRBinary
 

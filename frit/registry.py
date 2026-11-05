@@ -9,11 +9,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 from .types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
+    from typing import Final
+
     from .file.node import Container
     from .file.patch.base import CreatablePatch, Patch
     from .rom.base import ROM, _CompoundROMMeta

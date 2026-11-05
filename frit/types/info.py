@@ -14,14 +14,18 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, is_dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-from typing import Self, Union, cast, overload
+from typing import TYPE_CHECKING, cast, overload
 
 import yaml
 
 from frozendict import frozendict
 
-from .dataclass import Dataclass
 from ..struct import CompoundData
+
+if TYPE_CHECKING:
+    from typing import Self, Union
+
+    from .dataclass import Dataclass
 
 type infoprop = Union[
     None,

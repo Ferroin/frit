@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.file.naming.tosec import TOSEC_FLAGS, TOSECInfo
+
+if TYPE_CHECKING:
+    from typing import Final
 
 _TOSEC_FIXED_FIELDS: Final = {
     'country',

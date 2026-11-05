@@ -11,7 +11,7 @@ import sys
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, overload
+from typing import TYPE_CHECKING, overload
 
 from ..types.file import RWFileBase
 
@@ -22,6 +22,7 @@ else:
 
 if TYPE_CHECKING:
     from types import TracebackType
+    from typing import Final, Self
 
 _logger: Final = logging.getLogger(__name__)
 

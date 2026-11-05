@@ -6,17 +6,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
-from ...types.info import ObjectInfo, infodict, infoprop
+from ...types.info import ObjectInfo
 from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Self
 
     from .core import BaseHeader
     from .fields import HeaderFieldValue
     from ...types.file import ROBinary
+    from ...types.info import infodict, infoprop
 
 type HeaderDataBaseValue = int | bool | float | str | bytes
 type HeaderDataValue = None | HeaderDataBaseValue | list[HeaderDataBaseValue]

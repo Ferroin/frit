@@ -9,10 +9,14 @@ import logging
 import os
 import zlib
 
-from typing import Final
+from typing import TYPE_CHECKING
 
-from ...types.file import ROBinary
 from ...util import file_size
+
+if TYPE_CHECKING:
+    from typing import Final
+
+    from ...types.file import ROBinary
 
 _logger: Final = logging.getLogger(__name__)
 

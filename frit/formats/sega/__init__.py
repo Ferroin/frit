@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING
 
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
 from .sg1k import SG1000
 from .sms import CodemastersHeader, GameGear, MasterSystem, SDSCHeader, SMSHeader
+
+if TYPE_CHECKING:
+    from typing import Final
 
 __all__: Final = (
     'CodemastersHeader',
