@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import frit.version as export_module
+
 from frit.version import COMPAT, VERSION
 
 
@@ -27,3 +29,9 @@ def test_COMPAT() -> None:
 def test_version_compat_match() -> None:
     '''Test that VERSION and COMPAT are consistent.'''
     assert VERSION.startswith('.'.join(tuple(map(lambda x: str(x), COMPAT))))
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
