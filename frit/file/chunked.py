@@ -95,27 +95,14 @@ class _CFIndexCache:
         '''Add an item to the cache.'''
         idx = index >> self.__mask
 
+        if idx in self.__indices:
+            self.drop(index)
+
         if len(self.__indices) >= self.__size:
-            keep_indices = set()
-            count = 0
+            oldest = max(self.__indices, key=lambda key: self.__indices[key].age)
+            self.drop(oldest << self.__mask)
 
-            for key in sorted(self.__indices.keys(), key=lambda x: self.__indices[x].age):
-                count += 1
-                keep_indices.add(key)
-
-                if count >= (self.__size - 1):
-                    break
-
-            keep_paths = {self.__indices[x].path for x in keep_indices}
-
-            self.__indices = {
-                k: v for k, v in self.__indices.items() if k in keep_indices
-            }
-
-            self.__paths = {
-                k: v for k, v in self.__paths.items() if k in keep_paths
-            }
-
+        self.__age()
         self.__indices[idx] = _CFIndexCacheEntry(path=path)
         self.__paths[path] = idx
 
@@ -181,21 +168,14 @@ class _CFBlockCache:
 
     def add(self: Self, idx: int, data: bytes) -> None:
         '''Add an item to the cache.'''
+        if idx in self.__data:
+            self.drop(idx)
+
         if len(self.__data) >= self.__size:
-            keep_keys = set()
-            count = 0
+            oldest = max(self.__data, key=lambda key: self.__data[key].age)
+            self.drop(oldest)
 
-            for key in sorted(self.__data.keys(), key=lambda x: self.__data[x].age):
-                count += 1
-                keep_keys.add(key)
-
-                if count >= (self.__size - 1):
-                    break
-
-            self.__data = {
-                k: v for k, v in self.__data.items() if k in keep_keys
-            }
-
+        self.__age()
         self.__data[idx] = _CFBlockCacheEntry(data=data)
 
     def drop(self: Self, idx: int) -> None:
@@ -326,27 +306,25 @@ class ChunkedFile(RWFileBase):
         return self.__root_path / p
 
     def __path_to_index(self: Self, path: Path) -> int:
+        relative = path.relative_to(self.__root_path)
+
         try:
-            return self.__index_cache[path]
+            return self.__index_cache[relative]
         except IndexError:
             pass
 
-        _LOGGER.debug(f'{self.name}: Converting {path} to index')
-
-        p = path.relative_to(self.__root_path)
-
-        if len(p.parts) != self.__hash_levels + 1:
+        if len(relative.parts) != self.__hash_levels + 1:
             raise ValueError
 
-        ret = int(p.parts[self.__hash_levels], base=16) << self.__idx_bits
-        ret += int(p.parts[self.__hash_levels - 1], base=16) << self.__idx_bits + self.__leaf_bits
+        block = 0
 
-        for c, i in enumerate(range(self.__hash_levels - 2, -1)):
-            ret += int(p.parts[i], base=16) << self.__idx_bits + self.__leaf_bits + (self.__hash_bits * c)
+        for part in relative.parts[:-1]:
+            block = (block << self.__hash_bits) | int(part, base=16)
 
-        self.__index_cache.add(ret, path)
-
-        return ret
+        block = (block << self.__leaf_bits) | int(relative.parts[-1], base=16)
+        index = block << self.__idx_bits
+        self.__index_cache.add(index, relative)
+        return index
 
     def __prep_block(self: Self, idx: int) -> None:
         self.__index_to_path(idx).parent.mkdir(parents=True, exist_ok=True)
@@ -360,7 +338,7 @@ class ChunkedFile(RWFileBase):
 
     def __read_block(self: Self, idx: int) -> bytes:
         try:
-            return self.__block_cache[idx]
+            return self.__block_cache[idx >> self.__idx_bits]
         except IndexError:
             pass
 
@@ -396,8 +374,12 @@ class ChunkedFile(RWFileBase):
 
     def __del_block(self: Self, idx: int) -> None:
         _LOGGER.debug(f'{self.name}: Dropping block at index {idx}')
-        self.__block_cache.drop(idx >> self.__idx_bits)
-        self.__index_to_path(idx).unlink()
+        block = idx >> self.__idx_bits
+
+        if block in self.__block_cache:
+            self.__block_cache.drop(block)
+
+        self.__index_to_path(idx).unlink(missing_ok=True)
 
     def close(self: Self) -> None:
         self.__offset = -1
@@ -443,105 +425,61 @@ class ChunkedFile(RWFileBase):
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        if size is None:
-            _LOGGER.debug('{self.name}: Truncating to current file offset')
-            size = self.__offset
-        else:
-            if size < 0:
-                raise OSError('Cannot create file with negative size.')
+        size = self.__offset if size is None else size
 
-            _LOGGER.debug(f'{self.name}: Truncating to {size} bytes')
+        if size < 0:
+            raise OSError('Cannot create file with negative size.')
 
-            self.__size == size
+        if size < self.__size:
+            boundary = (size >> self.__idx_bits) << self.__idx_bits
 
-        for block in tuple(filter(lambda x: (x > self.__size), self.__blocks)):
-            self.__del_block(block)
+            for block in tuple(self.__blocks):
+                if block > boundary or (block == boundary and size == boundary):
+                    self.__del_block(block)
+
+            if size != boundary:
+                data = self.__read_block(boundary)[:size - boundary]
+                self.__write_block(boundary, data.ljust(self.__blk_sz, b'\0'))
+
+        self.__size = size
 
     def read(self: Self, size: int = -1) -> bytes:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        _LOGGER.debug(f'{self.name}: Reading {size} bytes from offset {self.__offset}')
+        remaining = max(0, self.__size - self.__offset)
+        size = remaining if size < 0 else min(size, remaining)
+        result = bytearray()
 
-        if size == -1:
-            size = self.__size - self.__offset
+        while size:
+            block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
+            start = self.__offset - block_idx
+            count = min(size, self.__blk_sz - start)
+            block = self.__read_block(block_idx).ljust(self.__blk_sz, b'\0')
+            result.extend(block[start:start + count])
+            self.__offset += count
+            size -= count
 
-        if size == 0:
-            return b''
-
-        block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
-        next_idx = block_idx + self.__blk_sz
-
-        block = self.__read_block(block_idx)
-        data_start = self.__offset - block_idx
-
-        if size <= (next_idx - data_start):
-            self.__offset += size
-            return block[data_start:data_start + size]
-
-        ret = block[data_start:]
-        remaining = size - len(ret)
-
-        while remaining > 0:
-            block_idx = next_idx
-            next_idx = block_idx + self.__blk_sz
-            block = self.__read_block(block_idx)
-
-            if remaining <= self.__blk_sz:
-                ret += block[:remaining]
-                remaining = 0
-            else:
-                ret += block
-                remaining -= self.__blk_sz
-
-        self.__offset += size
-
-        return ret
+        return bytes(result)
 
     def write(self: Self, data: bytes) -> int:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        _LOGGER.debug(f'{self.name}: Writing {len(data)} bytes at offset {self.__offset}')
+        written = 0
 
-        if data == b'':
-            return 0
-
-        data_sz = len(data)
-        block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
-        block = bytearray(self.__read_block(block_idx))
-        data_start = self.__offset - block_idx
-        overwrite_size = (block_idx + self.__blk_sz) - data_start
-
-        if data_sz + self.__offset > self.__size:
-            self.__size = data_sz + self.__offset
-
-        if len(data) <= overwrite_size:
-            block[data_start:len(data)] = data
+        while written < len(data):
+            block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
+            block = bytearray(self.__read_block(block_idx).ljust(self.__blk_sz, b'\0'))
+            start = self.__offset - block_idx
+            count = min(len(data) - written, self.__blk_sz - start)
+            block[start:start + count] = data[written:written + count]
             self.__write_block(block_idx, bytes(block))
-            self.__offset += data_sz
-            return data_sz
+            self.__offset += count
+            written += count
+            self.__size = max(self.__size, self.__offset)
 
-        block[data_start:] = data[0:overwrite_size]
-        self.__write_block(block_idx, bytes(block))
-        data = data[overwrite_size:]
-
-        while data:
-            block_idx += self.__blk_sz
-
-            if len(data) <= self.__blk_sz:
-                block = bytearray(self.__read_block(block_idx))
-                block[0:len(data)] = data
-                self.__write_block(block_idx, bytes(block))
-                self.__offset += data_sz
-                return data_sz
-
-            self.__write_block(block_idx, data[:self.__blk_sz])
-            data = data[self.__blk_sz:]
-
-        self.__offset += data_sz
-
-        return data_sz
+        return written
 
     def flush(self: Self) -> None:
         if self.closed:
