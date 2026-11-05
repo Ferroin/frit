@@ -69,7 +69,7 @@ class FileSizeConstraint(ObjectInfo, Container, Hashable):
             isinstance(value, int) and
             value >= self.__min and
             value <= self.__max and
-            value % self.__align == 0
+            (value - self.__offset) % self.__align == 0
         )
 
     def __eq__(self: Self, other: Any) -> bool:
