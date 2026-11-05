@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import frit.formats.nintendo.gameboy as format_module
+
 from frit.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
 from frit.types.format import FormatMatch
 
@@ -88,3 +90,10 @@ def test_GameBoyColor_file_match(n: str, get_test_data: Callable[[str], Path]) -
 def test_GameBoyColor_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating GameBoyColor ROM instances works.'''
     GameBoyColor(get_test_data(n))
+
+
+def test_public_format_alias() -> None:
+    '''Original imports MUST resolve to the same registered format.'''
+    assert format_module.GameBoy is format_module.GAME_BOY
+    with pytest.raises(AttributeError, match='has no attribute'):
+        getattr(format_module, 'missing_format')
