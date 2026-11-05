@@ -10,6 +10,6 @@ from typing import Protocol, runtime_checkable
 
 
 @runtime_checkable
-@dataclass
+@dataclass(slots=True)
 class Dataclass(Protocol):
     '''Runtime checkable protocol for dataclasses.'''

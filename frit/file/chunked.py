@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(slots=True)
 class _CFIndexCacheEntry:
     path: Path
     age: int = 0
