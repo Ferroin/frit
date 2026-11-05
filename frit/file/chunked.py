@@ -7,20 +7,13 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 
+from compression import zstd
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Final, Self, overload
 
 from ..types.file import RWFileBase
-
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
-
-from typing import Final, Self
 
 if TYPE_CHECKING:
     from types import TracebackType

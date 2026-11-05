@@ -5,19 +5,11 @@
 
 from __future__ import annotations
 
-import sys
-
-from typing import TYPE_CHECKING, cast, overload
+from compression import zstd
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
 from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data
-
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
-
-from typing import Literal, Self
 
 if TYPE_CHECKING:
     from pathlib import Path

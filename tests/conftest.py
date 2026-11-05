@@ -5,18 +5,12 @@
 
 from __future__ import annotations
 
-import sys
-
+from compression import zstd
 from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING
 
 import pytest
-
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
 
 if TYPE_CHECKING:
     from collections.abc import Callable

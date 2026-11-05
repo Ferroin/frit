@@ -2226,4 +2226,4 @@ libarchive = ["python-libarchive"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14,<4.0"
-content-hash = "8bdd652363a8097a167dcf80ee90222ccdbcffb2e4981bb646ffeaced816e007"
+content-hash = "6d5e7ed467e7336c435e63659b39786534fe9b3ea4e03fd52dd5cce4837a481f"

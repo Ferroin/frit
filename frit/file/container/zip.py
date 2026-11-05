@@ -15,17 +15,12 @@
 
 from __future__ import annotations
 
-import sys
+import zipfile
 
 from typing import TYPE_CHECKING
 
 from ..node import WritableArchive
 from ...util import copy_file_data
-
-if sys.version_info >= (3, 14):
-    import zipfile
-else:
-    from backports.zstd import zipfile
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
