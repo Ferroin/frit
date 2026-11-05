@@ -349,7 +349,7 @@ def _parse_libultra_version(header: BaseHeader) -> str:
     if len(v) == 2 and rev[0] in range(0x41, 0x5B):
         return f'{v[0]}.{v[1]}{rev.decode("ascii")}'
 
-    return 'Unknown ({version:02x} {rev[0]:02x})'
+    return f'Unknown ({version:02x} {rev[0]:02x})'
 
 
 def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -966,7 +966,7 @@ class N64ByteSwapped(
     ra_hash=N64BSMD5,
     lr_crc=N64BSLRCRC,
     converter=ROMConverter({
-        'nintendo-64-native': convert_byte_order((1, 0, 2, 3)),
+        'nintendo-64-native': convert_byte_order((1, 0, 3, 2)),
         'nintendo-64-little-endian': convert_byte_order((2, 3, 0, 1)),
     }),
 ):
