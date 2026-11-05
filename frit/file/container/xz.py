@@ -41,12 +41,13 @@ class XZ(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return cast(ROBinaryFile | WRBinaryFile, lzma.open(self.path, f'{mode}b'))
+        return cast('ROBinaryFile | WRBinaryFile', lzma.open(self.path, f'{mode}b'))
 
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
         try:
-            lzma.open(path, 'rb')
+            with lzma.open(path, 'rb') as file:
+                file.read(1)
         except Exception:
             return False
 

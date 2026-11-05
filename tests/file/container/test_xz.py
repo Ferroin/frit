@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for xz streams produced independently by the standard library.
+
+   Stream operations follow https://docs.python.org/3/library/lzma.html
+'''
+
+from __future__ import annotations
+
+import lzma
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.file.container.xz import XZ
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))
+def test_read_create_write(payload: bytes, tmp_path: Path) -> None:
+    '''Streams MUST read independent fixtures and write independently decodable output.'''
+    source = tmp_path / 'source.xz'
+    source.write_bytes(lzma.compress(payload))
+    node = XZ(source)
+    with node.open('r') as stream:
+        assert stream.read() == payload
+    assert XZ._structure_match(source)
+    target = tmp_path / 'target.xz'
+    result = XZ._create_from_stream(BytesIO(payload), target)
+    assert isinstance(result, XZ)
+    assert lzma.decompress(target.read_bytes()) == payload
+    writable = tmp_path / 'writable.xz'
+    with XZ(writable).open('w') as stream:
+        stream.write(payload)
+    assert lzma.decompress(writable.read_bytes()) == payload
+
+
+def test_missing_source(tmp_path: Path) -> None:
+    '''A nonexistent path MUST fail the structure check.'''
+    assert not XZ._structure_match(tmp_path / 'missing.xz')
+
+
+def test_invalid_compressed_stream(tmp_path: Path) -> None:
+    '''A filename alone MUST NOT identify an invalid compressed stream.'''
+    source = tmp_path / 'invalid.xz'
+    source.write_bytes(b'invalid compressed data')
+    assert not XZ._structure_match(source)
