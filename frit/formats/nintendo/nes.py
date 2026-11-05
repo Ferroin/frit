@@ -39,6 +39,8 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, cast
 
+from frozendict import frozendict
+
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -114,7 +116,7 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
     PPU_UNKNOWN = auto()
 
     def __str__(self: NESConsoleType) -> str:
-        names = {
+        names = frozendict({
             NESConsoleType.NES: 'Nintendo Entertainment System / Family Computer',
             NESConsoleType.PC10: 'Nintendo PlayChoice 10',
             NESConsoleType.VS_SYSTEM: 'Nintendo Vs. System',
@@ -151,7 +153,7 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
             NESConsoleType.PPU_RP2C05_3: 'RP2C05-03 PPU',
             NESConsoleType.PPU_RP2C05_4: 'RP2C05-04 PPU',
             NESConsoleType.PPU_UNKNOWN: 'Unknown PPU Variant',
-        }
+        })
 
         ALL_TYPE: Final = (
             NESConsoleType.NES |

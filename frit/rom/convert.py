@@ -11,6 +11,8 @@ import types
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
+from frozendict import frozendict
+
 from ..struct import byte_order_transform
 from ..util import copy_file_data
 
@@ -37,8 +39,8 @@ class ROMConverter:
         '__converters',
     )
 
-    def __init__(self: Self, converters: Mapping[str, Callable[[ROM, Path], None]] = dict()) -> None:
-        self.__converters = converters
+    def __init__(self: Self, converters: Mapping[str, Callable[[ROM, Path], None]] = frozendict()) -> None:
+        self.__converters = frozendict(converters)
 
     def __bool__(self: Self) -> bool:
         return bool(self.__converters)

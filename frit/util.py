@@ -13,6 +13,8 @@ import warnings
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
+from frozendict import frozendict
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Any, Final, TypeGuard
@@ -32,7 +34,7 @@ def is_power_of_two(v: int) -> bool:
 
 def bytes_to_iec(b: int) -> str:
     '''Convert bytes to a human readable string with IEC units.'''
-    factors: Final = {
+    factors: Final = frozendict({
         1: 'B',
         2 ** 10: 'KiB',
         2 ** 20: 'MiB',
@@ -40,7 +42,7 @@ def bytes_to_iec(b: int) -> str:
         2 ** 40: 'TiB',
         2 ** 50: 'PiB',
         2 ** 60: 'EiB',
-    }
+    })
 
     if not isinstance(b, int):
         raise TypeError('argument must be integer')

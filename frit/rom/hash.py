@@ -12,6 +12,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from frozendict import frozendict
+
 from ..types.info import ObjectInfo
 
 if TYPE_CHECKING:
@@ -267,14 +269,14 @@ class Hashes(ObjectInfo, Mapping[str, str]):
         self.__populated = False
         self.__rom = rom
 
-        self.__map = {
+        self.__map = frozendict({
             'crc32': CRC32(),
             'md5': HashlibHash('md5'),
             'sha1': HashlibHash('sha1'),
             'sha256': HashlibHash('sha256'),
             'retroachievements_hash': ra_hash(),
             'libretro_crc': lr_crc(),
-        }
+        })
 
         for h in self.__map.values():
             if isinstance(h, FullHash):

@@ -19,6 +19,8 @@ from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING, TypeVar, cast, overload
 
+from frozendict import frozendict
+
 from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 from ..types.cache import Cache
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
@@ -805,10 +807,10 @@ def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
         return ret
 
 
-__windows_cleanup_table: Final = str.maketrans(
+__windows_cleanup_table: Final = frozendict(str.maketrans(
     ':<>|"?*',
     '_______',
-)
+))
 
 
 def clean_member_path(member: str) -> str:

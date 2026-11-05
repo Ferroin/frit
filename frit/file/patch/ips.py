@@ -13,6 +13,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from frozendict import frozendict
+
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
@@ -22,6 +24,7 @@ from ...types.info import ObjectInfo
 from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Final, Self
 
     from .. import FileObjectInfo
@@ -358,7 +361,7 @@ class IPSPatch(
         return bytes(ret)
 
     @staticmethod
-    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
         '''Generate an IPS patch from the source and target files.
 
            IPS versus IPS32 generation is automatic based on the file

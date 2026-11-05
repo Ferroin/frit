@@ -5,15 +5,17 @@
 
 from typing import Final
 
+from frozendict import frozendict
+
 from .._group import Group
 
 rom: Final = Group(
     name='rom',
     help='Commands for handling ROM files.',
     callback=lambda x: None,
-    lazy_commands={
+    lazy_commands=frozendict({
         'convert': 'frit.cli.rom.convert.convert',
         'format': 'frit.cli.rom.format.format_cmd',
         'info': 'frit.cli.rom.info.info',
-    },
+    }),
 )

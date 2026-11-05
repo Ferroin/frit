@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 import click
 
+from frozendict import frozendict
+
 from ._group import Group
 
 if TYPE_CHECKING:
@@ -51,11 +53,11 @@ cli: Final = Group(
     name='frit',
     help="Ferroin's ROM Inspection Tool CLI",
     callback=cb,
-    lazy_commands={
+    lazy_commands=frozendict({
         'patch': 'frit.cli.patch.patch',
         'rom': 'frit.cli.rom.rom',
         'version': 'frit.cli.version.version',
-    },
+    }),
     params=(
         click.Option(
             param_decls=(

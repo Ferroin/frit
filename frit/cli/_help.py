@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, cast
 
 import click
 
+from frozendict import frozendict
+
 from .util import ExitStatus
 
 if TYPE_CHECKING:
@@ -29,7 +31,7 @@ class HelpTopic:
 
 def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic]) -> None:
     '''Print out the topics for a help command.'''
-    cmds = {n: cast(click.Command, group.get_command(ctx, n)) for n in group.list_commands(ctx) if group.get_command(ctx, n) is not None}
+    cmds = frozendict({n: cast(click.Command, group.get_command(ctx, n)) for n in group.list_commands(ctx) if group.get_command(ctx, n) is not None})
     cmds_width = max([len(x) for x in cmds]) + 2
 
     click.echo('')
@@ -63,7 +65,7 @@ class HelpCommand(click.Command):
             group: Group,
             topics: Iterable[HelpTopic],
             ) -> None:
-        topic_map = {t.name: t for t in topics}
+        topic_map = frozendict({t.name: t for t in topics})
 
         @click.pass_context
         def cb(ctx: click.Context, topic: str | None) -> None:

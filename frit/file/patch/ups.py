@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from frozendict import frozendict
+
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource
 from .util import file_crc32
@@ -22,6 +24,7 @@ from ...types.info import ObjectInfo
 from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Final, Self
 
     from .. import FileObjectInfo
@@ -305,7 +308,7 @@ class UPSPatch(
             source.write(bytes(data))
 
     @staticmethod
-    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
         '''Generate a UPS patch from the source and target files.'''
         ssz: Final = file_size(source)
         tsz: Final = file_size(target)

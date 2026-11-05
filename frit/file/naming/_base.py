@@ -111,6 +111,7 @@ class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
             raise ValueError('Name does not match required format')
 
         self.__name = name
+        # Parser hooks convert these values in place, so this mapping MUST remain mutable.
         parsed_fields = {k: v for k, v in match.groupdict().items() if v is not None}
         self.__fields = frozenset({x for x in parsed_fields.keys()})
         self.__data = frozendict(self._process_fields(parsed_fields))

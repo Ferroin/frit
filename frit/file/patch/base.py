@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
+from frozendict import frozendict
+
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
@@ -22,6 +24,7 @@ from ...types.info import ObjectInfo
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Any, ClassVar, Final, Self
 
     from .. import FileObjectInfo
@@ -352,7 +355,7 @@ class CreatablePatch(
 
     @staticmethod
     @abstractmethod
-    def generate(source: ROBinary, target: ROBinary, flags: dict[str, bool | int] = dict()) -> bytes:
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
         '''Generate a patch for the given source and target file.
 
            Produces a bytestring containing the patch data.
@@ -366,7 +369,7 @@ class CreatablePatch(
            The default implementation returns NotImplemented.'''
 
     @classmethod
-    def convert(cls: type[CreatablePatch], patch: Patch, flags: dict[str, bool | int] = dict()) -> bytes:
+    def convert(cls: type[CreatablePatch], patch: Patch, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
         '''Convert a patch to the current patch format.
 
            The source patch is specified as a Patch object.

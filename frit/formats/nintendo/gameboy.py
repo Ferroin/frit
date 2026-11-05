@@ -12,6 +12,8 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
+from frozendict import frozendict
+
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -90,7 +92,7 @@ class GBCartType(Flag, boundary=FlagBoundary.STRICT):
         if GBCartType.UNKNOWN in self:
             return 'Unknown'
 
-        names = {
+        names = frozendict({
             GBCartType.ROM: 'ROM',
             GBCartType.MBC1: 'MBC1',
             GBCartType.MBC2: 'MBC2',
@@ -111,7 +113,7 @@ class GBCartType(Flag, boundary=FlagBoundary.STRICT):
             GBCartType.RTC: 'RTC',
             GBCartType.RUMBLE: 'Rumble',
             GBCartType.SENSOR: 'Sensor',
-        }
+        })
 
         return '+'.join([names[x] for x in self])
 

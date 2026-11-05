@@ -15,6 +15,8 @@ import struct
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING
 
+from frozendict import frozendict
+
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -321,7 +323,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
         if SNESChipset.UNKNOWN in self:
             return 'Unknown'
 
-        names = {
+        names = frozendict({
             SNESChipset.ROM: 'ROM',
             SNESChipset.RAM: 'RAM',
             SNESChipset.BATTERY: 'Battery',
@@ -337,7 +339,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
             SNESChipset.ST018: 'ST018',
             SNESChipset.CX4: 'CX4',
             SNESChipset.UNKNOWN_COPROCESSOR: 'Unknown Coprocessor',
-        }
+        })
 
         return ' + '.join([names[x] for x in self])
 

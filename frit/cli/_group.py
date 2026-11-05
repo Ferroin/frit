@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, ParamSpec, TypeVar, cast
 
 import click
 
+from frozendict import frozendict
+
 from ._help import HelpCommand
 
 if TYPE_CHECKING:
@@ -38,7 +40,7 @@ class Group(click.Group):
             help: str,
             callback: Callable[Concatenate[click.Context, P], T],
             commands: Sequence[click.Command] = (),
-            lazy_commands: Mapping[str, str] = dict(),
+            lazy_commands: Mapping[str, str] = frozendict(),
             help_topics: Iterable[HelpTopic] = (),
             doc_name: str | None = None,
             short_help: str | None = None,
@@ -47,7 +49,7 @@ class Group(click.Group):
             hidden: bool = False,
             deprecated: bool = False,
             ) -> None:
-        self.__lazy_commands = lazy_commands
+        self.__lazy_commands = frozendict(lazy_commands)
 
         if short_help is None:
             short_help = help.splitlines()[0]
