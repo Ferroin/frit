@@ -579,16 +579,16 @@ class WritableArchive[AT](
             archive = cls._new_archive(target)
 
             match source:
+                case Archive():
+                    for item in source.members:
+                        with source.open_member(item) as src:
+                            cls._new_member(archive, item, src)
                 case CompressedFile():
                     with source.open('r') as src:
                         cls._new_member(archive, source.path.stem, src)
                 case File():
                     with source.open('r') as src:
                         cls._new_member(archive, source.path.name, src)
-                case Archive():
-                    for item in source.members:
-                        with source.open_member('r') as src:
-                            cls._new_member(archive, item, src)
                 case Directory():
                     for p in source.path.rglob('*'):
                         if not p.is_file():
