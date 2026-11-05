@@ -3,16 +3,22 @@
 
 '''Tests for frit.util'''
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+from annotationlib import Format
+from io import BytesIO, UnsupportedOperation
+from typing import TYPE_CHECKING, Self, cast
+from zipfile import ZipFile
 
 import pytest
 
-from frit.util import bytes_to_iec, get_sig
+import frit.util as export_module
+
+from frit.util import bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic, is_3_adic, is_n_adic, is_power_of_two
 
 if TYPE_CHECKING:
-    from typing import Any
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from frit.types.file import ROBinary, WRBinary
 
 
 @pytest.mark.parametrize('v', (
@@ -21,10 +27,10 @@ if TYPE_CHECKING:
     'foo',
     b'bar',
 ))
-def test_bytes_to_iec_invalid_types(v: Any) -> None:
+def test_bytes_to_iec_invalid_types(v: object) -> None:
     '''Test that bytes_to_iec rejects arguments of the wrong type.'''
     with pytest.raises(TypeError):
-        bytes_to_iec(v)
+        bytes_to_iec(cast(int, v))
 
 
 @pytest.mark.parametrize('v', (
@@ -54,10 +60,193 @@ def test_iec_to_bytes(v: int, e: str) -> None:
 
 def test_stringized_signature() -> None:
     '''Default signature inspection MUST preserve future-stringized annotations.'''
-    def callback(value: int) -> int:
+    def callback(value: 'int') -> 'int':
         return value
 
     signature = get_sig(callback)
 
     assert signature.parameters['value'].annotation == 'int'
     assert signature.return_annotation == 'int'
+
+
+class _Nonseekable(BytesIO):
+    __slots__ = ()
+
+    def tell(self: Self) -> int:
+        raise UnsupportedOperation('not seekable')
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        raise UnsupportedOperation('not seekable')
+
+
+class _Reader:
+    __slots__ = ('stream',)
+
+    def __init__(self: Self, data: bytes) -> None:
+        self.stream = BytesIO(data)
+
+    def read(self: Self, size: int = -1) -> bytes:
+        return self.stream.read(size)
+
+
+class _Writer:
+    __slots__ = ('stream',)
+
+    def __init__(self: Self) -> None:
+        self.stream = BytesIO()
+
+    def write(self: Self, data: bytes) -> int:
+        return self.stream.write(data)
+
+
+@pytest.mark.parametrize('source_type', (_Reader, _Nonseekable))
+@pytest.mark.parametrize('target_type', (_Writer, _Nonseekable))
+def test_nonseekable_copy(
+    source_type: type[_Reader] | type[_Nonseekable], target_type: type[_Writer] | type[_Nonseekable],
+) -> None:
+    '''Copying MUST support streams with absent or unsupported positioning methods.'''
+    source = source_type(b'contents')
+    target = target_type()
+
+    copy_file_data(cast('ROBinary', source), target, buffer_size=2)
+
+    stream = target.stream if isinstance(target, _Writer) else target
+    assert stream.getvalue() == b'contents'
+
+
+def test_zip_write_stream(tmp_path: Path) -> None:
+    '''A ZIP member write stream MUST accept data without seek/tell errors.'''
+    path = tmp_path / 'target.zip'
+
+    with ZipFile(path, 'w') as archive:
+        with archive.open('member', 'w') as target:
+            copy_file_data(BytesIO(b'contents'), target)
+
+    with ZipFile(path) as archive:
+        assert archive.read('member') == b'contents'
+
+
+@pytest.mark.parametrize('transform', (False, True))
+def test_seekable_copy(transform: bool) -> None:
+    '''Offsets and saved stream positions MUST be preserved with default buffering.'''
+    source = BytesIO(b'abcdef')
+    target = BytesIO(b'12345678')
+    source.seek(0x4)
+    target.seek(0x3)
+
+    copy_file_data(source, target, source_offset=0x2, target_offset=0x1, transform=bytes.upper if transform else None)
+
+    assert source.tell() == 0x4
+    assert target.tell() == 0x3
+    assert target.getvalue() == (b'1CDEF678' if transform else b'1cdef678')
+
+
+@pytest.mark.parametrize('source_offset, target_offset', ((-1, 0), (0, -1)))
+def test_negative_offsets(source_offset: int, target_offset: int) -> None:
+    '''Negative offsets MUST be rejected.'''
+    with pytest.raises(ValueError, match='Offsets must be at least 0'):
+        copy_file_data(BytesIO(), BytesIO(), source_offset=source_offset, target_offset=target_offset)
+
+
+def test_invalid_buffer_size() -> None:
+    '''Negative explicit buffer sizes MUST be rejected.'''
+    with pytest.raises(ValueError, match='Buffer size must be at least 1'):
+        copy_file_data(BytesIO(), BytesIO(), buffer_size=-2)
+
+
+def test_source_offset_past_end() -> None:
+    '''An invalid source offset MUST restore the original source position.'''
+    source = BytesIO(b'abc')
+    source.seek(0x1)
+
+    with pytest.raises(ValueError, match='Offset is beyond end of source file'):
+        copy_file_data(source, BytesIO(), source_offset=0x4)
+
+    assert source.tell() == 0x1
+
+
+@pytest.mark.parametrize('source_offset, target_offset, message', (
+    (1, 0, 'Non-zero source offset'),
+    (0, 1, 'Non-zero target offset'),
+))
+def test_nonseekable_offsets(source_offset: int, target_offset: int, message: str) -> None:
+    '''Nonzero offsets on non-seekable streams MUST warn and copy the remaining data.'''
+    target = _Writer()
+
+    with pytest.warns(RuntimeWarning, match=message):
+        copy_file_data(
+            cast('ROBinary', _Reader(b'abc')), cast('WRBinary', target),
+            source_offset=source_offset, target_offset=target_offset,
+        )
+
+    assert target.stream.getvalue() == b'abc'
+
+
+def _deferred_callbacks() -> tuple[Callable[..., int], ...]:
+    def one(value: Path) -> int:
+        return 1
+
+    def two(value: Path, other: Path) -> int:
+        return 2
+
+    def three(value: Path, other: Path, last: Path) -> int:
+        return 3
+
+    return (one, two, three)
+
+
+@pytest.mark.parametrize('arity', (1, 2, 3))
+def test_deferred_arity(arity: int) -> None:
+    '''Arity inspection MUST work when annotated names are unavailable at runtime.'''
+    callback = _deferred_callbacks()[arity - 1]
+
+    with pytest.raises(NameError, match='Path'):
+        get_sig(callback)
+
+    assert is_n_adic(callback, arity)
+
+    assert is_1_adic(callback) is (arity == 1)
+    assert is_2_adic(callback) is (arity == 2)
+    assert is_3_adic(callback) is (arity == 3)
+
+
+def test_signature_formats_and_cache() -> None:
+    '''Signature formats MUST remain distinct and repeated requests MUST be cached.'''
+    def callback(value: int) -> int:
+        return value
+
+    value_signature = get_sig(callback)
+    string_signature = get_sig(callback, annotation_format=Format.STRING)
+
+    assert value_signature.return_annotation is int
+    assert value_signature.parameters['value'].annotation is int
+    assert string_signature.return_annotation == 'int'
+    assert string_signature.parameters['value'].annotation == 'int'
+    assert get_sig(callback) is value_signature
+    assert get_sig(callback, annotation_format=Format.STRING) is string_signature
+
+
+@pytest.mark.parametrize('value, expected', ((-2, False), (0, False), (1, True), (2, True), (3, False), (1024, True)))
+def test_power_of_two(value: int, expected: bool) -> None:
+    '''Powers of two MUST exclude nonpositive integers and mixed bits.'''
+    assert is_power_of_two(value) is expected
+
+
+@pytest.mark.parametrize('value, expected', ((2 ** 50, '1.000 PiB'), (2 ** 60, '1.000 EiB'), (2 ** 70, '1024.000 EiB')))
+def test_large_iec_values(value: int, expected: str) -> None:
+    '''IEC formatting MUST retain the largest supported unit for larger values.'''
+    assert bytes_to_iec(value) == expected
+
+
+def test_file_size_restores_position() -> None:
+    '''Measuring a stream MUST preserve its current position.'''
+    source = BytesIO(b'abcdef')
+    source.seek(0x2)
+    assert file_size(source) == 6
+    assert source.tell() == 0x2
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
