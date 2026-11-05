@@ -158,7 +158,7 @@ def _parse_v4_audio(header: BaseHeader) -> str | None:
 
     opts = []
     audio = header.fields.get_value(int, 'v4+ Audio')
-    v = audio & 0x1f
+    v = audio & 0x3f
 
     match v & 0x07:
         case 0x0:
