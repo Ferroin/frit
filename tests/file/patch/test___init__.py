@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import frit.file.patch as export_module
+
 from frit.file.patch import get_autopatches
 
 if TYPE_CHECKING:
@@ -75,3 +77,9 @@ def test_get_autopatches(b: str, f: tuple[str, ...], e: tuple[str, ...], tmp_pat
     result = tuple(x.name for x in get_autopatches(p))
 
     assert result == e
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
