@@ -11,8 +11,8 @@ import sys
 
 from typing import TYPE_CHECKING
 
-if not sys.version_info >= (3, 12):
-    raise RuntimeError('frit requires Python 3.12 or newer.')
+if not sys.version_info >= (3, 14):
+    raise RuntimeError('frit requires Python 3.14 or newer.')
 
 from . import file, formats
 from .version import VERSION as __version__

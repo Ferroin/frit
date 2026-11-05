@@ -4,6 +4,8 @@ FRIT is a cross-platform Python module and command-line tool for working with RO
 tooling. It is intended to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or
 [ROMVault](https://www.romvault.com/), covering a number of functions not commonly found in ROM managers.
 
+FRIT requires Python 3.14 or newer.
+
 ## Features
 
 - Minimal dependencies on external tooling. FRIT tries to avoid needing external tools when possible.

@@ -7,7 +7,7 @@ authors = [
 ]
 license = {text = "GPL-3.0-or-later"}
 readme = "README.md"
-requires-python = "~=3.12"
+requires-python = "~=3.14"
 repository = "https://github.com/Ferroin/frit/"
 dependencies = [
     "backports.zstd ~=1.8.0; python_version<'3.14'",
@@ -30,7 +30,7 @@ cli = [
 frit = "frit.__main__:main"
 
 [tool.poetry.dependencies]
-python = ">=3.12,<4.0"
+python = ">=3.14,<4.0"
 
 [tool.poetry.group.dev.dependencies]
 bandit = "^1.9.4"
