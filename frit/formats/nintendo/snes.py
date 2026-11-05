@@ -38,10 +38,10 @@ _LOGGER: Final = logging.getLogger(__name__)
 SWC_HEADER_REGEX: Final = re.compile(rb'''
 ..         # ROM size in 8k increments
 .          # Emulation mode
-\0{7}      # Reserved
+\0{5}      # Reserved
 \xAA\xBB   # Magic number
 [\x04\x05] # SNES image marker
-\0{502}    # Padding
+\0{501}    # Padding
 ''', re.VERBOSE | re.DOTALL)
 
 SNES_CART_HEADER_REGEX: Final = re.compile(rb'''
@@ -135,7 +135,7 @@ class SWCHeader(
             size=2,
         ),
         HeaderFieldMeta(
-            name='SWC Emualtion Mode',
+            name='SWC Emulation Mode',
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
@@ -178,7 +178,7 @@ class SWCHeader(
         HeaderFieldMeta(
             name='Padding 1',
             type=FieldType.FIXED_STRING,
-            size=7,
+            size=5,
         ),
         HeaderFieldMeta(
             name='File ID Code',
@@ -193,7 +193,7 @@ class SWCHeader(
         HeaderFieldMeta(
             name='Padding 2',
             type=FieldType.FIXED_STRING,
-            size=502,
+            size=501,
         ),
     ),
     data=(
@@ -254,12 +254,12 @@ class SWCHeader(
          - Bit 5 indicates SRAM mapping mode
          - Bit 6 is used with multi-file game dumps to indicate the final file
          - Bit 7 indicates ‘Mode 1’
-       - 7 null bytes
+       - 5 null bytes
        - The exact bytes 0xAA 0xBB (serving as a format identifier)
        - 1 byte flagging the file type (a similar header format was used
          in other copiers from the same company, this distinguishes what
          the file contents are).
-       - 502 null bytes
+       - 501 null bytes
 
        When validating the header, this class checks that:
        - The parts that are supposed to be null bytes are indeed null bytes.
@@ -473,12 +473,19 @@ def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
     return ret
 
 
-def _validate_snes_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_snes_rom_size(value: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM size in an SNES header.'''
     if value > 16777216:
         return (False, 'ROM size is impossible')
 
     sz = file_size(file)
+
+    if isinstance(header, FixedHeader) and header.offset in {
+        SNESHeaderOffset.LoROM_SWC,
+        SNESHeaderOffset.HiROM_SWC,
+        SNESHeaderOffset.ExHiROM_SWC,
+    }:
+        sz -= 0x200
 
     if sz in range(value >> 1, value + 512):
         return (True, '')
