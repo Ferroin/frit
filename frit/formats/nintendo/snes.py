@@ -91,7 +91,7 @@ def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, N
         padding_sz = 0
 
         if not is_power_of_two(region2_sz):
-            padding_sz = (2 ** math.ceil(math.log2(total_sz))) - region2_sz
+            padding_sz = (2 ** math.ceil(math.log2(region2_sz))) - region2_sz
 
         region2_total = region2_sz + padding_sz
 
@@ -110,13 +110,13 @@ def _parse_swc_sram_size(header: BaseHeader) -> int:
     '''Parse the SRAM size field of a SWC copier header.'''
     match header.fields.get_value(int, 'SWC Emulation Mode', 'Emulated SRAM Size'):
         case 0x0:
-            return 0
+            return 32 * 1024
         case 0x1:
-            return 16 * 1024
+            return 8 * 1024
         case 0x2:
-            return 64 * 1024
+            return 2 * 1024
         case 0x3:
-            return 256 * 1024
+            return 0
         case _:
             raise RuntimeError
 
@@ -924,7 +924,6 @@ class SNESRAHash(
        of 8192 bytes, it skips the first 512 bytes and hashes the rest
        of the file. Otherwise it hashes the whole file.'''
     __slots__ = (
-        '__first_pass',
         '__size',
         '__state1',
         '__state2',
@@ -933,17 +932,13 @@ class SNESRAHash(
     def __init__(self: Self) -> None:
         self.__state1 = hashlib.md5(usedforsecurity=False)
         self.__state2 = hashlib.md5(usedforsecurity=False)
-        self.__first_pass = False
         self.__size = 0
 
     def update(self: Self, data: bytes) -> None:
         self.__state1.update(data)
 
-        if self.__first_pass:
-            self.__state2.update(data[0x200:])
-            self.__first_pass = False
-        else:
-            self.__state2.update(data)
+        skip = max(0, 0x200 - self.__size)
+        self.__state2.update(data[skip:])
 
         self.__size += len(data)
 

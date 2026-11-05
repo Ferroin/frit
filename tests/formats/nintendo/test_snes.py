@@ -5,10 +5,16 @@
 
 from __future__ import annotations
 
+import hashlib
+
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
+from frozendict import frozendict
+
+from frit.formats.nintendo import snes
 from frit.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
 from frit.types.format import FormatMatch
 
@@ -16,6 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from tests.formats.conftest import HeaderFactory
 
 SNES_SWC_ROMS: Final = ('synthetic-header.swc',)
 
@@ -110,3 +118,150 @@ def test_SNESHeadered_rejects_invalid_copier_header(
     path = tmp_path / 'invalid.swc'
     path.write_bytes(data)
     assert SNESHeadered.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+# Cartridge layout, mapper and chipset tables: https://problemkaputt.de/fullsnes.htm
+@pytest.mark.parametrize('size, expected', (
+    (4, (0, 1, 2, 3)),
+    (6, (0, 1, 2, 3, 4, 5, 4, 5)),
+    (7, (0, 1, 2, 3, 4, 5, 6, 0)),
+))
+def test_checksum_mirroring(size: int, expected: tuple[int, ...]) -> None:
+    '''Non-power-of-two ROM tails MUST be padded and mirrored to the next addressable size.'''
+    assert tuple(snes._generate_rom_mirror_data(bytes(range(size)))) == expected
+
+
+@pytest.mark.parametrize('code, expected', ((0, 32768), (1, 8192), (2, 2048), (3, 0)))
+def test_swc_sram_sizes(code: int, expected: int, header_factory: HeaderFactory) -> None:
+    '''SWC SRAM size bits MUST decode in descending size order.'''
+    header = header_factory(frozendict({'SWC Emulation Mode': frozendict({'Emulated SRAM Size': code})}))
+    assert snes._parse_swc_sram_size(header) == expected
+
+
+@pytest.mark.parametrize('code, mode, offset', (
+    (0, snes.SNESMapMode.LoROM, 32688),
+    (1, snes.SNESMapMode.HiROM, 65456),
+    (3, snes.SNESMapMode.SA1, 32688),
+    (5, snes.SNESMapMode.ExHiROM, 4259760),
+    (2, snes.SNESMapMode.UNKNOWN, 0),
+))
+def test_map_modes(code: int, mode: snes.SNESMapMode, offset: int, header_factory: HeaderFactory) -> None:
+    '''Map-mode values MUST agree with the location of the internal cartridge header.'''
+    fields = frozendict({'ROM Speed & Map Mode': frozendict({'Map Mode': code})})
+    header = header_factory(fields, offset=offset)
+    assert snes._parse_snes_map_mode(header) is mode
+    assert snes._validate_snes_map_mode(mode, header, BytesIO())[0] is (code != 2)
+    assert snes._validate_snes_map_mode(mode, header_factory(fields, offset=0x1234), BytesIO())[0] is False
+
+
+@pytest.mark.parametrize('code, flags', (
+    (0, snes.SNESChipset.ROM),
+    (1, snes.SNESChipset.ROM | snes.SNESChipset.RAM),
+    (2, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY),
+    (3, snes.SNESChipset.ROM | snes.SNESChipset.DSP),
+    (20, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.SUPERFX),
+    (37, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.OBC1),
+    (54, snes.SNESChipset.ROM | snes.SNESChipset.BATTERY | snes.SNESChipset.SA1),
+    (67, snes.SNESChipset.ROM | snes.SNESChipset.SDD1),
+    (83, snes.SNESChipset.ROM | snes.SNESChipset.SRTC),
+    (227, snes.SNESChipset.ROM | snes.SNESChipset.OTHER),
+    (99, snes.SNESChipset.UNKNOWN),
+    (7, snes.SNESChipset.UNKNOWN),
+))
+def test_chipsets(code: int, flags: snes.SNESChipset, header_factory: HeaderFactory) -> None:
+    '''Chipset codes MUST retain ROM, RAM, battery, and coprocessor distinctions.'''
+    assert snes._parse_snes_chipset(header_factory(frozendict({'Chipset': code}))) == flags
+    assert str(flags)
+
+
+@pytest.mark.parametrize('subtype, flag', (
+    (0, snes.SNESChipset.SPC7110),
+    (1, snes.SNESChipset.ST010),
+    (2, snes.SNESChipset.ST018),
+    (3, snes.SNESChipset.CX4),
+    (255, snes.SNESChipset.UNKNOWN_COPROCESSOR),
+))
+def test_extended_chipsets(subtype: int, flag: snes.SNESChipset, header_factory: HeaderFactory) -> None:
+    '''Extended chipset codes MUST select the specified coprocessor without losing base flags.'''
+    header = header_factory(frozendict({'Chipset': 0xf3, 'Chipset Subtype': subtype}))
+    assert snes._parse_snes_chipset(header) == snes.SNESChipset.ROM | flag
+    assert str(snes.SNESChipset.ROM | flag)
+
+
+@pytest.mark.parametrize('code, expected', (
+    (0, 'Japan'),
+    (1, 'North America (USA and Canada)'),
+    (2, 'All of Europe'),
+    (3, 'Scandinavia'),
+    (6, 'Europe (French only)'),
+    (7, 'Dutch'),
+    (8, 'Spanish'),
+    (9, 'German'),
+    (10, 'Italian'),
+    (11, 'Chinese'),
+    (13, 'Korean'),
+    (14, 'Common'),
+    (15, 'Canada'),
+    (16, 'Brazil'),
+    (17, 'Australia'),
+    (18, 'Other Variation (X)'),
+    (19, 'Other Variation (Y)'),
+    (20, 'Other Variation (Z)'),
+    (255, 'Unknown'),
+))
+def test_destinations(code: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Destination codes MUST retain their documented region labels.'''
+    assert snes._parse_snes_destination_code(header_factory(frozendict({'Destination Code': code}))) == expected
+
+
+@pytest.mark.parametrize('developer, maker, expected', (
+    (1, b'XX', '1'),
+    (51, b'AB', 'AB'),
+    (51, b'\xff\xff', 'Unknown (0xffff)'),
+    (51, b'\x00\x00', 'Unknown (0x0000)'),
+))
+def test_developer_codes(developer: int, maker: bytes, expected: str, header_factory: HeaderFactory) -> None:
+    '''Extended maker strings MUST be printable ASCII, preserving raw bytes when unknown.'''
+    assert snes._parse_snes_developer_id(header_factory(frozendict({'Developer ID': developer, 'Maker Code': maker}))) == expected
+
+
+@pytest.mark.parametrize('extended', (False, True))
+def test_extended_metadata(extended: bool, header_factory: HeaderFactory) -> None:
+    '''Extra metadata MUST only be interpreted when the developer byte selects the extended header.'''
+    header = header_factory(frozendict({
+        'Developer ID': 51 if extended else 1,
+        'Game Code': b'ABCD',
+        'Expansion Flash Size': 3,
+        'Expansion RAM Size': 2,
+        'Interrupt Vectors': b'\x00' * 28 + b'4\x12\x00\x00',
+    }))
+    assert snes._parse_snes_game_code(header) == ('ABCD' if extended else None)
+    assert snes._parse_snes_expansion_flash_size(header) == (8192 if extended else None)
+    assert snes._parse_snes_expansion_ram_size(header) == (4096 if extended else None)
+    assert snes._parse_snes_reset_vector(header) == 0x1234
+
+
+@pytest.mark.parametrize('valid', (False, True))
+def test_checksum_validation(valid: bool, header_factory: HeaderFactory) -> None:
+    '''Checksum computation MUST normalize both stored checksum words before summing.'''
+    source = BytesIO(b'\0' * 0x8000)
+    source.seek(0x3)
+    header = header_factory(frozendict({'ROM Checksum': 0x1fe}), offset=0x7fb0)
+    assert snes.snes_checksum(source.getvalue(), 0x7fb0) == 0x1fe
+    assert snes._validate_snes_checksum(0x1fe if valid else 0, header, source)[0] is valid
+    assert snes._validate_snes_checksum_complement(0xfe01 if valid else 0, header, source)[0] is valid
+    assert source.tell() == 0x3
+    assert snes._validate_snes_rom_size(0x8000 if valid else 0x1000001, header, source)[0] is valid
+    assert snes._validate_snes_rom_size(0x10000, header, BytesIO())[0] is False
+
+
+@pytest.mark.parametrize('headered', (False, True))
+@pytest.mark.parametrize('chunk_size', (1, 128, 4096))
+def test_retroachievements_hash(headered: bool, chunk_size: int) -> None:
+    '''Hashing MUST strip the copier header even when updates split it across chunks.'''
+    payload = bytes(range(256)) * 32
+    raw = b'H' * 0x200 + payload if headered else payload
+    state = snes.SNESRAHash()
+    for index in range(0, len(raw), chunk_size):
+        state.update(raw[index:index + chunk_size])
+    assert state.value == hashlib.md5(payload, usedforsecurity=False).hexdigest()
