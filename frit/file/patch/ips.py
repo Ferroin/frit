@@ -203,10 +203,10 @@ class IPSPatch(
         self._size = self._source_size
         self._patched_ranges: list[range] = []
 
-        self._file.seek(0)
+        self._file.seek(0x0)
         data = self._file.read(-1)
 
-        match data[:5]:
+        match data[:0x5]:
             case b'PATCH':
                 self._off_sz = 3
                 rec_struct = IPS_RECORD_STRUCT
@@ -383,8 +383,8 @@ class IPSPatch(
         changed_data = bytearray()
         first_changed = -2
         change_end = False
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+        source.seek(0x0, os.SEEK_SET)
+        target.seek(0x0, os.SEEK_SET)
 
         for idx in range(0, tsz):
             if idx >= ssz:
@@ -418,11 +418,11 @@ class IPSPatch(
                 change_end = True
 
             if change_end:
-                if len(changed_data) >= min_rle and all(map(lambda x: x == changed_data[0], changed_data)):
+                if len(changed_data) >= min_rle and all(map(lambda x: x == changed_data[0x0], changed_data)):
                     regions.append(IPSRLERecord(
                         offset=first_changed,
                         rle_size=len(changed_data),
-                        value=bytes(changed_data[0]),
+                        value=bytes(changed_data[0x0]),
                     ))
                 else:
                     regions.append(IPSRecord(

@@ -566,7 +566,7 @@ def snes_checksum(data: bytes, header_offset: int) -> int:
     tmp[header_offset + 47] = 0x00
 
     if (len(tmp) - 512) % 8192 == 0:
-        tmp = tmp[512:]
+        tmp = tmp[0x200:]
 
     ret = 0
 
@@ -580,7 +580,7 @@ def _validate_snes_checksum(value: int, header: BaseHeader, file: ROBinary) -> V
     '''Validate the header checksum in a SNES header.'''
     assert isinstance(header, FixedHeader)
     cur = file.tell()
-    file.seek(0, os.SEEK_SET)
+    file.seek(0x0, os.SEEK_SET)
     actual = snes_checksum(file.read(-1), header.offset)
     file.seek(cur, os.SEEK_SET)
 
@@ -924,7 +924,7 @@ class SNESRAHash(
         self.__state1.update(data)
 
         if self.__first_pass:
-            self.__state2.update(data[512:])
+            self.__state2.update(data[0x200:])
             self.__first_pass = False
         else:
             self.__state2.update(data)
@@ -966,7 +966,7 @@ class SNESHeadered(
         minimum=0x81ff,
         maximum=(16 * 1024 * 1024) + 512,
         alignment=8192,
-        alignment_offset=512,
+        alignment_offset=0x200,
     ),
     copier_header=SWCHeader,
     ra_hash=SNESRAHash,

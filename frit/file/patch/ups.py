@@ -315,8 +315,8 @@ class UPSPatch(
         change_data = bytearray()
         first_changed = -2
         last_changed = 0
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+        source.seek(0x0, os.SEEK_SET)
+        target.seek(0x0, os.SEEK_SET)
 
         for idx in range(0, tsz):
             if idx >= ssz:
@@ -330,7 +330,7 @@ class UPSPatch(
                 if change_data == bytearray():
                     first_changed = idx
 
-                change_data += bytes([src_byte[0] ^ tgt_byte[0]])
+                change_data += bytes([src_byte[0x0] ^ tgt_byte[0x0]])
             else:
                 records.append(UPSRecord(
                     offset=first_changed,

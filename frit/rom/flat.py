@@ -328,8 +328,8 @@ class FlatROM(
             )
 
         cur = file.file.tell()
-        size = file.file.seek(0, os.SEEK_END)
-        file.file.seek(0, os.SEEK_SET)
+        size = file.file.seek(0x0, os.SEEK_END)
+        file.file.seek(0x0, os.SEEK_SET)
 
         if size not in cls.META.file_size:
             return FormatMatch.INVALID
@@ -499,7 +499,7 @@ class HeaderROM(
 def convert_strip_header(rom: ROM, target: Path) -> None:
     '''Converter function to strip copier/emulator headers from HeaderROM instances.'''
     cur = rom['data'].tell()
-    rom['data'].seek(0, os.SEEK_SET)
+    rom['data'].seek(0x0, os.SEEK_SET)
 
     with target.open('xb') as t:
         copy_file_data(rom['data'], t)

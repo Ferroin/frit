@@ -308,8 +308,8 @@ class BPSPatch(
             raise InvalidSource
 
         cur = source.tell()
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+        source.seek(0x0, os.SEEK_SET)
+        target.seek(0x0, os.SEEK_SET)
         target.truncate()
         src_rdo = 0
         tgt_rdo = 0
@@ -360,7 +360,7 @@ class BPSPatch(
                         out_buf = bytearray()
                         target.seek(tgt_rdo, os.SEEK_SET)
                         tbuf = bytearray(target.read(action.length))
-                        target.seek(0, os.SEEK_END)
+                        target.seek(0x0, os.SEEK_END)
 
                     if (remaining := action.length - len(tbuf)) > 0:
                         if len(tbuf) == 1:
@@ -388,4 +388,4 @@ class BPSPatch(
             raise ApplyFailed
 
         source.seek(cur, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+        target.seek(0x0, os.SEEK_SET)

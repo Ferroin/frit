@@ -384,7 +384,7 @@ def _unpack_packed_bcd(data: bytes, field: Field) -> tuple[int, int]:
     d = data[:field.size].hex()
 
     if field.extra % 2 == 1:
-        d = d[1:]
+        d = d[0x1:]
 
     return (int(d), field.size)
 

@@ -349,7 +349,7 @@ def _parse_mapper_id(header: BaseHeader) -> int:
             (id_mid << 4) +
             (header.fields.get_value(int, 'Mapper/Submapper', 'Mapper ID High Nybble') << 8)
         )
-    elif header.raw[12:16] == b'\0\0\0\0':
+    elif header.raw[0xc:0x10] == b'\0\0\0\0':
         return (
             id_low +
             (id_mid << 4)

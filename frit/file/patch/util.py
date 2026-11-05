@@ -42,7 +42,7 @@ def file_crc32(file: ROBinary) -> int:
     sz = file_size(file)
     blocks = sz // CRC32_BLOCK_SIZE + 1
     cur = file.tell()
-    file.seek(0, os.SEEK_SET)
+    file.seek(0x0, os.SEEK_SET)
     block = file.read(CRC32_BLOCK_SIZE)
     crc = zlib.crc32(block)
 

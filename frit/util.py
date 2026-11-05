@@ -61,7 +61,7 @@ def bytes_to_iec(b: int) -> str:
 def file_size(file: ROBinary) -> int:
     '''Determine the size of a file.'''
     cur = file.tell()
-    size = file.seek(0, os.SEEK_END)
+    size = file.seek(0x0, os.SEEK_END)
     file.seek(cur)
     return size
 
@@ -129,7 +129,7 @@ def copy_file_data(
 
     if hasattr(source, 'seek'):
         scur = source.tell()
-        src_sz = source.seek(0, os.SEEK_END)
+        src_sz = source.seek(0x0, os.SEEK_END)
 
         if source_offset > src_sz:
             source.seek(scur, os.SEEK_SET)

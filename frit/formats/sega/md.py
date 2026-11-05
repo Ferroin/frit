@@ -209,7 +209,7 @@ def _parse_md_software_type(header: BaseHeader) -> MDSoftwareType:
     '''Parse a Sega MD cartridge header software type value.'''
     f = header.fields.get_value(bytes, 'Serial Number')
 
-    match f[0:2]:
+    match f[0x0:0x2]:
         case b'GM':
             return MDSoftwareType.GAME
         case b'AI':
@@ -278,10 +278,10 @@ def _parse_extra_mem(header: BaseHeader) -> str | None:
         return None
 
     if data.startswith(b'RA'):
-        start, end = cast(tuple[int, int], struct.unpack('>II', data[4:]))
+        start, end = cast(tuple[int, int], struct.unpack('>II', data[0x4:]))
         addrs = f'from {start:06#X} to {end:06#X}'
 
-        match data[2]:
+        match data[0x2]:
             case 0xA0:
                 return f'16-bit SRAM {addrs}'
             case 0xB0:
@@ -311,7 +311,7 @@ def _parse_modem_game_id(header: BaseHeader) -> str | int | None:
         d = data.decode('ascii')
 
         if d.startswith('MO'):
-            return int(d[6:8])
+            return int(d[0x6:0x8])
     except (UnicodeDecodeError, ValueError):
         pass
 
@@ -344,7 +344,7 @@ def _parse_modem_region(header: BaseHeader) -> MDModemRegion:
         return MDModemRegion(0)
 
     if data.startswith(b'MO'):
-        match data[11:13]:
+        match data[0xb:0xd]:
             case b'00':
                 return MDModemRegion.JAPAN
             case b'10':
@@ -390,7 +390,7 @@ def _parse_region(header: BaseHeader) -> MDRegion:
     region = header.fields.get_value(bytes, 'Region Support')
 
     if region.endswith(b'  '):
-        match chr(region[0]):
+        match chr(region[0x0]):
             case ' ':
                 return MDRegion(0)
             case 'J':
@@ -401,7 +401,7 @@ def _parse_region(header: BaseHeader) -> MDRegion:
                 return MDRegion.EUROPE
             case _:
                 try:
-                    return MDRegion(int(chr(region[0]), 16))
+                    return MDRegion(int(chr(region[0x0]), 16))
                 except ValueError:
                     return MDRegion.INVALID
     else:

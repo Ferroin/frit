@@ -343,7 +343,7 @@ def _parse_libultra_version(header: BaseHeader) -> str:
     rev = header.fields.get_value(bytes, 'libultra Revision')
     v = str(version)
 
-    if len(v) == 2 and rev[0] in range(0x41, 0x5B):
+    if len(v) == 2 and rev[0x0] in range(0x41, 0x5B):
         return f'{v[0]}.{v[1]}{rev.decode("ascii")}'
 
     return 'Unknown ({version:02x} {rev[0]:02x})'
@@ -353,16 +353,16 @@ def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) ->
     '''Validate the checksum of a N64 ROM.'''
     cic = header['CIC Variant'].value
     cur = file.tell()
-    file.seek(0, os.SEEK_SET)
+    file.seek(0x0, os.SEEK_SET)
     data = file.read(N64_IPL3_CSUM_END)
     file.seek(cur, os.SEEK_SET)
 
     if cic not in N64_IPL3_CSUM_MAGIC.keys():
         return (None, 'Unknown CIC variant')
 
-    if data[:4] == b'\x40\x12\x37\x80':
+    if data[:0x4] == b'\x40\x12\x37\x80':
         data = byte_order_transform(data, (3, 2, 1, 0))
-    elif data[:4] == b'\x37\x80\x40\x12':
+    elif data[:0x4] == b'\x37\x80\x40\x12':
         data = byte_order_transform(data, (1, 0, 3, 2))
 
     actual = n64_ipl3_checksum(cic, data)
