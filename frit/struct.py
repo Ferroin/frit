@@ -24,6 +24,7 @@ import struct as _struct
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto, unique
+from itertools import batched
 from math import ceil
 from typing import Any, Final, Self, cast
 
@@ -57,20 +58,7 @@ def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
     if len(data) % len(transform) != 0:
         raise ValueError('Data length is invalid for specified transform')
 
-    block_index = 0
-    block_size = len(transform)
-    last_block = len(data) / block_size
-    ret = []
-
-    while block_index < last_block:
-        index = block_index * block_size
-        block = data[index:index + block_size]
-
-        ret += list(map(lambda x: block[transform[x]], range(0, block_size)))
-
-        block_index += 1
-
-    return bytes(ret)
+    return bytes(block[index] for block in batched(data, len(transform), strict=True) for index in transform)
 
 
 @unique
