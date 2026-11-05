@@ -119,7 +119,6 @@ branch = true
 omit = [
     'frit/cli/*',
     'frit/__main__.py',
-    'frit/formats/*',
 ]
 exclude_also = [
     "if TYPE_CHECKING:",
