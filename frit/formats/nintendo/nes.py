@@ -608,7 +608,7 @@ def _parse_nes2_ded(header: BaseHeader) -> str | None:
 
 def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
     '''Compute the expected total size of the ROM file based on the header fields.'''
-    expected_sz: int = 16
+    expected_sz = 16
     expected_sz += 512 if header.fields.get_value(bool, 'Flags 6', '512-Byte Trainer at 0x7000') else 0
     expected_sz += cast(int, header['PRG ROM Size'].value)
     expected_sz += cast(int, header['CHR ROM Size'].value)

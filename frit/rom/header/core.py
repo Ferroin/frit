@@ -131,7 +131,7 @@ class _FlatHeader(
         _logger.debug(f'Parsing {self.META.name}')
         self.__data: dict[str, HeaderData] = dict()
         self.__file = file
-        self._fields: HeaderFields = HeaderFields(dict())
+        self._fields = HeaderFields(dict())
         self._offset = 0
         self._raw = b''
         self.__rcheck_keys: set[str] = set()

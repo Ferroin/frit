@@ -544,7 +544,7 @@ class Archive(
     def children(self: Self) -> Sequence[Node]:
         members = self.members
 
-        ret: list[Node] = []
+        ret = []
 
         for m in members:
             p = self.path / Path(m)
@@ -721,7 +721,7 @@ class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
     def children(self: Self) -> Sequence[Node]:
         members = self.archive.members
 
-        ret: list[Node] = []
+        ret = []
 
         for m in members:
             p = self.archive.path / Path(m)

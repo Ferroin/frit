@@ -101,7 +101,7 @@ class _CFIndexCache:
         idx = index >> self.__mask
 
         if len(self.__indices) >= self.__size:
-            keep_indices: set[int] = set()
+            keep_indices = set()
             count = 0
 
             for key in sorted(self.__indices.keys(), key=lambda x: self.__indices[x].age):
@@ -187,7 +187,7 @@ class _CFBlockCache:
     def add(self: Self, idx: int, data: bytes) -> None:
         '''Add an item to the cache.'''
         if len(self.__data) >= self.__size:
-            keep_keys: set[int] = set()
+            keep_keys = set()
             count = 0
 
             for key in sorted(self.__data.keys(), key=lambda x: self.__data[x].age):

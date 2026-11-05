@@ -311,7 +311,7 @@ class UPSPatch(
         scrc: Final = file_crc32(source)
         tcrc: Final = file_crc32(target)
 
-        records: list[UPSRecord] = []
+        records = []
         change_data = bytearray()
         first_changed = -2
         last_changed = 0

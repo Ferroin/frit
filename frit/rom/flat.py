@@ -144,7 +144,7 @@ class FlatROM(
         self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name)
         self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data')
 
-        headers: list[FixedHeader | VariableHeader] = []
+        headers = []
 
         for hdr in self.META.headers:
             try:
@@ -318,7 +318,7 @@ class FlatROM(
         optional_headers = [x for x in cls.META.headers if not x.META.required]
         required_headers = [x for x in cls.META.headers if x.META.required]
         has_headers = True
-        headers: dict[str, FixedHeader | VariableHeader] = dict()
+        headers = dict()
 
         if isinstance(file, Path):
             file = open_file(

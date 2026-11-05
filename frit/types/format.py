@@ -389,7 +389,7 @@ class _RegistryBase(Generic[T, M]):
 
            Registered CompoundFormat types will be skipped during
            autodetection.'''
-        ret: list[tuple[type[T], FormatMatch]] = []
+        ret = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
 

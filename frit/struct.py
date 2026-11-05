@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto, unique
 from math import ceil
-from typing import ClassVar, Final, Self, cast
+from typing import Final, Self, cast
 
 from frozendict import frozendict
 
@@ -60,7 +60,7 @@ def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
     block_index = 0
     block_size = len(transform)
     last_block = len(data) / block_size
-    ret: list[int] = []
+    ret = []
 
     while block_index < last_block:
         index = block_index * block_size
@@ -569,7 +569,7 @@ def _pack_compound(value: Sequence[bool | int], field: Field) -> bytes:
 
 class _BaseData[T](Mapping[str | int, T]):
     '''Base class for field data mappings.'''
-    __slots__: ClassVar = (
+    __slots__ = (
         '__index',
         '__items',
         '__name',
@@ -626,7 +626,7 @@ class CompoundData(_BaseData[int | bool]):
 
        CompoundData instances are hashable, with the hash being based
        solely on the values of the subfields.'''
-    __slots__: ClassVar = (
+    __slots__ = (
         '__value',
     )
 
@@ -635,7 +635,7 @@ class CompoundData(_BaseData[int | bool]):
 
         value = self.__value
         items: list[int | bool] = []
-        index: dict[int, str] = dict()
+        index = dict()
 
         for idx, f in reversed([(i, x) for i, x in enumerate(cast(Sequence[CompoundField], field.extra))]):
             mask = (1 << f.size) - 1
@@ -727,7 +727,7 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
        Data instances compare equal if all of their fields compare equal.
 
        Data instances are hashable, with the hash being based on the values of the fields.'''
-    __slots__: ClassVar[tuple[str, ...]] = (
+    __slots__ = (
         '__size',
     )
 
@@ -739,8 +739,8 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
         if structure.transform is not None:
             data = byte_order_transform(data, structure.transform)
 
-        items: list[int | float | bytes | CompoundData] = []
-        index: dict[int, str] = dict()
+        items = []
+        index = dict()
         size = 0
 
         for idx, field in enumerate(structure.fields):
@@ -776,7 +776,7 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
 
 class Structure:
     '''Class defining a structure to be parsed.'''
-    __slots__: ClassVar = (
+    __slots__ = (
         '__fields',
         '__size',
         '__transform',

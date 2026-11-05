@@ -115,7 +115,7 @@ def _parse_v4_mapper_options(header: BaseHeader) -> str | None:
     mapper = header.fields.get_value(int, 'v4+ Mapper')
     mapper_opts = header.fields.get_value(int, 'v4+ Mapper Options')
 
-    opts: list[str] = []
+    opts = []
 
     match mapper:
         case 0x00:
@@ -157,7 +157,7 @@ def _parse_v4_audio(header: BaseHeader) -> str | None:
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
-    opts: list[str] = []
+    opts = []
     audio = header.fields.get_value(int, 'v4+ Audio')
     v = audio & 0x1f
 
@@ -200,7 +200,7 @@ def _parse_v4_interrupt(header: BaseHeader) -> str | None:
     if header.fields.get_value(int, 'Header Version') < 4:
         return None
 
-    opts: list[str] = []
+    opts = []
     interrupts = header.fields.get_value(int, 'v4+ Interrupt')
     v = interrupts & 0x7
 

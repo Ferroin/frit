@@ -256,7 +256,7 @@ def _parse_md_dev_support(header: BaseHeader) -> list[str]:
     '''Parse the device support list from a Sega MD cartridge header'''
     f = header.fields.get_value(bytes, 'Device Support')
 
-    ret: list[str] = []
+    ret = []
 
     for item in f:
         if item == 0x20:
