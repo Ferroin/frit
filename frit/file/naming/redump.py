@@ -16,7 +16,7 @@ from typing import Final, Self, cast
 
 import pycountry
 
-from ._base import NAME_INFO_VALUE, NameInfo
+from ._base import NameInfo, NameInfoValue
 
 REDUMP_REGION_TAGS: Final = (
     'World',
@@ -66,8 +66,8 @@ class ReDumpInfo(
     '''Class for parsed values from a Redump formatted name.'''
     __slots__ = ()
 
-    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
-        ret = cast(dict[str, NAME_INFO_VALUE], fields)
+    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NameInfoValue]:
+        ret = cast(dict[str, NameInfoValue], fields)
 
         ret['region'] = tuple(fields['region'].split(', '))
 

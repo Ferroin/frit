@@ -55,17 +55,17 @@ class FileObjectInfo:
             pass
 
 
-type _OPEN_FILE_KEY = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
+type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
 _OPEN_FILE_CACHE: Final[Cache[
-    _OPEN_FILE_KEY,
+    _OpenFileKey,
     FileObjectInfo,
 ]] = Cache(maxsize=32)
-_OPEN_FILE_KEYS: Final[set[_OPEN_FILE_KEY]] = set()
+_OPEN_FILE_KEYS: Final[set[_OpenFileKey]] = set()
 _OPEN_FILE_KEYS_LOCK: Final = RLock()
 
 
 @contextlib.contextmanager
-def __of_lock(key: _OPEN_FILE_KEY) -> Generator[None, None, None]:
+def __of_lock(key: _OpenFileKey) -> Generator[None, None, None]:
     locked = False
 
     while not locked:

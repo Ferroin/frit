@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, TypeVar, cast
 
-from ...types.info import ObjectInfo, infodict, infoprop
+from ...types.info import InfoDict, InfoProp, ObjectInfo
 from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 
 if TYPE_CHECKING:
@@ -36,13 +36,13 @@ class HeaderData(ObjectInfo):
 
        `validation_status` is a string describing why the field is
        invalid or not validated.'''
-    value: infoprop
+    value: InfoProp
     valid: bool | None
     validation_status: str = ''
 
     @property
-    def info(self: Self) -> infodict:
-        ret: infodict = {
+    def info(self: Self) -> InfoDict:
+        ret: InfoDict = {
             'value': self.value,
         }
 
@@ -139,7 +139,7 @@ class HeaderDataMeta[HD](ObjectInfo):
                 raise RuntimeError
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'name': self.name,
             'validated': self.validator is not None,

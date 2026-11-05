@@ -87,6 +87,8 @@ when documenting enforceable rules:
   normally inferred for instance and class methods.
 - Definitions of variables at the module level other than type declarations which are not expected to be rebound at runtime MUST be flagged
   with a `Final` typing, and MUST have a name in all-caps.
+- Module-level type declarations, including type aliases and type variables, MUST instead follow PEP8 class naming conventions
+  (`CapWords`, with a leading underscore permitted for nonpublic declarations).
 - Python-defined special names, such as `__all__` and `__version__`, MUST retain their prescribed spelling. Immutable module-level
   definitions using these names MUST still use `Final` where applicable.
 - Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required.

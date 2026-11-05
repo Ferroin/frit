@@ -25,7 +25,7 @@ from ..struct import CompoundData
 if TYPE_CHECKING:
     from .dataclass import Dataclass
 
-type infoprop = Union[
+type InfoProp = Union[
     None,
     int,
     bool,
@@ -33,12 +33,12 @@ type infoprop = Union[
     str,
     bytes,
     Path,
-    list[infoprop],
-    tuple[infoprop, ...],
-    set[infoprop],
-    frozenset[infoprop],
-    infodict,
-    frozendict[str | int, infoprop],
+    list[InfoProp],
+    tuple[InfoProp, ...],
+    set[InfoProp],
+    frozenset[InfoProp],
+    InfoDict,
+    frozendict[str | int, InfoProp],
     IntEnum,
     IntFlag,
     Enum,
@@ -46,16 +46,16 @@ type infoprop = Union[
     Dataclass,
 ]
 
-type safe_infoprop = Union[
+type SafeInfoProp = Union[
     int,
     bool,
     float,
     str,
-    list[safe_infoprop],
-    dict[str | int, safe_infoprop],
+    list[SafeInfoProp],
+    dict[str | int, SafeInfoProp],
 ]
 
-type infodict = dict[str | int, infoprop]
+type InfoDict = dict[str | int, InfoProp]
 
 
 @overload
@@ -75,22 +75,22 @@ def _prep_serialize(value: float) -> float: ...
 
 
 @overload
-def _prep_serialize(value: list[infoprop] | tuple[infoprop, ...] | set[infoprop] | frozenset[infoprop]) -> list[safe_infoprop] | str: ...
+def _prep_serialize(value: list[InfoProp] | tuple[InfoProp, ...] | set[InfoProp] | frozenset[InfoProp]) -> list[SafeInfoProp] | str: ...
 
 
 @overload
-def _prep_serialize(value: infodict | frozendict[str | int, infoprop] | CompoundData) -> dict[str | int, safe_infoprop] | str: ...
+def _prep_serialize(value: InfoDict | frozendict[str | int, InfoProp] | CompoundData) -> dict[str | int, SafeInfoProp] | str: ...
 
 
 @overload
-def _prep_serialize(value: Dataclass) -> dict[str | int, safe_infoprop] | str: ...
+def _prep_serialize(value: Dataclass) -> dict[str | int, SafeInfoProp] | str: ...
 
 
 @overload
 def _prep_serialize(value: Enum) -> str: ...
 
 
-def _prep_serialize(value: infoprop) -> safe_infoprop:
+def _prep_serialize(value: InfoProp) -> SafeInfoProp:
     '''Prepare a value for serialization.
 
        This recurses into dictionaries, lists, tuples, and sets and
@@ -116,7 +116,7 @@ def _prep_serialize(value: infoprop) -> safe_infoprop:
             return str(value)
         case _:
             if is_dataclass(value):
-                return _prep_serialize(cast(dict[str | int, infoprop], asdict(value)))
+                return _prep_serialize(cast(dict[str | int, InfoProp], asdict(value)))
 
             raise RuntimeError
 
@@ -128,7 +128,7 @@ class ObjectInfo(ABC):
 
     @property
     @abstractmethod
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         '''Return a dictionary representation of the object metadata.'''
 
     @property

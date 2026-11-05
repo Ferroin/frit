@@ -64,27 +64,27 @@ class LabelEntry(BaseModel):
 
 LABEL_LIST_ADAPTER: Final[TypeAdapter[Sequence[LabelEntry]]] = TypeAdapter(Annotated[Sequence[LabelEntry], Field(min_length=1)])
 
-REGEX_LIST = Annotated[Sequence[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
+RegexList = Annotated[Sequence[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
 
 
 class ChangedFiles1(BaseModel):
     __slots__ = ()
-    any_glob_to_any_file: REGEX_LIST = Field(alias='any-glob-to-any-file')
+    any_glob_to_any_file: RegexList = Field(alias='any-glob-to-any-file')
 
 
 class ChangedFiles2(BaseModel):
     __slots__ = ()
-    any_glob_to_all_files: REGEX_LIST = Field(alias='any-glob-to-all-files')
+    any_glob_to_all_files: RegexList = Field(alias='any-glob-to-all-files')
 
 
 class ChangedFiles3(BaseModel):
     __slots__ = ()
-    all_globs_to_any_file: REGEX_LIST = Field(alias='all-globs-to-any-file')
+    all_globs_to_any_file: RegexList = Field(alias='all-globs-to-any-file')
 
 
 class ChangedFiles4(BaseModel):
     __slots__ = ()
-    all_globs_to_all_files: REGEX_LIST = Field(alias='all-globs-to-all-files')
+    all_globs_to_all_files: RegexList = Field(alias='all-globs-to-all-files')
 
 
 def cf_disc(item: Any) -> str:
@@ -101,7 +101,7 @@ def cf_disc(item: Any) -> str:
             raise ValueError
 
 
-CF = Annotated[
+ChangedFiles = Annotated[
     Annotated[ChangedFiles1, Tag('CF1')] |
     Annotated[ChangedFiles2, Tag('CF2')] |
     Annotated[ChangedFiles3, Tag('CF3')] |
@@ -112,17 +112,17 @@ CF = Annotated[
 
 class ChangedFilesEntry(BaseModel):
     __slots__ = ()
-    changed_files: Annotated[Sequence[CF], Field(min_length=1, max_length=1)] = Field(alias='changed-files')
+    changed_files: Annotated[Sequence[ChangedFiles], Field(min_length=1, max_length=1)] = Field(alias='changed-files')
 
 
 class HeadBranchEntry(BaseModel):
     __slots__ = ()
-    head_branches: REGEX_LIST = Field(alias='head-branches')
+    head_branches: RegexList = Field(alias='head-branches')
 
 
 class BaseBranchEntry(BaseModel):
     __slots__ = ()
-    base_branches: REGEX_LIST = Field(alias='base-branches')
+    base_branches: RegexList = Field(alias='base-branches')
 
 
 def ll_disc(item: Any) -> str:
@@ -137,7 +137,7 @@ def ll_disc(item: Any) -> str:
             raise ValueError
 
 
-LL = Annotated[
+LabelLimits = Annotated[
     Annotated[ChangedFilesEntry, Tag('CF')] |
     Annotated[HeadBranchEntry, Tag('HB')] |
     Annotated[BaseBranchEntry, Tag('BB')],
@@ -147,12 +147,12 @@ LL = Annotated[
 
 class LabelAnyLimits(BaseModel):
     __slots__ = ()
-    any: Annotated[Sequence[LL], Field(min_length=1)]
+    any: Annotated[Sequence[LabelLimits], Field(min_length=1)]
 
 
 class LabelAllLimits(BaseModel):
     __slots__ = ()
-    all: Annotated[Sequence[LL], Field(min_length=1)]
+    all: Annotated[Sequence[LabelLimits], Field(min_length=1)]
 
 
 def lal_disc(item: Any) -> str:
@@ -165,13 +165,13 @@ def lal_disc(item: Any) -> str:
             raise ValueError
 
 
-LAL = Annotated[
+LabelLimitsEntry = Annotated[
     Annotated[LabelAnyLimits, Tag('any')] |
     Annotated[LabelAllLimits, Tag('all')],
     Discriminator(lal_disc)
 ]
 
-LABELER_MAP_ADAPTER: Final[TypeAdapter[Mapping[str, Sequence[LAL]]]] = TypeAdapter(
+LABELER_MAP_ADAPTER: Final[TypeAdapter[Mapping[str, Sequence[LabelLimitsEntry]]]] = TypeAdapter(
     Annotated[
         Mapping[
             Annotated[
@@ -179,7 +179,7 @@ LABELER_MAP_ADAPTER: Final[TypeAdapter[Mapping[str, Sequence[LAL]]]] = TypeAdapt
                 Field(pattern=LABEL_REGEX),
             ],
             Annotated[
-                Sequence[LAL],
+                Sequence[LabelLimitsEntry],
                 Field(min_length=1),
             ]
         ],

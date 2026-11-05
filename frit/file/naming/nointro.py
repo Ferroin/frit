@@ -26,7 +26,7 @@ from typing import Final, Self, cast
 
 import pycountry
 
-from ._base import NAME_INFO_VALUE, NameInfo
+from ._base import NameInfo, NameInfoValue
 
 NO_INTRO_REGION_TAGS: Final = (
     'World',
@@ -79,8 +79,8 @@ class NoIntroInfo(
     '''Class for parsed values from a No-Intro formatted name.'''
     __slots__ = ()
 
-    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
-        ret = cast(dict[str, NAME_INFO_VALUE], fields)
+    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NameInfoValue]:
+        ret = cast(dict[str, NameInfoValue], fields)
 
         ret['bios_image'] = 'bios_image' in fields
         ret['unlicensed'] = 'unlicensed' in fields

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from frozendict import frozendict
 
-from ..types.info import ObjectInfo, infodict
+from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     import re
@@ -313,7 +313,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
             dh.update(self.__rom)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         self.__populate_hashes()
         return {
             k: v.value for k, v in self.__map.items()

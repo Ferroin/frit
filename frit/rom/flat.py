@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from .header.core import FixedHeader, VariableHeader
     from ..file.patch import Patch
     from ..types.file import ROBinary
-    from ..types.info import infodict
+    from ..types.info import InfoDict
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ class _FlatROMMeta(_ROMMeta):
     supports_softpatching: bool = True
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'size_constraints': self.file_size.info,
             'recognized_headers': [
@@ -202,7 +202,7 @@ class FlatROM(
         return self._parts['patched']
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         ret = super().info | {
             'file_size': self._parts['patched'].size,
             'rom_size': self._parts['patched'].size,
@@ -402,7 +402,7 @@ class _HeaderROMMeta(_FlatROMMeta):
             ) + self.headers)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'copier_header': self.copier_header.META.name,
         }
@@ -481,7 +481,7 @@ class HeaderROM(
         )
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         copier_name = self.META.copier_header.META.name
         copier_size = len(self.headers[copier_name].raw)
 

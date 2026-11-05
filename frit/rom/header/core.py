@@ -18,7 +18,7 @@ from .data import HeaderData, HeaderDataMeta
 from .exceptions import BadHeader
 from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
 from ...struct import Structure
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 from ...types.meta import MetaBase, _BaseMetaInfo
 from ...util import file_size
 
@@ -37,7 +37,7 @@ class _HeaderMetaBase(_BaseMetaInfo):
     data: Sequence[HeaderDataMeta]
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'required': self.required,
             'data': [
@@ -86,10 +86,10 @@ class BaseHeader(
     def fields(self: Self) -> HeaderFields: ...
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'name': self.META.name,
-            'fields': cast(infodict, dict(self.fields)),
+            'fields': cast(InfoDict, dict(self.fields)),
             'data': {
                 k: v.info for k, v in self.items()
             },
@@ -101,7 +101,7 @@ class _FlatHeaderMeta(_HeaderMetaBase):
     regex: re.Pattern
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'regex': repr(self.regex),
         }
@@ -286,8 +286,8 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
         )
 
     @property
-    def info(self: Self) -> infodict:
-        return cast(infodict, super().info | {
+    def info(self: Self) -> InfoDict:
+        return cast(InfoDict, super().info | {
             'offset': self.offset if isinstance(self.offset, int) else list(self.offset),
             'size': self.size,
             'transform': list(self.transform) if self.transform is not None else None,
@@ -404,7 +404,7 @@ class _VariableHeaderMeta(_FlatHeaderMeta):
     fields: Sequence[HeaderFieldMeta | HeaderFieldSequenceMeta]
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'min_offset': self.min_offset,
             'min_size': self.min_size,

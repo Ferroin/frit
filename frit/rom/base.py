@@ -21,7 +21,7 @@ from .hash import DeferredHash, FullHash, Hashes
 from ..file import FileObjectInfo, open_file
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
-from ..types.info import ObjectInfo, infodict
+from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     from ..file.patch import Patch
@@ -107,7 +107,7 @@ class FileSizeConstraint(ObjectInfo, Container, Hashable):
         return self.__offset
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'minimum_size': self.__min,
             'maximum_size': self.__max,
@@ -374,7 +374,7 @@ class ROM(
         return self.__path
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'path': self.path,
             'format': self.META.name,
@@ -472,7 +472,7 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
         FORMAT_REGISTRY.register(self)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'platform': self.META.platform,
             'supports_softpatching': self.META.supports_softpatching,

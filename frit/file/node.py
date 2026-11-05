@@ -24,7 +24,7 @@ from frozendict import frozendict
 from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 from ..types.cache import Cache
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
-from ..types.info import ObjectInfo, infodict
+from ..types.info import InfoDict, ObjectInfo
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
@@ -155,7 +155,7 @@ class Node(ObjectInfo):
         return Node(other / self.__path)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'path': self.path,
         }
@@ -289,7 +289,7 @@ class Container(
             CONTAINER_REGISTRY.register(cls)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'format': self.META.id,
         }

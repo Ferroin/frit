@@ -20,7 +20,7 @@ from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
@@ -133,7 +133,7 @@ class IPSRecord(ObjectInfo):
         return range(self.offset, self.offset + self.size)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'type': 'Data',
             'offset': self.offset,
@@ -158,7 +158,7 @@ class IPSRLERecord:
         return self.value * self.rle_size
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'type': 'RLE Data',
             'offset': self.offset,
@@ -286,7 +286,7 @@ class IPSPatch(
         return self._variant
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'format': 'IPS Patch' if self._off_sz == 3 else 'IPS32 Patch',
             'records': [

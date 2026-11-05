@@ -20,7 +20,7 @@ from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 from ...util import file_size
 
 if TYPE_CHECKING:
@@ -98,8 +98,8 @@ class BPSAction(ObjectInfo):
     rdo: int = 0
 
     @property
-    def info(self: Self) -> infodict:
-        ret: infodict = {
+    def info(self: Self) -> InfoDict:
+        ret: InfoDict = {
             'action': self.id.name,
             'length': self.length,
         }
@@ -237,7 +237,7 @@ class BPSPatch(
         ))
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'input': {
                 'size': self._input_size,

@@ -20,7 +20,7 @@ from .exceptions import InvalidPatch, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
@@ -109,7 +109,7 @@ class UPSRecord(ObjectInfo):
         return range(self.offset, self.offset + self.size + 1)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'absolute_offset': self.offset,
             'relative_offset': self.rdo,
@@ -233,7 +233,7 @@ class UPSPatch(
         return tuple(self._records)
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'input': {
                 'size': self._source_size,

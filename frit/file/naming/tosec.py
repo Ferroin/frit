@@ -22,7 +22,7 @@ import pycountry
 
 from frozendict import frozendict
 
-from ._base import NAME_INFO_VALUE, NameInfo
+from ._base import NameInfo, NameInfoValue
 
 TOSEC_VIDEO_TAGS: Final = (
     'CGA',
@@ -174,8 +174,8 @@ class TOSECInfo(
     '''Class for parsed values for a TOSEC formatted name.'''
     __slots__ = ()
 
-    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
-        ret = cast(dict[str, NAME_INFO_VALUE], fields)
+    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NameInfoValue]:
+        ret = cast(dict[str, NameInfoValue], fields)
 
         if 'country' in fields:
             ret['country'] = tuple(fields['country'].split('-'))

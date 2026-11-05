@@ -13,14 +13,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from frozendict import frozendict
 
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     import re
 
 
 _LOGGER: Final = logging.getLogger(__name__)
-NAME_INFO_VALUE = str | int | bool | tuple[str, ...]
+NameInfoValue = str | int | bool | tuple[str, ...]
 
 
 class NameInfoRegistry:
@@ -91,7 +91,7 @@ class NameInfoRegistry:
 _REGISTRY: Final = NameInfoRegistry()
 
 
-class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
+class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
     '''Base class for parsed filename info.'''
     __slots__ = (
         '__name',
@@ -139,12 +139,12 @@ class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
     def __contains__(self: Self, key: Any) -> bool:
         return key in self.__data
 
-    def __getitem__(self: Self, key: str) -> NAME_INFO_VALUE:
+    def __getitem__(self: Self, key: str) -> NameInfoValue:
         return self.__data[key]
 
     @property
-    def info(self: Self) -> infodict:
-        return cast(infodict, dict(self))
+    def info(self: Self) -> InfoDict:
+        return cast(InfoDict, dict(self))
 
     @property
     def name(self: Self) -> str:
@@ -156,8 +156,8 @@ class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
         '''A frozenset of the field names that were parsed out of the name.'''
         return self.__fields
 
-    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
+    def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NameInfoValue]:
         '''Hook to convert fields from strings to other types as appropriate.
 
            By default this simply passes through the fields as-is.'''
-        return cast(dict[str, NAME_INFO_VALUE], fields)
+        return cast(dict[str, NameInfoValue], fields)

@@ -20,7 +20,7 @@ from frozendict import frozendict
 
 from .cache import Cache
 from .exceptions import FRITException
-from .info import ObjectInfo, infodict
+from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
 
 if TYPE_CHECKING:
@@ -91,7 +91,7 @@ class _FormatMeta(_BaseMetaInfo):
     priority: int = 0
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'id': self.id,
             'aliases': self.aliases,
@@ -274,7 +274,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'name': self.META.name,
             'id': self.META.id,

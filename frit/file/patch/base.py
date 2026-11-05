@@ -20,7 +20,7 @@ from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
-from ...types.info import ObjectInfo, infodict
+from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ class _PatchMeta(_FormatMeta):
     create: bool = False
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return super().info | {
             'supports_creation': self.create,
         }
@@ -153,7 +153,7 @@ class Patch(
         self._file.close()
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'name': self._file.name,
             'format': self.META.name,

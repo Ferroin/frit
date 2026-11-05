@@ -17,7 +17,7 @@ from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
 from typing import TYPE_CHECKING
 
-from .info import ObjectInfo, infodict
+from .info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     from typing import Any, ClassVar, Self
@@ -29,7 +29,7 @@ class _BaseMetaInfo(ObjectInfo):
     name: str
 
     @property
-    def info(self: Self) -> infodict:
+    def info(self: Self) -> InfoDict:
         return {
             'name': self.name,
         }
