@@ -303,7 +303,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
         if self.__populated:
             return
 
-        self.__rom._hash_data.seek(0x0, 0)
+        self.__rom._hash_data.seek(0, 0)
 
         while block := self.__rom._hash_data.read(1024 * 1024):
             for fh in self.__full:

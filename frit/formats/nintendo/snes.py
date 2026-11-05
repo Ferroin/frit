@@ -590,7 +590,7 @@ def _validate_snes_checksum(value: int, header: BaseHeader, file: ROBinary) -> V
     '''Validate the header checksum in a SNES header.'''
     assert isinstance(header, FixedHeader)
     cur = file.tell()
-    file.seek(0x0, os.SEEK_SET)
+    file.seek(0, os.SEEK_SET)
     actual = snes_checksum(file.read(-1), header.offset)
     file.seek(cur, os.SEEK_SET)
 

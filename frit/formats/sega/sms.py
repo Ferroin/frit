@@ -83,7 +83,7 @@ def _compute_sms_checksum(file: ROBinary, rom_size: int) -> int:
        The computation is a simple sum of bytes within regions based on
        the reported ROM size, truncated to a 16-bit integer.'''
     cur = file.tell()
-    file.seek(0x0, os.SEEK_SET)
+    file.seek(0, os.SEEK_SET)
 
     match rom_size:
         case 0xa:
@@ -395,7 +395,7 @@ def _compute_cm_checksum(data: bytes) -> int:
 def _validate_cm_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the ROM checksum from a Codemasters header.'''
     cur = file.tell()
-    file.seek(0x0, os.SEEK_SET)
+    file.seek(0, os.SEEK_SET)
     actual = _compute_cm_checksum(file.read(-1))
     file.seek(cur, os.SEEK_SET)
 

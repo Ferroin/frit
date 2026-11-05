@@ -323,7 +323,7 @@ def gb_cart_checksum(rom: ROBinary) -> int:
     '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
     _LOGGER.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
-    rom.seek(0x0)
+    rom.seek(0)
     data = rom.read(0x014d)
     rom.seek(0x0150)
     data += rom.read()

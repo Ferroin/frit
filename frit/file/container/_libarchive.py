@@ -75,7 +75,7 @@ class LibArchive(
     def open_member(self: Self, member: str) -> ROBinaryFile:
         ret = SpooledCompressedTempFile()
         copy_file_data(self.__archive.readstream(member), ret)
-        ret.seek(0x0, 0)
+        ret.seek(0, 0)
 
         return ret
 

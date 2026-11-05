@@ -129,8 +129,8 @@ class SpooledCompressedTempFile(RWFileBase):
         _LOGGER.debug(f'Tempfile size exceeded {self.__max_size} bytes, rolling over to disk')
 
         cur = self.__mem.tell()
-        self.__mem.seek(0x0, os.SEEK_SET)
-        self.__disk.seek(0x0, os.SEEK_SET)
+        self.__mem.seek(0, os.SEEK_SET)
+        self.__disk.seek(0, os.SEEK_SET)
         copy_file_data(self.__mem, self.__disk, buffer_size=1024 * 1024)
         self.__disk.seek(cur)
         self.__mem.close()

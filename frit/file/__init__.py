@@ -146,9 +146,9 @@ def open_file(
                 _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
                 applied_patches[-1].apply(patched, new_data)
                 patched = new_data
-                patched.seek(0x0)
+                patched.seek(0)
 
-            file.seek(0x0)
+            file.seek(0)
 
         ret = FileObjectInfo(
             file=patched,

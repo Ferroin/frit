@@ -88,7 +88,7 @@ def _parse_gba_cart_type(header: BaseHeader) -> GBACartType:
     if gcode == b'PASS':
         return GBACartType.PASSME
 
-    match gcode[0x0]:
+    match gcode[0]:
         case 0x41:
             return GBACartType.NORMAL_A
         case 0x42:

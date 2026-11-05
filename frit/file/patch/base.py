@@ -95,7 +95,7 @@ class Patch(
 
         if self._source is not None:
             cur = self._source.tell()
-            self._source_size: int | None = self._source.seek(0x0, os.SEEK_END)
+            self._source_size: int | None = self._source.seek(0, os.SEEK_END)
             self._source.seek(cur, os.SEEK_SET)
         else:
             self._source_size = None

@@ -528,7 +528,7 @@ class ChunkedFile(RWFileBase):
             self.__offset += data_sz
             return data_sz
 
-        block[data_start:] = data[0x0:overwrite_size]
+        block[data_start:] = data[0:overwrite_size]
         self.__write_block(block_idx, bytes(block))
         data = data[overwrite_size:]
 
@@ -537,7 +537,7 @@ class ChunkedFile(RWFileBase):
 
             if len(data) <= self.__blk_sz:
                 block = bytearray(self.__read_block(block_idx))
-                block[0x0:len(data)] = data
+                block[0:len(data)] = data
                 self.__write_block(block_idx, bytes(block))
                 self.__offset += data_sz
                 return data_sz

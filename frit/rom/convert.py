@@ -61,7 +61,7 @@ def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
     '''Factory function for generating functions that convert ROM images between specific byte orders.'''
     def f(source: ROM, target: Path) -> None:
         cur = source['raw'].tell()
-        source['raw'].seek(0x0, os.SEEK_SET)
+        source['raw'].seek(0, os.SEEK_SET)
 
         with target.open('xb') as t:
             copy_file_data(

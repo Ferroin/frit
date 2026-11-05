@@ -165,7 +165,7 @@ class ROMFile(ROMPart):
     def __init__(self: Self, /, *, file: ROBinary, name: str) -> None:
         self.__file = file
         self.__name = name
-        self.__size = file.seek(0x0, 2)
+        self.__size = file.seek(0, 2)
         self.__offset = 0
 
     def read(self: Self, size: int = -1) -> bytes:
@@ -216,7 +216,7 @@ class ROMFileRegion(ROMPart):
         self.__start = start
         self.__offset = 0
 
-        file_sz = file.seek(0x0, 2)
+        file_sz = file.seek(0, 2)
 
         if start >= file_sz:
             raise ROMTooSmall

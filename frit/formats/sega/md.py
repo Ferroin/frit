@@ -217,7 +217,7 @@ def _parse_md_software_type(header: BaseHeader) -> MDSoftwareType:
     '''Parse a Sega MD cartridge header software type value.'''
     f = header.fields.get_value(bytes, 'Serial Number')
 
-    match f[0x0:0x2]:
+    match f[0:0x2]:
         case b'GM':
             return MDSoftwareType.GAME
         case b'AI':
@@ -398,7 +398,7 @@ def _parse_region(header: BaseHeader) -> MDRegion:
     region = header.fields.get_value(bytes, 'Region Support')
 
     if region.endswith(b'  '):
-        match chr(region[0x0]):
+        match chr(region[0]):
             case ' ':
                 return MDRegion(0)
             case 'J':
@@ -409,7 +409,7 @@ def _parse_region(header: BaseHeader) -> MDRegion:
                 return MDRegion.EUROPE
             case _:
                 try:
-                    return MDRegion(int(chr(region[0x0]), 16))
+                    return MDRegion(int(chr(region[0]), 16))
                 except ValueError:
                     return MDRegion.INVALID
     else:

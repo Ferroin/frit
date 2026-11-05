@@ -57,7 +57,8 @@ when documenting enforceable rules:
   in the string.
 - Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
   escape-avoidance rules.
-- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data.
+- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets MAY be written
+  as `0`.
 - Digit grouping with `_` in integer and float literals is OPTIONAL. When used, it MUST follow the group sizes specified below.
 - Grouped decimal integer literals MUST use groups of 3 digits.
 - Float literals MAY group their integral and fractional parts independently. Each grouped part MUST use groups of 3 digits. These rules

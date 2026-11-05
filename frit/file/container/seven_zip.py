@@ -53,7 +53,7 @@ class _7zIO(py7zr.Py7zIO):
 
     def size(self: Self) -> int:
         cur = self.__file.tell()
-        ret = self.__file.seek(0x0, 2)
+        ret = self.__file.seek(0, 2)
         self.__file.seek(cur, 0)
         return ret
 
