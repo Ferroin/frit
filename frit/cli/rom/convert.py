@@ -19,6 +19,7 @@ from ...registry import FORMAT_REGISTRY
 from ...types.format import CompoundFormat
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from typing import Final
 
 _logger: Final = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ _logger: Final = logging.getLogger(__name__)
     help='Assume the source ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -75,7 +76,7 @@ def convert(
     inputfile: Path,
     outputformat: str,
     outputfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     ifmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,

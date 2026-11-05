@@ -18,6 +18,7 @@ from ..util import ExitStatus, dump_yaml, log_message
 from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from typing import Final
 
 _logger: Final = logging.getLogger(__name__)
@@ -58,7 +59,7 @@ def format_info(
 
 @click.command()
 @click.option(
-    '--format', 'fmt', multiple=True, default=[],
+    '--format', 'fmt', multiple=True, default=(),
     type=ROM_ID_TYPE, metavar='FORMAT',
     help='Only run detection for the specified format. If listed multiple times, all requested formats will be checked.',
 )
@@ -82,7 +83,7 @@ def format_info(
 def detect(
     ctx: click.Context,
     romfile: Path,
-    fmt: list[str] = [],
+    fmt: Sequence[str] = (),
     include_all: bool = False,
     quiet: bool = False,
 ) -> None:

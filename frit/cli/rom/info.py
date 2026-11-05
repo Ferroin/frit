@@ -18,6 +18,7 @@ from ..patch.util import PATCH_ID_TYPE
 from ..util import ExitStatus, log_message
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from typing import Final
 
 _logger: Final = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ _logger: Final = logging.getLogger(__name__)
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -63,7 +64,7 @@ _logger: Final = logging.getLogger(__name__)
 def dump(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -94,7 +95,7 @@ def dump(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -127,7 +128,7 @@ def dump(
 def crc(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -160,7 +161,7 @@ def crc(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -193,7 +194,7 @@ def crc(
 def md5(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -226,7 +227,7 @@ def md5(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -259,7 +260,7 @@ def md5(
 def sha1(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -292,7 +293,7 @@ def sha1(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -325,7 +326,7 @@ def sha1(
 def sha256(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -358,7 +359,7 @@ def sha256(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -391,7 +392,7 @@ def sha256(
 def rahash(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
@@ -429,7 +430,7 @@ def rahash(
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
 )
 @click.option(
-    '--patch', '-p', 'patch', default=[],
+    '--patch', '-p', 'patch', default=(),
     multiple=True,
     type=click.Path(
         exists=True,
@@ -462,7 +463,7 @@ def rahash(
 def lrid(
     ctx: click.Context,
     romfile: Path,
-    patch: list[Path] = [],
+    patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,

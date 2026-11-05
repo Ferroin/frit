@@ -241,7 +241,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
             assert fmt.META.aliases.isdisjoint(aliases)
             assert id not in fmt.META.aliases
 
-        self.__formats = formats
+        self.__formats = tuple(formats)
         self.__meta = meta(
             name=name,
             id=id,
@@ -309,11 +309,11 @@ class _RegistryBase(Generic[T, M]):
         return chain(self._formats, self._compound)
 
     def __contains__(self: Self, key: object) -> bool:
-        return any([
+        return any((
             key in {x for x in self._formats.keys()},
             key in {x for x in self._compound.keys()},
             key in {x for x in self._aliases.keys()},
-        ])
+        ))
 
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
@@ -372,7 +372,7 @@ class _RegistryBase(Generic[T, M]):
         /,
         file: Path | FileObjectInfo,
         *args: object,
-        formats: Sequence[str] = [],
+        formats: Sequence[str] = (),
         return_all: bool = False,
         **kwargs: Any,
     ) -> list[tuple[type[T], FormatMatch]]:

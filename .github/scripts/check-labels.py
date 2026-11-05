@@ -275,16 +275,16 @@ except (YAMLError, IOError, OSError):
     print('!!! Failed to load labeler configuration file.')  # noqa: DB100
     sys.exit(1)
 
-if not all([
+if not all((
         validate_labels_config(LABELS_CONFIG),
         validate_labeler_config(LABELER_CONFIG),
-       ]):
+       )):
     sys.exit(1)
 
 LABELS = [x['name'] for x in LABELS_CONFIG]
 
-if not all([
+if not all((
         check_labeler_labels(LABELS, LABELER_CONFIG),
         check_dependabot_labels(LABELS, DEPENDABOT_CONFIG),
-       ]):
+       )):
     sys.exit(1)

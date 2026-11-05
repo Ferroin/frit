@@ -84,7 +84,7 @@ def __of_lock(key: _OPEN_FILE_KEY) -> Generator[None, None, None]:
 def open_file(
     filename: Path,
     /, *,
-    patches: Sequence[str | Path | patch.Patch] = [],
+    patches: Sequence[str | Path | patch.Patch] = (),
     autopatch: bool = False,
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.

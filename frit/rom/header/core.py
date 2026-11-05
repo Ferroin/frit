@@ -74,7 +74,7 @@ class BaseHeader(
         meta: type[_HeaderMetaBase],
         name: str | None = None,
         required: bool = True,
-        data: Sequence[HeaderDataMeta] = [],
+        data: Sequence[HeaderDataMeta] = (),
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -151,7 +151,7 @@ class _FlatHeader(
         meta: type[_FlatHeaderMeta],
         name: str | None = None,
         required: bool = True,
-        data: Sequence[HeaderDataMeta] = [],
+        data: Sequence[HeaderDataMeta] = (),
         regex: re.Pattern | None = None,
         **kwargs: Any,
     ) -> None:
@@ -323,7 +323,7 @@ class FixedHeader(
         meta: type[_FixedHeaderMeta] = _FixedHeaderMeta,
         name: str | None = None,
         required: bool = True,
-        data: Sequence[HeaderDataMeta] = [],
+        data: Sequence[HeaderDataMeta] = (),
         regex: re.Pattern | None = None,
         offset: int | Sequence[int] = 0,
         fields: Sequence[HeaderFieldMeta],
@@ -437,7 +437,7 @@ class VariableHeader(
         meta: type[_VariableHeaderMeta] = _VariableHeaderMeta,
         name: str | None = None,
         required: bool = True,
-        data: Sequence[HeaderDataMeta] = [],
+        data: Sequence[HeaderDataMeta] = (),
         regex: re.Pattern | None = None,
         min_offset: int,
         min_size: int,

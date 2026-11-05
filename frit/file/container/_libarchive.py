@@ -70,7 +70,7 @@ class LibArchive(
 
     @property
     def members(self: Self) -> Sequence[str]:
-        return [x.pathname for x in self.__archive]
+        return tuple(x.pathname for x in self.__archive)
 
     def open_member(self: Self, member: str) -> ROBinaryFile:
         ret = SpooledCompressedTempFile()

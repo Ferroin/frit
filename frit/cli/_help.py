@@ -38,7 +38,7 @@ def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic])
         output = f'{name}{" " * (cmds_width - len(name) - 2)}  {cmd.get_short_help_str()}'
         click.echo(click.wrap_text(output, initial_indent='  ', subsequent_indent=(' ' * (cmds_width + 2))))
 
-    topics = list(topics)
+    topics = tuple(topics)
 
     if topics:
         topics_width = max([len(x.name) for x in topics]) + 2

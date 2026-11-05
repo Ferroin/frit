@@ -333,7 +333,7 @@ class UPSPatch(
                 if change_data == bytearray():
                     first_changed = idx
 
-                change_data += bytes([src_byte[0x0] ^ tgt_byte[0x0]])
+                change_data += bytes((src_byte[0x0] ^ tgt_byte[0x0],))
             else:
                 records.append(UPSRecord(
                     offset=first_changed,

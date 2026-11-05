@@ -131,7 +131,7 @@ class FlatROM(
         self: Self,
         path: Path,
         /, *,
-        patches: Sequence[str | Path | Patch] = [],
+        patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -305,7 +305,7 @@ class FlatROM(
         cls: type[FlatROM],
         file: Path | FileObjectInfo,
         *args: object,
-        patches: Sequence[str | Path | Patch] = [],
+        patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
@@ -326,7 +326,7 @@ class FlatROM(
         if isinstance(file, Path):
             file = open_file(
                 file,
-                patches=patches if cls.META.supports_softpatching else [],
+                patches=patches if cls.META.supports_softpatching else (),
                 autopatch=autopatch and cls.META.supports_softpatching,
             )
 
@@ -428,7 +428,7 @@ class HeaderROM(
         self: Self,
         path: Path,
         /, *,
-        patches: Sequence[str | Path | Patch] = [],
+        patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         **kwargs: Any,
     ) -> None:

@@ -42,7 +42,7 @@ def get_rom(
     path: Path,
     fmt: str | None = None,
     pfmt: str | None = None,
-    patches: Sequence[Path] = [],
+    patches: Sequence[Path] = (),
     autopatch: bool = True,
 ) -> ROM:
     '''Get a ROM instance for the given path.

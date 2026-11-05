@@ -361,7 +361,7 @@ class ChunkedFile(RWFileBase):
     def __blocks(self: Self) -> map[int]:
         return map(
             lambda x: self.__path_to_index(x),
-            self.__root_path.glob('/'.join(['*'] * (self.__hash_levels + 1))),
+            self.__root_path.glob('/'.join(('*',) * (self.__hash_levels + 1))),
         )
 
     def __read_block(self: Self, idx: int) -> bytes:
