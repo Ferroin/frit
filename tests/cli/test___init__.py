@@ -9,6 +9,8 @@ import sys
 
 import pytest
 
+import frit.cli as export_module
+
 from frit.cli import _click_available
 
 
@@ -19,3 +21,9 @@ def test_cli_optional_dependency(monkeypatch: pytest.MonkeyPatch, available: boo
         monkeypatch.setitem(sys.modules, 'click', None)
 
     assert _click_available() is available
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
