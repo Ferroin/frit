@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.file.naming.tosec import TOSEC_FLAGS, TOSECInfo
+from frit.file.naming.tosec import TOSECInfo
 
 if TYPE_CHECKING:
     from typing import Final
@@ -21,7 +21,20 @@ if TYPE_CHECKING:
 _TOSEC_FIXED_FIELDS: Final = {
     'country',
     'language',
-} | {x for x in TOSEC_FLAGS.values()}
+    'cracked',
+    'fixed',
+    'hacked',
+    'modified',
+    'pirated',
+    'trained',
+    'translated',
+    'overdump',
+    'underdump',
+    'virus',
+    'bad_dump',
+    'alternate',
+    'verified_dump',
+}
 _TOSEC_REQUIRED_FIELDS: Final = {
     'title',
     'date',
