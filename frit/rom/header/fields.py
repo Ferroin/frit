@@ -84,7 +84,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         if not f:
             return tuple()
 
-        if not all(tuple(map(lambda x: isinstance(x, frozendict.frozendict), f))):
+        if not all(tuple(map(lambda x: isinstance(x, (frozendict.frozendict, Data)), f))):
             raise RuntimeError
 
         return tuple([

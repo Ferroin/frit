@@ -5,10 +5,22 @@
 
 from __future__ import annotations
 
+from frozendict import frozendict
+
 import frit.rom.header.fields as export_module
+
+from frit.rom.header.fields import HeaderFields
+from frit.struct import Field, FieldType, Structure
 
 
 def test_declared_exports() -> None:
     '''Every declared public export MUST be available at runtime.'''
     for name in export_module.__all__:
         assert hasattr(export_module, name), name
+
+
+def test_variable_header_sequence() -> None:
+    '''Sequence access MUST accept Data records produced by variable-header parsing.'''
+    record = Structure((Field(type=FieldType.INTEGER, size=1, name='value'),)).unpack(b'\x07')
+    fields = HeaderFields(frozendict({'records': (record,)}))
+    assert fields.get_sequence('records')[0].get_value(int, 'value') == 7
