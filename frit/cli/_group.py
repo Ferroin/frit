@@ -8,7 +8,7 @@ from __future__ import annotations
 import functools
 import importlib
 
-from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar
 
 import click
 
@@ -87,7 +87,7 @@ class Group(click.Group):
 
     def get_command(self: Self, ctx: click.Context, name: str) -> click.Command | None:
         if name in self.__lazy_commands:
-            return cast(click.Command, self._lazy_load(name))
+            return self._lazy_load(name)
 
         return super().get_command(ctx, name)
 
@@ -97,13 +97,13 @@ class Group(click.Group):
         return self.__lazy_commands
 
     @functools.cache
-    def _lazy_load(self: Self, cmd_name: str) -> click.BaseCommand:
+    def _lazy_load(self: Self, cmd_name: str) -> click.Command:
         import_path = self.__lazy_commands[cmd_name]
         modname, cmd_name = import_path.rsplit('.', 1)
         mod = importlib.import_module(modname)
         cmd = getattr(mod, cmd_name)
 
-        if not isinstance(cmd, click.BaseCommand):
+        if not isinstance(cmd, click.Command):
             raise ValueError(
                 f'Lazy loading of {import_path} failed by returning '
                 'a non-command object'
