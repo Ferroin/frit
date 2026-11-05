@@ -55,7 +55,7 @@ class HeaderData(ObjectInfo):
         return ret
 
 
-@dataclass(kw_only=True, slots=True)
+@dataclass(kw_only=True, frozen=True, slots=True)
 class HeaderDataMeta[HD](ObjectInfo):
     '''Dataclass for describing data encoded in a ROM header.
 

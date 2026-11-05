@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 _logger: Final = logging.getLogger(__name__)
 
 
+# Cache lookups update entry ages, so these entries MUST remain mutable.
 @dataclass(slots=True)
 class _CFIndexCacheEntry:
     path: Path
@@ -139,6 +140,7 @@ class _CFIndexCache:
         del self.__paths[path]
 
 
+# Cache lookups update entry ages, so these entries MUST remain mutable.
 @dataclass(slots=True)
 class _CFBlockCacheEntry:
     data: bytes
