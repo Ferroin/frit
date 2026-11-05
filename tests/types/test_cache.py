@@ -1,18 +1,15 @@
 # Copyright (c) 2025 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.types.struct'''
+'''Tests for frit.types.cache'''
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import cast
 
 import pytest
 
 from frit.types.cache import Cache
-
-if TYPE_CHECKING:
-    from typing import Any
 
 
 @pytest.mark.parametrize('v', (
@@ -22,15 +19,15 @@ if TYPE_CHECKING:
     1.0,
     '30',
 ))
-def test_cache_maxsize_rejection(v: Any) -> None:
+def test_cache_maxsize_rejection(v: object) -> None:
     '''Test that only a positive integer is supported for maxsize.'''
     with pytest.raises(ValueError):
-        Cache(maxsize=v)
+        Cache(maxsize=cast(int, v))
 
 
 def test_cache_membership() -> None:
     '''Test that membership checks for Caches objects.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
     cache[0] = 2
     cache[1] = 3
 
@@ -47,7 +44,7 @@ def test_cache_membership() -> None:
 
 def test_cache_length() -> None:
     '''Test len() on Cache objects.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
 
     assert len(cache) == 0
 
@@ -63,7 +60,7 @@ def test_cache_length() -> None:
 
 def test_cache_iter() -> None:
     '''Test that iteration of Cache objects works.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
     cache[0] = 2
     cache[1] = 3
 
@@ -74,7 +71,7 @@ def test_cache_iter() -> None:
 
 def test_cache_lookup() -> None:
     '''Test that item lookups in Cache objects work.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
 
     cache[0] = 2
     cache[1] = 3
@@ -93,7 +90,7 @@ def test_cache_lookup() -> None:
 
 def test_cache_del_idempotent() -> None:
     '''Test that item deletion in Cache objects is idempotent.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
 
     cache[0] = 2
     cache[1] = 3
@@ -104,7 +101,7 @@ def test_cache_del_idempotent() -> None:
 
 def test_cache_clear() -> None:
     '''Test that clearing a Cache object works correctly.'''
-    cache: Cache[int, int] = Cache()
+    cache = Cache[int, int]()
 
     cache[0] = 2
     cache[1] = 3
@@ -122,7 +119,7 @@ def test_cache_clear() -> None:
 
 def test_cache_metrics() -> None:
     '''Test metric properties for Cache objects.'''
-    cache: Cache[int, int] = Cache(maxsize=32)
+    cache = Cache[int, int](maxsize=32)
 
     cache[0] = 2
     cache[1] = 3
@@ -167,7 +164,7 @@ def test_cache_metrics() -> None:
 
 def test_cache_lru() -> None:
     '''Test LRU behavior of Cache objects.'''
-    cache: Cache[int, int] = Cache(maxsize=4)
+    cache = Cache[int, int](maxsize=4)
 
     cache[0] = 5
     cache[1] = 6
