@@ -39,7 +39,7 @@ def format_list(
     if aliases:
         formats |= set(REGISTRY.aliases.keys())
 
-    click.echo(dump_yaml(sorted([x for x in formats])))
+    click.echo(dump_yaml(sorted(tuple(formats))))
 
 
 @click.command('info')

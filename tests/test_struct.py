@@ -814,6 +814,16 @@ COMPOUND_CASES: Final = (
     ),
 )
 
+PACKABLE_INTEGER_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), INTEGER_CASES))
+PACKABLE_SIGNED_INTEGER_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), SIGNED_INTEGER_CASES))
+PACKABLE_BEATS_VARIABLE_INTEGER_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), BEATS_VARIABLE_INTEGER_CASES))
+PACKABLE_PACKED_BCD_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), PACKED_BCD_CASES))
+PACKABLE_FLOAT_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), FLOAT_CASES))
+PACKABLE_FIXED_STRING_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), FIXED_STRING_CASES))
+PACKABLE_VARIABLE_STRING_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), VARIABLE_STRING_CASES))
+PACKABLE_PASCAL_STRING_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), PASCAL_STRING_CASES))
+PACKABLE_COMPOUND_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), COMPOUND_CASES))
+
 _ALL_CASES: Final[tuple[tuple[Sample[int] | Sample[float] | Sample[bytes] | Sample[dict[str, int]], ...], ...]] = (
     INTEGER_CASES,
     SIGNED_INTEGER_CASES,
@@ -850,7 +860,7 @@ def test_unpack_integer(case: Sample) -> None:
     assert _unpack_integer(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in INTEGER_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_INTEGER_CASES)
 def test_pack_integer(case: Sample) -> None:
     '''Test packing FieldType.INTEGER values.'''
     assert _pack_integer(case.value, case.field) == case.data
@@ -862,7 +872,7 @@ def test_unpack_signed_integer(case: Sample) -> None:
     assert _unpack_signed_integer(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in SIGNED_INTEGER_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_SIGNED_INTEGER_CASES)
 def test_pack_signed_integer(case: Sample) -> None:
     '''Test packing FieldType.SIGNED_INTEGER values.'''
     assert _pack_signed_integer(case.value, case.field) == case.data
@@ -874,7 +884,7 @@ def test_unpack_beats_integer(case: Sample) -> None:
     assert _unpack_beats_integer(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in BEATS_VARIABLE_INTEGER_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_BEATS_VARIABLE_INTEGER_CASES)
 def test_pack_beats_integer(case: Sample) -> None:
     '''Test packing FieldType.BEATS_VARIABLE_INTEGER values.'''
     assert _pack_beats_integer(case.value, case.field) == case.data
@@ -886,7 +896,7 @@ def test_unpack_packed_bcd(case: Sample) -> None:
     assert _unpack_packed_bcd(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in PACKED_BCD_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_PACKED_BCD_CASES)
 def test_pack_packed_bcd(case: Sample) -> None:
     '''Test packing FieldType.PACKED_BCD values.'''
     assert _pack_packed_bcd(case.value, case.field) == case.data
@@ -901,7 +911,7 @@ def test_unpack_float(case: Sample) -> None:
     assert _unpack_float(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in FLOAT_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_FLOAT_CASES)
 def test_pack_float(case: Sample) -> None:
     '''Test packing FieldType.FLOAT values.'''
     assert _pack_float(case.value, case.field) == case.data
@@ -913,7 +923,7 @@ def test_unpack_fixed_string(case: Sample) -> None:
     assert _unpack_fixed_string(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in FIXED_STRING_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_FIXED_STRING_CASES)
 def test_pack_fixed_string(case: Sample) -> None:
     '''Test packing FieldType.FIXED_STRING values.'''
     assert _pack_fixed_string(case.value, case.field) == case.data
@@ -925,7 +935,7 @@ def test_unpack_variable_string(case: Sample) -> None:
     assert _unpack_variable_string(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in VARIABLE_STRING_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_VARIABLE_STRING_CASES)
 def test_pack_variable_string(case: Sample) -> None:
     '''Test packing FieldType.VARIABLE_STRING values.'''
     assert _pack_variable_string(case.value, case.field) == case.data
@@ -937,7 +947,7 @@ def test_unpack_pascal_string(case: Sample) -> None:
     assert _unpack_pascal_string(case.data, case.field) == (case.value, case.size)
 
 
-@pytest.mark.parametrize('case', [x for x in PASCAL_STRING_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_PASCAL_STRING_CASES)
 def test_pack_pascal_string(case: Sample) -> None:
     '''Test packing FieldType.PASCAL_STRING values.'''
     assert _pack_pascal_string(case.value, case.field) == case.data
@@ -961,19 +971,19 @@ def test_unpack_compound(case: Sample[dict[str, int | bool]]) -> None:
         assert d[idx] == case.value[key]
 
 
-@pytest.mark.parametrize('case', [x for x in COMPOUND_CASES if x.size == len(x.data)])
+@pytest.mark.parametrize('case', PACKABLE_COMPOUND_CASES)
 def test_pack_compound(case: Sample) -> None:
     '''Test packing FieldType.COMPOUND values.'''
-    data = [x for x in case.value.values()]
+    data = tuple(case.value.values())
     assert _pack_compound(data, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
 def test_Structure_size(case: tuple[Sample]) -> None:
     '''Test size computation for structures.'''
-    s = Structure([x.field for x in case])
+    s = Structure(tuple(map(lambda x: x.field, case)))
 
-    if any([x.field.variable for x in case]):
+    if any(tuple(map(lambda x: x.field.variable, case))):
         assert s.size is None
     else:
         assert s.size == sum(map(lambda x: x.field.size, case))
@@ -982,8 +992,8 @@ def test_Structure_size(case: tuple[Sample]) -> None:
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
 def test_Structure_unpack(case: tuple[Sample, ...]) -> None:
     '''Test unpacking of structures.'''
-    s = Structure([x.field for x in case])
-    d = b''.join([x.data for x in case])
+    s = Structure(tuple(map(lambda x: x.field, case)))
+    d = b''.join(tuple(map(lambda x: x.data, case)))
 
     parsed = s.unpack(d)
 
@@ -999,13 +1009,13 @@ def test_Structure_unpack(case: tuple[Sample, ...]) -> None:
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
 def test_Structure_pack(case: tuple[Sample, ...]) -> None:
     '''Test packing of structures.'''
-    s = Structure([x.field for x in case])
-    data = b''.join([x.data for x in case])
+    s = Structure(tuple(map(lambda x: x.field, case)))
+    data = b''.join(tuple(map(lambda x: x.data, case)))
     values = []
 
     for item in case:
         if item.field.type is FieldType.COMPOUND:
-            values.append([x for x in item.value.values()])
+            values.append(tuple(item.value.values()))
         else:
             values.append(item.value)
 

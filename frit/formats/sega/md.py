@@ -272,7 +272,7 @@ def _parse_md_dev_support(header: BaseHeader) -> list[str]:
 
 def _validate_md_dev_support(value: list[str]) -> ValidationStatus:
     '''Validate the device support list from a Sega MD cartridge header'''
-    if any([x.startswith('Unknown ') for x in value]):
+    if any(tuple(map(lambda x: x.startswith('Unknown '), value))):
         return (False, 'Unknown device types in device support list')
 
     return (True, '')

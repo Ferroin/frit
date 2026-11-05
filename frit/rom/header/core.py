@@ -302,7 +302,7 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
         })
 
     def __post_init__(self: Self) -> None:
-        if any([x.variable for x in self.fields]):
+        if any(tuple(map(lambda x: x.variable, self.fields))):
             raise ValueError('Variable length fields must use VariableHeaderMeta, not FixedHeaderMeta')
 
 

@@ -32,7 +32,7 @@ class HelpTopic:
 def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic]) -> None:
     '''Print out the topics for a help command.'''
     cmds = frozendict({n: cast(click.Command, group.get_command(ctx, n)) for n in group.list_commands(ctx) if group.get_command(ctx, n) is not None})
-    cmds_width = max([len(x) for x in cmds]) + 2
+    cmds_width = max(tuple(map(lambda x: len(x), cmds))) + 2
 
     click.echo('')
     click.echo('Recognized subcommands:')
@@ -43,7 +43,7 @@ def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic])
     topics = tuple(topics)
 
     if topics:
-        topics_width = max([len(x.name) for x in topics]) + 2
+        topics_width = max(tuple(map(lambda x: len(x.name), topics))) + 2
 
         click.echo('')
         click.echo('Additional help topics:')

@@ -152,7 +152,7 @@ class HeaderDataMeta[HD](ObjectInfo):
 def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: type[T]) -> Callable[[T, BaseHeader, ROBinary], ValidationStatus]:
     '''Factory function for creating valdiation functions that check magic numbers.'''
     if isinstance(v, set):
-        if not all([isinstance(x, t) for x in v]):
+        if not all(tuple(map(lambda x: isinstance(x, t), v))):
             raise RuntimeError
 
         def f(b: T, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:

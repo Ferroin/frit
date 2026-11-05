@@ -56,11 +56,9 @@ def get_rom(
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
     if patches:
-        apply_patches = [
-            get_patch(ctx, x, pfmt) for x in patches
-        ]
+        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt), patches))
     else:
-        apply_patches = []
+        apply_patches = ()
 
     if fmt is not None:
         if f := FORMAT_REGISTRY.get(fmt, None):
@@ -88,10 +86,10 @@ def get_rom(
             case [(Format, _)]:
                 f = Format
             case formats:
-                click.echo(f'Multiple ROM formats detected: {" ".join([x[0].META.id for x in formats])}')
+                click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
                 f = FORMAT_REGISTRY[click.prompt(
                     'Select format to use',
-                    type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
+                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
                     show_choices=True,
                 )]
 

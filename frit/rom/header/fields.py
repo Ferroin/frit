@@ -89,7 +89,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         if not f:
             return tuple()
 
-        if not all([isinstance(x, frozendict.frozendict) for x in f]):
+        if not all(tuple(map(lambda x: isinstance(x, frozendict.frozendict), f))):
             raise RuntimeError
 
         return tuple([
@@ -143,9 +143,7 @@ class HeaderFieldMeta(Field, ObjectInfo):
 
         if self.type is FieldType.COMPOUND:
             ret |= {
-                'subfields': [
-                    x.info for x in cast(Sequence[CompoundFieldMeta], self.extra)
-                ],
+                'subfields': tuple(map(lambda x: x.info, cast(Sequence[CompoundFieldMeta], self.extra))),
             }
 
         return ret

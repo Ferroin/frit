@@ -55,7 +55,7 @@ _FLOAT_CHARS: Final = frozendict({
 
 
 def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
-    if list(sorted(transform)) != [x for x in range(0, len(transform))]:
+    if list(sorted(transform)) != list(range(0, len(transform))):
         raise ValueError('Invalid transform matrix')
 
     if len(data) % len(transform) != 0:
@@ -70,9 +70,7 @@ def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
         index = block_index * block_size
         block = data[index:index + block_size]
 
-        ret += [
-            block[transform[x]] for x in range(0, block_size)
-        ]
+        ret += list(map(lambda x: block[transform[x]], range(0, block_size)))
 
         block_index += 1
 
@@ -236,13 +234,13 @@ class Field:
         if self.type is FieldType.COMPOUND:
             subfields = cast('Sequence[CompoundField]', self.extra)
 
-            if not all([isinstance(x, CompoundField) for x in subfields]):
+            if not all(tuple(map(lambda x: isinstance(x, CompoundField), subfields))):
                 raise ValueError('Extra data for COMPOUND must be a sequence of CompoundField instances')
 
             if self.little_endian:
                 raise ValueError('COMPOUND fields must be big endian')
 
-            named_fields = [x for x in subfields if x.name is not None]
+            named_fields = tuple(filter(lambda x: (x.name is not None), subfields))
 
             if len({x.name for x in named_fields}) != len(named_fields):
                 raise ValueError('CompoundField names must be unique within a COMPOUND')
@@ -641,7 +639,7 @@ class CompoundData(_BaseData[int | bool]):
         items: list[int | bool] = []
         index = dict()
 
-        for idx, f in reversed([(i, x) for i, x in enumerate(cast(Sequence[CompoundField], field.extra))]):
+        for idx, f in reversed(tuple(map(lambda _values: (_values[0], _values[1]), enumerate(cast(Sequence[CompoundField], field.extra))))):
             mask = (1 << f.size) - 1
             v: int | bool = value & mask
             value = value >> f.size
@@ -794,7 +792,7 @@ class Structure:
     ) -> None:
         self.__fields = tuple(fields)
 
-        named_fields = [x for x in fields if x.name is not None]
+        named_fields = tuple(filter(lambda x: (x.name is not None), fields))
 
         if len({x.name for x in named_fields}) != len(named_fields):
             raise ValueError('Field names must be unique within a Structure')
@@ -807,7 +805,7 @@ class Structure:
         self.__transform: tuple[int, ...] | None = None
 
         if transform is not None:
-            if list(sorted(transform)) != [x for x in range(0, len(transform))]:
+            if list(sorted(transform)) != list(range(0, len(transform))):
                 raise ValueError('Invalid transform matrix')
 
             self.__transform = tuple(transform)

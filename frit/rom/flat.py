@@ -217,7 +217,7 @@ class FlatROM(
             }
 
         ret |= {
-            'patches': [x.info for x in self.patches],
+            'patches': tuple(map(lambda x: x.info, self.patches)),
             'headers': {k: v.info for k, v in self.headers.items()},
         }
 
@@ -248,9 +248,7 @@ class FlatROM(
            If possible, subclasses should try to have the validation done
            in the header data entries themselves by specifying appropriate
            validation functions instead of overriding this method.'''
-        check_data = [
-            x.name for x in header.META.data if x.validator is not None and not x.must_validate
-        ]
+        check_data = tuple(map(lambda x: x.name, filter(lambda x: (x.validator is not None and (not x.must_validate)), header.META.data)))
 
         if not check_data:
             return None
@@ -318,8 +316,8 @@ class FlatROM(
         if base_match < FormatMatch.NO_MATCH:
             return base_match
 
-        optional_headers = [x for x in cls.META.headers if not x.META.required]
-        required_headers = [x for x in cls.META.headers if x.META.required]
+        optional_headers = tuple(filter(lambda x: (not x.META.required), cls.META.headers))
+        required_headers = tuple(filter(lambda x: (x.META.required), cls.META.headers))
         has_headers = True
         headers = dict()
 

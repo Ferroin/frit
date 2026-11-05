@@ -281,7 +281,7 @@ if not all((
        )):
     sys.exit(1)
 
-LABELS = [x['name'] for x in LABELS_CONFIG]
+LABELS = tuple(map(lambda x: x['name'], LABELS_CONFIG))
 
 if not all((
         check_labeler_labels(LABELS, LABELER_CONFIG),

@@ -64,9 +64,9 @@ def test_cache_iter() -> None:
     cache[0] = 2
     cache[1] = 3
 
-    keys = [k for k in cache]
+    keys = tuple(cache)
 
-    assert keys == [0, 1]
+    assert keys == (0, 1)
 
 
 def test_cache_lookup() -> None:

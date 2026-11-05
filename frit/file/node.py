@@ -510,7 +510,7 @@ class Archive(
         if len(possible) == 1:
             return possible[0]
 
-        if any([x.endswith('.bin') for x in possible]):
+        if any(tuple(map(lambda x: x.endswith('.bin'), possible))):
             nonbin = list(filter(
                 lambda x: not x.endswith('.bin'),
                 possible,

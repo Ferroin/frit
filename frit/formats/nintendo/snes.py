@@ -641,7 +641,7 @@ class SNESCartHeader(
     FixedHeader,
     name='SNES/SFC cartridge header',
     regex=SNES_CART_HEADER_REGEX,
-    offset=[x for x in SNESHeaderOffset],
+    offset=tuple(SNESHeaderOffset),
     required=True,
     fields=(
         HeaderFieldMeta(

@@ -246,9 +246,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
             name=name,
             id=id,
             aliases=aliases,
-            file_extensions=frozenset.union(*[
-                x.META.file_extensions for x in self.formats
-            ]),
+            file_extensions=frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self.formats))),
             **kwargs,
         )
 
@@ -362,7 +360,7 @@ class _RegistryBase(Generic[T, M]):
 
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
-        extensions = frozenset.union(*[x.META.file_extensions for x in self._formats.values()])
+        extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
         ext = Path(name).suffix
 
         return ext in extensions
@@ -404,7 +402,7 @@ class _RegistryBase(Generic[T, M]):
 
         _logger.info(f'Running format autodetection for {path}')
 
-        for f in sorted([x for x in self._formats.values()], key=lambda x: x.META.priority):
+        for f in sorted(tuple(self._formats.values()), key=lambda x: x.META.priority):
             if match_formats and \
                f.META.id not in match_formats and \
                f.META.aliases.isdisjoint(match_formats):

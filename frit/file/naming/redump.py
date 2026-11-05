@@ -41,7 +41,7 @@ REDUMP_REGION_TAGS: Final = (
     'Sweden',
 )
 
-_NON_WORLD_REGIONS: Final = '|'.join([x for x in REDUMP_REGION_TAGS if x != 'World'])
+_NON_WORLD_REGIONS: Final = '|'.join(tuple(filter(lambda x: (x != 'World'), REDUMP_REGION_TAGS)))
 REGION_REGEX: Final = f'(?: \\((?P<region>World|(?:{_NON_WORLD_REGIONS})(?:, (?:{_NON_WORLD_REGIONS}))*)\\))'
 
 REDUMP_LANGUAGE_TAGS: Final = tuple(x.alpha_2.capitalize() for x in pycountry.languages if hasattr(x, 'alpha_2'))

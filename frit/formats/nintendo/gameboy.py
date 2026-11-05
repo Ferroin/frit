@@ -140,7 +140,7 @@ def _gb_parse_game_title(header: BaseHeader) -> str:
 
     match cgb:
         case 0x80 | 0xc0:
-            if all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in mfg_code]):
+            if all(tuple(map(lambda x: x in range(65, 91) or x in range(48, 58), mfg_code))):
                 try:
                     return (game_title + mfg_code).decode('ascii').rstrip('\0 ')
                 except UnicodeDecodeError:
@@ -164,7 +164,7 @@ def _gb_parse_manufacturer_code(header: BaseHeader) -> str:
     mfg_code = header.fields.get_value(bytes, 'Manufacturer Code')
     cgb = header.fields.get_value(int, 'CGB')
 
-    if bool(cgb & 0x80) and all([(x in range(0x41, 0x5B) or x in range(0x30, 0x3A)) for x in mfg_code]):
+    if bool(cgb & 0x80) and all(tuple(map(lambda x: x in range(65, 91) or x in range(48, 58), mfg_code))):
         return mfg_code.decode('ascii')
 
     return f'{struct.unpack(">I", mfg_code)[0]:04X}'

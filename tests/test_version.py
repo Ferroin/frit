@@ -26,4 +26,4 @@ def test_COMPAT() -> None:
 
 def test_version_compat_match() -> None:
     '''Test that VERSION and COMPAT are consistent.'''
-    assert VERSION.startswith('.'.join([str(x) for x in COMPAT]))
+    assert VERSION.startswith('.'.join(tuple(map(lambda x: str(x), COMPAT))))

@@ -460,7 +460,7 @@ class ChunkedFile(RWFileBase):
 
             self.__size == size
 
-        for block in [x for x in self.__blocks if x > self.__size]:
+        for block in tuple(filter(lambda x: (x > self.__size), self.__blocks)):
             self.__del_block(block)
 
     def read(self: Self, size: int = -1) -> bytes:

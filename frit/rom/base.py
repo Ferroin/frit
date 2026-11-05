@@ -459,7 +459,7 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
         platform: str,
         formats: Sequence[type[ROM]],
     ) -> None:
-        supports_softpatching = any([f.META.supports_softpatching for f in formats])
+        supports_softpatching = any(tuple(map(lambda f: f.META.supports_softpatching, formats)))
 
         for fmt in formats:
             assert fmt.META.platform == platform

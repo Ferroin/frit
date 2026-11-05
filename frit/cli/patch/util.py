@@ -69,10 +69,10 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
             case [(matched_fmt, _)]:
                 f = matched_fmt
             case formats:
-                log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join([x[0].META.id for x in formats])}')
+                log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
                 f = REGISTRY[click.prompt(
                     'Select format to use',
-                    type=click.Choice(sorted([x[0].META.id for x in formats]), case_sensitive=False),
+                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
                     show_choices=True,
                 )]
 
