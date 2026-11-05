@@ -32,6 +32,12 @@ when documenting enforceable rules:
 - Use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
 - Development work MUST be done using the newest release version of Python available in the system configured PATH that fits the version
   constraints for supported Python versions.
+- If the newest installed supported Python release cannot install the locked development dependencies, development MAY use the newest
+  installed release that can. The incompatibility MUST be reported, and dependency versions and package Python constraints MUST NOT be
+  changed without authorization.
+- Mypy MAY target the approved development interpreter when checking an older target would require dependencies intentionally absent
+  from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as verification of older supported
+  Python versions.
 - Package code is located under `frit/`.
 - The test suite is located under `tests/`.
 
@@ -45,8 +51,12 @@ when documenting enforceable rules:
 - Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
   long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
+- Programmatically generated text files, including `poetry.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
+  subject to the limit.
 - Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters
   in the string.
+- Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
+  escape-avoidance rules.
 - Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data.
 - Decimal integer literals consisting of more than four digits SHOULD utilize `_` for digit grouping using groups of 3 digits.
 - Float literals SHOULD apply the same digit grouping rules as for decimal integer literals independently for the integral and fractional
@@ -73,17 +83,33 @@ when documenting enforceable rules:
   normally inferred for instance and class methods.
 - Definitions of variables at the module level other than type declarations which are not expected to be rebound at runtime MUST be flagged
   with a `Final` typing, and MUST have a name in all-caps.
+- Python-defined special names, such as `__all__` and `__version__`, MUST retain their prescribed spelling. Immutable module-level
+  definitions using these names MUST still use `Final` where applicable.
 - Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required.
+- Temporary list results from APIs such as `sorted()` MAY remain lists when converting them would add an otherwise unnecessary copy.
+  Persistent read-only sequence state SHOULD use tuples.
 - Mappings that are not mutated at runtime SHOULD be frozendict.frozendict instances unless some other mapping type is specifically required.
 - Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis by type checkers.
 - `Any` typing in type hints SHOULD be avoided, even if it means using `cast()` to correctly flag types for variables.
+- `Any` MAY be used for forwarded metadata keyword arguments whose accepted types vary by subclass when precise typing would require
+  redesigning the metadata interface. The boundary and reason MUST be documented.
+- Variadic plugin interfaces MAY retain `Any` where concrete subclass signatures require gradual typing to remain valid overrides.
+  Other parameters and return values MUST retain precise annotations.
+- Arity-checking type guards MAY use `Any` for callback parameter types when inspection establishes parameter count but cannot establish
+  parameter domains. Callback return types SHOULD remain generic or concrete.
 - Imports which are only used when type checking MUST be covered by an `if TYPE_CHECKING:` guard.
 - Classes MUST utilize `__slots__` unless doing so would prevent the code from working correctly. Dataclasses SHOULD implement this requirement
   by specifying `slots=True` in the keyword configuration of the decorator.
+- Classes MAY include `__dict__` in `__slots__` when required by cached properties or another demonstrated runtime requirement. The
+  reason MUST be documented.
 - Dataclasses SHOULD use `frozen=True` in the keywords of the decorator unless there is a specific need for the class to be mutable.
+- Dataclass protocols MAY omit `frozen=True` when freezing the protocol would prevent it from recognizing supported mutable dataclasses.
+  Tests MUST cover both mutable and frozen implementations.
 - Dataclasses SHOULD use `kw_only=True`.
 - New and modified code SHOULD have 100% branch coverage in tests. Cases explicitly excluded from coverage checking in the `tool.coverage`
   configuration in `pyproject.toml` SHOULD be ignored for the purposes of this rule.
+- Behavior-preserving mechanical edits MAY retain preexisting uncovered branches. The affected scope, justification, and measured coverage
+  MUST be documented in the commit description. New or behavior-changing branches SHOULD still have 100% branch coverage.
 - Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a case-by-case basis.
 - The internal test suite MUST run successfully without any external network access. Tests that require network access SHOULD be avoided when
   possible. If a dependency on external network services cannot be avoided for a test, it MUST be marked with the custom `network` mark for
