@@ -42,16 +42,17 @@ class Zstd(
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
         match mode:
             case 'r':
-                return cast(ROBinaryFile, zstd.open(self.path, mode='rb'))
+                return cast('ROBinaryFile', zstd.open(self.path, mode='rb'))
             case 'w':
-                return cast(WRBinaryFile, zstd.open(self.path, mode='xb'))
+                return cast('WRBinaryFile', zstd.open(self.path, mode='xb'))
             case _:
                 raise RuntimeError
 
     @classmethod
     def _structure_match(cls: type[Zstd], path: Path) -> bool:
         try:
-            zstd.open(path, 'rb')
+            with zstd.open(path, 'rb') as file:
+                file.read(1)
         except Exception:
             return False
 
@@ -60,6 +61,8 @@ class Zstd(
     @classmethod
     def _create_from_stream(cls: type[Zstd], source: ROBinary, target: Path, name: str = '') -> Zstd:
         with zstd.open(target, mode='xb', level=22) as tgt:
+            # Starting a frame also ensures an empty source produces valid compressed data.
+            tgt.write(b'')
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
