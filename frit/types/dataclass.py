@@ -11,6 +11,6 @@ from typing import Protocol, runtime_checkable
 
 # Freezing this protocol would require __hash__, excluding mutable dataclasses.
 @runtime_checkable
-@dataclass(slots=True)
+@dataclass(kw_only=True, slots=True)
 class Dataclass(Protocol):
     '''Runtime checkable protocol for dataclasses.'''

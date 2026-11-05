@@ -27,7 +27,7 @@ _logger: Final = logging.getLogger(__name__)
 
 
 # Cache lookups update entry ages, so these entries MUST remain mutable.
-@dataclass(slots=True)
+@dataclass(kw_only=True, slots=True)
 class _CFIndexCacheEntry:
     path: Path
     age: int = 0
@@ -121,7 +121,7 @@ class _CFIndexCache:
                 k: v for k, v in self.__paths.items() if k in keep_paths
             }
 
-        self.__indices[idx] = _CFIndexCacheEntry(path)
+        self.__indices[idx] = _CFIndexCacheEntry(path=path)
         self.__paths[path] = idx
 
     def drop(self: Self, key: int | Path) -> None:
@@ -141,7 +141,7 @@ class _CFIndexCache:
 
 
 # Cache lookups update entry ages, so these entries MUST remain mutable.
-@dataclass(slots=True)
+@dataclass(kw_only=True, slots=True)
 class _CFBlockCacheEntry:
     data: bytes
     age: int = 0
@@ -201,7 +201,7 @@ class _CFBlockCache:
                 k: v for k, v in self.__data.items() if k in keep_keys
             }
 
-        self.__data[idx] = _CFBlockCacheEntry(data)
+        self.__data[idx] = _CFBlockCacheEntry(data=data)
 
     def drop(self: Self, idx: int) -> None:
         '''Explicitly drop an item from the cache.'''
