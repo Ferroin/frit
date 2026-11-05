@@ -98,6 +98,7 @@ addopts = "-n logical --dist worksteal --maxprocesses 8 --import-mode=importlib"
 minversion = 8.0
 markers = [
     "romtest: marks tests that actually use the bundled ROM test images, and thus need Git LFS data initialized",
+    "network: marks tests that require external network access",
 ]
 required_plugins = [
     "pytest-timeout",

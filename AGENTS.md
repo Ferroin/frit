@@ -1,0 +1,128 @@
+# AGENTS.md
+
+## Requirement Language
+
+This repository uses RFC-style requirement language. Durable AI-facing artifacts (instruction files, specs, skills) SHOULD use these words
+when documenting enforceable rules:
+
+- **MUST** / **REQUIRED**: mandatory. Violating work is not acceptable unless the user explicitly changes the requirement.
+- **MUST NOT**: prohibited.
+- **SHOULD** / **RECOMMENDED**: expected default. Deviation is only acceptable with clearly explained reasoning and documented evidence.
+- **MAY** / **OPTIONAL**: allowed, not required.
+
+## Scope of Work
+
+- Individual commits SHOULD be concise logical groups of changes.
+- Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
+- Commits that add new code that requires new tests MUST include those tests.
+- When making changes within the repository, changes to bring existing code into compliance with the requirements outlined in this document
+  SHOULD only be made for lines of code that are already being modified unless the user has asked for such changes to be made in
+  general. Supplementary changes which are required to cleanly bring lines that are already being modified into compliance with the requirements
+  outlined in this document, such as modifying the indentation of surrounding code, MAY be made without explicitly being requested by the user.
+- When making changes within the repository, observed bugs that are not directly related to the requested changes SHOULD be brought to the
+  attention of the user, but SHOULD NOT be fixed without their explicit approval for each individual bug. Such changes SHOULD be made as
+  independent commits when possible.
+- Fixes for preexisting failures of the checks and tests for the code MUST be handled as a separate commit prior to any other commits that
+  modify code. Such fixes still require user approval, but MAY be treated collectively as a single ‘bug’ for the purposes of user approval
+  and grouping of changes in commits. If user approval is not given, the work MAY be returned as done without committing it, but it MUST NOT
+  be committed, and preexisting failures MUST be ignored for the purpose of determining if tests pass.
+
+## Development Environment
+
+- Use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
+- Development work MUST be done using the newest release version of Python available in the system configured PATH that fits the version
+  constraints for supported Python versions.
+- Package code is located under `frit/`.
+- The test suite is located under `tests/`.
+
+## Coding Style
+
+- The coding style outlined here applies to Python code within the project unless otherwise stated.
+- Code other than Python code SHOULD utilize standard formatting and style rules for that language.
+- All Python code MUST utilize a PEP8 compliant coding style except where otherwise specified in this document.
+- Imports MUST be sorted in a manner consistent with the isort configuration in `pyproject.toml`. Once a development environment is set up,
+  `poetry run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
+- Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
+  long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
+  assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
+- Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters
+  in the string.
+- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data.
+- Decimal integer literals consisting of more than four digits SHOULD utilize `_` for digit grouping using groups of 3 digits.
+- Float literals SHOULD apply the same digit grouping rules as for decimal integer literals independently for the integral and fractional
+  parts. This does not apply to the exponent in literals written using scientific notation.
+- Hexadecimal literals consisting of more than four digits after the `0x` prefix SHOULD utilize `_` for digit grouping using groups of 4 digits.
+- Binary literals consisting of more than eight digits after the `0b` prefix SHOULD utilize `_` for digit grouping with groups of 8 digits.
+- Octal literals consisting of more than three digits after the `0o` prefix SHOULD utilize `_` for digit grouping with groups of 3 digits.
+- `_` MUST NOT be utilized between a base prefix and a number.
+- Inline ternary if/else assignments SHOULD be utilized for conditional assignments where the possible assigned values consist of single
+  variables or literals and the condition consists of a single variable, a single function invocation with no more than two arguments, or a single
+  expression using a single comparison operator unless doing so would violate the max line length limit.
+- When filtering or performing bulk modification of all values of a sequence where in-place mutation is not required, `map()` and `filter()`
+  with lambda expressions SHOULD be used when the modification can be expressed as a lambda expression that fits on a single line within the
+  other constraints outlined here and the result is not directly returned from the function in which the modification is happening. Otherwise,
+  a list comprehension SHOULD be used instead of an explicit loop unless the comprehension would be required to span more than one line as a
+  result of the other formatting rules outlined here.
+- When filtering or performing bulk modification of all keys or values of a mapping where in-place mutation is not required, a dictionary
+  comprehension SHOULD be utilized instead of an explicit loop unless the comprehension would be required to span more than one line as a
+  result of the other formatting rules outlined here.
+- When filtering or performing bulk modification of all values of a set where in-place mutation is not required, a set comprehension SHOULD
+  be utilized instead of an explicit loop unless the comprehension would be required to span more than one line as a result of the other
+  formatting rules outlined here.
+- Type hints MUST be provided for all function parameters and function return types, including the `self` and `cls` parameters that are
+  normally inferred for instance and class methods.
+- Definitions of variables at the module level other than type declarations which are not expected to be rebound at runtime MUST be flagged
+  with a `Final` typing, and MUST have a name in all-caps.
+- Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required.
+- Mappings that are not mutated at runtime SHOULD be frozendict.frozendict instances unless some other mapping type is specifically required.
+- Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis by type checkers.
+- `Any` typing in type hints SHOULD be avoided, even if it means using `cast()` to correctly flag types for variables.
+- Imports which are only used when type checking MUST be covered by an `if TYPE_CHECKING:` guard.
+- Classes MUST utilize `__slots__` unless doing so would prevent the code from working correctly. Dataclasses SHOULD implement this requirement
+  by specifying `slots=True` in the keyword configuration of the decorator.
+- Dataclasses SHOULD use `frozen=True` in the keywords of the decorator unless there is a specific need for the class to be mutable.
+- Dataclasses SHOULD use `kw_only=True`.
+- New and modified code SHOULD have 100% branch coverage in tests. Cases explicitly excluded from coverage checking in the `tool.coverage`
+  configuration in `pyproject.toml` SHOULD be ignored for the purposes of this rule.
+- Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a case-by-case basis.
+- The internal test suite MUST run successfully without any external network access. Tests that require network access SHOULD be avoided when
+  possible. If a dependency on external network services cannot be avoided for a test, it MUST be marked with the custom `network` mark for
+  pytest, and MUST be automatically skipped if the required external services cannot be accessed for any reason.
+- Tests for parsing of externally documented file formats and file name conventions MUST be based on external documentation of the format, not on the
+  implementation of the standard in the project. In cases where the external documentation is ambiguous or incomplete, tests covering those
+  parts that are ambiguous or incomplete MAY be based on the implementation within the project. When sources for this documentation conflict,
+  the user MUST be asked to confirm which sources take precedence.
+- When testing parsing of ROM files and headers, legally redistributable homebrew ROM files of the required type SHOULD be used when available
+  for public download instead of synthetic data, unless the individual required ROM files are larger than 8 MiB in size uncompressed.
+- Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
+- All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`. Smaller
+  binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
+  uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to
+  comply with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
+- Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for this purpose in
+  `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
+
+## Handling dependencies and version compatibility
+
+- The minimum required Python version MUST NOT be altered without direct instructions from the user allowing it.
+- New dependencies added as part of changes to the Python code or the test suite MUST only be added with confirmation from the user.
+- New dependencies on modules which are part of the Python standard library MAY be added without requiring user confirmation.
+- New dependencies which are backports of modules from the Python standard library MAY be added without requiring user confirmation. Such
+  dependencies SHOULD be utilized when possible to ensure the minimum required Python version is still supported, and such usage MUST be
+  conditional on the version of Python the code is running on such that the official module in the Python standard library is used when available.
+- Existing dependencies SHOULD only be upgraded when the user explicitly requests it, or when the requested work requires a newer version of
+  the existing dependency.
+- Transitive dependencies SHOULD be ignored for the constraints outlined above.
+- The above constraints apply to both tooling and runtime dependencies.
+
+## Testing
+
+- All testing instructions assume a development environment has been configured and that the commands are being run from the root of the repository.
+- If changes have been made to the code, configuration, or included data, then all tests outlined here MUST be checked prior to each commit
+  and before handing back uncommitted work.
+- The internal test suite run by `poetry run pytest` MUST NOT have any failures. Tests being skipped should
+  not be treated as a case of failure.
+- Static type checking with `poetry run mypy` MUST pass.
+- General linting with `poetry run flake8` MUST pass.
+- Security scanning with `poetry run bandit -r .` MUST pass.
+- YAML linting with `poetry run yamllint .` MUST pass.
