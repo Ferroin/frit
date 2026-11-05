@@ -57,3 +57,36 @@ def test_missing_converter(source_rom: ROM, tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setattr(rom_format, 'META', replace(rom_format.META, converter=None))
 
     assert rom_format.convert(source_rom, tmp_path / 'target') is NotImplemented
+
+
+@pytest.mark.parametrize('configured', (False, True))
+def test_converter_metadata(configured: bool) -> None:
+    '''Converters MUST expose their supported format IDs and availability.'''
+    def convert(source: ROM, target: Path) -> None:
+        pass
+
+    converters = frozendict({'sample': convert}) if configured else frozendict()
+    converter = ROMConverter(converters)
+    assert bool(converter) is configured
+    assert converter.formats == (frozenset({'sample'}) if configured else frozenset())
+
+
+@pytest.mark.romtest
+def test_byte_order_conversion(source_rom: ROM, tmp_path: Path) -> None:
+    '''Byte-order conversion MUST transform all bytes and restore the source position.'''
+    from frit.rom.convert import convert_byte_order
+
+    source = source_rom['raw']
+    source.seek(0)
+    original = source.read()
+    source.seek(0x3)
+    target = tmp_path / 'swapped.gb'
+    convert_byte_order((1, 0))(source_rom, target)
+    expected = b''.join(original[index:index + 2][::-1] for index in range(0, len(original), 2))
+    assert target.read_bytes() == expected
+    assert source.tell() == 0x3
+
+    with pytest.raises(FileExistsError):
+        convert_byte_order((1, 0))(source_rom, target)
+
+    assert target.read_bytes() == expected
