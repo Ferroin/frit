@@ -5,12 +5,16 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
+from frozendict import frozendict
+
 import frit.formats.nintendo.gameboy as format_module
 
+from frit.formats.nintendo import gameboy as gb
 from frit.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
 from frit.types.format import FormatMatch
 
@@ -18,6 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from tests.formats.conftest import HeaderFactory
 
 CGB_UNSUPPORTED_ROMS: Final = (
     'clk.gb',
@@ -97,3 +103,143 @@ def test_public_format_alias() -> None:
     assert format_module.GameBoy is format_module.GAME_BOY
     with pytest.raises(AttributeError, match='has no attribute'):
         getattr(format_module, 'missing_format')
+
+
+# Encoding tables and checksum boundaries: Pan Docs, The Cartridge Header.
+# https://gbdev.io/pandocs/The_Cartridge_Header.html
+@pytest.mark.parametrize('flag, expected', (
+    (128, 'Supported'),
+    (192, 'CGB Only'),
+    (0, 'Unsupported'),
+    (32, 'Unsupported'),
+    (126, 'Unsupported'),
+    (1, 'Unknown'),
+))
+def test_cgb_flags(flag: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''CGB flags MUST distinguish original, enhanced, exclusive, and unknown modes.'''
+    assert str(gb._gb_parse_cgb_flag(header_factory(frozendict({'CGB': flag})))) == expected
+
+
+@pytest.mark.parametrize('flag, title, manufacturer, expected', (
+    (0, b'GAME', b'ABCD', 'GAMEABCD'),
+    (128, b'GAME', b'ABCD', 'GAMEABCD'),
+    (192, b'GAME', b'\x00\x00\x00\x00', 'GAME'),
+    (255, b'GAME', b'ABCD', 'GAMEABCD'),
+    (255, b'GAME', b'\xffABC', 'GAME'),
+))
+def test_title_compatibility(flag: int, title: bytes, manufacturer: bytes, expected: str, header_factory: HeaderFactory) -> None:
+    '''Legacy titles MUST retain the existing fallback for ambiguous manufacturer bytes.'''
+    header = header_factory(frozendict({'CGB': flag, 'Game Title': title, 'Manufacturer Code': manufacturer}))
+    assert gb._gb_parse_game_title(header) == expected
+
+
+def test_invalid_cgb_title(header_factory: HeaderFactory) -> None:
+    '''Malformed non-ASCII title bytes MUST propagate a decoding error after fallback.'''
+    header = header_factory(frozendict({'CGB': 0x80, 'Game Title': b'\xff', 'Manufacturer Code': b'ABCD'}))
+    with pytest.raises(UnicodeDecodeError):
+        gb._gb_parse_game_title(header)
+
+
+@pytest.mark.parametrize('flag, manufacturer, expected', (
+    (128, b'AB12', 'AB12'),
+    (0, b'AB12', '41423132'),
+    (128, b'\x00\x00\x00\x01', '0001'),
+))
+def test_manufacturer_code(flag: int, manufacturer: bytes, expected: str, header_factory: HeaderFactory) -> None:
+    '''Manufacturer strings MUST be recognized only for CGB-compatible headers.'''
+    header = header_factory(frozendict({'CGB': flag, 'Manufacturer Code': manufacturer}))
+    assert gb._gb_parse_manufacturer_code(header) == expected
+
+
+@pytest.mark.parametrize('code, expected', (
+    (0, 'ROM Only'),
+    (1, 'MBC1'),
+    (2, 'MBC1+RAM'),
+    (3, 'MBC1+RAM+Battery'),
+    (5, 'MBC2'),
+    (6, 'MBC2+Battery'),
+    (8, 'ROM+RAM'),
+    (9, 'ROM+RAM+Battery'),
+    (11, 'MMM01'),
+    (12, 'MMM01+RAM'),
+    (13, 'MMM01+RAM+Battery'),
+    (15, 'MBC3+Battery+RTC'),
+    (16, 'MBC3+RAM+Battery+RTC'),
+    (17, 'MBC3'),
+    (18, 'MBC3+RAM'),
+    (19, 'MBC3+RAM+Battery'),
+    (25, 'MBC5'),
+    (26, 'MBC5+RAM'),
+    (27, 'MBC5+RAM+Battery'),
+    (28, 'MBC5+Rumble'),
+    (29, 'MBC5+RAM+Rumble'),
+    (30, 'MBC5+RAM+Battery+Rumble'),
+    (32, 'MBC6'),
+    (34, 'MBC7+RAM+Battery+Rumble+Sensor'),
+    (190, 'Bung Multicart'),
+    (252, 'Pocket Camera'),
+    (253, 'Bandai TAMA5'),
+    (254, 'HuC3'),
+    (255, 'HuC1+RAM+Battery'),
+    (4, 'Unknown'),
+))
+def test_cartridge_codes(code: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Cartridge type codes MUST decode to the documented mapper and attached hardware.'''
+    header = header_factory(frozendict({'Cartridge Type': code}), raw=b'\0' * 0x50)
+    assert set(str(gb._gb_parse_cart_type(header)).split('+')) == set(expected.split('+'))
+
+
+@pytest.mark.parametrize('code, marker, expected', (
+    (0, 0, 'Wisdom Tree'),
+    (27, 225, 'EMS Multicart'),
+    (192, 209, 'Wisdom Tree'),
+    (192, 0, 'Unknown'),
+))
+def test_unlicensed_cartridge_compatibility(code: int, marker: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Undocumented mapper heuristics MUST preserve existing recognition of unlicensed dumps.'''
+    raw = bytearray(0x50)
+    raw[0x34:0x3f] = b'WISDOM TREE'
+    raw[0x4a] = marker
+    assert str(gb._gb_parse_cart_type(header_factory(frozendict({'Cartridge Type': code}), raw=bytes(raw)))) == expected
+
+
+@pytest.mark.parametrize('code, expected', ((0, 0), (1, 2048), (2, 8192), (3, 32768), (4, 131072), (5, 65536), (255, 0)))
+def test_ram_sizes(code: int, expected: int, header_factory: HeaderFactory) -> None:
+    '''RAM size codes MUST preserve their byte counts, including the nonmonotonic final codes.'''
+    assert gb._gb_parse_ram_size(header_factory(frozendict({'RAM Size': code}))) == expected
+
+
+@pytest.mark.parametrize('destination, expected', ((0, gb.GBDestination.JAPAN), (1, gb.GBDestination.OVERSEAS)))
+def test_destination(destination: int, expected: gb.GBDestination, header_factory: HeaderFactory) -> None:
+    '''The destination flag MUST distinguish domestic and overseas cartridges.'''
+    assert gb._gb_parse_dest_code(header_factory(frozendict({'Destination Code': destination}))) == expected
+
+
+@pytest.mark.parametrize('valid', (False, True))
+def test_checksum_and_size_validation(valid: bool, header_factory: HeaderFactory) -> None:
+    '''Header and global checksums MUST include precisely their documented regions.'''
+    raw = b'\0' * 0x50
+    header = header_factory(frozendict(), raw=raw)
+    assert gb.gb_header_checksum(raw) == 0xe7
+    assert gb._gb_validate_header_checksum(0xe7 if valid else 0, header, BytesIO())[0] is valid
+    data = bytearray(0x200)
+    data[0x14d] = 7
+    data[0x14e:0x150] = b'\xff\xff'
+    stream = BytesIO(data)
+    stream.seek(0x3)
+    assert gb.gb_cart_checksum(stream) == 7
+    assert stream.tell() == 0x3
+    assert gb._gb_validate_cart_checksum(7 if valid else 0, header, stream)[0] is valid
+    assert gb._gb_validate_rom_size(len(data) if valid else 1, header, stream)[0] is valid
+
+
+def test_cartridge_flag_labels() -> None:
+    '''Each public cartridge flag MUST have a readable label.'''
+    for flag in gb.GBCartType:
+        assert str(flag)
+
+
+@pytest.mark.romtest
+def test_color_format_rejects_original_cartridge(get_test_data: Callable[[str], Path]) -> None:
+    '''A valid original-only cartridge MUST NOT match the color-only format.'''
+    assert GameBoyColor.file_match(get_test_data('clk.gb')) == FormatMatch.BAD_STRUCTURE

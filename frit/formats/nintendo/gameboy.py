@@ -223,7 +223,7 @@ def _gb_parse_cart_type(header: BaseHeader) -> GBCartType | str:
         case 0x11:
             return GBCartType.MBC3
         case 0x12:
-            return GBCartType.MBC3 | GBCartType.BATTERY
+            return GBCartType.MBC3 | GBCartType.RAM
         case 0x13:
             return GBCartType.MBC3 | GBCartType.RAM | GBCartType.BATTERY
         case 0x19:
@@ -322,7 +322,7 @@ def gb_cart_checksum(rom: ROBinary) -> int:
     _LOGGER.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
     rom.seek(0)
-    data = rom.read(0x014d)
+    data = rom.read(0x014e)
     rom.seek(0x0150)
     data += rom.read()
     rom.seek(cur)
