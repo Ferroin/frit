@@ -249,7 +249,7 @@ def __compute_nes2_rom_size(value: int, msn: int, mult: int) -> int:
 def _parse_is_nes2(header: BaseHeader, file: ROBinary) -> bool:
     '''Check if a header appears to be in NES 2.0 format.
 
-       This verifies that bits 2-3 of byte 8 of the header are correct
+       This verifies that bits 2-3 of byte 7 of the header are correct
        (they should have a value of 2) and that the file size is at
        least as large as the decoded PRG ROM and CHR ROM sizes indicate
        it should be.
@@ -706,9 +706,9 @@ class iNESHeader(
             type=FieldType.COMPOUND,
             extra=(
                 CompoundFieldMeta(
-                    name='Console Type',
+                    name='Mapper ID Mid Nybble',
                     type=CompoundFieldType.INTEGER,
-                    size=2,
+                    size=4,
                 ),
                 CompoundFieldMeta(
                     name='NES 2.0 Identifier',
@@ -716,9 +716,9 @@ class iNESHeader(
                     size=2,
                 ),
                 CompoundFieldMeta(
-                    name='Mapper ID Mid Nybble',
+                    name='Console Type',
                     type=CompoundFieldType.INTEGER,
-                    size=4,
+                    size=2,
                 ),
             ),
         ),
