@@ -169,3 +169,15 @@ def test_gzip_to_archive(gzip_file: GZip, tmp_path: Path) -> None:
 def test_gzip_detection(gzip_file: GZip) -> None:
     '''Container detection MUST be able to instantiate a recognized gzip file.'''
     assert isinstance(get_node(gzip_file.path), GZip)
+
+
+def test_invalid_compressed_stream(tmp_path: Path) -> None:
+    '''A filename alone MUST NOT identify an invalid compressed stream.'''
+    source = tmp_path / 'invalid.gzip'
+    source.write_bytes(b'invalid compressed data')
+    assert not GZip._structure_match(source)
+
+
+def test_missing_stream(tmp_path: Path) -> None:
+    '''Structure checks MUST reject missing input files.'''
+    assert not GZip._structure_match(tmp_path / 'missing.gz')

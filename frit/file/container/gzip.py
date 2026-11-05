@@ -44,7 +44,8 @@ class GZip(
     @classmethod
     def _structure_match(cls: type[GZip], path: Path) -> bool:
         try:
-            gzip.open(path, 'rb')
+            with gzip.open(path, 'rb') as file:
+                file.read(1)
         except Exception:
             return False
 
