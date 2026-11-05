@@ -1,0 +1,4 @@
+[bandit]
+# Keep the default command consistent with tool.bandit in pyproject.toml.
+skips = B101
+exclude = ./tests,./.cache

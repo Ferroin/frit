@@ -811,7 +811,7 @@ COMPOUND_CASES: Final = (
     ),
 )
 
-_ALL_CASES: Final = (
+_ALL_CASES: Final[tuple[tuple[Sample[int] | Sample[float] | Sample[bytes] | Sample[dict[str, int]], ...], ...]] = (
     INTEGER_CASES,
     SIGNED_INTEGER_CASES,
     BEATS_VARIABLE_INTEGER_CASES,
