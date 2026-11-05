@@ -130,6 +130,9 @@ when documenting enforceable rules:
 - When testing parsing of ROM files and headers, legally redistributable homebrew ROM files of the required type SHOULD be used when available
   for public download instead of synthetic data, unless the individual required ROM files are larger than 8 MiB in size uncompressed.
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
+- Tests SHOULD be grouped into modules based on which module they are testing. The individual test modules SHOULD be named `test_*.py`, where
+  the `*` is replaced with the base name of the file containing the module the test file contains tests for. The directory structure under
+  `tests/` SHOULD mirror that under `frit/` so that test modules are organized hierarchically in the same manner as the main package.
 - All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`.
   Smaller binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
   uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to comply
