@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.util import bytes_to_iec
+from frit.util import bytes_to_iec, get_sig
 
 if TYPE_CHECKING:
     from typing import Any
@@ -50,3 +50,14 @@ def test_bytes_to_iec_invalid_values(v: int) -> None:
 def test_iec_to_bytes(v: int, e: str) -> None:
     '''Test that bytes_to_iec with valid arguments.'''
     assert bytes_to_iec(v) == e
+
+
+def test_stringized_signature() -> None:
+    '''Default signature inspection MUST preserve future-stringized annotations.'''
+    def callback(value: int) -> int:
+        return value
+
+    signature = get_sig(callback)
+
+    assert signature.parameters['value'].annotation == 'int'
+    assert signature.return_annotation == 'int'

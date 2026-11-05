@@ -10,6 +10,7 @@ import logging
 import os
 import warnings
 
+from annotationlib import Format
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 
@@ -69,17 +70,17 @@ def file_size(file: ROBinary) -> int:
 
 
 @lru_cache(maxsize=256)
-def get_sig(c: Callable) -> inspect.Signature:
-    '''Get the signature of a function.
+def get_sig(c: Callable, *, annotation_format: Format = Format.VALUE) -> inspect.Signature:
+    '''Get a cached signature in the requested annotation format.
 
-       This is identical to inspect.signature(c), except that it uses
-       a LRU cache to avoid wasting time on repeated calls.'''
-    return inspect.signature(c)
+       VALUE retains inspect.signature() behavior for type inference.
+       STRING permits inspecting arity without evaluating annotations.'''
+    return inspect.signature(c, annotation_format=annotation_format)
 
 
 def is_n_adic(c: Callable, n: int) -> bool:
     '''Check that a function takes exactly `n` parameters.'''
-    return len(get_sig(c).parameters) == n
+    return len(get_sig(c, annotation_format=Format.STRING).parameters) == n
 
 
 def is_1_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any], T]]:
