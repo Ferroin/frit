@@ -61,7 +61,7 @@ class LabelEntry(BaseModel):
     color: Annotated[str, Field(pattern=COLOR_REGEX)]
 
 
-LabelListAdapter = TypeAdapter(Annotated[Sequence[LabelEntry], Field(min_length=1)])
+LabelListAdapter: TypeAdapter[Sequence[LabelEntry]] = TypeAdapter(Annotated[Sequence[LabelEntry], Field(min_length=1)])
 
 REGEX_LIST = Annotated[Sequence[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
 
@@ -161,7 +161,7 @@ LAL = Annotated[
     Discriminator(lal_disc)
 ]
 
-LabelerMapAdapter = TypeAdapter(
+LabelerMapAdapter: TypeAdapter[Mapping[str, Sequence[LAL]]] = TypeAdapter(
     Annotated[
         Mapping[
             Annotated[
