@@ -46,7 +46,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         return self.__data[key]
 
     def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__data)  # type: ignore
+        return cast(Iterator[str], iter(self.__data))
 
     def get_value[T](self: Self, t: type[T], field: str, subfield: str | None = None) -> T:
         '''Get a value of the specified type from the specified field and subfield.

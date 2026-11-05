@@ -20,7 +20,7 @@ iNES_ROMS: Final = (
     '240pee.nes',
 )
 
-NES2_ROMS: Final[tuple[str]] = tuple()  # type: ignore
+NES2_ROMS: Final[tuple[str, ...]] = ()
 
 NES_ROMS: Final = iNES_ROMS + NES2_ROMS
 

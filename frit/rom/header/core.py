@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from .data import HeaderData, HeaderDataMeta
 from .exceptions import BadHeader
-from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta
-from ...struct import Data, Structure
+from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
+from ...struct import Structure
 from ...types.info import ObjectInfo, infodict
 from ...types.meta import MetaBase, _BaseMetaInfo
 from ...util import file_size
@@ -478,7 +478,7 @@ class VariableHeader(
                     fields[f.name] = v[f.name]
                 case HeaderFieldSequenceMeta():
                     max_fields = f.max_count
-                    items: list[Data] = []
+                    items: HeaderFieldSequence = []
 
                     if max_fields is None:
                         max_fields = 65536
@@ -497,7 +497,7 @@ class VariableHeader(
                     if len(items) < f.min_count:
                         raise BadHeader(f'Insufficient copies of field {f.name}')
 
-                    fields[f.name] = items  # type: ignore
+                    fields[f.name] = items
                 case _:
                     raise RuntimeError
 

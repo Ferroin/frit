@@ -11,7 +11,7 @@ import types
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 
 from ..struct import byte_order_transform
 from ..util import copy_file_data
@@ -45,7 +45,7 @@ class ROMConverter:
         if rom.META.id in self.__converters:
             return self.__converters[rom.META.id](rom, target)
 
-        return NotImplemented  # type: ignore
+        return cast(None | types.NotImplementedType, NotImplemented)
 
     @property
     def formats(self: Self) -> frozenset[str]:

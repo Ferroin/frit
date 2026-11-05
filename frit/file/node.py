@@ -26,7 +26,7 @@ from ..types.info import ObjectInfo, infodict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Container as SupportsContains, Generator, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
@@ -139,10 +139,10 @@ class Node(ObjectInfo):
         match other:
             case Node(p):
                 if isinstance(p, type(self.path)):
-                    return p in self.path  # type: ignore
+                    return p in cast(SupportsContains[Path], self.path)
             case Path():
                 if isinstance(other, type(self.path)):
-                    return other in self.path  # type: ignore
+                    return other in cast(SupportsContains[Path], self.path)
 
         return False
 

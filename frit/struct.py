@@ -838,8 +838,8 @@ class Structure:
                 if not isinstance(d, _FIELD_TYPES[f.type]):
                     raise ValueError(f'Invalid type for field at index {idx}')
 
-            pack = _FIELD_PACKERS[f.type]
-            ret += pack(d, f)  # type: ignore
+            pack = cast(Callable[[int | float | bytes | Sequence[bool | int], Field], bytes], _FIELD_PACKERS[f.type])
+            ret += pack(d, f)
             idx += 1
 
         return bytes(ret)

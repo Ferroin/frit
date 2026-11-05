@@ -13,7 +13,7 @@ from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, ClassVar, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
@@ -34,7 +34,7 @@ class _ROMMeta(_FormatMeta):
     ra_hash: type[DeferredHash | FullHash]
     lr_crc: type[DeferredHash | FullHash]
     supports_softpatching: bool
-    converter: ROMConverter = dc_field(default_factory=ROMConverter)
+    converter: ROMConverter | None = dc_field(default_factory=ROMConverter)
 
 
 class FileSizeConstraint(ObjectInfo, Container, Hashable):
@@ -415,7 +415,7 @@ class ROM(
     def convert(cls: type[ROM], source: ROM, target: Path) -> None | types.NotImplementedType:
         '''Convert another ROM file to this format.'''
         if cls.META.converter is None:
-            return NotImplemented  # type: ignore
+            return cast(None | types.NotImplementedType, NotImplemented)
 
         return cls.META.converter(source, target)
 

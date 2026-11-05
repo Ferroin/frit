@@ -986,8 +986,9 @@ def test_Structure_unpack(case: tuple[Sample, ...]) -> None:
 
     for idx, item in enumerate(case):
         if item.field.type is FieldType.COMPOUND:
-            assert isinstance(parsed[idx], CompoundData)
-            assert dict(parsed[idx]) == item.value  # type: ignore
+            value = parsed[idx]
+            assert isinstance(value, CompoundData)
+            assert dict(value) == item.value
         else:
             assert parsed[idx] == item.value
 

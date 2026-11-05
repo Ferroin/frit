@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-SNES_SWC_ROMS: Final[tuple[str]] = tuple()  # type: ignore
+SNES_SWC_ROMS: Final[tuple[str, ...]] = ()
 
 SNES_RAW_ROMS: Final[tuple[str]] = (
     '240pSuite.sfc',
