@@ -77,5 +77,6 @@ try:
         priority=1000,
     ):
         '''Libarchive-based container class for RAR archives.'''
+        __slots__ = ()
 except ImportError:
     pass

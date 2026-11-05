@@ -10,10 +10,12 @@ from ...types.exceptions import FRITException
 
 class PatchError(FRITException):
     '''Raised when there is an error loading or applying a patch.'''
+    __slots__ = ()
 
 
 class InvalidPatch(PatchError):
     '''Raised when a patch file is invalid.'''
+    __slots__ = ()
 
 
 class InvalidSource(PatchError):
@@ -24,10 +26,12 @@ class InvalidSource(PatchError):
        that it doesn’t get applied to the wrong file. This exception
        is raised to indicate that the source file does not match this
        information.'''
+    __slots__ = ()
 
 
 class InvalidTarget(PatchError):
     '''Raised during patch generation when a patch cannot be constructed due to issues with the target file.'''
+    __slots__ = ()
 
 
 class ApplyFailed(PatchError):
@@ -38,3 +42,4 @@ class ApplyFailed(PatchError):
        in turn typically means you have a malformed patch (though it
        might also mean that you applied the patch to the wrong source
        file and this was not caught earlier due to a checksum collision).'''
+    __slots__ = ()

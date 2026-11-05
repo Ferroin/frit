@@ -131,6 +131,7 @@ class FieldType(Enum):
        parsed as big-endian, and the subfields are always processed in
        that order as well. Endianess is ignored.
        '''
+    __slots__ = ()
     INTEGER = auto()
     SIGNED_INTEGER = auto()
     BEATS_VARIABLE_INTEGER = auto()
@@ -156,6 +157,7 @@ class CompoundFieldType(Enum):
        BCD indicates a unsigned bit-packed fixed-width BCD
        encoded integer. The size parameter is the number of bits in
        the integer and must be a multiple of 4. Parsed to an int.'''
+    __slots__ = ()
     BOOLEAN = auto()
     INTEGER = auto()
     BCD = auto()

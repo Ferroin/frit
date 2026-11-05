@@ -54,6 +54,11 @@ class BaseHeader(
     '''Base class used to represent a header for a ROM.
 
        Provides a mapping from data names to data values.'''
+    __slots__ = (
+        '_fields',
+        '_offset',
+        '_raw',
+    )
     META: ClassVar[_HeaderMetaBase]
 
     @classmethod
@@ -302,6 +307,7 @@ class FixedHeader(
     base=True,
 ):
     '''Base class for fixed-length headers.'''
+    __slots__ = ()
     META: ClassVar[_FixedHeaderMeta]
 
     @classmethod
@@ -415,6 +421,7 @@ class VariableHeader(
     base=True,
 ):
     '''Base class for variable length headers.'''
+    __slots__ = ()
     META: ClassVar[_VariableHeaderMeta]
 
     @classmethod

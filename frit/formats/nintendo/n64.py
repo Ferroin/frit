@@ -130,6 +130,7 @@ class N64CIC(StrEnum):
 
        DYNAMIC and XPLORE64 are special cases for specific
        debugging/cheating devices.'''
+    __slots__ = ()
     CIC6101 = '6101'
     CIC6102 = '6102 / 7101'
     CIC7102 = '7102'
@@ -150,6 +151,7 @@ class N64MediaType(StrEnum):
        game was commercially released that used this (F-Zero X).
 
        The Aleck64 was an arcade hardware platform based on the N64.'''
+    __slots__ = ()
     GAME_PAK = 'Game Pak'
     DISK = '64DD Disk'
     EXPANDABLE_PAK = 'Expandable Game: Game Pak Part'
@@ -160,6 +162,7 @@ class N64MediaType(StrEnum):
 
 class N64Region(StrEnum):
     '''Enumerable of regions for Nintendo 64 ROMs.'''
+    __slots__ = ()
     ALL = 'All'
     AUSTRALIA = 'Australia'
     BRAZIL = 'Brazil'
@@ -746,6 +749,7 @@ class N64NativeHeader(
     data=N64_HEADER_DATA,
 ):
     '''ROM header class for Nintendo 64 cartridge dumps in native byte order.'''
+    __slots__ = ()
 
 
 class N64LittleEndianHeader(
@@ -759,6 +763,7 @@ class N64LittleEndianHeader(
     data=N64_HEADER_DATA,
 ):
     '''ROM header class for Nintendo 64 cartridge dumps in little-endian byte order.'''
+    __slots__ = ()
 
 
 class N64BSHeader(
@@ -772,6 +777,7 @@ class N64BSHeader(
     data=N64_HEADER_DATA,
 ):
     '''ROM header class for Nintendo 64 cartridge dumps in byte-swapped byte order.'''
+    __slots__ = ()
 
 
 class N64LEMD5(
@@ -887,6 +893,8 @@ class N64Native(
     }),
 ):
     '''Class for N64 ROMs in native (big endian) format.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[N64Native],
@@ -923,6 +931,8 @@ class N64LittleEndian(
     }),
 ):
     '''Class for N64 ROMs in little endian format.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[N64LittleEndian],
@@ -961,6 +971,8 @@ class N64ByteSwapped(
     }),
 ):
     '''Class for N64 ROMs in byte swapped format.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[N64ByteSwapped],
@@ -1014,6 +1026,8 @@ class N64DD(
     lr_crc=LibRetroCRC,
 ):
     '''Class for 64DD disk image ROMs.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[N64DD],

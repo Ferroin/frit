@@ -82,6 +82,7 @@ BEATS_TRAILER_SIZE: Final = cast(int, BEATS_TRAILER.size)
 @unique
 class BPSActionID(IntEnum):
     '''Enumerable of BPS action IDs.'''
+    __slots__ = ()
     SOURCE_READ = 0
     TARGET_READ = 1
     SOURCE_COPY = 2

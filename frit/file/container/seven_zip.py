@@ -124,5 +124,6 @@ try:
         priority=900,
     ):
         '''Libarchive-based container class for 7-Zip archives.'''
+        __slots__ = ()
 except ImportError:
     pass

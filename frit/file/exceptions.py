@@ -10,4 +10,5 @@ from ..types.exceptions import FRITException
 
 class ROMFileException(FRITException):
     '''Class for exceptions rasied by ROM file handling code.'''
+    __slots__ = ()
     pass

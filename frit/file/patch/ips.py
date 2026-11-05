@@ -112,6 +112,7 @@ IPS32_RLE_RECORD_STRUCT: Final = Structure((
 
 class IPSType(Enum):
     '''IPS file type enumeration'''
+    __slots__ = ()
     CLASSIC = auto()
     IPS32 = auto()
 

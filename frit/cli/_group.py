@@ -27,6 +27,8 @@ class Group(click.Group):
        This does most of the same things that
        fvirt.commands._base.command.Command does, as well as adding a help
        command automatically and handling lazy-loading of commands.'''
+    __slots__ = ('__lazy_commands',)
+
     def __init__(
             self: Self,
             name: str,

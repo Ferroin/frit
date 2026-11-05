@@ -24,6 +24,7 @@ class _ROMHash(ABC):
 
        All actual hash classes should subclass FullHash or DeferredHash
        instead of this class.'''
+    __slots__ = ()
     NAME: ClassVar[str]
 
     @classmethod
@@ -47,6 +48,8 @@ class FullHash(
     '''Class for full hashes.
 
        A FullHash will have it’s update method called repeatedly with subsequent blocks of the data to be hashed.'''
+    __slots__ = ()
+
     @abstractmethod
     def update(self: Self, data: bytes) -> None:
         '''Update the hash state based on the specified data.'''
@@ -61,6 +64,8 @@ class DeferredHash(
        A deferred hash will have it’s update method called once after
        all FullHash instances have been processed for a ROM, and will
        be passed the ROM object to be hashed.'''
+    __slots__ = ()
+
     @abstractmethod
     def update(self: Self, rom: ROM) -> None:
         '''Update the hash state based on the ROM object.'''
@@ -150,6 +155,12 @@ class RAHeaderlessMD5(
 
        Matching is guranteed to be done on at least twice as many bytes
        as the requested header size.'''
+    __slots__ = (
+        '__has_header',
+        '__match_data',
+        '__matched',
+        '__state',
+    )
     _HEADER_SIZE: int
     _HEADER_REGEX: re.Pattern
 
@@ -202,6 +213,7 @@ class RANotSupported(
     name='Not Supported',
 ):
     '''Deferred has for marking a format as not supported by RetroAchievements.'''
+    __slots__ = ()
     def update(self: Self, rom: ROM) -> None: ...
 
     @property

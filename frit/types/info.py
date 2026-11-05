@@ -121,6 +121,9 @@ def _prep_serialize(value: infoprop) -> safe_infoprop:
 
 class ObjectInfo(ABC):
     '''Class representing an object with attached metadata.'''
+    # Subclasses use cached_property, which requires an instance dictionary.
+    __slots__ = ('__dict__',)
+
     @property
     @abstractmethod
     def info(self: Self) -> infodict:

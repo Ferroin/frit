@@ -121,6 +121,8 @@ class ROMPart(ABC):
 
        Provides a basic seekable file-like interface for reading the
        data from this part of the ROM.'''
+    __slots__ = ()
+
     def __enter__(self: Self) -> Self:
         return self
 
@@ -440,6 +442,8 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
     '''CompoundFormat class for ROM formats.
 
        This will auto-register the format on creation.'''
+    __slots__ = ()
+
     def __init__(
         self: Self,
         /, *,

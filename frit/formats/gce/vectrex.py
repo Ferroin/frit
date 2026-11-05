@@ -137,6 +137,7 @@ class VectrexHeader(
 
        The ‘g GCE’ string at the start of the header must be valid
        for the class to recognize it.'''
+    __slots__ = ()
 
 
 class Vectrex(
@@ -165,3 +166,4 @@ class Vectrex(
        All Vectrex ROMs start with the exact string ‘g GCE’ in
        ASCII. This is usually followed immediately by a space and then
        a four-digit year indicating the copyright year.'''
+    __slots__ = ()

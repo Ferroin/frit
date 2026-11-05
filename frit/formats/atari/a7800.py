@@ -36,6 +36,7 @@ ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
 
 class A78Mapper(Enum):
     '''Enumerable of recognized A78 Mappers'''
+    __slots__ = ()
     Linear = 0x00
     SuperGame = 0x01
     Activision = 0x02
@@ -391,6 +392,7 @@ class A78Header(
        - The requisite magic numbers at offsets 0x01 and 0x64 are present and correct.
 
        This class supports version 1, 3, and 4 headers.'''
+    __slots__ = ()
 
 
 class A78RAHash(
@@ -403,6 +405,7 @@ class A78RAHash(
        RA looks for the exact ASCII string 'ATARI7800' starting at offset
        0x01 within the file. If found it skips the first 128 bytes,
        if not it hashes the whole file.'''
+    __slots__ = ()
 
 
 class Atari7800Headered(
@@ -432,6 +435,7 @@ class Atari7800Headered(
        specific structure, which includes information about the cartridge
        type, supported controllers, and numerous other things an emulator
        needs to know to run the ROM.'''
+    __slots__ = ()
 
 
 class Atari7800Headerless(
@@ -458,6 +462,7 @@ class Atari7800Headerless(
 
        These are functionally just raw code dumps with little to no
        recognizable structure.'''
+    __slots__ = ()
 
 
 Atari7800: Final = CompoundROMFormat(

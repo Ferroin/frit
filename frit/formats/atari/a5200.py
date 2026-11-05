@@ -37,3 +37,4 @@ class Atari5200(
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
        but this is not a hard requirement.'''
+    __slots__ = ()

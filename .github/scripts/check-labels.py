@@ -56,6 +56,7 @@ YAML = Yaml(typ='safe')
 
 
 class LabelEntry(BaseModel):
+    __slots__ = ()
     name: Annotated[str, Field(pattern=LABEL_REGEX)]
     description: Annotated[str, Field(min_length=1, max_length=100)]
     color: Annotated[str, Field(pattern=COLOR_REGEX)]
@@ -67,18 +68,22 @@ REGEX_LIST = Annotated[Sequence[Annotated[str, Field(min_length=1)]], Field(min_
 
 
 class ChangedFiles1(BaseModel):
+    __slots__ = ()
     any_glob_to_any_file: REGEX_LIST = Field(alias='any-glob-to-any-file')
 
 
 class ChangedFiles2(BaseModel):
+    __slots__ = ()
     any_glob_to_all_files: REGEX_LIST = Field(alias='any-glob-to-all-files')
 
 
 class ChangedFiles3(BaseModel):
+    __slots__ = ()
     all_globs_to_any_file: REGEX_LIST = Field(alias='all-globs-to-any-file')
 
 
 class ChangedFiles4(BaseModel):
+    __slots__ = ()
     all_globs_to_all_files: REGEX_LIST = Field(alias='all-globs-to-all-files')
 
 
@@ -106,14 +111,17 @@ CF = Annotated[
 
 
 class ChangedFilesEntry(BaseModel):
+    __slots__ = ()
     changed_files: Annotated[Sequence[CF], Field(min_length=1, max_length=1)] = Field(alias='changed-files')
 
 
 class HeadBranchEntry(BaseModel):
+    __slots__ = ()
     head_branches: REGEX_LIST = Field(alias='head-branches')
 
 
 class BaseBranchEntry(BaseModel):
+    __slots__ = ()
     base_branches: REGEX_LIST = Field(alias='base-branches')
 
 
@@ -138,10 +146,12 @@ LL = Annotated[
 
 
 class LabelAnyLimits(BaseModel):
+    __slots__ = ()
     any: Annotated[Sequence[LL], Field(min_length=1)]
 
 
 class LabelAllLimits(BaseModel):
+    __slots__ = ()
     all: Annotated[Sequence[LL], Field(min_length=1)]
 
 

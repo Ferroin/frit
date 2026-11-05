@@ -10,7 +10,9 @@ from ..types.exceptions import FRITException
 
 class ROMException(FRITException):
     '''Base class for other ROM handling exceptions.'''
+    __slots__ = ()
 
 
 class ROMTooSmall(ROMException):
     '''Raised when a ROM is too small for the format it is being processed as.'''
+    __slots__ = ()

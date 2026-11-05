@@ -38,6 +38,7 @@ class Zstd(
     priority=1000,
 ):
     '''Container class for handling of Zstd compressed files.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

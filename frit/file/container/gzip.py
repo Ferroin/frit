@@ -31,6 +31,7 @@ class GZip(
     priority=1000,
 ):
     '''Container class for handling of GZip compressed files.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

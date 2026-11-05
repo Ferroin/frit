@@ -10,4 +10,5 @@ from ...types.format import InvalidFormat
 
 class BadHeader(InvalidFormat):
     '''Raised to indicate that an invalid ROM header was encountered.'''
+    __slots__ = ()
     pass

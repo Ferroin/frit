@@ -34,6 +34,7 @@ class _BaseMetaInfo(ObjectInfo):
 
 class MetaBase:
     '''Base class for classes that add metainformation.'''
+    __slots__ = ()
     META: ClassVar[_BaseMetaInfo]
 
     @classmethod

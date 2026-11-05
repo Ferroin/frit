@@ -71,6 +71,7 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
        separate components of the flag.
 
        Includes a custom __str__() implementation to produce a user-friendly '''
+    __slots__ = ()
     NES = auto()
     FAMICOM = NES
     PC10 = auto()
@@ -217,6 +218,7 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
 
 class NESPPUTiming(StrEnum):
     '''Enumeration of PPU timings for iNES headers.'''
+    __slots__ = ()
     RP2C02 = 'RP2C02'
     RP2C07 = 'RP2C07'
     MULTI_REGION = 'Multi-Region'
@@ -940,6 +942,7 @@ class iNESHeader(
 
        When validating the header, this class checks that:
        - The magic number at the start of the header is correct.'''
+    __slots__ = ()
 
 
 class iNESRAHash(
@@ -952,6 +955,7 @@ class iNESRAHash(
        RA looks for the exact byte string b'NES\\x1a' starting at offset
        0x00 within the file. If found it skips the first 16 bytes,
        if not it hashes the whole file.'''
+    __slots__ = ()
 
 
 class iNES(
@@ -975,6 +979,7 @@ class iNES(
     lr_crc=LibRetroCRC,
 ):
     '''Class for NES ROMs with classic iNES headers.'''
+    __slots__ = ()
 
 
 class NES2(
@@ -998,6 +1003,8 @@ class NES2(
     lr_crc=LibRetroCRC,
 ):
     '''Class for NES ROMs with NES 2.0 headers.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[HeaderROM],
@@ -1034,6 +1041,7 @@ class NESRaw(
     }),
 ):
     '''Class for NES ROMs without headers.'''
+    __slots__ = ()
 
 
 NES: Final = CompoundROMFormat(

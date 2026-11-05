@@ -77,6 +77,8 @@ class NoIntroInfo(
     regex=NO_INTRO_REGEX,
 ):
     '''Class for parsed values from a No-Intro formatted name.'''
+    __slots__ = ()
+
     def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
         ret = cast(dict[str, NAME_INFO_VALUE], fields)
 

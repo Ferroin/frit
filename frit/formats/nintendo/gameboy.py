@@ -46,6 +46,7 @@ GB_CART_SIZE: Final = FileSizeConstraint(
 
 class CGB(StrEnum):
     '''Enumerable of CGB support statuses'''
+    __slots__ = ()
     SUPPORTED = 'Supported'
     EXCLUSIVE = 'CGB Only'
     UNSUPPORTED = 'Unsupported'
@@ -56,6 +57,7 @@ class GBCartType(Flag, boundary=FlagBoundary.STRICT):
     '''Flag enumerable representing mapper types.
 
        Includes a custom __str__() implementation for user-friendly representations.'''
+    __slots__ = ()
     ROM = auto()
     MBC1 = auto()
     MBC2 = auto()
@@ -113,6 +115,7 @@ class GBCartType(Flag, boundary=FlagBoundary.STRICT):
 
 class GBDestination(StrEnum):
     '''Enumerable of destination code values'''
+    __slots__ = ()
     JAPAN = 'Japan (and possibly overseas)'
     OVERSEAS = 'Overseas only'
 
@@ -521,6 +524,7 @@ class GBHeader(
        - The header is exactly 0x50 bytes long.
        - The first 24 bytes of the Nintendo logo at offset 0x04 are correct.
        - The header checksum is correct.'''
+    __slots__ = ()
 
 
 class GameBoyCGBUnsupported(
@@ -544,6 +548,7 @@ class GameBoyCGBUnsupported(
     lr_crc=LibRetroCRC,
 ):
     '''Class for GameBoy format ROMs that only support original hardware.'''
+    __slots__ = ()
 
 
 class GameBoyCGBSupported(
@@ -568,6 +573,8 @@ class GameBoyCGBSupported(
     lr_crc=LibRetroCRC,
 ):
     '''Class for GameBoy format ROMs with GameBoy Color support.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -615,6 +622,8 @@ class GameBoyColor(
     lr_crc=LibRetroCRC,
 ):
     '''Class for GameBoyColor format ROMs'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

@@ -31,6 +31,7 @@ class Bzip2(
     priority=1000,
 ):
     '''Container class for handling of Bzip2 compressed files.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

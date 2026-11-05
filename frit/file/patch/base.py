@@ -323,6 +323,8 @@ class CreatablePatch(
     base=True,
 ):
     '''Mixin for patch formats which support patch creation.'''
+    __slots__ = ()
+
     @classmethod
     def __init_subclass__(
         cls: type[CreatablePatch],

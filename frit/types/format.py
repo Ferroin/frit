@@ -31,6 +31,7 @@ _logger: Final = logging.getLogger(__name__)
 
 class InvalidFormat(FRITException):
     '''Raised when trying to create a FormatBase instance from a file that does not match the format.'''
+    __slots__ = ()
 
 
 @unique
@@ -70,6 +71,7 @@ class FormatMatch(IntEnum):
        the extension matches or not).
 
        FULL_MATCH means that the file extension and structure match.'''
+    __slots__ = ()
     BAD_STRUCTURE = auto()
     INVALID = auto()
     NO_MATCH = auto()
@@ -125,6 +127,7 @@ class FormatBase(
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
        same restrictions as IDs.'''
+    __slots__ = ()
     META: ClassVar[_FormatMeta]
     _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any]], FormatMatch]]
 
@@ -433,6 +436,8 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
        - Checking membership will return True if any registered format
          ID or alias of a registered format ID matches.
        - Length computation and iteration ignore aliases.'''
+    __slots__ = ()
+
     def __getitem__(self: Self, key: Any) -> type[T] | CompoundFormat[T, M]:
         if key in self._formats:
             return self._formats[key]
@@ -493,6 +498,8 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
        This is functionally identical to the regular AutodetectionRegistry
        class, but without support for registering CompoundFOrmat
        instances.'''
+    __slots__ = ()
+
     def __getitem__(self: Self, key: Any) -> type[T]:
         try:
             return self._formats[key]

@@ -17,6 +17,7 @@ import yaml
 @unique
 class ExitStatus(IntEnum):
     '''Enumerable of exit statuses, to make it easier to understand code.'''
+    __slots__ = ()
     SUCCESS = 0
     BAD_ARGUMENTS = 1
     FAILED_TO_OPEN_FILE = 2

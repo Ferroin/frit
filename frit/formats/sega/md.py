@@ -66,6 +66,7 @@ MD_FILE_SIZE: Final = FileSizeConstraint(
 
 class MDSystemType(StrEnum):
     '''Enumerable of system types for MD ROMs'''
+    __slots__ = ()
     MEGA_DRIVE = 'Sega Mega Drive / Genesis'
     GENESIS = 'Sega Mega Drive / Genesis'
     SEGA32X = 'Sega 32X'
@@ -81,6 +82,7 @@ class MDSystemType(StrEnum):
 
 class MDSoftwareType(StrEnum):
     '''Enumerable of software types for MD ROMs'''
+    __slots__ = ()
     GAME = 'Game'
     AID = 'Aid'
     TMSS_BOOT = 'Boot ROM (TMSS)'
@@ -90,6 +92,7 @@ class MDSoftwareType(StrEnum):
 
 class MDDevice(StrEnum):
     '''Flag enumerable of devices for device support field'''
+    __slots__ = ()
     CONTROLLER_3_BUTTON = '3-button controller'
     CONTROLLER_6_BUTTON = '6-button controller'
     CONTROLLER_MASTER_SYSTEM = 'Master System controller'
@@ -113,6 +116,7 @@ class MDRegion(Flag, boundary=FlagBoundary.STRICT):
     '''Flag enumeration of regions for MD ROMs
 
        Includes custom __str__() method for user-friendly output.'''
+    __slots__ = ()
     JAPAN = 0x1
     INVALID = 0x2
     AMERICAS = 0x4
@@ -126,6 +130,7 @@ class MDModemRegion(Flag, boundary=FlagBoundary.STRICT):
     '''Flag enumeration of modem support regions for MD ROMs
 
        Includes custom __str__() method for user-friendly output.'''
+    __slots__ = ()
     JAPAN = auto()
     JAPAN_MIC = auto()
     OVERSEAS = auto()
@@ -689,6 +694,7 @@ class MDHeader(
        - The ROM end address is no larger than 0x003FFFFF (this is the
          max size of the ROM region of the memory map)
        - The ROM start address and RAM addresses are valid'''
+    __slots__ = ()
 
 
 class TMSSBoot(
@@ -713,6 +719,8 @@ class TMSSBoot(
     lr_crc=LibRetroCRC,
 ):
     '''Class for TMSS Boot ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -748,6 +756,8 @@ class MCDBoot(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega Mega CD Boot ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -790,6 +800,8 @@ class MegaDrive(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Mega Drive / Genesis format ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -832,6 +844,8 @@ class Pico(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega Pico format ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -864,6 +878,8 @@ class Sega32X(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega 32X format ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -897,6 +913,8 @@ class TeraDrive68k(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega TeraDrive format ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -930,6 +948,8 @@ class TeraDrivex86(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega TeraDrive format ROM images.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

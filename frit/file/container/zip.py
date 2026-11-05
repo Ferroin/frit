@@ -88,5 +88,6 @@ try:
         priority=900,
     ):
         '''Libarchive-based container class for handling of ZIP archive files.'''
+        __slots__ = ()
 except ImportError:
     pass

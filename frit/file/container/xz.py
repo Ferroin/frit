@@ -33,6 +33,7 @@ class XZ(
     priority=1000,
 ):
     '''Container class for handling of XZ/LZMA compressed files.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

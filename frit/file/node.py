@@ -176,6 +176,8 @@ class Node(ObjectInfo):
 
 class DirectoryBase(Node, ABC):
     '''Base class for Node subclasses that are directory-like.'''
+    __slots__ = ()
+
     @property
     @abstractmethod
     def children(self: Self) -> Sequence[Node]:
@@ -184,6 +186,8 @@ class DirectoryBase(Node, ABC):
 
 class Directory(DirectoryBase):
     '''Node subclass for directories.'''
+    __slots__ = ()
+
     @property
     def children(self: Self) -> Sequence[Node]:
         return tuple([
@@ -193,6 +197,8 @@ class Directory(DirectoryBase):
 
 class FileBase(Node, ABC):
     '''Base class for Node subclasses that are file-like.'''
+    __slots__ = ()
+
     def copy_to(self: Self, target: WRBinary) -> None:
         '''Copy the file data to a target file-like object.'''
         with self.open('r') as source:
@@ -218,6 +224,7 @@ class FileBase(Node, ABC):
 
 class File(FileBase):
     '''Node subclass representing a regular file.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 
@@ -242,6 +249,7 @@ class Container(
 
        Actual implementations should inherit from the Archive or
        CompressedFile base classes instead.'''
+    __slots__ = ()
     META: ClassVar[_ContainerMeta]
 
     def __init__(self: Self, path: Path | str) -> None:
@@ -326,6 +334,8 @@ class Container(
 
 class WritableContainer(ABC):
     '''Base class for all writable container types.'''
+    __slots__ = ()
+
     @classmethod
     @abstractmethod
     def create(cls: type[WritableContainer], source: Container | Path | Node, target: Path) -> Container:
@@ -337,6 +347,8 @@ class CompressedFile(
     base=True,
 ):
     '''Base class for compressed files.'''
+    __slots__ = ()
+
     def extract_all(self: Self, path: Path | Node) -> None:
         self.extract(path)
 
@@ -356,6 +368,8 @@ class WritableCompressedFile(
     base=True,
 ):
     '''Base class for writable archive types.'''
+    __slots__ = ()
+
     @classmethod
     @abstractmethod
     def create(cls: type[WritableCompressedFile], source: Container | Path | Node, target: Path) -> CompressedFile:
@@ -417,6 +431,8 @@ class Archive(
     base=True
 ):
     '''Base class for archive files.'''
+    __slots__ = ()
+
     @property
     @abstractmethod
     def members(self: Self) -> Sequence[str]:
@@ -543,6 +559,8 @@ class WritableArchive[AT](
     base=True,
 ):
     '''Base class for writable archive types.'''
+    __slots__ = ()
+
     @classmethod
     def create(cls: type[WritableArchive], source: Container | Path | Node, target: Path) -> Archive:
         '''Create a new archive from the source.
@@ -697,6 +715,8 @@ class ArchiveMemberBase(Node, ABC):
 
 class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
     '''Node class for directories within archive files.'''
+    __slots__ = ()
+
     @property
     def children(self: Self) -> Sequence[Node]:
         members = self.archive.members
@@ -713,6 +733,7 @@ class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
 
 class ArchiveMemberFile(ArchiveMemberBase, FileBase):
     '''Node class for files within archive files.'''
+    __slots__ = ()
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

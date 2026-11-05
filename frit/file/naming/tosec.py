@@ -172,6 +172,8 @@ class TOSECInfo(
     regex=TOSEC_REGEX,
 ):
     '''Class for parsed values for a TOSEC formatted name.'''
+    __slots__ = ()
+
     def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NAME_INFO_VALUE]:
         ret = cast(dict[str, NAME_INFO_VALUE], fields)
 

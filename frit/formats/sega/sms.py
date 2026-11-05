@@ -59,6 +59,7 @@ SDSC_STRING_REGEX: Final = re.compile(rb'^([^\0]+?)\0')
 
 class SMSRegion(StrEnum):
     '''Enumerable of regions for SMS/GG games'''
+    __slots__ = ()
     JAPAN = 'Japan'
     EXPORT = 'Export'
     INTERNATIONAL = 'International'
@@ -67,6 +68,7 @@ class SMSRegion(StrEnum):
 
 class SMSSystemType(StrEnum):
     '''Enumerable of system types for SMS/GG games'''
+    __slots__ = ()
     MASTER_SYSTEM = 'Master System'
     GAME_GEAR = 'Game Gear'
     UNKNOWN = 'Unknown'
@@ -341,6 +343,7 @@ class SMSHeader(
 
        When validating the header, this class checks that:
        - The ‘TMR SEGA’ text is correct.'''
+    __slots__ = ()
 
 
 def _validate_cm_rom_size(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -517,6 +520,7 @@ class CodemastersHeader(
        - The checksum is valid.
        - The header is followed by the 'TMR SEGA' string that marks the
          start of a regular SMS header.'''
+    __slots__ = ()
 
 
 def _parse_sdsc_version(header: BaseHeader) -> str:
@@ -691,6 +695,7 @@ class SDSCHeader(
        - The ROM version and release date are valid BCD
        - The header is followed by the 'TMR SEGA' string that marks the
          start of a regular SMS header.'''
+    __slots__ = ()
 
 
 class MasterSystem(
@@ -720,6 +725,8 @@ class MasterSystem(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega Master System ROMs.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
@@ -757,6 +764,8 @@ class GameGear(
     lr_crc=LibRetroCRC,
 ):
     '''Class for Sega Game Gear ROMs.'''
+    __slots__ = ()
+
     @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],

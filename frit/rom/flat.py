@@ -418,6 +418,7 @@ class HeaderROM(
 
        Provides the same named parts as FlatROM, except that the `data`
        part contains the ROM data without the copier header.'''
+    __slots__ = ()
     META: ClassVar[_HeaderROMMeta]
 
     def __init__(

@@ -49,6 +49,7 @@ GBA_HEADER_REGEX: Final = re.compile(rb'''
 
 class GBACartType(StrEnum):
     '''Enumerable of GBA cartridge types'''
+    __slots__ = ()
     NORMAL_A = 'Normal cartridge (Rev A)'
     NORMAL_B = 'Normal cartridge (Rev B)'
     CLASSIC_NES = 'Famicom/Classic NES Series cartridge'
@@ -63,6 +64,7 @@ class GBACartType(StrEnum):
 
 class GBARegion(StrEnum):
     '''Enumerable of GBA regions/languages'''
+    __slots__ = ()
     ANY = 'Any'
     ENGLISH = 'USA/English'
     EUROPE = 'Europe'
@@ -305,6 +307,7 @@ class GBAHeader(
        - The Nintendo logo at offset 0x04 is correct.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
        - The header checksum is correct.'''
+    __slots__ = ()
 
 
 class GameBoyAdvance(
@@ -341,3 +344,4 @@ class GameBoyAdvance(
        smaller. The class limits things to at least 1 KiB, but it’s
        technically possible to have an even smaller ROM file (though
        you couldn’t do much with it).'''
+    __slots__ = ()

@@ -55,6 +55,8 @@ class HelpCommand(click.Command):
        This handles creation of the actual command callback, as well
        as collation of the list of commands in the group, handling of
        secondary topics, and even setup of arguments.'''
+    __slots__ = ()
+
     def __init__(
             self: Self,
             group: Group,

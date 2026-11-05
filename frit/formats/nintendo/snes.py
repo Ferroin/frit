@@ -262,12 +262,14 @@ class SWCHeader(
        - The parts that are supposed to be null bytes are indeed null bytes.
        - The magic numbers are correct.
        - The ROM size is correct.'''
+    __slots__ = ()
 
 
 class SNESHeaderOffset(IntEnum):
     '''Enumeration of valid SNES ROM header offsets.
 
        These must be defined in descending order.'''
+    __slots__ = ()
     ExHiROM_SWC = 0x4101b0
     ExHiROM = 0x40ffb0
     HiROM_SWC = 0x0101b0
@@ -278,6 +280,7 @@ class SNESHeaderOffset(IntEnum):
 
 class SNESMapMode(StrEnum):
     '''Enumerable of mapping modes for SNES ROMs.'''
+    __slots__ = ()
     LoROM = 'LoROM'
     HiROM = 'HiROM'
     SA1 = 'SA-1'
@@ -289,6 +292,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
     '''Flag enumerable representing cartridge chipset.
 
        Includes a custom __str__() implementation for user-friendly representations.'''
+    __slots__ = ()
     ROM = auto()
     RAM = auto()
     BATTERY = auto()
@@ -337,6 +341,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
 
 class SNESRegion(StrEnum):
     '''Enumeration of SNES ROM regions.'''
+    __slots__ = ()
     AUSTRALIA = 'Australia'
     BRAZIL = 'Brazil'
     CANADA = 'Canada'
@@ -895,6 +900,7 @@ class SNESCartHeader(
        The checksum and it’s complement are intentionally not validated,
        as it is not unusual for them to be wrong in ROM hacks or homebrew
        content.'''
+    __slots__ = ()
 
 
 class SNESRAHash(
@@ -973,6 +979,7 @@ class SNESHeadered(
     lr_crc=LibRetroCRC,
 ):
     '''Format class for SNES ROMs with SWC copier headers.'''
+    __slots__ = ()
 
 
 class SNESRaw(
@@ -1005,6 +1012,7 @@ class SNESRaw(
     }),
 ):
     '''Format class for raw SNES ROMs.'''
+    __slots__ = ()
 
 
 SNES: Final = CompoundROMFormat(

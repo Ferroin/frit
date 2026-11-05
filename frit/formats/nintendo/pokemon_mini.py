@@ -126,6 +126,7 @@ class MiniHeader(
        - ‘MN’ is found in the right place.
        - ‘NINTENDO’ is found in the right place.
        - ‘2P’ is found in the right place'''
+    __slots__ = ()
 
 
 class PokemonMini(
@@ -159,3 +160,4 @@ class PokemonMini(
 
        This, in turn, means that they have to be at least 0x21CF bytes
        in size to be valid.'''
+    __slots__ = ()
