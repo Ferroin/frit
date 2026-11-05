@@ -1,7 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.file.naming.tosec'''
+'''Tests for frit.file.naming.tosec.
+
+   Examples follow the Single Image Sets sections of the published TOSEC Naming Convention:
+   https://www.tosecdev.org/tosec-naming-convention
+'''
 
 from __future__ import annotations
 

@@ -1,7 +1,12 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.file.naming.redump'''
+'''Tests for frit.file.naming.redump.
+
+   Disc numbering follows the Redump General Guide:
+   https://wiki.redump.info/General_Moderation_Guide#Disc_number
+   Undocumented mastering-code syntax is tested as a compatibility behavior.
+'''
 
 from __future__ import annotations
 
@@ -79,7 +84,7 @@ _REDUMP_REQUIRED_FIELDS: Final = {
         },
     ),
     (
-        'Legend of ReDump, The (World) (Disc A)',
+        'Legend of ReDump, The (World) (Disc 2)',
         _REDUMP_REQUIRED_FIELDS | {
             'disc_index',
         },

@@ -1,7 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.file.naming.nointro'''
+'''Tests for frit.file.naming.nointro.
+
+   Naming examples follow sections 3.1 through 3.11 of the official 2007-10-30 convention:
+   https://datomatic.no-intro.org/stuff/The%20Official%20No-Intro%20Convention%20(20071030).pdf
+'''
 
 from __future__ import annotations
 
@@ -58,7 +62,7 @@ _NO_INTRO_REQUIRED_FIELDS: Final = {
         _NO_INTRO_REQUIRED_FIELDS,
     ),
     (
-        'Legend of No-Intro, The (Japan) (En)',
+        'Legend of No-Intro, The (Europe) (Fr,De)',
         _NO_INTRO_REQUIRED_FIELDS | {
             'language',
         },
@@ -70,7 +74,7 @@ _NO_INTRO_REQUIRED_FIELDS: Final = {
         },
     ),
     (
-        'Legend of No-Intro, The (Europe) (En,De,Es,Fr,It)',
+        'Legend of No-Intro, The (Europe) (En,Fr,De,Es,It)',
         _NO_INTRO_REQUIRED_FIELDS | {
             'language',
         },
@@ -106,7 +110,7 @@ _NO_INTRO_REQUIRED_FIELDS: Final = {
         },
     ),
     (
-        'Legend of No-Intro, The (World) (Proto 2)',
+        'Legend of No-Intro, The (World) (Proto2)',
         _NO_INTRO_REQUIRED_FIELDS | {
             'development_status',
         },
