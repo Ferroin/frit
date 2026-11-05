@@ -20,7 +20,7 @@ from ..util import copy_file_data
 if TYPE_CHECKING:
     from typing import Final, Self
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 class CompressedTempFile(RWFileBase):
@@ -126,7 +126,7 @@ class SpooledCompressedTempFile(RWFileBase):
         if self.__mem.closed:
             return
 
-        _logger.debug(f'Tempfile size exceeded {self.__max_size} bytes, rolling over to disk')
+        _LOGGER.debug(f'Tempfile size exceeded {self.__max_size} bytes, rolling over to disk')
 
         cur = self.__mem.tell()
         self.__mem.seek(0x0, os.SEEK_SET)

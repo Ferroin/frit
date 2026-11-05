@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from .. import FileObjectInfo
     from ..node import Node
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=32)
@@ -35,7 +35,7 @@ def get_autopatches(path: Path | Node) -> Sequence[Node]:
     if isinstance(path, Path):
         path = get_node(path)
 
-    _logger.info(f'Collecting autodetected patches for softpatching of {path.path}')
+    _LOGGER.info(f'Collecting autodetected patches for softpatching of {path.path}')
 
     for item in path.parent.children:
         if any(item.path.name.startswith(f'{path.path.stem}{x}') for x in REGISTRY.extensions):
@@ -56,7 +56,7 @@ def load_patch(path: Path | FileObjectInfo, cls: type[Patch]) -> Patch:
     return cls(path)
 
 
-__all__ = (
+__all__: Final = (
     'ApplyFailed',
     'bps',
     'CreatablePatch',

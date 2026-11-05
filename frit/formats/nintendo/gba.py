@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 GBA_HEADER_REGEX: Final = re.compile(rb'''
 ....                                                             # Entry point
@@ -137,7 +137,7 @@ def _parse_gba_region(header: BaseHeader) -> GBARegion:
 
 def gba_header_checksum(data: bytes) -> int:
     '''Calculate the GBA header checksum of the given data.'''
-    _logger.info('Computing GameBoy Advance cartridge header checksum')
+    _LOGGER.info('Computing GameBoy Advance cartridge header checksum')
     csum = 0
 
     for i in range(0xa0, 0xbd):

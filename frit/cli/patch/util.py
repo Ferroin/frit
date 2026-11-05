@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 PATCH_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
 
@@ -29,7 +29,7 @@ def get_creatable_patch(ctx: click.Context, fmt: str) -> CreatablePatch:
     p = cast(CreatablePatch | Patch, REGISTRY[fmt])
 
     if not isinstance(p, CreatablePatch):
-        log_message(_logger, logging.ERROR, f'{fmt} does not support patch creation')
+        log_message(_LOGGER, logging.ERROR, f'{fmt} does not support patch creation')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     return p
@@ -52,24 +52,24 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                 logging.info(f'Parsing {path} as a {fmt} patch')
                 return load_patch(path, REGISTRY[fmt])
             except (OSError, IOError):
-                log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except InvalidPatch:
-                log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
+                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
                 ctx.exit(ExitStatus.BAD_PATCH)
         else:
-            log_message(_logger, logging.ERROR, f'{fmt} is not a recognized patch format')
+            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized patch format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         match REGISTRY.detect_format(path):
             case []:
-                log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
+                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(matched_fmt, _)]:
                 f = matched_fmt
             case formats:
-                log_message(_logger, logging.ERROR, f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                log_message(_LOGGER, logging.ERROR, f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
                 f = REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
@@ -79,8 +79,8 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
         try:
             return load_patch(path, f)
         except FRITException:
-            log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} failed')
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
-        log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

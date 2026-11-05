@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
@@ -417,7 +417,7 @@ def rahash(
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
 
     if rom.META.ra_hash.NAME == 'Not Supported':
-        log_message(_logger, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
+        log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
     click.echo(rom.hashes['ra_hash'])
@@ -493,7 +493,7 @@ def cb(ctx: click.Context) -> None:
     pass
 
 
-info: Final = Group(
+INFO: Final = Group(
     name='info',
     help='Commands for querying ROM information',
     callback=cb,

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary, RWBinaryFile
     from ...types.info import infodict
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 BEATS_HEADER: Final = Structure((
     Field(
@@ -322,7 +322,7 @@ class BPSPatch(
         out_buf = bytearray()
 
         for idx, action in enumerate(self._actions):
-            _logger.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
+            _LOGGER.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
 
             if len(out_buf) >= 65536:
                 target.write(out_buf)
@@ -384,7 +384,7 @@ class BPSPatch(
         if out_buf:
             target.write(out_buf)
 
-        _logger.info(f'Verifying successful application of patch {self.name}')
+        _LOGGER.info(f'Verifying successful application of patch {self.name}')
         if self._size != file_size(target):
             raise ApplyFailed
 

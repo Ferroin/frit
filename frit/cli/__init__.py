@@ -31,15 +31,19 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Final
 
-try:
-    import click  # noqa: F401
-    __click_available = True
-except ImportError:
-    __click_available = False
+
+def _click_available() -> bool:
+    '''Check whether the optional CLI dependency can be imported.'''
+    try:
+        import click  # noqa: F401
+    except ImportError:
+        return False
+
+    return True
 
 
-SUPPORTED: Final = __click_available
+SUPPORTED: Final = _click_available()
 
-__all__ = (
+__all__: Final = (
     'SUPPORTED',
 )

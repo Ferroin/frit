@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 N64_BE_HEADER_REGEX: Final = re.compile(rb'''
 \x80...           # PI BSD DOM1 config flags

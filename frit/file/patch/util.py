@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 CRC32_BLOCK_SIZE: Final = 1024 * 1024
 
@@ -42,7 +42,7 @@ def file_crc32(file: ROBinary) -> int:
     '''Calculate the CRC32 of a file.
 
        This works in blocks of 1 MiB at a time to limit memory usage.'''
-    _logger.info('Computing CRC32 checksum of file')
+    _LOGGER.info('Computing CRC32 checksum of file')
     sz = file_size(file)
     blocks = sz // CRC32_BLOCK_SIZE + 1
     cur = file.tell()

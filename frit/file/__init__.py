@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from .node import Node
     from ..types.file import ROBinaryFile
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -143,7 +143,7 @@ def open_file(
                         raise SoftPatchFailed(f'Invalid patch specification: {patch}')
 
                 new_data = tempfile.SpooledCompressedTempFile()
-                _logger.info(f'Softpatching {filename} with {applied_patches[-1].name}')
+                _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
                 applied_patches[-1].apply(patched, new_data)
                 patched = new_data
                 patched.seek(0x0)
@@ -163,7 +163,7 @@ def open_file(
         return ret
 
 
-__all__ = (
+__all__: Final = (
     'container',
     'open_file',
     'patch',

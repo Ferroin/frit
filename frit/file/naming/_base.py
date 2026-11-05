@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import ClassVar, Final, Self
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 NAME_INFO_VALUE = str | int | bool | tuple[str, ...]
 
 
@@ -50,10 +50,10 @@ class NameInfoRegistry:
     def register(self: Self, fmt: type[NameInfo]) -> None:
         '''Register a name format.'''
         if fmt.ID not in self.__formats:
-            _logger.debug(f'Registering name format {fmt.ID}.')
+            _LOGGER.debug(f'Registering name format {fmt.ID}.')
             self.__formats[fmt.ID] = fmt
         else:
-            _logger.warning(f'Registering format with duplicate ID {fmt.ID}')
+            _LOGGER.warning(f'Registering format with duplicate ID {fmt.ID}')
             warnings.warn(
                 f'Duplicate format ID {fmt.ID}: {fmt.__class__.__name__} and {self.__formats[fmt.ID].__class__.__name__}',
                 RuntimeWarning,
@@ -90,7 +90,7 @@ class NameInfoRegistry:
                 return None
 
 
-_REGISTRY = NameInfoRegistry()
+_REGISTRY: Final = NameInfoRegistry()
 
 
 class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):

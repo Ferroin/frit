@@ -466,7 +466,7 @@ class Atari7800Headerless(
     __slots__ = ()
 
 
-Atari7800: Final = CompoundROMFormat(
+ATARI_7800: Final = CompoundROMFormat(
     name='Atari 7800 Cartridge Dump',
     id='atari-7800',
     aliases=frozenset({
@@ -479,3 +479,11 @@ Atari7800: Final = CompoundROMFormat(
         Atari7800Headerless,
     ),
 )
+
+
+def __getattr__(name: str) -> CompoundROMFormat:
+    '''Preserve the original public format name.'''
+    if name == 'Atari7800':
+        return ATARI_7800
+
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')

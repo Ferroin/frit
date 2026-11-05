@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command('list')
@@ -51,7 +51,7 @@ def format_info(
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
     if format_id not in REGISTRY:
-        log_message(_logger, logging.ERROR, f'{format_id} is not a recognized format ID')
+        log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     click.echo(REGISTRY[format_id].META.yaml)
@@ -109,7 +109,7 @@ def detect(
                 x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected
             }))
         else:
-            log_message(_logger, logging.ERROR, f'No known patch formats detected for {patchfile}')
+            log_message(_LOGGER, logging.ERROR, f'No known patch formats detected for {patchfile}')
 
     if detected:
         ctx.exit(ExitStatus.SUCCESS)
@@ -121,7 +121,7 @@ def cb(ctx: click.Context) -> None:
     pass
 
 
-format_cmd: Final = Group(
+FORMAT_CMD: Final = Group(
     name='format',
     help='Commands for querying patch format information',
     callback=cb,

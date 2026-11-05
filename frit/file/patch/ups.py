@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary, RWBinaryFile
     from ...types.info import infodict
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 UPS_HEADER: Final = Structure((
     Field(
@@ -297,7 +297,7 @@ class UPSPatch(
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
         for idx, record in enumerate(self._records):
-            _logger.debug(f'Applying patch {idx} from {self.name} to {source.name}')
+            _LOGGER.debug(f'Applying patch {idx} from {self.name} to {source.name}')
             source.seek(record.offset)
             data = bytearray(source.read(record.size))
 

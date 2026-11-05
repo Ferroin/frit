@@ -3,10 +3,12 @@
 
 '''File name parsing logic for frit.'''
 
+from typing import Final
+
 from . import nointro, redump, tosec
 from ._base import _REGISTRY as REGISTRY
 
-__all__ = (
+__all__: Final = (
     'REGISTRY',
     'nointro',
     'redump',

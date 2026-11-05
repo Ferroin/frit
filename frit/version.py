@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 VERSION: Final = '0.0.1'
 COMPAT: Final = (0, 0, 1)
 
-__all__ = (
+__all__: Final = (
     'COMPAT',
     'VERSION',
 )

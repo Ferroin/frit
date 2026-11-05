@@ -20,7 +20,7 @@ from ...types.file import ROBinaryFile, RWBinaryFile
 if TYPE_CHECKING:
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
@@ -81,8 +81,8 @@ def apply(
                 cast(RWBinaryFile, outfile),
             )
         except InvalidSource:
-            log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
+            log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
             ctx.exit(ExitStatus.INVALID_SOURCE)
         except ApplyFailed:
-            log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
+            log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
             ctx.exit(ExitStatus.PATCH_FAILED)

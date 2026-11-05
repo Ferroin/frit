@@ -22,7 +22,7 @@ from ...types.file import ROBinaryFile, RWBinaryFile
 if TYPE_CHECKING:
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command('list')
@@ -87,7 +87,7 @@ def auto_apply(
     autopatches = get_autopatches(inputfile)
 
     if not autopatches:
-        log_message(_logger, logging.ERROR, f'No patches found for {inputfile}')
+        log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
     with outputfile.open('w+b') as outfile:
@@ -99,10 +99,10 @@ def auto_apply(
                     cast(RWBinaryFile, outfile),
                 )
             except InvalidSource:
-                log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
+                log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
                 ctx.exit(ExitStatus.INVALID_SOURCE)
             except ApplyFailed:
-                log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
+                log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
                 ctx.exit(ExitStatus.PATCH_FAILED)
 
         for item in autopatches[1:]:
@@ -112,10 +112,10 @@ def auto_apply(
                     cast(RWBinaryFile, outfile),
                 )
             except InvalidSource:
-                log_message(_logger, logging.ERROR, 'Source file is not valid for patch')
+                log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
                 ctx.exit(ExitStatus.INVALID_SOURCE)
             except ApplyFailed:
-                log_message(_logger, logging.ERROR, 'Failed to apply patch correctly')
+                log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
                 ctx.exit(ExitStatus.PATCH_FAILED)
 
 
@@ -123,7 +123,7 @@ def cb(_ctx: click.Context) -> None:
     pass
 
 
-auto_cmd: Final = Group(
+AUTO_CMD: Final = Group(
     name='auto',
     help='Commands for working with automatic softpatching',
     callback=cb,

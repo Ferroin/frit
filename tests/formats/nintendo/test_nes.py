@@ -17,13 +17,13 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-iNES_ROMS: Final = (
+INES_ROMS: Final = (
     '240pee.nes',
 )
 
 NES2_ROMS: Final[tuple[str, ...]] = ()
 
-NES_ROMS: Final = iNES_ROMS + NES2_ROMS
+NES_ROMS: Final = INES_ROMS + NES2_ROMS
 
 
 @pytest.mark.romtest
@@ -41,14 +41,14 @@ def test_NES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
 
 
 @pytest.mark.romtest
-@pytest.mark.parametrize('n', iNES_ROMS)
+@pytest.mark.parametrize('n', INES_ROMS)
 def test_iNES_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that iNES.file_match() identifies valid ROMs.'''
     assert iNES.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
-@pytest.mark.parametrize('n', iNES_ROMS)
+@pytest.mark.parametrize('n', INES_ROMS)
 def test_iNES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating iNES ROM instances works.'''
     iNES(get_test_data(n))

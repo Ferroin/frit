@@ -807,7 +807,7 @@ def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
         return ret
 
 
-__windows_cleanup_table: Final = frozendict(str.maketrans(
+__WINDOWS_CLEANUP_TABLE: Final = frozendict(str.maketrans(
     ':<>|"?*',
     '_______',
 ))
@@ -834,7 +834,7 @@ def clean_member_path(member: str) -> str:
     ret = os.path.sep.join(x for x in ret.split(os.path.sep) if x not in ('', os.path.curdir, os.path.pardir))
 
     if os.path.sep == '\\':
-        ret = ret.translate(__windows_cleanup_table)
+        ret = ret.translate(__WINDOWS_CLEANUP_TABLE)
         parts = (x.rstrip(' .') for x in ret.split(os.path.sep))
         ret = os.path.sep.join(x for x in parts if x)
 

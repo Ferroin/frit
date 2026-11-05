@@ -9,13 +9,18 @@ from __future__ import annotations
 
 import sys
 
+from typing import TYPE_CHECKING
+
 if not sys.version_info >= (3, 12):
     raise RuntimeError('frit requires Python 3.12 or newer.')
 
 from . import file, formats
 from .version import VERSION as __version__
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'file',
     'formats',
     '__version__',

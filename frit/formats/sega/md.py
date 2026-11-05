@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 MD_HEADER_REGEX: Final = re.compile(rb'''
 SEGA                       # SEGA text
@@ -966,7 +966,7 @@ class TeraDrivex86(
         return result
 
 
-TeraDrive: Final = CompoundROMFormat(
+TERA_DRIVE: Final = CompoundROMFormat(
     name='Sega Tera Drive Cartridge Dump',
     id='sega-tera-drive',
     aliases=frozenset({
@@ -979,3 +979,11 @@ TeraDrive: Final = CompoundROMFormat(
         TeraDrivex86,
     ),
 )
+
+
+def __getattr__(name: str) -> CompoundROMFormat:
+    '''Preserve the original public format name.'''
+    if name == 'TeraDrive':
+        return TERA_DRIVE
+
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')

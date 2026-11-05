@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 GB_HEADER_REGEX: Final = re.compile(rb'''
 ....                                                             # Entry point
@@ -299,7 +299,7 @@ def _gb_parse_dest_code(header: BaseHeader) -> str:
 
 def gb_header_checksum(data: bytes) -> int:
     '''Compute the header checksum for a GB/GBC header.'''
-    _logger.info('Computing GameBoy cartridge header checksum.')
+    _LOGGER.info('Computing GameBoy cartridge header checksum.')
     csum = 0
 
     for i in range(0x34, 0x4d):
@@ -321,7 +321,7 @@ def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary)
 
 def gb_cart_checksum(rom: ROBinary) -> int:
     '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
-    _logger.info('Computing GameBoy cartridge data checksum')
+    _LOGGER.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
     rom.seek(0x0)
     data = rom.read(0x014d)
@@ -593,7 +593,7 @@ class GameBoyCGBSupported(
         return result
 
 
-GameBoy: Final = CompoundROMFormat(
+GAME_BOY: Final = CompoundROMFormat(
     name='Nintendo Game Boy Cartridge Dump',
     id='nintendo-gameboy',
     aliases=frozenset({
@@ -640,3 +640,11 @@ class GameBoyColor(
             return FormatMatch.BAD_STRUCTURE
 
         return result
+
+
+def __getattr__(name: str) -> CompoundROMFormat:
+    '''Preserve the original public format name.'''
+    if name == 'GameBoy':
+        return GAME_BOY
+
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')

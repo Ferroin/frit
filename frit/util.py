@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from .types.file import ROBinary, WRBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 def is_power_of_two(v: int) -> bool:
@@ -169,7 +169,7 @@ def copy_file_data(
         target.seek(tcur, os.SEEK_SET)
 
 
-__all__ = (
+__all__: Final = (
     'bytes_to_iec',
     'copy_file_data',
     'file_size',

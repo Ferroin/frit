@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gba import GameBoyAdvance, GBAHeader
 from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
@@ -12,7 +14,10 @@ from .nes import iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
 from .snes import SNES
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'GameBoy',
     'GameBoyAdvance',
     'GameBoyColor',

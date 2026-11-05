@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary, ROBinaryFile
     from ...types.info import infodict
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

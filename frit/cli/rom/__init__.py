@@ -9,13 +9,13 @@ from frozendict import frozendict
 
 from .._group import Group
 
-rom: Final = Group(
+ROM: Final = Group(
     name='rom',
     help='Commands for handling ROM files.',
     callback=lambda x: None,
     lazy_commands=frozendict({
         'convert': 'frit.cli.rom.convert.convert',
-        'format': 'frit.cli.rom.format.format_cmd',
-        'info': 'frit.cli.rom.info.info',
+        'format': 'frit.cli.rom.format.FORMAT_CMD',
+        'info': 'frit.cli.rom.info.INFO',
     }),
 )

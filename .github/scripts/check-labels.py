@@ -36,23 +36,23 @@ import sys
 
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Final, cast
 
 from pydantic import BaseModel, Discriminator, Field, Tag, TypeAdapter
 from ruamel.yaml import YAML as Yaml, YAMLError
 
-SCRIPT_PATH = Path(__file__).resolve()
-SCRIPT_DIR = SCRIPT_PATH.parent
-SRC_DIR = SCRIPT_DIR.parent.parent
+SCRIPT_PATH: Final = Path(__file__).resolve()
+SCRIPT_DIR: Final = SCRIPT_PATH.parent
+SRC_DIR: Final = SCRIPT_DIR.parent.parent
 
 # Regex defining accepted label names.
 # The limitations it describes are our own and are imposed for consistency.
-LABEL_REGEX = r'^([a-zA-Z0-9 ._/-])+$'
+LABEL_REGEX: Final = r'^([a-zA-Z0-9 ._/-])+$'
 
 # Regex for matching six-digit hexadecimal strings.
-COLOR_REGEX = r'^[a-fA-F0-9]{6}$'
+COLOR_REGEX: Final = r'^[a-fA-F0-9]{6}$'
 
-YAML = Yaml(typ='safe')
+YAML: Final = Yaml(typ='safe')
 
 
 class LabelEntry(BaseModel):
@@ -62,7 +62,7 @@ class LabelEntry(BaseModel):
     color: Annotated[str, Field(pattern=COLOR_REGEX)]
 
 
-LabelListAdapter: TypeAdapter[Sequence[LabelEntry]] = TypeAdapter(Annotated[Sequence[LabelEntry], Field(min_length=1)])
+LABEL_LIST_ADAPTER: Final[TypeAdapter[Sequence[LabelEntry]]] = TypeAdapter(Annotated[Sequence[LabelEntry], Field(min_length=1)])
 
 REGEX_LIST = Annotated[Sequence[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
 
@@ -171,7 +171,7 @@ LAL = Annotated[
     Discriminator(lal_disc)
 ]
 
-LabelerMapAdapter: TypeAdapter[Mapping[str, Sequence[LAL]]] = TypeAdapter(
+LABELER_MAP_ADAPTER: Final[TypeAdapter[Mapping[str, Sequence[LAL]]]] = TypeAdapter(
     Annotated[
         Mapping[
             Annotated[
@@ -192,7 +192,7 @@ def validate_labels_config(labels_config: object) -> bool:
     '''Validate the labels config file.'''
     ret = True
 
-    labels_config = LabelListAdapter.validate_python(labels_config)
+    labels_config = LABEL_LIST_ADAPTER.validate_python(labels_config)
 
     seen_labels = set()
 
@@ -216,7 +216,7 @@ def validate_labeler_config(labeler_config: object) -> bool:
 
     ret = True
 
-    labeler_config = LabelerMapAdapter.validate_python(labeler_config)
+    labeler_config = LABELER_MAP_ADAPTER.validate_python(labeler_config)
 
     if ret:
         print('>>> Labeler config has valid syntax.')  # noqa: DB100
@@ -258,19 +258,19 @@ def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[
 
 
 try:
-    LABELS_CONFIG = YAML.load(SRC_DIR / '.github' / 'labels.yml')
+    LABELS_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'labels.yml')
 except (YAMLError, IOError, OSError):
     print('!!! Failed to load labels configuration file.')  # noqa: DB100
     sys.exit(1)
 
 try:
-    LABELER_CONFIG = YAML.load(SRC_DIR / '.github' / 'labeler.yml')
+    LABELER_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'labeler.yml')
 except (YAMLError, IOError, OSError):
     print('!!! Failed to load labeler configuration file.')  # noqa: DB100
     sys.exit(1)
 
 try:
-    DEPENDABOT_CONFIG = YAML.load(SRC_DIR / '.github' / 'dependabot.yml')
+    DEPENDABOT_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'dependabot.yml')
 except (YAMLError, IOError, OSError):
     print('!!! Failed to load labeler configuration file.')  # noqa: DB100
     sys.exit(1)
@@ -281,7 +281,7 @@ if not all((
        )):
     sys.exit(1)
 
-LABELS = tuple(map(lambda x: x['name'], LABELS_CONFIG))
+LABELS: Final = tuple(map(lambda x: x['name'], LABELS_CONFIG))
 
 if not all((
         check_labeler_labels(LABELS, LABELER_CONFIG),

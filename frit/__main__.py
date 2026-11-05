@@ -17,7 +17,7 @@ def main() -> object:
     if cli.SUPPORTED:
         from .cli import core
 
-        return cast(object, core.cli())
+        return cast(object, core.CLI())
     else:
         sys.stderr.write('ERROR: CLI dependencies are not available.')
         sys.exit(255)

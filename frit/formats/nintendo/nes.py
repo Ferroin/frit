@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import HeaderDataValue, ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 INES_HEADER_REGEX: Final = re.compile(rb'''
 NES\x1a # Header magic number

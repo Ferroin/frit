@@ -24,7 +24,7 @@ CONTAINER_REGISTRY: Final[LiteAutodetectionRegistry[Container]] = LiteAutodetect
 FORMAT_REGISTRY: Final[AutodetectionRegistry[ROM, _CompoundROMMeta]] = AutodetectionRegistry()
 PATCH_REGISTRY: Final[LiteAutodetectionRegistry[CreatablePatch | Patch]] = LiteAutodetectionRegistry()
 
-__all__ = (
+__all__: Final = (
     'CONTAINER_REGISTRY',
     'FORMAT_REGISTRY',
     'PATCH_REGISTRY',

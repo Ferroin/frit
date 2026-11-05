@@ -16,7 +16,7 @@ from ..util import ExitStatus, log_message
 from ...registry import FORMAT_REGISTRY
 from ...types.exceptions import FRITException
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -69,19 +69,19 @@ def get_rom(
                     autopatch=autopatch,
                 )
             except (OSError, IOError):
-                log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except FRITException:
-                log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
                 ctx.exit(ExitStatus.BAD_ROM)
         else:
-            log_message(_logger, logging.ERROR, f'{fmt} is not a recognized ROM format')
+            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized ROM format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         match FORMAT_REGISTRY.detect_format(path, apply_patches, autopatch):
             case []:
-                log_message(_logger, logging.ERROR, f'Could not determine format of {path}')
+                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format
@@ -100,8 +100,8 @@ def get_rom(
                 autopatch=autopatch,
             )
         except FRITException:
-            log_message(_logger, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
-        log_message(_logger, logging.ERROR, f'Failed to open file {path}')
+        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

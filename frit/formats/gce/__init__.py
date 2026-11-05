@@ -5,9 +5,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .vectrex import Vectrex, VectrexHeader
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'Vectrex',
     'VectrexHeader',
 )

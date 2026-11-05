@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
@@ -107,7 +107,7 @@ def convert(
     rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch)
 
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
-        log_message(_logger, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
+        log_message(_LOGGER, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     R.convert(rom, outputfile)

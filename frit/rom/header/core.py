@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from .fields import HeaderFieldMap, HeaderFieldSequence
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -133,7 +133,7 @@ class _FlatHeader(
     META: ClassVar[_FlatHeaderMeta]
 
     def __init__(self: Self, file: ROBinary) -> None:
-        _logger.debug(f'Parsing {self.META.name}')
+        _LOGGER.debug(f'Parsing {self.META.name}')
         self.__data: dict[str, HeaderData] = dict()
         self.__file = file
         self._fields = HeaderFields(dict())
@@ -233,7 +233,7 @@ class _FlatHeader(
         valid, validation_info = d.validate(value, self, self.__file)
 
         if not valid and d.must_validate:
-            _logger.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
+            _LOGGER.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
             raise BadHeader
 
         self.__data[d.name] = HeaderData(

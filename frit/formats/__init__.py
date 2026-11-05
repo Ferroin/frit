@@ -8,10 +8,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from . import atari, gce, nintendo, sega
 from ..registry import FORMAT_REGISTRY as REGISTRY
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'REGISTRY',
     'atari',
     'gce',

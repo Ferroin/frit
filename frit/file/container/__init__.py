@@ -5,10 +5,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from . import bzip2, gzip, rar, seven_zip, xz, zip, zstd
 from ...registry import CONTAINER_REGISTRY as REGISTRY
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'bzip2',
     'gzip',
     'rar',

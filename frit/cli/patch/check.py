@@ -19,7 +19,7 @@ from ...types.file import ROBinaryFile
 if TYPE_CHECKING:
     from typing import Final
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
@@ -64,8 +64,8 @@ def check(
         if patch.verify(
             cast(ROBinaryFile, infile),
         ):
-            log_message(_logger, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
+            log_message(_LOGGER, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
             ctx.exit(ExitStatus.SUCCESS)
         else:
-            log_message(_logger, logging.ERROR, f'{inputfile} is not a valid input file for {patchfile}')
+            log_message(_LOGGER, logging.ERROR, f'{inputfile} is not a valid input file for {patchfile}')
             ctx.exit(ExitStatus.PATCH_FAILED)

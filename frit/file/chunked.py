@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from types import TracebackType
     from typing import Final, Self
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 # Cache lookups update entry ages, so these entries MUST remain mutable.
@@ -316,7 +316,7 @@ class ChunkedFile(RWFileBase):
         except IndexError:
             pass
 
-        _logger.debug(f'{self.name}: Converting index {idx} to path')
+        _LOGGER.debug(f'{self.name}: Converting index {idx} to path')
 
         v = idx >> self.__idx_bits
         p = Path(f'{v & self.__leaf_mask:02X}')
@@ -337,7 +337,7 @@ class ChunkedFile(RWFileBase):
         except IndexError:
             pass
 
-        _logger.debug(f'{self.name}: Converting {path} to index')
+        _LOGGER.debug(f'{self.name}: Converting {path} to index')
 
         p = path.relative_to(self.__root_path)
 
@@ -373,12 +373,12 @@ class ChunkedFile(RWFileBase):
         if idx >= self.__size:
             return b''
 
-        _logger.debug(f'{self.name}: Reading block at index {idx}')
+        _LOGGER.debug(f'{self.name}: Reading block at index {idx}')
 
         path = self.__index_to_path(idx)
 
         if not path.exists():
-            _logger.debug(f'{self.name}: Block is empty, returning null data')
+            _LOGGER.debug(f'{self.name}: Block is empty, returning null data')
             return b'\0' * self.__blk_sz
 
         data = zstd.decompress(path.read_bytes())
@@ -387,9 +387,9 @@ class ChunkedFile(RWFileBase):
         return data
 
     def __write_block(self: Self, idx: int, data: bytes) -> None:
-        _logger.debug(f'{self.name}: Writing block at index {idx}')
+        _LOGGER.debug(f'{self.name}: Writing block at index {idx}')
         if data == (b'\0' * self.__blk_sz):
-            _logger.debug(f'{self.name}: Block to write is empty, dropping existing data')
+            _LOGGER.debug(f'{self.name}: Block to write is empty, dropping existing data')
             self.__del_block(idx)
         else:
             path = self.__index_to_path(idx)
@@ -401,7 +401,7 @@ class ChunkedFile(RWFileBase):
             self.__block_cache.add(idx >> self.__idx_bits, data)
 
     def __del_block(self: Self, idx: int) -> None:
-        _logger.debug(f'{self.name}: Dropping block at index {idx}')
+        _LOGGER.debug(f'{self.name}: Dropping block at index {idx}')
         self.__block_cache.drop(idx >> self.__idx_bits)
         self.__index_to_path(idx).unlink()
 
@@ -420,7 +420,7 @@ class ChunkedFile(RWFileBase):
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        _logger.debug(f'{self.name}: Seeking to offset ({offset}, {whence})')
+        _LOGGER.debug(f'{self.name}: Seeking to offset ({offset}, {whence})')
 
         match whence:
             case os.SEEK_SET:
@@ -450,13 +450,13 @@ class ChunkedFile(RWFileBase):
             raise OSError('Attempting to operate on closed file.')
 
         if size is None:
-            _logger.debug('{self.name}: Truncating to current file offset')
+            _LOGGER.debug('{self.name}: Truncating to current file offset')
             size = self.__offset
         else:
             if size < 0:
                 raise OSError('Cannot create file with negative size.')
 
-            _logger.debug(f'{self.name}: Truncating to {size} bytes')
+            _LOGGER.debug(f'{self.name}: Truncating to {size} bytes')
 
             self.__size == size
 
@@ -467,7 +467,7 @@ class ChunkedFile(RWFileBase):
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        _logger.debug(f'{self.name}: Reading {size} bytes from offset {self.__offset}')
+        _LOGGER.debug(f'{self.name}: Reading {size} bytes from offset {self.__offset}')
 
         if size == -1:
             size = self.__size - self.__offset
@@ -508,7 +508,7 @@ class ChunkedFile(RWFileBase):
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
 
-        _logger.debug(f'{self.name}: Writing {len(data)} bytes at offset {self.__offset}')
+        _LOGGER.debug(f'{self.name}: Writing {len(data)} bytes at offset {self.__offset}')
 
         if data == b'':
             return 0

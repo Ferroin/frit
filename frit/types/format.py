@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from .info import infodict
     from ..file import FileObjectInfo
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 class InvalidFormat(FRITException):
@@ -166,7 +166,7 @@ class FormatBase(
 
     @classmethod
     def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: object, **kwargs: Any) -> FormatMatch:
-        _logger.debug(f'Checking {file} against format {cls.META.id}')
+        _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
 
         key = (
             file if isinstance(file, Path) else file.path,
@@ -400,7 +400,7 @@ class _RegistryBase(Generic[T, M]):
         else:
             path = file.path
 
-        _logger.info(f'Running format autodetection for {path}')
+        _LOGGER.info(f'Running format autodetection for {path}')
 
         for f in sorted(tuple(self._formats.values()), key=lambda x: x.META.priority):
             if match_formats and \
@@ -467,9 +467,9 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
             if self[fmt.META.id] == fmt:
                 return
         except KeyError:
-            _logger.debug(f'Registering format {fmt.META.id} for autodetection')
+            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:
-            _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
             warnings.warn(
                 f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
                 RuntimeWarning,
@@ -520,9 +520,9 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
             if self[fmt.META.id] == fmt:
                 return
         except KeyError:
-            _logger.debug(f'Registering format {fmt.META.id} for autodetection')
+            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:
-            _logger.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
             warnings.warn(
                 f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
                 RuntimeWarning,

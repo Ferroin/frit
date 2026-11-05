@@ -5,11 +5,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .a2600 import Atari2600
 from .a5200 import Atari5200
 from .a7800 import A78Header, Atari7800
 
-__all__ = (
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
     'Atari2600',
     'Atari5200',
     'Atari7800',

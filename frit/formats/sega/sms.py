@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-_logger: Final = logging.getLogger(__name__)
+_LOGGER: Final = logging.getLogger(__name__)
 
 SMS_HEADER_REGEX: Final = re.compile(rb'TMR SEGA.{8}', re.DOTALL)
 
