@@ -6,9 +6,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Self, TypeVar, cast
 
-from ...types.info import ObjectInfo, infodict
+from ...types.info import ObjectInfo, infodict, infoprop
 from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ class HeaderData(ObjectInfo):
 
        `validation_status` is a string describing why the field is
        invalid or not validated.'''
-    value: Any
+    value: infoprop
     valid: bool | None
     validation_status: str = ''
 

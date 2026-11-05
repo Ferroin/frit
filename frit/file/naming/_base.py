@@ -10,7 +10,7 @@ import re
 import warnings
 
 from collections.abc import Iterator, Mapping
-from typing import Any, ClassVar, Final, Self, cast
+from typing import ClassVar, Final, Self, cast
 
 from frozendict import frozendict
 
@@ -39,7 +39,7 @@ class NameInfoRegistry:
     def __iter__(self: Self) -> Iterator[str]:
         return iter(self.__formats)
 
-    def __getitem__(self: Self, key: Any) -> type[NameInfo]:
+    def __getitem__(self: Self, key: str) -> type[NameInfo]:
         return self.__formats[key]
 
     def register(self: Self, fmt: type[NameInfo]) -> None:
@@ -132,15 +132,15 @@ class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
     def __iter__(self: Self) -> Iterator[str]:
         return iter(self.__data)
 
-    def __contains__(self: Self, key: Any) -> bool:
+    def __contains__(self: Self, key: object) -> bool:
         return key in self.__data
 
-    def __getitem__(self: Self, key: Any) -> NAME_INFO_VALUE:
+    def __getitem__(self: Self, key: str) -> NAME_INFO_VALUE:
         return self.__data[key]
 
     @property
     def info(self: Self) -> infodict:
-        return dict(self)
+        return cast(infodict, dict(self))
 
     @property
     def name(self: Self) -> str:

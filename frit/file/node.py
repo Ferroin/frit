@@ -102,7 +102,7 @@ class Node(ObjectInfo):
     def __hash__(self: Self) -> int:
         return hash(self.__path)
 
-    def __eq__(self: Self, other: Any) -> bool:
+    def __eq__(self: Self, other: object) -> bool:
         match other:
             case Node(p):
                 return p == self.__path
@@ -111,31 +111,31 @@ class Node(ObjectInfo):
 
         return False
 
-    def __gt__(self: Self, other: Any) -> bool:
+    def __gt__(self: Self, other: object) -> bool:
         if isinstance(other, Node):
             return self.path > other.path
 
         return False
 
-    def __ge__(self: Self, other: Any) -> bool:
+    def __ge__(self: Self, other: object) -> bool:
         if isinstance(other, Node):
             return self.path >= other.path
 
         return False
 
-    def __lt__(self: Self, other: Any) -> bool:
+    def __lt__(self: Self, other: object) -> bool:
         if isinstance(other, Node):
             return self.path < other.path
 
         return False
 
-    def __le__(self: Self, other: Any) -> bool:
+    def __le__(self: Self, other: object) -> bool:
         if isinstance(other, Node):
             return self.path <= other.path
 
         return False
 
-    def __contains__(self: Self, other: Any) -> bool:
+    def __contains__(self: Self, other: object) -> bool:
         match other:
             case Node(p):
                 if isinstance(p, type(self.path)):
@@ -146,10 +146,10 @@ class Node(ObjectInfo):
 
         return False
 
-    def __truediv__(self: Self, other: Any) -> Node:
+    def __truediv__(self: Self, other: str | os.PathLike[str]) -> Node:
         return Node(self.__path / other)
 
-    def __rtruediv__(self: Self, other: Any) -> Node:
+    def __rtruediv__(self: Self, other: str | os.PathLike[str]) -> Node:
         return Node(other / self.__path)
 
     @property

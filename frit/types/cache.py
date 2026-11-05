@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping
-from typing import Any, Self
+from typing import Self
 
 from frozendict import deepfreeze
 
@@ -36,7 +36,7 @@ class Cache[K, V](Mapping[K, V]):
         self.__misses = 0
         self.__maxsize = maxsize
 
-    def __contains__(self: Self, value: Any) -> bool:
+    def __contains__(self: Self, value: object) -> bool:
         return deepfreeze(value) in self.__data
 
     def __len__(self: Self) -> int:

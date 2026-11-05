@@ -38,7 +38,7 @@ import zlib
 
 from enum import StrEnum
 from itertools import batched
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
@@ -354,7 +354,7 @@ def _parse_libultra_version(header: BaseHeader) -> str:
 
 def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate the checksum of a N64 ROM.'''
-    cic = header['CIC Variant'].value
+    cic = cast(N64CIC, header['CIC Variant'].value)
     cur = file.tell()
     file.seek(0x0, os.SEEK_SET)
     data = file.read(N64_IPL3_CSUM_END)

@@ -34,9 +34,9 @@ POSSIBILITY OF SUCH DAMAGE.
 
 import sys
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, cast
 
 from pydantic import BaseModel, Discriminator, Field, Tag, TypeAdapter
 from ruamel.yaml import YAML as Yaml, YAMLError
@@ -87,7 +87,7 @@ class ChangedFiles4(BaseModel):
     all_globs_to_all_files: REGEX_LIST = Field(alias='all-globs-to-all-files')
 
 
-def cf_disc(item: Any) -> str:
+def cf_disc(item: object) -> str:
     match item:
         case {'any-glob-to-any-file': _}:
             return 'CF1'
@@ -125,7 +125,7 @@ class BaseBranchEntry(BaseModel):
     base_branches: REGEX_LIST = Field(alias='base-branches')
 
 
-def ll_disc(item: Any) -> str:
+def ll_disc(item: object) -> str:
     match item:
         case {'changed-files': _}:
             return 'CF'
@@ -155,7 +155,7 @@ class LabelAllLimits(BaseModel):
     all: Annotated[Sequence[LL], Field(min_length=1)]
 
 
-def lal_disc(item: Any) -> str:
+def lal_disc(item: object) -> str:
     match item:
         case {'any': _}:
             return 'any'
@@ -188,7 +188,7 @@ LabelerMapAdapter: TypeAdapter[Mapping[str, Sequence[LAL]]] = TypeAdapter(
 )
 
 
-def validate_labels_config(labels_config: Any) -> bool:
+def validate_labels_config(labels_config: object) -> bool:
     '''Validate the labels config file.'''
     ret = True
 
@@ -209,7 +209,7 @@ def validate_labels_config(labels_config: Any) -> bool:
     return ret
 
 
-def validate_labeler_config(labeler_config: Any) -> bool:
+def validate_labeler_config(labeler_config: object) -> bool:
     '''Validate the labeler config file.'''
     if not isinstance(labeler_config, dict):
         print('!!! Top level of labeler configuration is not a mapping.')  # noqa: DB100
@@ -224,7 +224,7 @@ def validate_labeler_config(labeler_config: Any) -> bool:
     return ret
 
 
-def check_labeler_labels(labels: Any, labeler_config: Any) -> bool:
+def check_labeler_labels(labels: Collection[str], labeler_config: Mapping[str, object]) -> bool:
     '''Confirm that all labels in the labeler config exist.'''
     missing_labeler_labels = {x for x in labeler_config.keys()
                               if x not in labels}
@@ -238,13 +238,13 @@ def check_labeler_labels(labels: Any, labeler_config: Any) -> bool:
     return True
 
 
-def check_dependabot_labels(labels: Any, dependabot_config: Any) -> bool:
+def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[str, object]) -> bool:
     '''Confirm that dependabot labels are all correct.'''
     ret = True
 
-    for idx, entry in enumerate(dependabot_config['updates']):
+    for idx, entry in enumerate(cast(Sequence[Mapping[str, object]], dependabot_config['updates'])):
         if 'labels' in entry:
-            missing_labels = {x for x in entry['labels'] if x not in labels}
+            missing_labels = {x for x in cast(Sequence[str], entry['labels']) if x not in labels}
 
             if missing_labels:
                 print('!!! Missing labels found in dependabot config entry { idx }:' +  # noqa: DB100

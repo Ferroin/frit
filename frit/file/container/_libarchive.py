@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Self, cast
 
 import libarchive
 
@@ -37,7 +37,7 @@ class LibArchive(
     )
     META: ClassVar[_LibArchiveMeta]
 
-    def __init__(self: Self, path: Path, *args: Any) -> None:
+    def __init__(self: Self, path: Path, *args: object) -> None:
         self.__file = path.open('rb')
         self.__archive = libarchive.SeekableArchive(self.__file, format=self.META.libarchive_format)
 

@@ -11,7 +11,7 @@ import zlib
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from ..types.info import ObjectInfo, infodict
 
@@ -279,7 +279,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
             else:
                 raise RuntimeError
 
-    def __contains__(self: Self, key: Any) -> bool:
+    def __contains__(self: Self, key: object) -> bool:
         return key in self.__map
 
     def __len__(self: Self) -> int:
@@ -288,7 +288,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
     def __iter__(self: Self) -> Iterator[str]:
         return iter(self.__map)
 
-    def __getitem__(self: Self, key: Any) -> str:
+    def __getitem__(self: Self, key: str) -> str:
         self.__populate_hashes()
         return self.__map[key].value
 

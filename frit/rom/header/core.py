@@ -188,7 +188,7 @@ class _FlatHeader(
 
         return self.__data[key]
 
-    def __contains__(self: Self, key: Any) -> bool:
+    def __contains__(self: Self, key: object) -> bool:
         return key in {x.name for x in self.META.data}
 
     @property

@@ -301,7 +301,7 @@ class FlatROM(
     def _match_format(
         cls: type[FlatROM],
         file: Path | FileObjectInfo,
-        *args: Any,
+        *args: object,
         patches: Sequence[str | Path | Patch] = [],
         autopatch: bool = False,
         **kwargs: Any,

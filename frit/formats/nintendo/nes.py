@@ -610,8 +610,8 @@ def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
     '''Compute the expected total size of the ROM file based on the header fields.'''
     expected_sz: int = 16
     expected_sz += 512 if header.fields.get_value(bool, 'Flags 6', '512-Byte Trainer at 0x7000') else 0
-    expected_sz += header['PRG ROM Size'].value
-    expected_sz += header['CHR ROM Size'].value
+    expected_sz += cast(int, header['PRG ROM Size'].value)
+    expected_sz += cast(int, header['CHR ROM Size'].value)
 
     match cast(NESConsoleType, header['Console Type']):
         case NESConsoleType.PC10:

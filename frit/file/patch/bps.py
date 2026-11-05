@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import IntEnum, unique
 from math import ceil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from .base import Patch
 from .exceptions import ApplyFailed, InvalidSource
@@ -213,7 +213,7 @@ class BPSPatch(
 
             offset += consumed
 
-    def __eq__(self: Self, other: Any) -> bool:
+    def __eq__(self: Self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
 

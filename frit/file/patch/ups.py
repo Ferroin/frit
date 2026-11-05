@@ -11,7 +11,7 @@ import zlib
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource
@@ -201,7 +201,7 @@ class UPSPatch(
             patch_offset += len(cast(bytes, record['data'])) + 1
             offset += record.size
 
-    def __eq__(self: Self, other: Any) -> bool:
+    def __eq__(self: Self, other: object) -> bool:
         if not isinstance(other, self.__class__):
             return False
 

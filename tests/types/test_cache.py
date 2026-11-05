@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import cast
 
 import pytest
 
@@ -19,10 +19,10 @@ from frit.types.cache import Cache
     1.0,
     '30',
 ))
-def test_cache_maxsize_rejection(v: Any) -> None:
+def test_cache_maxsize_rejection(v: object) -> None:
     '''Test that only a positive integer is supported for maxsize.'''
     with pytest.raises(ValueError):
-        Cache(maxsize=v)
+        Cache(maxsize=cast(int, v))
 
 
 def test_cache_membership() -> None:

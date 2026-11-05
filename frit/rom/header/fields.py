@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Self, cast
+from typing import Final, Self, cast
 
 import frozendict
 
@@ -42,7 +42,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
     def __len__(self: Self) -> int:
         return len(self.__data)
 
-    def __getitem__(self: Self, key: Any) -> ImmutableHeaderFieldEntry:
+    def __getitem__(self: Self, key: str) -> ImmutableHeaderFieldEntry:
         return self.__data[key]
 
     def __iter__(self: Self) -> Iterator[str]:
@@ -128,18 +128,18 @@ class HeaderFieldMeta(Field, ObjectInfo):
 
         if self.type is FieldType.PACKED_BCD:
             ret |= {
-                'digits': self.extra,
+                'digits': cast(int, self.extra),
             }
 
         if self.type is FieldType.VARIABLE_STRING:
             ret |= {
-                'terminator': self.extra,
+                'terminator': cast(bytes, self.extra),
             }
 
         if self.type is FieldType.COMPOUND:
             ret |= {
                 'subfields': [
-                    x.info for x in self.extra
+                    x.info for x in cast(Sequence[CompoundFieldMeta], self.extra)
                 ],
             }
 
