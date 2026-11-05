@@ -56,6 +56,13 @@ class CompressedTempFile(RWFileBase):
         )
         self.__file = ChunkedFile(
             dir=Path(self.__dir.name),
+            block_cache=block_cache,
+            index_cache=index_cache,
+            block_size=block_size,
+            leaf_characters=leaf_characters,
+            hash_characters=hash_characters,
+            hash_levels=hash_levels,
+            compression_level=compression_level,
         )
 
     def read(self: Self, size: int = -1) -> bytes:
@@ -78,6 +85,7 @@ class CompressedTempFile(RWFileBase):
 
     def close(self: Self) -> None:
         self.__file.close()
+        self.__dir.cleanup()
 
     @property
     def name(self: Self) -> str | Path:
