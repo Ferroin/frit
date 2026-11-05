@@ -410,7 +410,7 @@ class IPSPatch(
                    changed_data[-(min_rle_split + 1)] != changed_data[-1]:
                     regions.append(IPSRecord(
                         offset=first_changed,
-                        data=changed_data[:-min_rle_split],
+                        data=bytes(changed_data[:-min_rle_split]),
                         size=len(changed_data) - min_rle_split,
                     ))
 
@@ -433,7 +433,7 @@ class IPSPatch(
                     regions.append(IPSRecord(
                         offset=first_changed,
                         size=len(changed_data),
-                        data=changed_data,
+                        data=bytes(changed_data),
                     ))
 
                 changed_data = bytearray()

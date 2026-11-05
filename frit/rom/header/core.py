@@ -287,14 +287,14 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
 
     @property
     def info(self: Self) -> InfoDict:
-        return cast(InfoDict, super().info | {
+        return super().info | {
             'offset': self.offset if isinstance(self.offset, int) else list(self.offset),
             'size': self.size,
             'transform': list(self.transform) if self.transform is not None else None,
             'fields': [
                 x.info for x in self.fields
             ],
-        })
+        }
 
     def __post_init__(self: Self) -> None:
         if any(tuple(map(lambda x: x.variable, self.fields))):

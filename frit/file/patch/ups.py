@@ -339,7 +339,7 @@ class UPSPatch(
                 records.append(UPSRecord(
                     offset=first_changed,
                     rdo=first_changed - (last_changed + 1),
-                    data=change_data,
+                    data=bytes(change_data),
                 ))
 
                 last_changed = first_changed

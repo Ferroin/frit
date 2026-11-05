@@ -37,7 +37,7 @@ class _7zIO(py7zr.Py7zIO):
         self.__file = file
 
     def write(self: Self, data: bytes | bytearray) -> int:
-        return self.__file.write(data)
+        return self.__file.write(bytes(data))
 
     def read(self: Self, size: int | None = None) -> bytes:
         if size is None:

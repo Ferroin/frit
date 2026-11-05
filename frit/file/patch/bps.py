@@ -322,7 +322,7 @@ class BPSPatch(
             _LOGGER.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
 
             if len(out_buf) >= 65536:
-                target.write(out_buf)
+                target.write(bytes(out_buf))
                 last_off = tgt_off
                 out_buf = bytearray()
 
@@ -356,7 +356,7 @@ class BPSPatch(
                         start = tgt_rdo - last_off
                         tbuf = out_buf[start:start + action.length]
                     else:
-                        target.write(out_buf)
+                        target.write(bytes(out_buf))
                         last_off = tgt_off
                         out_buf = bytearray()
                         target.seek(tgt_rdo, os.SEEK_SET)
@@ -379,7 +379,7 @@ class BPSPatch(
                     raise RuntimeError
 
         if out_buf:
-            target.write(out_buf)
+            target.write(bytes(out_buf))
 
         _LOGGER.info(f'Verifying successful application of patch {self.name}')
         if self._size != file_size(target):
