@@ -10,7 +10,8 @@ rules:
   indentation:
     spaces: 2
   line-length:
-    max: 250
-    allow-non-breakable-inline-mappings: true
+    # The 150-character limit includes the newline.
+    max: 149
+    allow-non-breakable-inline-mappings: false
   truthy:
     check-keys: false

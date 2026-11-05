@@ -87,7 +87,8 @@ balanced_wrapping = true
 combine_as_imports = true
 combine_star = true
 include_trailing_comma = false
-line_length = 150
+# The 150-character limit includes the newline.
+line_length = 149
 lines_between_types = 1
 remove_redundant_aliases = true
 reverse_relative = true

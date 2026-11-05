@@ -95,10 +95,10 @@ when documenting enforceable rules:
 - When testing parsing of ROM files and headers, legally redistributable homebrew ROM files of the required type SHOULD be used when available
   for public download instead of synthetic data, unless the individual required ROM files are larger than 8 MiB in size uncompressed.
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
-- All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`. Smaller
-  binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
-  uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to
-  comply with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
+- All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`.
+  Smaller binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
+  uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to comply
+  with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
 - Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for this purpose in
   `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
 

@@ -1,5 +1,6 @@
 [flake8]
-max-line-length=150
+# The 150-character limit includes the newline.
+max-line-length=149
 extend-ignore=SFS301
 
 inline-quotes=single
