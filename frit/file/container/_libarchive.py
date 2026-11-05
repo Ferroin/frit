@@ -17,7 +17,7 @@ from ...util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from typing import ClassVar, Self
+    from typing import Any, ClassVar, Self
 
     from ...types.file import ROBinaryFile, WRBinary
 
@@ -38,7 +38,7 @@ class LibArchive(
     )
     META: ClassVar[_LibArchiveMeta]
 
-    def __init__(self: Self, path: Path, *args: object) -> None:
+    def __init__(self: Self, path: Path, *args: Any) -> None:
         self.__file = path.open('rb')
         self.__archive = libarchive.SeekableArchive(self.__file, format=self.META.libarchive_format)
 

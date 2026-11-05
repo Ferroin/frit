@@ -70,7 +70,7 @@ class FileSizeConstraint(ObjectInfo, Container, Hashable):
         self.__align = alignment
         self.__offset = alignment_offset
 
-    def __contains__(self: Self, value: object) -> bool:
+    def __contains__(self: Self, value: Any) -> bool:
         return (
             isinstance(value, int) and
             value >= self.__min and
@@ -78,7 +78,7 @@ class FileSizeConstraint(ObjectInfo, Container, Hashable):
             value % self.__align == 0
         )
 
-    def __eq__(self: Self, other: object) -> bool:
+    def __eq__(self: Self, other: Any) -> bool:
         if isinstance(other, FileSizeConstraint):
             if other.minimum == self.minimum and \
                other.maximum == self.maximum and \
@@ -357,7 +357,7 @@ class ROM(
         if not base:
             FORMAT_REGISTRY.register(cls)
 
-    def __contains__(self: Self, key: object) -> bool:
+    def __contains__(self: Self, key: Any) -> bool:
         return key in self._parts
 
     def __len__(self: Self) -> int:
@@ -392,7 +392,7 @@ class ROM(
     def _match_format(
         cls: type[ROM],
         file: Path | FileObjectInfo,
-        *args: object,
+        *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         **kwargs: Any,

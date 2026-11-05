@@ -31,7 +31,7 @@ from frozendict import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
 _INT_CHARS: Final = frozendict({
     1: 'B',
@@ -185,7 +185,7 @@ class Field:
     type: FieldType
     size: int = 0
     little_endian: bool = False
-    extra: object = None
+    extra: Any = None
     name: str | None = None
 
     @property
@@ -232,15 +232,13 @@ class Field:
             )
 
         if self.type is FieldType.COMPOUND:
-            subfields = cast('Sequence[CompoundField]', self.extra)
-
-            if not all(tuple(map(lambda x: isinstance(x, CompoundField), subfields))):
+            if not all(tuple(map(lambda x: isinstance(x, CompoundField), self.extra))):
                 raise ValueError('Extra data for COMPOUND must be a sequence of CompoundField instances')
 
             if self.little_endian:
                 raise ValueError('COMPOUND fields must be big endian')
 
-            named_fields = tuple(filter(lambda x: (x.name is not None), subfields))
+            named_fields = tuple(filter(lambda x: (x.name is not None), self.extra))
 
             if len({x.name for x in named_fields}) != len(named_fields):
                 raise ValueError('CompoundField names must be unique within a COMPOUND')
@@ -248,7 +246,7 @@ class Field:
             object.__setattr__(
                 self,
                 'size',
-                ceil(sum(map(lambda x: x.size, subfields)) / 8),
+                ceil(sum(map(lambda x: x.size, self.extra)) / 8),
             )
 
 
@@ -389,7 +387,7 @@ def _unpack_packed_bcd(data: bytes, field: Field) -> tuple[int, int]:
 
     d = data[:field.size].hex()
 
-    if cast(int, field.extra) % 2 == 1:
+    if field.extra % 2 == 1:
         d = d[0x1:]
 
     return (int(d), field.size)
@@ -404,7 +402,7 @@ def _pack_packed_bcd(value: int, field: Field) -> bytes:
 
     v = str(value)
 
-    if len(v) > cast(int, field.extra):
+    if len(v) > field.extra:
         raise ValueError(f'{v} has too many digits to pack as PACKED_BCD with {field.extra} digits')
 
     ret = bytes.fromhex(v)
@@ -449,7 +447,7 @@ def _unpack_variable_string(data: bytes, field: Field) -> tuple[bytes, int]:
         raise ValueError('Insufficient data to unpack')
 
     try:
-        sz = data.index(cast(bytes, field.extra))
+        sz = data.index(field.extra)
     except ValueError:
         raise ValueError('String terminator not found')
 
@@ -517,13 +515,13 @@ def _unpack_compound(data: bytes, field: Field) -> tuple[CompoundData, int]:
 
 
 def _pack_compound(value: Sequence[bool | int], field: Field) -> bytes:
-    if len(value) != len(cast(Sequence[CompoundField], field.extra)):
+    if len(value) != len(field.extra):
         raise ValueError('Incorrect number of subfields for compound field')
 
     v = 0
     idx = 0
 
-    for subfield_value, subfield_type in zip(value, cast(Sequence[CompoundField], field.extra)):
+    for subfield_value, subfield_type in zip(value, field.extra):
         match subfield_type.type:
             case CompoundFieldType.BOOLEAN:
                 if not isinstance(subfield_value, bool):
@@ -585,7 +583,7 @@ class _BaseData[T](Mapping[str | int, T]):
     def __len__(self: Self) -> int:
         return len(self.__items)
 
-    def __contains__(self: Self, key: object) -> bool:
+    def __contains__(self: Self, key: Any) -> bool:
         match key:
             case int():
                 return key in range(0, len(self))
@@ -599,7 +597,7 @@ class _BaseData[T](Mapping[str | int, T]):
             self.__index.get(x, x) for x in range(0, len(self))
         ])
 
-    def __getitem__(self: Self, key: object) -> T:
+    def __getitem__(self: Self, key: Any) -> T:
         match key:
             case int():
                 return self.__items[key]
@@ -639,7 +637,7 @@ class CompoundData(_BaseData[int | bool]):
         items: list[int | bool] = []
         index = dict()
 
-        for idx, f in reversed(tuple(map(lambda _values: (_values[0], _values[1]), enumerate(cast(Sequence[CompoundField], field.extra))))):
+        for idx, f in reversed(tuple(map(lambda _values: (_values[0], _values[1]), enumerate(field.extra)))):
             mask = (1 << f.size) - 1
             v: int | bool = value & mask
             value = value >> f.size
@@ -663,7 +661,7 @@ class CompoundData(_BaseData[int | bool]):
     def __index__(self: Self) -> int:
         return self.__value
 
-    def __eq__(self: Self, v: object) -> bool:
+    def __eq__(self: Self, v: Any) -> bool:
         if isinstance(v, int):
             return self.__value == v
         elif isinstance(v, CompoundData):
@@ -761,7 +759,7 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
     def __repr__(self: Self) -> str:
         return f'<Data:{repr(dict(self))}>'
 
-    def __eq__(self: Self, v: object) -> bool:
+    def __eq__(self: Self, v: Any) -> bool:
         if isinstance(v, Data):
             return all([x == y for x, y in zip(self.values(), v.values())])
 

@@ -8,9 +8,13 @@ from __future__ import annotations
 import logging
 
 from enum import IntEnum, unique
+from typing import TYPE_CHECKING
 
 import click
 import yaml
+
+if TYPE_CHECKING:
+    from typing import Any
 
 
 @unique
@@ -30,7 +34,7 @@ class ExitStatus(IntEnum):
     NOT_SUPPORTED = 10
 
 
-def dump_yaml(data: object) -> str:
+def dump_yaml(data: Any) -> str:
     '''Convert the specified data to YAML.'''
     return yaml.dump(
         data,

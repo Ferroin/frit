@@ -25,7 +25,7 @@ from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
@@ -267,7 +267,7 @@ class IPSPatch(
 
             offset += d.size
 
-    def __eq__(self: Self, other: object) -> bool:
+    def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):
             return False
 

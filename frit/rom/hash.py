@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     import re
 
     from collections.abc import Iterator
-    from typing import ClassVar, Self
+    from typing import Any, ClassVar, Self
 
     from .base import ROM
     from ..types.info import infodict
@@ -286,7 +286,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
             else:
                 raise RuntimeError
 
-    def __contains__(self: Self, key: object) -> bool:
+    def __contains__(self: Self, key: Any) -> bool:
         return key in self.__map
 
     def __len__(self: Self) -> int:

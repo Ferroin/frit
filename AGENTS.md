@@ -95,6 +95,7 @@ when documenting enforceable rules:
 - Mappings that are not mutated at runtime SHOULD be frozendict.frozendict instances unless some other mapping type is specifically required.
 - Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis by type checkers.
 - `Any` typing in type hints SHOULD be avoided, even if it means using `cast()` to correctly flag types for variables.
+- `Any` MAY be used when the only valid alternative type annotation would be `object`.
 - `Any` MAY be used for forwarded metadata keyword arguments whose accepted types vary by subclass when precise typing would require
   redesigning the metadata interface. The boundary and reason MUST be documented.
 - Variadic plugin interfaces MAY retain `Any` where concrete subclass signatures require gradual typing to remain valid overrides.

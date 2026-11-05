@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.util import bytes_to_iec
+
+if TYPE_CHECKING:
+    from typing import Any
 
 
 @pytest.mark.parametrize('v', (
@@ -18,10 +21,10 @@ from frit.util import bytes_to_iec
     'foo',
     b'bar',
 ))
-def test_bytes_to_iec_invalid_types(v: object) -> None:
+def test_bytes_to_iec_invalid_types(v: Any) -> None:
     '''Test that bytes_to_iec rejects arguments of the wrong type.'''
     with pytest.raises(TypeError):
-        bytes_to_iec(cast(int, v))
+        bytes_to_iec(v)
 
 
 @pytest.mark.parametrize('v', (

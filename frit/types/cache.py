@@ -13,7 +13,7 @@ from frozendict import deepfreeze
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Self
+    from typing import Any, Self
 
 
 class Cache[K, V](Mapping[K, V]):
@@ -40,7 +40,7 @@ class Cache[K, V](Mapping[K, V]):
         self.__misses = 0
         self.__maxsize = maxsize
 
-    def __contains__(self: Self, value: object) -> bool:
+    def __contains__(self: Self, value: Any) -> bool:
         return deepfreeze(value) in self.__data
 
     def __len__(self: Self) -> int:

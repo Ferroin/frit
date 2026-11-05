@@ -127,7 +127,7 @@ class Patch(
             PATCH_REGISTRY.register(cls)
 
     @abstractmethod
-    def __eq__(self: Self, other: object) -> bool:
+    def __eq__(self: Self, other: Any) -> bool:
         '''Patch subclasses must implement equality checking.
 
            The equality check should be based on the processed state

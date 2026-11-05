@@ -133,10 +133,10 @@ class FormatBase(
        same restrictions as IDs.'''
     __slots__ = ()
     META: ClassVar[_FormatMeta]
-    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[object, ...], dict[str, object]], FormatMatch]]
+    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any]], FormatMatch]]
 
     @abstractmethod
-    def __init__(self: Self, path: Path, *args: object, **kwargs: Any) -> None: ...
+    def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
 
     @classmethod
     def __init_subclass__(
@@ -165,7 +165,7 @@ class FormatBase(
             cls._MATCH_CACHE = Cache(maxsize=256)
 
     @classmethod
-    def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: object, **kwargs: Any) -> FormatMatch:
+    def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
 
         key = (
@@ -250,7 +250,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
             **kwargs,
         )
 
-    def __call__(self: Self, file: Path, *args: object, **kwargs: Any) -> T:
+    def __call__(self: Self, file: Path, *args: Any, **kwargs: Any) -> T:
         best_fmt = None
         best_match = FormatMatch.NO_MATCH
 
@@ -274,7 +274,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
     def formats(self: Self) -> Sequence[type[T]]:
         return tuple(self.__formats)
 
-    def file_match(self: Self, file: Path | FileObjectInfo, *args: object, **kwargs: Any) -> FormatMatch:
+    def file_match(self: Self, file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
 
     @property
@@ -306,7 +306,7 @@ class _RegistryBase(Generic[T, M]):
     def __iter__(self: Self) -> Iterator[str]:
         return chain(self._formats, self._compound)
 
-    def __contains__(self: Self, key: object) -> bool:
+    def __contains__(self: Self, key: Any) -> bool:
         return any((
             key in {x for x in self._formats.keys()},
             key in {x for x in self._compound.keys()},
@@ -369,7 +369,7 @@ class _RegistryBase(Generic[T, M]):
         self: Self,
         /,
         file: Path | FileObjectInfo,
-        *args: object,
+        *args: Any,
         formats: Sequence[str] = (),
         return_all: bool = False,
         **kwargs: Any,

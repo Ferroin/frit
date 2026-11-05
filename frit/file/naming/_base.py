@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     import re
 
     from collections.abc import Iterator
-    from typing import ClassVar, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
 NAME_INFO_VALUE = str | int | bool | tuple[str, ...]
@@ -138,7 +138,7 @@ class NameInfo(Mapping[str, NAME_INFO_VALUE], ObjectInfo):
     def __iter__(self: Self) -> Iterator[str]:
         return iter(self.__data)
 
-    def __contains__(self: Self, key: object) -> bool:
+    def __contains__(self: Self, key: Any) -> bool:
         return key in self.__data
 
     def __getitem__(self: Self, key: str) -> NAME_INFO_VALUE:

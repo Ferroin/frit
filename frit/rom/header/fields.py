@@ -133,17 +133,17 @@ class HeaderFieldMeta(Field, ObjectInfo):
 
         if self.type is FieldType.PACKED_BCD:
             ret |= {
-                'digits': cast(int, self.extra),
+                'digits': self.extra,
             }
 
         if self.type is FieldType.VARIABLE_STRING:
             ret |= {
-                'terminator': cast(bytes, self.extra),
+                'terminator': self.extra,
             }
 
         if self.type is FieldType.COMPOUND:
             ret |= {
-                'subfields': tuple(map(lambda x: x.info, cast(Sequence[CompoundFieldMeta], self.extra))),
+                'subfields': tuple(map(lambda x: x.info, self.extra)),
             }
 
         return ret

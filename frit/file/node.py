@@ -106,7 +106,7 @@ class Node(ObjectInfo):
     def __hash__(self: Self) -> int:
         return hash(self.__path)
 
-    def __eq__(self: Self, other: object) -> bool:
+    def __eq__(self: Self, other: Any) -> bool:
         match other:
             case Node(p):
                 return p == self.__path
@@ -115,31 +115,31 @@ class Node(ObjectInfo):
 
         return False
 
-    def __gt__(self: Self, other: object) -> bool:
+    def __gt__(self: Self, other: Any) -> bool:
         if isinstance(other, Node):
             return self.path > other.path
 
         return False
 
-    def __ge__(self: Self, other: object) -> bool:
+    def __ge__(self: Self, other: Any) -> bool:
         if isinstance(other, Node):
             return self.path >= other.path
 
         return False
 
-    def __lt__(self: Self, other: object) -> bool:
+    def __lt__(self: Self, other: Any) -> bool:
         if isinstance(other, Node):
             return self.path < other.path
 
         return False
 
-    def __le__(self: Self, other: object) -> bool:
+    def __le__(self: Self, other: Any) -> bool:
         if isinstance(other, Node):
             return self.path <= other.path
 
         return False
 
-    def __contains__(self: Self, other: object) -> bool:
+    def __contains__(self: Self, other: Any) -> bool:
         match other:
             case Node(p):
                 if isinstance(p, type(self.path)):
