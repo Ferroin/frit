@@ -22,7 +22,7 @@ from __future__ import annotations
 import struct as _struct
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from enum import Enum, auto, unique
 from itertools import batched
 from math import ceil
@@ -151,26 +151,12 @@ class CompoundFieldType(Enum):
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class Field:
-    '''Dataclass describing a field in a Structure.
-
-       `type` describes the type of the field.
-
-       `size` indicates the size of the field (in a type-dependent
-       manner).
-
-       `little_endian` indicates whether the field is little endian
-       (True) or big endian (False). Defaults to False.
-
-       `extra` indicates any type-specific extra parameters for the field.
-
-       `name` is an optional name for the field. If specified, then the
-       data for the field in a Data instance can be accessed by name
-       instead of just by numeric index.'''
-    type: FieldType
-    size: int = 0
-    little_endian: bool = False
-    extra: Any = None
-    name: str | None = None
+    '''Describe a field in a binary Structure.'''
+    type: FieldType = dataclass_field(doc='The encoding of the field.')
+    size: int = dataclass_field(default=0, doc='The field size in type-dependent units.')
+    little_endian: bool = dataclass_field(default=False, doc='Use little-endian byte order instead of the default big-endian order.')
+    extra: Any = dataclass_field(default=None, doc='Type-specific parameters, such as a terminator byte, BCD digit count, or compound subfields.')
+    name: str | None = dataclass_field(default=None, doc='Optional name for accessing this field in a Data instance instead of using its index.')
 
     @property
     def variable(self: Self) -> bool:

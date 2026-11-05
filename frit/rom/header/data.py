@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from annotationlib import Format
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from typing import TYPE_CHECKING, Self, TypeVar, cast
 
 from ...types.info import InfoDict, InfoProp, ObjectInfo
@@ -58,48 +58,30 @@ class HeaderData(ObjectInfo):
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class HeaderDataMeta[HD](ObjectInfo):
-    '''Dataclass for describing data encoded in a ROM header.
+    '''Describe data encoded in a ROM header.
 
-       `name` is the name of the data.
-
-       `type` is a type annotation for the header data entry. If not
-       specified, it will be inferred from the function signatures of the
-       `parser` and `validator` functions.
-
-       `parser` is a function that extracts the data from the split
-       header fields. It must take either exactly one argument or
-       exactly four arguments. If `parser` takes one argument, it will
-       be passed a HeaderFields instance representing the unpacked
-       header fields. If `parser` takes four arguments, it will be a
-       HeaderFields instance representing the unpacked header fields,
-       a bytes instance containing the raw header data, an int indicating
-       the starting offset of the header data in the file, and a read-only
-       binary file object representing the underlying file. Alternatively,
-       `parse` may be `None`, in which case the data will be parsed out
-       of the fields by directly copying the value from the header field
-       with the same name.
-
-       `validator` is a function that validates the value of the
-       data. It must take exactly one or exactly four arguments. The
-       calling behavior is the same as for the parser function, except
-       that instead of a HeaderFields object the first argument will
-       be the value returned by the parser function. The validator
-       function must return a 2-tuple of the validation status and a
-       validation message. The status should be a boolean indicating if
-       the header is valid or not or None if it shouldn’t (or can’t)
-       be validated. The validation message is a string indicating why
-       the header is invalid or can’t be validated.
-
-       `must_validate` is a boolean that indicates whether validation
-       of the data failing should be treated as failing to parse the
-       header.
-
-       At least one of `type`, `parser`, or `validator` must be provided.'''
-    name: str
-    type: type[HD] | None = None
-    parser: Callable[[BaseHeader], HD] | Callable[[BaseHeader, ROBinary], HD] | None = None
-    validator: Callable[[HD], ValidationStatus] | Callable[[HD, BaseHeader, ROBinary], ValidationStatus] | None = None
-    must_validate: bool = False
+       At least one of type, parser, or validator must be provided.'''
+    name: str = dataclass_field(doc='The name of the data entry.')
+    type: type[HD] | None = dataclass_field(
+        default=None,
+        doc='Expected value type, inferred from the parser return or the first validator parameter when omitted.',
+    )
+    parser: Callable[[BaseHeader], HD] | Callable[[BaseHeader, ROBinary], HD] | None = dataclass_field(
+        default=None,
+        doc=(
+            'Parse the value from a BaseHeader, optionally receiving the binary stream as a second argument. '
+            'If omitted, copy the header field with the same name.'
+        ),
+    )
+    validator: Callable[[HD], ValidationStatus] | Callable[[HD, BaseHeader, ROBinary], ValidationStatus] | None = dataclass_field(
+        default=None,
+        doc=(
+            'Accept the value alone or the value, BaseHeader, and binary stream. '
+            'Return (valid, message), where valid is True, False, or None if validation cannot be performed. '
+            'If omitted, leave the value unvalidated.'
+        ),
+    )
+    must_validate: bool = dataclass_field(default=False, doc='Treat a failed validation as a failure to parse the header.')
 
     def __post_init__(self: Self) -> None:
         if self.type is None:
