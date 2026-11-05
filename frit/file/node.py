@@ -351,6 +351,24 @@ class CompressedFile(
     '''Base class for compressed files.'''
     __slots__ = ()
 
+    def extract(self: Self, target: Path | Node | WRBinary) -> None:
+        '''Extract the uncompressed bytes to a file, directory, or binary stream.'''
+        if isinstance(target, Node):
+            target = target.path
+
+        if isinstance(target, Path):
+            if target.is_dir():
+                target = target / self.path.stem
+            elif target.exists():
+                raise RuntimeError('Unable to extract to existing path.')
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+
+            with target.open('xb') as output:
+                self.copy_to(output)
+        else:
+            self.copy_to(target)
+
     def extract_all(self: Self, path: Path | Node) -> None:
         self.extract(path)
 
@@ -369,11 +387,10 @@ class WritableCompressedFile(
     CompressedFile, WritableContainer, ABC,
     base=True,
 ):
-    '''Base class for writable archive types.'''
+    '''Base class for writable compressed-file types.'''
     __slots__ = ()
 
     @classmethod
-    @abstractmethod
     def create(cls: type[WritableCompressedFile], source: Container | Path | Node, target: Path) -> CompressedFile:
         '''Create a new compressed file from the source.
 
@@ -388,37 +405,25 @@ class WritableCompressedFile(
 
            Otherwise, an error will be thrown.'''
         match source:
+            case Archive():
+                if len(source.members) != 1:
+                    raise ValueError('A source archive must contain exactly one member.')
+
+                name = source.members[0]
+
+                with source.open_member(name) as src:
+                    ret = cls._create_from_stream(src, target, name)
             case CompressedFile():
                 with source.open('r') as src:
-                    ret = cls._create_from_stream(
-                        src,
-                        target,
-                        source.path.stem,
-                    )
-            case Archive():
-                if len(source.members) == 1:
-                    with source.open('r') as src:
-                        ret = cls._create_from_stream(
-                            src,
-                            target,
-                            cast(str, source.default_member),
-                        )
-                else:
-                    raise ValueError('Cannot create a compressed file from an archive with multiple m,embers.')
+                    ret = cls._create_from_stream(src, target, source.path.stem)
             case File():
                 with source.open('r') as src:
-                    ret = cls._create_from_stream(
-                        src,
-                        target,
-                        source.path.name,
-                    )
+                    ret = cls._create_from_stream(src, target, source.path.name)
             case Path():
                 with source.open('rb') as src:
-                    ret = cls._create_from_stream(
-                        src,
-                        target,
-                        source.name,
-                    )
+                    ret = cls._create_from_stream(src, target, source.name)
+            case _:
+                raise ValueError('Unsupported source for creating a compressed file.')
 
         return ret
 
