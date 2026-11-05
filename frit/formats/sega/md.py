@@ -123,7 +123,7 @@ class MDRegion(Flag, boundary=FlagBoundary.STRICT):
     EUROPE = 0x8
 
     def __str__(self: Self) -> str:
-        return ', '.join([x.capitalize() for x in MDRegion.__members__.keys()])
+        return ', '.join(cast(str, x.name).capitalize() for x in self)
 
 
 class MDModemRegion(Flag, boundary=FlagBoundary.STRICT):
@@ -236,13 +236,13 @@ def _parse_md_rom_version(header: BaseHeader) -> int:
 def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate a MD ROM image checksum.
 
-       The checksum is a simple unsigned 16-bit sum of all bytes from
+       The checksum is a simple unsigned 16-bit sum of big-endian words from
        offset 0x200 onwards.'''
     cur = file.tell()
     file.seek(0x200, os.SEEK_SET)
 
     data = file.read(-1)
-    actual = sum(data) & 0xffff
+    actual = sum(int.from_bytes(data[index:index + 2], 'big') for index in range(0, len(data), 2)) & 0xffff
 
     file.seek(cur, os.SEEK_SET)
 
@@ -284,7 +284,7 @@ def _parse_extra_mem(header: BaseHeader) -> str | None:
 
     if data.startswith(b'RA'):
         start, end = cast(tuple[int, int], struct.unpack('>II', data[0x4:]))
-        addrs = f'from {start:06#X} to {end:06#X}'
+        addrs = f'from {start:#06X} to {end:#06X}'
 
         match data[0x2]:
             case 0xA0:
@@ -334,7 +334,7 @@ def _parse_modem_game_version(header: BaseHeader) -> str | int | None:
         d = data.decode('ascii')
 
         if d.startswith('MO'):
-            return int(d[8])
+            return int(d[9])
     except (UnicodeDecodeError, ValueError):
         pass
 
@@ -349,7 +349,7 @@ def _parse_modem_region(header: BaseHeader) -> MDModemRegion:
         return MDModemRegion(0)
 
     if data.startswith(b'MO'):
-        match data[0xb:0xd]:
+        match data[0xa:0xc]:
             case b'00':
                 return MDModemRegion.JAPAN
             case b'10':
@@ -922,7 +922,7 @@ class TeraDrive68k(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA68K:
+        if headers[MDHeader.META.name]['System Type'].value != MDSystemType.TERA68K:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -957,7 +957,7 @@ class TeraDrivex86(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[MDHeader.META.name]['System Type'] != MDSystemType.TERA286:
+        if headers[MDHeader.META.name]['System Type'].value != MDSystemType.TERA286:
             return FormatMatch.BAD_STRUCTURE
 
         return result

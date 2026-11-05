@@ -5,12 +5,17 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
+from frozendict import frozendict
+
 import frit.formats.sega.md as format_module
 
+from frit.file import open_file
+from frit.formats.sega import md
 from frit.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.types.format import FormatMatch
 
@@ -18,6 +23,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from frit.rom.flat import FlatROM
+    from tests.formats.conftest import HeaderFactory
 
 MD_ROMS: Final = (
     '240pSuite_emu.md',
@@ -120,3 +128,145 @@ def test_system_type_discrimination(name: str, expected: type[Sega32X] | type[Pi
     for candidate in (MegaDrive, Sega32X, Pico):
         match = candidate.file_match(path)
         assert match == (FormatMatch.FULL_MATCH if candidate is expected else FormatMatch.BAD_STRUCTURE)
+
+
+# All byte encodings below follow https://plutiedev.com/rom-header.
+@pytest.mark.parametrize('encoded, expected', (
+    (b' MEGA DRIVE ', md.MDSystemType.MEGA_DRIVE),
+    (b' GENESIS    ', md.MDSystemType.MEGA_DRIVE),
+    (b' EVERDRIVE  ', md.MDSystemType.EVERDRIVE),
+    (b' SSF        ', md.MDSystemType.SSF),
+    (b' MEGAWIFI   ', md.MDSystemType.MEGAWIFI),
+    (b' TERA68K    ', md.MDSystemType.TERA68K),
+    (b' TERA286    ', md.MDSystemType.TERA286),
+    (b' UNKNOWN    ', md.MDSystemType.UNKNOWN),
+))
+def test_system_codes(encoded: bytes, expected: md.MDSystemType, header_factory: HeaderFactory) -> None:
+    '''System identifiers MUST decode after trimming space padding.'''
+    assert md._parse_md_system_type(header_factory(frozendict({'System Type': encoded}))) is expected
+
+
+@pytest.mark.parametrize('prefix, expected', (
+    (b'GM', md.MDSoftwareType.GAME),
+    (b'AI', md.MDSoftwareType.AID),
+    (b'OS', md.MDSoftwareType.TMSS_BOOT),
+    (b'BR', md.MDSoftwareType.MCD_BOOT),
+    (b'XX', md.MDSoftwareType.UNKNOWN),
+))
+def test_software_codes(prefix: bytes, expected: md.MDSoftwareType, header_factory: HeaderFactory) -> None:
+    '''Serial prefixes MUST distinguish games, aids, and boot ROMs.'''
+    header = header_factory(frozendict({'Serial Number': prefix + b' 00000000-03'}))
+    assert md._parse_md_software_type(header) is expected
+    assert md._parse_md_rom_version(header) == 3
+
+
+@pytest.mark.parametrize('raw, expected', (
+    (b'   ', 0),
+    (b'J  ', 1),
+    (b'U  ', 4),
+    (b'E  ', 8),
+    (b'5  ', 5),
+    (b'JUE', 13),
+    (b'J E', 9),
+    (b'?  ', 2),
+    (b'J?E', 11),
+))
+def test_regions(raw: bytes, expected: int, header_factory: HeaderFactory) -> None:
+    '''Both region formats MUST decode their documented flags and reject invalid codes.'''
+    actual = md._parse_region(header_factory(frozendict({'Region Support': raw})))
+    assert actual == md.MDRegion(expected)
+    assert md._validate_region(actual)[0] is (expected != 0 and expected & 2 == 0)
+    assert str(actual) == ', '.join(name for bit, name in ((1, 'Japan'), (2, 'Invalid'), (4, 'Americas'), (8, 'Europe')) if expected & bit)
+
+
+@pytest.mark.parametrize('code, expected', (
+    (160, '16-bit SRAM'),
+    (176, '8-bit SRAM'),
+    (184, '8-bit SRAM'),
+    (224, '16-bit NVRAM'),
+    (232, 'EEPROM'),
+    (240, '8-bit NVRAM'),
+    (248, '8-bit NVRAM'),
+))
+def test_extra_memory(code: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Extra-memory records MUST decode memory type and big-endian address bounds.'''
+    raw = b'RA' + bytes((code, 0x20)) + bytes.fromhex('002000010020ffff')
+    value = md._parse_extra_mem(header_factory(frozendict({'Extra Memory': raw})))
+    assert isinstance(value, str)
+    assert value.startswith(expected + ' from 0X200001 to 0X20FFFF')
+
+
+@pytest.mark.parametrize('raw, expected', (
+    (b' ' * 12, None),
+    (b'  \x00\x00' + b' ' * 8, None),
+    (b'RA\x00\x00' + b'\x00' * 8, "Unknown (b'RA\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00')"),
+    (b'?' * 12, "Unknown (b'????????????')"),
+))
+def test_missing_extra_memory(raw: bytes, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''Absent and unknown extra-memory descriptors MUST remain distinguishable.'''
+    assert md._parse_extra_mem(header_factory(frozendict({'Extra Memory': raw}))) == expected
+
+
+@pytest.mark.parametrize('code, label', (
+    (b'00', 'Japan only (no mic)'),
+    (b'10', 'Japan only (with mic)'),
+    (b'20', 'Overseas only (no mic)'),
+    (b'30', 'Overseas only (with mic)'),
+    (b'40', 'Japan (no mic) and Overseas (no mic)'),
+    (b'50', 'Japan (with mic) and Overseas (with mic)'),
+    (b'60', 'Japan (no mic) and Overseas (with mic)'),
+    (b'70', 'Japan (with mic) and Overseas (no mic)'),
+    (b'80', 'Unknown'),
+))
+def test_modem_metadata(code: bytes, label: str, header_factory: HeaderFactory) -> None:
+    '''Modem metadata MUST use the yy,zww suffix, including the comma separator.'''
+    raw = b'MOTEST12,3' + code
+    header = header_factory(frozendict({'Modem Support': raw}))
+    assert md._parse_modem_game_id(header) == 12
+    assert md._parse_modem_game_version(header) == 3
+    assert str(md._parse_modem_region(header)) == label
+
+
+@pytest.mark.parametrize('raw', (b' ' * 12, b'?' * 12, b'MOXXXXXX,XXX', b'\xff' * 12))
+def test_missing_modem(raw: bytes, header_factory: HeaderFactory) -> None:
+    '''Absent or malformed modem metadata MUST NOT raise decoding errors.'''
+    header = header_factory(frozendict({'Modem Support': raw}))
+    assert md._parse_modem_game_id(header) == (None if raw == b' ' * 12 else f'Unknown ({raw!r})')
+    assert md._parse_modem_game_version(header) == (None if raw == b' ' * 12 else f'Unknown ({raw!r})')
+    assert str(md._parse_modem_region(header)) == ('None' if raw == b' ' * 12 else 'Unknown')
+    assert str(md.MDModemRegion.JAPAN_MIC) == 'Unknown'
+
+
+@pytest.mark.parametrize('valid', (False, True))
+def test_word_checksum(valid: bool, header_factory: HeaderFactory) -> None:
+    '''Mega Drive checksums MUST sum big-endian words from offset 0x200.'''
+    source = BytesIO(b'\0' * 0x200 + b'\x01\x02\x03\x04')
+    source.seek(0x3)
+    result = md._validate_md_checksum(0x0406 if valid else 0, header_factory(frozendict()), source)
+    assert result[0] is valid
+    assert source.tell() == 0x3
+
+
+def test_unknown_devices(header_factory: HeaderFactory) -> None:
+    '''Unknown controller codes MUST fail validation while known controller codes validate.'''
+    assert md._validate_md_dev_support(['Unknown (63)'])[0] is False
+    assert md._validate_md_dev_support(['3-button controller'])[0] is True
+    assert md._parse_md_dev_support(header_factory(frozendict({'Device Support': b'?'})))
+
+
+@pytest.mark.parametrize('format_class, field, value', (
+    (md.TMSSBoot, 'Software Type', md.MDSoftwareType.TMSS_BOOT),
+    (md.MCDBoot, 'Software Type', md.MDSoftwareType.MCD_BOOT),
+    (md.TeraDrive68k, 'System Type', md.MDSystemType.TERA68K),
+    (md.TeraDrivex86, 'System Type', md.MDSystemType.TERA286),
+))
+@pytest.mark.parametrize('matches', (False, True))
+def test_special_platform_selection(format_class: type[FlatROM], field: str, value: md.MDSystemType | md.MDSoftwareType,
+                                    matches: bool, header_factory: HeaderFactory, tmp_path: Path) -> None:
+    '''Boot and TeraDrive formats MUST compare parsed metadata values when selecting a platform.'''
+    selected = value if matches else 'Unknown'
+    header = header_factory(frozendict(), data=frozendict({field: selected}))
+    path = tmp_path / 'unused.bin'
+    path.touch()
+    result = format_class._extra_match_checks(frozendict({md.MDHeader.META.name: header}), open_file(path), FormatMatch.FULL_MATCH)
+    assert result == (FormatMatch.FULL_MATCH if matches else FormatMatch.BAD_STRUCTURE)
