@@ -39,12 +39,13 @@ class Bzip2(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return cast(ROBinaryFile | WRBinaryFile, bz2.open(self.path, f'{mode}b'))
+        return cast('ROBinaryFile | WRBinaryFile', bz2.open(self.path, f'{mode}b'))
 
     @classmethod
     def _structure_match(cls: type[Bzip2], path: Path) -> bool:
         try:
-            bz2.open(path, 'rb')
+            with bz2.open(path, 'rb') as file:
+                file.read(1)
         except Exception:
             return False
 
