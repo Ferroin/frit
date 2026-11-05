@@ -853,7 +853,7 @@ class Pico(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[MDHeader.META.name]['System Type'] != MDSystemType.PICO:
+        if headers[MDHeader.META.name]['System Type'].value != MDSystemType.PICO:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -887,7 +887,7 @@ class Sega32X(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[MDHeader.META.name]['System Type'] != MDSystemType.SEGA32X:
+        if headers[MDHeader.META.name]['System Type'].value != MDSystemType.SEGA32X:
             return FormatMatch.BAD_STRUCTURE
 
         return result
