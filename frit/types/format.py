@@ -9,25 +9,21 @@ import logging
 import warnings
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
 
 from frozendict import frozendict
 
 from .cache import Cache
 from .exceptions import FRITException
-from .info import ObjectInfo
+from .info import ObjectInfo, infodict
 from .meta import MetaBase, _BaseMetaInfo
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
-    from typing import Any, ClassVar, Final, Self
-
-    from .info import infodict
     from ..file import FileObjectInfo
 
 _LOGGER: Final = logging.getLogger(__name__)

@@ -11,24 +11,21 @@ import re
 
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from typing import Final
 
     from ...file import FileObjectInfo
-    from ...rom.header.core import BaseHeader, VariableHeader
-    from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)

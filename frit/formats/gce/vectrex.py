@@ -12,14 +12,13 @@ from typing import TYPE_CHECKING
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import VariableHeader
+from ...rom.header.core import BaseHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFieldSequenceMeta
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...rom.header.core import BaseHeader
 
 VECTREX_HEADER_REGEX: Final = re.compile(rb'(g GCE[ -~]*?\x80..(.{4}[ -~]+?\x80)*?\0)', re.DOTALL)
 VECTREX_STRING_REGEX: Final = re.compile(rb'([ -~]+?)\x80')

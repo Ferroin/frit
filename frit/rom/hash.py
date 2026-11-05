@@ -9,21 +9,19 @@ import hashlib
 import zlib
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
 
 from frozendict import frozendict
 
-from ..types.info import ObjectInfo
+from ..types.info import ObjectInfo, infodict
 
 if TYPE_CHECKING:
     import re
 
-    from collections.abc import Iterator
     from typing import Any, ClassVar, Self
 
     from .base import ROM
-    from ..types.info import infodict
 
 
 class _ROMHash(ABC):

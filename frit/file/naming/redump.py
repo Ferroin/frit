@@ -12,14 +12,11 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, cast
+from typing import Final, Self, cast
 
 import pycountry
 
 from ._base import NAME_INFO_VALUE, NameInfo
-
-if TYPE_CHECKING:
-    from typing import Final, Self
 
 REDUMP_REGION_TAGS: Final = (
     'World',

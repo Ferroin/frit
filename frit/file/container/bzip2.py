@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import bz2
 
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
 from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Literal, Self
 
     from ...types.file import ROBinary, ROBinaryFile, WRBinaryFile
 

@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
@@ -20,16 +20,14 @@ from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo
+from ...types.info import ObjectInfo, infodict
 from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Any, Final, Self
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
-    from ...types.info import infodict
 
 _LOGGER: Final = logging.getLogger(__name__)
 

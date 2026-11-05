@@ -21,17 +21,13 @@ from __future__ import annotations
 
 import struct as _struct
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto, unique
 from math import ceil
-from typing import TYPE_CHECKING, cast
+from typing import Any, Final, Self, cast
 
 from frozendict import frozendict
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from typing import Any, Final, Self
 
 _INT_CHARS: Final = frozendict({
     1: 'B',

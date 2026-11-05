@@ -20,9 +20,10 @@ if sys.version_info >= (3, 14):
 else:
     from backports import zstd
 
+from typing import Final, Self
+
 if TYPE_CHECKING:
     from types import TracebackType
-    from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
 

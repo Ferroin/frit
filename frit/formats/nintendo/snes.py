@@ -21,8 +21,8 @@ from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import (HeaderDataMeta, parse_ascii, parse_bool, parse_direct,
+from ...rom.header.core import BaseHeader, FixedHeader
+from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                                 validate_magic_number, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...util import file_size, is_power_of_two
@@ -31,8 +31,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from typing import Final, Self
 
-    from ...rom.header.core import BaseHeader
-    from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)

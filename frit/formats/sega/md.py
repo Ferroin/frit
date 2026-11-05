@@ -11,25 +11,22 @@ import re
 import struct
 
 from enum import Flag, FlagBoundary, StrEnum, auto
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
+from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final, Self
 
     from ...file import FileObjectInfo
-    from ...rom.header.core import BaseHeader, VariableHeader
-    from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)

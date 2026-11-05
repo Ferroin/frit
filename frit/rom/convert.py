@@ -9,7 +9,7 @@ import os
 import types
 
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Self, cast
 
 from frozendict import frozendict
 
@@ -19,7 +19,6 @@ from ..util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
-    from typing import Self
 
     from .base import ROM
 

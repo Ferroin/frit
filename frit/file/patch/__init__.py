@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from . import bps, ips, ups
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
-from ..node import get_node
+from ..node import Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from typing import Final
 
     from .. import FileObjectInfo
-    from ..node import Node
 
 _LOGGER: Final = logging.getLogger(__name__)
 

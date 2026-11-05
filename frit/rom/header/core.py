@@ -9,14 +9,14 @@ import logging
 import os
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
-from .data import HeaderData
+from .data import HeaderData, HeaderDataMeta
 from .exceptions import BadHeader
-from .fields import HeaderFieldMeta, HeaderFields, HeaderFieldSequenceMeta
+from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
 from ...struct import Structure
 from ...types.info import ObjectInfo, infodict
 from ...types.meta import MetaBase, _BaseMetaInfo
@@ -25,11 +25,6 @@ from ...util import file_size
 if TYPE_CHECKING:
     import re
 
-    from collections.abc import Iterator, Sequence
-    from typing import Any, ClassVar, Final, Self
-
-    from .data import HeaderDataMeta
-    from .fields import HeaderFieldMap, HeaderFieldSequence
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)

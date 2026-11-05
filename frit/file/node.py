@@ -17,23 +17,21 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
 from frozendict import frozendict
 
 from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 from ..types.cache import Cache
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
-from ..types.info import ObjectInfo
+from ..types.info import ObjectInfo, infodict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Container as SupportsContains, Generator, Sequence
-    from typing import Any, ClassVar, Final, Literal, Self
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
-    from ..types.info import infodict
 
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
 _NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)

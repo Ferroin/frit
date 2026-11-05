@@ -13,22 +13,19 @@ from dataclasses import dataclass
 from enum import IntEnum, unique
 from math import ceil
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from .base import Patch
 from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.info import ObjectInfo
+from ...types.info import ObjectInfo, infodict
 from ...util import file_size
 
 if TYPE_CHECKING:
-    from typing import Any, Final, Self
-
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
-    from ...types.info import infodict
 
 _LOGGER: Final = logging.getLogger(__name__)
 

@@ -9,29 +9,23 @@ import sys
 import types
 
 from abc import ABC, abstractmethod
-from collections.abc import Container, Hashable, Mapping
+from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
-from .hash import Hashes
-from ..file import open_file
+from .hash import DeferredHash, FullHash, Hashes
+from ..file import FileObjectInfo, open_file
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
-from ..types.info import ObjectInfo
+from ..types.info import ObjectInfo, infodict
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
-    from types import TracebackType
-    from typing import Any, ClassVar, Self
-
-    from .hash import DeferredHash, FullHash
-    from ..file import FileObjectInfo
     from ..file.patch import Patch
     from ..types.file import ROBinary
-    from ..types.info import infodict
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import Final, cast
 
 import click
 import yaml
@@ -18,9 +18,6 @@ from .._group import Group
 from ..util import ExitStatus, log_message
 from ...file.patch import ApplyFailed, InvalidSource, get_autopatches
 from ...types.file import ROBinaryFile, RWBinaryFile
-
-if TYPE_CHECKING:
-    from typing import Final
 
 _LOGGER: Final = logging.getLogger(__name__)
 

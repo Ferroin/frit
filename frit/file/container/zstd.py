@@ -17,9 +17,10 @@ if sys.version_info >= (3, 14):
 else:
     from backports import zstd
 
+from typing import Literal, Self
+
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Literal, Self
 
     from ...types.file import ROBinary, ROBinaryFile, WRBinaryFile
 

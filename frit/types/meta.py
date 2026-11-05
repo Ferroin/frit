@@ -17,12 +17,10 @@ from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
 from typing import TYPE_CHECKING
 
-from .info import ObjectInfo
+from .info import ObjectInfo, infodict
 
 if TYPE_CHECKING:
     from typing import Any, ClassVar, Self
-
-    from .info import infodict
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

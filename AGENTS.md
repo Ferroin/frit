@@ -102,7 +102,9 @@ when documenting enforceable rules:
   Other parameters and return values MUST retain precise annotations.
 - Arity-checking type guards MAY use `Any` for callback parameter types when inspection establishes parameter count but cannot establish
   parameter domains. Callback return types SHOULD remain generic or concrete.
-- Imports which are only used when type checking MUST be covered by an `if TYPE_CHECKING:` guard.
+- Imports from a module MUST be covered by an `if TYPE_CHECKING:` guard when all imports from that module are used only for type checking.
+- If any import from a module is used at runtime, all imports from that module MUST remain outside `if TYPE_CHECKING:` guards in that file.
+- The `TYPE_CHECKING` import itself MUST NOT count as a runtime use when deciding whether other imports from `typing` require a guard.
 - Classes MUST utilize `__slots__` unless doing so would prevent the code from working correctly. Dataclasses SHOULD implement this requirement
   by specifying `slots=True` in the keyword configuration of the decorator.
 - Classes MAY include `__dict__` in `__slots__` when required by cached properties or another demonstrated runtime requirement. The
