@@ -164,6 +164,7 @@ class Field:
             FieldType.BEATS_VARIABLE_INTEGER,
             FieldType.VARIABLE_STRING,
             FieldType.PASCAL_STRING,
+            FieldType.BEATS_STRING,
         }
 
     def __post_init__(self: Self) -> None:
@@ -296,7 +297,7 @@ def _unpack_signed_integer(data: bytes, field: Field) -> tuple[int, int]:
 
 
 def _pack_signed_integer(value: int, field: Field) -> bytes:
-    if value not in range(-(2 ** (field.size * 8 - 1) - 1), 2 ** (field.size * 8 - 1)):
+    if value not in range(-(2 ** (field.size * 8 - 1)), 2 ** (field.size * 8 - 1)):
         raise ValueError(f'{value} out of range for {field.size} byte signed integer')
 
     return value.to_bytes(
@@ -325,7 +326,7 @@ def _unpack_beats_integer(data: bytes, _field: Field) -> tuple[int, int]:
         ret += shift
         idx += 1
 
-    if idx < len(data) + 1:
+    if idx < len(data):
         return (ret, idx + 1)
 
     raise ValueError('Integer terminator not found.')
@@ -375,7 +376,7 @@ def _pack_packed_bcd(value: int, field: Field) -> bytes:
     if len(v) > field.extra:
         raise ValueError(f'{v} has too many digits to pack as PACKED_BCD with {field.extra} digits')
 
-    ret = bytes.fromhex(v)
+    ret = bytes.fromhex(v.zfill(field.size * 2))
     return ret.rjust(field.size, b'\0')
 
 

@@ -5,21 +5,21 @@
 
 from __future__ import annotations
 
-import random
-
 from dataclasses import dataclass
 from itertools import product
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
-from frit.struct import (CompoundData, CompoundField, CompoundFieldType, Field, FieldType, Structure, _pack_beats_integer, _pack_compound,
+from frozendict import frozendict
+
+from frit.struct import (CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType, Structure, _pack_beats_integer, _pack_compound,
                          _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
                          _pack_variable_string, _unpack_beats_integer, _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer,
                          _unpack_packed_bcd, _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
 
 if TYPE_CHECKING:
-    from typing import Final
+    from collections.abc import Callable
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -805,12 +805,12 @@ COMPOUND_CASES: Final = (
         ),
         size=1,
         data=b'\x59',
-        value={
+        value=frozendict({
             'bcd': 5,
             'int': 2,
             'bool1': False,
             'bool2': True,
-        },
+        }),
     ),
 )
 
@@ -824,7 +824,7 @@ PACKABLE_VARIABLE_STRING_CASES: Final = tuple(filter(lambda x: x.size == len(x.d
 PACKABLE_PASCAL_STRING_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), PASCAL_STRING_CASES))
 PACKABLE_COMPOUND_CASES: Final = tuple(filter(lambda x: x.size == len(x.data), COMPOUND_CASES))
 
-_ALL_CASES: Final[tuple[tuple[Sample[int] | Sample[float] | Sample[bytes] | Sample[dict[str, int]], ...], ...]] = (
+_ALL_CASES: Final[tuple[tuple[Sample[int] | Sample[float] | Sample[bytes] | Sample[frozendict[str, int | bool]], ...], ...]] = (
     INTEGER_CASES,
     SIGNED_INTEGER_CASES,
     BEATS_VARIABLE_INTEGER_CASES,
@@ -836,74 +836,66 @@ _ALL_CASES: Final[tuple[tuple[Sample[int] | Sample[float] | Sample[bytes] | Samp
     COMPOUND_CASES,
 )
 
-STRUCTURE_CASES: Final = tuple([
-    (
-        random.choice([
-            x for x in c1 if x.size == len(x.data)
-        ]),
-        random.choice([
-            x for x in c2 if x.size == len(x.data)
-        ]),
-    ) for (c1, c2) in product(_ALL_CASES, repeat=2)
-])
+# Fixed representatives keep collection and coverage reproducible across workers.
+STRUCTURE_CASES: Final = tuple(product(tuple(map(lambda cases: cases[0], _ALL_CASES)), repeat=2))
 
 
 @pytest.mark.parametrize('v, t, e', TRANSFORM_CASES)
-def test_byte_order_transform(v: bytes, t: tuple[int], e: bytes) -> None:
+def test_byte_order_transform(v: bytes, t: tuple[int, ...], e: bytes) -> None:
     '''Test the byte_order_transform function’s behavior with valid inputs.'''
     assert byte_order_transform(v, t) == e
 
 
 @pytest.mark.parametrize('case', INTEGER_CASES)
-def test_unpack_integer(case: Sample) -> None:
+def test_unpack_integer(case: Sample[int]) -> None:
     '''Test unpacking FieldType.INTEGER values.'''
     assert _unpack_integer(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_INTEGER_CASES)
-def test_pack_integer(case: Sample) -> None:
+def test_pack_integer(case: Sample[int]) -> None:
     '''Test packing FieldType.INTEGER values.'''
     assert _pack_integer(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', SIGNED_INTEGER_CASES)
-def test_unpack_signed_integer(case: Sample) -> None:
+def test_unpack_signed_integer(case: Sample[int]) -> None:
     '''Test unpacking FieldType.SIGNED_INTEGER values.'''
     assert _unpack_signed_integer(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_SIGNED_INTEGER_CASES)
-def test_pack_signed_integer(case: Sample) -> None:
+def test_pack_signed_integer(case: Sample[int]) -> None:
     '''Test packing FieldType.SIGNED_INTEGER values.'''
     assert _pack_signed_integer(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', BEATS_VARIABLE_INTEGER_CASES)
-def test_unpack_beats_integer(case: Sample) -> None:
+def test_unpack_beats_integer(case: Sample[int]) -> None:
     '''Test unpacking FieldType.BEATS_VARIABLE_INTEGER values.'''
     assert _unpack_beats_integer(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_BEATS_VARIABLE_INTEGER_CASES)
-def test_pack_beats_integer(case: Sample) -> None:
+def test_pack_beats_integer(case: Sample[int]) -> None:
     '''Test packing FieldType.BEATS_VARIABLE_INTEGER values.'''
     assert _pack_beats_integer(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', PACKED_BCD_CASES)
-def test_unpack_packed_bcd(case: Sample) -> None:
+def test_unpack_packed_bcd(case: Sample[int]) -> None:
     '''Test unpacking FieldType.PACKED_BCD values.'''
     assert _unpack_packed_bcd(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_PACKED_BCD_CASES)
-def test_pack_packed_bcd(case: Sample) -> None:
+def test_pack_packed_bcd(case: Sample[int]) -> None:
     '''Test packing FieldType.PACKED_BCD values.'''
     assert _pack_packed_bcd(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', FLOAT_CASES)
-def test_unpack_float(case: Sample) -> None:
+def test_unpack_float(case: Sample[float]) -> None:
     '''Test unpacking FieldType.FLOAT values.'''
     # pytest.approx() is intentionally _not_ used here.
     # The test cases intentionally use the exact values represented, not approximations,
@@ -912,49 +904,49 @@ def test_unpack_float(case: Sample) -> None:
 
 
 @pytest.mark.parametrize('case', PACKABLE_FLOAT_CASES)
-def test_pack_float(case: Sample) -> None:
+def test_pack_float(case: Sample[float]) -> None:
     '''Test packing FieldType.FLOAT values.'''
     assert _pack_float(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', FIXED_STRING_CASES)
-def test_unpack_fixed_string(case: Sample) -> None:
+def test_unpack_fixed_string(case: Sample[bytes]) -> None:
     '''Test unpacking FieldType.FIXED_STRING values.'''
     assert _unpack_fixed_string(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_FIXED_STRING_CASES)
-def test_pack_fixed_string(case: Sample) -> None:
+def test_pack_fixed_string(case: Sample[bytes]) -> None:
     '''Test packing FieldType.FIXED_STRING values.'''
     assert _pack_fixed_string(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', VARIABLE_STRING_CASES)
-def test_unpack_variable_string(case: Sample) -> None:
+def test_unpack_variable_string(case: Sample[bytes]) -> None:
     '''Test unpacking FieldType.VARIABLE_STRING values.'''
     assert _unpack_variable_string(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_VARIABLE_STRING_CASES)
-def test_pack_variable_string(case: Sample) -> None:
+def test_pack_variable_string(case: Sample[bytes]) -> None:
     '''Test packing FieldType.VARIABLE_STRING values.'''
     assert _pack_variable_string(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', PASCAL_STRING_CASES)
-def test_unpack_pascal_string(case: Sample) -> None:
+def test_unpack_pascal_string(case: Sample[bytes]) -> None:
     '''Test unpacking FieldType.PASCAL_STRING values.'''
     assert _unpack_pascal_string(case.data, case.field) == (case.value, case.size)
 
 
 @pytest.mark.parametrize('case', PACKABLE_PASCAL_STRING_CASES)
-def test_pack_pascal_string(case: Sample) -> None:
+def test_pack_pascal_string(case: Sample[bytes]) -> None:
     '''Test packing FieldType.PASCAL_STRING values.'''
     assert _pack_pascal_string(case.value, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', COMPOUND_CASES)
-def test_unpack_compound(case: Sample[dict[str, int | bool]]) -> None:
+def test_unpack_compound(case: Sample[frozendict[str, int | bool]]) -> None:
     '''Test unpacking FieldType.COMPOUND values.'''
     assert case.size == case.field.size
 
@@ -972,14 +964,14 @@ def test_unpack_compound(case: Sample[dict[str, int | bool]]) -> None:
 
 
 @pytest.mark.parametrize('case', PACKABLE_COMPOUND_CASES)
-def test_pack_compound(case: Sample) -> None:
+def test_pack_compound(case: Sample[frozendict[str, int | bool]]) -> None:
     '''Test packing FieldType.COMPOUND values.'''
     data = tuple(case.value.values())
     assert _pack_compound(data, case.field) == case.data
 
 
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
-def test_Structure_size(case: tuple[Sample]) -> None:
+def test_Structure_size(case: tuple[Sample[int | float | bytes | frozendict[str, int | bool]], ...]) -> None:
     '''Test size computation for structures.'''
     s = Structure(tuple(map(lambda x: x.field, case)))
 
@@ -990,7 +982,7 @@ def test_Structure_size(case: tuple[Sample]) -> None:
 
 
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
-def test_Structure_unpack(case: tuple[Sample, ...]) -> None:
+def test_Structure_unpack(case: tuple[Sample[int | float | bytes | frozendict[str, int | bool]], ...]) -> None:
     '''Test unpacking of structures.'''
     s = Structure(tuple(map(lambda x: x.field, case)))
     d = b''.join(tuple(map(lambda x: x.data, case)))
@@ -1007,16 +999,229 @@ def test_Structure_unpack(case: tuple[Sample, ...]) -> None:
 
 
 @pytest.mark.parametrize('case', STRUCTURE_CASES)
-def test_Structure_pack(case: tuple[Sample, ...]) -> None:
+def test_Structure_pack(case: tuple[Sample[int | float | bytes | frozendict[str, int | bool]], ...]) -> None:
     '''Test packing of structures.'''
     s = Structure(tuple(map(lambda x: x.field, case)))
     data = b''.join(tuple(map(lambda x: x.data, case)))
-    values = []
+    values: list[int | float | bytes | tuple[int | bool, ...]] = []
 
     for item in case:
         if item.field.type is FieldType.COMPOUND:
-            values.append(tuple(item.value.values()))
+            values.append(tuple(cast('frozendict[str, int | bool]', item.value).values()))
         else:
-            values.append(item.value)
+            values.append(cast('int | float | bytes', item.value))
 
     assert s.pack(values) == data
+
+
+@pytest.mark.parametrize('transform', ((0, 0), (1,), (-1, 0), (0, 2)))
+def test_invalid_transform(transform: tuple[int, ...]) -> None:
+    '''Invalid permutations MUST retain the existing validation error.'''
+    with pytest.raises(ValueError, match='Invalid transform matrix'):
+        byte_order_transform(b'ab', transform)
+
+
+def test_incomplete_block() -> None:
+    '''An incomplete block MUST retain the existing data-length error.'''
+    with pytest.raises(ValueError, match='Data length is invalid for specified transform'):
+        byte_order_transform(b'abc', (1, 0))
+
+
+def test_empty_data() -> None:
+    '''An empty input with a valid transform MUST return no bytes.'''
+    assert byte_order_transform(b'', (1, 0)) == b''
+
+
+@pytest.mark.parametrize('field_type, size, extra, message', (
+    (FieldType.INTEGER, 1, b'x', 'Extra data is not supported'),
+    (FieldType.INTEGER, 0, None, 'Size must be a positive integer'),
+    (FieldType.FLOAT, 3, None, 'Only sizes of 2, 4, or 8'),
+    (FieldType.BEATS_VARIABLE_INTEGER, 1, None, 'User-specified size'),
+    (FieldType.BEATS_STRING, 1, None, 'User-specified size'),
+    (FieldType.VARIABLE_STRING, 0, None, 'one-item bytes'),
+    (FieldType.VARIABLE_STRING, 0, b'', 'one-item bytes'),
+    (FieldType.VARIABLE_STRING, 0, b'ab', 'one-item bytes'),
+    (FieldType.PACKED_BCD, 0, None, 'integer number of digits'),
+    (FieldType.PACKED_BCD, 0, 0, 'integer number of digits'),
+    (FieldType.COMPOUND, 0, (1,), 'sequence of CompoundField'),
+))
+def test_invalid_field(field_type: FieldType, size: int, extra: object, message: str) -> None:
+    '''Invalid field descriptions MUST fail before parsing any bytes.'''
+    with pytest.raises(ValueError, match=message):
+        Field(type=field_type, size=size, extra=extra)
+
+
+@pytest.mark.parametrize('little_endian, names, message', (
+    (True, ('a', 'b'), 'must be big endian'),
+    (False, ('a', 'a'), 'names must be unique'),
+))
+def test_invalid_compound_field(little_endian: bool, names: tuple[str, str], message: str) -> None:
+    '''Compound fields MUST have unique names and use big-endian bit order.'''
+    fields = tuple(map(lambda name: CompoundField(type=CompoundFieldType.INTEGER, size=4, name=name), names))
+    with pytest.raises(ValueError, match=message):
+        Field(type=FieldType.COMPOUND, extra=fields, little_endian=little_endian)
+
+
+def test_invalid_compound_bcd_width() -> None:
+    '''BCD subfields MUST contain whole decimal digits.'''
+    with pytest.raises(ValueError, match='exact multiple of 4'):
+        CompoundField(type=CompoundFieldType.BCD, size=3)
+
+
+@pytest.mark.parametrize('unpack, field', (
+    (_unpack_integer, Field(type=FieldType.INTEGER, size=1)),
+    (_unpack_signed_integer, Field(type=FieldType.SIGNED_INTEGER, size=1)),
+    (_unpack_beats_integer, Field(type=FieldType.BEATS_VARIABLE_INTEGER)),
+    (_unpack_packed_bcd, Field(type=FieldType.PACKED_BCD, extra=2)),
+    (_unpack_float, Field(type=FieldType.FLOAT, size=4)),
+    (_unpack_fixed_string, Field(type=FieldType.FIXED_STRING, size=1)),
+    (_unpack_variable_string, Field(type=FieldType.VARIABLE_STRING, extra=b'\0')),
+    (_unpack_pascal_string, Field(type=FieldType.PASCAL_STRING, size=1)),
+    (_unpack_compound, COMPOUND_CASES[0].field),
+))
+def test_insufficient_data(unpack: Callable[[bytes, Field], object], field: Field) -> None:
+    '''Every encoding MUST reject input too short to contain its value.'''
+    with pytest.raises(ValueError, match='Insufficient data'):
+        unpack(b'', field)
+
+
+@pytest.mark.parametrize('value', (-129, 128))
+def test_signed_integer_out_of_range(value: int) -> None:
+    '''Signed integer packing MUST reject values beyond both endpoints.'''
+    with pytest.raises(ValueError, match='out of range'):
+        _pack_signed_integer(value, Field(type=FieldType.SIGNED_INTEGER, size=1))
+
+
+@pytest.mark.parametrize('value', (-128, 127))
+def test_signed_integer_endpoints(value: int) -> None:
+    '''Both two's-complement endpoints MUST be representable.'''
+    field = Field(type=FieldType.SIGNED_INTEGER, size=1)
+    assert _unpack_signed_integer(_pack_signed_integer(value, field), field) == (value, 1)
+
+
+@pytest.mark.parametrize('data', (b'\0', b'\x7f\0'))
+def test_unterminated_beats_integer(data: bytes) -> None:
+    '''BEATS integers MUST contain a byte with its high bit set.'''
+    with pytest.raises(ValueError, match='Integer terminator not found'):
+        _unpack_beats_integer(data, Field(type=FieldType.BEATS_VARIABLE_INTEGER))
+
+
+@pytest.mark.parametrize('value, digits, expected', ((1, 1, b'\x01'), (123, 3, b'\x01\x23'), (12, 5, b'\0\0\x12')))
+def test_packed_bcd_padding(value: int, digits: int, expected: bytes) -> None:
+    '''Odd decimal widths MUST be padded to whole bytes before hexadecimal conversion.'''
+    field = Field(type=FieldType.PACKED_BCD, extra=digits)
+    assert _pack_packed_bcd(value, field) == expected
+    assert _unpack_packed_bcd(expected, field) == (value, len(expected))
+
+
+def test_beats_string_structure() -> None:
+    '''BEATS strings MUST mark their structure as variable-width and consume their length prefix.'''
+    structure = Structure((Field(type=FieldType.BEATS_STRING, name='text'),))
+    assert structure.size is None
+    assert structure.pack((b'abc',)) == b'\x83abc'
+    data = structure.unpack(b'\x83abc')
+    assert data['text'] == b'abc'
+    assert data.size == 4
+    with pytest.raises(ValueError, match='Insufficient data'):
+        structure.unpack(b'\x83ab')
+
+
+def test_named_data_and_transform() -> None:
+    '''Named data MUST support mapping access, equality, hashing, and byte transformations.'''
+    structure = Structure((Field(type=FieldType.INTEGER, size=2, name='number'),), transform=(1, 0))
+    data = structure.unpack(b'\x01\x02')
+    assert isinstance(data, Data)
+    assert data['number'] == data[0] == 0x0201
+    assert tuple(data) == ('number',)
+    assert len(data) == 1
+    assert 'number' in data
+    assert 0 in data
+    assert 'missing' not in data
+    assert 1 not in data
+    assert None not in data
+    assert data == structure.unpack(b'\x01\x02')
+    assert data != object()
+    assert hash(data) == hash(structure.unpack(b'\x01\x02'))
+    assert data.size == 2
+    with pytest.raises(KeyError):
+        data['missing']
+    with pytest.raises(IndexError):
+        data[None]
+    with pytest.raises(ValueError, match='does not match structure size'):
+        structure.unpack(b'\x01')
+    with pytest.raises(ValueError, match='Invalid type'):
+        structure.pack((b'wrong',))
+
+
+def test_structure_validation() -> None:
+    '''Structures MUST reject duplicate names and invalid byte permutations.'''
+    field = Field(type=FieldType.INTEGER, size=1, name='duplicate')
+    with pytest.raises(ValueError, match='names must be unique'):
+        Structure((field, field))
+    with pytest.raises(ValueError, match='Invalid transform'):
+        Structure((field,), transform=(1, 1))
+
+
+@pytest.mark.parametrize('pack, field, value, message', (
+    (_pack_integer, Field(type=FieldType.INTEGER, size=1), -1, 'out of range'),
+    (_pack_integer, Field(type=FieldType.INTEGER, size=1), 256, 'out of range'),
+    (_pack_beats_integer, Field(type=FieldType.BEATS_VARIABLE_INTEGER), -1, 'non-negative'),
+    (_pack_packed_bcd, Field(type=FieldType.PACKED_BCD, extra=2), -1, 'non-negative'),
+    (_pack_packed_bcd, Field(type=FieldType.PACKED_BCD, extra=2), 100, 'too many digits'),
+))
+def test_invalid_integer_packing(pack: Callable[[int, Field], bytes], field: Field, value: int, message: str) -> None:
+    '''Integer encodings MUST reject negative unsigned values and overflowing widths.'''
+    with pytest.raises(ValueError, match=message):
+        pack(value, field)
+
+
+@pytest.mark.parametrize('pack, field, value, message', (
+    (_pack_fixed_string, Field(type=FieldType.FIXED_STRING, size=1), b'ab', 'too long'),
+    (_pack_pascal_string, Field(type=FieldType.PASCAL_STRING, size=1), b'a' * 256, 'too long'),
+))
+def test_invalid_string_packing(pack: Callable[[bytes, Field], bytes], field: Field, value: bytes, message: str) -> None:
+    '''String packers MUST enforce their declared size limits.'''
+    with pytest.raises(ValueError, match=message):
+        pack(value, field)
+
+
+@pytest.mark.parametrize('unpack, field, value, message', (
+    (_unpack_variable_string, Field(type=FieldType.VARIABLE_STRING, extra=b'\0'), b'abc', 'terminator not found'),
+    (_unpack_pascal_string, Field(type=FieldType.PASCAL_STRING, size=1), b'\x03ab', 'Insufficient data'),
+))
+def test_invalid_string_unpacking(unpack: Callable[[bytes, Field], object], field: Field, value: bytes, message: str) -> None:
+    '''String unpackers MUST require a terminator or the entire declared payload.'''
+    with pytest.raises(ValueError, match=message):
+        unpack(value, field)
+
+
+@pytest.mark.parametrize('kind, width, value, error', (
+    (CompoundFieldType.BOOLEAN, 1, 1, TypeError),
+    (CompoundFieldType.INTEGER, 4, b'x', TypeError),
+    (CompoundFieldType.INTEGER, 4, -1, ValueError),
+    (CompoundFieldType.INTEGER, 4, 16, ValueError),
+    (CompoundFieldType.BCD, 4, b'x', TypeError),
+    (CompoundFieldType.BCD, 4, -1, ValueError),
+    (CompoundFieldType.BCD, 4, 10, ValueError),
+))
+def test_invalid_compound_packing(kind: CompoundFieldType, width: int, value: object, error: type[Exception]) -> None:
+    '''Compound values MUST conform to the type and bit width of each subfield.'''
+    field = Field(type=FieldType.COMPOUND, extra=(CompoundField(type=kind, size=width),))
+    with pytest.raises(error):
+        _pack_compound((cast('int | bool', value),), field)
+
+
+def test_compound_data_mapping() -> None:
+    '''Unnamed compound data MUST support numeric access, equality, and hashing.'''
+    field = Field(type=FieldType.COMPOUND, extra=(CompoundField(type=CompoundFieldType.INTEGER, size=4),))
+    data = CompoundData(b'\x07', field)
+    assert tuple(data) == (0,)
+    assert data[0] == 7
+    assert data == 7
+    assert data != 8
+    assert data == CompoundData(b'\x07', field)
+    assert data != CompoundData(b'\x08', field)
+    assert data != object()
+    assert hash(data) == hash(CompoundData(b'\x07', field))
+    with pytest.raises(ValueError, match='Incorrect number of subfields'):
+        _pack_compound((), field)
