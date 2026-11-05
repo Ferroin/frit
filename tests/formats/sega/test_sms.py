@@ -5,10 +5,14 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
+from frozendict import frozendict
+
+from frit.formats.sega import sms
 from frit.formats.sega.sms import GameGear, MasterSystem
 from frit.types.format import FormatMatch
 
@@ -16,6 +20,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from tests.formats.conftest import HeaderFactory
 
 SMS_ROMS: Final = (
     '240p.sms',
@@ -85,3 +91,144 @@ def test_GameGear_rejects_master_system_headers(region: int, tmp_path: Path) -> 
     path = tmp_path / 'master-system.gg'
     path.write_bytes(data)
     assert GameGear.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+# Sega, Codemasters, and SDSC layouts: SMS Power!'s Development documentation.
+# https://www.smspower.org/Development/ROMHeader
+# https://www.smspower.org/Development/CodemastersHeader
+# https://www.smspower.org/Development/SDSCHeader
+@pytest.mark.parametrize('code, size', (
+    (10, 8192),
+    (11, 16384),
+    (12, 32768),
+    (13, 49152),
+    (14, 65536),
+    (15, 131072),
+    (0, 262144),
+    (1, 524288),
+    (2, 1048576),
+))
+def test_checksum_regions(code: int, size: int, header_factory: HeaderFactory) -> None:
+    '''Sega checksums MUST include bytes immediately before the excluded header region.'''
+    raw = bytearray(size)
+    boundary = min(size, 0x8000) - 0x11
+    raw[boundary] = 1
+    header_start = min(size, 0x8000) - 0x10
+    raw[header_start:header_start + 0x10] = b'X' * 0x10
+    expected = 1
+    if size > 0x8000:
+        raw[-1] = 2
+        expected += 2
+    stream = BytesIO(raw + b'\xff')
+    stream.seek(0x3)
+    assert sms._compute_sms_checksum(stream, code) == expected
+    assert stream.tell() == 0x3
+    header = header_factory(frozendict({'Data 1': frozendict({'ROM Size': code})}))
+    assert sms._validate_sms_checksum(expected, header, stream) == (True, '')
+    assert sms._validate_sms_checksum(0, header, stream)[0] is False
+
+
+def test_unrecognized_size_checksums(header_factory: HeaderFactory) -> None:
+    '''Reserved size codes MUST remain unvalidated and unsupported computations MUST fail.'''
+    header = header_factory(frozendict({'Data 1': frozendict({'ROM Size': 3})}))
+    assert sms._validate_sms_checksum(0, header, BytesIO()) == (None, '')
+    with pytest.raises(ValueError, match='Unsupported ROM size'):
+        sms._compute_sms_checksum(BytesIO(), 3)
+
+
+@pytest.mark.parametrize('code, expected', (
+    (10, 8192),
+    (11, 16384),
+    (12, 32768),
+    (13, 49152),
+    (14, 65536),
+    (15, 131072),
+    (0, 262144),
+    (1, 524288),
+    (2, 1048576),
+    (3, 'Unknown (3)'),
+))
+def test_rom_size_codes(code: int, expected: int | str, header_factory: HeaderFactory) -> None:
+    '''Size codes MUST decode independently of the checksum algorithm.'''
+    header = header_factory(frozendict({'Data 1': frozendict({'ROM Size': code})}))
+    assert sms._parse_sms_rom_size(header) == expected
+    assert sms._validate_sms_rom_size(expected, header, BytesIO(b'\0' * 8192))[0] is (expected == 8192)
+
+
+@pytest.mark.parametrize('code, region, system', (
+    (3, 'Japan', 'Master System'),
+    (4, 'Export', 'Master System'),
+    (5, 'Japan', 'Game Gear'),
+    (6, 'Export', 'Game Gear'),
+    (7, 'International', 'Game Gear'),
+    (0, 'Unknown', 'Unknown'),
+))
+def test_system_and_region_codes(code: int, region: str, system: str, header_factory: HeaderFactory) -> None:
+    '''Region flags MUST preserve the distinction between SMS and Game Gear.'''
+    header = header_factory(frozendict({'Data 1': frozendict({'Region': code})}))
+    assert sms._parse_region_code(header) == region
+    assert sms._parse_system_type(header) == system
+
+
+@pytest.mark.parametrize('year, month, expected', (
+    (93, 8, '1993-08-31T10:59:00'),
+    (26, 8, '2026-08-31T10:59:00'),
+    (93, 13, 'Unknown (31 13 93 10 59)'),
+))
+def test_codemasters_dates(year: int, month: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Codemasters dates MUST apply the century cutoff and reject invalid calendars.'''
+    fields = frozendict({'Build Year': year, 'Build Month': month, 'Build Day': 31, 'Build Hour': 10, 'Build Minute': 59})
+    assert sms._parse_cm_build_date(header_factory(fields)) == expected
+
+
+@pytest.mark.parametrize('size', (0x10, 0x7ff0, 0x7ff2, 0x8000, 0x8002))
+def test_codemasters_checksums(size: int, header_factory: HeaderFactory) -> None:
+    '''Codemasters sums little-endian words, excluding only the Sega header.'''
+    raw = b'\x01\x02' * (size // 2)
+    included = min(size, 0x7ff0) + max(0, size - 0x8000)
+    expected = (0x0201 * (included // 2)) & 0xffff
+    assert sms._compute_cm_checksum(raw) == expected
+    header = header_factory(frozendict(), data=frozendict({'Checksum': expected}))
+    source = BytesIO(raw)
+    source.seek(0x3)
+    assert sms._validate_cm_checksum(expected, header, source)[0] is True
+    assert sms._validate_cm_checksum(expected ^ 1, header, source)[0] is False
+    assert source.tell() == 0x3
+    assert sms._validate_cm_checksum_complement((-expected) & 0xffff, header, source)[0] is True
+    assert sms._validate_cm_checksum_complement((-expected + 1) & 0xffff, header, source)[0] is False
+    assert sms._validate_cm_rom_size(size, header, source)[0] is True
+    assert sms._validate_cm_rom_size(size + 1, header, source)[0] is False
+
+
+def test_sdsc_version_and_date(header_factory: HeaderFactory) -> None:
+    '''SDSC release metadata MUST preserve decimal version and little-endian BCD year fields.'''
+    header = header_factory(frozendict({
+        'Major Version': 10,
+        'Minor Version': 46,
+        'Build Day': 27,
+        'Build Month': 3,
+        'Build Year 1': 11,
+        'Build Year 2': 20,
+    }))
+    assert sms._parse_sdsc_version(header) == '10.46'
+    assert sms._parse_sdsc_build_date(header) == '2011-03-27'
+
+
+@pytest.mark.parametrize('pointer, raw, expected', (
+    (0, b'', None),
+    (65535, b'', None),
+    (1, b'\x00hello\x00', 'hello'),
+    (1, b'\x00\xff\x00', None),
+    (1, b'\x00unterminated', None),
+))
+def test_sdsc_strings(pointer: int, raw: bytes, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''SDSC pointers MUST decode terminated UTF-8 without including the terminator or moving the cursor.'''
+    header = header_factory(frozendict({'Pointer': pointer}))
+    source = BytesIO(raw)
+    assert sms._parse_sdsc_pointer('Pointer')(header, source) == expected
+    assert source.tell() == 0
+
+
+def test_master_system_rejects_game_gear(get_test_data: Callable[[str], Path]) -> None:
+    '''A Game Gear header MUST NOT match the Master System format.'''
+    assert MasterSystem.file_match(get_test_data(GG_ROMS[0])) == FormatMatch.BAD_STRUCTURE

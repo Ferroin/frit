@@ -84,33 +84,35 @@ def _compute_sms_checksum(file: ROBinary, rom_size: int) -> int:
 
     match rom_size:
         case 0xa:
-            data = file.read(0x1fef)
+            data = file.read(0x1ff0)
         case 0xb:
-            data = file.read(0x3fef)
+            data = file.read(0x3ff0)
         case 0xc:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
         case 0xd:
-            data = file.read(0xbfef)
+            data = file.read(0x7ff0)
+            file.seek(0x8000, os.SEEK_SET)
+            data += file.read(0x4000)
         case 0xe:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
             file.seek(0x8000, os.SEEK_SET)
-            data += file.read(0x0fff)
+            data += file.read(0x8000)
         case 0xf:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
             file.seek(0x8000, os.SEEK_SET)
-            data += file.read(0x1fff)
+            data += file.read(0x18000)
         case 0x0:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
             file.seek(0x8000, os.SEEK_SET)
-            data += file.read(0x3fff)
+            data += file.read(0x38000)
         case 0x1:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
             file.seek(0x8000, os.SEEK_SET)
-            data += file.read(0x7fff)
+            data += file.read(0x78000)
         case 0x2:
-            data = file.read(0x7fef)
+            data = file.read(0x7ff0)
             file.seek(0x8000, os.SEEK_SET)
-            data += file.read(0xffff)
+            data += file.read(0xf8000)
         case _:
             file.seek(cur, os.SEEK_SET)
             raise ValueError('Unsupported ROM size')
@@ -379,14 +381,10 @@ def _parse_cm_build_date(header: BaseHeader) -> str:
 def _compute_cm_checksum(data: bytes) -> int:
     '''Compute the checksum of some data using the Codemasters checksum algorithm.
 
-       The checksum is calculated as a 16-bit sum of all bytes in the
+       The checksum is calculated as a 16-bit sum of little-endian words in the
        data except for the region from 0x7ff0 to 0x7fff inclusive.'''
-    if len(data) < 0x7ff0:
-        return sum(data) & 0xffff
-    elif len(data) < 0x8000:
-        return sum(data[:0x7ff0]) & 0xffff
-    else:
-        return (sum(data[:0x7ff0]) + sum(data[0x8000:])) & 0xffff
+    payload = data[:0x7ff0] + data[0x8000:]
+    return sum(int.from_bytes(payload[index:index + 2], 'little') for index in range(0, len(payload), 2)) & 0xffff
 
 
 def _validate_cm_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -397,14 +395,14 @@ def _validate_cm_checksum(value: int, _header: BaseHeader, file: ROBinary) -> Va
     file.seek(cur, os.SEEK_SET)
 
     if actual != value:
-        return (False, 'Actual: {actual}')
+        return (False, f'Actual: {actual}')
 
     return (True, '')
 
 
 def _validate_cm_checksum_complement(value: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validate the ROM checksum complement from a Codemasters header.'''
-    csum = cast(int, header['Checksum'])
+    csum = cast(int, header['Checksum'].value)
 
     if (csum + value) & 0xffff != 0:
         return (False, 'Checksum complement is not the complement of the checksum')
@@ -557,7 +555,7 @@ def _parse_sdsc_pointer(field: str) -> Callable[[BaseHeader, ROBinary], str | No
 
         if (m := SDSC_STRING_REGEX.match(data)) is not None:
             try:
-                return m[0].decode('utf8')
+                return m[1].decode('utf8')
             except UnicodeDecodeError:
                 return None
         else:
