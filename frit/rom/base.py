@@ -163,6 +163,41 @@ class ROMPart(ABC):
     def name(self: Self) -> str: ...
 
 
+class ROMFSFile(ROMPart):
+    '''Base class representing a file within a ROMFSImage.'''
+    __slots__ = ()
+
+    @abstractmethod
+    def fs_image(self: Self) -> ROMFSImage: ...
+    '''The ROMFS image that contains this file.'''
+
+
+class ROMFSDir(ABC):
+    '''Base class representing a directory within a ROMFSImage.'''
+    __slots__ = ()
+
+    @property
+    @abstractmethod
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]: ...
+    '''A mapping of names of child objects to ROMFSDir and ROMFSFile objects.'''
+
+    @property
+    @abstractmethod
+    def fs_image(self: Self) -> ROMFSImage: ...
+    '''The ROMFSImage that contains this directory.'''
+
+    @property
+    @abstractmethod
+    def name(self: Self) -> str: ...
+
+
+class ROMFSImage(ROMPart, ROMFSDir):
+    '''Base class representing a filesystem embedded in a ROM.
+
+       Implementations are expected to provide the same seekable file-like interface as a regular ROMPart for direct access to the underlying
+       filesystem data, as well as methods for listing paths within the filesystem and obtaining ROMFSFile objects referencing individual files.'''
+
+
 class ROMFile(ROMPart):
     '''ROMPart wrapper around a binary file-like object.'''
     __slots__ = (
