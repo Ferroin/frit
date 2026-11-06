@@ -1,4 +1,4 @@
-# Copyright (c) 2023 Austin S. Hemmelgarn
+# Copyright (c) 2023-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: MITNFA
 
 '''Exception types for frit.'''

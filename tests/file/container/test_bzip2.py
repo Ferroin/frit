@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for bzip2 streams produced independently by the standard library.
@@ -7,6 +7,14 @@
 '''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'bz2',
+    'frit.file.container.bzip2',
+    'io',
+    'pytest',
+    'typing',
+)
 
 import bz2
 
@@ -19,6 +27,7 @@ from frit.file.container.bzip2 import Bzip2
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

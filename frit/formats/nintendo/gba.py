@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Nintendo GameBoy Advance ROMs.'''
@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.rom.header.fields',
     'logging',
     're',
+    'typing',
 )
 
 import logging

@@ -8,6 +8,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.formats.gce.vectrex',
+    'frozendict',
+    'io',
+    'pytest',
+    'typing',
+)
+
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -18,6 +26,8 @@ from frozendict import frozendict
 from frit.formats.gce.vectrex import VectrexHeader, _parse_vectrex_game_title
 
 if TYPE_CHECKING:
+    from typing import Final
+
     from tests.formats.conftest import HeaderFactory
 
 

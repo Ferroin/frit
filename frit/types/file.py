@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''File protocols and base classes for frit.'''
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'abc',
+    'typing',
 )
 
 from abc import ABC, abstractmethod

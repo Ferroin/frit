@@ -9,6 +9,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.naming.nointro',
+    'pytest',
+    'typing',
+)
+
 from typing import TYPE_CHECKING
 
 import pytest

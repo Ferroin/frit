@@ -5,6 +5,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.formats.nintendo.gameboy',
+    'frit.rom.convert',
+    'frozendict',
+    'pytest',
+    'typing',
+)
+
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -18,6 +27,7 @@ from frit.rom.convert import ROMConverter
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from typing import Final
 
     from frit.rom.base import ROM
 

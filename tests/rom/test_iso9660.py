@@ -15,6 +15,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom.base',
+    'frit.rom.iso9660',
+    'io',
+    'pytest',
+    'typing',
+    'warnings',
+)
+
 import warnings
 
 from io import BytesIO

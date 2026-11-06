@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frozendict',
     'pycountry',
     're',
+    'typing',
 )
 
 import re

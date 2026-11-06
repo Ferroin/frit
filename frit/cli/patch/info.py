@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Patch information commands for frit.'''
@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'frit.cli.patch.util',
     'pathlib',
+    'typing',
 )
 
 from pathlib import Path

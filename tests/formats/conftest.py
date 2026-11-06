@@ -5,7 +5,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, Self
+__lazy_modules__: Final = (
+    'frit.rom.header.core',
+    'frit.rom.header.data',
+    'frit.rom.header.fields',
+    'frozendict',
+    'pytest',
+    'typing',
+)
+
+from typing import TYPE_CHECKING, Final, Protocol, Self
 
 import pytest
 

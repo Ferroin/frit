@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.file.naming._base',
     'pycountry',
     're',
+    'typing',
 )
 
 import re

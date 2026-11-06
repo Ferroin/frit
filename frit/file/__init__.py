@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''File access interface for frit.
@@ -12,10 +12,15 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'contextlib',
     'dataclasses',
+    'frit.file.node',
+    'frit.file.tempfile',
+    'frit.types.cache',
+    'frit.types.exceptions',
     'itertools',
     'logging',
     'pathlib',
     'threading',
+    'typing',
 )
 
 import contextlib
@@ -27,7 +32,9 @@ from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING
 
-from . import container, patch, tempfile
+import frit.file.tempfile as tempfile
+
+from . import container, patch
 from .node import FileBase, Node, get_node
 from ..types.cache import Cache
 from ..types.exceptions import InvalidPath, SoftPatchFailed

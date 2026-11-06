@@ -1,11 +1,17 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.types.cache'''
 
 from __future__ import annotations
 
-from typing import cast
+__lazy_modules__: Final = (
+    'frit.types.cache',
+    'pytest',
+    'typing',
+)
+
+from typing import Final, cast
 
 import pytest
 

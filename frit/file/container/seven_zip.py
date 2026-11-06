@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frit.file.node',
     'frit.file.tempfile',
     'py7zr',
+    'typing',
 )
 
 from typing import TYPE_CHECKING

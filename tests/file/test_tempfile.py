@@ -5,13 +5,25 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.tempfile',
+    'os',
+    'pathlib',
+    'pytest',
+    'typing',
+)
+
 import os
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.file.tempfile import CompressedTempFile, SpooledCompressedTempFile
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @pytest.mark.parametrize('spooled', (False, True))

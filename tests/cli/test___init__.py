@@ -5,13 +5,25 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.cli',
+    'pytest',
+    'sys',
+    'typing',
+)
+
 import sys
+
+from typing import TYPE_CHECKING
 
 import pytest
 
 import frit.cli as export_module
 
 from frit.cli import _click_available
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @pytest.mark.parametrize('available', (False, True))

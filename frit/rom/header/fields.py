@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Code for handling of header fields.'''
@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.struct',
     'frit.types.info',
     'frozendict',
+    'typing',
 )
 
 from collections.abc import Iterator, Mapping, Sequence

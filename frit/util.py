@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Utility classes and functions for frit.'''
@@ -12,6 +12,7 @@ __lazy_modules__: Final = (
     'inspect',
     'logging',
     'os',
+    'typing',
     'warnings',
 )
 

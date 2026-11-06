@@ -5,6 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.types.format',
+    'pytest',
+    'typing',
+)
+
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,7 +19,7 @@ from frit.types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFo
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import ClassVar, Self
+    from typing import ClassVar, Final, Self
 
     from frit.file import FileObjectInfo
 

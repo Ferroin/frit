@@ -1,9 +1,20 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.formats.sega.md'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.file',
+    'frit.formats.sega',
+    'frit.formats.sega.md',
+    'frit.types.format',
+    'frozendict',
+    'io',
+    'pytest',
+    'typing',
+)
 
 from io import BytesIO
 from typing import TYPE_CHECKING

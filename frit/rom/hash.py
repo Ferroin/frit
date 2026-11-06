@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Code for handling hashing of ROMs.'''
@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.types.info',
     'frozendict',
     'hashlib',
+    'typing',
     'zlib',
 )
 

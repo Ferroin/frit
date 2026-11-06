@@ -5,9 +5,20 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom.base',
+    'pytest',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
 import pytest
 
 from frit.rom.base import FileSizeConstraint
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @pytest.mark.parametrize('value, expected', (

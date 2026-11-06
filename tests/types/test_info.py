@@ -5,12 +5,24 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'enum',
+    'frit.types.info',
+    'frozendict',
+    'json',
+    'pathlib',
+    'pytest',
+    'typing',
+    'yaml',
+)
+
 import json
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-from typing import Self, cast
+from typing import Final, Self, cast
 
 import pytest
 import yaml

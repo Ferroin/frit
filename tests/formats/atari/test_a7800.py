@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.formats.atari',
+    'frit.formats.atari.a7800',
+    'frit.types.format',
+    'frozendict',
+    'io',
+    'pytest',
+    'typing',
+)
+
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -16,6 +26,7 @@ from frit.formats.atari import a7800 as a78
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from typing import Final
     from pathlib import Path
 
     from tests.formats.conftest import HeaderFactory

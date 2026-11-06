@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Container class for bz2-compressed files.'''
@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'bz2',
     'frit.file.node',
     'frit.util',
+    'typing',
 )
 
 import bz2

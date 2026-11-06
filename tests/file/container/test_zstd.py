@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for zstd streams produced independently by the standard library.
@@ -7,6 +7,14 @@
 '''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'compression',
+    'frit.file.container.zstd',
+    'io',
+    'pytest',
+    'typing',
+)
 
 from compression import zstd
 from io import BytesIO
@@ -18,6 +26,7 @@ from frit.file.container.zstd import Zstd
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

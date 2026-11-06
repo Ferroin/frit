@@ -1,9 +1,15 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Test configuration for frit.file.patch tests.'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'gzip',
+    'pytest',
+    'typing',
+)
 
 import gzip
 
@@ -15,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from io import BufferedRandom
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Format registry objects for frit.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.types.format',
+    'typing',
 )
 
 from typing import TYPE_CHECKING

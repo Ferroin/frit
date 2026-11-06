@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.types.info',
     'frozendict',
     'logging',
+    'typing',
     'warnings',
 )
 

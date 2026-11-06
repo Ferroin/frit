@@ -5,10 +5,21 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'pathlib',
+    'subprocess',
+    'sys',
+    'typing',
+)
+
 import subprocess
 import sys
 
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def test_runtime_imports() -> None:

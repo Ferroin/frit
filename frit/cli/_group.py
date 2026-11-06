@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Custom Click command group class for lazy loading of subcommands.'''
@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frozendict',
     'functools',
     'importlib',
+    'typing',
 )
 
 import functools

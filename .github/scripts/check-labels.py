@@ -3,7 +3,7 @@
 '''
 Validate GitHub label configuration.
 
-Copyright (C) 2023 Austin S. Hemmelgarn
+Copyright (C) 2023-2026 Austin S. Hemmelgarn
 
 All rights reserved.
 
@@ -31,6 +31,15 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 '''
+
+__lazy_modules__: Final = (
+    'collections.abc',
+    'pathlib',
+    'pydantic',
+    'ruamel.yaml',
+    'sys',
+    'typing',
+)
 
 import sys
 

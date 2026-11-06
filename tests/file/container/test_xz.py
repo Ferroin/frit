@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for xz streams produced independently by the standard library.
@@ -7,6 +7,14 @@
 '''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.file.container.xz',
+    'io',
+    'lzma',
+    'pytest',
+    'typing',
+)
 
 import lzma
 
@@ -19,6 +27,7 @@ from frit.file.container.xz import XZ
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

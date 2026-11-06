@@ -12,6 +12,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom.base',
+    'frit.rom.cue',
+    'io',
+    'pytest',
+    'typing',
+)
+
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -22,7 +30,7 @@ from frit.rom.cue import CUESheet, CUETrack, CUETrackType
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Self
+    from typing import Final, Self
 
     from frit.types.file import ROBinary
 

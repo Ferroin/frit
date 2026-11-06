@@ -1,11 +1,20 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.util'''
 
+__lazy_modules__: Final = (
+    'annotationlib',
+    'frit.util',
+    'io',
+    'pytest',
+    'typing',
+    'zipfile',
+)
+
 from annotationlib import Format
 from io import BytesIO, UnsupportedOperation
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 from zipfile import ZipFile
 
 import pytest

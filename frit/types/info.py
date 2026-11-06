@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Base classes for user-facing information about frit objects.
@@ -16,6 +16,7 @@ __lazy_modules__: Final = (
     'frozendict',
     'json',
     'pathlib',
+    'typing',
     'yaml',
 )
 

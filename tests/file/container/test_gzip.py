@@ -1,9 +1,20 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Regression tests for GZip construction, creation, and extraction.'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.file.container.gzip',
+    'frit.file.container.zip',
+    'frit.file.node',
+    'gzip',
+    'io',
+    'pytest',
+    'typing',
+    'zipfile',
+)
 
 import gzip
 

@@ -4,9 +4,19 @@
 '''Tests using Python 3.14 native deferred annotations, without future stringization.'''
 
 
+__lazy_modules__: Final = (
+    'frit.rom.header.data',
+    'frit.rom.header.fields',
+    'frozendict',
+    'io',
+    'pytest',
+    'types',
+    'typing',
+)
+
 from io import BytesIO
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 

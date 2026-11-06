@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Core header handling code for ROM formats'''
@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'functools',
     'logging',
     'os',
+    'typing',
 )
 
 import logging

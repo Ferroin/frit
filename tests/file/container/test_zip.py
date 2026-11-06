@@ -5,6 +5,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.container.zip',
+    'frit.file.node',
+    'pytest',
+    'typing',
+    'zipfile',
+)
+
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
 
@@ -15,6 +23,7 @@ from frit.file.node import File
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.mark.parametrize('members', (

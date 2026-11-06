@@ -5,11 +5,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.types.dataclass',
+    'pytest',
+    'typing',
+)
+
 from dataclasses import make_dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.types.dataclass import Dataclass
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @pytest.mark.parametrize('frozen', (False, True))

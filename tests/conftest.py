@@ -1,9 +1,17 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Shared text fixtures for frit tests.'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'compression',
+    'pathlib',
+    'pytest',
+    'shutil',
+    'typing',
+)
 
 from compression import zstd
 from pathlib import Path

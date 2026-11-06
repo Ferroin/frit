@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Code for handling of header data items.'''
@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'frit.types.info',
     'frit.util',
+    'typing',
 )
 
 from annotationlib import Format

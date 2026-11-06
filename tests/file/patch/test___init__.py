@@ -5,6 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.patch',
+    'pytest',
+    'typing',
+)
+
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,6 +21,7 @@ from frit.file.patch import get_autopatches
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 
 @pytest.mark.parametrize('b, f, e', (

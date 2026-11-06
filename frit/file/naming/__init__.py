@@ -3,6 +3,11 @@
 
 '''File name parsing logic for frit.'''
 
+__lazy_modules__: Final = (
+    'frit.file.naming._base',
+    'typing',
+)
+
 from typing import Final
 
 from . import nointro, redump, tosec

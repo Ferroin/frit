@@ -1,9 +1,19 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.formats.ninteno.gameboy'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.formats.nintendo',
+    'frit.formats.nintendo.gameboy',
+    'frit.types.format',
+    'frozendict',
+    'io',
+    'pytest',
+    'typing',
+)
 
 from io import BytesIO
 from typing import TYPE_CHECKING

@@ -13,6 +13,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'binascii',
+    'frit.rom._filesystem',
+    'frit.rom.base',
+    'frit.rom.udf',
+    'io',
+    'pytest',
+    'typing',
+)
+
 from binascii import crc_hqx
 from io import BytesIO
 from typing import TYPE_CHECKING, Final

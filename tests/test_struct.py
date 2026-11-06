@@ -1,9 +1,18 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.struct'''
 
 from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.struct',
+    'frozendict',
+    'itertools',
+    'pytest',
+    'typing',
+)
 
 from dataclasses import dataclass
 from itertools import product

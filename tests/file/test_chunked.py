@@ -5,11 +5,20 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.chunked',
+    'io',
+    'os',
+    'pathlib',
+    'pytest',
+    'typing',
+)
+
 import os
 
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable

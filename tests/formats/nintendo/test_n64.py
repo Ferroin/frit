@@ -10,6 +10,19 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.formats.nintendo',
+    'frit.struct',
+    'frit.types.format',
+    'frozendict',
+    'hashlib',
+    'io',
+    'pytest',
+    'types',
+    'typing',
+    'zlib',
+)
+
 import hashlib
 import zlib
 
@@ -27,6 +40,7 @@ from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
     from frit.rom.flat import FlatROM
     from frit.rom.header.fields import ImmutableHeaderFieldMap

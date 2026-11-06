@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Core CLI functionality for frit.'''
@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.cli._group',
     'frozendict',
     'logging.config',
+    'typing',
 )
 
 import logging.config

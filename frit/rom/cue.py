@@ -20,6 +20,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'enum',
+    'frit.rom.base',
+    're',
+    'typing',
+)
+
 import re
 
 from dataclasses import dataclass, field

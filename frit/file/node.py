@@ -23,6 +23,7 @@ __lazy_modules__: Final = (
     'pathlib',
     're',
     'threading',
+    'typing',
 )
 
 import contextlib

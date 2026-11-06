@@ -5,7 +5,17 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
 import frit.file as export_module
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def test_declared_exports() -> None:

@@ -5,11 +5,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.types.meta',
+    'pytest',
+    'typing',
+)
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.types.meta import MetaBase, _BaseMetaInfo
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

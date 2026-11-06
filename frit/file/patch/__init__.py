@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Patch support code for frit.file.'''
@@ -6,9 +6,14 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.node',
+    'frit.file.patch.base',
+    'frit.file.patch.exceptions',
+    'frit.registry',
     'functools',
     'logging',
     'pathlib',
+    'typing',
 )
 
 import logging

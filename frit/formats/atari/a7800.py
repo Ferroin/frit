@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format class for Atari 7800 ROMs.'''
@@ -16,6 +16,7 @@ __lazy_modules__: Final = (
     'frit.rom.header.fields',
     'frit.util',
     're',
+    'typing',
 )
 
 import re

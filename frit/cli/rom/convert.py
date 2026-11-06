@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM conversion commands for frit CLI.'''
@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.types.format',
     'logging',
     'pathlib',
+    'typing',
 )
 
 import logging

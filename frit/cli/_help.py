@@ -1,4 +1,4 @@
-# copyright (c) 2023 austin s. hemmelgarn
+# copyright (c) 2023-2026 austin s. hemmelgarn
 # spdx-license-identifier: mitnfa
 
 '''Class used to create help commands for frit command groups.'''
@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'frit.cli.util',
     'frozendict',
+    'typing',
 )
 
 from dataclasses import dataclass

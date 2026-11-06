@@ -12,6 +12,13 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom._filesystem',
+    'frit.rom.base',
+    'typing',
+    'warnings',
+)
+
 import warnings
 
 from typing import TYPE_CHECKING
@@ -21,7 +28,7 @@ from .base import ROMFSDir, ROMFSFile, ROMFSImage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
-    from typing import ClassVar, Self
+    from typing import ClassVar, Final, Self
 
     from ..types.file import ROBinary
 

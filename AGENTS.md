@@ -55,6 +55,9 @@ when documenting enforceable rules:
 
 ## Coding Style
 
+- Copyright notices at the top of code files MUST be updated whenever those files are modified. Existing start years MUST be preserved,
+  and the ending year MUST include the year of the modification. Historical corrections MUST use Git history, following renames,
+  to determine the years in which each file was modified.
 - The coding style outlined here applies to Python code within the project unless otherwise stated.
 - Code other than Python code SHOULD utilize standard formatting and style rules for that language.
 - All Python code MUST utilize a PEP8 compliant coding style except where otherwise specified in this document.
@@ -119,6 +122,11 @@ when documenting enforceable rules:
 - Imports from a module MUST be covered by an `if TYPE_CHECKING:` guard when all imports from that module are used only for type checking.
 - If any import from a module is used at runtime, all imports from that module MUST remain outside `if TYPE_CHECKING:` guards in that file.
 - The `TYPE_CHECKING` import itself MUST NOT count as a runtime use when deciding whether other imports from `typing` require a guard.
+- Runtime imports at module scope MUST be flagged as lazy using `__lazy_modules__`, except imports required to register formats,
+  containers, or patches. Registration imports MUST remain eager, including imports that transitively populate those registries.
+  `__lazy_modules__` MUST be a tuple of fully qualified module names, resolving relative imports and using the source module for
+  `from` imports. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because
+  Python does not support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST NOT be listed solely for typing.
 - Classes MUST utilize `__slots__` unless doing so would prevent the code from working correctly. Dataclasses SHOULD implement this requirement
   by specifying `slots=True` in the keyword configuration of the decorator.
 - Classes MAY include `__dict__` in `__slots__` when required by cached properties or another demonstrated runtime requirement. The

@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Autopatching commands for frit.'''
@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.types.file',
     'logging',
     'pathlib',
+    'typing',
     'yaml',
 )
 

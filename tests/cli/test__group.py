@@ -5,14 +5,27 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli._group',
+    'pytest',
+    'sys',
+    'types',
+    'typing',
+)
+
 import sys
 
 from types import ModuleType
+from typing import TYPE_CHECKING
 
 import click
 import pytest
 
 from frit.cli._group import Group
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def _callback(ctx: click.Context) -> None:

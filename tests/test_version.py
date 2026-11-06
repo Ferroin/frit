@@ -1,13 +1,23 @@
-# Copyright (c) 2025 Austin S. Hemmelgarn
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.version.'''
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.version',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
 import frit.version as export_module
 
 from frit.version import COMPAT, VERSION
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def test_VERSION() -> None:
