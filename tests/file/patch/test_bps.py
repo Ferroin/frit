@@ -7,6 +7,9 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.patch.bps',
+    'frit.file',
+    'frit.file.patch.exceptions',
+    'frit.types.format',
     'hashlib',
     'io',
     'pytest',
@@ -22,7 +25,10 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from frit.file.patch.bps import BPSActionID, BPSPatch
+from frit.file import open_file
+from frit.file.patch.bps import BPSAction, BPSActionID, BPSPatch
+from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -215,6 +221,165 @@ def test_generate_target_relative_offsets(tmp_path: Path) -> None:
     with (tmp_path / 'output').open('w+b') as output:
         patch.apply(BytesIO(), cast('RWBinaryFile', output))
         assert output.read() == data
+
+
+def encode_number(value: int) -> bytes:
+    '''Encode a number using the algorithm in the external BPS specification.
+
+       https://floating.muncher.se/byuu/bps/bps_spec.html#Variable-length%20number%20encoding
+       This intentionally does not use frit's structures or generator.'''
+    result = bytearray()
+    while True:
+        low = value & 0x7f
+        value >>= 7
+        if value == 0:
+            result.append(0x80 | low)
+            return bytes(result)
+        result.append(low)
+        value -= 1
+
+
+def synthetic_patch(source: bytes, target: bytes, actions: bytes, metadata: bytes = b'') -> bytes:
+    '''Build synthetic wire data from the external specification, with caller-supplied actions.'''
+    data = b'BPS1' + encode_number(len(source)) + encode_number(len(target)) + encode_number(len(metadata)) + metadata + actions
+    data += zlib.crc32(source).to_bytes(4, 'little') + zlib.crc32(target).to_bytes(4, 'little')
+    return data + zlib.crc32(data).to_bytes(4, 'little')
+
+
+def test_parse_actions_and_info(tmp_path: Path) -> None:
+    '''Decode all four specified wire actions, metadata, and exposed information.'''
+    source, target = b'abcdef', b'abXYefXY'
+    metadata = b'm' * 130
+    data = synthetic_patch(source, target, b'\x84\x85XY\x86\x88\x87\x84', metadata)
+    path = tmp_path / 'actions.bps'
+    path.write_bytes(data)
+    with BPSPatch(path, BytesIO(source)) as patch:
+        assert patch.actions == (
+            BPSAction(id=BPSActionID.SOURCE_READ, length=2),
+            BPSAction(id=BPSActionID.TARGET_READ, length=2, data=b'XY'),
+            BPSAction(id=BPSActionID.SOURCE_COPY, length=2, rdo=4),
+            BPSAction(id=BPSActionID.TARGET_COPY, length=2, rdo=2),
+        )
+        assert patch.metadata == metadata
+        assert patch.info == {
+            'name': str(path),
+            'format': 'BPS Patch',
+            'patched_file_size': len(target),
+            'input': {'size': len(source), 'checksum': zlib.crc32(source)},
+            'output': {'size': len(target), 'checksum': zlib.crc32(target)},
+            'patch_checksum': zlib.crc32(data[:-4]),
+            'actions': [
+                {'action': 'SOURCE_READ', 'length': 2},
+                {'action': 'TARGET_READ', 'length': 2},
+                {'action': 'SOURCE_COPY', 'length': 2, 'relative_offset': 4},
+                {'action': 'TARGET_COPY', 'length': 2, 'relative_offset': 2},
+            ],
+        }
+        assert patch.read() == target
+
+
+@pytest.mark.parametrize('source, valid, message', (
+    (b'abc', True, ''),
+    (b'ab', False, 'size mismatch'),
+    (b'xyz', False, 'checksum mismatch'),
+))
+def test_source_validation(source: bytes, valid: bool, message: str, tmp_path: Path) -> None:
+    '''Validate attached and explicitly supplied sources by size and checksum.'''
+    path = tmp_path / 'source.bps'
+    path.write_bytes(synthetic_patch(b'abc', b'abc', b'\x88'))
+    with BPSPatch(path) as patch:
+        assert patch.verify() is False
+        assert patch.verify(BytesIO(source)) is valid
+        if not valid:
+            with (tmp_path / 'output').open('w+b') as output:
+                with pytest.raises(InvalidSource):
+                    patch.apply(BytesIO(source), cast('RWBinaryFile', output))
+    if valid:
+        with BPSPatch(path, BytesIO(source)) as patch:
+            assert patch.verify()
+    else:
+        with pytest.raises(InvalidSource, match=message):
+            BPSPatch(path, BytesIO(source))
+
+
+@pytest.mark.parametrize('suffix, corruption, expected', (
+    ('.bps', 'none', FormatMatch.FULL_MATCH),
+    ('.bin', 'none', FormatMatch.STRUCTURE_MATCH),
+    ('.bps', 'short', FormatMatch.NO_MATCH),
+    ('.bps', 'magic', FormatMatch.BAD_STRUCTURE),
+    ('.bin', 'checksum', FormatMatch.BAD_STRUCTURE),
+))
+@pytest.mark.parametrize('file_info', (False, True))
+def test_format_detection(suffix: str, corruption: str, expected: FormatMatch, file_info: bool, tmp_path: Path) -> None:
+    '''Detect structure, extension, short files, and corruption through both file APIs.'''
+    data = synthetic_patch(b'', b'', b'')
+    if corruption == 'short':
+        data = data[:18]
+    elif corruption == 'magic':
+        data = b'BAD!' + data[4:-4]
+        data += zlib.crc32(data).to_bytes(4, 'little')
+    elif corruption == 'checksum':
+        data = data[:-1] + bytes((data[-1] ^ 0xff,))
+    path = tmp_path / f'patch{suffix}'
+    path.write_bytes(data)
+    file = open_file(path) if file_info else path
+    assert BPSPatch.file_match(file) == expected
+    if expected <= FormatMatch.NO_MATCH:
+        with pytest.raises(InvalidPatch):
+            BPSPatch(path)
+
+
+def test_equality_and_hash(tmp_path: Path) -> None:
+    '''Equivalent parsed patches compare and hash equally, independent of their paths.'''
+    path = tmp_path / 'one.bps'
+    other = tmp_path / 'two.bps'
+    data = synthetic_patch(b'abc', b'abc', b'\x88')
+    path.write_bytes(data)
+    other.write_bytes(data)
+    with BPSPatch(path) as first, BPSPatch(other) as second, BPSPatch(path, BytesIO(b'abc')) as attached:
+        assert first == second
+        assert hash(first) == hash(second)
+        assert first != object()
+        assert first != attached
+        assert len({first, second}) == 1
+    other.write_bytes(synthetic_patch(b'abc', b'xyz', b'\x89xyz'))
+    with BPSPatch(path) as first, BPSPatch(other) as second:
+        assert first != second
+
+
+@pytest.mark.parametrize('literal, length', (
+    (b'a', 10),
+    (b'abc', 4),
+    (b'abc', 8),
+    (b'abc', 2),
+    (b'abc' * 22000, 5),
+    (b'abc' * 22000, 66004),
+))
+def test_overlapping_target_copy(literal: bytes, length: int, tmp_path: Path) -> None:
+    '''Target copies reuse buffered or flushed data, including overlapping periodic expansion.'''
+    copied = (literal * ((length + len(literal) - 1) // len(literal)))[:length]
+    target = literal + copied
+    actions = encode_number(((len(literal) - 1) << 2) | 1) + literal
+    actions += encode_number(((length - 1) << 2) | 3) + b'\x80'
+    path = tmp_path / 'copy.bps'
+    path.write_bytes(synthetic_patch(b'', target, actions))
+    with BPSPatch(path) as patch, (tmp_path / 'output').open('w+b') as output:
+        patch.apply(BytesIO(), cast('RWBinaryFile', output))
+        assert output.read() == target
+
+
+@pytest.mark.parametrize('target, actions', (
+    (b'a', b'\x83\x80'),
+    (b'a', b'\x85ab'),
+    (b'a', b'\x81b'),
+))
+def test_apply_invalid_output(target: bytes, actions: bytes, tmp_path: Path) -> None:
+    '''Reject unavailable target-copy data and mismatched output sizes or checksums.'''
+    path = tmp_path / 'invalid-output.bps'
+    path.write_bytes(synthetic_patch(b'', target, actions))
+    with BPSPatch(path) as patch, (tmp_path / 'output').open('w+b') as output:
+        with pytest.raises(ApplyFailed):
+            patch.apply(BytesIO(), cast('RWBinaryFile', output))
 
 
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
