@@ -1,0 +1,255 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Read-only ISO 9660 (interchange levels 1–3) and Joliet filesystems.
+
+   ISO9660Image accepts a seekable binary stream without taking ownership of it.
+   Joliet takes precedence over the primary hierarchy. Children are case-sensitive;
+   file version suffixes and an empty final extension are removed. Directory records
+   are scanned incrementally and cached, including unsuccessful lookups. Unsupported
+   extensions contribute no names, permissions, links, or alternate file contents.
+'''
+
+from __future__ import annotations
+
+import warnings
+
+from typing import TYPE_CHECKING
+
+from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from .base import ROMFSDir, ROMFSFile, ROMFSImage
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+    from typing import ClassVar, Self
+
+    from ..types.file import ROBinary
+
+
+class ISO9660File(_FilesystemFile['ISO9660Image']):
+    '''An independently seekable file, including multi-extent and interleaved files.'''
+    __slots__ = ()
+
+    FORMAT: ClassVar[str] = 'ISO 9660'
+
+    def __init__(self: Self, image: ISO9660Image, extents: tuple[_Extent, ...], name: str) -> None:
+        super().__init__(image._source, image, extents, name)
+
+
+class ISO9660Directory(_Directory['ISO9660Image']):
+    '''A directory whose children are read only when requested.'''
+    __slots__ = ()
+
+    def __init__(self: Self, image: ISO9660Image, extent: _Extent, name: str) -> None:
+        super().__init__(image, image._children(extent), name)
+
+
+class ISO9660Image(_Stream, ROMFSImage):
+    '''An ISO 9660 filesystem over an arbitrary read-only seekable binary stream.
+
+       Malformed structures and missing ISO 9660 primary descriptors raise ValueError.
+       Warnings are issued once per extension type per image, as metadata is visited.
+       Only cooked filesystem sectors are accepted (not raw CD sector framing).
+    '''
+    FORMAT: ClassVar[str] = 'ISO 9660'
+
+    __slots__ = ('_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_volume_sequence', '_primary_root')
+
+    def __init__(self: Self, file: ROBinary) -> None:
+        size = file.seek(0, 2)
+        super().__init__(file, (_Extent(start=0, size=size),), '')
+        self._warned: set[str] = set()
+        self._susp_skip = 0
+        primary = None
+        joliet = None
+        # Volume descriptors always occupy 2048-byte logical sectors, irrespective
+        # of the logical block size used for extents.
+        for offset in range(0x8000, size, 0x800):
+            descriptor = self._at(offset, 0x800)
+            identifier = descriptor[1:6]
+            if identifier == b'CDW02':
+                self._warn('ISO 13490')
+                continue
+            if identifier != b'CD001':
+                raise ValueError('Invalid ISO 9660 volume descriptor identifier')
+            kind = descriptor[0]
+            if kind == 0xff:
+                break
+            if descriptor[6] != 1:
+                continue
+            if kind == 1 and primary is None:
+                primary = descriptor
+            elif kind == 2 and descriptor[0x58:0x5b] in (b'%/@', b'%/C', b'%/E'):
+                if joliet is None or descriptor[0x5a] > joliet[0x5a]:
+                    joliet = descriptor
+        else:
+            raise ValueError('Missing ISO 9660 volume descriptor terminator')
+        if primary is None:
+            raise ValueError('Missing ISO 9660 primary volume descriptor')
+        self._joliet = joliet is not None
+        selected = joliet if joliet is not None else primary
+        self._block_size = self._both(selected, 0x80, 2)
+        if self._block_size < 0x200 or self._block_size & (self._block_size - 1) or 0x800 % self._block_size:
+            raise ValueError('Invalid ISO 9660 logical block size')
+        self._volume_sequence = self._both(selected, 0x7c, 2)
+        volume_size = self._both(selected, 0x50, 4) * self._block_size
+        if volume_size > size:
+            raise ValueError('Truncated ISO 9660 volume')
+        self._name = self._decode(selected[0x28:0x48]).rstrip(' \x00')
+        if primary[8:0x28].rstrip() == b'APPLE COMPUTER, INC.':
+            self._warn('Apple')
+        root = selected[0x9c:0xbe]
+        self._validate_record(root)
+        self._children_map = _Children(self._children(self._extent(root)))
+        self._primary_root = self._extent(primary[0x9c:0xbe]) if self._joliet else None
+        # ISO 13490 volume recognition descriptors may follow the ISO terminator.
+        offset += 0x800
+        while offset + 0x800 <= size:
+            descriptor = self._at(offset, 0x800)
+            if descriptor[1:6] not in (b'BEA01', b'TEA01', b'CDW02', b'NSR02', b'NSR03', b'BOOT2'):
+                break
+            if descriptor[1:6] == b'CDW02':
+                self._warn('ISO 13490')
+            offset += 0x800
+
+    @property
+    def fs_image(self: Self) -> Self:
+        return self
+
+    @property
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
+        return self._children_map
+
+    @staticmethod
+    def _both(data: bytes, offset: int, width: int) -> int:
+        little = int.from_bytes(data[offset:offset + width], 'little')
+        big = int.from_bytes(data[offset + width:offset + width * 2], 'big')
+        if little != big:
+            raise ValueError('Inconsistent ISO 9660 dual-endian integer')
+        return little
+
+    def _decode(self: Self, data: bytes) -> str:
+        return data.decode('utf-16-be' if self._joliet else 'latin-1')
+
+    def _warn(self: Self, extension: str) -> None:
+        if extension not in self._warned:
+            self._warned.add(extension)
+            warnings.warn(f'{extension} extensions are not supported and will be ignored', UserWarning, stacklevel=3)
+
+    def _validate_record(self: Self, record: bytes) -> None:
+        if len(record) < 0x22 or record[0] != len(record) or not record[0x20] or 0x21 + record[0x20] > len(record):
+            raise ValueError('Invalid ISO 9660 directory record')
+        if self._both(record, 0x1c, 2) != self._volume_sequence:
+            raise ValueError('ISO 9660 file belongs to another volume')
+        if record[0x1b] and not record[0x1a]:
+            raise ValueError('ISO 9660 interleave gap without file unit')
+
+    def _extent(self: Self, record: bytes) -> _Extent:
+        unit = record[0x1a] * self._block_size
+        gap = record[0x1b] * self._block_size
+        start = (self._both(record, 2, 4) + record[1]) * self._block_size
+        if unit and record[1]:
+            start += gap
+        size = self._both(record, 0xa, 4)
+        end = start + size
+        if unit and size:
+            end += (size - 1) // unit * gap
+        if end > self.size:
+            raise ValueError('ISO 9660 file extent outside image')
+        return _Extent(start=start, size=size, unit=unit, gap=gap)
+
+    def _system_use(self: Self, data: bytes) -> None:
+        # Follow only SUSP continuation metadata, never its alternate filesystem
+        # semantics. Visited locations bound malicious continuation cycles.
+        initial = self._susp_skip
+        if data[0xe:0x10] == b'SP':  # CD-ROM XA prefix
+            initial = 0xe
+        elif data.startswith(b'SP'):
+            initial = 0
+        pending = [(data, initial)]
+        seen: set[tuple[int, int]] = set()
+        while pending:
+            area, offset = pending.pop()
+            while offset + 4 <= len(area):
+                signature = area[offset:offset + 2]
+                length = area[offset + 2]
+                if length < 4 or offset + length > len(area):
+                    break
+                entry = area[offset:offset + length]
+                offset += length
+                if signature in (b'AA', b'AB'):
+                    self._warn('Apple')
+                elif signature == b'SP' and entry[4:6] == b'\xbe\xef' and length == 7:
+                    self._susp_skip = entry[6]
+                    self._warn('SUSP')
+                elif signature in (b'CE', b'PD', b'ST', b'ER', b'ES'):
+                    self._warn('SUSP')
+                elif signature in (b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL', b'RE', b'TF', b'SF'):
+                    self._warn('SUSP')
+                    self._warn('Rock Ridge')
+                if signature == b'ER' and any(tag in entry for tag in (b'RRIP_1991A', b'IEEE_P1282', b'IEEE_1282')):
+                    self._warn('Rock Ridge')
+                if signature == b'ST':
+                    break
+                if signature == b'CE' and length == 0x1c:
+                    start = self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4)
+                    count = self._both(entry, 0x14, 4)
+                    if (start, count) not in seen:
+                        seen.add((start, count))
+                        pending.append((self._at(start, count), 0))
+
+    def _records(self: Self, extent: _Extent) -> Iterator[bytes]:
+        stream = _Stream(self._source, (extent,), '')
+        while stream.tell() < stream.size:
+            block = stream.read(min(0x800, stream.size - stream.tell()))
+            offset = 0
+            while offset < len(block):
+                length = block[offset]
+                if not length:
+                    break
+                if offset + length > len(block):
+                    raise ValueError('ISO 9660 directory record crosses a logical sector')
+                record = block[offset:offset + length]
+                self._validate_record(record)
+                self._system_use(record[0x21 + record[0x20] + (1 - record[0x20] % 2):])
+                yield record
+                offset += length
+
+    def _children(self: Self, extent: _Extent) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
+        if self._primary_root is not None:
+            primary_root = self._primary_root
+            self._primary_root = None
+            # Rock Ridge is commonly recorded only in the primary hierarchy of
+            # a Joliet disc. Inspect its self record for extension declarations.
+            next(self._records(primary_root), None)
+        records = iter(self._records(extent))
+        for record in records:
+            identifier = record[0x21:0x21 + record[0x20]]
+            if identifier in (b'\x00', b'\x01'):
+                continue
+            name = self._decode(identifier)
+            directory = bool(record[0x19] & 2)
+            if not self._joliet and (len(identifier) > 31 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.;' for c in name)):
+                self._warn('Romeo')
+            if not directory:
+                stem, separator, version = name.rpartition(';')
+                if separator and version.isdecimal():
+                    name = stem
+                name = name.removesuffix('.')
+            extents = [self._extent(record)]
+            associated = bool(record[0x19] & 4)
+            while record[0x19] & 0x80:
+                try:
+                    following = next(records)
+                except StopIteration as exc:
+                    raise ValueError('Incomplete ISO 9660 multi-extent file') from exc
+                if directory or following[0x21:0x21 + following[0x20]] != identifier or following[0x19] & 6 != record[0x19] & 6:
+                    raise ValueError('Inconsistent ISO 9660 multi-extent file')
+                record = following
+                extents.append(self._extent(record))
+            if associated:
+                continue
+            if directory:
+                yield name, ISO9660Directory(self, extents[0], name)
+            else:
+                yield name, ISO9660File(self, tuple(extents), name)

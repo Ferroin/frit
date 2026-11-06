@@ -1,0 +1,280 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Minimal CUE sheet reader exposing referenced files as raw bytes.
+
+   CUESheet accepts a binary cue stream and a mapping from FILE names to seekable
+   binary streams. Names are resolved verbatim, allowing callers to supply files
+   from archives or memory without filesystem access. The caller owns all streams.
+   Text defaults to UTF-8 (with an optional BOM); other encodings can be specified.
+
+   Track data begins at INDEX 01 and ends at the next track's INDEX 00, or INDEX 01
+   when INDEX 00 is absent, within the same FILE. The last track ends at EOF.
+   Stored pregaps are excluded, and PREGAP/POSTGAP do not synthesize bytes. Sector
+   headers, subchannels, and MOTOROLA byte order are preserved without conversion.
+   AIFF, WAVE, and MP3 FILE contents are also exposed verbatim, including headers,
+   and may end with a partial sector. Their timestamps use the same raw sector
+   arithmetic, not decoded audio time. CD-Text, flags, catalog numbers, ISRC, and
+   remarks are ignored. Unknown commands and FILE types are rejected.
+'''
+
+from __future__ import annotations
+
+import re
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import TYPE_CHECKING, Final
+
+from .base import ROMPart
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from typing import Self
+
+    from ..types.file import ROBinary
+
+_FILE: Final = re.compile(r'(?:"([^"]+)"|([^\s"]+))\s+(\S+)')
+_TIME: Final = re.compile(r'[0-9]{2}:[0-9]{2}:[0-9]{2}')
+_NUMBER: Final = re.compile(r'[0-9]{1,2}')
+_METADATA: Final = frozenset(('CATALOG', 'CDTEXTFILE', 'FLAGS', 'ISRC', 'PERFORMER', 'REM', 'SONGWRITER', 'TITLE'))
+
+
+class CUETrackType(StrEnum):
+    '''CUE track modes; values retain the spelling used in the sheet.'''
+    __slots__ = ()
+
+    AUDIO = 'AUDIO'
+    CDG = 'CDG'
+    MODE1_2048 = 'MODE1/2048'
+    MODE1_2352 = 'MODE1/2352'
+    MODE2_2048 = 'MODE2/2048'
+    MODE2_2324 = 'MODE2/2324'
+    MODE2_2336 = 'MODE2/2336'
+    MODE2_2352 = 'MODE2/2352'
+    CDI_2336 = 'CDI/2336'
+    CDI_2352 = 'CDI/2352'
+
+    @property
+    def sector_size(self: Self) -> int:
+        if self is CUETrackType.AUDIO:
+            return 2352
+        if self is CUETrackType.CDG:
+            return 2448
+        return int(self.value.rsplit('/', 1)[1])
+
+
+class _Region(ROMPart):
+    '''A bounded view with a cursor independent of other views of the stream.'''
+    __slots__ = ('_file', '_start', '_size', '_position', '_name')
+
+    def __init__(self: Self, file: ROBinary, *, start: int, size: int, name: str) -> None:
+        self._file = file
+        self._start = start
+        self._size = size
+        self._position = 0
+        self._name = name
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.size - self._position)
+        if size >= 0:
+            remaining = min(size, remaining)
+        chunks = []
+        while remaining:
+            self._file.seek(self._start + self._position)
+            chunk = self._file.read(remaining)
+            if not chunk:
+                raise ValueError('Truncated CUE data')
+            self._position += len(chunk)
+            remaining -= len(chunk)
+            chunks.append(chunk)
+        return b''.join(chunks)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self._position + offset
+            case 2:
+                position = self.size + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+        if position < 0:
+            raise ValueError('Negative seek position')
+        self._position = position
+        return position
+
+    def tell(self: Self) -> int:
+        return self._position
+
+    @property
+    def name(self: Self) -> str:
+        return self._name
+
+    @property
+    def size(self: Self) -> int:
+        return self._size
+
+
+class CUETrack(_Region):
+    '''Raw track data, bounded to exclude adjacent tracks and stored pregaps.'''
+    __slots__ = ('_number', '_track_type')
+
+    def __init__(self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType) -> None:
+        if start < 0 or size <= 0 or not 1 <= number <= 99:
+            raise ValueError('Invalid CUE track region')
+        super().__init__(file, start=start, size=size, name=f'Track {number:02}')
+        self._number = number
+        self._track_type = track_type
+
+    @property
+    def number(self: Self) -> int:
+        return self._number
+
+    @property
+    def track_type(self: Self) -> CUETrackType:
+        return self._track_type
+
+    @property
+    def sector_size(self: Self) -> int:
+        return self.track_type.sector_size
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Track:
+    number: int
+    track_type: CUETrackType
+    # The parser populates these containers while processing subsequent commands.
+    indexes: dict[int, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _File:
+    name: str
+    file_type: str
+    tracks: list[_Track] = field(default_factory=list)
+
+
+def _number(value: str, minimum: int) -> int:
+    if _NUMBER.fullmatch(value) is None or int(value) < minimum:
+        raise ValueError('Invalid CUE track or index number')
+    return int(value)
+
+
+def _frames(value: str) -> int:
+    if _TIME.fullmatch(value) is None:
+        raise ValueError('Invalid CUE timestamp')
+    minutes, seconds, frames = map(int, value.split(':'))
+    if seconds >= 60 or frames >= 75:
+        raise ValueError('Invalid CUE timestamp')
+    return (minutes * 60 + seconds) * 75 + frames
+
+
+def _parse(text: str) -> tuple[_File, ...]:
+    groups: list[_File] = []
+    current = None
+    numbers: set[int] = set()
+    for line_number, line in enumerate(text.splitlines(), 1):
+        words = line.strip().split(None, 1)
+        if not words or words[0].startswith((';', '//')):
+            continue
+        command = words[0].upper()
+        if command in _METADATA:
+            continue
+        argument = words[1] if len(words) == 2 else ''
+        try:
+            if command == 'FILE':
+                match = _FILE.fullmatch(argument)
+                if match is None:
+                    raise ValueError('Invalid FILE command')
+                if match[3].upper() not in ('BINARY', 'MOTOROLA', 'AIFF', 'WAVE', 'MP3'):
+                    raise NotImplementedError(f'Unsupported CUE file type: {match[3]}')
+                groups.append(_File(name=match[1] or match[2], file_type=match[3].upper()))
+                current = None
+            elif command == 'TRACK':
+                number_text, type_text = argument.split()
+                number = _number(number_text, 1)
+                if not groups or number in numbers:
+                    raise ValueError('TRACK requires FILE and a unique number')
+                current = _Track(number=number, track_type=CUETrackType(type_text.upper()))
+                groups[-1].tracks.append(current)
+                numbers.add(number)
+            elif command == 'INDEX':
+                index_text, time_text = argument.split()
+                index, frames = _number(index_text, 0), _frames(time_text)
+                if current is None:
+                    raise ValueError('INDEX requires TRACK')
+                if current.indexes and (index <= max(current.indexes) or frames < current.indexes[max(current.indexes)]):
+                    raise ValueError('CUE indexes must increase in number and time')
+                current.indexes[index] = frames
+            elif command in ('PREGAP', 'POSTGAP'):
+                if current is None:
+                    raise ValueError('Gap requires TRACK')
+                _frames(argument)
+            else:
+                raise ValueError(f'Unsupported CUE command: {command}')
+        except ValueError as exc:
+            raise ValueError(f'CUE line {line_number}: {exc}') from exc
+    if not groups or any(not group.tracks for group in groups):
+        raise ValueError('CUE sheet requires FILE and TRACK commands')
+    return tuple(groups)
+
+
+def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
+    specs = sorted(group.tracks, key=lambda track: track.number)
+    if any(1 not in spec.indexes for spec in specs):
+        raise ValueError('Every CUE track requires INDEX 01')
+    total = source.seek(0, 2)
+    # Convert frame positions piecewise, since a single FILE may change sector size.
+    boundaries = []
+    starts = []
+    frame = 0
+    offset = 0
+    sector_size = specs[0].track_type.sector_size
+    for spec in specs:
+        boundary = spec.indexes.get(0, spec.indexes[1])
+        if boundary < frame:
+            raise ValueError('CUE track positions must increase within FILE')
+        offset += (boundary - frame) * sector_size
+        boundaries.append(offset)
+        sector_size = spec.track_type.sector_size
+        starts.append(offset + (spec.indexes[1] - boundary) * sector_size)
+        frame = boundary
+    tracks = []
+    for spec, start, boundary, end in zip(specs, starts, boundaries, (*boundaries[1:], total), strict=True):
+        if start >= end or end > total:
+            raise ValueError('CUE track lies outside its file or overlaps another track')
+        if end - start < (max(spec.indexes.values()) - spec.indexes[1]) * spec.track_type.sector_size:
+            raise ValueError('CUE index lies outside its track')
+        # Include pregap bytes in alignment validation, even though they are not exposed.
+        if group.file_type in ('BINARY', 'MOTOROLA') and (end - boundary) % spec.track_type.sector_size:
+            raise ValueError('CUE file is not aligned to track sector size')
+        tracks.append(CUETrack(source, start=start, size=end - start, number=spec.number, track_type=spec.track_type))
+    return tuple(tracks)
+
+
+class CUESheet(_Region):
+    '''Expose original cue bytes and a tuple of tracks sorted by track number.
+
+       Example: CUESheet(cue_stream, files={'disc.bin': data_stream}, name='disc.cue').
+       FILE names are case-sensitive mapping keys. Out-of-order TRACK declarations
+       are accepted and sorted numerically; duplicate track numbers are rejected.
+       Invalid sheets or source boundaries raise ValueError, missing sources raise
+       KeyError, and unsupported FILE types raise NotImplementedError.
+    '''
+    __slots__ = ('_tracks',)
+
+    def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'CUE sheet', encoding: str = 'utf-8-sig') -> None:
+        super().__init__(file, start=0, size=file.seek(0, 2), name=name)
+        text = self.read().decode(encoding)
+        self.seek(0)
+        groups = _parse(text)
+        tracks: list[CUETrack] = []
+        for group in groups:
+            tracks.extend(_tracks(group, files[group.name]))
+        self._tracks = tuple(sorted(tracks, key=lambda track: track.number))
+
+    @property
+    def tracks(self: Self) -> tuple[CUETrack, ...]:
+        return self._tracks
