@@ -157,7 +157,7 @@ class Patch(
     def with_source(self: Self, source: ROBinary) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
         self._check_closed()
-        return self.__class__(self._ref if self._ref is not None else self._path, source)
+        return self.__class__(Path(self._file.name), source)
 
     def readable(self: Self) -> bool:
         self._check_closed()

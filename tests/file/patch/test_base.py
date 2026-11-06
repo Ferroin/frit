@@ -63,3 +63,13 @@ def test_in_place_shrink(tmp_path: Path) -> None:
         source = BytesIO(b'old source')
         patch.apply(cast('RWBinaryFile', source))
         assert source.read() == b'new'
+
+
+def test_rebinding_uses_an_independent_handle(tmp_path: Path) -> None:
+    path = tmp_path / 'borrowed.bps'
+    path.write_bytes(BPSPatch.generate(BytesIO(b'old source'), BytesIO(b'new')))
+    with BPSPatch(path, BytesIO(b'old source')) as patch:
+        with patch.with_source(BytesIO(b'old source')) as rebound:
+            assert rebound.read() == b'new'
+        assert not patch.closed
+        assert patch.read() == b'new'

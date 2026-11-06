@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'frit.file.node',
     'frit.file.patch.base',
     'frit.file.patch.exceptions',
+    'frit.file.patch.reader',
     'frit.registry',
     'functools',
     'logging',
@@ -22,9 +23,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import bps, ips, ups, vcdiff
+from . import bps, bsdiff, ips, rup, ups, vcdiff
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
+from .reader import PatchLimits
 from ..node import Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
 
@@ -69,6 +71,7 @@ def load_patch(path: Path | FileObjectInfo, cls: type[Patch]) -> Patch:
 __all__: Final = (
     'ApplyFailed',
     'bps',
+    'bsdiff',
     'CreatablePatch',
     'get_autopatches',
     'InvalidPatch',
@@ -77,7 +80,9 @@ __all__: Final = (
     'load_patch',
     'Patch',
     'PatchError',
+    'PatchLimits',
     'REGISTRY',
+    'rup',
     'ups',
     'vcdiff',
 )
