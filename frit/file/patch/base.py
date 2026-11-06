@@ -9,7 +9,8 @@ __lazy_modules__: Final = (
     'abc',
     'dataclasses',
     'frit.file.patch.exceptions',
-    'frit.file.tempfile',
+    'frit.file.patch.util',
+    'tempfile',
     'frit.registry',
     'frit.types.file',
     'frit.types.format',
@@ -28,17 +29,17 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryFile
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
 from frozendict import frozendict
 
 from .exceptions import InvalidPatch, InvalidSource
-from ..tempfile import SpooledCompressedTempFile
+from .util import write_all
 from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -104,7 +105,7 @@ class Patch(
 
         self._source = source
         self._offset = 0
-        self._temp: None | SpooledCompressedTempFile = None
+        self._temp: RWBinaryFile | None = None
         self._temp_populated = False
 
         if self._source is not None:
@@ -155,19 +156,35 @@ class Patch(
 
     def with_source(self: Self, source: ROBinary) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
-        return self.__class__(Path(self._file.name), source)
+        self._check_closed()
+        return self.__class__(self._ref if self._ref is not None else self._path, source)
 
     def readable(self: Self) -> bool:
+        self._check_closed()
         return self._source is not None
 
     def seekable(self: Self) -> bool:
+        self._check_closed()
         return self._source is not None
 
     def writable(self: Self) -> bool:
+        self._check_closed()
         return False
 
+    def _check_closed(self: Self) -> None:
+        if self.closed:
+            raise ValueError('I/O operation on closed patch')
+
+    def __enter__(self: Self) -> Self:
+        self._check_closed()
+        return self
+
     def close(self: Self) -> None:
-        self._file.close()
+        try:
+            if self._temp is not None:
+                self._temp.close()
+        finally:
+            self._file.close()
 
     @property
     def info(self: Self) -> InfoDict:
@@ -204,9 +221,11 @@ class Patch(
         return self._path
 
     def tell(self: Self) -> int:
+        self._check_closed()
         return self._offset
 
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
+        self._check_closed()
         if self._source_size is None:
             raise OSError('No source file attached to patch file.')
 
@@ -222,7 +241,7 @@ class Patch(
             case _:
                 raise OSError(f'Unsupported seek type {whence} for patched file.')
 
-        if offset > self._size or offset < 0:
+        if new > self._size or new < 0:
             raise IOError('Cannot seek past boundaries of patched file.')
 
         self._offset = new
@@ -261,6 +280,7 @@ class Patch(
 
            This uses the _apply() and _apply_in_place() methods for the
            actual implementation.'''
+        self._check_closed()
         if target is None or source is target:
             self._apply_in_place(cast(RWBinaryFile, source))
         else:
@@ -273,16 +293,20 @@ class Patch(
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
         '''Apply the patch to a given source file in-place.
 
-           By default, this creates a temporary file to serve as a
-           target, runs the _apply() method with the source file and
-           the temporary file, and then rewrites the source file with
-           the contents of the temporary file.
+           By default, this creates a disk-backed temporary target,
+           runs _apply(), then rewrites and truncates the source using
+           bounded transfers that handle partial writes.
 
            Subclasses can provide their own implementation of this method
            to allow for optimized in-place patching.'''
-        with SpooledCompressedTempFile() as f:
+        with TemporaryFile() as f:
             self._apply(source, cast(RWBinaryFile, f))
-            copy_file_data(f, source)
+            f.seek(0)
+            source.seek(0)
+            while block := f.read(65536):
+                write_all(source, block)
+            source.truncate()
+            source.seek(0)
 
     def _read(self: Self, size: int, /) -> bytes:
         '''Actual implementation of reading data for read().
@@ -302,24 +326,25 @@ class Patch(
            The size argument will always be >= 1, and will also always
            be no larger than the amount of data remaining in the file.
 
-           The default implementation uses the _apply() method to create
-           a temporary file with the changes and then reads the data
-           from that.'''
+           The default implementation uses _apply() to create a
+           disk-backed snapshot, then reads the data from that.'''
         assert self._source is not None
 
         if self._temp is None:
-            self._temp = SpooledCompressedTempFile()
+            self._temp = cast(RWBinaryFile, TemporaryFile())
 
         if not self._temp_populated:
-            self._apply(self._source, cast(RWBinaryFile, self._temp))
+            self._apply(self._source, self._temp)
             self._temp_populated = True
 
         self._temp.seek(self._offset)
-        self._offset += size
-        return self._temp.read(size)
+        result = self._temp.read(size)
+        self._offset += len(result)
+        return result
 
     def read(self: Self, size: int | None = -1, /) -> bytes:
         '''Read data from the source file as if it had the patch applied.'''
+        self._check_closed()
         if self._source is None:
             raise OSError('No source file attached to patch file.')
 
@@ -328,7 +353,7 @@ class Patch(
 
         assert self._size is not None
 
-        if size == -1 or size is None:
+        if size is None or size < 0:
             size = self._size - self._offset
         else:
             size = min(self._size - self._offset, size)
