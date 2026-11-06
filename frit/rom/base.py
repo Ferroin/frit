@@ -348,7 +348,7 @@ class ROM(
        - `supports_softpatching` is a boolean indicating whether frit
        supports softpatching of this ROM format.
 
-       - `convert` is an optional ROMConverter instance describing conversion from
+       - `converter` is an optional ROMConverter instance describing conversion from
        other formats to this format.
        '''
     __slots__ = (

@@ -5,7 +5,7 @@
 
    This covers almost the entirety of version five of the TOSEC Naming Convention, with the following caveats:
 
-   - Instead of limiting country codes to those officially listed in the standard, all ISO 3316-1 _and_ ISO 3316-3
+   - Instead of limiting country codes to those officially listed in the standard, all ISO 3166-1 _and_ ISO 3166-3
      codes are accepted (as well as the special EU code that TOSEC uses for Europe).
    - Instead of limiting language codes to those officially listed in the standard, all ISO 639-1 language codes
      are accepted.

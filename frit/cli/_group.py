@@ -34,11 +34,10 @@ T = TypeVar('T')
 
 
 class Group(click.Group):
-    '''Base class used for all command groups in fvirt.
+    '''Base class used for all command groups in frit.
 
-       This does most of the same things that
-       fvirt.commands._base.command.Command does, as well as adding a help
-       command automatically and handling lazy-loading of commands.'''
+       This extends click.Group by adding a help command automatically
+       and handling lazy loading of commands.'''
     __slots__ = ('__lazy_commands',)
 
     def __init__(

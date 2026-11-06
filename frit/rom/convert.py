@@ -36,9 +36,9 @@ if TYPE_CHECKING:
 class ROMConverter:
     '''Class describing format conversion behavior for a ROM format.
 
-       Takes a mapping of ROM subclasses to functions for converting to that format.
+       Takes a mapping of source ROM format IDs to functions for converting to that format.
 
-       Each conversion function should take a BaseROM instance of the
+       Each conversion function should take a ROM instance of the
        associated type and a Path object pointing to the location to
        write the new file and return nothing.
 

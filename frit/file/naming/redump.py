@@ -3,7 +3,7 @@
 
 '''Parsing code for filenames conforming to Redump's naming conventions.
 
-   Due to the apparent lack of a formal public specification for the
+   Due to the apparent lack of a formal public specification for
    Redump’s naming conventions, they have been inferred by inspection
    of a subset of the titles in Redump’s database, and thus some names
    may not be matched correctly.'''

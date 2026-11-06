@@ -335,7 +335,7 @@ def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary)
 
 
 def gb_cart_checksum(rom: ROBinary) -> int:
-    '''Compute the GB/GBC cartridge checksum for a ROMFile.'''
+    '''Compute the GB/GBC cartridge checksum for a binary stream.'''
     _LOGGER.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
     rom.seek(0)
@@ -348,7 +348,7 @@ def gb_cart_checksum(rom: ROBinary) -> int:
 
 
 def _gb_validate_cart_checksum(csum: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
-    '''Validate the GB/GBC cartridge header checksum.'''
+    '''Validate the GB/GBC cartridge checksum.'''
     actual = gb_cart_checksum(file)
 
     if csum == actual:
@@ -536,8 +536,8 @@ class GBHeader(
          2 bytes are to be used.
        - 1 byte for a mask ROM version number.
        - 1 byte for a header checksum.
-       - 2 bytes for a ROM checksum (excluding the header, not checked
-         by the boot ROM).
+       - 2 bytes for a ROM checksum (excluding these two checksum bytes,
+         not checked by the boot ROM).
 
        When validating the header, this class checks that:
 

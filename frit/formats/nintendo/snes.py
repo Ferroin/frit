@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM classes for Nintendo Entertainment System ROMs.'''
+'''ROM classes for Super Nintendo Entertainment System ROMs.'''
 
 from __future__ import annotations
 
@@ -927,9 +927,9 @@ class SNESCartHeader(
          larger than 16 MiB (this is a hard upper limit due to addressing
          constraints).
 
-       The checksum and its complement are intentionally not validated,
-       as it is not unusual for them to be wrong in ROM hacks or homebrew
-       content.'''
+       The checksum and its complement are validated and reported as
+       metadata. Failures do not prevent parsing, since ROM hacks and
+       homebrew content may contain incorrect checksums.'''
     __slots__ = ()
 
 

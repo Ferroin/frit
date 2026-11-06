@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 class Cache[K, V](Mapping[K, V]):
     '''Class for LRU caches.
 
-       Presents a subset of the mutable mapping API, properties for
+       Presents a subset of the mutable mapping API and properties for
        querying cache metrics.
 
        This class is not safe against concurrent access. Callers must

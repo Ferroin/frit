@@ -913,18 +913,18 @@ class iNESHeader(
        These are the de-facto standard for NES ROMs, and most emulators
        functionally require this header to be present.
 
-       The header block is 0xF bytes long and is located at offset 0x0
+       The header block is 0x10 bytes long and is located at offset 0x0
        within the file.
 
        This header consists of:
 
-       - The exact 4 bytes 0x4E 0x45 0x51 0x1A.
+       - The exact 4 bytes 0x4E 0x45 0x53 0x1A.
        - 1 byte indicating the size of the PRG ROM in 16 kiB units.
        - 1 byte indicating the size of the CHR ROM in 8 kiB units (0
          means that RAM is used instead of ROM)
        - 1 byte for ‘Flags 6’:
-         - Bit 0 indicates the nametable mirroring style (0 for vertical,
-           1 for horizontal)
+         - Bit 0 indicates the nametable mirroring style (0 for horizontal,
+           1 for vertical)
          - Bit 1 indicates that the cartridge contains persistent memory
            (usually battery-backed PRG RAM)
          - Bit 2 indicates the presence of a 512 byte trainer (stored
@@ -936,7 +936,7 @@ class iNESHeader(
            - 0x0 means a regular NES console
            - 0x1 means a VS Unisystem arcade system
            - 0x2 means a PlayChoice-10 arcade system
-           - 0x3 means to use bits 3-8 of byte 13 for the console type
+           - 0x3 means to use bits 0-3 of byte 13 for the console type
          - Bits 2-3 are used to flag the ROM header as NES 2.0 instead of iNES
          - Bits 4-7 are the high nybble of the mapper ID number.
        - 8 bytes that are format-specific:
@@ -944,7 +944,7 @@ class iNESHeader(
            - 1 byte for total PRG RAM size.
            - 1 byte to flag NTSC versus PAL dumps.
            - 1 byte unofficially used for a few additional flags.
-           - 6 bytes of padding
+           - 5 bytes of padding
          - For NES 2.0 headers:
            - 1 byte for further mapper identification:
              - Bits 0-3 are a further higher four bits of the mapper

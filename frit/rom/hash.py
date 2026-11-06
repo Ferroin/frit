@@ -158,12 +158,12 @@ class RAHeaderlessMD5(
     '''Full hash for using MD5 of headerless ROM.
 
        This needs to be subclassed to actually work. Subclasses must
-       define the following class variables:
+       provide the following subclass parameters:
 
-       `HEADER_SIZE`: Specifies how many bytes at the start of the data
+       `header_size`: Specifies how many bytes at the start of the data
        to ignore.
 
-       `HEADER_REGEX`: Specifies a compiled regular expression object
+       `header_regex`: Specifies a compiled regular expression object
        that will return a match if the data has a header. This has
        its match() method called on the data the hash is passed,
        and thus must anchor on the beginning of the file.

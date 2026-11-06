@@ -12,6 +12,7 @@ Information about supported file formats can be found [here](./doc/formats.md).
 
 - Minimal dependencies on external tooling. FRIT tries to avoid needing external tools when possible.
 - ROM format detection based on file contents.
+- Extraction of information encoded in No-Intro, Redump, and TOSEC file names for ROMs.
 - Extraction of information in ROM, copier, and emulator headers.
 - Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
@@ -19,13 +20,13 @@ Information about supported file formats can be found [here](./doc/formats.md).
 - Transparent handling of archive files containing a single ROM file.
 - Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
 - Support for applying patches to ROM files.
+- YAML output from CLI information commands and JSON/YAML metadata serialization in the Python API.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
 
 ## Planned Features
 
-- Extraction of information encoded in No-Intro, ReDump, and TOSEC file names for ROMs.
 - Tools for working with libretro playlists.
-- JSON and YAML output from the CLI tool to support easy parsing in other tools.
+- JSON output from the CLI tool.
 - Linux OCI image and AppImage for easy usage of the CLI tool on any Linux system (including WSL2).
-- Command to perform ROM lookups in various databses (libretro, No-Intro, etc)
+- Command to perform ROM lookups in various databases (libretro, No-Intro, etc.).

@@ -118,8 +118,7 @@ class SpooledCompressedTempFile(RWFileBase):
        - It does not provide a fileno() method.
        - It has no way to force rollover.
 
-       Internally this uses a pyzstd.SeekableZstdFile instance for on-disk
-       data storage.'''
+       The CompressedTempFile stores on-disk data using ChunkedFile.'''
     __slots__ = (
         '__disk',
         '__max_size',

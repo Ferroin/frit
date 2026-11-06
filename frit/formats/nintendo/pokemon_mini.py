@@ -172,6 +172,6 @@ class PokemonMini(
        strange offset is a side-effect of the equally strange memory
        map the hardware uses).
 
-       This, in turn, means that they have to be at least 0x21CF bytes
+       This, in turn, means that they have to be at least 0x21D0 bytes
        in size to be valid.'''
     __slots__ = ()

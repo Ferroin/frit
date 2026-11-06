@@ -73,7 +73,7 @@ def _node_lock(key: Path) -> Generator[None, None, None]:
 
 
 class Node(ObjectInfo):
-    '''Base class for filesystem objects in frit.file.path
+    '''Base class for filesystem objects in frit.file.node
 
        The Node class itself is intended to be a fallback for unknown
        filesystem object types. In most cases, users will be interacting
@@ -84,7 +84,7 @@ class Node(ObjectInfo):
 
        Subclasses are expected to specify a priority, which is used to
        determine the search order for selecting an appropriate class
-       for a given path in the from_Path() static method as well as any
+       for a given path in the from_path() static method as well as any
        methods and properties that return Node objects. Smaller numbers
        for the priority indicate the subclass being placed earlier in
        the search order. Subclasses with the same priority are searched

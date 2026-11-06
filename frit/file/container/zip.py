@@ -8,7 +8,7 @@
    - Zip: Slower, but always available, uses Python’s zipfile module.
    - LibArchiveZip: Faster, uses libarchive.
 
-   If the ZipLibArchive class is available and recognizes an archive,
+   If the LibArchiveZip class is available and recognizes an archive,
    it will be used in preference to the Zip class.
 
    Writing ZIP archives will always use the Zip class.'''

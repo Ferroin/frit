@@ -60,7 +60,7 @@ def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic])
 
 
 class HelpCommand(click.Command):
-    '''Class used for constructing help commands for fvirt command groups.
+    '''Class used for constructing help commands for frit command groups.
 
        This handles creation of the actual command callback, as well
        as collation of the list of commands in the group, handling of

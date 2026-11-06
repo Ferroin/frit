@@ -146,14 +146,12 @@ def crc(
 ) -> None:
     '''Print the CRC32 of a ROM.
 
-       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
-
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
@@ -212,14 +210,12 @@ def md5(
 ) -> None:
     '''Print the MD5 hash of a ROM.
 
-       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
-
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
@@ -278,14 +274,12 @@ def sha1(
 ) -> None:
     '''Print the SHA-1 of a ROM.
 
-       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
-
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
@@ -344,14 +338,12 @@ def sha256(
 ) -> None:
     '''Print the SHA-256 of a ROM.
 
-       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
-
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
@@ -417,7 +409,7 @@ def rahash(
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
@@ -481,14 +473,12 @@ def lrid(
 ) -> None:
     '''Print the libretro ID of a ROM.
 
-       If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
-
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
        or automatically detected.
 
-       Automatic detection of patches uses PyRMTK's standard rules for
+       Automatic detection of patches uses frit's standard rules for
        finding patches. You can list what patches would be applied using
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.

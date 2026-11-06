@@ -296,7 +296,7 @@ class GBAHeader(
 ):
     '''Class for GameBoy Advance ROM headers.
 
-       GameBoy Advance games include a 196 byte header starting at the
+       GameBoy Advance games include a 192-byte header starting at the
        beginning of the ROM.
 
        This header consists of:
@@ -318,7 +318,7 @@ class GBAHeader(
 
        When validating the header, this class checks that:
 
-       - The header is exactly 0xBF bytes long.
+       - The header is exactly 0xC0 bytes long.
        - The Nintendo logo at offset 0x04 is correct.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
        - The header checksum is correct.'''

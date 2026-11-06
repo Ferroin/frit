@@ -1,4 +1,4 @@
-# Supported file formats.
+# Supported file formats
 
 ## ROM formats
 
@@ -8,35 +8,170 @@ identification mechanism.
 
 ### Format list
 
-| Format | Identification | Extensions | Parsed Data |
-|:------ |:--------------:|:----------:|:-----------:|
-| Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | Filename only |
-| Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | Filename only |
-| Atari 7200 cartridge dump without header | File extension | `.a72`, `.bin` | Filename only |
-| Atari 7200 cartridge dump with A72 header | A72 header | `.a72`, `.bin` | Filename, all A72 header fields |
-| GCE Vectrex cartridge dump | Internal ROM header | `.vec` | Filename, all internal ROM header fields |
-| GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | Filename, most internal ROM header fields |
-| GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | Filename, most internal ROM header fields |
-| GameBoy Color cartridge dump | Internal ROM header | `.gbc` | Filename, most internal ROM header fields |
-| Nintendo 64 big endian cartridge dump | Internal ROM header | `.z64`, `.n64` | Filename, most internal ROM header fields |
-| Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | Filename, most internal ROM header fields |
-| Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64` | Filename, most internal ROM header fields |
-| Nintendo 64 64DD disk image | Internal ROM header | `.ndd` | Filename, most internal ROM header fields |
-| Nintendo Entertainment System / Famicom cartridge dump | File extension | `.nes` | Filename only |
-| Nintendo Entertainment System / Famicom cartridge dump with iNES header | iNES header | `.nes` | Filename, most iNES header fields |
-| Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | Filename, most NES 2.0 header fields |
-| Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | Filename, most internal ROM header fields |
-| Sega 32X cartridge dump | Internal ROM header | `.32x` | Filename, most internal ROM header fields |
-| Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
-| Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
-| Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
-| Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
-| Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
-| Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
-| Sega TMSS boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
-| Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | Filename, most internal ROM header fields |
-| Super Nintendo Entertainment System / Super Famicom cartridge dump | Internal ROM header | `.sfc`, `.smc`, `.swc`, `.fig` | FIlename, most internal ROM header fields |
-| Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header | Internal ROM header and SWC/SMC header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields, most SWC/SMC header fields |
+#### Atari VCS/2600 cartridge dump
+
+- Identification: File extension
+- Extensions: `.a26`, `.bin`
+- Parsed Data: Filename only
+
+#### Atari 5200 cartridge dump
+
+- Identification: File extension
+- Extensions: `.a52`, `.bin`
+- Parsed Data: Filename only
+
+#### Atari 7800 cartridge dump without header
+
+- Identification: File extension
+- Extensions: `.a78`, `.bin`
+- Parsed Data: Filename only
+
+#### Atari 7800 cartridge dump with A78 header
+
+- Identification: A78 header
+- Extensions: `.a78`, `.bin`
+- Parsed Data: Filename, all A78 header fields
+
+#### GCE Vectrex cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.vec`
+- Parsed Data: Filename, all internal ROM header fields
+
+#### GameBoy cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.gb`, `.gbc`, `.sgb`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### GameBoy Advance cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.gba`, `.agb`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### GameBoy Color cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.gbc`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Nintendo 64 big endian cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.z64`, `.n64`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Nintendo 64 little endian cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.n64`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Nintendo 64 byte swapped cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.v64`, `.n64`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Nintendo 64 64DD disk image
+
+- Identification: Internal ROM header
+- Extensions: `.ndd`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Nintendo Entertainment System / Famicom cartridge dump
+
+- Identification: File extension
+- Extensions: `.nes`
+- Parsed Data: Filename only
+
+#### Nintendo Entertainment System / Famicom cartridge dump with iNES header
+
+- Identification: iNES header
+- Extensions: `.nes`
+- Parsed Data: Filename, most iNES header fields
+
+#### Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header
+
+- Identification: NES 2.0 header
+- Extensions: `.nes`
+- Parsed Data: Filename, most NES 2.0 header fields
+
+#### Pokémon Mini cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.mini`, `.min`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega 32X cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.32x`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega CD / Mega CD boot ROM dump
+
+- Identification: Internal ROM header
+- Extensions: `.bin`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega Game Gear cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.gg`, `.rom`, `.bin`
+- Parsed Data: Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental
+  headers
+
+#### Sega Master System cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.sms`, `.bms`, `.rom`, `.bin`
+- Parsed Data: Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental
+  headers
+
+#### Sega Mega Drive / Genesis cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega Pico cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega SG-1000 / SC-3000 cartridge dump
+
+- Identification: File extension
+- Extensions: `.sg`, `.sgd`, `.bin`
+- Parsed Data: Filename only
+
+#### Sega TMSS boot ROM dump
+
+- Identification: Internal ROM header
+- Extensions: `.bin`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Sega TeraDrive cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.68k`, `.bin`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Super Nintendo Entertainment System / Super Famicom cartridge dump
+
+- Identification: Internal ROM header
+- Extensions: `.sfc`, `.smc`, `.swc`, `.fig`
+- Parsed Data: Filename, most internal ROM header fields
+
+#### Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
+
+- Identification: Internal ROM header and SWC/SMC header
+- Extensions: `.sfc`, `.smc`, `.swc`, `.fig`
+- Parsed Data: Filename, most internal ROM header fields, most SWC/SMC header fields
+
 
 ### Planned ROM Formats
 
@@ -51,7 +186,7 @@ The following ROM formats are planned to be supported in the future:
 - Fairchild Channel F cartridge dumps
 - FinalBurn Neo / MAME style arcade dumps
 - Magnavox Odyssey² cartridge dumps
-- Matel IntelliVision cartridge dumps
+- Mattel Intellivision cartridge dumps
 - NEC CD-ROM² / TurboGrafx-CD disc images in ISO, BIN/CUE, or CHD format
 - NEC PC Engine / TurboGrafx-16 cartridge dumps
 - Nintendo 3DS cartridge dumps in decrypted 3DS and CCI formats
@@ -80,25 +215,77 @@ The following ROM formats are planned to be supported in the future:
 
 ### Format list
 
-| Format | File Extensions | Read | Write | Notes |
-|:------ |:---------------:|:----:|:-----:|:----  |
-| Bzip2  | `.bz2` | ✔ | ✔ | |
-| GZip | `.gz` | ✔ | ✔ | |
-| RAR | `.rar` | ✔ | ❌ | Requires either libarchive (limited support for only some RAR variants), unrar, or some other tool supported by the Python rarfile package. Does not support encrypted RAR files. |
-| 7-Zip | `.7z` | ✔ | ❌ | Requires libarchive for full feature support. |
-| XZ / LZMA | `.xz`, `.lzma` | ✔ | ✔ | Only XZ format is supported for creation. |
-| ZIP / ZIP64 | `.zip` | ✔ | ✔ | Does not currently support creating TORRENTZIP or RVZSTD compliant archives. |
-| Zstd | `.zst`, '.zstd` | ✔ | ✔ | |
+#### Bzip2
+
+- File Extensions: `.bz2`
+- Read: ✔
+- Write: ✔
+
+#### GZip
+
+- File Extensions: `.gz`
+- Read: ✔
+- Write: ✔
+
+#### RAR
+
+- File Extensions: `.rar`
+- Read: ✔
+- Write: ❌
+- Notes: Requires either libarchive (limited support for only some RAR variants), unrar, or some other tool supported by
+  the Python rarfile package. Does not support encrypted RAR files.
+
+#### 7-Zip
+
+- File Extensions: `.7z`
+- Read: ✔
+- Write: ❌
+- Notes: Requires libarchive for full feature support.
+
+#### XZ / LZMA
+
+- File Extensions: `.xz`, `.lzma`
+- Read: ✔
+- Write: ✔
+- Notes: Only XZ format is supported for creation.
+
+#### ZIP / ZIP64
+
+- File Extensions: `.zip`
+- Read: ✔
+- Write: ✔
+- Notes: Does not currently support creating TORRENTZIP or RVZSTD compliant archives.
+
+#### Zstd
+
+- File Extensions: `.zst`, `.zstd`
+- Read: ✔
+- Write: ✔
+
 
 ## Patch Formats
 
 ### Format list
 
-| Format | File Extensions | Read | Write | Notes |
-|:------ |:---------------:|:----:|:-----:|:----- |
-| BPS | `.bps` | ✔ | ❌ | |
-| IPS / IPS32 | `.ips` | ✔ | ✔ | Patch generation will autodetect whether IPS32 is required, and use regular IPS if IPS32 is not required. |
-| UPS | `.ups` | ✔ | ✔ | |
+#### BPS
+
+- File Extensions: `.bps`
+- Read: ✔
+- Write: ❌
+
+#### IPS / IPS32
+
+- File Extensions: `.ips`
+- Read: ✔
+- Write: ✔
+- Notes: Patch generation will autodetect whether IPS32 is required, and use regular IPS if IPS32 is not required.
+
+#### UPS
+
+- File Extensions: `.ups`
+- Read: ✔
+- Write: ✔
+
 
 ### Planned formats
 
@@ -110,3 +297,9 @@ The following patch formats are planned to be supported in the future:
 - SSP
 - xdelta
 - xdelta3/VCDIFF
+
+## Filesystem and disc utilities
+
+The Python API also provides `CUESheet` for raw track access, `ISO9660Image` for ISO 9660 and Joliet filesystems,
+and `UDFImage` for UDF revisions 1.00 through 2.50. These accept caller-owned binary streams; they are not registered
+platform ROM formats. UDF sparable partitions are unsupported. See the module docstrings in `frit/rom/` for API limits.
