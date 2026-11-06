@@ -15,10 +15,16 @@ when documenting enforceable rules:
 - Individual commits SHOULD be concise logical groups of changes.
 - Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
 - Commits that add new code that requires new tests MUST include those tests.
+- Work SHOULD NOT be performed directly on the main branch unless the user explcitly asks for it. If nescesary, a new branch should be created
+  from the main branch to complete the requested work on. If a new branch is created this way, the user MUST be notified.
+- If a branch other than the main branch is already checked out, that branch SHOULD be used for the requested work unless the user requests
+  usage of a different branch.
 - When making changes within the repository, changes to bring existing code into compliance with the requirements outlined in this document
   SHOULD only be made for lines of code that are already being modified unless the user has asked for such changes to be made in
   general. Supplementary changes which are required to cleanly bring lines that are already being modified into compliance with the requirements
   outlined in this document, such as modifying the indentation of surrounding code, MAY be made without explicitly being requested by the user.
+- When making changes within the repository, comments and docstrings in the files being modified SHOULD be audited for spelling and grammar
+  mistakes, and such mistakes SHOULD be fixed in a separate commit piror to other changes to the file being committed.
 - When making changes within the repository, observed bugs that are not directly related to the requested changes SHOULD be brought to the
   attention of the user, but SHOULD NOT be fixed without their explicit approval for each individual bug. Such changes SHOULD be made as
   independent commits when possible.
@@ -50,8 +56,12 @@ when documenting enforceable rules:
 - Mypy MAY target the approved development interpreter when checking an older target would require dependencies intentionally absent
   from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as verification of older supported
   Python versions.
+
+## Repository structure
+
 - Package code is located under `frit/`.
 - The test suite is located under `tests/`.
+- Supplementary documentation is located under `doc/`
 
 ## Coding Style
 
@@ -68,6 +78,8 @@ when documenting enforceable rules:
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
 - Programmatically generated text files, including `poetry.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
   subject to the limit.
+- Docstrings SHOULD accurately describe the behavior of the current implementation of the code.
+- Supplementary documentation MUST be kept in-sync with the state of the current implementation of the code.
 - Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters
   in the string.
 - Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
