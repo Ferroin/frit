@@ -5,6 +5,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'collections.abc',
+    'frit.types.info',
+    'frozendict',
+    'logging',
+    'warnings',
+)
+
 import logging
 import warnings
 

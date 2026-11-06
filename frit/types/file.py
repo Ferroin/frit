@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+)
+
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Protocol, Self
+from typing import TYPE_CHECKING, Final, Protocol, Self
 
 if TYPE_CHECKING:
     from pathlib import Path

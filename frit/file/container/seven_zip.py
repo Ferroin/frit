@@ -15,6 +15,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.node',
+    'frit.file.tempfile',
+    'py7zr',
+)
+
 from typing import TYPE_CHECKING
 
 import py7zr
@@ -25,7 +31,7 @@ from ..tempfile import SpooledCompressedTempFile
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from typing import Self
+    from typing import Final, Self
 
 
 class _7zIO(py7zr.Py7zIO):

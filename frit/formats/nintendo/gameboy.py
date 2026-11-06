@@ -5,6 +5,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'enum',
+    'frit.rom.base',
+    'frit.rom.flat',
+    'frit.rom.hash',
+    'frit.rom.header.core',
+    'frit.rom.header.data',
+    'frit.rom.header.fields',
+    'frit.types.format',
+    'frit.util',
+    'frozendict',
+    'logging',
+    're',
+    'struct',
+)
+
 import logging
 import re
 import struct

@@ -5,9 +5,20 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom.base',
+    'frit.rom.flat',
+    'frit.rom.hash',
+)
+
+from typing import TYPE_CHECKING
+
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 class SG1000(

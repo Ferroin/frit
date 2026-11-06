@@ -5,6 +5,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli.util',
+    'frit.file.patch',
+    'frit.types.exceptions',
+    'logging',
+)
+
 import logging
 
 from typing import TYPE_CHECKING, Final, cast

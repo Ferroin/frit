@@ -5,10 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.node',
+    'gzip',
+    'shutil',
+)
+
 import gzip
 
 from shutil import copyfileobj
-from typing import TYPE_CHECKING, Literal, Self, cast, overload
+from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 
 from ..node import WritableCompressedFile, get_node
 

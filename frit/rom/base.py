@@ -5,6 +5,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+    'collections.abc',
+    'dataclasses',
+    'frit.file',
+    'frit.registry',
+    'frit.rom.convert',
+    'frit.rom.exceptions',
+    'frit.rom.hash',
+    'frit.types.format',
+    'frit.types.info',
+    'pathlib',
+    'sys',
+    'types',
+)
+
 import sys
 import types
 
@@ -13,7 +29,7 @@ from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall

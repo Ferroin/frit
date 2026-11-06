@@ -15,7 +15,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, cast
+__lazy_modules__: Final = (
+    'rarfile',
+)
+
+from typing import TYPE_CHECKING, Final, Self, cast
 
 import rarfile
 

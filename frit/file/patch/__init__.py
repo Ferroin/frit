@@ -5,6 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'functools',
+    'logging',
+    'pathlib',
+)
+
 import logging
 
 from functools import lru_cache

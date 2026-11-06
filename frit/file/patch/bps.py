@@ -5,6 +5,23 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'enum',
+    'frit.file.patch.base',
+    'frit.file.patch.exceptions',
+    'frit.file.patch.util',
+    'frit.struct',
+    'frit.types.format',
+    'frit.types.info',
+    'frit.util',
+    'logging',
+    'math',
+    'os',
+    'pathlib',
+    'zlib',
+)
+
 import logging
 import os
 import zlib

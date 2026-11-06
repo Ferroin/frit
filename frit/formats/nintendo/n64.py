@@ -30,6 +30,26 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'enum',
+    'frit.rom.base',
+    'frit.rom.convert',
+    'frit.rom.flat',
+    'frit.rom.hash',
+    'frit.rom.header.core',
+    'frit.rom.header.data',
+    'frit.rom.header.fields',
+    'frit.struct',
+    'frit.types.format',
+    'frozendict',
+    'hashlib',
+    'itertools',
+    'logging',
+    'os',
+    're',
+    'zlib',
+)
+
 import hashlib
 import logging
 import os

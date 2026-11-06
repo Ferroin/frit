@@ -8,6 +8,19 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.file',
+    'frit.rom.base',
+    'frit.rom.header.exceptions',
+    'frit.types.format',
+    'frit.util',
+    'frozendict',
+    'logging',
+    'os',
+    'pathlib',
+)
+
 import logging
 import os
 

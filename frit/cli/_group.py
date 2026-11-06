@@ -5,10 +5,18 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli._help',
+    'frozendict',
+    'functools',
+    'importlib',
+)
+
 import functools
 import importlib
 
-from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar
+from typing import TYPE_CHECKING, Concatenate, Final, ParamSpec, Self, TypeVar
 
 import click
 

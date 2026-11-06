@@ -5,6 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'collections',
+    'collections.abc',
+    'frozendict',
+)
+
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
@@ -12,7 +18,7 @@ from typing import TYPE_CHECKING
 from frozendict import deepfreeze
 
 if TYPE_CHECKING:
-    from typing import Any, Self
+    from typing import Any, Final, Self
 
 
 class Cache[K, V](Mapping[K, V]):

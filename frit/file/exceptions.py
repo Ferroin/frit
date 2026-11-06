@@ -5,7 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.types.exceptions',
+)
+
+from typing import TYPE_CHECKING
+
 from ..types.exceptions import FRITException
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 class ROMFileException(FRITException):

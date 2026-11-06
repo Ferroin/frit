@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.rom.base',
+    'frit.rom.flat',
+    'frit.rom.hash',
+    'frit.rom.header.core',
+    'frit.rom.header.data',
+    'frit.rom.header.fields',
+    're',
+)
+
 import re
 
 from typing import TYPE_CHECKING

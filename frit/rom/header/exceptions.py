@@ -5,7 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.types.format',
+)
+
+from typing import TYPE_CHECKING
+
 from ...types.format import InvalidFormat
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 class BadHeader(InvalidFormat):

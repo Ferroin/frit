@@ -5,8 +5,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'compression',
+    'frit.file.node',
+    'frit.util',
+)
+
 from compression import zstd
-from typing import TYPE_CHECKING, Literal, Self, cast, overload
+from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 
 from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data

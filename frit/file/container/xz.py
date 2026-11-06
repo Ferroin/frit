@@ -5,9 +5,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.node',
+    'frit.util',
+    'lzma',
+)
+
 import lzma
 
-from typing import TYPE_CHECKING, Literal, Self, cast, overload
+from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 
 from ..node import WritableCompressedFile, get_node
 from ...util import copy_file_data

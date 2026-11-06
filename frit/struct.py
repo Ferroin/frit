@@ -19,6 +19,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'collections.abc',
+    'dataclasses',
+    'enum',
+    'frozendict',
+    'itertools',
+    'math',
+    'struct',
+)
+
 import struct as _struct
 
 from collections.abc import Callable, Iterator, Mapping, Sequence

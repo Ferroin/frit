@@ -13,6 +13,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'collections.abc',
+    'dataclasses',
+    'frit.types.info',
+)
+
 from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
 from typing import TYPE_CHECKING
@@ -20,7 +26,7 @@ from typing import TYPE_CHECKING
 from .info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
-    from typing import Any, ClassVar, Self
+    from typing import Any, ClassVar, Final, Self
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

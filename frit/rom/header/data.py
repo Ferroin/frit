@@ -5,9 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'annotationlib',
+    'dataclasses',
+    'frit.types.info',
+    'frit.util',
+)
+
 from annotationlib import Format
 from dataclasses import dataclass, field as dataclass_field
-from typing import TYPE_CHECKING, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Final, Self, TypeVar, cast
 
 from ...types.info import InfoDict, InfoProp, ObjectInfo
 from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic

@@ -5,8 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.file.node',
+    'frit.file.tempfile',
+    'frit.util',
+    'libarchive',
+)
+
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
 import libarchive
 

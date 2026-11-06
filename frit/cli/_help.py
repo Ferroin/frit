@@ -5,8 +5,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'dataclasses',
+    'frit.cli.util',
+    'frozendict',
+)
+
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 import click
 

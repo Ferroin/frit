@@ -5,6 +5,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+    'collections.abc',
+    'frit.types.info',
+    'frozendict',
+    'hashlib',
+    'zlib',
+)
+
 import hashlib
 import zlib
 
@@ -19,7 +28,7 @@ from ..types.info import InfoDict, ObjectInfo
 if TYPE_CHECKING:
     import re
 
-    from typing import Any, ClassVar, Self
+    from typing import Any, ClassVar, Final, Self
 
     from .base import ROM
 

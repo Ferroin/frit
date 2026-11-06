@@ -20,6 +20,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.naming._base',
+    'pycountry',
+    're',
+)
+
 import re
 
 from typing import Final, Self, cast

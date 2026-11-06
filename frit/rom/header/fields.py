@@ -5,6 +5,14 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'collections.abc',
+    'dataclasses',
+    'frit.struct',
+    'frit.types.info',
+    'frozendict',
+)
+
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Self, cast

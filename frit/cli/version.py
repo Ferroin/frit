@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'frit.version',
+)
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Final
+
 import click
 
 from ..version import VERSION

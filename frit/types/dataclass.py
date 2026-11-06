@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'dataclasses',
+)
+
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
 
 
 # Freezing this protocol would require __hash__, excluding mutable dataclasses.

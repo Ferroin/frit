@@ -5,11 +5,20 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.struct',
+    'frit.util',
+    'frozendict',
+    'functools',
+    'os',
+    'types',
+)
+
 import os
 import types
 
 from functools import partial
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 

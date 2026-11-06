@@ -5,6 +5,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+    'collections.abc',
+    'dataclasses',
+    'frit.rom.header.data',
+    'frit.rom.header.exceptions',
+    'frit.rom.header.fields',
+    'frit.struct',
+    'frit.types.info',
+    'frit.types.meta',
+    'frit.util',
+    'functools',
+    'logging',
+    'os',
+)
+
 import logging
 import os
 

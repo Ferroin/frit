@@ -9,6 +9,10 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.types.format',
+)
+
 from typing import TYPE_CHECKING
 
 from .types.format import AutodetectionRegistry, LiteAutodetectionRegistry

@@ -5,6 +5,13 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'enum',
+    'logging',
+    'yaml',
+)
+
 import logging
 
 from enum import IntEnum, unique
@@ -14,7 +21,7 @@ import click
 import yaml
 
 if TYPE_CHECKING:
-    from typing import Any
+    from typing import Any, Final
 
 
 @unique

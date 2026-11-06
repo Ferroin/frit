@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli._group',
+    'frit.cli.patch.util',
+    'frit.cli.rom.util',
+    'frit.cli.util',
+    'logging',
+    'pathlib',
+)
+
 import logging
 
 from pathlib import Path

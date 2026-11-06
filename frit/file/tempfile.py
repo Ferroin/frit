@@ -5,6 +5,17 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.chunked',
+    'frit.types.file',
+    'frit.util',
+    'io',
+    'logging',
+    'os',
+    'pathlib',
+    'tempfile',
+)
+
 import logging
 import os
 

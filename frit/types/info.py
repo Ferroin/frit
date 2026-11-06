@@ -8,13 +8,24 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+    'dataclasses',
+    'enum',
+    'frit.struct',
+    'frozendict',
+    'json',
+    'pathlib',
+    'yaml',
+)
+
 import json
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, is_dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, Union, cast, overload
+from typing import TYPE_CHECKING, Final, Self, Union, cast, overload
 
 import yaml
 

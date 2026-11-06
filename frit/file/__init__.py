@@ -9,6 +9,15 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'contextlib',
+    'dataclasses',
+    'itertools',
+    'logging',
+    'pathlib',
+    'threading',
+)
+
 import contextlib
 import logging
 

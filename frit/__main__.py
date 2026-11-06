@@ -5,6 +5,11 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit',
+    'sys',
+)
+
 import sys
 
 from typing import TYPE_CHECKING
@@ -12,7 +17,7 @@ from typing import TYPE_CHECKING
 from . import cli
 
 if TYPE_CHECKING:
-    from typing import Any
+    from typing import Any, Final
 
 
 def main() -> Any:

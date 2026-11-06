@@ -9,6 +9,22 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'abc',
+    'contextlib',
+    'dataclasses',
+    'frit.registry',
+    'frit.types.cache',
+    'frit.types.format',
+    'frit.types.info',
+    'frit.util',
+    'frozendict',
+    'os.path',
+    'pathlib',
+    're',
+    'threading',
+)
+
 import contextlib
 import os.path
 import re

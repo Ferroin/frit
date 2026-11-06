@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'annotationlib',
+    'frozendict',
+    'functools',
+    'inspect',
+    'logging',
+    'os',
+    'warnings',
+)
+
 import inspect
 import logging
 import os

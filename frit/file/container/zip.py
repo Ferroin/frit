@@ -15,6 +15,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.file.node',
+    'frit.util',
+    'zipfile',
+)
+
 import zipfile
 
 from typing import TYPE_CHECKING
@@ -25,7 +31,7 @@ from ...util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from typing import Self
+    from typing import Final, Self
 
     from ...types.file import ROBinary, ROBinaryFile
 

@@ -5,6 +5,13 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'frit.util',
+    'logging',
+    'os',
+    'zlib',
+)
+
 import logging
 import os
 import zlib
