@@ -32,6 +32,18 @@ when documenting enforceable rules:
 - Use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
 - Development work MUST be done using the newest release version of Python available in the system configured PATH that fits the version
   constraints for supported Python versions.
+- When utilizing an existing Poetry virtualenv, the installed packages SHOULD be made consistent with `poetry.lock` prior to performing any
+  work in that environement by running `poetry install --all-extras`. This applies both on the first use of a virtualenv, and on any instance
+  of switching to that virtualenv after having used another virtualenv.
+- When testing multiple Python versions, each Python major/minor version MUST use its own virtualenv managed through Poetry.
+  Compatibility tests MAY use older supported interpreters without changing the primary development interpreter.
+- Existing environments MUST be discovered with `poetry env list --full-path` and reused for their matching interpreter versions.
+  Missing environments MUST be created with `poetry env use pythonX.Y` and configured with `poetry install --all-extras`.
+- Tests MUST run using the target environment's interpreter and dependencies, either through `poetry run` after selecting that environment
+  or by invoking its interpreter directly, for example `<virtualenv>/bin/python -m pytest`.
+  The interpreter version MUST be verified before testing. Dependencies from another interpreter's environment MUST NOT be reused through
+  `PYTHONPATH`, `sys.path` changes, or similar workarounds.
+- If environment selection changes during compatibility testing, the primary development environment SHOULD be restored afterward.
 - If the newest installed supported Python release cannot install the locked development dependencies, development MAY use the newest
   installed release that can. The incompatibility MUST be reported, and dependency versions and package Python constraints MUST NOT be
   changed without authorization.
