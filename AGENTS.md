@@ -76,8 +76,9 @@ when documenting enforceable rules:
 - Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
   long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
+- Markdown table rows MAY exceed the line-length limit.
 - Programmatically generated text files, including `poetry.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
-  subject to the limit.
+  subject to the limit except as explicitly allowed above.
 - Docstrings SHOULD accurately describe the behavior of the current implementation of the code.
 - Supplementary documentation MUST be kept in sync with the state of the current implementation of the code.
 - Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters

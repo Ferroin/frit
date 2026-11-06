@@ -6,172 +6,35 @@ ROM formats supported by FRIT may be identified either by file extension or by t
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
 identification mechanism.
 
-### Format list
-
-#### Atari VCS/2600 cartridge dump
-
-- Identification: File extension
-- Extensions: `.a26`, `.bin`
-- Parsed Data: Filename only
-
-#### Atari 5200 cartridge dump
-
-- Identification: File extension
-- Extensions: `.a52`, `.bin`
-- Parsed Data: Filename only
-
-#### Atari 7800 cartridge dump without header
-
-- Identification: File extension
-- Extensions: `.a78`, `.bin`
-- Parsed Data: Filename only
-
-#### Atari 7800 cartridge dump with A78 header
-
-- Identification: A78 header
-- Extensions: `.a78`, `.bin`
-- Parsed Data: Filename, all A78 header fields
-
-#### GCE Vectrex cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.vec`
-- Parsed Data: Filename, all internal ROM header fields
-
-#### GameBoy cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.gb`, `.gbc`, `.sgb`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### GameBoy Advance cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.gba`, `.agb`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### GameBoy Color cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.gbc`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Nintendo 64 big endian cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.z64`, `.n64`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Nintendo 64 little endian cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.n64`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Nintendo 64 byte swapped cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.v64`, `.n64`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Nintendo 64 64DD disk image
-
-- Identification: Internal ROM header
-- Extensions: `.ndd`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Nintendo Entertainment System / Famicom cartridge dump
-
-- Identification: File extension
-- Extensions: `.nes`
-- Parsed Data: Filename only
-
-#### Nintendo Entertainment System / Famicom cartridge dump with iNES header
-
-- Identification: iNES header
-- Extensions: `.nes`
-- Parsed Data: Filename, most iNES header fields
-
-#### Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header
-
-- Identification: NES 2.0 header
-- Extensions: `.nes`
-- Parsed Data: Filename, most NES 2.0 header fields
-
-#### Pokémon Mini cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.mini`, `.min`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega 32X cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.32x`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega CD / Mega CD boot ROM dump
-
-- Identification: Internal ROM header
-- Extensions: `.bin`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega Game Gear cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.gg`, `.rom`, `.bin`
-- Parsed Data: Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental
-  headers
-
-#### Sega Master System cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.sms`, `.bms`, `.rom`, `.bin`
-- Parsed Data: Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental
-  headers
-
-#### Sega Mega Drive / Genesis cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega Pico cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega SG-1000 / SC-3000 cartridge dump
-
-- Identification: File extension
-- Extensions: `.sg`, `.sgd`, `.bin`
-- Parsed Data: Filename only
-
-#### Sega TMSS boot ROM dump
-
-- Identification: Internal ROM header
-- Extensions: `.bin`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Sega TeraDrive cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.68k`, `.bin`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Super Nintendo Entertainment System / Super Famicom cartridge dump
-
-- Identification: Internal ROM header
-- Extensions: `.sfc`, `.smc`, `.swc`, `.fig`
-- Parsed Data: Filename, most internal ROM header fields
-
-#### Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
-
-- Identification: Internal ROM header and SWC/SMC header
-- Extensions: `.sfc`, `.smc`, `.swc`, `.fig`
-- Parsed Data: Filename, most internal ROM header fields, most SWC/SMC header fields
-
+| Format | Identification | Extensions | Parsed Data |
+|:--- |:---:|:---:|:--- |
+| Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | Filename only |
+| Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | Filename only |
+| Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | Filename only |
+| Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | Filename, all A78 header fields |
+| GCE Vectrex cartridge dump | Internal ROM header | `.vec` | Filename, all internal ROM header fields |
+| GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | Filename, most internal ROM header fields |
+| GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | Filename, most internal ROM header fields |
+| GameBoy Color cartridge dump | Internal ROM header | `.gbc` | Filename, most internal ROM header fields |
+| Nintendo 64 big endian cartridge dump | Internal ROM header | `.z64`, `.n64` | Filename, most internal ROM header fields |
+| Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | Filename, most internal ROM header fields |
+| Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64`, `.n64` | Filename, most internal ROM header fields |
+| Nintendo 64 64DD disk image | Internal ROM header | `.ndd` | Filename, most internal ROM header fields |
+| Nintendo Entertainment System / Famicom cartridge dump | File extension | `.nes` | Filename only |
+| Nintendo Entertainment System / Famicom cartridge dump with iNES header | iNES header | `.nes` | Filename, most iNES header fields |
+| Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | Filename, most NES 2.0 header fields |
+| Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | Filename, most internal ROM header fields |
+| Sega 32X cartridge dump | Internal ROM header | `.32x` | Filename, most internal ROM header fields |
+| Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
+| Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
+| Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
+| Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
+| Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
+| Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
+| Sega TMSS boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
+| Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | Filename, most internal ROM header fields |
+| Super Nintendo Entertainment System / Super Famicom cartridge dump | Internal ROM header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields |
+| Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header | Internal ROM header and SWC/SMC header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields, most SWC/SMC header fields |
 
 ### Planned ROM Formats
 
@@ -213,100 +76,24 @@ The following ROM formats are planned to be supported in the future:
 
 ## Container Formats
 
-### Format list
-
-#### Bzip2
-
-- File Extensions: `.bz2`
-- Read: ✔
-- Write: ✔
-
-#### GZip
-
-- File Extensions: `.gz`
-- Read: ✔
-- Write: ✔
-
-#### RAR
-
-- File Extensions: `.rar`
-- Read: ✔
-- Write: ❌
-- Notes: Requires either libarchive (limited support for only some RAR variants), unrar, or some other tool supported by
-  the Python rarfile package. Does not support encrypted RAR files.
-
-#### 7-Zip
-
-- File Extensions: `.7z`
-- Read: ✔
-- Write: ❌
-- Notes: Requires libarchive for full feature support.
-
-#### XZ / LZMA
-
-- File Extensions: `.xz`, `.lzma`
-- Read: ✔
-- Write: ✔
-- Notes: Only XZ format is supported for creation.
-
-#### ZIP / ZIP64
-
-- File Extensions: `.zip`
-- Read: ✔
-- Write: ✔
-- Notes: Does not currently support creating TORRENTZIP or RVZSTD compliant archives.
-
-#### Zstd
-
-- File Extensions: `.zst`, `.zstd`
-- Read: ✔
-- Write: ✔
-
+| Format | File Extensions | Read | Write | Notes |
+|:--- |:---:|:---:|:---:|:--- |
+| Bzip2 | `.bz2` | ✔ | ✔ | — |
+| GZip | `.gz` | ✔ | ✔ | — |
+| RAR | `.rar` | ✔ | ❌ | Requires either libarchive (limited support for only some RAR variants), unrar, or some other tool supported by the Python rarfile package. Does not support encrypted RAR files. |
+| 7-Zip | `.7z` | ✔ | ❌ | Requires libarchive for full feature support. |
+| XZ / LZMA | `.xz`, `.lzma` | ✔ | ✔ | Only XZ format is supported for creation. |
+| ZIP / ZIP64 | `.zip` | ✔ | ✔ | Does not currently support creating TORRENTZIP or RVZSTD compliant archives. |
+| Zstd | `.zst`, `.zstd` | ✔ | ✔ | — |
 
 ## Patch Formats
 
-### Format list
-
-#### BPS
-
-- File Extensions: `.bps`
-- Read: ✔
-- Write: ✔
-- Notes: Generation uses bounded-memory greedy matching with additional seeks and reads. Source matches are sampled for large files.
-  Hash collisions may reduce compression. Metadata is empty in generated patches.
-
-#### IPS / IPS32
-
-- File Extensions: `.ips`
-- Read: ✔
-- Write: ✔
-- Notes: Patch generation will autodetect whether IPS32 is required, and use regular IPS if IPS32 is not required.
-
-#### UPS
-
-- File Extensions: `.ups`
-- Read: ✔
-- Write: ✔
-
-
-#### VCDIFF / xdelta3
-
-- File Extensions: `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3`
-- Read: ✔
-- Write: ✔
-- Notes: Supports the RFC 3284 default instruction table, all address modes, source and previous-target segments,
-  overlapping copies, custom code tables, and xdelta3 application headers, Adler-32 checksums, and LZMA, DJW, and FGK secondary compression.
-  Both RFC 3284 custom-table headers and the lengthless open-vcdiff variant are accepted.
-  Custom tables use the default table as their dictionary; nested custom tables are rejected.
-  Generation uses sampled greedy matching with bounded indexes and one-MiB target windows, similar to BPS generation.
-  Pass `{'xdelta3': True}` to `generate()` or `convert()` to include Adler-32 window checksums; the default emits standard VCDIFF.
-  Generation does not use secondary compression. Input positions are restored even if generation fails.
-  Reading uses section offsets, bounded transfers, and disk-backed output, secondary sections, and DJW selectors, trading IO for memory.
-  Huffman tables and FGK adaptive trees have bounded size; FGK state is retained separately for each section across windows.
-  Standard VCDIFF can only verify source segment bounds; checksummed patches additionally validate decoded target windows.
-  Sources with the wrong contents can pass `verify()` and fail checksum validation during application.
-- References: [RFC 3284](https://www.rfc-editor.org/rfc/rfc3284),
-  [xdelta3 decoder](https://github.com/jmacd/xdelta/blob/main/xdelta3/xdelta3-decode.h).
+| Format | File Extensions | Read | Write | Notes |
+|:--- |:---:|:---:|:---:|:--- |
+| BPS | `.bps` | ✔ | ✔ | Generated patches contain no metadata. |
+| IPS / IPS32 | `.ips` | ✔ | ✔ | Patch generation will autodetect whether IPS32 is required, and use regular IPS if IPS32 is not required. |
+| UPS | `.ups` | ✔ | ✔ | — |
+| VCDIFF / xdelta3 | `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3` | ✔ | ✔ | Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches without checksums. `frit patch check` cannot confirm source contents; checksummed patches validate output when applied. |
 
 ### Planned formats
 
