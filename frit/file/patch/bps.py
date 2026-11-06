@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.types.format',
     'frit.types.info',
     'frit.util',
+    'frozendict',
     'logging',
     'math',
     'os',
@@ -33,7 +34,9 @@ from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
-from .base import Patch
+from frozendict import frozendict
+
+from .base import CreatablePatch
 from .exceptions import ApplyFailed, InvalidSource
 from .util import file_crc32
 from ...struct import Field, FieldType, Structure
@@ -42,6 +45,8 @@ from ...types.info import InfoDict, ObjectInfo
 from ...util import file_size
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
 
@@ -129,7 +134,7 @@ class BPSAction(ObjectInfo):
 
 
 class BPSPatch(
-    Patch,
+    CreatablePatch,
     name='BPS Patch',
     id='bps',
     file_extensions=frozenset({
@@ -285,7 +290,7 @@ class BPSPatch(
     def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
         patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
 
-        if len(patch_data) < 24:
+        if len(patch_data) < 19:
             return FormatMatch.NO_MATCH
 
         header = BEATS_HEADER.unpack(patch_data)
@@ -321,6 +326,29 @@ class BPSPatch(
             return False
 
         return True
+
+    @staticmethod
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
+        '''Generate a BPS patch using bounded, greedy match searches.
+
+           Two fixed-size hash tables retain one source and one previous
+           target offset per bucket. Source sampling bounds index memory
+           independently of file size. Hash collisions may lose matches,
+           but are verified against the files before emitting copies.
+
+           Each step compares at most three candidates and consumes the
+           longest useful match. Match extension therefore examines at
+           most a constant multiple of the target size, without recursive
+           searches or collision chains. Reads and seeks trade IO for
+           bounded working memory, excluding the returned patch itself.
+           Flags are currently unused. Input positions are restored even
+           when generation fails.'''
+        scur, tcur = source.tell(), target.tell()
+        try:
+            return _generate(source, target)
+        finally:
+            source.seek(scur)
+            target.seek(tcur)
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         if not self.verify(source):
@@ -408,3 +436,96 @@ class BPSPatch(
 
         source.seek(cur, os.SEEK_SET)
         target.seek(0, os.SEEK_SET)
+
+
+def _read_at(file: ROBinary, offset: int, size: int) -> bytes:
+    '''Read a bounded region using absolute positioning.'''
+    file.seek(offset)
+    return file.read(size)
+
+
+def _match_length(source: ROBinary, target: ROBinary, start: int, offset: int, limit: int) -> int:
+    '''Extend a verified seed in bounded blocks, including overlapping copies.'''
+    length = 8
+    while length < limit:
+        size = min(4096, limit - length)
+        left = _read_at(source, start + length, size)
+        right = _read_at(target, offset + length, size)
+        if left != right:
+            index = 0
+            while left[index] == right[index]:
+                index += 1
+            return length + index
+        length += size
+    return length
+
+
+def _generate(source: ROBinary, target: ROBinary) -> bytes:
+    '''Build actions directly in the output buffer, coalescing literal runs.'''
+    buckets = 65536
+    source_index = [-1] * buckets
+    target_index = [-1] * buckets
+    ssz, tsz = file_size(source), file_size(target)
+    stride = max(1, (ssz + buckets - 1) // buckets)
+    for offset in range(0, ssz - 7, stride):
+        seed = _read_at(source, offset, 8)
+        source_index[zlib.crc32(seed) % buckets] = offset
+
+    ret = bytearray(BEATS_HEADER.pack((b'BPS1', ssz, tsz, b'')))
+    offset = literal = src_relative = tgt_relative = 0
+    while offset < tsz:
+        seed = _read_at(target, offset, min(8, tsz - offset))
+        bucket = zlib.crc32(seed) % buckets
+        best_length = 0
+        best_start = 0
+        best_action = BPSActionID.SOURCE_READ
+        candidates = (
+            (source, offset, BPSActionID.SOURCE_READ, ssz),
+            (source, source_index[bucket], BPSActionID.SOURCE_COPY, ssz),
+            (target, target_index[bucket], BPSActionID.TARGET_COPY, tsz),
+        )
+        for file, start, action, size in candidates:
+            if start < 0 or start + len(seed) > size:
+                continue
+            if _read_at(file, start, len(seed)) != seed:
+                continue
+            limit = min(size - start, tsz - offset)
+            length = len(seed) if len(seed) < 8 else _match_length(file, target, start, offset, limit)
+            if length > best_length:
+                best_length, best_start, best_action = length, start, action
+
+        # Short matches stay in the literal run to avoid fragmented actions.
+        if best_length < 8 and not (best_action == BPSActionID.SOURCE_READ and best_length == tsz - offset):
+            target_index[bucket] = offset
+            offset += 1
+            continue
+
+        if literal < offset:
+            ret += BEATS_INTEGER.pack((((offset - literal - 1) << 2) | BPSActionID.TARGET_READ,))
+            for pos in range(literal, offset, 65536):
+                ret += _read_at(target, pos, min(65536, offset - pos))
+        ret += BEATS_INTEGER.pack((((best_length - 1) << 2) | best_action,))
+        if best_action in {BPSActionID.SOURCE_COPY, BPSActionID.TARGET_COPY}:
+            relative = src_relative if best_action == BPSActionID.SOURCE_COPY else tgt_relative
+            delta = best_start - relative
+            ret += BEATS_INTEGER.pack(((abs(delta) << 1) | int(delta < 0),))
+            if best_action == BPSActionID.SOURCE_COPY:
+                src_relative = best_start + best_length
+            else:
+                tgt_relative = best_start + best_length
+        # Index consumed regions too, so later copies can reuse their interior.
+        for pos in range(offset, offset + best_length):
+            if pos + 8 <= tsz:
+                key = zlib.crc32(_read_at(target, pos, 8)) % buckets
+                target_index[key] = pos
+        offset += best_length
+        literal = offset
+
+    if literal < tsz:
+        ret += BEATS_INTEGER.pack((((tsz - literal - 1) << 2) | BPSActionID.TARGET_READ,))
+        for pos in range(literal, tsz, 65536):
+            ret += _read_at(target, pos, min(65536, tsz - pos))
+    ret += file_crc32(source).to_bytes(4, 'little')
+    ret += file_crc32(target).to_bytes(4, 'little')
+    ret += zlib.crc32(ret).to_bytes(4, 'little')
+    return bytes(ret)

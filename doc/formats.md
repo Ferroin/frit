@@ -271,7 +271,9 @@ The following ROM formats are planned to be supported in the future:
 
 - File Extensions: `.bps`
 - Read: ✔
-- Write: ❌
+- Write: ✔
+- Notes: Generation uses bounded-memory greedy matching with additional seeks and reads. Source matches are sampled for large files.
+  Hash collisions may reduce compression. Metadata is empty in generated patches.
 
 #### IPS / IPS32
 
