@@ -168,10 +168,10 @@ class RAHeaderlessMD5(
        its match() method called on the data the hash is passed,
        and thus must anchor on the beginning of the file.
 
-       Matching is guaranteed to be done on at least twice as many bytes
-       as the requested header size.'''
+       Updates buffer at least twice the header size before matching.
+       Reading value also hashes shorter buffered inputs without consuming
+       them, so subsequent updates remain valid.'''
     __slots__ = (
-        '__has_header',
         '__match_data',
         '__matched',
         '__state',
@@ -181,9 +181,8 @@ class RAHeaderlessMD5(
 
     def __init__(self: Self) -> None:
         self.__state = hashlib.md5(usedforsecurity=False)
-        self.__has_header = False
         self.__matched = False
-        self.__match_data: bytes | None = b''
+        self.__match_data = b''
 
     @classmethod
     def __init_subclass__(
@@ -197,30 +196,34 @@ class RAHeaderlessMD5(
 
     def update(self: Self, data: bytes) -> None:
         if not self.__matched:
-            if self.__match_data:
-                self.__match_data += data
-            else:
-                self.__match_data = data
+            self.__match_data += data
 
             if len(self.__match_data) < 2 * self._HEADER_SIZE:
                 return
 
             if self._HEADER_REGEX.match(self.__match_data):
                 data = self.__match_data[self._HEADER_SIZE:]
-                self.__has_header = True
             else:
                 data = self.__match_data
-                self.__has_header = False
 
             self.__matched = True
-            self.__match_data = None
+            self.__match_data = b''
 
-        if self.__has_header:
-            self.__state.update(data)
+        self.__state.update(data)
 
     @property
     def value(self: Self) -> str:
-        return self.__state.digest().hex()
+        state = self.__state.copy()
+
+        if not self.__matched:
+            data = self.__match_data
+
+            if self._HEADER_REGEX.match(data):
+                data = data[self._HEADER_SIZE:]
+
+            state.update(data)
+
+        return state.hexdigest()
 
 
 class RANotSupported(
