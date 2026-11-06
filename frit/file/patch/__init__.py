@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import bps, ips, ups
+from . import bps, ips, ups, vcdiff
 from .base import CreatablePatch, Patch
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from ..node import Node, get_node
@@ -79,4 +79,5 @@ __all__: Final = (
     'PatchError',
     'REGISTRY',
     'ups',
+    'vcdiff',
 )

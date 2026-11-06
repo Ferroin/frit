@@ -289,6 +289,25 @@ The following ROM formats are planned to be supported in the future:
 - Write: ✔
 
 
+#### VCDIFF / xdelta3
+
+- File Extensions: `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3`
+- Read: ✔
+- Write: ✔
+- Notes: Supports the RFC 3284 default instruction table, all address modes, source and previous-target segments,
+  overlapping copies, custom code tables, and xdelta3 application headers, Adler-32 checksums, and LZMA, DJW, and FGK secondary compression.
+  Both RFC 3284 custom-table headers and the lengthless open-vcdiff variant are accepted.
+  Custom tables use the default table as their dictionary; nested custom tables are rejected.
+  Generation uses sampled greedy matching with bounded indexes and one-MiB target windows, similar to BPS generation.
+  Pass `{'xdelta3': True}` to `generate()` or `convert()` to include Adler-32 window checksums; the default emits standard VCDIFF.
+  Generation does not use secondary compression. Input positions are restored even if generation fails.
+  Reading uses section offsets, bounded transfers, and disk-backed output, secondary sections, and DJW selectors, trading IO for memory.
+  Huffman tables and FGK adaptive trees have bounded size; FGK state is retained separately for each section across windows.
+  Standard VCDIFF can only verify source segment bounds; checksummed patches additionally validate decoded target windows.
+  Sources with the wrong contents can pass `verify()` and fail checksum validation during application.
+- References: [RFC 3284](https://www.rfc-editor.org/rfc/rfc3284),
+  [xdelta3 decoder](https://github.com/jmacd/xdelta/blob/main/xdelta3/xdelta3-decode.h).
+
 ### Planned formats
 
 The following patch formats are planned to be supported in the future:
@@ -298,7 +317,6 @@ The following patch formats are planned to be supported in the future:
 - RUP / NINJA 2.0
 - SSP
 - xdelta
-- xdelta3/VCDIFF
 
 ## Filesystem and disc utilities
 
