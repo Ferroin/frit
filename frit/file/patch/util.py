@@ -32,7 +32,7 @@ CRC32_BLOCK_SIZE: Final = 1024 * 1024
 
 
 def range_overlap(r1: range, r2: range) -> range | None:
-    '''Return a range representing the overlap betwen r1 and r2.
+    '''Return a range representing the overlap between r1 and r2.
 
        Returns None if there is no overlap.
 

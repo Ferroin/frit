@@ -160,7 +160,7 @@ def gba_header_checksum(data: bytes) -> int:
 
 
 def _gba_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
-    '''Validate the GBA header checkum.'''
+    '''Validate the GBA header checksum.'''
     assert isinstance(header, FixedHeader)
     actual = gba_header_checksum(header.raw)
 

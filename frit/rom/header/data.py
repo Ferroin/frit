@@ -139,7 +139,7 @@ class HeaderDataMeta[HD](ObjectInfo):
 
 
 def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: type[T]) -> Callable[[T, BaseHeader, ROBinary], ValidationStatus]:
-    '''Factory function for creating valdiation functions that check magic numbers.'''
+    '''Factory function for creating validation functions that check magic numbers.'''
     if isinstance(v, set):
         if not all(tuple(map(lambda x: isinstance(x, t), v))):
             raise RuntimeError
@@ -196,7 +196,7 @@ def parse_direct[HD](
     field: str,
     subfield: str | None = None,
 ) -> Callable[[BaseHeader, ROBinary], HD]:
-    '''Facotry function for creating parsing functions that just extract a specific field’s value.'''
+    '''Factory function for creating parsing functions that just extract a specific field’s value.'''
     def f(header: BaseHeader, _file: ROBinary) -> HD:
         return header.fields.get_value(t, field, subfield)
 

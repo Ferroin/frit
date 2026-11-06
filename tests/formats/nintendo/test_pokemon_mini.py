@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.formats.ninteno.pokemon_mini'''
+'''Tests for frit.formats.nintendo.pokemon_mini'''
 
 from __future__ import annotations
 

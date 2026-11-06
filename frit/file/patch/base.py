@@ -276,7 +276,7 @@ class Patch(
            By default, this creates a temporary file to serve as a
            target, runs the _apply() method with the source file and
            the temporary file, and then rewrites the source file with
-           the conents of the temporary file.
+           the contents of the temporary file.
 
            Subclasses can provide their own implementation of this method
            to allow for optimized in-place patching.'''
@@ -302,7 +302,7 @@ class Patch(
            The size argument will always be >= 1, and will also always
            be no larger than the amount of data remaining in the file.
 
-           The defualt implementation uses the _apply() method to create
+           The default implementation uses the _apply() method to create
            a temporary file with the changes and then reads the data
            from that.'''
         assert self._source is not None

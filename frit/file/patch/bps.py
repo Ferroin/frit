@@ -138,7 +138,7 @@ class BPSPatch(
 ):
     '''Class representing a BPS patch.
 
-       A BPS patch starts with the exact string 'BPS1'. This is folloed by
+       A BPS patch starts with the exact string 'BPS1'. This is followed by
        the source file size, output file size, an optional metadata block
        (encoded as the metadata size followed by the actual metadata),
        one or more patch actions, and then finally CRC32 checksums of

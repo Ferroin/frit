@@ -32,7 +32,7 @@ def test_cache_maxsize_rejection(v: object) -> None:
 
 
 def test_cache_membership() -> None:
-    '''Test that membership checks for Caches objects.'''
+    '''Test membership checks for Cache objects.'''
     cache = Cache[int, int]()
     cache[0] = 2
     cache[1] = 3

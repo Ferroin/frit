@@ -261,7 +261,7 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
 
        `name` is a descriptive name of what the header is.
 
-       `regex` is an re.Pattern instance that matches the header
+       `regex` is a re.Pattern instance that matches the header
        data. This is used internally as a way to quickly reject obviously
        invalid headers, which helps speed up format matching. The raw
        header data will be passed to the fullmatch() method of this
@@ -401,14 +401,14 @@ class _VariableHeaderMeta(_FlatHeaderMeta):
        header data (the contents of the file from `min_offset` to
        `min_offset` + `max_size`), and if the data contains a header
        should return a re.Match object with a single capture group
-       containing th3e header data.
+       containing the header data.
 
        `min_offset` is the earliest offset in the file where the header
        might be found.
 
        `min_size` is the smallest expected size of the header.
 
-       `max_size is the largest expected size of the header.
+       `max_size` is the largest expected size of the header.
 
        `fields` is a sequence of HeaderFieldMeta objects describing the
        fields of the header.

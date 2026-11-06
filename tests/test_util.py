@@ -63,7 +63,7 @@ def test_bytes_to_iec_invalid_values(v: int) -> None:
     (1024 ** 4, '1.000 TiB'),
 ))
 def test_iec_to_bytes(v: int, e: str) -> None:
-    '''Test that bytes_to_iec with valid arguments.'''
+    '''Test bytes_to_iec with valid arguments.'''
     assert bytes_to_iec(v) == e
 
 

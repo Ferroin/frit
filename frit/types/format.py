@@ -328,7 +328,7 @@ class _RegistryBase(Generic[T, M]):
 
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
-        '''A forzendict mapping file extensions to tuples of registered formats for those extensions.'''
+        '''A frozendict mapping file extensions to tuples of registered formats for those extensions.'''
         ret: dict[str, tuple[type[T], ...]] = dict()
 
         for f in self._formats.values():
@@ -356,7 +356,7 @@ class _RegistryBase(Generic[T, M]):
         return frozendict(self._aliases)
 
     def resolve(self: Self, fmt: str) -> str:
-        '''Resolve a format ID to it’s canonical form.
+        '''Resolve a format ID to its canonical form.
 
            If the format ID does not correspond to a format in the registry, raise KeyError.
 
@@ -398,7 +398,7 @@ class _RegistryBase(Generic[T, M]):
            checked. If `formats` is empty (the default), then all
            registered formats will be checked.
 
-           If `return_all` is the False (the default), then only the
+           If `return_all` is False (the default), then only the
            best matches will be returned. Otherwise, results from all
            registered formats will be returned.
 
@@ -511,7 +511,7 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
     '''Class for managing format autodetection without compound formats.
 
        This is functionally identical to the regular AutodetectionRegistry
-       class, but without support for registering CompoundFOrmat
+       class, but without support for registering CompoundFormat
        instances.'''
     __slots__ = ()
 

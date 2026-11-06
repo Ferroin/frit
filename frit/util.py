@@ -142,7 +142,7 @@ def copy_file_data(
 
        If buffer_size is -1, a sane default will be used.
 
-       If the either stream is not seekable, then the respective offset
+       If either stream is not seekable, then the respective offset
        will be ignored.'''
     if buffer_size == -1:
         if transform is not None:

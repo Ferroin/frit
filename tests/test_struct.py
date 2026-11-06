@@ -907,8 +907,8 @@ def test_pack_packed_bcd(case: Sample[int]) -> None:
 def test_unpack_float(case: Sample[float]) -> None:
     '''Test unpacking FieldType.FLOAT values.'''
     # pytest.approx() is intentionally _not_ used here.
-    # The test cases intentionally use the exact values represented, not approximations,
-    # The unpack routine _must_ produces those exact values as well.
+    # The test cases intentionally use the exact values represented, not approximations.
+    # The unpack routine must produce those exact values as well.
     assert _unpack_float(case.data, case.field) == (case.value, case.size)
 
 

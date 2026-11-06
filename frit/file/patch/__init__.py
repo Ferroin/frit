@@ -39,7 +39,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 @lru_cache(maxsize=32)
 def get_autopatches(path: Path | Node) -> Sequence[Node]:
-    '''Get a list of patches to apply for automatic softpatching for a givne path.'''
+    '''Get a list of patches to apply for automatic softpatching for a given path.'''
     ret = []
 
     if isinstance(path, Path):

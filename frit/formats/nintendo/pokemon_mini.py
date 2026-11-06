@@ -123,7 +123,7 @@ class MiniHeader(
        - 2 ASCII bytes spelling 'MN'.
        - 162 bytes of machine code, which comprise the interrupt
          table. Each interrupt vector is six bytes, corresponding
-         to one MOV U instrunction and one JMPW instruction. Only the
+         to one MOV U instruction and one JMPW instruction. Only the
          first one is guaranteed to be valid though (because it’s the
          reset vector).
        - 8 ASCII bytes spelling 'NINTENDO', which appears to be checked

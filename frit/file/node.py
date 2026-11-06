@@ -660,7 +660,7 @@ class WritableArchive[AT](
 
            This should return a reference to the archive, which will be
            passed to the _new_member() method for each file being added
-           to the archive, and then have it’s close() method called
+           to the archive, and then have its close() method called
            once all files have been added.'''
 
     @classmethod
@@ -676,7 +676,7 @@ class WritableArchive[AT](
 
 
 class ArchiveMemberBase(Node, ABC):
-    '''Base class for acrhive members.'''
+    '''Base class for archive members.'''
     __slots__ = (
         '__archive',
     )

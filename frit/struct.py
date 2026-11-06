@@ -7,7 +7,7 @@
    the Python standard library, but with a number of differences:
 
    - ‘native’ types, byte ordering, and alignment are unsupported.
-   - Byte transformations for things like endianess correction may be
+   - Byte transformations for things like endianness correction may be
      applied prior to unpacking.
    - Byte order is a per-field property, not a per-structure property.
    - Arbitrary byte-width integers are supported (such as 24-bit
@@ -84,7 +84,7 @@ class FieldType(Enum):
 
        BEATS_VARIABLE_INTEGER indicates a bit-packed variable-width integer as used
        in UPS or BPS patches. The size parameter is ignored. Parsed to
-       an int. Endianess is ignored.
+       an int. Endianness is ignored.
 
        PACKED_BCD indicates an unsigned bit-packed fixed-width BCD encoded
        integer. The extra parameter is the number of BCD digits in the
@@ -98,26 +98,26 @@ class FieldType(Enum):
 
        FIXED_STRING indicates a fixed-length byte string. The size
        parameter is the length of the byte string. Parsed to a bytes
-       object. Endianess is ignored.
+       object. Endianness is ignored.
 
        VARIABLE_STRING indicates a variable-length byte string using a
        fixed byte value to indicate the end of the string (functionally,
        a C-style string with an arbitrary terminator byte). The size
        parameter is ignored. The extra parameter indicates the exact
        byte value that terminates the string. Parsed to a bytes object
-       _without_ the terminator byte. Endianess is ignored.
+       _without_ the terminator byte. Endianness is ignored.
 
        PASCAL_STRING indicates a variable-length byte string with the
        length encoded as an INTEGER at the start of the string. The size
        parameter indicates the number of bytes used for the integer that
        encodes the length. Parsed to a bytes object without the length
-       bytes. Endianess impacts the parsing of the length, but not the
+       bytes. Endianness impacts the parsing of the length, but not the
        parsing of the rest of the string.
 
        BEATS_STRING indicates a variable length byte string with the
        length encoded as a BEATS_VARIABLE_INTEGER at the start of the
        string. The size and extra parameters are ignored. Parsed to a
-       bytes object without the length bytes. Endianess is ignored.
+       bytes object without the length bytes. Endianness is ignored.
 
        COMPOUND indicates a fixed-width unsigned integer that should be
        parsed as a series of bit-packed sub-fields. The size parameter
@@ -126,7 +126,7 @@ class FieldType(Enum):
        CompoundField instances describing the individual subfields. Parsed
        to a CompoundFieldData instance. COMPOUND fields are always
        parsed as big-endian, and the subfields are always processed in
-       that order as well. Endianess is ignored.
+       that order as well. Endianness is ignored.
        '''
     __slots__ = ()
     INTEGER = auto()
@@ -151,7 +151,7 @@ class CompoundFieldType(Enum):
        INTEGER indicates an unsigned fixed-width integer. The size
        parameter is the number of bits in the integer. Parsed to an int.
 
-       BCD indicates a unsigned bit-packed fixed-width BCD
+       BCD indicates an unsigned bit-packed fixed-width BCD
        encoded integer. The size parameter is the number of bits in
        the integer and must be a multiple of 4. Parsed to an int.'''
     __slots__ = ()
@@ -809,7 +809,7 @@ class Structure:
         return self.__transform
 
     def unpack(self: Self, data: bytes) -> Data:
-        '''Unpack the specirfied data.'''
+        '''Unpack the specified data.'''
         return Data(data, self)
 
     def pack(self: Self, data: Sequence[int | float | bytes | Sequence[bool | int]]) -> bytes:

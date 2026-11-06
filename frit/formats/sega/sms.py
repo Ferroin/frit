@@ -531,7 +531,7 @@ class CodemastersHeader(
 
        When validating the header, this class checks that:
        - The 5 byte time and date stamp is valid BCD.
-       - The checksum and it’s complement sum to 0.
+       - The checksum and its complement sum to 0.
        - The checksum is valid.
        - The header is followed by the 'TMR SEGA' string that marks the
          start of a regular SMS header.'''

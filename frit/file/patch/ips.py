@@ -207,7 +207,7 @@ class IPSPatch(
 
        The IPS32 format is structured in the same way, except:
 
-       - It uses the exact string 'IPS32' instead of 'PATCH' as it’s file marker.
+       - It uses the exact string 'IPS32' instead of 'PATCH' as its file marker.
        - It uses 32-bit big endian integers to indicate offsets instead of 24-bit big endian integers.
 
        This class supports both formats and auto-detects which to use

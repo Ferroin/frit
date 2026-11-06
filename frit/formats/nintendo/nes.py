@@ -18,10 +18,10 @@
    - UNIF: The Universal NES Image Format. This is a tagged block format
      (conceptually similar to TIFF or PNG) that was developed to address
      the shortcomings of the iNES format, but introduced a bunch of
-     issues of it’s own.
-   - Headerless: Same format as iNES, but without the 16-byt header. This
+     issues of its own.
+   - Headerless: Same format as iNES, but without the 16-byte header. This
      format is generally avoided as the raw ROM data does not include
-     enough data on it’s own to properly emulate games unless the emulator
+     enough data on its own to properly emulate games unless the emulator
      matches the ROM data against a known configuration.
 
    frit currently supports iNES, NES 2.0, and headerless ROMs. There are
@@ -89,7 +89,7 @@ class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
        The system type, copy protection, and PPU are all encoded as
        separate components of the flag.
 
-       Includes a custom __str__() implementation to produce a user-friendly '''
+       Includes a custom __str__() implementation to produce a user-friendly representation.'''
     __slots__ = ()
     NES = auto()
     FAMICOM = NES
@@ -956,7 +956,7 @@ class iNESHeader(
            - 1 byte for shift-counted CHR RAM and CHR NVRAM sizes.
            - 1 byte for CPU timing info.
            - 1 byte for extended console type information.
-           - 1 byte to indicate the number of miscallaneous ROMs present.
+           - 1 byte to indicate the number of miscellaneous ROMs present.
            - 1 byte for indicating the default controller type the ROM expects.
 
        When validating the header, this class checks that:

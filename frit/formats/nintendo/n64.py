@@ -12,7 +12,7 @@
      `.n64` extension.
    - 32-bit little-endian, commonly referred to as ‘little
      endian’. Uses the format of the data as presented by some early,
-     questionablly designed, cartridge dump systems. Conventionally uses
+     questionably designed, cartridge dump systems. Conventionally uses
      the `.n64` extension.
    - 16-bit little-endian, commonly referred to as ‘byte
      swapped’. Uses the same byte ordering as the data was typically

@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Shared text fixtures for frit tests.'''
+'''Shared test fixtures for frit tests.'''
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ TESTDATA: Final = Path(__file__).parent / 'data'
 
 @pytest.fixture(scope='session')
 def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
-    '''Prepare the requested test data entry and return it’s path.'''
+    '''Prepare the requested test data entry and return its path.'''
     unpacked: dict[str, Path] = dict()
     tmp_path = tmp_path_factory.mktemp('data')
 

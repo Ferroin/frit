@@ -62,7 +62,7 @@ class FullHash(
 ):
     '''Class for full hashes.
 
-       A FullHash will have it’s update method called repeatedly with subsequent blocks of the data to be hashed.'''
+       A FullHash will have its update method called repeatedly with subsequent blocks of the data to be hashed.'''
     __slots__ = ()
 
     @abstractmethod
@@ -76,7 +76,7 @@ class DeferredHash(
 ):
     '''Class for deferred hashes.
 
-       A deferred hash will have it’s update method called once after
+       A deferred hash will have its update method called once after
        all FullHash instances have been processed for a ROM, and will
        be passed the ROM object to be hashed.'''
     __slots__ = ()
@@ -168,7 +168,7 @@ class RAHeaderlessMD5(
        its match() method called on the data the hash is passed,
        and thus must anchor on the beginning of the file.
 
-       Matching is guranteed to be done on at least twice as many bytes
+       Matching is guaranteed to be done on at least twice as many bytes
        as the requested header size.'''
     __slots__ = (
         '__has_header',
@@ -227,7 +227,7 @@ class RANotSupported(
     DeferredHash,
     name='Not Supported',
 ):
-    '''Deferred has for marking a format as not supported by RetroAchievements.'''
+    '''Deferred hash for marking a format as not supported by RetroAchievements.'''
     __slots__ = ()
     def update(self: Self, rom: ROM) -> None: ...
 

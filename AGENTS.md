@@ -15,7 +15,7 @@ when documenting enforceable rules:
 - Individual commits SHOULD be concise logical groups of changes.
 - Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
 - Commits that add new code that requires new tests MUST include those tests.
-- Work SHOULD NOT be performed directly on the main branch unless the user explcitly asks for it. If nescesary, a new branch should be created
+- Work SHOULD NOT be performed directly on the main branch unless the user explicitly asks for it. If necessary, a new branch SHOULD be created
   from the main branch to complete the requested work on. If a new branch is created this way, the user MUST be notified.
 - If a branch other than the main branch is already checked out, that branch SHOULD be used for the requested work unless the user requests
   usage of a different branch.
@@ -24,7 +24,7 @@ when documenting enforceable rules:
   general. Supplementary changes which are required to cleanly bring lines that are already being modified into compliance with the requirements
   outlined in this document, such as modifying the indentation of surrounding code, MAY be made without explicitly being requested by the user.
 - When making changes within the repository, comments and docstrings in the files being modified SHOULD be audited for spelling and grammar
-  mistakes, and such mistakes SHOULD be fixed in a separate commit piror to other changes to the file being committed.
+  mistakes, and such mistakes SHOULD be fixed in a separate commit prior to other changes to the file being committed.
 - When making changes within the repository, observed bugs that are not directly related to the requested changes SHOULD be brought to the
   attention of the user, but SHOULD NOT be fixed without their explicit approval for each individual bug. Such changes SHOULD be made as
   independent commits when possible.
@@ -35,11 +35,11 @@ when documenting enforceable rules:
 
 ## Development Environment
 
-- Use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
+- Developers MUST use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
 - Development work MUST be done using the newest release version of Python available in the system configured PATH that fits the version
   constraints for supported Python versions.
 - When utilizing an existing Poetry virtualenv, the installed packages SHOULD be made consistent with `poetry.lock` prior to performing any
-  work in that environement by running `poetry install --all-extras`. This applies both on the first use of a virtualenv, and on any instance
+  work in that environment by running `poetry install --all-extras`. This applies both on the first use of a virtualenv, and on any instance
   of switching to that virtualenv after having used another virtualenv.
 - When testing multiple Python versions, each Python major/minor version MUST use its own virtualenv managed through Poetry.
   Compatibility tests MAY use older supported interpreters without changing the primary development interpreter.
@@ -61,7 +61,7 @@ when documenting enforceable rules:
 
 - Package code is located under `frit/`.
 - The test suite is located under `tests/`.
-- Supplementary documentation is located under `doc/`
+- Supplementary documentation is located under `doc/`.
 
 ## Coding Style
 
@@ -70,7 +70,7 @@ when documenting enforceable rules:
   to determine the years in which each file was modified.
 - The coding style outlined here applies to Python code within the project unless otherwise stated.
 - Code other than Python code SHOULD utilize standard formatting and style rules for that language.
-- All Python code MUST utilize a PEP8 compliant coding style except where otherwise specified in this document.
+- All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
 - Imports MUST be sorted in a manner consistent with the isort configuration in `pyproject.toml`. Once a development environment is set up,
   `poetry run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
 - Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
@@ -79,7 +79,7 @@ when documenting enforceable rules:
 - Programmatically generated text files, including `poetry.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
   subject to the limit.
 - Docstrings SHOULD accurately describe the behavior of the current implementation of the code.
-- Supplementary documentation MUST be kept in-sync with the state of the current implementation of the code.
+- Supplementary documentation MUST be kept in sync with the state of the current implementation of the code.
 - Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters
   in the string.
 - Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
@@ -113,7 +113,7 @@ when documenting enforceable rules:
 - Type hints MUST be provided for all function parameters and function return types, including the `self` and `cls` parameters that are
   normally inferred for instance and class methods.
 - Definitions of variables at the module level other than type declarations which are not expected to be rebound at runtime MUST be flagged
-  with a `Final` typing, and MUST have a name in all-caps.
+  with a `Final` annotation, and MUST have a name in all-caps.
 - Module-level type declarations, including type aliases and type variables, MUST instead follow PEP8 class naming conventions
   (`CapWords`, with a leading underscore permitted for nonpublic declarations).
 - Python-defined special names, such as `__all__` and `__version__`, MUST retain their prescribed spelling. Immutable module-level
@@ -190,7 +190,7 @@ when documenting enforceable rules:
 - All testing instructions assume a development environment has been configured and that the commands are being run from the root of the repository.
 - If changes have been made to the code, configuration, or included data, then all tests outlined here MUST be checked prior to each commit
   and before handing back uncommitted work.
-- The internal test suite run by `poetry run pytest` MUST NOT have any failures. Tests being skipped should
+- The internal test suite run by `poetry run pytest` MUST NOT have any failures. Skipped tests MUST
   not be treated as a case of failure.
 - Static type checking with `poetry run mypy` MUST pass.
 - General linting with `poetry run flake8` MUST pass.

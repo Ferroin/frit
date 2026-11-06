@@ -873,7 +873,7 @@ class SNESCartHeader(
        confirm that it is an extended header.
 
        Additionally, due to complexities in memory map of the SNES/SFC
-       hardware, there are three posssible locations the header may be
+       hardware, there are three possible locations the header may be
        found at in the actual ROM file:
 
        - Offset 0x007FB0 for ROMs that use the LoROM mapping.
@@ -927,7 +927,7 @@ class SNESCartHeader(
          larger than 16 MiB (this is a hard upper limit due to addressing
          constraints).
 
-       The checksum and it’s complement are intentionally not validated,
+       The checksum and its complement are intentionally not validated,
        as it is not unusual for them to be wrong in ROM hacks or homebrew
        content.'''
     __slots__ = ()

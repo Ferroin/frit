@@ -12,11 +12,11 @@
    - All ISO 639-1 language codes are accepted, not just those listed in the standard.
    - The optional numerical component of a development status flag may optionally be separated from the status
      name itself by a space (thus both "(Beta2)" and "(Beta 2)" are accepted). The PDF linked above does not include
-     spaces in it’s examples, but other documentation and a vast majority of actual database entries do.
-   - In the abascence of an ‘Additional’ tag, the ‘Special’ tag will be parsed as an ‘Additional’
+     spaces in its examples, but other documentation and a vast majority of actual database entries do.
+   - In the absence of an ‘Additional’ tag, the ‘Special’ tag will be parsed as an ‘Additional’
      tag. There is not actually any way to properly determine based on filename alone which case is intended
      if only one of these tags is present, and this behavior favors the more common case in the databases (the
-     presence of an ‘Additional’ tag but not a‘Special’ tag).'''
+     presence of an ‘Additional’ tag but not a ‘Special’ tag).'''
 
 from __future__ import annotations
 

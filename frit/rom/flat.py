@@ -85,7 +85,7 @@ class _FlatROMMeta(_ROMMeta):
        `headers` is a tuple of ROMHeader classes, one for each header
        the ROM format has.
 
-       `supports_softpatching` is a boolean indicating wehether frit
+       `supports_softpatching` is a boolean indicating whether frit
        supports softpatching of this ROM format.
 
        `description` is an optional, user-facing, description of the ROM

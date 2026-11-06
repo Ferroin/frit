@@ -19,6 +19,6 @@ if TYPE_CHECKING:
 
 
 class ROMFileException(FRITException):
-    '''Class for exceptions rasied by ROM file handling code.'''
+    '''Class for exceptions raised by ROM file handling code.'''
     __slots__ = ()
     pass
