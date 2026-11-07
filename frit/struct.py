@@ -604,7 +604,8 @@ class CompoundData(_BaseData[int | bool]):
        integer value of the field as a whole.
 
        CompoundData instances compare equal if all of their subfields
-       have the same values.
+       have the same values. They do not compare equal to integers;
+       use int(data) for comparisons of the packed numeric value.
 
        CompoundData instances are hashable, with the hash being based
        solely on the values of the subfields.'''
@@ -644,9 +645,7 @@ class CompoundData(_BaseData[int | bool]):
         return self.__value
 
     def __eq__(self: Self, v: Any) -> bool:
-        if isinstance(v, int):
-            return self.__value == v
-        elif isinstance(v, CompoundData):
+        if isinstance(v, CompoundData):
             return tuple(self.values()) == tuple(v.values())
 
         return False

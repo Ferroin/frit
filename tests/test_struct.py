@@ -1289,7 +1289,8 @@ def test_compound_data_mapping() -> None:
     data = CompoundData(b'\x07', field)
     assert tuple(data) == (0,)
     assert data[0] == 7
-    assert data == 7
+    assert int(data) == 7
+    assert data != 7
     assert data != 8
     assert data == CompoundData(b'\x07', field)
     assert data != CompoundData(b'\x08', field)
@@ -1297,3 +1298,18 @@ def test_compound_data_mapping() -> None:
     assert hash(data) == hash(CompoundData(b'\x07', field))
     with pytest.raises(ValueError, match='Incorrect number of subfields'):
         _pack_compound((), field)
+
+
+def test_compound_integer_hash_contract() -> None:
+    '''Compound values MUST remain distinct from integers in both comparison directions.'''
+    small = Field(type=FieldType.COMPOUND, extra=(CompoundField(type=CompoundFieldType.INTEGER, size=4),))
+    wide = Field(type=FieldType.COMPOUND, extra=(CompoundField(type=CompoundFieldType.INTEGER, size=8),))
+    a = CompoundData(b'\x01', small)
+    b = CompoundData(b'\x01', wide)
+    assert a == b and hash(a) == hash(b)
+    assert a != 1 and 1 != a
+    assert int(a) == int(b) == 1
+    mapping = {a: 'compound', 1: 'integer'}
+    assert len(mapping) == 2
+    assert mapping[b] == 'compound'
+    assert mapping[1] == 'integer'
