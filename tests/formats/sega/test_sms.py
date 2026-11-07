@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.formats.sega',
     'frit.formats.sega.sms',
+    'frit.registry',
     'frit.types.format',
     'frozendict',
     'io',
@@ -24,6 +25,7 @@ from frozendict import frozendict
 
 from frit.formats.sega import sms
 from frit.formats.sega.sms import GameGear, MasterSystem
+from frit.registry import FORMAT_REGISTRY
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -242,3 +244,31 @@ def test_sdsc_strings(pointer: int, raw: bytes, expected: str | None, header_fac
 def test_master_system_rejects_game_gear(get_test_data: Callable[[str], Path]) -> None:
     '''A Game Gear header MUST NOT match the Master System format.'''
     assert MasterSystem.file_match(get_test_data(GG_ROMS[0])) == FormatMatch.BAD_STRUCTURE
+
+
+def cartridge_header(tmp_path: Path, product: bytes, suffix: str = '.sms') -> Path:
+    '''Build a 32 KiB cartridge with a header from https://www.smspower.org/Development/ROMHeader.'''
+    data = bytearray(0x8000)
+    data[0x7ff0:0x7ff8] = b'TMR SEGA'
+    data[0x7ffc:0x7ffe] = product
+    data[0x7ffe] = 0x10  # Fifth product code digit 1, version 0.
+    data[0x7fff] = 0x4c  # Export Master System region, 32 KiB size code.
+    path = tmp_path / f'cartridge{suffix}'
+    path.write_bytes(data)
+    return path
+
+
+@pytest.mark.parametrize('product', (b'\xff\xff', b'\x0a\x00', b'\x00\xa0'))
+@pytest.mark.parametrize('suffix', ('.sms', '.gg'))
+def test_non_bcd_product_code(product: bytes, suffix: str, tmp_path: Path) -> None:
+    '''Product codes that are not packed BCD MUST fail to match instead of raising.'''
+    path = cartridge_header(tmp_path, product, suffix)
+    assert MasterSystem.file_match(path) <= FormatMatch.NO_MATCH
+    assert GameGear.file_match(path) <= FormatMatch.NO_MATCH
+    assert not any(fmt in (MasterSystem, GameGear) for fmt, _ in FORMAT_REGISTRY.detect_format(path))
+
+
+def test_bcd_product_code(tmp_path: Path) -> None:
+    '''Packed BCD product codes MUST still parse, including the fifth digit.'''
+    rom = MasterSystem(cartridge_header(tmp_path, b'\x12\x12'))
+    assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11212

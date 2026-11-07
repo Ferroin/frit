@@ -385,7 +385,11 @@ class FixedHeader(
         if self.META.regex.fullmatch(data) is None:
             raise BadHeader('Header data does not match the required format')
 
-        field_data = self.META.structure.unpack(data)
+        try:
+            field_data = self.META.structure.unpack(data)
+        except ValueError as error:
+            raise BadHeader('Header fields could not be decoded') from error
+
         self._fields = HeaderFields(field_data)
         self._raw = data
 
@@ -490,7 +494,12 @@ class VariableHeader(
             match f:
                 case HeaderFieldMeta():
                     s = Structure((f,))
-                    v = s.unpack(data)
+
+                    try:
+                        v = s.unpack(data)
+                    except ValueError as error:
+                        raise BadHeader(f'Header field {f.name} could not be decoded') from error
+
                     data = data[v.size:]
                     fields[f.name] = v[f.name]
                 case HeaderFieldSequenceMeta():

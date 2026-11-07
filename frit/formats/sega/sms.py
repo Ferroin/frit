@@ -47,7 +47,17 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-SMS_HEADER_REGEX: Final = re.compile(rb'TMR SEGA.{8}', re.DOTALL)
+# One packed BCD byte, holding two decimal digits.
+_BCD_BYTE: Final = rb'[\x00-\x09\x10-\x19\x20-\x29\x30-\x39\x40-\x49\x50-\x59\x60-\x69\x70-\x79\x80-\x89\x90-\x99]'
+
+SMS_HEADER_REGEX: Final = re.compile(
+    rb'TMR SEGA'  # Sega logo
+    rb'..'  # Reserved bytes
+    rb'..'  # Checksum
+    + _BCD_BYTE + rb'{2}'  # Product code (packed BCD)
+    + rb'..',  # Product code high digit and version, region and ROM size
+    re.DOTALL,
+)
 
 SMS_FILE_SIZE: Final = FileSizeConstraint(
     minimum=8 * 1024,
@@ -55,20 +65,20 @@ SMS_FILE_SIZE: Final = FileSizeConstraint(
 )
 
 CM_HEADER_REGEX: Final = re.compile(rb'''
-.                                                                                               # ROM bank count
-[\x00-\x09\x10-\x19\x20-\x29\x30-\x39\x40-\x49\x50-\x59\x60-\x69\x70-\x79\x80-\x89\x90-\x99]{5} # Release date
-..                                                                                              # Checksum
-..                                                                                              # Checksum complement
-\0{6}                                                                                           # Padding
-TMR SEGA                                                                                        # Sega Logo
+.  # ROM bank count
+''' + _BCD_BYTE + rb'''{5}  # Release date
+..  # Checksum
+..  # Checksum complement
+\0{6}  # Padding
+TMR SEGA  # Sega Logo
 ''', re.VERBOSE | re.DOTALL)
 
 SDSC_HEADER_REGEX: Final = re.compile(rb'''
-SDSC                                                                                            # Header marker
-[\x00-\x09\x10-\x19\x20-\x29\x30-\x39\x40-\x49\x50-\x59\x60-\x69\x70-\x79\x80-\x89\x90-\x99]{2} # Version
-[\x00-\x09\x10-\x19\x20-\x29\x30-\x39\x40-\x49\x50-\x59\x60-\x69\x70-\x79\x80-\x89\x90-\x99]{4} # Release date
-.{6}                                                                                            # Metadata pointers
-TMR SEGA                                                                                        # Sega Logo
+SDSC  # Header marker
+''' + _BCD_BYTE + rb'''{2}  # Version
+''' + _BCD_BYTE + rb'''{4}  # Release date
+.{6}  # Metadata pointers
+TMR SEGA  # Sega Logo
 ''', re.VERBOSE | re.DOTALL)
 
 SDSC_STRING_REGEX: Final = re.compile(rb'^([^\0]+?)\0')
