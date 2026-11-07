@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.patch.exceptions',
     'frit.types.format',
     'frit.file',
     'frit.file.patch.ups',
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Final, cast
 import pytest
 
 from frit.file import open_file
+from frit.file.patch.exceptions import ApplyFailed, InvalidSource
 from frit.file.patch.ups import UPSPatch
 from frit.types.format import FormatMatch
 
@@ -119,13 +121,19 @@ def test_generate_records(source: bytes, target: bytes, body: bytes, tmp_path: P
     assert data == expected + zlib.crc32(expected).to_bytes(4, 'little')
     assert src.tell() == len(source)
     assert tgt.tell() == len(target)
-    if len(source) == len(target):
-        path = tmp_path / 'generated.ups'
-        path.write_bytes(data)
-        output = tmp_path / 'output'
-        with UPSPatch(path) as patch, output.open('w+b') as destination:
-            patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
-        assert output.read_bytes() == target
+    path = tmp_path / 'generated.ups'
+    path.write_bytes(data)
+    output = tmp_path / 'output'
+    in_place = tmp_path / 'in-place'
+    in_place.write_bytes(source)
+    with UPSPatch(path) as patch, output.open('w+b') as destination, in_place.open('r+b') as file:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+        patch.apply(cast('RWBinaryFile', file))
+    assert output.read_bytes() == target
+    assert in_place.read_bytes() == target
+    with UPSPatch(path, BytesIO(source)) as patch:
+        assert patch.size == len(target)
+        assert patch.read() == target
 
 
 def test_generate_multibyte_offset() -> None:
@@ -166,3 +174,45 @@ def test_file_info_position_independent(tmp_path: Path) -> None:
     assert info.file.tell() == end
     with UPSPatch(info) as patch, UPSPatch(path) as expected:
         assert patch == expected
+
+
+def _ups_patch(source: bytes, target: bytes, body: bytes, target_checksum: int | None = None) -> bytes:
+    '''Build a UPS patch from a record body following byuu's UPS specification.'''
+    data = b'UPS1' + bytes((len(source) | 0x80, len(target) | 0x80)) + body
+    data += zlib.crc32(source).to_bytes(4, 'little')
+    data += (zlib.crc32(target) if target_checksum is None else target_checksum).to_bytes(4, 'little')
+    return data + zlib.crc32(data).to_bytes(4, 'little')
+
+
+def test_apply_discards_records_past_target(tmp_path: Path) -> None:
+    '''Record bytes beyond the target size MUST NOT be written to the output.'''
+    path = tmp_path / 'shrink.ups'
+    # XOR 'abcd' at offset 0 into 'xycd', then XOR two bytes past the two-byte target.
+    path.write_bytes(_ups_patch(b'abcd', b'xy', b'\x80\x19\x1b\x07\x07\x00'))
+    output = tmp_path / 'output'
+    with UPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == b'xy'
+
+
+def test_apply_rejects_target_checksum(tmp_path: Path) -> None:
+    '''A target checksum mismatch MUST fail without modifying an in-place target.'''
+    path = tmp_path / 'bad-target.ups'
+    path.write_bytes(_ups_patch(b'abc', b'xbc', b'\x80\x19\x00', target_checksum=0))
+    in_place = tmp_path / 'in-place'
+    in_place.write_bytes(b'abc')
+    with UPSPatch(path) as patch, in_place.open('r+b') as file:
+        with pytest.raises(ApplyFailed):
+            patch.apply(cast('RWBinaryFile', file))
+    assert in_place.read_bytes() == b'abc'
+
+
+@pytest.mark.parametrize('source', (b'abd', b'abcd'))
+def test_apply_rejects_source(source: bytes, tmp_path: Path) -> None:
+    '''A source size or checksum mismatch MUST be rejected.'''
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(_ups_patch(b'abc', b'xbc', b'\x80\x19\x00'))
+    output = tmp_path / 'output'
+    with UPSPatch(path) as patch, output.open('w+b') as destination:
+        with pytest.raises(InvalidSource):
+            patch.apply(BytesIO(source), cast('RWBinaryFile', destination))

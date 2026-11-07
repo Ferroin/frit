@@ -33,12 +33,12 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 from frozendict import frozendict
 
 from .base import CreatablePatch
-from .exceptions import InvalidPatch, InvalidSource
+from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data, file_size
+from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,6 +101,8 @@ UPS_TRAILER: Final = Structure(UPS_TRAILER_PART1.fields + (
 ))
 
 UPS_TRAILER_SIZE: Final = cast(int, UPS_TRAILER.size)
+
+_BLOCK_SIZE: Final = 65536
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -308,20 +310,49 @@ class UPSPatch(
         return True
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
-        copy_file_data(source, target)
-        self._apply_in_place(target)
+        '''Write exactly the target-size output, reading missing source bytes as zero.
 
-    def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
-        for idx, record in enumerate(self._records):
-            _LOGGER.debug(f'Applying patch {idx} from {self.name} to {source.name}')
-            source.seek(record.offset)
-            data = bytearray(source.read(record.size))
+           Record data beyond the target size is discarded. The output is
+           verified against the target size and checksum from the patch.'''
+        if not self.verify(source):
+            raise InvalidSource('Source file size or checksum does not match patch.')
 
-            for idx in range(0, record.size):
-                data[idx] ^= record.data[idx]
+        assert self._size is not None
+        size = self._size
+        position = source.tell()
 
-            source.seek(record.offset)
-            source.write(bytes(data))
+        try:
+            target.seek(0, os.SEEK_SET)
+            target.truncate()
+            copied = min(cast(int, self._source_size), size)
+
+            for offset in range(0, copied, _BLOCK_SIZE):
+                source.seek(offset, os.SEEK_SET)
+                write_all(target, read_exact(source, min(_BLOCK_SIZE, copied - offset)))
+
+            for offset in range(copied, size, _BLOCK_SIZE):
+                write_all(target, bytes(min(_BLOCK_SIZE, size - offset)))
+
+            for idx, record in enumerate(self._records):
+                _LOGGER.debug(f'Applying patch {idx} from {self.name}')
+                end = min(record.offset + record.size, size)
+
+                for start in range(record.offset, end, _BLOCK_SIZE):
+                    count = min(_BLOCK_SIZE, end - start)
+                    target.seek(start, os.SEEK_SET)
+                    data = int.from_bytes(read_exact(target, count))
+                    delta = int.from_bytes(record.data[start - record.offset:start - record.offset + count])
+                    target.seek(start, os.SEEK_SET)
+                    write_all(target, (data ^ delta).to_bytes(count))
+
+            _LOGGER.info(f'Verifying successful application of patch {self.name}')
+
+            if file_size(target) != size or file_crc32(target) != self._output_checksum:
+                raise ApplyFailed('Output file size or checksum does not match patch.')
+
+            target.seek(0, os.SEEK_SET)
+        finally:
+            source.seek(position, os.SEEK_SET)
 
     @staticmethod
     def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
