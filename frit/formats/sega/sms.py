@@ -70,7 +70,7 @@ CM_HEADER_REGEX: Final = re.compile(rb'''
 ..  # Checksum
 ..  # Checksum complement
 \0{6}  # Padding
-TMR SEGA  # Sega Logo
+TMR\ SEGA  # Sega Logo
 ''', re.VERBOSE | re.DOTALL)
 
 SDSC_HEADER_REGEX: Final = re.compile(rb'''
@@ -78,7 +78,7 @@ SDSC  # Header marker
 ''' + _BCD_BYTE + rb'''{2}  # Version
 ''' + _BCD_BYTE + rb'''{4}  # Release date
 .{6}  # Metadata pointers
-TMR SEGA  # Sega Logo
+TMR\ SEGA  # Sega Logo
 ''', re.VERBOSE | re.DOTALL)
 
 SDSC_STRING_REGEX: Final = re.compile(rb'^([^\0]+?)\0')
@@ -501,7 +501,7 @@ class CodemastersHeader(
     data=(
         HeaderDataMeta(
             name='ROM Size',
-            parser=lambda x: 16384 * x.get_value(int, 'ROM Size'),
+            parser=lambda x: 16384 * x.fields.get_value(int, 'ROM Size'),
             validator=_validate_cm_rom_size,
         ),
         HeaderDataMeta(

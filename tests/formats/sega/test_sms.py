@@ -13,8 +13,11 @@ __lazy_modules__: Final = (
     'frozendict',
     'io',
     'pytest',
+    're',
     'typing',
 )
+
+import re
 
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -272,3 +275,69 @@ def test_bcd_product_code(tmp_path: Path) -> None:
     '''Product codes store their last two BCD digits first, then the fifth digit in 0x7FFE.'''
     rom = MasterSystem(cartridge_header(tmp_path, b'\x34\x12'))
     assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11234
+
+
+CM_NAME: Final = 'Sega Master System / Game Gear Codemasters header'
+SDSC_NAME: Final = 'Sega Master System / Game Gear SDSC header'
+
+
+@pytest.mark.romtest
+def test_sdsc_header(get_test_data: Callable[[str], Path]) -> None:
+    '''The SDSC header in the 240p homebrew ROM MUST be detected and decoded.'''
+    path = get_test_data('240p.sms')
+    rom = MasterSystem(path)
+    header = rom.headers[SDSC_NAME]
+    assert {name: header[name].value for name in header} == {
+        'SDSC Marker': 'SDSC',
+        'Version': '0.36',
+        'Build Date': '2025-02-10',
+        'Author': 'sverx',
+        'Name': 'SEGA Master System TestSuite',
+        'Description': 'Built using devkitSMS/SMSlib\n[https://github.com/sverx/devkitSMS]',
+        'Sega Logo': 'TMR SEGA',
+    }
+    assert sms.SDSC_HEADER_REGEX.fullmatch(header.raw)
+    assert MasterSystem.file_match(path) == FormatMatch.FULL_MATCH
+
+
+def codemasters_rom(tmp_path: Path, corrupt: bool = False) -> Path:
+    '''Build a 32 KiB ROM with a Codemasters header from https://www.smspower.org/Development/ROMHeader.'''
+    data = bytearray(bytes(range(256)) * 128)
+    data[0x7fe0] = 2  # Two 16 KiB banks.
+    data[0x7fe1:0x7fe6] = b'\x31\x08\x93\x10\x59'  # 31 August 1993, 10:59, in BCD.
+    data[0x7fe6:0x7ff0] = bytes(10)
+    data[0x7ff0:0x8000] = b'TMR SEGA' + bytes(6) + b'\x10\x4c'
+    # The checksum and its complement sum to 0x10000, so storing them leaves the checksum unchanged.
+    checksum = sms._compute_cm_checksum(bytes(data))
+    data[0x7fe6:0x7fe8] = checksum.to_bytes(2, 'little')
+    data[0x7fe8:0x7fea] = ((0x10000 - checksum) & 0xffff).to_bytes(2, 'little')
+    if corrupt:
+        data[0x100] ^= 0xff
+    path = tmp_path / 'codemasters.sms'
+    path.write_bytes(data)
+    return path
+
+
+def test_codemasters_header(tmp_path: Path) -> None:
+    '''A Codemasters header MUST be detected and decoded from ROM data.'''
+    header = MasterSystem(codemasters_rom(tmp_path)).headers[CM_NAME]
+    assert header['ROM Size'].value == 0x8000
+    assert header['ROM Size'].valid is True
+    assert header['Build Date'].value == '1993-08-31T10:59:00'
+    assert header['Checksum'].valid is True
+    assert sms.CM_HEADER_REGEX.fullmatch(header.raw)
+
+
+def test_codemasters_header_bad_checksum(tmp_path: Path) -> None:
+    '''A Codemasters header with a wrong checksum MUST NOT be reported.'''
+    assert CM_NAME not in MasterSystem(codemasters_rom(tmp_path, corrupt=True)).headers
+
+
+@pytest.mark.parametrize('regex, raw', (
+    (sms.CM_HEADER_REGEX, b'\x02\x31\x08\x93\x10\x59' + bytes(10)),
+    (sms.SDSC_HEADER_REGEX, b'SDSC\x01\x05\x10\x02\x25\x20' + bytes(6)),
+))
+def test_header_regex_logo(regex: re.Pattern[bytes], raw: bytes) -> None:
+    '''Header regexes MUST require the literal TMR SEGA logo, including its space.'''
+    assert regex.fullmatch(raw + b'TMR SEGA')
+    assert not regex.fullmatch(raw[:-1] + b'TMRSEGA')
