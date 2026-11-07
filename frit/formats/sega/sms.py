@@ -270,6 +270,7 @@ class SMSHeader(
         HeaderFieldMeta(
             name='Product Code',
             type=FieldType.PACKED_BCD,
+            little_endian=True,
             extra=4,
         ),
         HeaderFieldMeta(

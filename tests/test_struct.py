@@ -452,6 +452,36 @@ PACKED_BCD_CASES: Final = (
     Sample(
         field=Field(
             type=FieldType.PACKED_BCD,
+            little_endian=True,
+            extra=4,
+        ),
+        size=2,
+        data=b'\x34\x12',
+        value=1234,
+    ),
+    Sample(
+        field=Field(
+            type=FieldType.PACKED_BCD,
+            little_endian=True,
+            extra=5,
+        ),
+        size=3,
+        data=b'\x45\x23\x01',
+        value=12345,
+    ),
+    Sample(
+        field=Field(
+            type=FieldType.PACKED_BCD,
+            little_endian=True,
+            extra=6,
+        ),
+        size=3,
+        data=b'\x56\x34\x12',
+        value=123456,
+    ),
+    Sample(
+        field=Field(
+            type=FieldType.PACKED_BCD,
             extra=1,
         ),
         size=1,

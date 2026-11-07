@@ -269,6 +269,6 @@ def test_non_bcd_product_code(product: bytes, suffix: str, tmp_path: Path) -> No
 
 
 def test_bcd_product_code(tmp_path: Path) -> None:
-    '''Packed BCD product codes MUST still parse, including the fifth digit.'''
-    rom = MasterSystem(cartridge_header(tmp_path, b'\x12\x12'))
-    assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11212
+    '''Product codes store their last two BCD digits first, then the fifth digit in 0x7FFE.'''
+    rom = MasterSystem(cartridge_header(tmp_path, b'\x34\x12'))
+    assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11234

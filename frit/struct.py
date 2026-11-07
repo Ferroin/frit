@@ -95,9 +95,11 @@ class FieldType(Enum):
 
        PACKED_BCD indicates an unsigned bit-packed fixed-width BCD encoded
        integer. The extra parameter is the number of BCD digits in the
-       field. If the number of digits is odd, the first nybble in the
-       field will be ignored. The size parameter is computed automatically
-       based on the number of digits. Parsed to an int.
+       field. If the number of digits is odd, the most significant
+       nybble in the field will be ignored. The size parameter is computed
+       automatically based on the number of digits. Bytes are ordered from
+       the most significant digits by default, or from the least significant
+       digits if the field is little-endian. Parsed to an int.
 
        FLOAT indicates a signed IEEE 754 floating point value in a
        binary representation. The size parameter is the number of bytes
@@ -374,7 +376,7 @@ def _unpack_packed_bcd(data: bytes, field: Field) -> tuple[int, int]:
     if len(data) < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = data[:field.size].hex()
+    d = (data[:field.size][::-1] if field.little_endian else data[:field.size]).hex()
 
     if field.extra % 2 == 1:
         d = d[0x1:]
@@ -394,8 +396,8 @@ def _pack_packed_bcd(value: int, field: Field) -> bytes:
     if len(v) > field.extra:
         raise ValueError(f'{v} has too many digits to pack as PACKED_BCD with {field.extra} digits')
 
-    ret = bytes.fromhex(v.zfill(field.size * 2))
-    return ret.rjust(field.size, b'\0')
+    ret = bytes.fromhex(v.zfill(field.size * 2)).rjust(field.size, b'\0')
+    return ret[::-1] if field.little_endian else ret
 
 
 def _unpack_float(data: bytes, field: Field) -> tuple[float, int]:
