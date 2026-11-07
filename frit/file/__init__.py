@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.file.tempfile',
     'frit.types.cache',
     'frit.types.exceptions',
-    'itertools',
     'logging',
     'pathlib',
     'threading',
@@ -27,7 +26,6 @@ import contextlib
 import logging
 
 from dataclasses import dataclass
-from itertools import chain
 from pathlib import Path
 from threading import Condition, RLock
 from typing import TYPE_CHECKING
@@ -126,16 +124,15 @@ def open_file(
         else:
             raise InvalidPath
 
-        applied_patches = []
+        applied_patches: list[patch.Patch] = []
         patched = file
 
         if autopatch:
-            autopatches = patch.get_autopatches(node)
-        else:
-            autopatches = []
+            autopatches, patched = patch.apply_autopatches(node, file, tempfile.SpooledCompressedTempFile)
+            applied_patches.extend(autopatches)
 
-        if patches or autopatches:
-            for p in chain(autopatches, patches):
+        if patches:
+            for p in patches:
                 match p:
                     case str() | Path():
                         if isinstance(p, str):
@@ -161,7 +158,7 @@ def open_file(
                 patched = new_data
                 patched.seek(0)
 
-            file.seek(0)
+        file.seek(0)
 
         ret = FileObjectInfo(
             file=patched,

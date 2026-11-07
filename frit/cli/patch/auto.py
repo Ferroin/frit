@@ -8,10 +8,10 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
-    'frit.cli.patch.util',
     'frit.cli.util',
     'frit.file.patch',
-    'frit.types.file',
+    'frit.file.tempfile',
+    'frit.util',
     'logging',
     'pathlib',
     'typing',
@@ -21,16 +21,19 @@ __lazy_modules__: Final = (
 import logging
 
 from pathlib import Path
-from typing import Final, cast
+from typing import TYPE_CHECKING, Final, cast
 
 import click
 import yaml
 
-from .util import get_patch
 from .._group import Group
 from ..util import ExitStatus, log_message, new_output
-from ...file.patch import ApplyFailed, InvalidSource, get_autopatches
-from ...types.file import ROBinaryFile, RWBinaryFile
+from ...file.patch import apply_autopatches, get_autopatches
+from ...file.tempfile import SpooledCompressedTempFile
+from ...util import copy_file_data
+
+if TYPE_CHECKING:
+    from ...types.file import ROBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -56,7 +59,7 @@ def auto_list(
        the order they would be applied.'''
     autopatches = get_autopatches(inputfile)
     click.echo(yaml.dump(
-        autopatches,
+        [str(x) for x in autopatches],
         default_flow_style=False,
         sort_keys=False,
     ))
@@ -95,39 +98,25 @@ def auto_apply(
        This uses the same logic as frit's automatic softpatching. You
        can list the patches that would be applied using the `patch auto
        list` command.'''
-    autopatches = get_autopatches(inputfile)
-
-    if not autopatches:
+    if not get_autopatches(inputfile):
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with new_output(outputfile) as outfile:
-        with inputfile.open('rb') as infile:
-            p = get_patch(ctx, Path(autopatches[0]))
-            try:
-                p.apply(
-                    cast(ROBinaryFile, infile),
-                    cast(RWBinaryFile, outfile),
-                )
-            except InvalidSource:
-                log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
-                ctx.exit(ExitStatus.INVALID_SOURCE)
-            except ApplyFailed:
-                log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
-                ctx.exit(ExitStatus.PATCH_FAILED)
+    with inputfile.open('rb') as infile:
+        applied, result = apply_autopatches(inputfile, cast('ROBinaryFile', infile), SpooledCompressedTempFile)
 
-        for item in autopatches[1:]:
-            p = get_patch(ctx, Path(item))
-            try:
-                p.apply(
-                    cast(RWBinaryFile, outfile),
-                )
-            except InvalidSource:
-                log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
-                ctx.exit(ExitStatus.INVALID_SOURCE)
-            except ApplyFailed:
-                log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
-                ctx.exit(ExitStatus.PATCH_FAILED)
+    if not applied:
+        log_message(_LOGGER, logging.ERROR, f'None of the patches found for {inputfile} could be applied')
+        ctx.exit(ExitStatus.PATCH_FAILED)
+
+    try:
+        with new_output(outputfile) as outfile:
+            copy_file_data(result, outfile)
+    finally:
+        result.close()
+
+        for p in applied:
+            p.close()
 
 
 def cb(_ctx: click.Context) -> None:

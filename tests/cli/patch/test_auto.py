@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from click.testing import CliRunner
 
-from frit.cli.patch.auto import auto_apply
+from frit.cli.patch.auto import auto_apply, auto_list
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,3 +34,27 @@ def test_auto_new_output(source_file: Path, ips_file: Path, tmp_path: Path) -> N
     assert output.read_bytes() == b'abXYef'
     assert source_file.read_bytes() == b'abcdef'
     assert not tuple(tmp_path.glob('.frit-*'))
+
+
+def test_auto_list_paths(source_file: Path, ips_file: Path) -> None:
+    '''Listing MUST print patch paths rather than internal objects.'''
+    result = CliRunner().invoke(auto_list, (str(source_file),))
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f'- {ips_file}'
+
+
+def test_auto_no_patches(tmp_path: Path) -> None:
+    '''Inputs without patches MUST exit with the no-patches status.'''
+    source = tmp_path / 'lonely.bin'
+    source.write_bytes(b'abc')
+    result = CliRunner().invoke(auto_apply, (str(source), str(tmp_path / 'output')))
+    assert result.exit_code == 9
+
+
+def test_auto_unapplicable(source_file: Path, tmp_path: Path) -> None:
+    '''Inputs whose patches all fail MUST exit with the patch-failed status.'''
+    (tmp_path / 'source.ips').write_bytes(b'not a patch')
+    output = tmp_path / 'output'
+    result = CliRunner().invoke(auto_apply, (str(source_file), str(output)))
+    assert result.exit_code == 8
+    assert not output.exists()
