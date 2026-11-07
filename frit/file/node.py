@@ -564,16 +564,22 @@ class Archive(
 
     @property
     def children(self: Self) -> Sequence[Node]:
-        members = self.members
+        return self._member_children(self.path)
 
-        ret = []
+    def _member_children(self: Self, directory: Path) -> Sequence[Node]:
+        '''Enumerate direct children, including directories implied by member paths.'''
+        relative = directory.relative_to(self.path)
+        paths: dict[Path, None] = dict()
 
-        for m in members:
-            p = self.path / Path(m)
-            if p.parent is self.path:
-                ret.append(get_node(p))
+        for member in self.members:
+            path = Path(member)
+            if not path.is_relative_to(relative):
+                continue
+            parts = path.relative_to(relative).parts
+            if parts:
+                paths[directory / parts[0]] = None
 
-        return ret
+        return tuple(map(get_node, paths))
 
 
 class WritableArchive[AT](
@@ -741,16 +747,7 @@ class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
 
     @property
     def children(self: Self) -> Sequence[Node]:
-        members = self.archive.members
-
-        ret = []
-
-        for m in members:
-            p = self.archive.path / Path(m)
-            if p.parent is self.path:
-                ret.append(get_node(p))
-
-        return ret
+        return self.archive._member_children(self.path)
 
 
 class ArchiveMemberFile(ArchiveMemberBase, FileBase):

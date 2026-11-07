@@ -78,3 +78,26 @@ def test_archive_member_component_matching(tmp_path: Path) -> None:
     for missing in ('fo', 'di', 'missing'):
         with pytest.raises(ValueError, match='does not exist within archive'):
             get_node(path / missing)
+
+
+def test_archive_children(tmp_path: Path) -> None:
+    '''Enumeration MUST include each direct file and implicit or explicit directory once.'''
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        for name in ('root', 'dir/a', 'dir/deep/b', 'dir/deep/c', 'empty/'):
+            archive.writestr(name, b'contents')
+    node = get_node(path, Zip)
+    assert tuple(child.name for child in node.children) == ('root', 'dir', 'empty')
+    directory = get_node(path / 'dir', ArchiveMemberDirectory)
+    assert tuple(child.name for child in directory.children) == ('a', 'deep')
+    deep = get_node(path / 'dir' / 'deep', ArchiveMemberDirectory)
+    assert tuple(child.name for child in deep.children) == ('b', 'c')
+    assert not get_node(path / 'empty', ArchiveMemberDirectory).children
+
+
+def test_empty_archive_children(tmp_path: Path) -> None:
+    '''Empty archives MUST enumerate no children.'''
+    path = tmp_path / 'empty.zip'
+    with ZipFile(path, 'w'):
+        pass
+    assert not Zip(path).children
