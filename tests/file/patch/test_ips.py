@@ -23,8 +23,8 @@ import pytest
 
 from frit.file import open_file
 from frit.file.patch.bps import BPSPatch
-from frit.file.patch.exceptions import InvalidTarget
-from frit.file.patch.ips import IPSPatch
+from frit.file.patch.exceptions import InvalidSource, InvalidTarget
+from frit.file.patch.ips import IPSPatch, IPSRecord, IPSRLERecord, _avoid_eof_marker, _select_variant
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -257,3 +257,71 @@ def test_convert_extending_patch(tmp_path: Path) -> None:
     with BPSPatch(converted) as patch, output.open('w+b') as destination:
         patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', destination))
     assert output.read_bytes() == b'abcdXYZ'
+
+
+def _apply_records(data: bytes, records: list[IPSRecord | IPSRLERecord]) -> bytes:
+    '''Apply records in order as described by https://zerosoft.zophar.net/ips.php.'''
+    result = bytearray(data)
+    for record in records:
+        end = record.offset + len(record.data)
+        result.extend(bytes(max(0, end - len(result))))
+        result[record.offset:end] = record.data
+    return bytes(result)
+
+
+@pytest.mark.parametrize('records', (
+    [IPSRecord(offset=8, size=2, data=b'XY')],
+    [IPSRLERecord(offset=8, rle_size=4, value=b'R')],
+    [IPSRecord(offset=4, size=4, data=b'WXYZ'), IPSRecord(offset=8, size=1, data=b'Q')],
+    [IPSRecord(offset=8, size=65535, data=bytes(range(256)) * 255 + b'\xff' * 255)],
+))
+def test_avoid_eof_marker(records: list[IPSRecord | IPSRLERecord]) -> None:
+    '''No record may start at the marker offset, and the patched output MUST NOT change.'''
+    source = bytes(range(16))
+    target = _apply_records(source, records)
+    result = _avoid_eof_marker(records, 8, BytesIO(target))
+    assert all(record.offset != 8 for record in result)
+    assert all(len(record.data) <= 65535 for record in result)
+    assert _apply_records(source, result) == target
+
+
+def test_generate_eof_offset(tmp_path: Path) -> None:
+    '''A change at offset 0x454F46 MUST survive parsing, which ends at the EOF marker.'''
+    offset = int.from_bytes(b'EOF')
+    source = bytes(offset + 4)
+    target = bytearray(source)
+    target[offset - 1] = 0
+    target[offset] = 1
+    path = tmp_path / 'eof.ips'
+    path.write_bytes(IPSPatch.generate(BytesIO(source), BytesIO(bytes(target))))
+    output = tmp_path / 'output'
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        assert [(record.offset, record.data) for record in patch.records] == [(offset - 1, b'\0\1')]
+        patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == bytes(target)
+
+
+@pytest.mark.parametrize('ssz, tsz, flag, expected', (
+    (16, 16, False, False),
+    (16, 16, True, True),
+    ((1 << 24) - 1, (1 << 24) - 1, False, False),
+    (1 << 24, 1 << 24, False, True),
+    ((1 << 24) - 2, (1 << 24) - 1, False, False),
+    ((1 << 24) - 2, 1 << 24, False, False),
+    ((1 << 24) - 2, (1 << 24) + 1, False, True),
+))
+def test_select_variant(ssz: int, tsz: int, flag: bool, expected: bool) -> None:
+    '''IPS32 is required once source or target offsets no longer fit in 24 bits.'''
+    assert _select_variant(ssz, tsz, flag) is expected
+
+
+@pytest.mark.parametrize('ssz, tsz, error', (
+    (1 << 32, 1 << 32, InvalidSource),
+    ((1 << 32) - 1, (1 << 32) + 1, InvalidTarget),
+    (16, 15, InvalidTarget),
+    (16, 16 + 65536, InvalidTarget),
+))
+def test_select_variant_rejects(ssz: int, tsz: int, error: type[Exception]) -> None:
+    '''Sizes that IPS cannot represent MUST be rejected.'''
+    with pytest.raises(error):
+        _select_variant(ssz, tsz, False)

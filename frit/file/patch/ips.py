@@ -38,7 +38,7 @@ from .util import range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data, file_size
+from ...util import copy_file_data, file_size, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -129,6 +129,58 @@ IPS32_RLE_RECORD_STRUCT: Final = Structure((
         name='value',
     ),
 ))
+
+
+_MAX_RECORD: Final = 65535
+_EOF_OFFSETS: Final = frozendict({
+    False: int.from_bytes(b'EOF'),
+    True: int.from_bytes(b'EEOF'),
+})
+
+
+def _select_variant(ssz: int, tsz: int, ips32: bool) -> bool:
+    '''Validate generation sizes and return whether IPS32 is required.
+
+       Every record offset is below the target size, so the target size
+       determines whether offsets fit in classic IPS.'''
+    if ssz > (1 << 32) - 1:
+        raise InvalidSource('Source is too large for IPS32')
+
+    if tsz < ssz or tsz > ssz + _MAX_RECORD:
+        raise InvalidTarget('Target size cannot be represented by IPS records')
+
+    if tsz > 1 << 32:
+        raise InvalidTarget('Target is too large for IPS32')
+
+    return ips32 or ssz > (1 << 24) - 1 or tsz > 1 << 24
+
+
+def _avoid_eof_marker(
+    records: list[IPSRecord | IPSRLERecord],
+    marker: int,
+    target: ROBinary,
+) -> list[IPSRecord | IPSRLERecord]:
+    '''Move records whose offset encodes as the EOF marker one byte earlier.
+
+       The moved record starts with the target byte preceding the marker
+       offset, so overlapping a previous record writes the same value. A
+       record that becomes too long is split, and the split record cannot
+       start at the marker offset.'''
+    ret: list[IPSRecord | IPSRLERecord] = []
+
+    for record in records:
+        if record.offset != marker:
+            ret.append(record)
+            continue
+
+        target.seek(marker - 1, os.SEEK_SET)
+        data = read_exact(target, 1) + record.data
+        ret.append(IPSRecord(offset=marker - 1, size=min(len(data), _MAX_RECORD), data=data[:_MAX_RECORD]))
+
+        if len(data) > _MAX_RECORD:
+            ret.append(IPSRecord(offset=marker - 1 + _MAX_RECORD, size=len(data) - _MAX_RECORD, data=data[_MAX_RECORD:]))
+
+    return ret
 
 
 class IPSType(Enum):
@@ -388,23 +440,18 @@ class IPSPatch(
 
            RLE records are handled specially to optimize for patch size.
            Shrinking targets raise InvalidTarget because truncation extensions
-           are not supported.'''
-        ips32 = flags.get('ips32', False)
+           are not supported.
+
+           Records whose offset would encode as the EOF marker are started
+           one byte earlier so that readers do not end the patch there.'''
         min_rle_split: Final = 8
         min_rle: Final = 4
-        max_record: Final = 65535
+        max_record: Final = _MAX_RECORD
         ssz: Final = file_size(source)
         tsz: Final = file_size(target)
         scur: Final = source.tell()
         tcur: Final = target.tell()
-
-        if ssz > (2 ** 32) - 1:
-            raise InvalidSource
-        elif ssz > (2 ** 24) - 1:
-            ips32 = True
-
-        if tsz < ssz or tsz > ssz + max_record:
-            raise InvalidTarget
+        ips32 = _select_variant(ssz, tsz, bool(flags.get('ips32', False)))
 
         regions: list[IPSRecord | IPSRLERecord] = []
         changed_data = bytearray()
@@ -464,6 +511,7 @@ class IPSPatch(
                 changed_data = bytearray()
                 change_end = False
 
+        regions = _avoid_eof_marker(regions, _EOF_OFFSETS[ips32], target)
         ret = bytearray(b'IPS32') if ips32 else bytearray(b'PATCH')
         rec_struct = IPS32_RECORD_STRUCT if ips32 else IPS_RECORD_STRUCT
         rle_struct = IPS32_RLE_RECORD_STRUCT if ips32 else IPS_RLE_RECORD_STRUCT
