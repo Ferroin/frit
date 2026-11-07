@@ -33,7 +33,7 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from threading import RLock
+from threading import Condition, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
 from frozendict import frozendict
@@ -53,23 +53,21 @@ if TYPE_CHECKING:
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
 _NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[set[Path]] = set()
-_NODE_CACHE_KEYS_LOCK: Final = RLock()
+_NODE_CACHE_KEYS_LOCK: Final = Condition(RLock())
 
 
 @contextlib.contextmanager
 def _node_lock(key: Path) -> Generator[None, None, None]:
-    locked = False
-
-    while not locked:
-        with _NODE_CACHE_KEYS_LOCK:
-            if key not in _NODE_CACHE_KEYS:
-                _NODE_CACHE_KEYS.add(key)
-                locked = True
-
-    yield
-
     with _NODE_CACHE_KEYS_LOCK:
-        _NODE_CACHE_KEYS.remove(key)
+        _NODE_CACHE_KEYS_LOCK.wait_for(lambda: key not in _NODE_CACHE_KEYS)
+        _NODE_CACHE_KEYS.add(key)
+
+    try:
+        yield
+    finally:
+        with _NODE_CACHE_KEYS_LOCK:
+            _NODE_CACHE_KEYS.remove(key)
+            _NODE_CACHE_KEYS_LOCK.notify_all()
 
 
 class Node(ObjectInfo):

@@ -29,7 +29,7 @@ import logging
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
-from threading import RLock
+from threading import Condition, RLock
 from typing import TYPE_CHECKING
 
 import frit.file.tempfile as tempfile
@@ -77,23 +77,21 @@ _OPEN_FILE_CACHE: Final[Cache[
     FileObjectInfo,
 ]] = Cache(maxsize=32)
 _OPEN_FILE_KEYS: Final[set[_OpenFileKey]] = set()
-_OPEN_FILE_KEYS_LOCK: Final = RLock()
+_OPEN_FILE_KEYS_LOCK: Final = Condition(RLock())
 
 
 @contextlib.contextmanager
 def __of_lock(key: _OpenFileKey) -> Generator[None, None, None]:
-    locked = False
-
-    while not locked:
-        with _OPEN_FILE_KEYS_LOCK:
-            if key not in _OPEN_FILE_KEYS:
-                _OPEN_FILE_KEYS.add(key)
-                locked = True
-
-    yield
-
     with _OPEN_FILE_KEYS_LOCK:
-        _OPEN_FILE_KEYS.remove(key)
+        _OPEN_FILE_KEYS_LOCK.wait_for(lambda: key not in _OPEN_FILE_KEYS)
+        _OPEN_FILE_KEYS.add(key)
+
+    try:
+        yield
+    finally:
+        with _OPEN_FILE_KEYS_LOCK:
+            _OPEN_FILE_KEYS.remove(key)
+            _OPEN_FILE_KEYS_LOCK.notify_all()
 
 
 def open_file(
