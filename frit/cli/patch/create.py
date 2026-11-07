@@ -28,7 +28,7 @@ from ...util import write_all
 
 
 @click.command('create')
-@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -80,7 +80,7 @@ def create(
     type=PATCH_ID_TYPE,
     help='Assume the source patch is the specified format instead of attempting to auto-detect.',
 )
-@click.argument('FORMAT', type=PATCH_ID_TYPE)
+@click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,

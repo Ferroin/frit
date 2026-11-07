@@ -29,13 +29,9 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def creatable(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Isolate preexisting format argument and registry lookup defects.'''
+    '''Isolate the preexisting registry lookup defect.'''
     factory = SimpleNamespace(generate=IPSPatch.generate, convert=IPSPatch.convert)
     monkeypatch.setattr(create_module, 'get_creatable_patch', lambda *args: factory)
-    for command in (create_module.create, create_module.convert):
-        for parameter in command.params:
-            if parameter.name == 'format':
-                monkeypatch.setattr(parameter, 'name', 'fmt')
 
 
 @pytest.mark.parametrize('mode', ('create', 'convert'))
