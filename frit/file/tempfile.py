@@ -66,16 +66,21 @@ class CompressedTempFile(RWFileBase):
             ignore_cleanup_errors=True,
             delete=True,
         )
-        self.__file = ChunkedFile(
-            dir=Path(self.__dir.name),
-            block_cache=block_cache,
-            index_cache=index_cache,
-            block_size=block_size,
-            leaf_characters=leaf_characters,
-            hash_characters=hash_characters,
-            hash_levels=hash_levels,
-            compression_level=compression_level,
-        )
+
+        try:
+            self.__file = ChunkedFile(
+                dir=Path(self.__dir.name),
+                block_cache=block_cache,
+                index_cache=index_cache,
+                block_size=block_size,
+                leaf_characters=leaf_characters,
+                hash_characters=hash_characters,
+                hash_levels=hash_levels,
+                compression_level=compression_level,
+            )
+        except BaseException:
+            self.__dir.cleanup()
+            raise
 
     def read(self: Self, size: int = -1) -> bytes:
         return self.__file.read(size)

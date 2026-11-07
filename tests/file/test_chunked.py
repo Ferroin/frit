@@ -28,7 +28,7 @@ import pytest
 from frit.file.chunked import ChunkedFile, _CFBlockCache, _CFIndexCache
 
 
-@pytest.mark.parametrize('block_size', (0x4, 0x10))
+@pytest.mark.parametrize('block_size', (0x1, 0x4, 0x10, 0x100000))
 @pytest.mark.parametrize('cache_size', (1, 2))
 def test_random_access(tmp_path: Path, block_size: int, cache_size: int) -> None:
     '''Writes, overwrites, sparse regions, reads, and seeks MUST agree with BytesIO.'''
@@ -172,3 +172,17 @@ def test_unsupported_index_cache_keys() -> None:
     assert not cache.__contains__(key)
     with pytest.raises(IndexError):
         cache[key]
+
+
+@pytest.mark.parametrize('block_size', (0, -1, 3, 1000))
+def test_invalid_block_size(tmp_path: Path, block_size: int) -> None:
+    '''Block sizes that are not positive powers of two MUST be rejected.'''
+    with pytest.raises(ValueError, match='power of two'):
+        ChunkedFile(tmp_path, block_size=block_size)
+
+
+@pytest.mark.parametrize('parameter', ('leaf_characters', 'hash_characters', 'hash_levels'))
+def test_invalid_hashing_parameters(tmp_path: Path, parameter: str) -> None:
+    '''Directory hashing parameters below 1 MUST be rejected.'''
+    with pytest.raises(ValueError, match='at least 1'):
+        ChunkedFile(tmp_path, **{parameter: 0})

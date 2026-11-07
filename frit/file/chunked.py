@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'compression',
     'dataclasses',
     'frit.types.file',
+    'frit.util',
     'logging',
     'os',
     'pathlib',
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, overload
 
 from ..types.file import RWFileBase
+from ..util import is_power_of_two
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -223,8 +225,9 @@ class ChunkedFile(RWFileBase):
        used for caching mappings between file offsets and block paths.
 
        The `block_size` parameter controls the actual chunk size used for
-       splitting files. The default of 1 MiB provides a reasonable balance
-       between performance and storage efficiency for most usage.
+       splitting files. It must be a power of two. The default of 1 MiB
+       provides a reasonable balance between performance and storage
+       efficiency for most usage.
 
        The `leaf_characters`, `hash_characters`, and `hash_levels`
        parameters control the specifics of the directory hashing
@@ -266,6 +269,13 @@ class ChunkedFile(RWFileBase):
         hash_levels: int = 2,
         compression_level: int = 3,
     ) -> None:
+        # Block offsets are computed with masks and shifts, which require a power of two.
+        if not is_power_of_two(block_size):
+            raise ValueError('Block size must be a positive power of two')
+
+        if min(leaf_characters, hash_characters, hash_levels) < 1:
+            raise ValueError('Directory hashing parameters must be at least 1')
+
         self.__root_path: Final = dir
 
         self.__blk_sz: Final = block_size

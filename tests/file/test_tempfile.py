@@ -69,3 +69,10 @@ def test_spooled_truncate_rollover(tmp_path: Path) -> None:
         assert file.read() == b'ab' + b'\0' * 6
     finally:
         file.close()
+
+
+def test_invalid_parameters_clean_up(tmp_path: Path) -> None:
+    '''Invalid storage parameters MUST NOT leave a temporary directory behind.'''
+    with pytest.raises(ValueError, match='power of two'):
+        CompressedTempFile(dir=str(tmp_path), block_size=1000)
+    assert not any(tmp_path.iterdir())
