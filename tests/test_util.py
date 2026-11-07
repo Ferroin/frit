@@ -51,6 +51,19 @@ class BrokenWriter:
         return self.count
 
 
+def test_copy_zero_buffer_preserves_streams() -> None:
+    '''A zero buffer MUST fail before moving cursors or truncating the target.'''
+    source = BytesIO(b'new')
+    target = BytesIO(b'old')
+    source.seek(1)
+    target.seek(2)
+    with pytest.raises(ValueError, match='Buffer size must be at least 1'):
+        copy_file_data(source, target, buffer_size=0, truncate=True)
+    assert source.tell() == 1
+    assert target.tell() == 2
+    assert target.getvalue() == b'old'
+
+
 @pytest.mark.parametrize('v', (
     None,
     10.0,

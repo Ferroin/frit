@@ -183,7 +183,7 @@ def copy_file_data(
             buffer_size = 128 * 1024
         else:
             buffer_size = 1024 * 1024
-    elif buffer_size < 0:
+    elif buffer_size <= 0:
         raise ValueError('Buffer size must be at least 1.')
 
     if source_offset < 0 or target_offset < 0:
