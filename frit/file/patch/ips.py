@@ -447,7 +447,7 @@ class IPSPatch(
                     regions.append(IPSRLERecord(
                         offset=first_changed,
                         rle_size=len(changed_data),
-                        value=bytes(changed_data[0]),
+                        value=bytes((changed_data[0],)),
                     ))
                 else:
                     regions.append(IPSRecord(

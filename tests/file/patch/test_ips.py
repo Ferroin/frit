@@ -133,6 +133,23 @@ def test_generate_no_changes() -> None:
     assert IPSPatch.generate(BytesIO(), BytesIO()) == b'PATCHEOF'
 
 
+@pytest.mark.parametrize('value', (0, 1, 0x62, 0xff))
+@pytest.mark.parametrize('at_eof', (False, True))
+def test_generate_rle_value(value: int, at_eof: bool, tmp_path: Path) -> None:
+    '''RLE MUST encode exactly one value byte (https://zerosoft.zophar.net/ips.php).'''
+    suffix = b'' if at_eof else b'\x7f'
+    source = b'\x7f' * 4 + suffix
+    target = bytes((value,)) * 4 + suffix
+    data = IPSPatch.generate(BytesIO(source), BytesIO(target))
+    assert data == b'PATCH\x00\x00\x00\x00\x00\x00\x04' + bytes((value,)) + b'EOF'
+    path = tmp_path / 'rle.ips'
+    path.write_bytes(data)
+    output = tmp_path / 'output'
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == target
+
+
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
 def test_IPSPatch_read(
     s: int,
