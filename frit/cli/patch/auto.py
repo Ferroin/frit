@@ -28,7 +28,7 @@ import yaml
 
 from .util import get_patch
 from .._group import Group
-from ..util import ExitStatus, log_message
+from ..util import ExitStatus, log_message, new_output
 from ...file.patch import ApplyFailed, InvalidSource, get_autopatches
 from ...types.file import ROBinaryFile, RWBinaryFile
 
@@ -88,6 +88,7 @@ def auto_apply(
     '''Automatically apply patches.
 
        Detect patches for INPUTFILE, apply them, and then write the result to OUTPUTFILE.
+       OUTPUTFILE must not already exist.
 
        If no patches are detected, this command will exit with a non-zero exit status.
 
@@ -100,7 +101,7 @@ def auto_apply(
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with outputfile.open('w+b') as outfile:
+    with new_output(outputfile) as outfile:
         with inputfile.open('rb') as infile:
             p = get_patch(ctx, Path(autopatches[0]))
             try:

@@ -7,22 +7,49 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click',
+    'contextlib',
     'enum',
     'logging',
+    'os',
+    'tempfile',
     'typing',
     'yaml',
 )
 
 import logging
+import os
 
+from contextlib import contextmanager
 from enum import IntEnum, unique
+from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
 import click
 import yaml
 
 if TYPE_CHECKING:
-    from typing import Any, Final
+    from collections.abc import Generator
+    from pathlib import Path
+    from typing import IO, Any, Final
+
+
+@contextmanager
+def new_output(path: Path) -> Generator[IO[bytes], None, None]:
+    '''Publish a completed output exclusively, cleaning up failed attempts.'''
+    if os.path.lexists(path):
+        raise click.ClickException(f'Output already exists: {path}')
+
+    # A named file on the destination filesystem is required for atomic publication.
+    temporary = NamedTemporaryFile(mode='w+b', prefix='.frit-', dir=path.parent, delete=False)
+    try:
+        with temporary:
+            yield temporary.file
+        try:
+            os.link(temporary.name, path)
+        except FileExistsError as error:
+            raise click.ClickException(f'Output already exists: {path}') from error
+    finally:
+        os.unlink(temporary.name)
 
 
 @unique

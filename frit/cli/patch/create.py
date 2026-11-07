@@ -8,6 +8,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli.patch.util',
+    'frit.cli.util',
+    'frit.util',
     'pathlib',
     'typing',
 )
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
 import click
 
 from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch
+from ..util import new_output
+from ...util import write_all
 
 
 @click.command('create')
@@ -60,12 +64,14 @@ def create(
     '''Create a patch.
 
        Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
+       PATCHFILE must not already exist.
 
        For a list of supported patch formats, run `frit patch format list`.'''
     with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
         data = get_creatable_patch(ctx, fmt).generate(f1, f2)
 
-    patchfile.write_bytes(data)
+    with new_output(patchfile) as output:
+        write_all(output, data)
 
 
 @click.command('convert')
@@ -111,6 +117,7 @@ def convert(
     '''Convert a patch file from one format to another.
 
        Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
+       OUTPUTFILE must not already exist.
 
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, sfmt)
@@ -120,4 +127,5 @@ def convert(
 
         data = get_creatable_patch(ctx, fmt).convert(patch)
 
-    outputfile.write_bytes(data)
+    with new_output(outputfile) as output:
+        write_all(output, data)

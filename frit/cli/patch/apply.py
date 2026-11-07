@@ -24,7 +24,7 @@ from typing import Final, cast
 import click
 
 from .util import PATCH_ID_TYPE, get_patch
-from ..util import ExitStatus, log_message
+from ..util import ExitStatus, log_message, new_output
 from ...file.patch import ApplyFailed, InvalidSource
 from ...types.file import ROBinaryFile, RWBinaryFile
 
@@ -72,6 +72,7 @@ def apply(
     '''Apply a patch to a file.
 
        Apply PATCHFILE to INPUTFILE and write the result to OUTPUTFILE.
+       OUTPUTFILE must not already exist.
 
        If the patch embeds information about the expected properties
        of the input file, then INPUTFILE will be verified against those
@@ -82,7 +83,7 @@ def apply(
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt)
 
-    with inputfile.open('rb') as infile, outputfile.open('w+b') as outfile:
+    with inputfile.open('rb') as infile, new_output(outputfile) as outfile:
         try:
             patch.apply(
                 cast(ROBinaryFile, infile),
