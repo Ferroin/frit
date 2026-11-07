@@ -7,11 +7,16 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.patch.ups',
+    'io',
     'pytest',
     'typing',
+    'zlib',
 )
 
-from typing import TYPE_CHECKING
+import zlib
+
+from io import BytesIO
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
@@ -21,7 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from gzip import GzipFile
     from pathlib import Path
-    from typing import Final
 
     from frit.types.file import RWBinaryFile
 
@@ -83,6 +87,50 @@ def test_UPSPatch_apply(
         source.seek(offset)
         data = source.read(size)
         assert data == value
+
+
+@pytest.mark.parametrize('source, target, body', (
+    (b'', b'', b''),
+    (b'abc', b'abc', b''),
+    (b'a', b'b', b'\x80\x03\x00'),
+    (b'abc', b'axc', b'\x81\x1a\x00'),
+    (b'abc', b'xbc', b'\x80\x19\x00'),
+    (b'abcde', b'xbcyz', b'\x80\x19\x00\x81\x1d\x1f\x00'),
+    (b'abcde', b'xbcye', b'\x80\x19\x00\x81\x1d\x00'),
+    (b'abc', b'a', b'\x81\x62\x63\x00'),
+    (b'a', b'abc', b'\x81\x62\x63\x00'),
+    (b'a', b'a\0', b''),
+    (b'a\0', b'a', b''),
+))
+def test_generate_records(source: bytes, target: bytes, body: bytes, tmp_path: Path) -> None:
+    '''UPS output MUST follow byuu's spec: https://github.com/btimofeev/UniPatcher/wiki/UPS.'''
+    src = BytesIO(source)
+    tgt = BytesIO(target)
+    src.seek(len(source))
+    tgt.seek(len(target))
+    data = UPSPatch.generate(src, tgt)
+    header = b'UPS1' + bytes((len(source) | 0x80, len(target) | 0x80))
+    checksums = zlib.crc32(source).to_bytes(4, 'little') + zlib.crc32(target).to_bytes(4, 'little')
+    expected = header + body + checksums
+    assert data == expected + zlib.crc32(expected).to_bytes(4, 'little')
+    assert src.tell() == len(source)
+    assert tgt.tell() == len(target)
+    if len(source) == len(target):
+        path = tmp_path / 'generated.ups'
+        path.write_bytes(data)
+        output = tmp_path / 'output'
+        with UPSPatch(path) as patch, output.open('w+b') as destination:
+            patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+        assert output.read_bytes() == target
+
+
+def test_generate_multibyte_offset() -> None:
+    '''The first relative offset MUST count all preceding unchanged bytes.'''
+    source = b'a' * 129 + b'b'
+    target = b'a' * 129 + b'c'
+    data = UPSPatch.generate(BytesIO(source), BytesIO(target))
+    # Size 130 encodes as 02 80, offset 129 as 01 80; b XOR c is 01.
+    assert data[:-0xc] == b'UPS1\x02\x80\x02\x80\x01\x80\x01\x00'
 
 
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
