@@ -261,7 +261,7 @@ class Patch(
            object is attached to.
 
            If the object is not attached to a source file and file is
-           `none`, then return False.'''
+           `None`, then return False.'''
 
     @overload
     def apply(self: Self, source: RWBinaryFile, target: None = None) -> None: ...
