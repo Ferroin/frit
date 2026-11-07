@@ -1188,6 +1188,26 @@ def test_structure_pack_empty() -> None:
         Structure(()).pack((1,))
 
 
+@pytest.mark.parametrize('transform, encoded', (
+    ((0, 1, 2), b'\x12\x34\x56'),
+    ((1, 0, 2), b'\x34\x12\x56'),
+    ((1, 2, 0), b'\x56\x12\x34'),
+))
+def test_structure_pack_transform(transform: tuple[int, ...], encoded: bytes) -> None:
+    '''Packing MUST invert the decoding permutation, including three-cycles.'''
+    structure = Structure((Field(type=FieldType.INTEGER, size=3),), transform=transform)
+    assert structure.pack((0x123456,)) == encoded
+    assert structure.unpack(structure.pack((0x123456,)))[0] == 0x123456
+
+
+def test_structure_pack_transform_multiple_blocks() -> None:
+    '''Encoding MUST apply the inverse permutation to every complete block.'''
+    field = Field(type=FieldType.INTEGER, size=2)
+    structure = Structure((field, field), transform=(1, 0))
+    assert structure.pack((0x1234, 0x5678)) == b'\x34\x12\x78\x56'
+    assert tuple(structure.unpack(structure.pack((0x1234, 0x5678))).values()) == (0x1234, 0x5678)
+
+
 @pytest.mark.parametrize('pack, field, value, message', (
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), -1, 'out of range'),
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), 256, 'out of range'),

@@ -829,4 +829,8 @@ class Structure:
             ret += pack(d, f)
             idx += 1
 
+        if self.transform is not None:
+            inverse = tuple(self.transform.index(i) for i in range(len(self.transform)))
+            return byte_order_transform(bytes(ret), inverse)
+
         return bytes(ret)
