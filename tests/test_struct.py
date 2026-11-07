@@ -891,6 +891,28 @@ def test_pack_beats_integer(case: Sample[int]) -> None:
     assert _pack_beats_integer(case.value, case.field) == case.data
 
 
+def test_beats_integer_length_limit() -> None:
+    '''BEATS integers are limited to 10-byte encodings in both directions.'''
+    field = Field(type=FieldType.BEATS_VARIABLE_INTEGER)
+    largest = (1 << 70) - 1
+    encoded = _pack_beats_integer(largest, field)
+    assert len(encoded) == 10
+    assert _unpack_beats_integer(encoded, field) == (largest, 10)
+    assert _unpack_beats_integer(bytes(9) + b'\x80', field)[1] == 10
+
+    with pytest.raises(ValueError, match='exceeds 10 bytes'):
+        _unpack_beats_integer(bytes(11), field)
+
+    with pytest.raises(ValueError, match='exceeds 10 bytes'):
+        _unpack_beats_integer(bytes(1024 * 1024), field)
+
+    with pytest.raises(ValueError, match='terminator not found'):
+        _unpack_beats_integer(bytes(10), field)
+
+    with pytest.raises(ValueError, match='must fit in 10 bytes'):
+        _pack_beats_integer(1 << 70, field)
+
+
 @pytest.mark.parametrize('case', PACKED_BCD_CASES)
 def test_unpack_packed_bcd(case: Sample[int]) -> None:
     '''Test unpacking FieldType.PACKED_BCD values.'''

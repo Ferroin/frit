@@ -62,6 +62,12 @@ _FLOAT_CHARS: Final = frozendict({
 })
 
 
+# BEATS integers above 70 bits cannot describe real file sizes or offsets,
+# and unbounded encodings make decoding quadratic in the run length.
+_BEATS_INTEGER_MAX_BYTES: Final = 10
+_BEATS_INTEGER_LIMIT: Final = 1 << 70
+
+
 def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
     if list(sorted(transform)) != list(range(0, len(transform))):
         raise ValueError('Invalid transform matrix')
@@ -84,7 +90,8 @@ class FieldType(Enum):
 
        BEATS_VARIABLE_INTEGER indicates a bit-packed variable-width integer as used
        in UPS or BPS patches. The size parameter is ignored. Parsed to
-       an int. Endianness is ignored.
+       an int. Endianness is ignored. Encodings are limited to 10 bytes,
+       so values must be less than 2 ** 70.
 
        PACKED_BCD indicates an unsigned bit-packed fixed-width BCD encoded
        integer. The extra parameter is the number of BCD digits in the
@@ -324,21 +331,18 @@ def _unpack_beats_integer(data: bytes, _field: Field) -> tuple[int, int]:
 
     ret = 0
     shift = 1
-    idx = 0
 
-    while idx < len(data):
-        v = data[idx]
+    for idx, v in enumerate(data[:_BEATS_INTEGER_MAX_BYTES]):
         ret += (v & 0x7f) * shift
 
-        if (v & 0x80) != 0:
-            break
+        if v & 0x80:
+            return (ret, idx + 1)
 
-        shift = shift << 7
+        shift <<= 7
         ret += shift
-        idx += 1
 
-    if idx < len(data):
-        return (ret, idx + 1)
+    if len(data) > _BEATS_INTEGER_MAX_BYTES:
+        raise ValueError(f'Integer exceeds {_BEATS_INTEGER_MAX_BYTES} bytes.')
 
     raise ValueError('Integer terminator not found.')
 
@@ -346,6 +350,9 @@ def _unpack_beats_integer(data: bytes, _field: Field) -> tuple[int, int]:
 def _pack_beats_integer(value: int, _field: Field) -> bytes:
     if value < 0:
         raise ValueError('Values for BEATS_VARIABLE_INTEGER must be non-negative integers')
+
+    if value >= _BEATS_INTEGER_LIMIT:
+        raise ValueError(f'Values for BEATS_VARIABLE_INTEGER must fit in {_BEATS_INTEGER_MAX_BYTES} bytes')
 
     ret = []
 
