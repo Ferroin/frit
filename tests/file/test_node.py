@@ -9,11 +9,14 @@ __lazy_modules__: Final = (
     'concurrent.futures',
     'frit.file.container.zip',
     'frit.file.node',
+    'os',
     'pytest',
     'threading',
     'typing',
     'zipfile',
 )
+
+import os
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -23,7 +26,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.file.container.zip import Zip
-from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, _node_lock, get_node
+from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, Node, _node_lock, get_node
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -101,3 +104,62 @@ def test_empty_archive_children(tmp_path: Path) -> None:
     with ZipFile(path, 'w'):
         pass
     assert not Zip(path).children
+
+
+@pytest.mark.parametrize('portable', (False, True))
+@pytest.mark.parametrize('link_kind', ('file', 'directory', 'root', 'dangling'))
+def test_extract_rejects_links(portable: bool, link_kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Existing links MUST NOT redirect extraction outside its destination.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    victim = outside / 'file'
+    victim.write_bytes(b'preserve')
+    target = tmp_path / 'target'
+    if link_kind == 'root':
+        target.symlink_to(outside, target_is_directory=True)
+    else:
+        target.mkdir()
+        if link_kind == 'directory':
+            (target / 'dir').symlink_to(outside, target_is_directory=True)
+        else:
+            (target / 'file').symlink_to(victim if link_kind == 'file' else outside / 'missing')
+    path = tmp_path / 'links.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('dir/file' if link_kind == 'directory' else 'file', b'replacement')
+    with pytest.raises((OSError, ValueError)):
+        Zip(path).extract_all(target)
+    assert victim.read_bytes() == b'preserve'
+    assert not (outside / 'missing').exists()
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_extract_directories(portable: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Extraction MUST support nested and explicit directories without overwriting files.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        for name, data in (('dir/', b''), ('dir/one', b'1'), ('dir/two', b'2'), ('empty/', b'')):
+            archive.writestr(name, data)
+    target = tmp_path / 'target'
+    Zip(path).extract_all(Node(target))
+    assert (target / 'dir' / 'one').read_bytes() == b'1'
+    assert (target / 'dir' / 'two').read_bytes() == b'2'
+    assert (target / 'empty').is_dir()
+    with pytest.raises(FileExistsError):
+        Zip(path).extract_all(target)
+    assert (target / 'dir' / 'one').read_bytes() == b'1'
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_extract_empty_destination(portable: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Sanitizing a member to an empty path MUST fail rather than open the root.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    path = tmp_path / 'invalid.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('../', b'')
+    with pytest.raises(ValueError, match='empty destination'):
+        Zip(path).extract_all(tmp_path / 'target')

@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frit.types.info',
     'frit.util',
     'frozendict',
+    'os',
     'os.path',
     'pathlib',
     're',
@@ -491,17 +492,62 @@ class Archive(
             self.extract_member(self.default_member, target)
 
     def extract_all(self: Self, target: Path | Node) -> None:
+        '''Extract members without overwriting files or following existing destination links.'''
         if isinstance(target, Node):
             target = target.path
 
+        if target.is_symlink() or target.is_junction():
+            raise ValueError('Extraction directory must not be a link')
         target.mkdir(parents=True, exist_ok=True)
 
-        for member in self.members:
-            p = target / Path(clean_member_path(member))
-            p.parent.mkdir(parents=True, exist_ok=True)
+        # Directory-relative descriptors keep traversal confined even if a
+        # directory is renamed or replaced while extraction is in progress.
+        if os.open in os.supports_dir_fd and hasattr(os, 'O_NOFOLLOW'):
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            root = os.open(target, flags)
+            try:
+                for member in self.members:
+                    self._extract_confined_member(root, member, flags)
+            finally:
+                os.close(root)
+            return
 
-            with p.open('wb') as tgt:
-                self.extract_member(member, tgt)
+        # On hosts without directory-relative opens, reject existing links
+        # in every component and create files exclusively.
+        for member in self.members:
+            parts = Path(clean_member_path(member)).parts
+            if not parts:
+                raise ValueError('Archive member has an empty destination')
+            directory = member.endswith(('/', os.path.sep))
+            parent = target
+            for part in parts if directory else parts[:-1]:
+                parent = parent / part
+                if parent.is_symlink() or parent.is_junction():
+                    raise ValueError('Extraction path must not contain links')
+                parent.mkdir(exist_ok=True)
+            if not directory:
+                with (parent / parts[-1]).open('xb') as output:
+                    self.extract_member(member, output)
+
+    def _extract_confined_member(self: Self, root: int, member: str, flags: int) -> None:
+        '''Extract a member relative to an open directory without following links.'''
+        parts = Path(clean_member_path(member)).parts
+        if not parts:
+            raise ValueError('Archive member has an empty destination')
+        directory = member.endswith(('/', os.path.sep))
+        with contextlib.ExitStack() as stack:
+            parent = root
+            for part in parts if directory else parts[:-1]:
+                try:
+                    os.mkdir(part, dir_fd=parent)
+                except FileExistsError:
+                    pass
+                parent = os.open(part, flags, dir_fd=parent)
+                stack.callback(os.close, parent)
+            if not directory:
+                fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=parent)
+                with os.fdopen(fd, 'wb') as output:
+                    self.extract_member(member, output)
 
     @property
     def default_member(self: Self) -> str | None:
