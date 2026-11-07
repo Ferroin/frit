@@ -810,10 +810,10 @@ def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
                 members = archive.members
                 member_path = ArchiveMemberBase._member_path(path, archive)
 
-                if any((x for x in members if x != member_path and x.startswith(member_path))):
-                    ret = ArchiveMemberDirectory(path)
-                elif member_path in members:
+                if member_path in members:
                     ret = ArchiveMemberFile(path)
+                elif any(Path(member_path) == Path(x) or Path(member_path) in Path(x).parents for x in members):
+                    ret = ArchiveMemberDirectory(path)
                 else:
                     raise ValueError('Path does not exist within archive.')
 

@@ -7,19 +7,23 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'concurrent.futures',
+    'frit.file.container.zip',
     'frit.file.node',
     'pytest',
     'threading',
     'typing',
+    'zipfile',
 )
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 import pytest
 
-from frit.file.node import _node_lock
+from frit.file.container.zip import Zip
+from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, _node_lock, get_node
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,3 +58,23 @@ def test_node_lock_contention(tmp_path: Path) -> None:
                     pass
                 raise ValueError('failure')
         future.result(timeout=5)
+
+
+def test_archive_member_component_matching(tmp_path: Path) -> None:
+    '''Prefix collisions MUST NOT hide files or invent directories.'''
+    path = tmp_path / 'members.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('foo', b'first')
+        archive.writestr('foobar', b'second')
+        archive.writestr('dir/child', b'nested')
+        archive.writestr('empty/', b'')
+    get_node(path, Zip)
+    member = get_node(path / 'foo')
+    assert isinstance(member, ArchiveMemberFile)
+    with member.open('r') as source:
+        assert source.read() == b'first'
+    assert isinstance(get_node(path / 'dir'), ArchiveMemberDirectory)
+    assert isinstance(get_node(path / 'empty'), ArchiveMemberDirectory)
+    for missing in ('fo', 'di', 'missing'):
+        with pytest.raises(ValueError, match='does not exist within archive'):
+            get_node(path / missing)
