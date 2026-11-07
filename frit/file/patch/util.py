@@ -20,13 +20,12 @@ import zlib
 
 from typing import TYPE_CHECKING
 
-from .exceptions import ApplyFailed
 from ...util import file_size
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...types.file import ROBinary, WRBinary
+    from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -67,25 +66,3 @@ def file_crc32(file: ROBinary) -> int:
     file.seek(cur, os.SEEK_SET)
 
     return crc
-
-
-def read_exact(file: ROBinary, size: int) -> bytes:
-    '''Read a bounded region completely, rejecting premature EOF.'''
-    result = bytearray()
-    while len(result) < size:
-        block = file.read(size - len(result))
-        if not block:
-            raise ApplyFailed('Unexpected end of source stream')
-        result.extend(block)
-    return bytes(result)
-
-
-def write_all(file: WRBinary, data: bytes) -> None:
-    '''Write every byte, rejecting stalled or invalid writes.'''
-    offset = 0
-    while offset < len(data):
-        block = data[offset:offset + 65536]
-        count = file.write(block)
-        if count <= 0 or count > len(block):
-            raise ApplyFailed('Target stream did not accept the requested data')
-        offset += count

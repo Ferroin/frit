@@ -20,13 +20,13 @@ import pytest
 
 from frit.file import open_file
 from frit.file.patch.bsdiff import BSDiffPatch
-from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from frit.file.patch.exceptions import InvalidPatch, InvalidSource
 from frit.file.patch.reader import DEFAULT_LIMITS, PatchLimits, Reader
 from frit.file.patch.rup import RUPPatch
 
 from .test_bsdiff import encode
 from .test_rup import entry, header
-from .test_util import ShortStream
+from ...test_util import ShortStream
 
 if TYPE_CHECKING:
     from typing import BinaryIO, Final, Self
@@ -143,7 +143,7 @@ def test_complete_io_and_closed_state(kind: str, tmp_path: Path) -> None:
     source = ShortStream(b'abc')
     patch.apply(cast('RWBinaryFile', source))
     assert source.getvalue() == (b'abc' if kind == 'bsdiff' else b'XYZ')
-    with pytest.raises(ApplyFailed):
+    with pytest.raises(IOError):
         patch.apply(GuardedStream(b'abc', fail=True), cast('RWBinaryFile', BytesIO()))
     patch.close()
     with pytest.raises(ValueError, match='closed'):

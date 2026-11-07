@@ -13,13 +13,12 @@ __lazy_modules__: Final = (
 from abc import abstractmethod
 from dataclasses import dataclass, field
 from hashlib import sha256
-from tempfile import TemporaryFile
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from .base import Patch
-from .exceptions import ApplyFailed, InvalidPatch
-from .util import read_exact, write_all
-from ...util import file_size
+from .exceptions import InvalidPatch
+from ..tempfile import SpooledCompressedTempFile
+from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -105,7 +104,7 @@ class Reader:
         position = self.skip(size)
         try:
             return read_at(self.file, position, size)
-        except ApplyFailed as error:
+        except IOError as error:
             raise InvalidPatch('Truncated patch data') from error
 
     def number(self: Self) -> int:
@@ -135,7 +134,7 @@ class DiskPatch(Patch, base=True):
         try:
             size = file_size(self._file)
             check_limit(size, limits.max_patch_size, 'Patch size')
-            self._storage = cast('RWBinaryFile', TemporaryFile())
+            self._storage = SpooledCompressedTempFile()
             position = self._file.tell()
             try:
                 self._file.seek(0)

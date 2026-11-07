@@ -21,9 +21,8 @@ from typing import TYPE_CHECKING
 
 from .exceptions import InvalidPatch
 from .reader import DiskPatch, Reader, check_limit, read_at
-from .util import read_exact, write_all
 from ...types.format import FormatMatch
-from ...util import file_size
+from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from typing import Final, Self

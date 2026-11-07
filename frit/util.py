@@ -123,6 +123,34 @@ def _stream_position(stream: ROBinary | WRBinary) -> int | None:
     return cast(int, position)
 
 
+def read_exact(file: ROBinary, size: int) -> bytes:
+    '''Read a bounded region completely, rejecting premature EOF.'''
+    result = bytearray()
+
+    while len(result) < size:
+        block = file.read(size - len(result))
+        if not block:
+            raise IOError('Unexpected end of source stream')
+        result.extend(block)
+
+    return bytes(result)
+
+
+def write_all(file: WRBinary, data: bytes, /, *, buffer_size: int = 65536) -> None:
+    '''Write every byte, rejecting stalled or invalid writes.'''
+    offset = 0
+
+    if buffer_size < 0:
+        buffer_size = len(data)
+
+    while offset < len(data):
+        block = data[offset:offset + buffer_size]
+        count = file.write(block)
+        if count <= 0 or count > len(block):
+            raise IOError('Target stream did not accept the requested data')
+        offset += count
+
+
 def copy_file_data(
     source: ROBinary,
     target: WRBinary,
@@ -130,6 +158,7 @@ def copy_file_data(
     source_offset: int = 0,
     target_offset: int = 0,
     buffer_size: int = -1,
+    truncate: bool = False,
     transform: Callable[[bytes], bytes] | None = None,
 ) -> None:
     '''Copy data from source to target.
@@ -143,7 +172,12 @@ def copy_file_data(
        If buffer_size is -1, a sane default will be used.
 
        If either stream is not seekable, then the respective offset
-       will be ignored.'''
+       will be ignored.
+
+       If truncate is True and the target stream has a truncate method,
+       it will be called without any arguments after the copy is done
+       before possibly restoring the original seek offset for the target
+       stream.'''
     if buffer_size == -1:
         if transform is not None:
             buffer_size = 128 * 1024
@@ -187,10 +221,13 @@ def copy_file_data(
         if transform is not None:
             buf = transform(buf)
 
-        target.write(buf)
+        write_all(target, buf, buffer_size=buffer_size)
 
     if scur is not None:
         source.seek(scur, os.SEEK_SET)
+
+    if truncate and hasattr(target, 'truncate'):
+        target.truncate()
 
     if tcur is not None:
         cast('WRBinaryFile', target).seek(tcur, os.SEEK_SET)
@@ -206,4 +243,6 @@ __all__: Final = (
     'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
+    'read_exact',
+    'write_all',
 )

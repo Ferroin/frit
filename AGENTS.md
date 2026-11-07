@@ -172,6 +172,9 @@ when documenting enforceable rules:
   with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
 - Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for this purpose in
   `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
+- When temporary storage of data in a file-like object is required, `frit.file.tempfile.SpooledCompressedTempFile()` SHOULD be used.
+- When copying data between two file-like objects, `frit.util.copy_file_data()` SHOULD be used.
+- Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a dedicated file for shared helper code.
 
 ## Handling dependencies and version compatibility
 

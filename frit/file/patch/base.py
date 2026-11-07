@@ -29,17 +29,17 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import TemporaryFile
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
 from frozendict import frozendict
 
 from .exceptions import InvalidPatch, InvalidSource
-from .util import write_all
+from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
+from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -105,7 +105,7 @@ class Patch(
 
         self._source = source
         self._offset = 0
-        self._temp: RWBinaryFile | None = None
+        self._temp: SpooledCompressedTempFile | None = None
         self._temp_populated = False
 
         if self._source is not None:
@@ -293,20 +293,15 @@ class Patch(
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
         '''Apply the patch to a given source file in-place.
 
-           By default, this creates a disk-backed temporary target,
-           runs _apply(), then rewrites and truncates the source using
-           bounded transfers that handle partial writes.
+           By default, this creates a temporary target, runs _apply(),
+           then rewrites and truncates the source using bounded transfers
+           that handle partial writes.
 
            Subclasses can provide their own implementation of this method
            to allow for optimized in-place patching.'''
-        with TemporaryFile() as f:
-            self._apply(source, cast(RWBinaryFile, f))
-            f.seek(0)
-            source.seek(0)
-            while block := f.read(65536):
-                write_all(source, block)
-            source.truncate()
-            source.seek(0)
+        with SpooledCompressedTempFile() as f:
+            self._apply(source, f)
+            copy_file_data(f, source, buffer_size=65536, truncate=True)
 
     def _read(self: Self, size: int, /) -> bytes:
         '''Actual implementation of reading data for read().
@@ -327,11 +322,12 @@ class Patch(
            be no larger than the amount of data remaining in the file.
 
            The default implementation uses _apply() to create a
-           disk-backed snapshot, then reads the data from that.'''
+           temporary file with the patch applied, then reads the data
+           from that.'''
         assert self._source is not None
 
         if self._temp is None:
-            self._temp = cast(RWBinaryFile, TemporaryFile())
+            self._temp = SpooledCompressedTempFile()
 
         if not self._temp_populated:
             self._apply(self._source, self._temp)

@@ -29,9 +29,8 @@ from frozendict import frozendict
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .reader import DEFAULT_LIMITS, DiskPatch, PatchLimits, Payload, Reader, check_limit, read_at
 from .rup_rom import ROMImage, normalize
-from .util import read_exact, write_all
 from ...types.format import FormatMatch
-from ...util import file_size
+from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from typing import Final, Self

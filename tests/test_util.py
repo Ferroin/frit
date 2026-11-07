@@ -21,13 +21,34 @@ import pytest
 
 import frit.util as export_module
 
-from frit.util import bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic, is_3_adic, is_n_adic, is_power_of_two
+from frit.util import (bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic,
+                       is_3_adic, is_n_adic, is_power_of_two, read_exact, write_all)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Buffer, Callable
     from pathlib import Path
 
     from frit.types.file import ROBinary, WRBinary
+
+
+class ShortStream(BytesIO):
+    __slots__ = ()
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        return super().read(1 if size is None or size < 0 else min(size, 1))
+
+    def write(self: Self, data: Buffer, /) -> int:
+        return super().write(bytes(data)[:1])
+
+
+class BrokenWriter:
+    __slots__ = ('count',)
+
+    def __init__(self: Self, count: int) -> None:
+        self.count = count
+
+    def write(self: Self, data: bytes) -> int:
+        return self.count
 
 
 @pytest.mark.parametrize('v', (
@@ -259,3 +280,20 @@ def test_declared_exports() -> None:
     '''Every declared public export MUST be available at runtime.'''
     for name in export_module.__all__:
         assert hasattr(export_module, name), name
+
+
+def test_partial_transfers() -> None:
+    assert read_exact(ShortStream(b'abc'), 3) == b'abc'
+    assert read_exact(ShortStream(), 0) == b''
+    with pytest.raises(IOError):
+        read_exact(ShortStream(b'ab'), 3)
+    output = ShortStream()
+    write_all(output, b'abc')
+    assert output.getvalue() == b'abc'
+    write_all(output, b'')
+
+
+@pytest.mark.parametrize('count', (0, -1, 4))
+def test_stalled_writes(count: int) -> None:
+    with pytest.raises(IOError):
+        write_all(BrokenWriter(count), b'abc')
