@@ -65,7 +65,7 @@ SMS_FILE_SIZE: Final = FileSizeConstraint(
 )
 
 CM_HEADER_REGEX: Final = re.compile(rb'''
-.  # ROM bank count
+[\x01-\xff]  # ROM bank count, which is never zero
 ''' + _BCD_BYTE + rb'''{5}  # Release date
 ..  # Checksum
 ..  # Checksum complement

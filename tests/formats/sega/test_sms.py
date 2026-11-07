@@ -300,10 +300,10 @@ def test_sdsc_header(get_test_data: Callable[[str], Path]) -> None:
     assert MasterSystem.file_match(path) == FormatMatch.FULL_MATCH
 
 
-def codemasters_rom(tmp_path: Path, corrupt: bool = False) -> Path:
+def codemasters_rom(tmp_path: Path, corrupt: bool = False, banks: int = 2) -> Path:
     '''Build a 32 KiB ROM with a Codemasters header from https://www.smspower.org/Development/ROMHeader.'''
     data = bytearray(bytes(range(256)) * 128)
-    data[0x7fe0] = 2  # Two 16 KiB banks.
+    data[0x7fe0] = banks
     data[0x7fe1:0x7fe6] = b'\x31\x08\x93\x10\x59'  # 31 August 1993, 10:59, in BCD.
     data[0x7fe6:0x7ff0] = bytes(10)
     data[0x7ff0:0x8000] = b'TMR SEGA' + bytes(6) + b'\x10\x4c'
@@ -348,3 +348,13 @@ def test_sdsc_version_minor_digits(major: int, minor: int, expected: str, header
     '''SDSC minor versions MUST keep both BCD digits (https://www.smspower.org/Development/SDSCHeader).'''
     header = header_factory(frozendict({'Major Version': major, 'Minor Version': minor}))
     assert sms._parse_sdsc_version(header) == expected
+
+
+def test_codemasters_header_requires_banks(tmp_path: Path) -> None:
+    '''A zero bank count MUST NOT identify a Codemasters header, even with a consistent checksum.'''
+    assert CM_NAME not in MasterSystem(codemasters_rom(tmp_path, banks=0)).headers
+    blank = bytearray(0x8000)
+    blank[0x7ff0:0x8000] = b'TMR SEGA' + bytes(6) + b'\x10\x4c'
+    path = tmp_path / 'blank.sms'
+    path.write_bytes(blank)
+    assert CM_NAME not in MasterSystem(path).headers
