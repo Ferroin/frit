@@ -554,7 +554,8 @@ def _parse_sdsc_version(header: BaseHeader) -> str:
     major = header.fields.get_value(int, 'Major Version')
     minor = header.fields.get_value(int, 'Minor Version')
 
-    return f'{major}.{minor}'
+    # The minor version is a two-digit BCD byte, so 1.05 is stored as 01 05.
+    return f'{major}.{minor:02}'
 
 
 def _parse_sdsc_build_date(header: BaseHeader) -> str:

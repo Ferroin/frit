@@ -341,3 +341,10 @@ def test_header_regex_logo(regex: re.Pattern[bytes], raw: bytes) -> None:
     '''Header regexes MUST require the literal TMR SEGA logo, including its space.'''
     assert regex.fullmatch(raw + b'TMR SEGA')
     assert not regex.fullmatch(raw[:-1] + b'TMRSEGA')
+
+
+@pytest.mark.parametrize('major, minor, expected', ((1, 5, '1.05'), (0, 36, '0.36'), (10, 46, '10.46')))
+def test_sdsc_version_minor_digits(major: int, minor: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''SDSC minor versions MUST keep both BCD digits (https://www.smspower.org/Development/SDSCHeader).'''
+    header = header_factory(frozendict({'Major Version': major, 'Minor Version': minor}))
+    assert sms._parse_sdsc_version(header) == expected
