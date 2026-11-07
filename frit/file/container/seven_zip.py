@@ -66,14 +66,20 @@ class _7zIO(py7zr.Py7zIO):
 
 
 class _Factory(py7zr.WriterFactory):
+    '''Writer factory that accepts only the requested archive member.'''
     __slots__ = (
         '__file',
+        '__member',
     )
 
-    def __init__(self: Self, file: SpooledCompressedTempFile) -> None:
+    def __init__(self: Self, file: SpooledCompressedTempFile, member: str) -> None:
         self.__file = file
+        self.__member = member
 
-    def create(self: Self, _filename: str) -> _7zIO:
+    def create(self: Self, filename: str) -> _7zIO:
+        if filename != self.__member:
+            raise RuntimeError(f'Unexpected 7-Zip member extracted: {filename}')
+
         return _7zIO(self.__file)
 
 
@@ -105,8 +111,25 @@ class SevenZip(
         return self.__archive.namelist()
 
     def open_member(self: Self, member: str) -> SpooledCompressedTempFile:
+        '''Extract one member into a temporary file positioned at its start.
+
+           Directory members produce an empty file.'''
+        if member not in self.members:
+            raise KeyError(member)
+
         ret = SpooledCompressedTempFile()
-        self.__archive.extract(member, factory=_Factory(ret))
+
+        try:
+            self.__archive.reset()
+            self.__archive.extract(targets=[member], factory=_Factory(ret, member))
+            ret.seek(0)
+        except BaseException:
+            ret.close()
+            raise
+        finally:
+            # py7zr requires a reset before the archive can be read again.
+            self.__archive.reset()
+
         return ret
 
     @classmethod
