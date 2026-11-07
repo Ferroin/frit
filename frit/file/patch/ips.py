@@ -369,7 +369,7 @@ class IPSPatch(
             a1 = r.start - self._offset
             a2 = r.start - record.range[0]
 
-            ret[a1:len(r)] = record.data[a2:len(r)]
+            ret[a1:a1 + len(r)] = record.data[a2:a2 + len(r)]
 
         self._offset += size
 

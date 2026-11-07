@@ -150,6 +150,26 @@ def test_generate_rle_value(value: int, at_eof: bool, tmp_path: Path) -> None:
     assert output.read_bytes() == target
 
 
+@pytest.mark.parametrize('records, expected', (
+    (b'\x00\x00\x02\x00\x02XY', b'abXYef'),
+    (b'\x00\x00\x02\x00\x02XY\x00\x00\x03\x00\x01Z', b'abXZef'),
+    (b'\x00\x00\x02\x00\x00\x00\x02X', b'abXXef'),
+))
+def test_read_all_overlaps(records: bytes, expected: bytes, tmp_path: Path) -> None:
+    '''Reads MUST match IPS replacements for every overlap (https://zerosoft.zophar.net/ips.php).'''
+    path = tmp_path / 'overlap.ips'
+    path.write_bytes(b'PATCH' + records + b'EOF')
+    with IPSPatch(path, BytesIO(b'abcdef')) as patch:
+        assert patch.read() == expected
+        assert patch.tell() == len(expected)
+        for start in range(len(expected) + 1):
+            for size in range(len(expected) + 2):
+                patch.seek(start)
+                result = patch.read(size)
+                assert result == expected[start:start + size]
+                assert patch.tell() == start + len(result)
+
+
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
 def test_IPSPatch_read(
     s: int,
