@@ -424,3 +424,15 @@ def test_BPSPatch_read(
         bps.seek(offset)
         data = bps.read(size)
         assert data == value
+
+
+def test_file_info_position_independent(tmp_path: Path) -> None:
+    '''Matching and parsing a FileObjectInfo positioned at EOF use the complete patch.'''
+    path = tmp_path / 'patch.bps'
+    path.write_bytes(BPSPatch.generate(BytesIO(b'A' * 16), BytesIO(b'B' * 16)))
+    info = open_file(path)
+    end = info.file.seek(0, 2)
+    assert BPSPatch.file_match(info) == FormatMatch.FULL_MATCH
+    assert info.file.tell() == end
+    with BPSPatch(info) as patch, BPSPatch(path) as expected:
+        assert patch == expected

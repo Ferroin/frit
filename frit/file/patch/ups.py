@@ -34,7 +34,7 @@ from frozendict import frozendict
 
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource
-from .util import file_crc32
+from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
@@ -179,6 +179,7 @@ class UPSPatch(
         super().__init__(patch, source)
         self._records: list[UPSRecord] = []
 
+        self._file.seek(0, os.SEEK_SET)
         data = self._file.read(-1)
 
         header = UPS_HEADER.unpack(data)
@@ -268,7 +269,7 @@ class UPSPatch(
 
     @classmethod
     def _match_format(cls: type[UPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
-        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+        patch_data = read_patch_data(file)
 
         if len(patch_data) < 18:
             return FormatMatch.NO_MATCH

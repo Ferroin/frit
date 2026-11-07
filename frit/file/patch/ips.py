@@ -34,7 +34,7 @@ from frozendict import frozendict
 
 from .base import CreatablePatch
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
-from .util import range_overlap
+from .util import range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
@@ -313,7 +313,7 @@ class IPSPatch(
 
     @classmethod
     def _match_format(cls: type[IPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
-        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+        patch_data = read_patch_data(file)
         magic = patch_data[:5]
         eof = patch_data[-3:]
 

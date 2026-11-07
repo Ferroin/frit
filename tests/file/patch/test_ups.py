@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.types.format',
+    'frit.file',
     'frit.file.patch.ups',
     'io',
     'pytest',
@@ -20,7 +22,9 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
+from frit.file import open_file
 from frit.file.patch.ups import UPSPatch
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -150,3 +154,15 @@ def test_UPSPatch_read(
         ups.seek(offset)
         data = ups.read(size)
         assert data == value
+
+
+def test_file_info_position_independent(tmp_path: Path) -> None:
+    '''Matching and parsing a FileObjectInfo positioned at EOF use the complete patch.'''
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(UPSPatch.generate(BytesIO(b'A' * 16), BytesIO(b'B' * 16)))
+    info = open_file(path)
+    end = info.file.seek(0, 2)
+    assert UPSPatch.file_match(info) == FormatMatch.FULL_MATCH
+    assert info.file.tell() == end
+    with UPSPatch(info) as patch, UPSPatch(path) as expected:
+        assert patch == expected

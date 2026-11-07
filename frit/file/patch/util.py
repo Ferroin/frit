@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.util',
     'logging',
     'os',
+    'pathlib',
     'typing',
     'zlib',
 )
@@ -18,6 +19,7 @@ import logging
 import os
 import zlib
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...util import file_size
@@ -25,6 +27,7 @@ from ...util import file_size
 if TYPE_CHECKING:
     from typing import Final
 
+    from .. import FileObjectInfo
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -45,6 +48,23 @@ def range_overlap(r1: range, r2: range) -> range | None:
         return None
 
     return range(start, end)
+
+
+def read_patch_data(file: Path | FileObjectInfo) -> bytes:
+    '''Read a complete patch from a path or from the start of a FileObjectInfo stream.
+
+       The stream position is restored afterwards, because the stream is
+       shared with other format matchers and with the open_file() cache.'''
+    if isinstance(file, Path):
+        return file.read_bytes()
+
+    position = file.file.tell()
+
+    try:
+        file.file.seek(0, os.SEEK_SET)
+        return file.file.read(-1)
+    finally:
+        file.file.seek(position, os.SEEK_SET)
 
 
 def file_crc32(file: ROBinary) -> int:

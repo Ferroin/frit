@@ -38,7 +38,7 @@ from frozendict import frozendict
 
 from .base import CreatablePatch
 from .exceptions import ApplyFailed, InvalidSource
-from .util import file_crc32
+from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
@@ -172,6 +172,7 @@ class BPSPatch(
         super().__init__(patch, source)
         self._actions: list[BPSAction] = []
 
+        self._file.seek(0, os.SEEK_SET)
         data = self._file.read(-1)
 
         header = BEATS_HEADER.unpack(data)
@@ -288,15 +289,7 @@ class BPSPatch(
 
     @classmethod
     def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
-        if isinstance(file, Path):
-            patch_data = file.read_bytes()
-        else:
-            position = file.file.tell()
-            try:
-                file.file.seek(0, os.SEEK_SET)
-                patch_data = file.file.read(-1)
-            finally:
-                file.file.seek(position, os.SEEK_SET)
+        patch_data = read_patch_data(file)
 
         if len(patch_data) < 19:
             return FormatMatch.NO_MATCH
