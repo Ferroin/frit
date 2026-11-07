@@ -288,17 +288,25 @@ class BPSPatch(
 
     @classmethod
     def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
-        patch_data = file.read_bytes() if isinstance(file, Path) else file.file.read(-1)
+        if isinstance(file, Path):
+            patch_data = file.read_bytes()
+        else:
+            position = file.file.tell()
+            try:
+                file.file.seek(0, os.SEEK_SET)
+                patch_data = file.file.read(-1)
+            finally:
+                file.file.seek(position, os.SEEK_SET)
 
         if len(patch_data) < 19:
             return FormatMatch.NO_MATCH
 
-        header = BEATS_HEADER.unpack(patch_data)
+        # Check the magic directly instead of parsing the header, because
+        # malformed variable-length header fields raise ValueError.
         trailer = BEATS_TRAILER.unpack(patch_data[-BEATS_TRAILER_SIZE:])
-        magic = cast(bytes, header['magic'])
         csum = cast(int, trailer['patch_checksum'])
 
-        head_match = magic == b'BPS1'
+        head_match = patch_data[:4] == b'BPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
         ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
 

@@ -329,6 +329,31 @@ def test_format_detection(suffix: str, corruption: str, expected: FormatMatch, f
             BPSPatch(path)
 
 
+@pytest.mark.parametrize('data', (
+    b'PATCH' + bytes(0x20) + b'EOF',
+    b'UPS1' + bytes((0x80, 0x80)) + bytes(0x20),
+    b'BPS1' + bytes(0x20),
+    b'BPS1' + b'\xff' * 0x20,
+))
+@pytest.mark.parametrize('file_info', (False, True))
+def test_format_detection_malformed_header(data: bytes, file_info: bool, tmp_path: Path) -> None:
+    '''Non-BPS data and malformed BPS headers are rejected without raising.'''
+    path = tmp_path / 'patch.bps'
+    path.write_bytes(data)
+    file = open_file(path) if file_info else path
+    assert BPSPatch.file_match(file) == FormatMatch.BAD_STRUCTURE
+
+
+def test_format_detection_restores_position(tmp_path: Path) -> None:
+    '''Matching a FileObjectInfo reads from the start and restores the stream position.'''
+    path = tmp_path / 'patch.bps'
+    path.write_bytes(synthetic_patch(b'', b'', b''))
+    info = open_file(path)
+    info.file.seek(5)
+    assert BPSPatch.file_match(info) == FormatMatch.FULL_MATCH
+    assert info.file.tell() == 5
+
+
 def test_equality_and_hash(tmp_path: Path) -> None:
     '''Equivalent parsed patches compare and hash equally, independent of their paths.'''
     path = tmp_path / 'one.bps'
