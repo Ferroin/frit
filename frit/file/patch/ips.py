@@ -416,7 +416,7 @@ class IPSPatch(
 
             tgt_byte = target.read(1)
 
-            if src_byte != tgt_byte:
+            if src_byte != tgt_byte or idx >= ssz:
                 if changed_data == bytearray():
                     first_changed = idx
 
@@ -437,6 +437,9 @@ class IPSPatch(
                 if len(changed_data) == max_record:
                     change_end = True
             elif changed_data:
+                change_end = True
+
+            if idx == tsz - 1 and changed_data:
                 change_end = True
 
             if change_end:

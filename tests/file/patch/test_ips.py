@@ -7,11 +7,13 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.patch.ips',
+    'io',
     'pytest',
     'typing',
 )
 
-from typing import TYPE_CHECKING
+from io import BytesIO
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
@@ -21,7 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from gzip import GzipFile
     from pathlib import Path
-    from typing import Final
 
     from frit.types.file import RWBinaryFile
 
@@ -104,6 +105,32 @@ def test_IPSPatch_apply(
         source.seek(offset)
         data = source.read(size)
         assert data == value
+
+
+@pytest.mark.parametrize('source, target, offset, replacement', (
+    (b'a', b'b', 0, b'b'),
+    (b'abc', b'abX', 2, b'X'),
+    (b'abc', b'XYZ', 0, b'XYZ'),
+    (b'a', b'aXY', 1, b'XY'),
+    (b'a', b'a\0', 1, b'\0'),
+))
+def test_generate_changed_suffix(source: bytes, target: bytes, offset: int, replacement: bytes, tmp_path: Path) -> None:
+    '''Generation MUST flush a literal region at EOF (https://zerosoft.zophar.net/ips.php).'''
+    data = IPSPatch.generate(BytesIO(source), BytesIO(target))
+    expected = b'PATCH' + offset.to_bytes(3, 'big') + len(replacement).to_bytes(2, 'big') + replacement + b'EOF'
+    assert data == expected
+    path = tmp_path / 'suffix.ips'
+    path.write_bytes(data)
+    output = tmp_path / 'output'
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == target
+
+
+def test_generate_no_changes() -> None:
+    '''An unchanged input MUST NOT gain an empty trailing record.'''
+    assert IPSPatch.generate(BytesIO(b'abc'), BytesIO(b'abc')) == b'PATCHEOF'
+    assert IPSPatch.generate(BytesIO(), BytesIO()) == b'PATCHEOF'
 
 
 @pytest.mark.parametrize('s, p, e', VALID_PATCHES)
