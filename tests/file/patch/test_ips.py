@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.patch.ips',
+    'frit.file.patch.exceptions',
     'io',
     'pytest',
     'typing',
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
+from frit.file.patch.exceptions import InvalidTarget
 from frit.file.patch.ips import IPSPatch
 
 if TYPE_CHECKING:
@@ -131,6 +133,19 @@ def test_generate_no_changes() -> None:
     '''An unchanged input MUST NOT gain an empty trailing record.'''
     assert IPSPatch.generate(BytesIO(b'abc'), BytesIO(b'abc')) == b'PATCHEOF'
     assert IPSPatch.generate(BytesIO(), BytesIO()) == b'PATCHEOF'
+
+
+@pytest.mark.parametrize('target', (b'', b'a', b'XY'))
+def test_generate_rejects_shrink(target: bytes) -> None:
+    '''Unsupported truncation MUST fail before changing either stream cursor.'''
+    source = BytesIO(b'abc')
+    destination = BytesIO(target)
+    source.seek(1)
+    destination.seek(len(target))
+    with pytest.raises(InvalidTarget):
+        IPSPatch.generate(source, destination)
+    assert source.tell() == 1
+    assert destination.tell() == len(target)
 
 
 @pytest.mark.parametrize('value', (0, 1, 0x62, 0xff))

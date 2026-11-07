@@ -92,7 +92,7 @@ The following ROM formats are planned to be supported in the future:
 |:--- |:---:|:---:|:---:|:--- |
 | BSDiff | `.bsdiff`, `.bdf` | ✔ | ✘ | BSDIFF40, including signed source seeks and all three bzip2 streams. No source checksum. |
 | BPS | `.bps` | ✔ | ✔ | Generated patches contain no metadata. |
-| IPS / IPS32 | `.ips` | ✔ | ✔ | Patch generation will autodetect whether IPS32 is required, and use regular IPS if IPS32 is not required. |
+| IPS / IPS32 | `.ips` | ✔ | ✔ | Patch generation automatically selects IPS32 when required. Shrinking targets are rejected; truncation extensions are not supported. |
 | RUP / NINJA 2.0 | `.rup` | ✔ | ✘ | Reversible XOR, size changes, MD5 validation, metadata, multi-file entries, and ROM normalization. |
 | UPS | `.ups` | ✔ | ✔ | — |
 | VCDIFF / xdelta3 | `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3` | ✔ | ✔ | Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches without checksums. `frit patch check` cannot confirm source contents; checksummed patches validate output when applied. |

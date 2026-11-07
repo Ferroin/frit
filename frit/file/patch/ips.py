@@ -383,7 +383,9 @@ class IPSPatch(
            size, but IPS32 can be forced by setting 'ips32' in the flags
            to True.
 
-           RLE records are handled specially to optimize for patch size.'''
+           RLE records are handled specially to optimize for patch size.
+           Shrinking targets raise InvalidTarget because truncation extensions
+           are not supported.'''
         ips32 = flags.get('ips32', False)
         min_rle_split: Final = 8
         min_rle: Final = 4
@@ -398,7 +400,7 @@ class IPSPatch(
         elif ssz > (2 ** 24) - 1:
             ips32 = True
 
-        if tsz > ssz + max_record:
+        if tsz < ssz or tsz > ssz + max_record:
             raise InvalidTarget
 
         regions: list[IPSRecord | IPSRLERecord] = []
