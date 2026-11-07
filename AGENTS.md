@@ -13,6 +13,7 @@ when documenting enforceable rules:
 ## Scope of Work
 
 - Individual commits SHOULD be concise logical groups of changes.
+- Commit messages for commits authored by AI MUST include `Co-Authored-By:` lines recording the models used.
 - Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
 - Commits that add new code that requires new tests MUST include those tests.
 - Work SHOULD NOT be performed directly on the main branch unless the user explicitly asks for it. If necessary, a new branch SHOULD be created
