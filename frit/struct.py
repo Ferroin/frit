@@ -814,6 +814,9 @@ class Structure:
 
     def pack(self: Self, data: Sequence[int | float | bytes | Sequence[bool | int]]) -> bytes:
         '''Pack the specified data into a structure.'''
+        if len(data) != len(self.fields):
+            raise ValueError('Incorrect number of fields for structure')
+
         idx = 0
         ret = bytearray()
 

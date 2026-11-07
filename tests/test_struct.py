@@ -1171,6 +1171,23 @@ def test_structure_validation() -> None:
         Structure((field,), transform=(1, 1))
 
 
+@pytest.mark.parametrize('values', ((), (1,), (1, 2, 3)))
+def test_structure_pack_arity(values: tuple[int, ...]) -> None:
+    '''Packing MUST reject missing and surplus values.'''
+    field = Field(type=FieldType.INTEGER, size=1)
+    structure = Structure((field, field))
+    with pytest.raises(ValueError, match='Incorrect number of fields'):
+        structure.pack(values)
+    assert structure.pack((1, 2)) == b'\x01\x02'
+
+
+def test_structure_pack_empty() -> None:
+    '''An empty structure MUST accept exactly zero values.'''
+    assert Structure(()).pack(()) == b''
+    with pytest.raises(ValueError, match='Incorrect number of fields'):
+        Structure(()).pack((1,))
+
+
 @pytest.mark.parametrize('pack, field, value, message', (
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), -1, 'out of range'),
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), 256, 'out of range'),
