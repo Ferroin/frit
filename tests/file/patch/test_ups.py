@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.patch.bps',
     'frit.file.patch.exceptions',
     'frit.types.format',
     'frit.file',
@@ -23,7 +24,10 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
+import frit.file.patch.ups as ups_module
+
 from frit.file import open_file
+from frit.file.patch.bps import BPSPatch
 from frit.file.patch.exceptions import ApplyFailed, InvalidSource
 from frit.file.patch.ups import UPSPatch
 from frit.types.format import FormatMatch
@@ -216,3 +220,29 @@ def test_apply_rejects_source(source: bytes, tmp_path: Path) -> None:
     with UPSPatch(path) as patch, output.open('w+b') as destination:
         with pytest.raises(InvalidSource):
             patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+
+
+def test_convert_checksum_count(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Converting a UPS patch MUST NOT checksum the source once per read.'''
+    source = bytes(range(256)) * 256
+    target = bytearray(source)
+    target[100:200] = bytes(100)
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(UPSPatch.generate(BytesIO(source), BytesIO(bytes(target))))
+    calls = [0]
+    original = ups_module.file_crc32
+
+    def counting(file: BytesIO) -> int:
+        calls[0] += 1
+        return original(file)
+
+    monkeypatch.setattr(ups_module, 'file_crc32', counting)
+    with UPSPatch(path, BytesIO(source)) as patch:
+        converted = BPSPatch.convert(patch)
+    assert calls[0] <= 5
+    output = tmp_path / 'output'
+    converted_path = tmp_path / 'converted.bps'
+    converted_path.write_bytes(converted)
+    with BPSPatch(converted_path) as bps, output.open('w+b') as destination:
+        bps.apply(BytesIO(source), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == bytes(target)

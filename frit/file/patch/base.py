@@ -75,7 +75,11 @@ class Patch(
 
        The current file offset for the file-like API is stored in the
        self._offset property for access by subclasses implementing the
-       read() and seek() methods.'''
+       read() and seek() methods.
+
+       The attached source is verified once, on the first read() or
+       conversion, and the result is cached for the lifetime of the
+       patch. Callers MUST NOT modify an attached source after that.'''
     __slots__ = (
         '_file',
         '_path',
@@ -84,6 +88,7 @@ class Patch(
         '_size',
         '_source',
         '_source_size',
+        '_source_verified',
         '_temp',
         '_temp_populated',
     )
@@ -104,6 +109,7 @@ class Patch(
             self._ref = patch
 
         self._source = source
+        self._source_verified = False
         self._offset = 0
         self._temp: SpooledCompressedTempFile | None = None
         self._temp_populated = False
@@ -170,6 +176,20 @@ class Patch(
     def writable(self: Self) -> bool:
         self._check_closed()
         return False
+
+    def _check_source(self: Self) -> None:
+        '''Verify the attached source once, raising InvalidSource on mismatch.
+
+           Only successful verification is cached, so a failed check is
+           repeated on the next call.'''
+        if self._source is None:
+            raise OSError('No source file attached to patch file.')
+
+        if not self._source_verified:
+            if not self.verify():
+                raise InvalidSource('Source file size or checksum does not match patch.')
+
+            self._source_verified = True
 
     def _check_closed(self: Self) -> None:
         if self.closed:
@@ -315,7 +335,8 @@ class Patch(
 
            Patch.read() will call this method if and only if:
            - The patch instance actually has a source file attached to it.
-           - The Patch.verify() method passes on the source file.
+           - The Patch.verify() method has passed on the source file. This
+             is checked once and then cached for the lifetime of the patch.
            - The size argument for Patch.read() is not 0.
 
            The size argument will always be >= 1, and will also always
@@ -341,11 +362,7 @@ class Patch(
     def read(self: Self, size: int | None = -1, /) -> bytes:
         '''Read data from the source file as if it had the patch applied.'''
         self._check_closed()
-        if self._source is None:
-            raise OSError('No source file attached to patch file.')
-
-        if not self.verify():
-            raise InvalidSource('Source file size or checksum does not match patch.')
+        self._check_source()
 
         assert self._size is not None
 
@@ -420,10 +437,7 @@ class CreatablePatch(
 
            Subclasses may choose to provide an alternative implementation
            that is more optimal for certain source patch types.'''
-        if patch.source is None:
-            raise OSError('No source file attached to patch file.')
-
-        if not patch.verify():
-            raise InvalidSource('Source file size or checksum does not match patch.')
+        patch._check_source()
+        assert patch.source is not None
 
         return cls.generate(patch.source, patch, flags)
