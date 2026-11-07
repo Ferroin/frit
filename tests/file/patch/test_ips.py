@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.patch.bps',
     'frit.types.format',
     'frit.file',
     'frit.file.patch.ips',
@@ -21,6 +22,7 @@ from typing import TYPE_CHECKING, Final, cast
 import pytest
 
 from frit.file import open_file
+from frit.file.patch.bps import BPSPatch
 from frit.file.patch.exceptions import InvalidTarget
 from frit.file.patch.ips import IPSPatch
 from frit.types.format import FormatMatch
@@ -218,3 +220,40 @@ def test_file_info_position_independent(tmp_path: Path) -> None:
     assert info.file.tell() == end
     with IPSPatch(info) as patch, IPSPatch(path) as expected:
         assert patch == expected
+
+
+@pytest.mark.parametrize('records, expected', (
+    (b'\x00\x00\x04\x00\x03XYZ', b'abcdXYZ'),
+    (b'\x00\x00\x06\x00\x02XY', b'abcd\0\0XY'),
+    (b'\x00\x00\x02\x00\x00\x00\x04R', b'abRRRR'),
+    (b'\x00\x00\x05\x00\x01X\x00\x00\x01\x00\x01Y', b'aYcd\0X'),
+    (b'', b'abcd'),
+))
+def test_read_extends_source(records: bytes, expected: bytes, tmp_path: Path) -> None:
+    '''Records past the source EOF MUST extend reads (https://zerosoft.zophar.net/ips.php).'''
+    path = tmp_path / 'extend.ips'
+    path.write_bytes(b'PATCH' + records + b'EOF')
+    output = tmp_path / 'output'
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == expected
+    with IPSPatch(path, BytesIO(b'abcd')) as patch:
+        assert patch.size == len(expected)
+        assert patch.read() == expected
+        for start in range(len(expected) + 1):
+            for size in range(len(expected) + 2):
+                patch.seek(start)
+                assert patch.read(size) == expected[start:start + size]
+
+
+def test_convert_extending_patch(tmp_path: Path) -> None:
+    '''Converting an extending IPS patch MUST preserve the extended data.'''
+    path = tmp_path / 'extend.ips'
+    path.write_bytes(b'PATCH\x00\x00\x04\x00\x03XYZEOF')
+    converted = tmp_path / 'converted.bps'
+    with IPSPatch(path, BytesIO(b'abcd')) as patch:
+        converted.write_bytes(BPSPatch.convert(patch))
+    output = tmp_path / 'output'
+    with BPSPatch(converted) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', destination))
+    assert output.read_bytes() == b'abcdXYZ'

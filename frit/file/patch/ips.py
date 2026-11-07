@@ -215,7 +215,6 @@ class IPSPatch(
        file.'''
     __slots__ = (
         '_records',
-        '_patched_ranges',
     )
 
     def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
@@ -223,7 +222,6 @@ class IPSPatch(
 
         self._records: list[IPSRecord | IPSRLERecord] = []
         self._size = self._source_size
-        self._patched_ranges: list[range] = []
 
         self._file.seek(0)
         data = self._file.read(-1)
@@ -281,6 +279,10 @@ class IPSPatch(
                 ))
 
             offset += d.size
+
+        # Records may write past the end of the source, extending the patched file.
+        if self._source_size is not None:
+            self._size = max(self._source_size, max((record.range.stop for record in self._records), default=0))
 
     def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):
@@ -356,7 +358,8 @@ class IPSPatch(
         region = range(self._offset, self._offset + size)
 
         self._source.seek(self._offset)
-        ret = bytearray(self._source.read(size))
+        # Bytes past the end of the source read as zero until a record writes them.
+        ret = bytearray(self._source.read(size).ljust(size, b'\0'))
 
         for idx, record in enumerate(self._records):
             r = range_overlap(region, record.range)
