@@ -17,7 +17,6 @@ __lazy_modules__: Final = (
     'frit.util',
     'frozendict',
     'logging',
-    'math',
     'os',
     'pathlib',
     'typing',
@@ -30,19 +29,19 @@ import zlib
 
 from dataclasses import dataclass
 from enum import IntEnum, unique
-from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
 from .base import CreatablePatch
-from .exceptions import ApplyFailed, InvalidSource
+from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from .reader import DEFAULT_LIMITS, PatchLimits, check_limit
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import file_size
+from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -100,6 +99,8 @@ BEATS_TRAILER: Final = Structure((
 ))
 
 BEATS_TRAILER_SIZE: Final = cast(int, BEATS_TRAILER.size)
+
+_BLOCK_SIZE: Final = 65536
 
 
 @unique
@@ -162,25 +163,37 @@ class BPSPatch(
        UPS implementation.'''
     __slots__ = (
         '_actions',
+        '_limits',
         '_metadata',
         '_source_checksum',
         '_output_checksum',
         '_patch_checksum',
     )
 
-    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
+    def __init__(
+        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
+        *, limits: PatchLimits = DEFAULT_LIMITS,
+    ) -> None:
         super().__init__(patch, source)
         self._actions: list[BPSAction] = []
+        self._limits = limits
 
+        check_limit(file_size(self._file), limits.max_patch_size, 'BPS patch')
         self._file.seek(0, os.SEEK_SET)
         data = self._file.read(-1)
 
-        header = BEATS_HEADER.unpack(data)
+        try:
+            header = BEATS_HEADER.unpack(data)
+        except ValueError as error:
+            raise InvalidPatch('Invalid BPS header') from error
+
         trailer = BEATS_TRAILER.unpack(data[-BEATS_TRAILER_SIZE:])
 
         self._input_size = cast(int, header['source_size'])
         self._size = cast(int, header['output_size'])
         self._metadata = cast(bytes, header['metadata'])
+        check_limit(self._size, limits.max_output_size, 'BPS output')
+        check_limit(len(self._metadata), limits.max_metadata_size, 'BPS metadata')
 
         self._source_checksum = cast(int, trailer['source_checksum'])
         self._output_checksum = cast(int, trailer['target_checksum'])
@@ -194,6 +207,7 @@ class BPSPatch(
                 raise InvalidSource('Source file checksum mismatch')
 
         offset = header.size
+        output = 0
 
         while True:
             tmp = data[offset:-BEATS_TRAILER_SIZE]
@@ -201,12 +215,24 @@ class BPSPatch(
             if len(tmp) == 0:
                 break
 
-            action = BEATS_INTEGER.unpack(tmp)
+            check_limit(len(self._actions) + 1, limits.max_records, 'BPS action count')
+
+            try:
+                action = BEATS_INTEGER.unpack(tmp)
+            except ValueError as error:
+                raise InvalidPatch('Invalid BPS action') from error
+
             consumed = action.size
             value = cast(int, action[0])
 
             action_id = BPSActionID(value & 0x03)
             action_length = (value >> 2) + 1
+            output += action_length
+
+            # Every action writes its full length, so the declared output size
+            # bounds the work done when applying the patch.
+            if output > self._size:
+                raise InvalidPatch('BPS actions exceed declared output size')
 
             match action_id:
                 case BPSActionID.SOURCE_READ:
@@ -216,6 +242,10 @@ class BPSPatch(
                     ))
                 case BPSActionID.TARGET_READ:
                     action_data = tmp[consumed:consumed + action_length]
+
+                    if len(action_data) != action_length:
+                        raise InvalidPatch('Truncated BPS target read data')
+
                     consumed += action_length
                     self._actions.append(BPSAction(
                         id=action_id,
@@ -223,7 +253,11 @@ class BPSPatch(
                         data=action_data,
                     ))
                 case BPSActionID.SOURCE_COPY | BPSActionID.TARGET_COPY:
-                    rdo_data = BEATS_INTEGER.unpack(tmp[consumed:])
+                    try:
+                        rdo_data = BEATS_INTEGER.unpack(tmp[consumed:])
+                    except ValueError as error:
+                        raise InvalidPatch('Invalid BPS relative offset') from error
+
                     consumed += rdo_data.size
                     rdo = cast(int, rdo_data[0])
                     rdo = (-1 if rdo & 0x1 else 1) * (rdo >> 1)
@@ -236,6 +270,9 @@ class BPSPatch(
                     raise RuntimeError
 
             offset += consumed
+
+        if output != self._size:
+            raise InvalidPatch('BPS actions do not match declared output size')
 
     def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):
@@ -351,92 +388,94 @@ class BPSPatch(
             source.seek(scur)
             target.seek(tcur)
 
+    def with_source(self: Self, source: ROBinary) -> BPSPatch:
+        self._check_closed()
+        return type(self)(Path(self._file.name), source, limits=self._limits)
+
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
+        '''Apply actions directly to the target using bounded transfers.
+
+           Target copies may overlap the data they produce. They repeat
+           the available period in blocks instead of materializing the
+           whole copy.'''
         if not self.verify(source):
             raise InvalidSource
 
         cur = source.tell()
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
-        target.truncate()
-        src_rdo = 0
-        tgt_rdo = 0
-        tgt_off = 0
-        last_off = 0
-        out_buf = bytearray()
+        source_size = file_size(source)
 
-        for idx, action in enumerate(self._actions):
-            _LOGGER.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
+        try:
+            target.seek(0, os.SEEK_SET)
+            target.truncate()
+            src_rdo = 0
+            tgt_rdo = 0
+            tgt_off = 0
 
-            if len(out_buf) >= 65536:
-                target.write(bytes(out_buf))
-                last_off = tgt_off
-                out_buf = bytearray()
+            for idx, action in enumerate(self._actions):
+                _LOGGER.debug(f'Performing action {idx} ({action.id.name}) from {self.name}')
 
-            match action.id:
-                case BPSActionID.SOURCE_READ:
-                    source.seek(tgt_off, os.SEEK_SET)
-                    out_buf += source.read(action.length)
-                    tgt_off += action.length
-                case BPSActionID.TARGET_READ:
-                    out_buf += action.data
-                    tgt_off += action.length
-                case BPSActionID.SOURCE_COPY:
-                    src_rdo += action.rdo
-                    source.seek(src_rdo, os.SEEK_SET)
-                    src_rdo += action.length
-                    out_buf += source.read(action.length)
-                    tgt_off += action.length
-                case BPSActionID.TARGET_COPY:
-                    # This case is unfortunately more complicated because
-                    # the length to copy may be longer than the current
-                    # size of the target file.
-                    #
-                    # If that is the case, then data that has already
-                    # been copied is supposed to be copied again to fill
-                    # the remaining length.
-                    tgt_rdo += action.rdo
+                match action.id:
+                    case BPSActionID.SOURCE_READ:
+                        _copy_source(source, source_size, tgt_off, target, tgt_off, action.length)
+                    case BPSActionID.TARGET_READ:
+                        target.seek(tgt_off, os.SEEK_SET)
+                        write_all(target, action.data)
+                    case BPSActionID.SOURCE_COPY:
+                        src_rdo += action.rdo
+                        _copy_source(source, source_size, src_rdo, target, tgt_off, action.length)
+                        src_rdo += action.length
+                    case BPSActionID.TARGET_COPY:
+                        tgt_rdo += action.rdo
 
-                    if tgt_rdo >= tgt_off:
-                        raise ApplyFailed
-                    elif tgt_rdo >= last_off:
-                        start = tgt_rdo - last_off
-                        tbuf = out_buf[start:start + action.length]
-                    else:
-                        target.write(bytes(out_buf))
-                        last_off = tgt_off
-                        out_buf = bytearray()
-                        target.seek(tgt_rdo, os.SEEK_SET)
-                        tbuf = bytearray(target.read(action.length))
-                        target.seek(0, os.SEEK_END)
+                        if tgt_rdo < 0 or tgt_rdo >= tgt_off:
+                            raise ApplyFailed('BPS target copy references unavailable data')
 
-                    if (remaining := action.length - len(tbuf)) > 0:
-                        if len(tbuf) == 1:
-                            tbuf.extend(tbuf * remaining)
-                        elif len(tbuf) > remaining:
-                            tbuf.extend(tbuf[:remaining])
-                        else:
-                            tbuf.extend(tbuf * ceil(remaining / len(tbuf)))
-                            tbuf = tbuf[:action.length]
+                        _copy_target(target, tgt_rdo, tgt_off, action.length)
+                        tgt_rdo += action.length
+                    case _:
+                        raise RuntimeError
 
-                    tgt_rdo += action.length
-                    tgt_off += action.length
-                    out_buf.extend(tbuf)
-                case _:
-                    raise RuntimeError
+                tgt_off += action.length
 
-        if out_buf:
-            target.write(bytes(out_buf))
+            _LOGGER.info(f'Verifying successful application of patch {self.name}')
 
-        _LOGGER.info(f'Verifying successful application of patch {self.name}')
-        if self._size != file_size(target):
-            raise ApplyFailed
+            if self._size != file_size(target) or self._output_checksum != file_crc32(target):
+                raise ApplyFailed('Output file size or checksum does not match patch.')
 
-        if self._output_checksum != file_crc32(target):
-            raise ApplyFailed
+            target.seek(0, os.SEEK_SET)
+        finally:
+            source.seek(cur, os.SEEK_SET)
 
-        source.seek(cur, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+
+def _copy_source(source: ROBinary, source_size: int, offset: int, target: RWBinaryFile, position: int, length: int) -> None:
+    '''Copy a source region to a target position in bounded blocks.'''
+    if offset < 0 or offset + length > source_size:
+        raise ApplyFailed('BPS source access exceeds source file')
+
+    for start in range(0, length, _BLOCK_SIZE):
+        source.seek(offset + start, os.SEEK_SET)
+        block = read_exact(source, min(_BLOCK_SIZE, length - start))
+        target.seek(position + start, os.SEEK_SET)
+        write_all(target, block)
+
+
+def _copy_target(target: RWBinaryFile, offset: int, position: int, length: int) -> None:
+    '''Copy earlier output, repeating its period when the copy overlaps itself.'''
+    period = position - offset
+
+    if period < _BLOCK_SIZE:
+        pattern = _read_at(target, offset, period)
+        block = pattern * (_BLOCK_SIZE // period)
+
+        for start in range(0, length, len(block)):
+            target.seek(position + start, os.SEEK_SET)
+            write_all(target, block[:length - start])
+    else:
+        for start in range(0, length, _BLOCK_SIZE):
+            count = min(_BLOCK_SIZE, length - start)
+            data = _read_at(target, offset + start, count)
+            target.seek(position + start, os.SEEK_SET)
+            write_all(target, data)
 
 
 def _read_at(file: ROBinary, offset: int, size: int) -> bytes:

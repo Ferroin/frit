@@ -11,7 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'contextlib', 'lzma', 'tempfile', 'dataclasses', 'frit.file.patch.base', 'frit.file.patch.bps',
-    'frit.file.patch.exceptions', 'frit.file.patch.vcdiff_secondary', 'frit.types.format', 'frit.util',
+    'frit.file.patch.exceptions', 'frit.file.patch.reader', 'frit.file.patch.vcdiff_secondary', 'frit.types.format', 'frit.util',
     'frozendict', 'hashlib', 'io', 'pathlib', 'typing', 'zlib',
 )
 
@@ -31,6 +31,7 @@ from frozendict import frozendict
 from .base import CreatablePatch
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from .reader import DEFAULT_LIMITS, PatchLimits, check_limit
 from .vcdiff_secondary import FGKDecoder, decompress_djw
 from ...types.format import FormatMatch
 from ...util import copy_file_data, file_size
@@ -129,13 +130,25 @@ class VCDIFFPatch(
     the source beyond source-segment bounds; checksums validate the output.
     LZMA, DJW, and FGK secondary compression and application-defined code
     tables are supported, including open-vcdiff custom-table headers.
-    '''
-    __slots__ = ('_windows', '_digest', '_application_header', '_output', '_compressor', '_table', '_near_size', '_same_size')
 
-    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
+    PatchLimits bound the patch size, total output, window count, and
+    secondary decompressed data.
+    '''
+    __slots__ = (
+        '_windows', '_digest', '_application_header', '_output', '_compressor', '_table', '_near_size', '_same_size',
+        '_limits',
+    )
+
+    def __init__(
+        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
+        *, limits: PatchLimits = DEFAULT_LIMITS,
+    ) -> None:
         super().__init__(patch, source)
         self._output: RWBinaryFile | None = None
-        reader = _Section(self._file, 0, file_size(self._file))
+        self._limits = limits
+        size = file_size(self._file)
+        check_limit(size, limits.max_patch_size, 'VCDIFF patch')
+        reader = _Section(self._file, 0, size)
         reader.read(4)  # The base constructor has already validated the magic and version.
         flags = reader.read(1)[0]
         if flags & ~7:
@@ -146,18 +159,21 @@ class VCDIFFPatch(
             raise InvalidPatch('Unsupported secondary compressor')
         self._table, self._near_size, self._same_size = _TABLE, 4, 3
         if flags & 2:
-            self._table, self._near_size, self._same_size = _read_table(reader, compressor)
+            self._table, self._near_size, self._same_size = _read_table(reader, compressor, limits)
         header_size = reader.number() if flags & 4 else 0
         self._application_header = (reader.offset, header_size)
         reader.offset += header_size
         if reader.offset > reader.end:
             raise InvalidPatch('Truncated application header')
-        windows = []
+        windows: list[_Window] = []
         total = 0
         while reader.offset < reader.end:
+            check_limit(len(windows) + 1, limits.max_records, 'VCDIFF window count')
             window = _read_window(reader, total, compressor)
             windows.append(window)
             total += window.size
+            # Instructions cannot write past their window, so window sizes bound the output.
+            check_limit(total, limits.max_output_size, 'VCDIFF output')
         self._windows = tuple(windows)
         self._size = total
         digest = hashlib.sha256(bytes((compressor, self._near_size, self._same_size)))
@@ -183,6 +199,10 @@ class VCDIFFPatch(
     def application_header(self: Self) -> bytes:
         '''Return the optional xdelta3 application header.'''
         return _read_at(self._file, *self._application_header)
+
+    def with_source(self: Self, source: ROBinary) -> VCDIFFPatch:
+        self._check_closed()
+        return type(self)(Path(self._file.name), source, limits=self._limits)
 
     def close(self: Self) -> None:
         try:
@@ -239,6 +259,7 @@ class VCDIFFPatch(
             target.truncate()
             decoders = (lzma.LZMADecompressor(), lzma.LZMADecompressor(), lzma.LZMADecompressor())
             adaptive = (FGKDecoder(), FGKDecoder(), FGKDecoder())
+            decoded = 0
             for window in self._windows:
                 with ExitStack() as stack:
                     sections = []
@@ -247,12 +268,15 @@ class VCDIFFPatch(
                         if window.compression & (1 << index):
                             temporary = stack.enter_context(TemporaryFile())
                             output = cast('RWBinaryFile', temporary)
+                            expected = section.number()
+                            decoded += expected
+                            check_limit(decoded, self._limits.max_decoded_size, 'VCDIFF secondary data')
                             if self._compressor == 1:
-                                decompress_djw(section, section.number(), output)
+                                decompress_djw(section, expected, output)
                             elif self._compressor == 16:
-                                adaptive[index].decompress(section, section.number(), output)
+                                adaptive[index].decompress(section, expected, output)
                             else:
-                                _decompress(section, decoders[index], output)
+                                _decompress(section, decoders[index], expected, output)
                             section = _Section(temporary, 0, temporary.tell())
                         sections.append(section)
                     self._decode(window, source, target, tuple(sections))
@@ -397,9 +421,8 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
     return bytes(result)
 
 
-def _decompress(section: _Section, decoder: lzma.LZMADecompressor, output: RWBinaryFile) -> None:
+def _decompress(section: _Section, decoder: lzma.LZMADecompressor, expected: int, output: RWBinaryFile) -> None:
     '''Spool an xdelta3 LZMA section, retaining decoder state across windows.'''
-    expected = section.number()
     produced = 0
     try:
         while section.offset < section.end or not decoder.needs_input:
@@ -452,7 +475,9 @@ def _default_table_bytes() -> bytes:
     return bytes(entry[half][field] for field in range(3) for half in range(2) for entry in pairs)
 
 
-def _read_table(reader: _Section, secondary: int) -> tuple[tuple[tuple[tuple[int, int, int], ...], ...], int, int]:
+def _read_table(
+    reader: _Section, secondary: int, limits: PatchLimits,
+) -> tuple[tuple[tuple[tuple[int, int, int], ...], ...], int, int]:
     '''Decode RFC tables and open-vcdiff's lengthless, embedded-file variant.'''
     start = reader.offset
     probe = _Section(reader.file, start, reader.end - start)
@@ -486,7 +511,7 @@ def _read_table(reader: _Section, secondary: int) -> tuple[tuple[tuple[tuple[int
         for offset in range(start, reader.offset, 65536):
             encoded.write(_read_at(reader.file, offset, min(65536, reader.offset - offset)))
         encoded.flush()
-        with VCDIFFPatch(Path(encoded.name), BytesIO(_default_table_bytes())) as patch:
+        with VCDIFFPatch(Path(encoded.name), BytesIO(_default_table_bytes()), limits=limits) as patch:
             if patch.size != 1536:
                 raise InvalidPatch('Invalid custom code table size')
             raw = patch.read()

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.patch.reader',
     'frit.file.patch.bps',
     'frit.file',
     'frit.file.patch.exceptions',
@@ -28,6 +29,7 @@ import pytest
 from frit.file import open_file
 from frit.file.patch.bps import BPSAction, BPSActionID, BPSPatch
 from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from frit.file.patch.reader import PatchLimits
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -395,7 +397,6 @@ def test_overlapping_target_copy(literal: bytes, length: int, tmp_path: Path) ->
 
 @pytest.mark.parametrize('target, actions', (
     (b'a', b'\x83\x80'),
-    (b'a', b'\x85ab'),
     (b'a', b'\x81b'),
 ))
 def test_apply_invalid_output(target: bytes, actions: bytes, tmp_path: Path) -> None:
@@ -436,3 +437,85 @@ def test_file_info_position_independent(tmp_path: Path) -> None:
     assert info.file.tell() == end
     with BPSPatch(info) as patch, BPSPatch(path) as expected:
         assert patch == expected
+
+
+@pytest.mark.parametrize('target, actions, message', (
+    (b'a', b'\x85ab', 'exceed declared output'),
+    (b'a', b'\x81a' + encode_number(((1 << 40) - 1) << 2 | 3) + b'\x80', 'exceed declared output'),
+    (b'ab', b'\x81a', 'do not match declared output'),
+    (b'abc', b'\x89ab', 'Truncated'),
+    (b'a', b'\x00\x00', 'Invalid BPS action'),
+    (b'ab', b'\x81a\x83\x00', 'Invalid BPS relative offset'),
+))
+def test_parse_rejects_actions(target: bytes, actions: bytes, message: str, tmp_path: Path) -> None:
+    '''Actions MUST produce exactly the declared output size, before any output is written.'''
+    path = tmp_path / 'invalid-actions.bps'
+    path.write_bytes(synthetic_patch(b'', target, actions))
+    with pytest.raises(InvalidPatch, match=message):
+        BPSPatch(path)
+
+
+def test_parse_rejects_header(tmp_path: Path) -> None:
+    '''Malformed header integers MUST raise InvalidPatch.'''
+    path = tmp_path / 'header.bps'
+    data = b'BPS1' + bytes(16)
+    path.write_bytes(data + zlib.crc32(data).to_bytes(4, 'little'))
+    with pytest.raises(InvalidPatch, match='header'):
+        BPSPatch(path)
+
+
+@pytest.mark.parametrize('limits, message', (
+    (PatchLimits(max_patch_size=10), 'BPS patch'),
+    (PatchLimits(max_output_size=2), 'BPS output'),
+    (PatchLimits(max_metadata_size=1), 'BPS metadata'),
+    (PatchLimits(max_records=1), 'BPS action count'),
+))
+def test_limits(limits: PatchLimits, message: str, tmp_path: Path) -> None:
+    '''Configured resource budgets MUST be enforced, and defaults MUST accept the patch.'''
+    path = tmp_path / 'limits.bps'
+    path.write_bytes(synthetic_patch(b'', b'abc', b'\x85ab\x81c', b'meta'))
+    with pytest.raises(InvalidPatch, match=message):
+        BPSPatch(path, limits=limits)
+    with BPSPatch(path, BytesIO()) as patch:
+        assert patch.read() == b'abc'
+
+
+def test_with_source_keeps_limits(tmp_path: Path) -> None:
+    '''Reattaching a source MUST keep custom limits.'''
+    path = tmp_path / 'limits.bps'
+    path.write_bytes(synthetic_patch(b'', b'abc', b'\x89abc'))
+    limits = PatchLimits(max_output_size=3)
+    with BPSPatch(path, limits=limits) as patch, patch.with_source(BytesIO()) as attached:
+        assert attached._limits is limits
+        assert attached.read() == b'abc'
+
+
+@pytest.mark.parametrize('literal, length', (
+    (b'abc', 1024 * 1024),
+    (shake_256(b'period').digest(70000), 140001),
+))
+def test_streamed_target_copy(literal: bytes, length: int, tmp_path: Path) -> None:
+    '''Long overlapping target copies MUST repeat the available period exactly.'''
+    copied = (literal * ((length + len(literal) - 1) // len(literal)))[:length]
+    target = literal + copied
+    actions = encode_number(((len(literal) - 1) << 2) | 1) + literal
+    actions += encode_number(((length - 1) << 2) | 3) + b'\x80'
+    path = tmp_path / 'copy.bps'
+    path.write_bytes(synthetic_patch(b'', target, actions))
+    with BPSPatch(path) as patch, (tmp_path / 'output').open('w+b') as output:
+        patch.apply(BytesIO(), cast('RWBinaryFile', output))
+        assert output.read() == target
+
+
+@pytest.mark.parametrize('actions', (
+    b'\x88',
+    b'\x8a\x80',
+    b'\x8a\x83',
+))
+def test_apply_rejects_source_access(actions: bytes, tmp_path: Path) -> None:
+    '''Source reads and copies outside the source file MUST fail.'''
+    path = tmp_path / 'source.bps'
+    path.write_bytes(synthetic_patch(b'ab', b'abc', actions))
+    with BPSPatch(path) as patch, (tmp_path / 'output').open('w+b') as output:
+        with pytest.raises(ApplyFailed, match='source'):
+            patch.apply(BytesIO(b'ab'), cast('RWBinaryFile', output))

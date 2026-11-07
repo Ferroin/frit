@@ -11,7 +11,7 @@ and persistent LZMA secondary streams. Fixtures were produced by xdelta3 3.2.2.
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.file', 'frit.file.patch.exceptions', 'frit.file.patch.vcdiff',
+    'frit.file', 'frit.file.patch.exceptions', 'frit.file.patch.reader', 'frit.file.patch.vcdiff',
     'frit.types.format', 'hashlib', 'io', 'json', 'pytest', 'typing', 'zlib',
 )
 
@@ -26,6 +26,7 @@ import pytest
 
 from frit.file import open_file
 from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+from frit.file.patch.reader import PatchLimits
 from frit.file.patch.vcdiff import VCDIFFPatch
 from frit.types.format import FormatMatch
 
@@ -228,9 +229,8 @@ def test_secondary_corruption(expected: int, encoded: bytes, message: str) -> No
 
     if encoded.startswith(b'compressed'):
         encoded = lzma.compress(b'abc') + (b'trailing' if encoded.endswith(b'trailing') else b'')
-    payload = number(expected) + encoded
     with pytest.raises(InvalidPatch, match=message):
-        _decompress(_Section(BytesIO(payload), 0, len(payload)), lzma.LZMADecompressor(), cast('RWBinaryFile', BytesIO()))
+        _decompress(_Section(BytesIO(encoded), 0, len(encoded)), lzma.LZMADecompressor(), expected, cast('RWBinaryFile', BytesIO()))
 
 
 def test_complete_secondary_stream() -> None:
@@ -240,9 +240,9 @@ def test_complete_secondary_stream() -> None:
     from frit.file.patch.vcdiff import _decompress, _Section
 
     data = shake_256(b'secondary').digest(100000)
-    payload = number(len(data)) + lzma.compress(data)
+    payload = lzma.compress(data)
     output = BytesIO()
-    _decompress(_Section(BytesIO(payload), 0, len(payload)), lzma.LZMADecompressor(), cast('RWBinaryFile', output))
+    _decompress(_Section(BytesIO(payload), 0, len(payload)), lzma.LZMADecompressor(), len(data), cast('RWBinaryFile', output))
     assert output.getvalue() == data
 
 
@@ -452,3 +452,51 @@ def test_large_custom_cache(layout: str, tmp_path: Path) -> None:
     path.write_bytes(_MAGIC[:4] + b'\x02' + header + window(4, b'', b'\x00', b'\x00', 1, 4))
     with VCDIFFPatch(path, BytesIO(b'abcd')) as patch:
         assert patch.read() == b'abcd'
+
+
+def run_patch(tmp_path: Path, size: int, windows: int = 1) -> Path:
+    '''Write windows that each RUN one byte for `size` bytes (RFC 3284 section 5.6).'''
+    path = tmp_path / 'run.vcdiff'
+    path.write_bytes(_MAGIC + window(size, b'x', b'\x00' + number(size)) * windows)
+    return path
+
+
+@pytest.mark.parametrize('limits, windows, message', (
+    (PatchLimits(max_output_size=999), 1, 'VCDIFF output'),
+    (PatchLimits(max_records=1), 2, 'VCDIFF window count'),
+    (PatchLimits(max_patch_size=8), 1, 'VCDIFF patch'),
+))
+def test_limits(limits: PatchLimits, windows: int, message: str, tmp_path: Path) -> None:
+    '''Configured budgets MUST be enforced when the patch is loaded.'''
+    path = run_patch(tmp_path, 1000, windows)
+    with pytest.raises(InvalidPatch, match=message):
+        VCDIFFPatch(path, limits=limits)
+    with VCDIFFPatch(path, BytesIO(), limits=PatchLimits(max_output_size=1000 * windows, max_records=windows)) as patch:
+        assert patch.read() == b'x' * 1000 * windows
+
+
+def test_default_output_limit(tmp_path: Path) -> None:
+    '''A tiny patch declaring a huge output MUST be rejected without producing it.'''
+    with pytest.raises(InvalidPatch, match='VCDIFF output'):
+        VCDIFFPatch(run_patch(tmp_path, 1 << 40))
+
+
+def test_secondary_limit(tmp_path: Path) -> None:
+    '''Decoded secondary data MUST respect the configured budget (LZMA fixture).'''
+    from pathlib import Path
+
+    vector = json.loads(Path(__file__).with_name('vcdiff_vectors.json').read_text())[1]
+    path = tmp_path / 'external.vcdiff'
+    path.write_bytes(bytes.fromhex(''.join(vector)))
+    source = bytes(range(32)) * 10
+    with VCDIFFPatch(path, BytesIO(source), limits=PatchLimits(max_decoded_size=1)) as patch:
+        with pytest.raises(InvalidPatch, match='secondary'):
+            patch.read()
+
+
+def test_with_source_keeps_limits(tmp_path: Path) -> None:
+    '''Reattaching a source MUST keep custom limits.'''
+    limits = PatchLimits(max_output_size=1000)
+    with VCDIFFPatch(run_patch(tmp_path, 1000), limits=limits) as patch, patch.with_source(BytesIO()) as attached:
+        assert attached._limits is limits
+        assert attached.read() == b'x' * 1000
