@@ -6,11 +6,10 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click.testing', 'frit.cli.patch.create', 'frit.file.patch.ips', 'io', 'pytest', 'types', 'typing',
+    'click.testing', 'frit.cli.patch.create', 'frit.file.patch.ips', 'io', 'pytest', 'typing',
 )
 
 from io import BytesIO
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, cast
 
 import pytest
@@ -27,17 +26,10 @@ if TYPE_CHECKING:
     from frit.types.file import RWBinaryFile
 
 
-@pytest.fixture
-def creatable(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Isolate the preexisting registry lookup defect.'''
-    factory = SimpleNamespace(generate=IPSPatch.generate, convert=IPSPatch.convert)
-    monkeypatch.setattr(create_module, 'get_creatable_patch', lambda *args: factory)
-
-
 @pytest.mark.parametrize('mode', ('create', 'convert'))
 @pytest.mark.parametrize('existing', (False, True))
 def test_patch_output(
-    mode: str, existing: bool, creatable: None, source_file: Path, ips_file: Path, tmp_path: Path,
+    mode: str, existing: bool, source_file: Path, ips_file: Path, tmp_path: Path,
 ) -> None:
     '''Creation and conversion MUST preserve existing outputs and publish valid new ones.'''
     output = source_file if existing else tmp_path / 'output.ips'

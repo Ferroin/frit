@@ -16,7 +16,7 @@ __lazy_modules__: Final = (
 
 import logging
 
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING
 
 import click
 
@@ -26,17 +26,18 @@ from ...types.exceptions import FRITException
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 PATCH_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
 
 
-def get_creatable_patch(ctx: click.Context, fmt: str) -> CreatablePatch:
-    '''Get a CreatablePatch instance of the given format.'''
-    p = cast(CreatablePatch | Patch, REGISTRY[fmt])
+def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
+    '''Get the registered patch class if it supports creation.'''
+    p = REGISTRY[fmt]
 
-    if not isinstance(p, CreatablePatch):
+    if not issubclass(p, CreatablePatch):
         log_message(_LOGGER, logging.ERROR, f'{fmt} does not support patch creation')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
