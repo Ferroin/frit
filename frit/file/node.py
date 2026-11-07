@@ -459,7 +459,9 @@ class Archive(
     @property
     @abstractmethod
     def members(self: Self) -> Sequence[str]:
-        '''A sequence of members within the archive as strings.'''
+        '''A sequence of members within the archive as strings.
+
+           Directory entries MUST end with a slash.'''
 
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:

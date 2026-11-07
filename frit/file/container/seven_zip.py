@@ -18,6 +18,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.file.node',
     'frit.file.tempfile',
+    'frozendict',
     'py7zr',
     'typing',
 )
@@ -25,6 +26,8 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 import py7zr
+
+from frozendict import frozendict
 
 from ..node import Archive
 from ..tempfile import SpooledCompressedTempFile
@@ -99,29 +102,38 @@ class SevenZip(
     '''py7zr-based container class for 7-Zip archives.'''
     __slots__ = (
         '__archive',
+        '__names',
     )
 
     def __init__(self: Self, path: Path) -> None:
         super().__init__(path)
 
         self.__archive = py7zr.SevenZipFile(self.path, mode='r')
+        # py7zr lists directories without the trailing slash used by other
+        # archive backends, so map conventional member names to py7zr entries.
+        self.__names = frozendict({
+            f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
+            for entry in self.__archive.list()
+        })
 
     @property
     def members(self: Self) -> Sequence[str]:
-        return self.__archive.namelist()
+        '''Archive members, with a trailing slash on directory entries.'''
+        return tuple(self.__names)
 
     def open_member(self: Self, member: str) -> SpooledCompressedTempFile:
         '''Extract one member into a temporary file positioned at its start.
 
            Directory members produce an empty file.'''
-        if member not in self.members:
-            raise KeyError(member)
-
+        name, directory = self.__names[member]
         ret = SpooledCompressedTempFile()
+
+        if directory:
+            return ret
 
         try:
             self.__archive.reset()
-            self.__archive.extract(targets=[member], factory=_Factory(ret, member))
+            self.__archive.extract(targets=[name], factory=_Factory(ret, name))
             ret.seek(0)
         except BaseException:
             ret.close()

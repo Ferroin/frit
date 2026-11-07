@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.container.seven_zip',
+    'frit.file.node',
     'frit.file.tempfile',
     'py7zr',
     'pytest',
@@ -21,6 +22,7 @@ import pytest
 import frit.file.container.seven_zip as seven_zip
 
 from frit.file.container.seven_zip import SevenZip, _Factory
+from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 from frit.file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
@@ -62,9 +64,13 @@ def test_open_member_missing(tmp_path: Path) -> None:
 
 
 def test_open_member_directory(tmp_path: Path) -> None:
-    '''Directory members MUST produce an empty file.'''
-    with SevenZip(make_archive(tmp_path)).open_member('empty') as member:
+    '''Directory members MUST use a trailing slash and produce an empty file.'''
+    archive = SevenZip(make_archive(tmp_path))
+    assert archive.members == ('a.txt', 'b.bin', 'sub/c.dat', 'empty/')
+    with archive.open_member('empty/') as member:
         assert member.read() == b''
+    with pytest.raises(KeyError):
+        archive.open_member('empty')
 
 
 def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,3 +109,33 @@ def test_extract_all(tmp_path: Path) -> None:
     archive.extract_all(target)
     for name, data in MEMBERS:
         assert (target / name).read_bytes() == data
+    assert (target / 'empty').is_dir()
+
+
+@pytest.mark.parametrize('directory_first', (False, True))
+def test_extract_all_directory_entries(directory_first: bool, tmp_path: Path) -> None:
+    '''A directory entry and files beneath it MUST extract in either entry order.'''
+    path = tmp_path / 'nested.7z'
+    directory = tmp_path / 'sub'
+    directory.mkdir()
+    with py7zr.SevenZipFile(path, 'w') as archive:
+        if directory_first:
+            archive.write(directory, 'sub')
+        archive.writestr(b'CCC', 'sub/c.dat')
+        if not directory_first:
+            archive.write(directory, 'sub')
+    target = tmp_path / 'out'
+    SevenZip(path).extract_all(target)
+    assert (target / 'sub' / 'c.dat').read_bytes() == b'CCC'
+
+
+def test_member_nodes(tmp_path: Path) -> None:
+    '''Directory and file entries MUST map to the matching archive member nodes.'''
+    path = make_archive(tmp_path)
+    get_node(path, SevenZip)
+    assert isinstance(get_node(path / 'empty'), ArchiveMemberDirectory)
+    assert isinstance(get_node(path / 'sub'), ArchiveMemberDirectory)
+    member = get_node(path / 'a.txt')
+    assert isinstance(member, ArchiveMemberFile)
+    with member.open('r') as data:
+        assert data.read() == b'AAAA'
