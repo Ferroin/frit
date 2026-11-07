@@ -647,7 +647,7 @@ class CompoundData(_BaseData[int | bool]):
         if isinstance(v, int):
             return self.__value == v
         elif isinstance(v, CompoundData):
-            return all([x == y for x, y in zip(self.values(), v.values())])
+            return tuple(self.values()) == tuple(v.values())
 
         return False
 
@@ -743,7 +743,7 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
 
     def __eq__(self: Self, v: Any) -> bool:
         if isinstance(v, Data):
-            return all([x == y for x, y in zip(self.values(), v.values())])
+            return tuple(self.values()) == tuple(v.values())
 
         return False
 

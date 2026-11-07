@@ -1208,6 +1208,32 @@ def test_structure_pack_transform_multiple_blocks() -> None:
     assert tuple(structure.unpack(structure.pack((0x1234, 0x5678))).values()) == (0x1234, 0x5678)
 
 
+def test_data_equality_includes_length() -> None:
+    '''A common value prefix MUST NOT make different-length data equal.'''
+    field = Field(type=FieldType.INTEGER, size=1)
+    empty = Structure(()).unpack(b'')
+    short = Structure((field,)).unpack(b'\x01')
+    long = Structure((field, field)).unpack(b'\x01\x02')
+    equal = Structure((field,)).unpack(b'\x01')
+    assert empty != short and short != empty
+    assert short != long and long != short
+    assert short == equal and hash(short) == hash(equal)
+    assert len({empty, short, long, equal}) == 3
+
+
+def test_compound_equality_includes_length() -> None:
+    '''Compound equality MUST compare complete subfield sequences.'''
+    subfield = CompoundField(type=CompoundFieldType.INTEGER, size=4)
+    short_field = Field(type=FieldType.COMPOUND, extra=(subfield,))
+    long_field = Field(type=FieldType.COMPOUND, extra=(subfield, subfield))
+    short = CompoundData(b'\x01', short_field)
+    long = CompoundData(b'\x12', long_field)
+    equal = CompoundData(b'\x01', short_field)
+    assert short != long and long != short
+    assert short == equal and hash(short) == hash(equal)
+    assert len({short, long, equal}) == 2
+
+
 @pytest.mark.parametrize('pack, field, value, message', (
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), -1, 'out of range'),
     (_pack_integer, Field(type=FieldType.INTEGER, size=1), 256, 'out of range'),
