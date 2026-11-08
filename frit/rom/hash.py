@@ -265,69 +265,77 @@ class Hashes(ObjectInfo, Mapping[str, str]):
        Provides a mapping interface for accessing the individual
        hash values.
 
-       All hashes will be populated on first access of any hash.'''
+       All hashes will be populated on first access of any hash. If
+       computing any hash fails, no hash is retained, and the next
+       access computes all of them again from scratch.'''
     __slots__ = (
-        '__deferred',
-        '__full',
+        '__factories',
         '__map',
-        '__populated',
+        '__partial',
         '__rom',
     )
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
-        self.__deferred: set[DeferredHash] = set()
-        self.__full: set[FullHash] = set()
-        self.__populated = False
         self.__rom = rom
-
-        self.__map = frozendict({
-            'crc32': CRC32(),
-            'md5': HashlibHash('md5'),
-            'sha1': HashlibHash('sha1'),
-            'sha256': HashlibHash('sha256'),
-            'retroachievements_hash': ra_hash(),
-            'libretro_crc': lr_crc(),
+        self.__map: frozendict[str, ROMHash] | None = None
+        self.__partial: dict[str, ROMHash] | None = None
+        self.__factories = frozendict({
+            'crc32': CRC32,
+            'md5': lambda: HashlibHash('md5'),
+            'sha1': lambda: HashlibHash('sha1'),
+            'sha256': lambda: HashlibHash('sha256'),
+            'retroachievements_hash': ra_hash,
+            'libretro_crc': lr_crc,
         })
 
-        for h in self.__map.values():
-            if isinstance(h, FullHash):
-                self.__full.add(h)
-            elif isinstance(h, DeferredHash):
-                self.__deferred.add(h)
-            else:
-                raise RuntimeError
-
     def __contains__(self: Self, key: Any) -> bool:
-        return key in self.__map
+        return key in self.__factories
 
     def __len__(self: Self) -> int:
-        return len(self.__map)
+        return len(self.__factories)
 
     def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__map)
+        return iter(self.__factories)
 
     def __getitem__(self: Self, key: str) -> str:
-        self.__populate_hashes()
-        return self.__map[key].value
+        return self.__populate_hashes()[key].value
 
-    def __populate_hashes(self: Self) -> None:
-        if self.__populated:
-            return
+    def __populate_hashes(self: Self) -> Mapping[str, ROMHash]:
+        if self.__map is not None:
+            return self.__map
 
-        self.__rom._hash_data.seek(0, 0)
+        # Deferred hashes may look up other hashes of the same ROM, such
+        # as the CRC32, while they are being computed.
+        if self.__partial is not None:
+            return self.__partial
 
-        while block := self.__rom._hash_data.read(1024 * 1024):
-            for fh in self.__full:
-                fh.update(block)
+        hashes = {k: f() for k, f in self.__factories.items()}
+        full = tuple(h for h in hashes.values() if isinstance(h, FullHash))
+        deferred = tuple(h for h in hashes.values() if isinstance(h, DeferredHash))
 
-        self.__populated = True
+        if len(full) + len(deferred) != len(hashes):
+            raise RuntimeError
 
-        for dh in self.__deferred:
-            dh.update(self.__rom)
+        self.__partial = hashes
+
+        try:
+            self.__rom._hash_data.seek(0, 0)
+
+            while block := self.__rom._hash_data.read(1024 * 1024):
+                for fh in full:
+                    fh.update(block)
+
+            for dh in deferred:
+                dh.update(self.__rom)
+
+            self.__map = frozendict(hashes)
+        finally:
+            self.__partial = None
+
+        return self.__map
 
     @property
     def info(self: Self) -> InfoDict:
-        self.__populate_hashes()
         return {
-            k: v.value for k, v in self.__map.items()
+            k: v.value for k, v in self.__populate_hashes().items()
         }
