@@ -160,7 +160,7 @@ def crc(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['crc'])
+    click.echo(rom.hashes['crc32'])
 
 
 @click.command()
@@ -423,7 +423,7 @@ def rahash(
         log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    click.echo(rom.hashes['ra_hash'])
+    click.echo(rom.hashes['retroachievements_hash'])
 
 
 @click.command()
@@ -487,7 +487,7 @@ def lrid(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['lr_crc'])
+    click.echo(rom.hashes['libretro_crc'])
 
 
 def cb(ctx: click.Context) -> None:
