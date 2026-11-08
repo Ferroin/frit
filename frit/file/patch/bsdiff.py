@@ -134,10 +134,6 @@ class BSDiffPatch(
     def __hash__(self: Self) -> int:
         return hash((self._size, self._records, self._diff, self._extra))
 
-    def with_source(self: Self, source: ROBinary) -> BSDiffPatch:
-        self._check_closed()
-        return type(self)(Path(self._name), source, limits=self._limits)
-
     def verify(self: Self, file: ROBinary | None = None) -> bool:
         self._check_closed()
         return (self._source if file is None else file) is not None

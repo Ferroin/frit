@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'dataclasses', 'frit.file', 'frit.file.patch.base', 'frit.file.patch.bps', 'frit.file.patch.bsdiff',
     'frit.file.patch.exceptions', 'frit.file.patch.ips', 'frit.file.patch.rup', 'frit.file.patch.ups',
     'frit.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
-    'tests.file.patch.helpers', 'tests.helpers', 'typing', 'zlib',
+    'tests.file.patch.helpers', 'tests.helpers', 'typing', 'zipfile', 'zlib',
 )
 
 import os
@@ -19,6 +19,7 @@ from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
 
 import pytest
 
@@ -463,3 +464,33 @@ def test_rebinding_borrowed_handle(kind: str, tmp_path: Path) -> None:
             assert rebound.read() == (b'abc' if kind == 'bsdiff' else b'XYZ')
         assert not patch.closed
         assert patch.read() == (b'abc' if kind == 'bsdiff' else b'XYZ')
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+def test_with_source_archive_member(kind: str, tmp_path: Path) -> None:
+    '''with_source() MUST work for patches loaded from archive members and keep the limits and constructor options.'''
+    cls, path = format_patch(kind, tmp_path)
+    archive = tmp_path / 'patches.zip'
+
+    with ZipFile(archive, 'w') as stream:
+        stream.writestr(path.name, path.read_bytes())
+
+    path.unlink()
+    limits = replace(DEFAULT_LIMITS, max_records=100)
+
+    with open_file(archive / path.name) as info:
+        patch = RUPPatch(info, BytesIO(SOURCE), entry=0, limits=limits) if kind == 'rup' else cls(info, BytesIO(SOURCE), limits=limits)
+
+    with patch:
+        rebound = patch.with_source(BytesIO(SOURCE))
+
+    with rebound:
+        assert type(rebound) is cls
+        assert rebound == patch
+        assert rebound.name == patch.name
+        assert rebound.path == patch.path
+        assert rebound._limits is limits
+        assert rebound.read() == TARGET
+
+        if isinstance(rebound, RUPPatch):
+            assert rebound._entry == 0

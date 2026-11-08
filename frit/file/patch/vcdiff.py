@@ -196,10 +196,6 @@ class VCDIFFPatch(
         '''Return the optional xdelta3 application header.'''
         return _read_at(self.storage, *self._application_header)
 
-    def with_source(self: Self, source: ROBinary) -> VCDIFFPatch:
-        self._check_closed()
-        return type(self)(Path(self._name), source, limits=self._limits)
-
     def close(self: Self) -> None:
         try:
             if self._output is not None:

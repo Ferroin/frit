@@ -379,10 +379,6 @@ class BPSPatch(
             source.seek(scur)
             target.seek(tcur)
 
-    def with_source(self: Self, source: ROBinary) -> BPSPatch:
-        self._check_closed()
-        return type(self)(Path(self._name), source, limits=self._limits)
-
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Apply actions directly to the target using bounded transfers.
 

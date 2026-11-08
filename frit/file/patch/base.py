@@ -151,6 +151,15 @@ class _PatchMeta(_FormatMeta):
         }
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Snapshot:
+    '''Stored patch data of an existing patch, used by Patch.with_source() to construct a copy.'''
+    stream: ROBinary
+    size: int
+    name: str | Path
+    path: Path
+
+
 class Patch(
     FormatBase, ObjectInfo, ROFileBase, ABC,
     meta=_PatchMeta,
@@ -204,10 +213,10 @@ class Patch(
     META: ClassVar[_PatchMeta]
 
     def __init__(
-        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
+        self: Self, patch: Path | FileObjectInfo | _Snapshot, source: ROBinary | None = None,
         *, limits: PatchLimits = DEFAULT_LIMITS,
     ) -> None:
-        if self._match_format(patch) <= FormatMatch.NO_MATCH:
+        if not isinstance(patch, _Snapshot) and self._match_format(patch) <= FormatMatch.NO_MATCH:
             raise InvalidPatch
 
         self._limits = limits
@@ -219,11 +228,15 @@ class Patch(
         self._storage: RWBinaryFile = SpooledCompressedTempFile()
 
         try:
-            if isinstance(patch, Path):
+            if isinstance(patch, _Snapshot):
+                self._path = patch.path
+                self._name: str | Path = patch.name
+                self._store(patch.stream, patch.size)
+            elif isinstance(patch, Path):
                 self._path = patch
 
                 with patch.open('rb') as stream:
-                    self._name: str | Path = stream.name
+                    self._name = stream.name
                     self._store(stream)
             else:
                 self._path = patch.path
@@ -243,9 +256,9 @@ class Patch(
             self._storage.close()
             raise
 
-    def _store(self: Self, stream: ROBinary) -> None:
-        '''Copy all data from stream into the storage, enforcing the patch size limit.'''
-        size = file_size(stream)
+    def _store(self: Self, stream: ROBinary, size: int | None = None) -> None:
+        '''Copy the first size bytes of stream, or all of it, into the storage, enforcing the patch size limit.'''
+        size = file_size(stream) if size is None else size
         check_limit(size, self._limits.max_patch_size, f'{self.META.id.upper()} patch')
         stream.seek(0)
 
@@ -309,10 +322,19 @@ class Patch(
     def __hash__(self: Self) -> int:
         '''Patch subclasses must implement hash support that is consistent with their equality check.'''
 
-    def with_source(self: Self, source: ROBinary) -> Patch:
-        '''Return a new Patch object for the current patch attached to the specified source file.'''
+    def with_source(self: Self, source: ROBinary) -> Self:
+        '''Return a new Patch object for the current patch attached to the specified source file.
+
+           The new patch is constructed from this patch's stored copy of
+           the patch data with the same limits, so it does not depend on
+           the original patch file. Subclasses whose constructors take
+           additional arguments MUST override this to pass them on.'''
         self._check_closed()
-        return self.__class__(Path(self._name), source, limits=self._limits)
+        return type(self)(self._snapshot(), source, limits=self._limits)
+
+    def _snapshot(self: Self) -> _Snapshot:
+        '''Describe the stored patch data for constructing a copy of this patch.'''
+        return _Snapshot(stream=self._storage, size=self._patch_size, name=self._name, path=self._path)
 
     def readable(self: Self) -> bool:
         self._check_closed()

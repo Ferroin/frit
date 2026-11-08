@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, cast
 
 from frozendict import frozendict
 
-from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, check_limit, read_at
+from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, _Snapshot, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .rup_rom import ROMImage, normalize
 from ...types.format import FormatMatch
@@ -98,7 +98,7 @@ class RUPPatch(
     __slots__ = ('_files', '_metadata', '_encoding', '_entry')
 
     def __init__(
-        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None, *,
+        self: Self, patch: Path | FileObjectInfo | _Snapshot, source: ROBinary | None = None, *,
         entry: int | str | None = None, limits: PatchLimits = DEFAULT_LIMITS,
     ) -> None:
         self._entry = entry
@@ -244,9 +244,9 @@ class RUPPatch(
     def __hash__(self: Self) -> int:
         return hash((self._files, self._metadata, self._encoding, self._entry))
 
-    def with_source(self: Self, source: ROBinary) -> RUPPatch:
+    def with_source(self: Self, source: ROBinary) -> Self:
         self._check_closed()
-        return type(self)(Path(self._name), source, entry=self._entry, limits=self._limits)
+        return type(self)(self._snapshot(), source, entry=self._entry, limits=self._limits)
 
     def _select(self: Self, file: ROBinary) -> tuple[RUPFile, bool, ROMImage | None]:
         position = file.tell()
