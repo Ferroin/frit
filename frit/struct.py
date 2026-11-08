@@ -265,11 +265,11 @@ class CompoundField:
                 raise ValueError('Size for COMPOUND BCD must be an exact multiple of 4.')
 
 
-def _unpack_integer(data: bytes, field: Field) -> tuple[int, int]:
-    if len(data) < field.size:
+def _unpack_integer(data: bytes, field: Field, offset: int = 0) -> tuple[int, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = data[:field.size]
+    d = data[offset:offset + field.size]
 
     if field.size in _INT_CHARS:
         endian = '<' if field.little_endian else '>'
@@ -296,11 +296,11 @@ def _pack_integer(value: int, field: Field) -> bytes:
     )
 
 
-def _unpack_signed_integer(data: bytes, field: Field) -> tuple[int, int]:
-    if len(data) < field.size:
+def _unpack_signed_integer(data: bytes, field: Field, offset: int = 0) -> tuple[int, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = data[:field.size]
+    d = data[offset:offset + field.size]
 
     if field.size in _INT_CHARS:
         endian = '<' if field.little_endian else '>'
@@ -327,14 +327,14 @@ def _pack_signed_integer(value: int, field: Field) -> bytes:
     )
 
 
-def _unpack_beats_integer(data: bytes, _field: Field) -> tuple[int, int]:
-    if len(data) < 1:
+def _unpack_beats_integer(data: bytes, _field: Field, offset: int = 0) -> tuple[int, int]:
+    if len(data) - offset < 1:
         raise ValueError('Insufficient data to unpack')
 
     ret = 0
     shift = 1
 
-    for idx, v in enumerate(data[:_BEATS_INTEGER_MAX_BYTES]):
+    for idx, v in enumerate(data[offset:offset + _BEATS_INTEGER_MAX_BYTES]):
         ret += (v & 0x7f) * shift
 
         if v & 0x80:
@@ -343,7 +343,7 @@ def _unpack_beats_integer(data: bytes, _field: Field) -> tuple[int, int]:
         shift <<= 7
         ret += shift
 
-    if len(data) > _BEATS_INTEGER_MAX_BYTES:
+    if len(data) - offset > _BEATS_INTEGER_MAX_BYTES:
         raise ValueError(f'Integer exceeds {_BEATS_INTEGER_MAX_BYTES} bytes.')
 
     raise ValueError('Integer terminator not found.')
@@ -372,11 +372,12 @@ def _pack_beats_integer(value: int, _field: Field) -> bytes:
     return bytes(ret)
 
 
-def _unpack_packed_bcd(data: bytes, field: Field) -> tuple[int, int]:
-    if len(data) < field.size:
+def _unpack_packed_bcd(data: bytes, field: Field, offset: int = 0) -> tuple[int, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = (data[:field.size][::-1] if field.little_endian else data[:field.size]).hex()
+    raw = data[offset:offset + field.size]
+    d = (raw[::-1] if field.little_endian else raw).hex()
 
     if field.extra % 2 == 1:
         d = d[0x1:]
@@ -400,11 +401,11 @@ def _pack_packed_bcd(value: int, field: Field) -> bytes:
     return ret[::-1] if field.little_endian else ret
 
 
-def _unpack_float(data: bytes, field: Field) -> tuple[float, int]:
-    if len(data) < field.size:
+def _unpack_float(data: bytes, field: Field, offset: int = 0) -> tuple[float, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = data[:field.size]
+    d = data[offset:offset + field.size]
     endian = '<' if field.little_endian else '>'
 
     return (
@@ -419,11 +420,11 @@ def _pack_float(value: float, field: Field) -> bytes:
     return _struct.pack(f'{endian}{_FLOAT_CHARS[field.size]}', value)
 
 
-def _unpack_fixed_string(data: bytes, field: Field) -> tuple[bytes, int]:
-    if len(data) < field.size:
+def _unpack_fixed_string(data: bytes, field: Field, offset: int = 0) -> tuple[bytes, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    return (data[:field.size], field.size)
+    return (data[offset:offset + field.size], field.size)
 
 
 def _pack_fixed_string(value: bytes, field: Field) -> bytes:
@@ -433,34 +434,34 @@ def _pack_fixed_string(value: bytes, field: Field) -> bytes:
     return value.ljust(field.size, b'\0')
 
 
-def _unpack_variable_string(data: bytes, field: Field) -> tuple[bytes, int]:
-    if len(data) < 1:
+def _unpack_variable_string(data: bytes, field: Field, offset: int = 0) -> tuple[bytes, int]:
+    if len(data) - offset < 1:
         raise ValueError('Insufficient data to unpack')
 
     try:
-        sz = data.index(field.extra)
+        sz = data.index(field.extra, offset) - offset
     except ValueError:
         raise ValueError('String terminator not found')
 
-    return (data[:sz], sz + 1)
+    return (data[offset:offset + sz], sz + 1)
 
 
 def _pack_variable_string(value: bytes, field: Field) -> bytes:
     return value + cast(bytes, field.extra)
 
 
-def _unpack_pascal_string(data: bytes, field: Field) -> tuple[bytes, int]:
-    if len(data) < field.size:
+def _unpack_pascal_string(data: bytes, field: Field, offset: int = 0) -> tuple[bytes, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    size, consumed = _unpack_integer(data, field)
+    size, consumed = _unpack_integer(data, field, offset)
     total = consumed + size
 
-    if len(data) < total:
+    if len(data) - offset < total:
         raise ValueError('Insufficient data to unpack')
 
     return (
-        data[consumed:total],
+        data[offset + consumed:offset + total],
         total,
     )
 
@@ -474,15 +475,15 @@ def _pack_pascal_string(value: bytes, field: Field) -> bytes:
     return sz + value
 
 
-def _unpack_beats_string(data: bytes, field: Field) -> tuple[bytes, int]:
-    size, consumed = _unpack_beats_integer(data, field)
+def _unpack_beats_string(data: bytes, field: Field, offset: int = 0) -> tuple[bytes, int]:
+    size, consumed = _unpack_beats_integer(data, field, offset)
     total = consumed + size
 
-    if len(data) < total:
+    if len(data) - offset < total:
         raise ValueError('Insufficient data to unpack')
 
     return (
-        data[consumed:total],
+        data[offset + consumed:offset + total],
         total,
     )
 
@@ -493,11 +494,11 @@ def _pack_beats_string(value: bytes, field: Field) -> bytes:
     return sz + value
 
 
-def _unpack_compound(data: bytes, field: Field) -> tuple[CompoundData, int]:
-    if len(data) < field.size:
+def _unpack_compound(data: bytes, field: Field, offset: int = 0) -> tuple[CompoundData, int]:
+    if len(data) - offset < field.size:
         raise ValueError('Insufficient data to unpack')
 
-    d = data[:field.size]
+    d = data[offset:offset + field.size]
 
     return (
         CompoundData(d, field),
@@ -721,20 +722,24 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
         '__size',
     )
 
-    def __init__(self: Self, data: bytes, structure: Structure) -> None:
+    def __init__(self: Self, data: bytes, structure: Structure, offset: int = 0) -> None:
+        if offset < 0 or offset > len(data):
+            raise ValueError('Offset is outside of the data')
+
         if structure.size is not None:
-            if len(data) < structure.size:
+            if len(data) - offset < structure.size:
                 raise ValueError('Specified data length does not match structure size')
 
         if structure.transform is not None:
-            data = byte_order_transform(data, structure.transform)
+            data = byte_order_transform(data[offset:], structure.transform)
+            offset = 0
 
         items = []
         index = dict()
         size = 0
 
         for idx, field in enumerate(structure.fields):
-            v, c = _FIELD_UNPACKERS[field.type](data[size:], field)
+            v, c = _FIELD_UNPACKERS[field.type](data, field, offset + size)
 
             items.append(cast(int | float | bytes | CompoundData, v))
 
@@ -816,9 +821,11 @@ class Structure:
         '''Transformation matrix for the structure.'''
         return self.__transform
 
-    def unpack(self: Self, data: bytes) -> Data:
-        '''Unpack the specified data.'''
-        return Data(data, self)
+    def unpack(self: Self, data: bytes, offset: int = 0) -> Data:
+        '''Unpack the structure stored at the given offset within the specified data.
+
+           Only the bytes the structure occupies are copied out of data.'''
+        return Data(data, self, offset)
 
     def pack(self: Self, data: Sequence[int | float | bytes | Sequence[bool | int]]) -> bytes:
         '''Pack the specified data into a structure.'''

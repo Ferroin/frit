@@ -22,8 +22,8 @@ import pytest
 
 from frozendict import frozendict
 
-from frit.struct import (CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType, Structure, _pack_beats_integer, _pack_compound,
-                         _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
+from frit.struct import (_FIELD_UNPACKERS, CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType, Structure, _pack_beats_integer,
+                         _pack_compound, _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd, _pack_pascal_string, _pack_signed_integer,
                          _pack_variable_string, _unpack_beats_integer, _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer,
                          _unpack_packed_bcd, _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
 
@@ -1365,3 +1365,68 @@ def test_compound_integer_hash_contract() -> None:
     assert len(mapping) == 2
     assert mapping[b] == 'compound'
     assert mapping[1] == 'integer'
+
+
+OFFSET_CASES: Final = tuple(item for cases in _ALL_CASES for item in cases if len(item.data) >= item.size)
+
+
+@pytest.mark.parametrize('case', OFFSET_CASES)
+def test_unpack_at_offset(case: Sample[int | float | bytes | frozendict[str, int | bool]]) -> None:
+    '''Unpacking a field at an offset matches unpacking the data on its own.'''
+    unpack = _FIELD_UNPACKERS[case.field.type]
+    data = b'\xff' * 3 + case.data
+    assert unpack(data, case.field, 3) == unpack(case.data, case.field)
+
+
+@pytest.mark.parametrize('field', (
+    Field(type=FieldType.INTEGER, size=2),
+    Field(type=FieldType.SIGNED_INTEGER, size=2),
+    Field(type=FieldType.BEATS_VARIABLE_INTEGER),
+    Field(type=FieldType.PACKED_BCD, size=2, extra=4),
+    Field(type=FieldType.FLOAT, size=4),
+    Field(type=FieldType.FIXED_STRING, size=2),
+    Field(type=FieldType.VARIABLE_STRING, extra=b'\0'),
+    Field(type=FieldType.PASCAL_STRING, size=1),
+    Field(type=FieldType.BEATS_STRING),
+))
+def test_unpack_short_data_at_offset(field: Field) -> None:
+    '''Data before the offset does not count towards the data available to a field.'''
+    with pytest.raises(ValueError):
+        _FIELD_UNPACKERS[field.type](b'\x01\x00\x00\x00\x80', field, 4 if field.size > 1 else 5)
+
+
+def test_unpack_string_lengths_at_offset() -> None:
+    '''Length-prefixed strings at an offset check their length against the data after the offset.'''
+    pascal = Field(type=FieldType.PASCAL_STRING, size=1)
+    beats = Field(type=FieldType.BEATS_STRING)
+    terminated = Field(type=FieldType.VARIABLE_STRING, extra=b'\0')
+    assert _FIELD_UNPACKERS[FieldType.PASCAL_STRING](b'\x02\x02ab', pascal, 1) == (b'ab', 3)
+    assert _FIELD_UNPACKERS[FieldType.BEATS_STRING](b'\x82\x82ab', beats, 1) == (b'ab', 3)
+    assert _FIELD_UNPACKERS[FieldType.VARIABLE_STRING](b'x\0ab\0', terminated, 2) == (b'ab', 3)
+    with pytest.raises(ValueError):
+        _FIELD_UNPACKERS[FieldType.PASCAL_STRING](b'\x01\x02a', pascal, 1)
+    with pytest.raises(ValueError):
+        _FIELD_UNPACKERS[FieldType.BEATS_STRING](b'\x81\x82a', beats, 1)
+    with pytest.raises(ValueError, match='terminator not found'):
+        _FIELD_UNPACKERS[FieldType.VARIABLE_STRING](b'a\0bc', terminated, 2)
+
+
+def test_Structure_unpack_at_offset() -> None:
+    '''Structures unpack at an offset, and offsets outside the data are rejected.'''
+    s = Structure((Field(type=FieldType.INTEGER, size=2), Field(type=FieldType.FIXED_STRING, size=2)))
+    data = b'xyz\x01\x02ab'
+    parsed = s.unpack(data, 3)
+    assert tuple(parsed.values()) == (0x0102, b'ab')
+    assert parsed.size == 4
+    assert s.unpack(data[3:]) == parsed
+    with pytest.raises(ValueError, match='does not match structure size'):
+        s.unpack(data, 4)
+    for offset in (-1, len(data) + 1):
+        with pytest.raises(ValueError, match='Offset is outside'):
+            s.unpack(data, offset)
+
+
+def test_Structure_unpack_transform_at_offset() -> None:
+    '''Byte order transforms apply only to the data from the offset onwards.'''
+    s = Structure((Field(type=FieldType.FIXED_STRING, size=4),), transform=(1, 0))
+    assert s.unpack(b'zzbadc', 2)[0] == b'abcd'
