@@ -147,7 +147,7 @@ def test_extract_preserves_existing_file(gzip_file: GZip, tmp_path: Path) -> Non
     target = tmp_path / 'existing.bin'
     target.write_bytes(b'existing')
 
-    with pytest.raises(RuntimeError, match='Unable to extract to existing path'):
+    with pytest.raises(FileExistsError):
         gzip_file.extract(target)
 
     assert target.read_bytes() == b'existing'
@@ -192,3 +192,16 @@ def test_invalid_compressed_stream(tmp_path: Path) -> None:
 def test_missing_stream(tmp_path: Path) -> None:
     '''Structure checks MUST reject missing input files.'''
     assert not GZip._structure_match(tmp_path / 'missing.gz')
+
+
+def test_extract_dangling_symlink(gzip_file: GZip, tmp_path: Path) -> None:
+    '''Extraction MUST reject a dangling symbolic link without creating its target.'''
+    target = tmp_path / 'link'
+    linked = tmp_path / 'linked'
+    target.symlink_to(linked)
+
+    with pytest.raises(FileExistsError) as error:
+        gzip_file.extract(target)
+
+    assert error.value.filename == str(target)
+    assert not linked.exists()

@@ -12,6 +12,7 @@ __lazy_modules__: Final = (
     'frit.file.container.zip',
     'frit.file.node',
     'frit.types.format',
+    'io',
     'os',
     'pytest',
     'shutil',
@@ -27,6 +28,7 @@ import subprocess
 import sys
 
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from shutil import copyfile
 from threading import Event, Thread
 from typing import TYPE_CHECKING
@@ -468,3 +470,56 @@ def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> 
 
     thread.join(5)
     assert handle.file.closed
+
+
+def _single_member_zip(directory: Path) -> Path:
+    path = directory / 'single.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('member.bin', b'member')
+    return path
+
+
+@pytest.mark.parametrize('kind', ('file', 'dangling', 'link', 'member'))
+def test_archive_extract_existing_destination(kind: str, tmp_path: Path) -> None:
+    '''Extracting the default member MUST NOT replace existing paths or follow links at the destination.'''
+    archive = Zip(_single_member_zip(tmp_path))
+    linked = tmp_path / 'linked'
+    match kind:
+        case 'file':
+            target = existing = tmp_path / 'existing'
+            existing.write_bytes(b'existing')
+        case 'dangling':
+            target = tmp_path / 'dangling'
+            target.symlink_to(linked)
+        case 'link':
+            target = tmp_path / 'link'
+            existing = linked
+            existing.write_bytes(b'existing')
+            target.symlink_to(linked)
+        case _:
+            target = tmp_path / 'output'
+            target.mkdir()
+            existing = target / 'member.bin'
+            existing.write_bytes(b'existing')
+    with pytest.raises(FileExistsError) as error:
+        archive.extract(target)
+    if kind == 'dangling':
+        assert error.value.filename == str(target)
+        assert target.is_symlink()
+        assert not linked.exists()
+    else:
+        assert existing.read_bytes() == b'existing'
+
+
+def test_archive_extract_new_destination(tmp_path: Path) -> None:
+    '''Extracting the default member MUST write new paths, directories, and streams.'''
+    archive = Zip(_single_member_zip(tmp_path))
+    archive.extract(tmp_path / 'new' / 'file.bin')
+    assert (tmp_path / 'new' / 'file.bin').read_bytes() == b'member'
+    directory = tmp_path / 'directory'
+    directory.mkdir()
+    archive.extract(Node(directory))
+    assert (directory / 'member.bin').read_bytes() == b'member'
+    stream = BytesIO()
+    archive.extract(stream)
+    assert stream.getvalue() == b'member'

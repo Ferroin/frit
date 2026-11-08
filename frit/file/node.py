@@ -13,6 +13,7 @@ __lazy_modules__: Final = (
     'abc',
     'contextlib',
     'dataclasses',
+    'errno',
     'frit.registry',
     'frit.types.cache',
     'frit.types.format',
@@ -31,6 +32,7 @@ __lazy_modules__: Final = (
 )
 
 import contextlib
+import errno
 import itertools
 import logging
 import os.path
@@ -241,6 +243,11 @@ class FileBase(Node, ABC):
            Only read-only or write-only modes are supported.'''
 
 
+def _exists_error(path: Path) -> FileExistsError:
+    '''Build the error raised when a destination path already exists.'''
+    return FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
+
+
 class File(FileBase):
     '''Node subclass representing a regular file.'''
     __slots__ = ()
@@ -369,7 +376,11 @@ class CompressedFile(
     __slots__ = ()
 
     def extract(self: Self, target: Path | Node | WRBinary) -> None:
-        '''Extract the uncompressed bytes to a file, directory, or binary stream.'''
+        '''Extract the uncompressed bytes to a file, directory, or binary stream.
+
+           Extracting to a path that already exists, including a dangling
+           symbolic link, raises FileExistsError. Links at the destination
+           are never followed.'''
         if isinstance(target, Node):
             target = target.path
 
@@ -377,7 +388,7 @@ class CompressedFile(
             if target.is_dir():
                 target = target / self.path.stem
             elif target.exists():
-                raise RuntimeError('Unable to extract to existing path.')
+                raise _exists_error(target)
 
             target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -614,6 +625,11 @@ class Archive(
             copy_file_data(src, target)
 
     def extract(self: Self, target: Path | Node | WRBinary) -> None:
+        '''Extract the default member to a file, directory, or binary stream.
+
+           Extracting to a path that already exists, including a dangling
+           symbolic link, raises FileExistsError. Links at the destination
+           are never followed.'''
         if self.default_member is None:
             raise RuntimeError('Unable to determine default member of archive to open.')
 
@@ -623,13 +639,11 @@ class Archive(
 
             if target.is_dir():
                 target = target / Path(self.default_member).name
-            elif not target.exists():
-                pass
-            else:
-                raise RuntimeError('Unable to extract to existing path.')
+            elif target.exists():
+                raise _exists_error(target)
 
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('wb') as tgt:
+            with target.open('xb') as tgt:
                 self.extract_member(self.default_member, tgt)
         else:
             self.extract_member(self.default_member, target)
