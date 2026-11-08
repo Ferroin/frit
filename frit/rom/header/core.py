@@ -181,6 +181,13 @@ class _FlatHeader(
     def _init_header(self: Self, file: ROBinary) -> None:
         '''Method to initialize the header content.'''
 
+    def _reset(self: Self) -> None:
+        '''Discard any header data parsed so far, such as after a candidate offset fails.'''
+        self.__data.clear()
+        self._fields = HeaderFields(dict())
+        self._offset = 0
+        self._raw = b''
+
     def _validate_required_fields(self: Self) -> None:
         for item in self.META.data:
             if item.must_validate:
@@ -373,9 +380,9 @@ class FixedHeader(
                     self._validate_required_fields()
                     break
                 except BadHeader:
-                    pass
-
-            if not self._raw:
+                    # Values parsed or validated at a failed offset MUST NOT be reused.
+                    self._reset()
+            else:
                 raise BadHeader('Failed to parse header')
 
     def __init_fixed_header_from_data(self: Self, data: bytes) -> None:

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.rom.header.core import FixedHeader, VariableHeader
-from frit.rom.header.data import HeaderDataMeta, parse_direct
+from frit.rom.header.data import HeaderDataMeta, parse_direct, validate_magic_number, validate_via_header_regex
 from frit.rom.header.exceptions import BadHeader
 from frit.rom.header.fields import FieldType, HeaderFieldMeta
 
@@ -68,3 +68,35 @@ def test_undecodable_fields(header: type[FixedHeader | VariableHeader]) -> None:
 def test_decodable_fields(header: type[FixedHeader | VariableHeader]) -> None:
     '''Valid packed BCD fields MUST still decode.'''
     assert header(BytesIO(b'\x12\x34')).fields['Value'] == 1234
+
+
+class _RetryHeader(
+    FixedHeader,
+    name='Test retried fixed header',
+    regex=re.compile(rb'..', re.DOTALL),
+    offset=(0, 2, 4),
+    fields=(
+        HeaderFieldMeta(name='Value', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=1),
+    ),
+    data=(
+        HeaderDataMeta(name='Value', parser=parse_direct(int, 'Value'), validator=validate_via_header_regex, must_validate=True),
+        HeaderDataMeta(name='Magic', parser=parse_direct(int, 'Magic'), validator=validate_magic_number(0x5a, int), must_validate=True),
+    ),
+):
+    '''Fixed header tried at several offsets, whose second data item only validates at the right offset.'''
+    __slots__ = ()
+
+
+def test_offset_retry_discards_failed_values() -> None:
+    '''Values validated at a failed offset MUST NOT be reused for the offset that succeeds.'''
+    header = _RetryHeader(BytesIO(b'\x01\x00\x02\x5a\x03\x00'))
+    assert header.offset == 0x2
+    assert header['Value'].value == 2
+    assert header.raw == b'\x02\x5a'
+
+
+def test_offset_retry_all_failed() -> None:
+    '''A header whose every offset fails validation MUST be rejected.'''
+    with pytest.raises(BadHeader):
+        _RetryHeader(BytesIO(b'\x01\x00\x02\x00\x03\x00'))
