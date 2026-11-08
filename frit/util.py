@@ -7,23 +7,27 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'annotationlib',
+    'errno',
     'frozendict',
-    'functools',
     'inspect',
     'logging',
     'os',
+    'threading',
     'typing',
     'warnings',
+    'weakref',
 )
 
+import errno
 import inspect
 import logging
 import os
 import warnings
 
 from annotationlib import Format
-from functools import lru_cache
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
+from weakref import WeakKeyDictionary
 
 from frozendict import frozendict
 
@@ -80,13 +84,32 @@ def file_size(file: ROBinary) -> int:
     return size
 
 
-@lru_cache(maxsize=256)
+# Signatures are cached only for as long as their callables exist.
+_SIG_CACHE: Final[WeakKeyDictionary[Callable, dict[Format, inspect.Signature]]] = WeakKeyDictionary()
+_SIG_CACHE_LOCK: Final = Lock()
+
+
 def get_sig(c: Callable, *, annotation_format: Format = Format.VALUE) -> inspect.Signature:
     '''Get a cached signature in the requested annotation format.
 
        VALUE retains inspect.signature() behavior for type inference.
-       STRING permits inspecting arity without evaluating annotations.'''
-    return inspect.signature(c, annotation_format=annotation_format)
+       STRING permits inspecting arity without evaluating annotations.
+
+       The cache does not keep callables alive. Callables that do not
+       support weak references are inspected on every call.'''
+    try:
+        with _SIG_CACHE_LOCK:
+            cached = _SIG_CACHE.get(c, {}).get(annotation_format)
+    except TypeError:
+        return inspect.signature(c, annotation_format=annotation_format)
+
+    if cached is not None:
+        return cached
+
+    signature = inspect.signature(c, annotation_format=annotation_format)
+
+    with _SIG_CACHE_LOCK:
+        return _SIG_CACHE.setdefault(c, {}).setdefault(annotation_format, signature)
 
 
 def is_n_adic(c: Callable, n: int) -> bool:
@@ -137,7 +160,11 @@ def read_exact(file: ROBinary, size: int) -> bytes:
 
 
 def write_all(file: WRBinary, data: bytes, /, *, buffer_size: int = 65536) -> None:
-    '''Write every byte, rejecting stalled or invalid writes.'''
+    '''Write every byte, rejecting stalled or invalid writes.
+
+       A non-blocking stream that cannot accept data, indicated by
+       write() returning None, raises BlockingIOError with the number of
+       bytes written so far.'''
     offset = 0
 
     if buffer_size < 0:
@@ -145,7 +172,9 @@ def write_all(file: WRBinary, data: bytes, /, *, buffer_size: int = 65536) -> No
 
     while offset < len(data):
         block = data[offset:offset + buffer_size]
-        count = file.write(block)
+        count = cast('int | None', file.write(block))
+        if count is None:
+            raise BlockingIOError(errno.EAGAIN, 'Target stream would block', offset)
         if count <= 0 or count > len(block):
             raise IOError('Target stream did not accept the requested data')
         offset += count

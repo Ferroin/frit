@@ -6,12 +6,17 @@
 __lazy_modules__: Final = (
     'annotationlib',
     'frit.util',
+    'gc',
     'io',
     'pytest',
     'tests.helpers',
     'typing',
+    'weakref',
     'zipfile',
 )
+
+import gc
+import weakref
 
 from annotationlib import Format
 from io import BytesIO, UnsupportedOperation
@@ -42,6 +47,21 @@ class BrokenWriter:
 
     def write(self: Self, data: bytes) -> int:
         return self.count
+
+
+class BlockingWriter:
+    '''Accepts one byte, then behaves like a non-blocking stream that cannot accept more data.'''
+    __slots__ = ('written',)
+
+    def __init__(self: Self) -> None:
+        self.written = b''
+
+    def write(self: Self, data: bytes) -> int | None:
+        if self.written:
+            return None
+
+        self.written = data[:1]
+        return 1
 
 
 def test_copy_zero_buffer_preserves_streams() -> None:
@@ -303,3 +323,37 @@ def test_partial_transfers() -> None:
 def test_stalled_writes(count: int) -> None:
     with pytest.raises(IOError):
         write_all(BrokenWriter(count), b'abc')
+
+
+def test_signature_cache_releases_callables() -> None:
+    '''Cached signatures MUST NOT keep their callables alive.'''
+    callback = lambda value: value  # noqa: E731
+    reference = weakref.ref(callback)
+    assert get_sig(callback) is get_sig(callback)
+    del callback
+    gc.collect()
+    assert reference() is None
+
+
+def test_signature_unreferenceable_callable() -> None:
+    '''Callables that do not support weak references MUST still be inspected.'''
+    class Unreferenceable:
+        __slots__ = ()
+
+        def __call__(self: Self, value: int) -> int:
+            return value
+
+    callback = Unreferenceable()
+
+    with pytest.raises(TypeError):
+        weakref.ref(callback)
+
+    assert tuple(get_sig(callback).parameters) == ('value',)
+    assert get_sig(callback) == get_sig(callback)
+
+
+def test_blocking_write() -> None:
+    '''A non-blocking stream that cannot accept data MUST raise BlockingIOError with the bytes written so far.'''
+    with pytest.raises(BlockingIOError) as error:
+        write_all(cast('WRBinary', BlockingWriter()), b'abc')
+    assert error.value.characters_written == 1
