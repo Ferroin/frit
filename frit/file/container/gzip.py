@@ -46,7 +46,11 @@ class GZip(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return cast('ROBinaryFile | WRBinaryFile', gzip.open(self.path, f'{mode}b'))
+        '''Open the compressed data for reading or writing.
+
+           Opening for writing creates a new file, raising FileExistsError
+           if the path already exists.'''
+        return cast('ROBinaryFile | WRBinaryFile', gzip.open(self.path, 'xb' if mode == 'w' else 'rb'))
 
     @classmethod
     def _structure_match(cls: type[GZip], path: Path) -> bool:
@@ -60,7 +64,7 @@ class GZip(
 
     @classmethod
     def _create_from_stream(cls: type[GZip], source: ROBinary, target: Path, name: str = '') -> GZip:
-        with target.open('wb') as tgt:
+        with target.open('xb') as tgt:
             with gzip.GzipFile(filename=name, mode='wb', fileobj=tgt) as gz:
                 copyfileobj(source, gz)
 

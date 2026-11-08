@@ -48,7 +48,11 @@ class XZ(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return cast('ROBinaryFile | WRBinaryFile', lzma.open(self.path, f'{mode}b'))
+        '''Open the compressed data for reading or writing.
+
+           Opening for writing creates a new file, raising FileExistsError
+           if the path already exists.'''
+        return cast('ROBinaryFile | WRBinaryFile', lzma.open(self.path, 'xb' if mode == 'w' else 'rb'))
 
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
@@ -62,7 +66,7 @@ class XZ(
 
     @classmethod
     def _create_from_stream(cls: type[XZ], source: ROBinary, target: Path, name: str = '') -> XZ:
-        with lzma.open(target, 'wb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
+        with lzma.open(target, 'xb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)

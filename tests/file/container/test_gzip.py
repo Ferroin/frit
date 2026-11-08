@@ -205,3 +205,27 @@ def test_extract_dangling_symlink(gzip_file: GZip, tmp_path: Path) -> None:
 
     assert error.value.filename == str(target)
     assert not linked.exists()
+
+
+@pytest.mark.parametrize('kind', ('file', 'dangling'))
+@pytest.mark.parametrize('method', ('create', 'open'))
+def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> None:
+    '''Writing MUST NOT replace an existing path or follow a dangling symbolic link.'''
+    target = tmp_path / 'target'
+    linked = tmp_path / 'linked'
+    if kind == 'file':
+        target.write_bytes(b'existing')
+    else:
+        target.symlink_to(linked)
+
+    with pytest.raises(FileExistsError):
+        if method == 'create':
+            GZip._create_from_stream(BytesIO(b'payload'), target)
+        else:
+            GZip(target).open('w').close()
+
+    if kind == 'file':
+        assert target.read_bytes() == b'existing'
+    else:
+        assert target.is_symlink()
+        assert not linked.exists()

@@ -431,7 +431,11 @@ class WritableCompressedFile(
 
            If the source is a File, then that file will be compressed.
 
-           Otherwise, an error will be thrown.'''
+           Otherwise, an error will be thrown.
+
+           The target MUST NOT exist. If it does, including as a dangling
+           symbolic link, FileExistsError is raised and the target is left
+           unchanged.'''
         match source:
             case Archive():
                 if len(source.members) != 1:

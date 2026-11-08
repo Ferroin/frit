@@ -46,7 +46,11 @@ class Bzip2(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return cast('ROBinaryFile | WRBinaryFile', bz2.open(self.path, f'{mode}b'))
+        '''Open the compressed data for reading or writing.
+
+           Opening for writing creates a new file, raising FileExistsError
+           if the path already exists.'''
+        return cast('ROBinaryFile | WRBinaryFile', bz2.open(self.path, 'xb' if mode == 'w' else 'rb'))
 
     @classmethod
     def _structure_match(cls: type[Bzip2], path: Path) -> bool:
@@ -60,7 +64,7 @@ class Bzip2(
 
     @classmethod
     def _create_from_stream(cls: type[Bzip2], source: ROBinary, target: Path, name: str = '') -> Bzip2:
-        with bz2.BZ2File(target, mode='wb') as tgt:
+        with bz2.BZ2File(target, mode='xb') as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
