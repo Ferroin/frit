@@ -8,6 +8,7 @@ __lazy_modules__: Final = (
     'frit.util',
     'io',
     'pytest',
+    'tests.helpers',
     'typing',
     'zipfile',
 )
@@ -24,21 +25,13 @@ import frit.util as export_module
 from frit.util import (bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic,
                        is_3_adic, is_n_adic, is_power_of_two, read_exact, write_all)
 
+from .helpers import ShortStream
+
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Callable
+    from collections.abc import Callable
     from pathlib import Path
 
     from frit.types.file import ROBinary, WRBinary
-
-
-class ShortStream(BytesIO):
-    __slots__ = ()
-
-    def read(self: Self, size: int | None = -1, /) -> bytes:
-        return super().read(1 if size is None or size < 0 else min(size, 1))
-
-    def write(self: Self, data: Buffer, /) -> int:
-        return super().write(bytes(data)[:1])
 
 
 class BrokenWriter:

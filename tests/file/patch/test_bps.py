@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.file.patch.reader',
+    'frit.file.patch.base',
     'frit.file.patch.bps',
     'frit.file',
     'frit.file.patch.exceptions',
@@ -27,9 +27,9 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.file import open_file
+from frit.file.patch.base import PatchLimits
 from frit.file.patch.bps import BPSAction, BPSActionID, BPSPatch
 from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.file.patch.reader import PatchLimits
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:

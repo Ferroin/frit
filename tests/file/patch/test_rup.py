@@ -13,12 +13,11 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file', 'frit.file.patch.exceptions', 'frit.file.patch.rup',
-    'frit.types.format', 'hashlib', 'io', 'json', 'pathlib', 'pytest', 'typing',
+    'frit.types.format', 'io', 'json', 'pathlib', 'pytest', 'tests.file.patch.helpers', 'typing',
 )
 
 import json
 
-from hashlib import md5
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -30,30 +29,12 @@ from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from frit.file.patch.rup import RUPPatch
 from frit.types.format import FormatMatch
 
+from .helpers import rup_entry as entry, rup_header as header
+
 if TYPE_CHECKING:
     from typing import Final
 
     from frit.types.file import RWBinaryFile
-
-
-def number(value: int) -> bytes:
-    size = (value.bit_length() + 7) // 8
-    return bytes((size,)) + value.to_bytes(size, 'little')
-
-
-def header(encoding: int = 1) -> bytes:
-    return b'NINJA2' + bytes((encoding,)) + b'Author'.ljust(84, b'\0') + b'1.0'.ljust(11, b'\0') + bytes(872) + b'a\\nb'.ljust(1074, b'\0')
-
-
-def entry(source: bytes, target: bytes, name: bytes = b'', kind: int = 0) -> bytes:
-    result = b'\x01' + number(len(name)) + name + bytes((kind,)) + number(len(source)) + number(len(target))
-    result += md5(source, usedforsecurity=False).digest() + md5(target, usedforsecurity=False).digest()
-    common = min(len(source), len(target))
-    if len(source) != len(target):
-        overflow = source[common:] if len(source) > len(target) else target[common:]
-        result += (b'M' if len(source) > len(target) else b'A') + number(len(overflow)) + bytes(byte ^ 255 for byte in overflow)
-    xor = bytes(left ^ right for left, right in zip(source[:common], target[:common], strict=True))
-    return result + b'\x02' + number(0) + number(common) + xor
 
 
 @pytest.mark.parametrize('source, target', (

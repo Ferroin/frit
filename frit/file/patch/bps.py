@@ -34,9 +34,8 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch
+from .base import DEFAULT_LIMITS, CreatablePatch, PatchLimits, check_limit
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .reader import DEFAULT_LIMITS, PatchLimits, check_limit
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch

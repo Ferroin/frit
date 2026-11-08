@@ -12,7 +12,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'bz2', 'json', 'pathlib', 'frit.file', 'frit.file.patch.bsdiff', 'frit.file.patch.exceptions',
-    'frit.types.format', 'io', 'pytest', 'typing',
+    'frit.types.format', 'io', 'pytest', 'tests.file.patch.helpers', 'typing',
 )
 
 import bz2
@@ -29,20 +29,12 @@ from frit.file.patch.bsdiff import BSDiffPatch
 from frit.file.patch.exceptions import InvalidPatch
 from frit.types.format import FormatMatch
 
+from .helpers import bsdiff_encode as encode, bsdiff_number as number
+
 if TYPE_CHECKING:
     from typing import Final
 
     from frit.types.file import RWBinaryFile
-
-
-def number(value: int) -> bytes:
-    return (abs(value) | (int(value < 0) << 63)).to_bytes(8, 'little')
-
-
-def encode(controls: tuple[tuple[int, int, int], ...], diff: bytes, extra: bytes, size: int) -> bytes:
-    control = bz2.compress(b''.join(number(value) for triple in controls for value in triple))
-    delta = bz2.compress(diff)
-    return b'BSDIFF40' + number(len(control)) + number(len(delta)) + number(size) + control + delta + bz2.compress(extra)
 
 
 def test_signed_seeks_and_addition(tmp_path: Path) -> None:

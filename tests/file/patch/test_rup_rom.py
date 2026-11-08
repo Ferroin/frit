@@ -14,7 +14,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.patch.exceptions', 'frit.file.patch.rup', 'frit.file.patch.rup_rom',
-    'io', 'pytest', 'tests.file.patch.test_rup', 'typing', 'zlib',
+    'io', 'pytest', 'tests.file.patch.helpers', 'typing', 'zlib',
 )
 
 import zlib
@@ -28,7 +28,7 @@ from frit.file.patch.exceptions import InvalidSource
 from frit.file.patch.rup import RUPPatch
 from frit.file.patch.rup_rom import ROMImage, normalize
 
-from .test_rup import entry, header
+from .helpers import rup_entry as entry, rup_header as header
 
 if TYPE_CHECKING:
     from collections.abc import Callable

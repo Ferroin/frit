@@ -10,7 +10,7 @@ BSDIFF40 has no source size or checksum; verify() cannot confirm contents.
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'bz2', 'frit.file.patch.exceptions', 'frit.file.patch.reader',
+    'bz2', 'frit.file.patch.exceptions', 'frit.file.patch.base',
     'frit.file.patch.util', 'frit.types.format', 'frit.util', 'pathlib', 'typing',
 )
 
@@ -19,8 +19,8 @@ import bz2
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .base import DiskPatch, Reader, check_limit, read_at
 from .exceptions import InvalidPatch
-from .reader import DiskPatch, Reader, check_limit, read_at
 from ...types.format import FormatMatch
 from ...util import file_size, read_exact, write_all
 

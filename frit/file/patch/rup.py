@@ -12,7 +12,7 @@ Entry names are metadata and MUST NOT be interpreted as filesystem paths.
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'dataclasses', 'frit.file.patch.exceptions', 'frit.file.patch.reader',
+    'dataclasses', 'frit.file.patch.exceptions', 'frit.file.patch.base',
     'frit.file.patch.rup_rom', 'frit.file.patch.util', 'frit.types.format',
     'frit.util', 'frozendict', 'hashlib', 'io', 'pathlib', 'tempfile', 'typing',
 )
@@ -26,8 +26,8 @@ from typing import TYPE_CHECKING, cast
 
 from frozendict import frozendict
 
+from .base import DEFAULT_LIMITS, DiskPatch, PatchLimits, Payload, Reader, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .reader import DEFAULT_LIMITS, DiskPatch, PatchLimits, Payload, Reader, check_limit, read_at
 from .rup_rom import ROMImage, normalize
 from ...types.format import FormatMatch
 from ...util import file_size, read_exact, write_all

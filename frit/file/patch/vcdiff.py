@@ -11,7 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'contextlib', 'lzma', 'tempfile', 'dataclasses', 'frit.file.patch.base', 'frit.file.patch.bps',
-    'frit.file.patch.exceptions', 'frit.file.patch.reader', 'frit.file.patch.vcdiff_secondary', 'frit.types.format', 'frit.util',
+    'frit.file.patch.exceptions', 'frit.file.patch.vcdiff_secondary', 'frit.types.format', 'frit.util',
     'frozendict', 'hashlib', 'io', 'pathlib', 'typing', 'zlib',
 )
 
@@ -28,10 +28,9 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch
+from .base import DEFAULT_LIMITS, CreatablePatch, PatchLimits, check_limit
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .reader import DEFAULT_LIMITS, PatchLimits, check_limit
 from .vcdiff_secondary import FGKDecoder, decompress_djw
 from ...types.format import FormatMatch
 from ...util import file_size

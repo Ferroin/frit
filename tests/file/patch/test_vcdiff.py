@@ -11,7 +11,7 @@ and persistent LZMA secondary streams. Fixtures were produced by xdelta3 3.2.2.
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.file', 'frit.file.patch.exceptions', 'frit.file.patch.reader', 'frit.file.patch.vcdiff',
+    'frit.file', 'frit.file.patch.exceptions', 'frit.file.patch.base', 'frit.file.patch.vcdiff',
     'frit.types.format', 'hashlib', 'io', 'json', 'pytest', 'typing', 'zlib',
 )
 
@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.file import open_file
+from frit.file.patch.base import PatchLimits
 from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.file.patch.reader import PatchLimits
 from frit.file.patch.vcdiff import VCDIFFPatch
 from frit.types.format import FormatMatch
 
