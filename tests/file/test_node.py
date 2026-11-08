@@ -190,6 +190,8 @@ def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     nested: list[Node] = []
 
     class Registry:
+        __slots__ = ()
+
         @staticmethod
         def detect_format(target: Path) -> tuple[()]:
             if not entered.is_set():

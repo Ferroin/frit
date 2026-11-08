@@ -199,6 +199,7 @@ class ROMFSImage(ROMPart, ROMFSDir):
 
        Implementations are expected to provide the same seekable file-like interface as a regular ROMPart for direct access to the underlying
        filesystem data, as well as methods for listing paths within the filesystem and obtaining ROMFSFile objects referencing individual files.'''
+    __slots__ = ()
 
 
 class ROMFile(ROMPart):

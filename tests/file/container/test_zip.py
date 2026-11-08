@@ -113,6 +113,7 @@ def test_create_close_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     target = tmp_path / 'target.zip'
 
     class FailingZipFile(ZipFile):
+        __slots__ = ()
         failed = False
 
         def close(self: FailingZipFile) -> None:
@@ -137,6 +138,7 @@ def test_create_cleanup_close_failure(tmp_path: Path, monkeypatch: pytest.Monkey
     target = tmp_path / 'target.zip'
 
     class BrokenZipFile(ZipFile):
+        __slots__ = ()
         failed = False
 
         def close(self: BrokenZipFile) -> None:
