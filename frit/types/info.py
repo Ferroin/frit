@@ -108,7 +108,7 @@ def _prep_serialize(value: InfoProp) -> SafeInfoProp:
        This recurses into dictionaries, lists, tuples, and sets and
        ensures all values are YAML and JSON safe.'''
     match value:
-        case None | '':
+        case None:
             return 'None'
         case list() | tuple() | set() | frozenset():
             return [_prep_serialize(x) for x in value]
@@ -154,13 +154,19 @@ class ObjectInfo(ABC):
         )
 
     @property
-    def json(
+    def json(self: Self) -> str:
+        '''Return a JSON string of the info, using the default json.dumps() formatting.
+
+           Use to_json() to control the formatting.'''
+        return self.to_json()
+
+    def to_json(
         self: Self,
         /, *,
         indent: int | str | None = None,
         separators: tuple[str, str] | None = None,
     ) -> str:
-        '''Return a JSON string of the info.'''
+        '''Return a JSON string of the info, formatted as for json.dumps().'''
         return json.dumps(
             _prep_serialize(self.info),
             indent=indent,

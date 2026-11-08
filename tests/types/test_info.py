@@ -61,7 +61,7 @@ class _Info(ObjectInfo):
 
 
 @pytest.mark.parametrize('value, expected', (
-    (None, 'None'), ('', 'None'), (True, True), (7, 7), (1.5, 1.5), ('text', 'text'),
+    (None, 'None'), ('', ''), (True, True), (7, 7), (1.5, 1.5), ('text', 'text'),
     (b'\x00\xff', '0x00ff'), (Path('relative'), 'relative'),
     ([None, b'a'], ['None', '0x61']), ((None, b'a'), ['None', '0x61']),
     ({3}, [3]), (frozenset({3}), [3]),
@@ -88,3 +88,11 @@ def test_info_formats() -> None:
     expected = {'label': 'example', 'nested': ['0x616263', 'None']}
     assert json.loads(info.json) == expected
     assert yaml.safe_load(info.yaml) == expected
+
+
+def test_json_formatting() -> None:
+    '''to_json() MUST apply the requested formatting, and json MUST use the defaults.'''
+    info = _Info()
+    assert info.json == info.to_json() == '{"label": "example", "nested": ["0x616263", "None"]}'
+    assert info.to_json(separators=(',', ':')) == '{"label":"example","nested":["0x616263","None"]}'
+    assert info.to_json(indent=2).splitlines()[1] == '  "label": "example",'
