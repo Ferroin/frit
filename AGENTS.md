@@ -62,7 +62,9 @@ when documenting enforceable rules:
 
 - Package code is located under `frit/`.
 - The test suite is located under `tests/`.
-- Supplementary documentation is located under `doc/`.
+- Documentation for user-facing APIs is located under `doc/`.
+- The only current user-facing API is the CLI interface.
+- Documentation for developer-facing APIs is located within docstrings and comments in the Python code itself.
 
 ## Coding Style
 
@@ -134,8 +136,8 @@ when documenting enforceable rules:
 - Arity-checking type guards MAY use `Any` for callback parameter types when inspection establishes parameter count but cannot establish
   parameter domains. Callback return types SHOULD remain generic or concrete.
 - Imports from a module MUST be covered by an `if TYPE_CHECKING:` guard when all imports from that module are used only for type checking.
+- The import of `TYPE_CHECKING` from the typing module explicitly counts as a runtime import.
 - If any import from a module is used at runtime, all imports from that module MUST remain outside `if TYPE_CHECKING:` guards in that file.
-- The `TYPE_CHECKING` import itself MUST NOT count as a runtime use when deciding whether other imports from `typing` require a guard.
 - Runtime imports at module scope MUST be flagged as lazy using `__lazy_modules__`, except imports required to register formats,
   containers, or patches. Registration imports MUST remain eager, including imports that transitively populate those registries.
   `__lazy_modules__` MUST be a tuple of fully qualified module names, resolving relative imports and using the source module for
