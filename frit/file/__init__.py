@@ -331,15 +331,15 @@ def open_file(
                         with open_file(p, autopatch=False) as foi:
                             match patch.REGISTRY.detect_format(foi):
                                 case []:
-                                    raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
+                                    raise SoftPatchFailed(f'Could not determine format of {p} patch file')
                                 case [(fmt, _)]:
                                     applied_patches.append(patch.load_patch(foi, fmt))
                                 case _:
-                                    raise SoftPatchFailed(f'Multiple patch formats match {patch}')
+                                    raise SoftPatchFailed(f'Multiple patch formats match {p}')
                     case patch.Patch():
                         applied_patches.append(p)
                     case _:
-                        raise SoftPatchFailed(f'Invalid patch specification: {patch}')
+                        raise SoftPatchFailed(f'Invalid patch specification: {p!r}')
 
                 new_data = tempfile.SpooledCompressedTempFile()
                 _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')

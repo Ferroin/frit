@@ -12,6 +12,8 @@ __lazy_modules__: Final = (
     'frit.file.patch.bps',
     'frit.file.patch.ips',
     'frit.file.patch.ups',
+    'frit.types.exceptions',
+    'frit.types.format',
     'gc',
     'io',
     'os',
@@ -37,6 +39,8 @@ from frit.file.patch import load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.ips import IPSPatch
 from frit.file.patch.ups import UPSPatch
+from frit.types.exceptions import SoftPatchFailed
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -339,3 +343,28 @@ def test_open_file_reentrant(data_file: Path, monkeypatch: pytest.MonkeyPatch) -
     assert len(nested) == 1
     assert result[0].file.read() == DATA
     assert nested[0].file.read() == DATA
+
+
+@pytest.mark.parametrize('kind', ('unknown', 'multiple', 'invalid'))
+def test_soft_patch_failure_messages(kind: str, data_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Softpatch failures MUST name the offending patch.'''
+    patch = tmp_path / 'unknown.dat'
+    patch.write_bytes(b'not a patch')
+    spec: object = patch
+    match kind:
+        case 'unknown':
+            message = f'Could not determine format of {patch} patch file'
+        case 'multiple':
+            registry = export_module.patch.REGISTRY
+            original = type(registry).detect_format
+            both = [(IPSPatch, FormatMatch.FULL_MATCH), (UPSPatch, FormatMatch.FULL_MATCH)]
+            monkeypatch.setattr(type(registry), 'detect_format', lambda self, file: both if self is registry else original(self, file))
+            message = f'Multiple patch formats match {patch}'
+        case _:
+            spec = 42
+            message = 'Invalid patch specification: 42'
+
+    with pytest.raises(SoftPatchFailed) as error:
+        open_file(data_file, patches=cast('tuple[Path]', (spec,)))
+
+    assert str(error.value) == message
