@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click',
+    'frozendict',
     'frit.cli.util',
     'frit.file.patch',
     'frit.types.exceptions',
@@ -20,17 +21,21 @@ from typing import TYPE_CHECKING
 
 import click
 
+from frozendict import frozendict
+
 from ..util import ExitStatus, log_message
 from ...file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 from ...types.exceptions import FRITException
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
     from typing import Final
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PATCH_ID_TYPE: Final = click.Choice(sorted(list(REGISTRY.keys())), case_sensitive=False)
+# Aliases are accepted as for ROM format IDs, so that alias-specific defaults such as xdelta3 can be selected.
+PATCH_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
 
 
 def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
@@ -42,6 +47,55 @@ def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     return p
+
+
+_TRUE: Final = frozenset({'true', 'yes', '1'})
+_FALSE: Final = frozenset({'false', 'no', '0'})
+
+
+def parse_generate_flags(cls: type[CreatablePatch], fmt: str, values: Sequence[str]) -> frozendict[str, bool | int]:
+    '''Parse `NAME[=VALUE]` generation flags for a creatable patch format.
+
+       A flag given without a value sets a boolean flag to true. Boolean
+       values may be true, false, yes, no, 1, or 0, ignoring case, and
+       integer values are parsed as Python integer literals. When `fmt`
+       is an alias of the format that matches the name of one of its
+       boolean flags, such as xdelta3 for VCDIFF, that flag defaults to
+       true.
+
+       Raises click.BadParameter for unknown, repeated, or invalid flags.'''
+    declared = cls.META.generate_flags
+    supported = ', '.join(sorted(declared)) or 'none'
+    flags: dict[str, bool | int] = {}
+
+    for item in values:
+        name, separator, raw = item.partition('=')
+
+        if name not in declared:
+            raise click.BadParameter(f'Unknown flag {name!r} for {cls.META.id} patches (supported: {supported})', param_hint='--flag')
+
+        if name in flags:
+            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint='--flag')
+
+        if declared[name].type is bool:
+            if not separator or raw.lower() in _TRUE:
+                flags[name] = True
+            elif raw.lower() in _FALSE:
+                flags[name] = False
+            else:
+                raise click.BadParameter(f'Invalid boolean value {raw!r} for flag {name!r}', param_hint='--flag')
+        else:
+            try:
+                flags[name] = int(raw, 0)
+            except ValueError as error:
+                raise click.BadParameter(f'Invalid integer value {raw!r} for flag {name!r}', param_hint='--flag') from error
+
+    alias = fmt.lower()
+
+    if alias in cls.META.aliases and alias in declared and declared[alias].type is bool:
+        flags.setdefault(alias, True)
+
+    return cls.check_flags(flags)
 
 
 def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:

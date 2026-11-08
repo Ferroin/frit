@@ -22,12 +22,17 @@ if TYPE_CHECKING:
 
 import click
 
-from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch
+from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
 from ..util import new_output
 from ...util import write_all
 
 
 @click.command('create')
+@click.option(
+    '--flag', 'flags', multiple=True, default=(), metavar='NAME[=VALUE]',
+    help='Set a generation flag for the patch format. May be given multiple times. '
+         'Run `frit patch format info FORMAT` to list the flags a format supports.',
+)
 @click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
@@ -60,21 +65,33 @@ def create(
     inputfile: Path,
     outputfile: Path,
     patchfile: Path,
+    flags: tuple[str, ...] = (),
 ) -> None:
     '''Create a patch.
 
        Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
        PATCHFILE must not already exist.
 
+       Generation flags for the format may be set with --flag. Choosing the xdelta3 alias of
+       the VCDIFF format sets its xdelta3 flag unless that flag is given explicitly.
+
        For a list of supported patch formats, run `frit patch format list`.'''
+    cls = get_creatable_patch(ctx, fmt)
+    options = parse_generate_flags(cls, fmt, flags)
+
     with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
-        data = get_creatable_patch(ctx, fmt).generate(f1, f2)
+        data = cls.generate(f1, f2, options)
 
     with new_output(patchfile) as output:
         write_all(output, data)
 
 
 @click.command('convert')
+@click.option(
+    '--flag', 'flags', multiple=True, default=(), metavar='NAME[=VALUE]',
+    help='Set a generation flag for the patch format. May be given multiple times. '
+         'Run `frit patch format info FORMAT` to list the flags a format supports.',
+)
 @click.option(
     '--source-format', 'sfmt', default=None,
     type=PATCH_ID_TYPE,
@@ -113,19 +130,24 @@ def convert(
     inputfile: Path,
     patchfile: Path,
     outputfile: Path,
+    flags: tuple[str, ...] = (),
 ) -> None:
     '''Convert a patch file from one format to another.
 
        Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
        OUTPUTFILE must not already exist.
 
+       Generation flags for the target format may be set with --flag, as for `frit patch create`.
+
        For a list of supported patch formats, run `frit patch format list`.'''
+    cls = get_creatable_patch(ctx, fmt)
+    options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt)
 
     with inputfile.open('rb') as f:
         patch = patch.with_source(f)
 
-        data = get_creatable_patch(ctx, fmt).convert(patch)
+        data = cls.convert(patch, options)
 
     with new_output(outputfile) as output:
         write_all(output, data)

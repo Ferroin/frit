@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch, check_limit
+from .base import CreatablePatch, GenerateFlag, check_limit
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .vcdiff_secondary import FGKDecoder, decompress_djw
@@ -123,6 +123,9 @@ class _Window:
 class VCDIFFPatch(
     CreatablePatch, name='VCDIFF Patch', id='vcdiff', aliases=frozenset({'xdelta3'}),
     file_extensions=frozenset({'.vcdiff', '.vcd', '.xdelta', '.xdelta3'}),
+    generate_flags=frozendict({
+        'xdelta3': GenerateFlag(type=bool, default=False, doc='Write per-window Adler-32 checksums, as xdelta3 does.'),
+    }),
 ):
     '''Seek-based VCDIFF reader and bounded greedy patch generator.
 

@@ -141,13 +141,26 @@ class Reader:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
+class GenerateFlag:
+    '''Describes a flag accepted by a patch format's generate() and convert() methods.'''
+    type: type[bool] | type[int]
+    default: bool | int
+    doc: str
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
 class _PatchMeta(_FormatMeta):
     create: bool = False
+    generate_flags: frozendict[str, GenerateFlag] = frozendict()
 
     @property
     def info(self: Self) -> InfoDict:
         return super().info | {
             'supports_creation': self.create,
+            'generate_flags': {
+                name: {'type': flag.type.__name__, 'default': flag.default, 'description': flag.doc}
+                for name, flag in self.generate_flags.items()
+            },
         }
 
 
@@ -569,6 +582,7 @@ class CreatablePatch(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
+        generate_flags: frozendict[str, GenerateFlag] = frozendict(),
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -578,8 +592,30 @@ class CreatablePatch(
             aliases=aliases,
             file_extensions=file_extensions,
             create=True,
+            generate_flags=generate_flags,
             **kwargs,
         )
+
+    @classmethod
+    def check_flags(cls: type[CreatablePatch], flags: Mapping[str, bool | int]) -> frozendict[str, bool | int]:
+        '''Validate generation flags against those declared by the format.
+
+           Returns the flags with defaults filled in for those not given.
+           Raises ValueError for flags the format does not declare, or
+           values that are not exactly of the declared type.'''
+        declared = cls.META.generate_flags
+        ret = {name: flag.default for name, flag in declared.items()}
+
+        for name, value in flags.items():
+            if name not in declared:
+                raise ValueError(f'Unknown flag {name!r} for {cls.META.id} patches')
+
+            if type(value) is not declared[name].type:
+                raise ValueError(f'Flag {name!r} for {cls.META.id} patches must be of type {declared[name].type.__name__}')
+
+            ret[name] = value
+
+        return frozendict(ret)
 
     @staticmethod
     @abstractmethod

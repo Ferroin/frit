@@ -88,14 +88,17 @@ The following ROM formats are planned to be supported in the future:
 
 ## Patch Formats
 
-| Format | File Extensions | Read | Write | Notes |
-|:--- |:---:|:---:|:---:|:--- |
-| BSDiff | `.bsdiff`, `.bdf` | ✔ | ✘ | BSDIFF40, including signed source seeks and all three bzip2 streams. No source checksum. |
-| BPS | `.bps` | ✔ | ✔ | Generated patches contain no metadata. |
-| IPS / IPS32 | `.ips` | ✔ | ✔ | Patch generation automatically selects IPS32 when required. Shrinking targets are rejected; truncation extensions are not supported. |
-| RUP / NINJA 2.0 | `.rup` | ✔ | ✘ | Reversible XOR, size changes, MD5 validation, metadata, multi-file entries, and ROM normalization. |
-| UPS | `.ups` | ✔ | ✔ | — |
-| VCDIFF / xdelta3 | `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3` | ✔ | ✔ | Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches without checksums. `frit patch check` cannot confirm source contents; checksummed patches validate output when applied. |
+| Format | File Extensions | Read | Write | Generation flags | Notes |
+|:--- |:---:|:---:|:---:|:---:|:--- |
+| BSDiff | `.bsdiff`, `.bdf` | ✔ | ✘ | — | BSDIFF40, including signed source seeks and all three bzip2 streams. No source checksum. |
+| BPS | `.bps` | ✔ | ✔ | — | Generated patches contain no metadata. |
+| IPS / IPS32 | `.ips` | ✔ | ✔ | `ips32` | Patch generation automatically selects IPS32 when required, or always with `ips32`. Shrinking targets are rejected; truncation extensions are not supported. |
+| RUP / NINJA 2.0 | `.rup` | ✔ | ✘ | — | Reversible XOR, size changes, MD5 validation, metadata, multi-file entries, and ROM normalization. |
+| UPS | `.ups` | ✔ | ✔ | — | — |
+| VCDIFF / xdelta3 | `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3` | ✔ | ✔ | `xdelta3` | Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window Adler-32 checksums when `xdelta3` is set. `frit patch check` cannot confirm source contents; checksummed patches validate output when applied. |
+
+Generation flags are set with `--flag NAME[=VALUE]` for `frit patch create` and `frit patch convert`, and are listed by
+`frit patch format info FORMAT`. Creating a patch with the `xdelta3` format alias sets the `xdelta3` flag unless it is given explicitly.
 
 RUP uses the single-stream patch API: each source is matched to an entry by size and MD5, in either direction.
 Embedded filenames are exposed as metadata and never opened automatically. Apply a directory patch once per matching file.

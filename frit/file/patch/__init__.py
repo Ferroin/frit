@@ -21,7 +21,7 @@ from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
 from . import bps, bsdiff, ips, rup, ups, vcdiff
-from .base import CreatablePatch, Patch, PatchLimits
+from .base import CreatablePatch, GenerateFlag, Patch, PatchLimits
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
@@ -186,6 +186,7 @@ __all__: Final = (
     'bps',
     'bsdiff',
     'CreatablePatch',
+    'GenerateFlag',
     'get_autopatches',
     'InvalidPatch',
     'InvalidSource',

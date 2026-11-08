@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch, check_limit, read_at
+from .base import CreatablePatch, GenerateFlag, check_limit, read_at
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -241,6 +241,9 @@ class IPSPatch(
     id='ips',
     file_extensions=frozenset({
         '.ips',
+    }),
+    generate_flags=frozendict({
+        'ips32': GenerateFlag(type=bool, default=False, doc='Write IPS32 even when classic IPS can address the files.'),
     }),
 ):
     '''Class representing an IPS or IPS32 patch.

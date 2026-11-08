@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses', 'frit.file', 'frit.file.patch.base', 'frit.file.patch.bps', 'frit.file.patch.bsdiff',
     'frit.file.patch.exceptions', 'frit.file.patch.ips', 'frit.file.patch.rup', 'frit.file.patch.ups',
-    'frit.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
+    'frit.file.patch.vcdiff', 'frozendict', 'io', 'os', 'pathlib', 'pytest',
     'tests.file.patch.helpers', 'tests.helpers', 'typing', 'zipfile', 'zlib',
     'frit.types.format',
 )
@@ -24,10 +24,12 @@ from zipfile import ZipFile
 
 import pytest
 
+from frozendict import frozendict
+
 import frit.file.patch.base as base_module
 
 from frit.file import open_file
-from frit.file.patch.base import DEFAULT_LIMITS, PatchLimits, Reader
+from frit.file.patch.base import DEFAULT_LIMITS, GenerateFlag, Patch, PatchLimits, Reader
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.bsdiff import BSDiffPatch
 from frit.file.patch.exceptions import InvalidPatch, InvalidSource
@@ -43,7 +45,6 @@ from ...helpers import ShortStream
 if TYPE_CHECKING:
     from typing import BinaryIO, Final, Self
 
-    from frit.file.patch.base import Patch
     from frit.file.tempfile import SpooledCompressedTempFile
     from frit.types.file import RWBinaryFile
 
@@ -511,3 +512,25 @@ def test_with_source_archive_member(kind: str, tmp_path: Path) -> None:
 def test_extension_match(name: str, expected: FormatMatch, tmp_path: Path) -> None:
     '''Patch extensions MUST match exactly, ignoring case, or with a softpatch slot number.'''
     assert super(IPSPatch, IPSPatch)._match_format(tmp_path / name) == expected
+
+
+def test_check_flags() -> None:
+    '''Generation flags MUST be validated against the format's declarations, with defaults filled in.'''
+    assert IPSPatch.check_flags({}) == {'ips32': False}
+    checked = IPSPatch.check_flags({'ips32': True})
+    assert checked == {'ips32': True}
+    assert isinstance(checked, frozendict)
+    assert UPSPatch.check_flags({}) == {}
+    with pytest.raises(ValueError, match="Unknown flag 'xdelta3' for ips patches"):
+        IPSPatch.check_flags({'xdelta3': True})
+    with pytest.raises(ValueError, match="Flag 'ips32' for ips patches must be of type bool"):
+        IPSPatch.check_flags({'ips32': 1})
+
+
+def test_check_int_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Integer flags MUST reject booleans.'''
+    flags = frozendict({'level': GenerateFlag(type=int, default=3, doc='Level.')})
+    monkeypatch.setattr(UPSPatch, 'META', replace(UPSPatch.META, generate_flags=flags))
+    assert UPSPatch.check_flags({'level': 9}) == {'level': 9}
+    with pytest.raises(ValueError, match='must be of type int'):
+        UPSPatch.check_flags({'level': True})
