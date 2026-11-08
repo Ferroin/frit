@@ -13,22 +13,22 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses', 'frit.file.patch.exceptions', 'frit.file.patch.base',
-    'frit.file.patch.rup_rom', 'frit.types.format',
-    'frit.util', 'frozendict', 'hashlib', 'io', 'pathlib', 'tempfile', 'typing',
+    'frit.file.patch.rup_rom', 'frit.file.tempfile', 'frit.types.format',
+    'frit.util', 'frozendict', 'hashlib', 'io', 'pathlib', 'typing',
 )
 
 from dataclasses import dataclass, replace
 from hashlib import md5
 from io import BytesIO
 from pathlib import Path
-from tempfile import TemporaryFile
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from frozendict import frozendict
 
 from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, _Snapshot, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .rup_rom import ROMImage, normalize
+from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
 from ...util import file_size, read_exact, write_all
 
@@ -322,10 +322,9 @@ class RUPPatch(
             size = entry.source_size if reverse else entry.target_size
             if image is not None:
                 image.check_size(size)
-            # Validation happens entirely in a disk-backed staging file so
+            # Validation happens entirely in a spooled staging file so
             # failures cannot modify the destination, including in-place use.
-            with TemporaryFile() as temporary:
-                output = cast('RWBinaryFile', temporary)
+            with SpooledCompressedTempFile() as output:
                 source_size = len(image.data) if image is not None else file_size(source)
                 for offset in range(0, min(size, source_size), 65536):
                     length = min(65536, min(size, source_size) - offset)

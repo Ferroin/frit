@@ -11,8 +11,8 @@ including overlapping copies.
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'contextlib', 'lzma', 'tempfile', 'dataclasses', 'frit.file.patch.base', 'frit.file.patch.bps',
-    'frit.file.patch.exceptions', 'frit.file.patch.vcdiff_secondary', 'frit.types.format', 'frit.util',
+    'contextlib', 'lzma', 'dataclasses', 'frit.file.patch.base', 'frit.file.patch.bps', 'frit.file.patch.exceptions',
+    'frit.file.patch.vcdiff_secondary', 'frit.file.tempfile', 'frit.types.format', 'frit.util',
     'frozendict', 'hashlib', 'io', 'pathlib', 'typing', 'zlib',
 )
 
@@ -24,15 +24,15 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryFile
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self
 
 from frozendict import frozendict
 
-from .base import CreatablePatch, GenerateFlag, check_limit
+from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .vcdiff_secondary import FGKDecoder, decompress_djw
+from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
 from ...util import file_size
 
@@ -207,11 +207,11 @@ class VCDIFFPatch(
             super().close()
 
     def _read(self: Self, size: int, /) -> bytes:
-        # Use an ordinary disk file: the base implementation spools up to
-        # 128 MiB in memory and then caches compressed blocks.
+        # Apply the whole patch once into a spooled temporary file, then
+        # serve reads from it.
         assert self._source is not None
         if self._output is None:
-            output = cast('RWBinaryFile', TemporaryFile())
+            output = SpooledCompressedTempFile()
             try:
                 self._apply(self._source, output)
             except BaseException:
@@ -261,8 +261,7 @@ class VCDIFFPatch(
                     for index, (offset, size) in enumerate(window.sections):
                         section = _Section(self.storage, offset, size)
                         if window.compression & (1 << index):
-                            temporary = stack.enter_context(TemporaryFile())
-                            output = cast('RWBinaryFile', temporary)
+                            output = stack.enter_context(SpooledCompressedTempFile())
                             expected = section.number()
                             decoded += expected
                             check_limit(decoded, self._limits.max_decoded_size, 'VCDIFF secondary data')
@@ -272,7 +271,7 @@ class VCDIFFPatch(
                                 adaptive[index].decompress(section, expected, output)
                             else:
                                 _decompress(section, decoders[index], expected, output)
-                            section = _Section(temporary, 0, temporary.tell())
+                            section = _Section(output, 0, output.tell())
                         sections.append(section)
                     self._decode(window, source, target, tuple(sections))
             target.seek(0)
@@ -496,12 +495,13 @@ def _read_table(
             prefix = b''
     if near + same > 254:
         raise InvalidPatch('Invalid custom address cache sizes')
-    with NamedTemporaryFile() as encoded:
+    with SpooledCompressedTempFile() as encoded:
         encoded.write(prefix)
         for offset in range(start, reader.offset, 65536):
             encoded.write(_read_at(reader.file, offset, min(65536, reader.offset - offset)))
-        encoded.flush()
-        with VCDIFFPatch(Path(encoded.name), BytesIO(_default_table_bytes()), limits=limits) as patch:
+        name = Path('<VCDIFF custom code table>')
+        snapshot = _Snapshot(stream=encoded, size=encoded.tell(), name=name, path=name)
+        with VCDIFFPatch(snapshot, BytesIO(_default_table_bytes()), limits=limits) as patch:
             if patch.size != 1536:
                 raise InvalidPatch('Invalid custom code table size')
             raw = patch.read()
