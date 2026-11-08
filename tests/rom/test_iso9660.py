@@ -433,3 +433,67 @@ def test_nonzero_susp_skip_does_not_apply_to_continuation() -> None:
     with pytest.warns(UserWarning) as caught:
         assert len(ISO9660Image(BytesIO(data)).children) == 0
     assert len(caught) == 2
+
+
+def ce(block: int, offset: int, size: int) -> bytes:
+    return field(b'CE', both(block) + both(offset) + both(size))
+
+
+def susp_warnings(data: bytes | bytearray) -> tuple[ReadOnly, list[str], list[str]]:
+    '''Open an image, returning the source with the reads it saw, and the extension and runtime warning messages.'''
+    source = ReadOnly(data)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        assert len(ISO9660Image(source).children) == 0
+    extensions = sorted(str(w.message).split(' extensions')[0] for w in caught if w.category is UserWarning)
+    runtime = [str(w.message) for w in caught if w.category is RuntimeWarning]
+    return source, extensions, runtime
+
+
+def test_continuation_spans_blocks() -> None:
+    '''SUSP 1.12 measures a Continuation Area from a block without confining it to that block.'''
+    data = volume(system=ce(30, 0x7f0, 0x14))
+    data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'PX')
+    _, extensions, runtime = susp_warnings(data)
+    assert extensions == ['Rock Ridge', 'SUSP']
+    assert runtime == []
+
+
+def test_continuation_chain_limit() -> None:
+    '''Continuation chains stop after the maximum number of areas with a RuntimeWarning.'''
+    data = volume(system=ce(30, 0, 0x1c))
+    for index in range(70):
+        start = 30 * BLOCK + index * 0x1c
+        data[start:start + 0x1c] = ce(30, (index + 1) * 0x1c, 0x1c)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == ['Ignoring SUSP continuation areas beyond the first 64']
+    assert len([read for read in source.reads if read[0] // BLOCK == 30]) == 64
+
+
+def test_continuation_byte_limit() -> None:
+    '''Continuation areas beyond the total byte budget are not read, and a RuntimeWarning is issued.'''
+    data = volume(system=ce(1, 0, 0x9000))
+    data[BLOCK:BLOCK + 0x1c] = ce(30, 0, 0x8000)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == ['Ignoring SUSP continuation areas beyond 65536 bytes in total']
+    assert (BLOCK, 0x9000) in source.reads
+    assert not any(read[0] == 30 * BLOCK for read in source.reads)
+
+
+def test_continuation_single_ce_per_area() -> None:
+    '''Only the first CE entry in a System Use field is followed, as SUSP 1.12 allows only one.'''
+    data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
+    data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
+    source, extensions, runtime = susp_warnings(data)
+    assert extensions == ['SUSP']
+    assert runtime == []
+    assert not any(read[0] == 30 * BLOCK for read in source.reads)
+
+
+def test_continuation_cycle_read_once() -> None:
+    '''A continuation area that designates itself, with any length, is read once.'''
+    data = volume(system=ce(30, 0, 0x1c))
+    data[30 * BLOCK:30 * BLOCK + 0x1c] = ce(30, 0, 0x30)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == []
+    assert len([read for read in source.reads if read[0] == 30 * BLOCK]) == 1

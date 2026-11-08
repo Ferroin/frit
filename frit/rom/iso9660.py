@@ -32,6 +32,10 @@ if TYPE_CHECKING:
 
     from ..types.file import ROBinary
 
+# Bounds on the SUSP continuation areas followed from a single System Use field.
+_MAX_CONTINUATION_AREAS: Final = 64
+_MAX_CONTINUATION_BYTES: Final = 0x10000
+
 
 class ISO9660File(_FilesystemFile['ISO9660Image']):
     '''An independently seekable file, including multi-extent and interleaved files.'''
@@ -56,6 +60,8 @@ class ISO9660Image(_Stream, ROMFSImage):
 
        Malformed structures and missing ISO 9660 primary descriptors raise ValueError.
        Warnings are issued once per extension type per image, as metadata is visited.
+       SUSP continuation areas followed from one System Use field are limited in
+       number and total size, and a RuntimeWarning is issued when a limit is reached.
        Only cooked filesystem sectors are accepted (not raw CD sector framing).
     '''
     FORMAT: ClassVar[str] = 'ISO 9660'
@@ -167,16 +173,22 @@ class ISO9660Image(_Stream, ROMFSImage):
 
     def _system_use(self: Self, data: bytes) -> None:
         # Follow only SUSP continuation metadata, never its alternate filesystem
-        # semantics. Visited locations bound malicious continuation cycles.
+        # semantics. SUSP 1.12 section 5.1 allows at most one CE entry per System
+        # Use field or Continuation Area, so continuations form a single chain.
+        # Visited locations stop cycles, and the chain length and total size are
+        # bounded because an area may be up to 4 GiB long.
         initial = self._susp_skip
         if data[0xe:0x10] == b'SP':  # CD-ROM XA prefix
             initial = 0xe
         elif data.startswith(b'SP'):
             initial = 0
-        pending = [(data, initial)]
-        seen: set[tuple[int, int]] = set()
-        while pending:
-            area, offset = pending.pop()
+        area = data
+        offset = initial
+        seen: set[int] = set()
+        areas = 0
+        remaining = _MAX_CONTINUATION_BYTES
+        while True:
+            continuation: tuple[int, int] | None = None
             while offset + 4 <= len(area):
                 signature = area[offset:offset + 2]
                 length = area[offset + 2]
@@ -198,12 +210,21 @@ class ISO9660Image(_Stream, ROMFSImage):
                     self._warn('Rock Ridge')
                 if signature == b'ST':
                     break
-                if signature == b'CE' and length == 0x1c:
-                    start = self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4)
-                    count = self._both(entry, 0x14, 4)
-                    if (start, count) not in seen:
-                        seen.add((start, count))
-                        pending.append((self._at(start, count), 0))
+                if signature == b'CE' and length == 0x1c and continuation is None:
+                    continuation = (self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4), self._both(entry, 0x14, 4))
+            if continuation is None or continuation[0] in seen:
+                break
+            start, count = continuation
+            if areas == _MAX_CONTINUATION_AREAS:
+                warnings.warn(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}', RuntimeWarning, stacklevel=3)
+                break
+            if count > remaining:
+                warnings.warn(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total', RuntimeWarning, stacklevel=3)
+                break
+            seen.add(start)
+            areas += 1
+            remaining -= count
+            area, offset = self._at(start, count), 0
 
     def _records(self: Self, extent: _Extent) -> Iterator[bytes]:
         stream = _Stream(self._source, (extent,), '')
