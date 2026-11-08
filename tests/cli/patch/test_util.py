@@ -5,17 +5,23 @@
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('click', 'frit.cli.patch.util', 'frit.file.patch', 'pytest', 'typing')
+__lazy_modules__: Final = ('click', 'frit.cli.patch.util', 'frit.cli.util', 'frit.file.patch', 'logging', 'pytest', 'typing')
+
+import logging
 
 from typing import TYPE_CHECKING
 
 import click
 import pytest
 
-from frit.cli.patch.util import get_creatable_patch
-from frit.file.patch import REGISTRY, CreatablePatch
+import frit.cli.patch.util as util_module
+
+from frit.cli.patch.util import get_creatable_patch, get_patch
+from frit.cli.util import ExitStatus
+from frit.file.patch import REGISTRY, CreatablePatch, InvalidPatch
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
 
@@ -36,3 +42,22 @@ def test_noncreatable_class(fmt: str, caplog: pytest.LogCaptureFixture) -> None:
             get_creatable_patch(ctx, fmt)
     assert error.value.exit_code == 5
     assert 'does not support patch creation' in caplog.text
+
+
+@pytest.mark.parametrize('error', (InvalidPatch(), ValueError('bad'), IndexError('bad')))
+@pytest.mark.parametrize('fmt', (None, 'ips'))
+def test_parse_failure(
+    error: Exception, fmt: str | None, ips_file: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Patches that fail to parse MUST exit with the bad-patch status, naming the format used.'''
+    def fail(*args: object) -> None:
+        raise error
+
+    monkeypatch.setattr(util_module, 'load_patch', fail)
+    caplog.set_level(logging.INFO)
+    with click.Context(click.Command('test')) as ctx:
+        with pytest.raises(click.exceptions.Exit) as exit:
+            get_patch(ctx, ips_file, fmt)
+    assert exit.value.exit_code == ExitStatus.BAD_PATCH
+    assert f'Parsing {ips_file} as ips patch failed' in caplog.text
+    assert any(record.name == 'frit.cli.patch.util' and 'as a ips patch' in record.message for record in caplog.records)

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import click
 
 from ..util import ExitStatus, log_message
-from ...file.patch import REGISTRY, CreatablePatch, InvalidPatch, Patch, load_patch
+from ...file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 from ...types.exceptions import FRITException
 
 if TYPE_CHECKING:
@@ -58,12 +58,12 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
     if fmt is not None:
         if fmt in REGISTRY:
             try:
-                logging.info(f'Parsing {path} as a {fmt} patch')
+                _LOGGER.info(f'Parsing {path} as a {fmt} patch')
                 return load_patch(path, REGISTRY[fmt])
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
-            except InvalidPatch:
+            except (FRITException, ValueError, IndexError):
                 log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
                 ctx.exit(ExitStatus.BAD_PATCH)
         else:
@@ -86,10 +86,11 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                 )]
 
         try:
+            _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
             return load_patch(path, f)
-        except FRITException:
-            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} failed')
-            ctx.exit(ExitStatus.BAD_ROM)
+        except (FRITException, ValueError, IndexError):
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} patch failed')
+            ctx.exit(ExitStatus.BAD_PATCH)
     except (OSError, IOError):
         log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

@@ -115,7 +115,7 @@ def get_rom(
                 autopatch=autopatch,
             )
         except FRITException:
-            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
         log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
