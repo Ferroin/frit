@@ -1,27 +1,39 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for ROM byte-size constraints, including copier-header alignment offsets, and ROM file wrappers.'''
+'''Tests for ROM byte-size constraints, including copier-header alignment offsets, ROM file wrappers, and ROM format matching.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file.node',
+    'frit.types.format',
+    'frit.registry',
     'frit.rom.base',
     'frit.rom.exceptions',
     'io',
     'pytest',
     'typing',
+    'zipfile',
 )
 
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
 
 import pytest
 
+from frit.file.node import Archive
+from frit.registry import FORMAT_REGISTRY
 from frit.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
 from frit.rom.exceptions import ROMTooSmall
+from frit.types.format import FormatMatch
+
+from ..helpers import ambiguous_archive
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
     from typing import Final
 
 
@@ -159,3 +171,28 @@ def test_file_preserves_position() -> None:
     assert part.name == 'file'
     assert part.size == len(DATA)
     assert part.tell() == 0
+
+
+def test_match_archive_without_default_member(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Archives without a default member are UNDETECTABLE for every ROM format, without opening any member.'''
+    path = ambiguous_archive(get_test_data, tmp_path)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError('Archive opened')
+
+    monkeypatch.setattr(Archive, 'open', fail)
+
+    assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.UNDETECTABLE
+    assert {match for _, match in FORMAT_REGISTRY.detect_format(path, return_all=True)} == {FormatMatch.UNDETECTABLE}
+
+
+def test_match_archive_with_default_member(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Archives with a default member are matched against the contents of that member.'''
+    path = tmp_path / 'rom.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.write(get_test_data('240pee.nes'), '240pee.nes')
+
+    assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.FULL_MATCH

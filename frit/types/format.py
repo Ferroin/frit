@@ -55,6 +55,12 @@ class InvalidFormat(FRITException):
 class FormatMatch(IntEnum):
     '''Indicates the degree to which a file matches a given format.
 
+       UNDETECTABLE means that the format of the file cannot be
+       determined from the specified path, independent of any particular
+       format. For example, the path refers to an archive with multiple
+       members and no clear default member, so there is no single file
+       to check.
+
        BAD_STRUCTURE means that the file does not match the format due
        to required internal structures not existing. For example, if a
        format requires a header and the file does not include the
@@ -89,6 +95,7 @@ class FormatMatch(IntEnum):
 
        FULL_MATCH means that the file extension and structure match.'''
     __slots__ = ()
+    UNDETECTABLE = auto()
     BAD_STRUCTURE = auto()
     INVALID = auto()
     NO_MATCH = auto()
@@ -402,9 +409,14 @@ class _RegistryBase(Generic[T, M]):
            best matches will be returned. Otherwise, results from all
            registered formats will be returned.
 
+           If no format matches better than FormatMatch.POSSIBLE_MATCH
+           and any format reports FormatMatch.UNDETECTABLE, then the
+           UNDETECTABLE results are returned instead of an empty list.
+
            Registered CompoundFormat types will be skipped during
            autodetection.'''
         ret = []
+        undetectable: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
 
@@ -425,6 +437,8 @@ class _RegistryBase(Generic[T, M]):
 
             if return_all:
                 ret.append((f, r))
+            elif r == FormatMatch.UNDETECTABLE:
+                undetectable.append((f, r))
             else:
                 if r > best_match:
                     best_match = r
@@ -433,7 +447,7 @@ class _RegistryBase(Generic[T, M]):
                 if r == best_match:
                     ret.append((f, r))
 
-        return ret
+        return ret if ret or return_all else undetectable
 
 
 class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | CompoundFormat[T, M]]):

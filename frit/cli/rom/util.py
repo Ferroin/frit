@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.cli.util',
     'frit.registry',
     'frit.types.exceptions',
+    'frit.types.format',
     'logging',
     'typing',
 )
@@ -25,6 +26,7 @@ from ..patch.util import get_patch
 from ..util import ExitStatus, log_message
 from ...registry import FORMAT_REGISTRY
 from ...types.exceptions import FRITException
+from ...types.format import FormatMatch
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -92,6 +94,9 @@ def get_rom(
         match FORMAT_REGISTRY.detect_format(path, patches=apply_patches, autopatch=autopatch):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(_, FormatMatch.UNDETECTABLE), *_]:
+                log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {path}: the archive has no default member')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format

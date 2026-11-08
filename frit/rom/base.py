@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',
     'frit.file',
+    'frit.file.node',
     'frit.registry',
     'frit.rom.convert',
     'frit.rom.exceptions',
@@ -36,6 +37,7 @@ from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .hash import DeferredHash, FullHash, Hashes
 from ..file import FileObjectInfo, open_file
+from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
@@ -486,6 +488,12 @@ class ROM(
         **kwargs: Any,
     ) -> FormatMatch:
         if isinstance(file, Path):
+            node = get_node(file)
+
+            # An archive without a default member has no single file to check.
+            if isinstance(node, Archive) and node.default_member is None:
+                return FormatMatch.UNDETECTABLE
+
             file = open_file(
                 file,
                 patches=patches if cls.META.supports_softpatching else (),

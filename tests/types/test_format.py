@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Regression tests for compound format selection.'''
+'''Tests for format selection and autodetection.'''
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from frit.types.format import AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -76,3 +76,32 @@ def test_compound_no_match(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidFormat):
         compound(tmp_path / 'source.test')
+
+
+@pytest.mark.parametrize('first, second, return_all, expected', (
+    (
+        FormatMatch.UNDETECTABLE, FormatMatch.UNDETECTABLE, False,
+        ((_FirstFormat, FormatMatch.UNDETECTABLE), (_SecondFormat, FormatMatch.UNDETECTABLE)),
+    ),
+    (FormatMatch.UNDETECTABLE, FormatMatch.NO_MATCH, False, ((_FirstFormat, FormatMatch.UNDETECTABLE),)),
+    (FormatMatch.UNDETECTABLE, FormatMatch.POSSIBLE_MATCH, False, ((_SecondFormat, FormatMatch.POSSIBLE_MATCH),)),
+    (FormatMatch.NO_MATCH, FormatMatch.NO_MATCH, False, ()),
+    (FormatMatch.UNDETECTABLE, FormatMatch.FULL_MATCH, True, ((_FirstFormat, FormatMatch.UNDETECTABLE), (_SecondFormat, FormatMatch.FULL_MATCH))),
+))
+def test_detect_format_undetectable(
+    first: FormatMatch, second: FormatMatch, return_all: bool, expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''UNDETECTABLE results MUST be returned only when no format matches at least as well as POSSIBLE_MATCH.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', second)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+
+    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+
+
+def test_undetectable_is_worst_match() -> None:
+    '''UNDETECTABLE MUST order below every other match status.'''
+    assert min(FormatMatch) is FormatMatch.UNDETECTABLE

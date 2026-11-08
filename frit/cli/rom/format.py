@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.cli.rom.util',
     'frit.cli.util',
     'frit.registry',
+    'frit.types.format',
     'logging',
     'pathlib',
     'typing',
@@ -27,6 +28,7 @@ from .util import ROM_ID_TYPE
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, log_message
 from ...registry import FORMAT_REGISTRY
+from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -110,6 +112,8 @@ def detect(
     except (OSError, IOError) as e:
         ctx.fail(f'{e.filename}: {e.strerror}')
 
+    undetectable = bool(detected) and all(map(lambda x: x[1] == FormatMatch.UNDETECTABLE, detected))
+
     if not quiet:
         if detected:
             click.echo(dump_yaml({
@@ -118,7 +122,10 @@ def detect(
         else:
             log_message(_LOGGER, logging.ERROR, f'No known ROM formats detected for {romfile}')
 
-    if detected:
+        if undetectable:
+            log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {romfile}: the archive has no default member')
+
+    if detected and not undetectable:
         ctx.exit(ExitStatus.SUCCESS)
     else:
         ctx.exit(ExitStatus.AUTODETECTION_FAILED)
