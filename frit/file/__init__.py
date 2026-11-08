@@ -304,7 +304,10 @@ def open_file(
             try:
                 return _new_info(cached[0], filename, cached[1])
             except ValueError:
-                del _OPEN_FILE_CACHE[key]
+                # Another thread may have evicted the entry, closing its
+                # streams, after it was looked up.
+                with contextlib.suppress(KeyError):
+                    del _OPEN_FILE_CACHE[key]
 
         node = get_node(filename)
 

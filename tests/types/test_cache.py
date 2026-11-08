@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'collections.abc',
+    'contextlib',
     'concurrent.futures',
     'frit.types.cache',
     'pytest',
@@ -13,6 +15,9 @@ __lazy_modules__: Final = (
     'typing',
 )
 
+import contextlib
+
+from collections.abc import Hashable
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event, Lock, Thread
 from typing import Final, cast
@@ -98,15 +103,33 @@ def test_cache_lookup() -> None:
         cache[0]
 
 
-def test_cache_del_idempotent() -> None:
-    '''Test that item deletion in Cache objects is idempotent.'''
-    cache = Cache[int, int]()
+@pytest.mark.parametrize('key', (0, 'missing', (1, 2)))
+def test_cache_del_missing(key: Hashable) -> None:
+    '''Deleting a missing key MUST raise KeyError, as for any mutable mapping, without evicting anything.'''
+    evicted: list[tuple[Hashable, int]] = []
+    cache = Cache[Hashable, int](on_evict=lambda k, v: evicted.append((k, v)))
+    reference: dict[Hashable, int] = {}
 
-    cache[0] = 2
-    cache[1] = 3
+    for mapping in (cache, reference):
+        mapping[1] = 3
 
-    del cache[0]
-    del cache[0]
+    for mapping in (cache, reference):
+        with pytest.raises(KeyError) as error:
+            del mapping[key]
+
+        assert error.value.args == (key,)
+
+    assert evicted == []
+    assert dict(cache) == reference == {1: 3}
+
+    del cache[1]
+    del reference[1]
+
+    for mapping in (cache, reference):
+        with pytest.raises(KeyError):
+            del mapping[1]
+
+    assert evicted == [(1, 3)]
 
 
 def test_cache_clear() -> None:
@@ -221,7 +244,8 @@ def test_cache_on_evict() -> None:
     assert cache['a'] is replacement
 
     del cache['c']
-    del cache['c']
+    with pytest.raises(KeyError):
+        del cache['c']
     assert evicted[-1] == ('c', third)
     assert len(evicted) == 3
 
@@ -265,7 +289,9 @@ def test_cache_concurrent() -> None:
             reads += 1
 
             if idx % 5 == 0:
-                del cache[(key + 11) % 24]
+                # Other threads may already have removed the key.
+                with contextlib.suppress(KeyError):
+                    del cache[(key + 11) % 24]
 
             if idx % 50 == 0:
                 tuple(cache)

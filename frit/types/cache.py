@@ -93,6 +93,9 @@ class Cache[K, V](Mapping[K, V]):
        the cache was cleared. It is called after the entry has been
        removed, without holding the internal lock of the cache.
 
+       As with other mappings, deleting a key that is not in the cache
+       raises KeyError.
+
        All operations are safe for concurrent use from multiple threads.
        Iteration covers a snapshot of the keys taken when iteration
        starts.'''
@@ -171,7 +174,7 @@ class Cache[K, V](Mapping[K, V]):
 
         with self.__lock:
             if k not in self.__data:
-                return
+                raise KeyError(key)
 
             evicted = ((k, self.__data.pop(k)),)
 

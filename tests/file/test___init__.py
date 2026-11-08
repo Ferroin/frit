@@ -34,7 +34,7 @@ import pytest
 
 import frit.file as export_module
 
-from frit.file import SharedFileView, open_file
+from frit.file import FileObjectInfo, SharedFileView, open_file
 from frit.file.patch import load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.ips import IPSPatch
@@ -44,9 +44,8 @@ from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Self
+    from typing import Any, Self
 
-    from frit.file import FileObjectInfo
     from frit.file.node import Node
     from frit.file.patch import Patch
     from frit.file.patch.base import CreatablePatch
@@ -368,3 +367,29 @@ def test_soft_patch_failure_messages(kind: str, data_file: Path, tmp_path: Path,
         open_file(data_file, patches=cast('tuple[Path]', (spec,)))
 
     assert str(error.value) == message
+
+
+def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An entry evicted by another thread after it was looked up MUST be replaced rather than fail.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    original = export_module._new_info
+    evicted = False
+
+    def evict_then_create(*args: Any) -> FileObjectInfo:
+        nonlocal evicted
+
+        if not evicted:
+            # Simulate another thread evicting the entry, which closes its unused streams.
+            evicted = True
+            del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+
+        return original(*args)
+
+    monkeypatch.setattr(export_module, '_new_info', evict_then_create)
+
+    with open_file(data_file) as info:
+        assert evicted
+        assert state.closed
+        assert cached_state(data_file) is not state
+        assert info.file.read() == DATA
