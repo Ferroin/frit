@@ -195,3 +195,42 @@ def test_cache_lru() -> None:
     assert cache[2] == 7
     assert cache[3] == 8
     assert cache[4] == 10
+
+
+def test_cache_on_evict() -> None:
+    '''The eviction callback MUST be called once for each entry that leaves the cache, after it has been removed.'''
+    evicted: list[tuple[str, object]] = []
+    cache: Cache[str, object] = Cache(maxsize=2, on_evict=lambda k, v: evicted.append((k, v)))
+    first, second, third, replacement = object(), object(), object(), object()
+
+    cache['a'] = first
+    cache['b'] = second
+    cache['a'] = first
+    assert evicted == []
+
+    cache['c'] = third
+    assert evicted == [('b', second)]
+    assert 'b' not in cache
+
+    cache['a'] = replacement
+    assert evicted[-1] == ('a', first)
+    assert cache['a'] is replacement
+
+    del cache['c']
+    del cache['c']
+    assert evicted[-1] == ('c', third)
+    assert len(evicted) == 3
+
+    cache.clear()
+    assert evicted[-1] == ('a', replacement)
+    assert len(evicted) == 4
+    assert len(cache) == 0
+
+
+def test_cache_none_values() -> None:
+    '''Replacing a stored None value MUST report the replaced entry.'''
+    evicted: list[tuple[str, int | None]] = []
+    cache: Cache[str, int | None] = Cache(maxsize=2, on_evict=lambda k, v: evicted.append((k, v)))
+    cache['a'] = None
+    cache['a'] = 1
+    assert evicted == [('a', None)]

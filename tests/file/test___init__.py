@@ -8,33 +8,43 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'concurrent.futures',
     'frit.file',
+    'frit.file.patch',
     'frit.file.patch.bps',
     'frit.file.patch.ips',
     'frit.file.patch.ups',
+    'gc',
     'io',
+    'os',
     'pytest',
     'threading',
     'typing',
 )
 
+import gc
+import os
+
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import Event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
 import frit.file as export_module
 
+from frit.file import SharedFileView, open_file
+from frit.file.patch import load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.ips import IPSPatch
 from frit.file.patch.ups import UPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
+    from typing import Self
 
+    from frit.file.patch import Patch
     from frit.file.patch.base import CreatablePatch
+    from frit.types.file import ROBinaryFile
 
 
 def test_declared_exports() -> None:
@@ -92,3 +102,200 @@ def test_open_file_patch_path(patch_type: type[CreatablePatch], suffix: str, tmp
     assert info.file.read() == target
     assert len(info.patches) == 1
     assert isinstance(info.patches[0], patch_type)
+
+
+DATA: Final = bytes(range(64))
+
+
+@pytest.fixture
+def data_file(tmp_path: Path) -> Path:
+    '''A file with distinct byte values at each offset, absent from the open_file() cache.'''
+    path = tmp_path / 'data.bin'
+    path.write_bytes(DATA)
+    return path
+
+
+def cached_state(path: Path) -> export_module._OpenFileState:
+    '''Return the cached shared state for a plain open_file() of path.'''
+    return export_module._OPEN_FILE_CACHE[(path, (), False)][0]
+
+
+def test_open_file_independent(data_file: Path) -> None:
+    '''Each open_file() result MUST have its own file objects, positions, and closed state.'''
+    first = open_file(data_file)
+    second = open_file(data_file)
+    assert first is not second
+    assert first.file is not second.file
+    assert isinstance(first.file, SharedFileView)
+    first.file.seek(10)
+    assert second.file.read(4) == DATA[:4]
+    assert first.file.read(2) == DATA[10:12]
+    assert first.unpatched_file.read(1) == DATA[:1]
+
+    with first:
+        pass
+
+    assert first.closed
+    assert first.unpatched_file.closed
+
+    with pytest.raises(ValueError):
+        first.file.read()
+
+    assert not second.closed
+    assert second.file.read(1) == DATA[4:5]
+    assert open_file(data_file).file.read() == DATA
+
+
+def test_patch_close_independent(tmp_path: Path) -> None:
+    '''Closing a patch loaded from an open_file() result MUST NOT affect other results.'''
+    path = tmp_path / 'test.ips'
+    path.write_bytes(b'PATCH' + bytes((0, 0, 0, 0, 1)) + b'X' + b'EOF')
+    other = open_file(path)
+    load_patch(open_file(path), IPSPatch).close()
+    assert other.file.read() == path.read_bytes()
+
+
+def test_view_seek(data_file: Path) -> None:
+    '''Views MUST implement standard seek semantics against the stream size.'''
+    view = open_file(data_file).file
+    assert str(view.name) == str(data_file)
+    assert view.seek(8) == 8
+    assert view.seek(4, os.SEEK_CUR) == 12
+    assert view.tell() == 12
+    assert view.seek(-4, os.SEEK_END) == 60
+    assert view.read() == DATA[60:]
+    assert view.seek(100) == 100
+    assert view.read(4) == b''
+    assert view.tell() == 100
+
+    with pytest.raises(ValueError):
+        view.seek(-1)
+
+    with pytest.raises(ValueError):
+        view.seek(0, 3)
+
+    view.close()
+
+    for operation in (view.tell, view.read, lambda: view.seek(0)):
+        with pytest.raises(ValueError):
+            operation()
+
+
+def test_evicted_view_usable(data_file: Path) -> None:
+    '''An open result MUST remain readable after its cache entry is evicted.'''
+    info = open_file(data_file)
+    state = cached_state(data_file)
+
+    for idx in range(export_module._OPEN_FILE_CACHE.maxsize):
+        other = data_file.with_name(f'other{idx}.bin')
+        other.write_bytes(b'x')
+        open_file(other).close()
+
+    assert (data_file, (), False) not in export_module._OPEN_FILE_CACHE
+    assert not state.closed
+    assert info.file.read() == DATA
+    info.close()
+    assert state.closed
+
+
+def test_deleted_views_close_streams(data_file: Path) -> None:
+    '''Deleting every result of an evicted entry MUST close its streams without waiting for garbage collection.'''
+    info = open_file(data_file)
+    state = cached_state(data_file)
+    stream = state.unpatched_file
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    enabled = gc.isenabled()
+    gc.disable()
+
+    try:
+        assert not stream.closed
+        del info
+        assert stream.closed
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def test_closed_views_close_streams(data_file: Path) -> None:
+    '''Closing the last view of an evicted entry MUST close its streams even while the view still exists.'''
+    first = open_file(data_file)
+    second = open_file(data_file)
+    state = cached_state(data_file)
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    first.close()
+    first.close()
+    first.file.close()
+    assert not state.closed
+    assert second.file.read(2) == DATA[:2]
+    second.close()
+    assert state.unpatched_file.closed
+    assert second.file.closed
+
+
+def test_cached_streams_reused(data_file: Path) -> None:
+    '''Closing every view of a cached entry MUST keep its streams open for reuse.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    assert not state.closed
+
+    with open_file(data_file) as info:
+        assert cached_state(data_file) is state
+        assert info.file.read(3) == DATA[:3]
+
+
+def test_closed_cache_entry_replaced(data_file: Path) -> None:
+    '''A cache entry whose streams were closed externally MUST be replaced.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    state.file.close()
+    info = open_file(data_file)
+    assert cached_state(data_file) is not state
+    assert info.file.read() == DATA
+
+
+def test_concurrent_views(data_file: Path) -> None:
+    '''Concurrent reads through different views of one stream MUST each return the bytes at their own position.'''
+    def worker(offset: int) -> bool:
+        view = open_file(data_file).file
+
+        for _ in range(200):
+            view.seek(offset)
+
+            if view.read(4) != DATA[offset:offset + 4]:
+                return False
+
+        return True
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        assert all(executor.map(worker, range(0, 64, 4)))
+
+
+class _Closable:
+    '''Minimal stream or patch stand-in that records close() calls and can fail them.'''
+    __slots__ = ('calls', 'closed', 'fail')
+
+    def __init__(self: Self, *, closed: bool = False, fail: bool = False) -> None:
+        self.calls = 0
+        self.closed = closed
+        self.fail = fail
+
+    def close(self: Self) -> None:
+        self.calls += 1
+
+        if self.fail:
+            raise OSError('simulated close failure')
+
+        self.closed = True
+
+
+def test_close_streams_errors() -> None:
+    '''Closing shared streams MUST skip closed objects and close everything else despite OSError.'''
+    closed_patch, failing_patch = _Closable(closed=True), _Closable(fail=True)
+    failing_file, unpatched = _Closable(fail=True), _Closable()
+    export_module._close_streams(
+        cast('ROBinaryFile', failing_file),
+        cast('ROBinaryFile', unpatched),
+        cast('tuple[Patch, ...]', (closed_patch, failing_patch)),
+    )
+    assert (closed_patch.calls, failing_patch.calls, failing_file.calls, unpatched.calls) == (0, 1, 1, 1)
+    assert unpatched.closed

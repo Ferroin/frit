@@ -16,14 +16,19 @@ __lazy_modules__: Final = (
     'frit.file.tempfile',
     'frit.types.cache',
     'frit.types.exceptions',
+    'frit.types.file',
     'logging',
+    'os',
     'pathlib',
     'threading',
     'typing',
+    'weakref',
 )
 
 import contextlib
 import logging
+import os
+import weakref
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,44 +41,232 @@ from . import container, patch
 from .node import FileBase, Node, get_node
 from ..types.cache import Cache
 from ..types.exceptions import InvalidPath, SoftPatchFailed
+from ..types.file import ROBinaryFile, ROFileBase
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
     from typing import Final, Self
 
-    from ..types.file import ROBinaryFile
-
 _LOGGER: Final = logging.getLogger(__name__)
+
+
+def _close_streams(file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch]) -> None:
+    '''Close the streams and patches backing an _OpenFileState.
+
+       This is the finalizer for _OpenFileState, so it MUST NOT reference
+       the state itself, or the state could never be collected.'''
+    for p in patches:
+        try:
+            if not p.closed:
+                p.close()
+        except OSError:
+            pass
+
+    for f in (file, unpatched_file):
+        try:
+            if not f.closed:
+                f.close()
+        except OSError:
+            pass
+
+
+class _OpenFileState:
+    '''Shared state for every result of open_file() for one cache key.
+
+       This owns the underlying streams and patches. They are closed once
+       the state has left the open_file() cache and no SharedFileView
+       still uses it: immediately when the last open view is closed or
+       the state is evicted, whichever happens last, or otherwise when the
+       state is garbage collected.
+
+       __weakref__ is included in __slots__ because weakref.finalize()
+       requires weak references to the state.'''
+    __slots__ = (
+        '__cached',
+        '__finalizer',
+        '__views',
+        '__weakref__',
+        'file',
+        'lock',
+        'patches',
+        'unpatched_file',
+    )
+
+    def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch]) -> None:
+        self.file = file
+        self.unpatched_file = unpatched_file
+        self.patches = tuple(patches)
+        self.lock = RLock()
+        self.__cached = True
+        self.__views = 0
+        self.__finalizer = weakref.finalize(self, _close_streams, file, unpatched_file, self.patches)
+
+    @property
+    def closed(self: Self) -> bool:
+        '''True if the underlying streams have been closed.'''
+        return not self.__finalizer.alive or self.file.closed or self.unpatched_file.closed
+
+    def acquire(self: Self) -> None:
+        '''Register a new view of the state.
+
+           Raises ValueError if the underlying streams are already closed.'''
+        with self.lock:
+            if self.closed:
+                raise ValueError('I/O operation on closed file.')
+
+            self.__views += 1
+
+    def release(self: Self) -> None:
+        '''Unregister a view, closing the streams if it was the last one and the state is no longer cached.'''
+        with self.lock:
+            self.__views -= 1
+
+            if not self.__views and not self.__cached:
+                self.__finalizer()
+
+    def evict(self: Self) -> None:
+        '''Mark the state as no longer cached, closing the streams if no views remain.'''
+        with self.lock:
+            self.__cached = False
+
+            if not self.__views:
+                self.__finalizer()
+
+
+class SharedFileView(ROFileBase):
+    '''An independent read-only view of a stream shared between open_file() results.
+
+       Each view has its own position and closed state. Reads are
+       serialized with a lock shared by all views of the same stream, so
+       views of one stream can be used concurrently from different
+       threads, but a single view is not safe for concurrent use.
+
+       Closing a view does not close the underlying stream. That is
+       closed automatically once it is no longer cached by open_file()
+       and every view of it has been closed or deleted.
+
+       __weakref__ is included in __slots__ because weakref.finalize()
+       requires weak references to the view.'''
+    __slots__ = (
+        '__file',
+        '__finalizer',
+        '__name',
+        '__offset',
+        '__size',
+        '__state',
+        '__weakref__',
+    )
+
+    def __init__(self: Self, state: _OpenFileState, file: ROBinaryFile, /) -> None:
+        state.acquire()
+        self.__finalizer = weakref.finalize(self, state.release)
+
+        with state.lock:
+            self.__size = file.seek(0, os.SEEK_END)
+
+        self.__state: _OpenFileState | None = state
+        self.__file = file
+        self.__name = file.name
+        self.__offset = 0
+
+    def __check(self: Self) -> _OpenFileState:
+        if self.__state is None:
+            raise ValueError('I/O operation on closed file.')
+
+        return self.__state
+
+    def read(self: Self, size: int = -1) -> bytes:
+        state = self.__check()
+
+        with state.lock:
+            self.__file.seek(self.__offset, os.SEEK_SET)
+            ret = self.__file.read(size)
+
+        self.__offset += len(ret)
+        return ret
+
+    def seek(self: Self, offset: int, whence: int = os.SEEK_SET) -> int:
+        self.__check()
+
+        match whence:
+            case os.SEEK_SET:
+                position = offset
+            case os.SEEK_CUR:
+                position = self.__offset + offset
+            case os.SEEK_END:
+                position = self.__size + offset
+            case _:
+                raise ValueError(f'Invalid whence value: {whence}')
+
+        if position < 0:
+            raise ValueError(f'Negative seek position {position}')
+
+        self.__offset = position
+        return position
+
+    def tell(self: Self) -> int:
+        self.__check()
+        return self.__offset
+
+    def close(self: Self) -> None:
+        self.__state = None
+        self.__finalizer()
+
+    @property
+    def closed(self: Self) -> bool:
+        return self.__state is None
+
+    @property
+    def name(self: Self) -> str | Path:
+        return self.__name
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FileObjectInfo:
+    '''The result of open_file().
+
+       file and unpatched_file are SharedFileView objects private to
+       this result. Closing this object, or either of those views,
+       does not affect other results of open_file().'''
     file: ROBinaryFile
     patches: Sequence[patch.Patch]
     unpatched_file: ROBinaryFile
     path: Path
     node: Node
 
-    def __del__(self: Self) -> None:
-        for p in self.patches:
-            try:
-                if not p.closed:
-                    p.close()
-            except OSError:
-                pass
+    def __enter__(self: Self) -> Self:
+        return self
 
-        try:
-            if not self.unpatched_file.closed:
-                self.unpatched_file.close()
-        except OSError:
-            pass
+    def __exit__(self: Self, *_args: object) -> None:
+        self.close()
+
+    def close(self: Self) -> None:
+        '''Close the file objects of this result.'''
+        self.file.close()
+        self.unpatched_file.close()
+
+    @property
+    def closed(self: Self) -> bool:
+        '''True if the patched file object of this result has been closed.'''
+        return self.file.closed
+
+
+def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
+    '''Create a new open_file() result backed by the given state.'''
+    return FileObjectInfo(
+        file=SharedFileView(state, state.file),
+        patches=state.patches,
+        unpatched_file=SharedFileView(state, state.unpatched_file),
+        path=path,
+        node=node,
+    )
 
 
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
 _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
-    FileObjectInfo,
-]] = Cache(maxsize=32)
+    tuple[_OpenFileState, Node],
+]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
 _OPEN_FILE_KEYS: Final[set[_OpenFileKey]] = set()
 _OPEN_FILE_KEYS_LOCK: Final = Condition(RLock())
 
@@ -100,8 +293,12 @@ def open_file(
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
-       This uses a small, thread-safe, internal LRU cache to avoid having
-       to handle the processing overhead for frequently opened files.'''
+       This uses a small internal LRU cache of the opened and patched
+       data to avoid having to handle the processing overhead for
+       frequently opened files. Each call returns a new FileObjectInfo
+       with its own SharedFileView objects, so results can be read,
+       seeked, and closed independently of each other, including from
+       different threads.'''
     key = (
         filename,
         tuple(patches),
@@ -110,12 +307,12 @@ def open_file(
 
     with __of_lock(key):
         if key in _OPEN_FILE_CACHE:
-            ret = _OPEN_FILE_CACHE[key]
+            state, cached_node = _OPEN_FILE_CACHE[key]
 
-            if not ret.file.closed:
-                return ret
-
-            del _OPEN_FILE_CACHE[key]
+            try:
+                return _new_info(state, filename, cached_node)
+            except ValueError:
+                del _OPEN_FILE_CACHE[key]
 
         node = get_node(filename)
 
@@ -158,24 +355,18 @@ def open_file(
                 patched = new_data
                 patched.seek(0)
 
-        file.seek(0)
-
-        ret = FileObjectInfo(
-            file=patched,
-            patches=tuple(applied_patches),
-            unpatched_file=file,
-            path=filename,
-            node=node,
-        )
-
-        _OPEN_FILE_CACHE[key] = ret
+        state = _OpenFileState(file=patched, unpatched_file=file, patches=applied_patches)
+        ret = _new_info(state, filename, node)
+        _OPEN_FILE_CACHE[key] = (state, node)
 
         return ret
 
 
 __all__: Final = (
     'container',
+    'FileObjectInfo',
     'open_file',
     'patch',
+    'SharedFileView',
     'tempfile',
 )

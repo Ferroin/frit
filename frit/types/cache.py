@@ -13,7 +13,7 @@ __lazy_modules__: Final = (
 )
 
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING
 
 from frozendict import deepfreeze
@@ -28,6 +28,13 @@ class Cache[K, V](Mapping[K, V]):
        Presents a subset of the mutable mapping API and properties for
        querying cache metrics.
 
+       If on_evict is specified, it is called with the key and value of
+       each entry that leaves the cache, whether because it was the least
+       recently used entry when a new one was added, because it was
+       deleted, because it was replaced by a different value, or because
+       the cache was cleared. It is called after the entry has been
+       removed.
+
        This class is not safe against concurrent access. Callers must
        ensure appropriate locking themselves.'''
     __slots__ = (
@@ -35,9 +42,10 @@ class Cache[K, V](Mapping[K, V]):
         '__hits',
         '__maxsize',
         '__misses',
+        '__on_evict',
     )
 
-    def __init__(self: Self, /, *, maxsize: int = 256) -> None:
+    def __init__(self: Self, /, *, maxsize: int = 256, on_evict: Callable[[K, V], None] | None = None) -> None:
         if (not isinstance(maxsize, int)) or maxsize < 1:
             raise ValueError('Max size must be a positive integer')
 
@@ -45,6 +53,11 @@ class Cache[K, V](Mapping[K, V]):
         self.__hits = 0
         self.__misses = 0
         self.__maxsize = maxsize
+        self.__on_evict = on_evict
+
+    def __evicted(self: Self, key: K, value: V) -> None:
+        if self.__on_evict is not None:
+            self.__on_evict(key, value)
 
     def __contains__(self: Self, value: Any) -> bool:
         return deepfreeze(value) in self.__data
@@ -70,24 +83,40 @@ class Cache[K, V](Mapping[K, V]):
     def __setitem__(self: Self, key: K, value: V) -> None:
         k = deepfreeze(key)
 
-        if k not in self.__data and len(self.__data) >= self.__maxsize:
-            self.__data.popitem(last=False)
+        if k in self.__data:
+            old = self.__data[k]
+            self.__data[k] = value
+            self.__data.move_to_end(k, last=True)
 
+            if old is not value:
+                self.__evicted(k, old)
+
+            return
+
+        evicted = self.__data.popitem(last=False) if len(self.__data) >= self.__maxsize else None
         self.__data[k] = value
-        self.__data.move_to_end(k, last=True)
+
+        if evicted is not None:
+            self.__evicted(*evicted)
 
     def __delitem__(self: Self, key: K) -> None:
         k = deepfreeze(key)
 
         try:
-            del self.__data[k]
+            value = self.__data.pop(k)
         except KeyError:
-            pass
+            return
+
+        self.__evicted(k, value)
 
     def clear(self: Self) -> None:
+        entries = tuple(self.__data.items())
         self.__data.clear()
         self.__hits = 0
         self.__misses = 0
+
+        for key, value in entries:
+            self.__evicted(key, value)
 
     @property
     def hits(self: Self) -> int:
