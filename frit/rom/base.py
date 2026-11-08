@@ -203,7 +203,10 @@ class ROMFile(ROMPart):
     '''ROMPart wrapper around a binary file-like object.
 
        Seeking past the end of the file is allowed, and reads there
-       return no data. Seeking to a negative position raises ValueError.'''
+       return no data. Seeking to a negative position raises ValueError.
+
+       The position of the underlying file is preserved by the
+       constructor, but not by reads.'''
     __slots__ = (
         '__file',
         '__name',
@@ -214,8 +217,13 @@ class ROMFile(ROMPart):
     def __init__(self: Self, /, *, file: ROBinary, name: str) -> None:
         self.__file = file
         self.__name = name
-        self.__size = file.seek(0, 2)
         self.__offset = 0
+        cur = file.tell()
+
+        try:
+            self.__size = file.seek(0, 2)
+        finally:
+            file.seek(cur, 0)
 
     def read(self: Self, size: int = -1) -> bytes:
         self.__file.seek(self.__offset, 0)

@@ -148,3 +148,14 @@ def test_file_seek() -> None:
 
     part.seek(0)
     assert part.read(2) == DATA[:2]
+
+
+def test_file_preserves_position() -> None:
+    '''ROMFile construction MUST NOT move the underlying file.'''
+    stream = BytesIO(DATA)
+    stream.seek(5)
+    part = ROMFile(file=stream, name='file')
+    assert stream.tell() == 5
+    assert part.name == 'file'
+    assert part.size == len(DATA)
+    assert part.tell() == 0
