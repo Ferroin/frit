@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
+import frit.file.patch.ips as ips_module
+
 from frit.file import open_file
 from frit.file.patch.base import PatchLimits
 from frit.file.patch.bps import BPSPatch
@@ -418,3 +420,62 @@ def test_generate_across_blocks(kind: str, tmp_path: Path) -> None:
         patch.apply(BytesIO(_BOUNDARY_SOURCE), cast('RWBinaryFile', destination))
 
     assert output.read_bytes() == target
+
+
+def _records_patch(records: list[tuple[int, bytes]]) -> bytes:
+    '''Build a classic IPS patch, per https://zerosoft.zophar.net/ips.php, from (offset, data) records.'''
+    data = b'PATCH'
+    for offset, payload in records:
+        if len(payload) > 3 and payload.count(payload[0]) == len(payload):
+            data += offset.to_bytes(3, 'big') + bytes(2) + len(payload).to_bytes(2, 'big') + payload[:1]
+        else:
+            data += offset.to_bytes(3, 'big') + len(payload).to_bytes(2, 'big') + payload
+    return data + b'EOF'
+
+
+def test_read_overlapping_records(tmp_path: Path) -> None:
+    '''Reads MUST match full application, with later records overwriting earlier ones.'''
+    source = bytes(range(256)) * 0x200
+    records = [
+        (0x0, b'\x11' * 0xffff),
+        (0x5, b'BB'),
+        (0x0, b'\x22' * 0x3),
+        (0xfff0, b'tail-of-long'),
+        (0x10005, b'past'),
+        (0x1fff0, b'\x33' * 0x20),
+        (0x8, b'C'),
+    ]
+    path = tmp_path / 'overlap.ips'
+    path.write_bytes(_records_patch(records))
+    output = tmp_path / 'output'
+
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', destination))
+
+    expected = output.read_bytes()
+
+    with IPSPatch(path, BytesIO(source)) as patch:
+        for start, size in ((0, 0x10), (0x4, 0x6), (0xfffe, 0x20), (0x10000, 0x10), (0x1ffff, 0x30), (0, len(expected))):
+            patch.seek(start)
+            assert patch.read(size) == expected[start:start + size]
+
+
+def test_read_considers_nearby_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Reads MUST only examine records that can overlap the region read.'''
+    records = [(offset, b'x') for offset in range(0, 0x80000, 0x100)]
+    path = tmp_path / 'many.ips'
+    path.write_bytes(_records_patch(records))
+    checked: list[range] = []
+    original = ips_module.range_overlap
+
+    def counting(r1: range, r2: range) -> range | None:
+        checked.append(r2)
+        return original(r1, r2)
+
+    monkeypatch.setattr(ips_module, 'range_overlap', counting)
+
+    with IPSPatch(path, BytesIO(bytes(0x80000))) as patch:
+        patch.seek(0x40000)
+        assert patch.read(0x10) == b'x' + bytes(0xf)
+
+    assert 0 < len(checked) <= 0x10000 // 0x100 + 1

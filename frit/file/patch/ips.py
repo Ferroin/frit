@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.types.format',
     'frit.types.info',
     'frit.util',
+    'bisect',
     'frozendict',
     'logging',
     'os',
@@ -25,6 +26,7 @@ __lazy_modules__: Final = (
 import logging
 import os
 
+from bisect import bisect_left
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -296,6 +298,8 @@ class IPSPatch(
        file.'''
     __slots__ = (
         '_records',
+        '_starts',
+        '_order',
     )
 
     def _parse(self: Self) -> None:
@@ -353,6 +357,10 @@ class IPSPatch(
                 ))
 
             offset += d.size
+
+        # Record indices sorted by offset, so reads only consider records near the region read.
+        self._order = sorted(range(len(self._records)), key=lambda index: self._records[index].offset)
+        self._starts = [self._records[index].offset for index in self._order]
 
         # Records may write past the end of the source, extending the patched file.
         extent = max((record.range.stop for record in self._records), default=0)
@@ -443,7 +451,14 @@ class IPSPatch(
         # Bytes past the end of the source read as zero until a record writes them.
         ret = bytearray(self._source.read(size).ljust(size, b'\0'))
 
-        for idx, record in enumerate(self._records):
+        # No record covers more than _MAX_RECORD bytes, so only records starting
+        # that far before the region can overlap it. They are applied in patch
+        # order, since later records overwrite earlier ones.
+        first = bisect_left(self._starts, region.start - _MAX_RECORD)
+        last = bisect_left(self._starts, region.stop)
+
+        for idx in sorted(self._order[first:last]):
+            record = self._records[idx]
             r = range_overlap(region, record.range)
 
             if r is None:
