@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, cast
 
 from frozendict import frozendict
 
-from .base import DEFAULT_LIMITS, DiskPatch, PatchLimits, Payload, Reader, check_limit, read_at
+from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .rup_rom import ROMImage, normalize
 from ...types.format import FormatMatch
@@ -85,7 +85,7 @@ def _digest(file: ROBinary) -> bytes:
 
 
 class RUPPatch(
-    DiskPatch, name='RUP / NINJA 2.0 Patch', id='rup', aliases=frozenset({'ninja2'}),
+    Patch, name='RUP / NINJA 2.0 Patch', id='rup', aliases=frozenset({'ninja2'}),
     file_extensions=frozenset({'.rup'}),
 ):
     '''Read RUP entries, selected automatically or by an explicit entry index/name.
@@ -105,7 +105,7 @@ class RUPPatch(
         super().__init__(patch, source, limits=limits)
 
     def _parse(self: Self) -> None:
-        reader = Reader(self.storage, 0, file_size(self.storage))
+        reader = Reader(self.storage, 0, self._patch_size)
         reader.read(6)
         self._encoding = reader.read(1)[0]
         if self._encoding not in (0, 1):
@@ -246,7 +246,7 @@ class RUPPatch(
 
     def with_source(self: Self, source: ROBinary) -> RUPPatch:
         self._check_closed()
-        return type(self)(Path(self._file.name), source, entry=self._entry, limits=self._limits)
+        return type(self)(Path(self._name), source, entry=self._entry, limits=self._limits)
 
     def _select(self: Self, file: ROBinary) -> tuple[RUPFile, bool, ROMImage | None]:
         position = file.tell()

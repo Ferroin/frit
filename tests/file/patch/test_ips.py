@@ -325,3 +325,17 @@ def test_select_variant_rejects(ssz: int, tsz: int, error: type[Exception]) -> N
     '''Sizes that IPS cannot represent MUST be rejected.'''
     with pytest.raises(error):
         _select_variant(ssz, tsz, False)
+
+
+def test_source_too_large(tmp_path: Path) -> None:
+    '''Attaching a source too large for 24-bit IPS offsets MUST raise InvalidSource.'''
+    path = tmp_path / 'large.ips'
+    path.write_bytes(b'PATCH' + bytes((0, 0, 0, 0, 1)) + b'X' + b'EOF')
+    source = tmp_path / 'large.bin'
+
+    with source.open('wb') as stream:
+        stream.truncate(1 << 24)
+
+    with source.open('rb') as stream:
+        with pytest.raises(InvalidSource, match='too large'):
+            IPSPatch(path, stream)

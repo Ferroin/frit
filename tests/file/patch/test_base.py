@@ -7,11 +7,13 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses', 'frit.file', 'frit.file.patch.base', 'frit.file.patch.bps', 'frit.file.patch.bsdiff',
-    'frit.file.patch.exceptions', 'frit.file.patch.rup', 'io', 'os', 'pathlib', 'pytest',
-    'tests.file.patch.helpers', 'tests.helpers', 'typing',
+    'frit.file.patch.exceptions', 'frit.file.patch.ips', 'frit.file.patch.rup', 'frit.file.patch.ups',
+    'frit.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
+    'tests.file.patch.helpers', 'tests.helpers', 'typing', 'zlib',
 )
 
 import os
+import zlib
 
 from dataclasses import replace
 from io import BytesIO
@@ -20,12 +22,17 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+import frit.file.patch.base as base_module
+
 from frit.file import open_file
 from frit.file.patch.base import DEFAULT_LIMITS, PatchLimits, Reader
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.bsdiff import BSDiffPatch
 from frit.file.patch.exceptions import InvalidPatch, InvalidSource
+from frit.file.patch.ips import IPSPatch
 from frit.file.patch.rup import RUPPatch
+from frit.file.patch.ups import UPSPatch
+from frit.file.patch.vcdiff import VCDIFFPatch
 
 from .helpers import bsdiff_encode, rup_entry, rup_header
 from ...helpers import ShortStream
@@ -33,6 +40,8 @@ from ...helpers import ShortStream
 if TYPE_CHECKING:
     from typing import BinaryIO, Final, Self
 
+    from frit.file.patch.base import Patch
+    from frit.file.tempfile import SpooledCompressedTempFile
     from frit.types.file import RWBinaryFile
 
 
@@ -214,30 +223,172 @@ def test_normalization_budget(tmp_path: Path) -> None:
         assert patch.read() == b'new data'
 
 
-@pytest.mark.parametrize('kind', ('bsdiff', 'rup'))
-def test_constructor_cleanup(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / f'invalid.{kind}'
-    path.write_bytes(b'BSDIFF40' if kind == 'bsdiff' else b'NINJA2')
+SOURCE: Final = b'old source'
+TARGET: Final = b'new data!!'
+FORMATS: Final = ('ips', 'ups', 'bps', 'vcdiff', 'bsdiff', 'rup')
+
+
+def format_patch(kind: str, tmp_path: Path) -> tuple[type[Patch], Path]:
+    '''Write a patch of the given format that turns SOURCE into TARGET.'''
+    cls: type[Patch]
+
+    match kind:
+        case 'bsdiff':
+            cls = BSDiffPatch
+            data = bsdiff_encode(((len(SOURCE), 0, 0),), bytes((b - a) & 0xff for a, b in zip(SOURCE, TARGET, strict=True)), b'',
+                                 len(TARGET))
+        case 'rup':
+            cls = RUPPatch
+            data = rup_header() + rup_entry(SOURCE, TARGET) + b'\0'
+        case 'ips':
+            cls, data = IPSPatch, IPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+        case 'ups':
+            cls, data = UPSPatch, UPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+        case 'bps':
+            cls, data = BPSPatch, BPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+        case _:
+            cls, data = VCDIFFPatch, VCDIFFPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+
+    path = tmp_path / f'patch.{kind}'
+    path.write_bytes(data)
+    return cls, path
+
+
+def malform(kind: str, path: Path) -> None:
+    '''Corrupt a patch written by format_patch() so that it still matches its format but fails to parse.'''
+    data = path.read_bytes()
+
+    match kind:
+        case 'ips':
+            data = data[:-4] + b'EOF'
+        case 'ups' | 'bps':
+            body = data[:-13] + data[-12:-4]
+            data = body + zlib.crc32(body).to_bytes(4, 'little')
+        case _:
+            data = data[:-1]
+
+    path.write_bytes(data)
+
+
+def track_storage(monkeypatch: pytest.MonkeyPatch) -> list[SpooledCompressedTempFile]:
+    '''Record the storage created by each patch constructor.'''
+    created: list[SpooledCompressedTempFile] = []
+    original = base_module.SpooledCompressedTempFile
+
+    def tracked() -> SpooledCompressedTempFile:
+        storage = original()
+        created.append(storage)
+        return storage
+
+    monkeypatch.setattr(base_module, 'SpooledCompressedTempFile', tracked)
+    return created
+
+
+def track_open(monkeypatch: pytest.MonkeyPatch) -> list[BinaryIO]:
+    '''Record the files opened through Path.open().'''
     opened: list[BinaryIO] = []
     original_open = Path.open
 
-    def tracked_open(path: Path, mode: str) -> BinaryIO:
-        file = cast('BinaryIO', original_open(path, mode))
+    def tracked_open(path: Path, mode: str = 'r', buffering: int = -1) -> BinaryIO:
+        file = cast('BinaryIO', original_open(path, mode, buffering))
         opened.append(file)
         return file
 
-    cls = BSDiffPatch if kind == 'bsdiff' else RUPPatch
+    monkeypatch.setattr(Path, 'open', tracked_open)
+    return opened
+
+
+def fail_attach(self: Patch) -> None:
+    raise InvalidSource('simulated source failure')
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+@pytest.mark.parametrize('failure', ('parse', 'attach'))
+def test_constructor_cleanup(kind: str, failure: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed constructor MUST close the file it opened and the storage, and retain the traceback.'''
+    cls, path = format_patch(kind, tmp_path)
+    error: type[Exception] = InvalidPatch
+
+    if failure == 'parse':
+        malform(kind, path)
+    else:
+        monkeypatch.setattr(cls, '_attach', fail_attach)
+        error = InvalidSource
+
     with monkeypatch.context() as patcher:
-        patcher.setattr(Path, 'open', tracked_open)
-        with pytest.raises(InvalidPatch) as retained:
-            cls(path)
+        opened = track_open(patcher)
+        created = track_storage(patcher)
+
+        with pytest.raises(error) as retained:
+            cls(path, BytesIO(SOURCE))
+
         assert retained.value.__traceback__ is not None
         assert opened and all(file.closed for file in opened)
-    info = open_file(path)
-    with pytest.raises(InvalidPatch):
-        cls(info)
-    assert not info.file.closed
-    info.file.close()
+        assert created and all(storage.closed for storage in created)
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+@pytest.mark.parametrize('valid', (False, True))
+def test_borrowed_file_untouched(kind: str, valid: bool, tmp_path: Path) -> None:
+    '''A patch MUST leave a borrowed open_file() result open, readable, and at its original position.'''
+    cls, path = format_patch(kind, tmp_path)
+
+    if not valid:
+        malform(kind, path)
+
+    data = path.read_bytes()
+
+    with open_file(path) as info:
+        info.file.seek(3)
+
+        if valid:
+            patch = cls(info, BytesIO(SOURCE))
+            assert info.file.tell() == 3
+            assert patch.name == info.file.name
+            patch.close()
+            assert patch.closed
+        else:
+            with pytest.raises(InvalidPatch):
+                cls(info)
+
+        assert not info.file.closed
+        assert info.file.tell() == 3
+        assert info.file.read() == data[3:]
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+def test_patch_size_limit(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The patch size limit MUST be enforced for every format, releasing the storage.'''
+    cls, path = format_patch(kind, tmp_path)
+    size = path.stat().st_size
+
+    with monkeypatch.context() as patcher:
+        created = track_storage(patcher)
+
+        with pytest.raises(InvalidPatch, match=f'{kind.upper()} patch exceeds configured resource budget'):
+            cls(path, limits=replace(DEFAULT_LIMITS, max_patch_size=size - 1))
+
+        assert created and all(storage.closed for storage in created)
+
+    with cls(path, BytesIO(SOURCE), limits=replace(DEFAULT_LIMITS, max_patch_size=size)) as patch:
+        assert patch.read() == TARGET
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+def test_patch_outlives_input(kind: str, tmp_path: Path) -> None:
+    '''A loaded patch MUST keep working after its patch file is deleted or the borrowed file is closed.'''
+    cls, path = format_patch(kind, tmp_path)
+
+    with open_file(path) as info:
+        borrowed = cls(info, BytesIO(SOURCE))
+
+    owned = cls(path, BytesIO(SOURCE))
+    path.unlink()
+
+    for patch in (borrowed, owned):
+        with patch:
+            assert patch.read() == TARGET
+            assert patch.name == str(path)
 
 
 @pytest.mark.parametrize('kind', ('bsdiff', 'rup'))

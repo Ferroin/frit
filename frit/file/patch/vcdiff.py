@@ -3,8 +3,9 @@
 
 '''VCDIFF (RFC 3284) patches and xdelta3 application headers and checksums.
 
-Sections remain in the patch file. Application uses bounded transfers and
-random access to the output for target copies, including overlapping copies.
+Sections are read from the stored copy of the patch data. Application uses
+bounded transfers and random access to the output for target copies,
+including overlapping copies.
 '''
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import DEFAULT_LIMITS, CreatablePatch, PatchLimits, check_limit
+from .base import CreatablePatch, check_limit
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .vcdiff_secondary import FGKDecoder, decompress_djw
@@ -38,6 +39,7 @@ from ...util import file_size
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from .base import PatchLimits
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
 
@@ -135,20 +137,13 @@ class VCDIFFPatch(
     '''
     __slots__ = (
         '_windows', '_digest', '_application_header', '_output', '_compressor', '_table', '_near_size', '_same_size',
-        '_limits',
     )
 
-    def __init__(
-        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
-        *, limits: PatchLimits = DEFAULT_LIMITS,
-    ) -> None:
-        super().__init__(patch, source)
+    def _parse(self: Self) -> None:
         self._output: RWBinaryFile | None = None
-        self._limits = limits
-        size = file_size(self._file)
-        check_limit(size, limits.max_patch_size, 'VCDIFF patch')
-        reader = _Section(self._file, 0, size)
-        reader.read(4)  # The base constructor has already validated the magic and version.
+        limits = self._limits
+        reader = _Section(self.storage, 0, self._patch_size)
+        reader.read(4)  # The format match has already validated the magic and version.
         flags = reader.read(1)[0]
         if flags & ~7:
             raise InvalidPatch('Invalid header indicator')
@@ -183,9 +178,11 @@ class VCDIFFPatch(
             for offset, size in window.sections:
                 digest.update(_integer(size))
                 for consumed in range(0, size, 65536):
-                    digest.update(_read_at(self._file, offset + consumed, min(65536, size - consumed)))
+                    digest.update(_read_at(self.storage, offset + consumed, min(65536, size - consumed)))
         self._digest = digest.digest()
-        if source is not None and not self.verify(source):
+
+    def _attach(self: Self) -> None:
+        if self._source is not None and not self.verify(self._source):
             raise InvalidSource('Source segment exceeds source file')
 
     def __eq__(self: Self, other: object) -> bool:
@@ -197,11 +194,11 @@ class VCDIFFPatch(
     @property
     def application_header(self: Self) -> bytes:
         '''Return the optional xdelta3 application header.'''
-        return _read_at(self._file, *self._application_header)
+        return _read_at(self.storage, *self._application_header)
 
     def with_source(self: Self, source: ROBinary) -> VCDIFFPatch:
         self._check_closed()
-        return type(self)(Path(self._file.name), source, limits=self._limits)
+        return type(self)(Path(self._name), source, limits=self._limits)
 
     def close(self: Self) -> None:
         try:
@@ -263,7 +260,7 @@ class VCDIFFPatch(
                 with ExitStack() as stack:
                     sections = []
                     for index, (offset, size) in enumerate(window.sections):
-                        section = _Section(self._file, offset, size)
+                        section = _Section(self.storage, offset, size)
                         if window.compression & (1 << index):
                             temporary = stack.enter_context(TemporaryFile())
                             output = cast('RWBinaryFile', temporary)

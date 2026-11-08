@@ -157,6 +157,20 @@ def test_patch_close_independent(tmp_path: Path) -> None:
     assert other.file.read() == path.read_bytes()
 
 
+def test_patch_file_released(tmp_path: Path) -> None:
+    '''Loading a patch for open_file() MUST NOT keep a view of the patch file open.'''
+    source, target = bytes(range(16)), bytes(reversed(range(16)))
+    rom = tmp_path / 'game.bin'
+    rom.write_bytes(source)
+    patch = tmp_path / 'game.bps'
+    patch.write_bytes(BPSPatch.generate(BytesIO(source), BytesIO(target)))
+    info = open_file(rom, patches=(patch,))
+    state = cached_state(patch)
+    del export_module._OPEN_FILE_CACHE[(patch, (), False)]
+    assert state.closed
+    assert info.file.read() == target
+
+
 def test_view_seek(data_file: Path) -> None:
     '''Views MUST implement standard seek semantics against the stream size.'''
     view = open_file(data_file).file

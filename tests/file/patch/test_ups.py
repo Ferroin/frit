@@ -246,3 +246,13 @@ def test_convert_checksum_count(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     with BPSPatch(converted_path) as bps, output.open('w+b') as destination:
         bps.apply(BytesIO(source), cast('RWBinaryFile', destination))
     assert output.read_bytes() == bytes(target)
+
+
+@pytest.mark.parametrize('source', (b'old sourcex', b'old sourcf'))
+def test_source_mismatch(source: bytes, tmp_path: Path) -> None:
+    '''Attaching a source whose size or checksum differs from the patch MUST raise InvalidSource.'''
+    path = tmp_path / 'mismatch.ups'
+    path.write_bytes(UPSPatch.generate(BytesIO(b'old source'), BytesIO(b'new data!!')))
+
+    with pytest.raises(InvalidSource):
+        UPSPatch(path, BytesIO(source))

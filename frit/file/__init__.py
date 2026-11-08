@@ -327,15 +327,15 @@ def open_file(
                         if isinstance(p, str):
                             p = Path(p)
 
-                        foi = open_file(p, autopatch=False)
-
-                        match patch.REGISTRY.detect_format(foi):
-                            case []:
-                                raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
-                            case [(fmt, _)]:
-                                applied_patches.append(patch.load_patch(foi, fmt))
-                            case _:
-                                raise SoftPatchFailed(f'Multiple patch formats match {patch}')
+                        # Patches copy their data, so the patch file is only needed while loading.
+                        with open_file(p, autopatch=False) as foi:
+                            match patch.REGISTRY.detect_format(foi):
+                                case []:
+                                    raise SoftPatchFailed(f'Could not determine format of {patch} patch file')
+                                case [(fmt, _)]:
+                                    applied_patches.append(patch.load_patch(foi, fmt))
+                                case _:
+                                    raise SoftPatchFailed(f'Multiple patch formats match {patch}')
                     case patch.Patch():
                         applied_patches.append(p)
                     case _:

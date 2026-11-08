@@ -19,7 +19,7 @@ import bz2
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .base import DiskPatch, Reader, check_limit, read_at
+from .base import Patch, Reader, check_limit, read_at
 from .exceptions import InvalidPatch
 from ...types.format import FormatMatch
 from ...util import file_size, read_exact, write_all
@@ -60,13 +60,13 @@ def _decompress(reader: Reader, target: RWBinaryFile, maximum: int | None, decod
 
 
 class BSDiffPatch(
-    DiskPatch, name='BSDiff Patch', id='bsdiff', file_extensions=frozenset({'.bsdiff', '.bdf'}),
+    Patch, name='BSDiff Patch', id='bsdiff', file_extensions=frozenset({'.bsdiff', '.bdf'}),
 ):
     '''Read all BSDIFF40 operations with configurable PatchLimits.'''
     __slots__ = ('_records', '_diff', '_extra')
 
     def _parse(self: Self) -> None:
-        reader = Reader(self.storage, 0, file_size(self.storage))
+        reader = Reader(self.storage, 0, self._patch_size)
         reader.read(8)
         control_size, diff_size, size = tuple(_signed(reader.read(8)) for _ in range(3))
         if min(control_size, diff_size, size) < 0:
@@ -136,7 +136,7 @@ class BSDiffPatch(
 
     def with_source(self: Self, source: ROBinary) -> BSDiffPatch:
         self._check_closed()
-        return type(self)(Path(self._file.name), source, limits=self._limits)
+        return type(self)(Path(self._name), source, limits=self._limits)
 
     def verify(self: Self, file: ROBinary | None = None) -> bool:
         self._check_closed()

@@ -112,14 +112,17 @@ and existing `PCKn`/`CCKn` checksum chunks are updated after patching.
 UTF-8 metadata is decoded strictly; system-codepage metadata is exposed losslessly as Latin-1 because RUP does not identify
 which system codepage was used. The format’s 2048-byte header follows the original implementation and documented field lengths.
 
-BSDiff and RUP use immutable disk-backed patch snapshots, bounded transfers, and disk-backed output staging.
+Every patch format copies the patch data into temporary storage owned by the patch object when the patch is loaded, and reads only
+that copy afterwards. The patch file is closed, or the read position of a borrowed `open_file()` result is restored, once the copy
+is made, so a loaded patch does not depend on the original file. BSDiff and RUP also use bounded transfers and disk-backed output staging.
 RUP matches raw sources with streaming MD5. Platform normalization is limited to a configurable input size and uses memory;
-normalized data and container metadata stay in memory only within those limits. Patch objects MUST be closed to release storage.
+normalized data and container metadata stay in memory only within those limits. Patch objects MUST be closed to release their storage.
 RUP record `.data` and file `.overflow` properties materialize payload bytes only when explicitly requested; the patch MUST remain open.
 A bound patch reader snapshots its output on the first nonempty read. RUP then reads that snapshot without rescanning the source;
 `verify(file)` and `apply()` always validate the supplied source again.
 
-Both readers accept `limits=PatchLimits(...)`, imported from `frit.file.patch`. Defaults allow 1 GiB each of patch and decoded payload,
+Every patch format accepts `limits=PatchLimits(...)`, imported from `frit.file.patch`. The patch size limit applies to every format;
+the other limits apply to the formats that use the corresponding resource. Defaults allow 1 GiB each of patch and decoded payload,
 8 GiB of output, 64 MiB of normalization input, one million records/container chunks, and 1 MiB per metadata field.
 Each limit MAY be increased or set to `None` to disable it. Limit violations reject the patch or source before the corresponding
 unbounded allocation or output. For example, `PatchLimits(max_output_size=16 << 30)` permits outputs up to 16 GiB.

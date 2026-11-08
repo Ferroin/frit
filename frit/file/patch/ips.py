@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch
+from .base import CreatablePatch, read_at
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -269,14 +269,9 @@ class IPSPatch(
         '_records',
     )
 
-    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
-        super().__init__(patch, source)
-
+    def _parse(self: Self) -> None:
         self._records: list[IPSRecord | IPSRLERecord] = []
-        self._size = self._source_size
-
-        self._file.seek(0)
-        data = self._file.read(-1)
+        data = read_at(self.storage, 0, self._patch_size)
 
         match data[:0x5]:
             case b'PATCH':
@@ -293,10 +288,6 @@ class IPSPatch(
                 self._variant = IPSType.IPS32
             case _:
                 raise InvalidPatch
-
-        if self._source is not None:
-            if file_size(self._source) >= (1 << (8 * self._off_sz)):
-                raise InvalidSource('Source file too large')
 
         offset = 5
 
@@ -335,6 +326,11 @@ class IPSPatch(
         # Records may write past the end of the source, extending the patched file.
         if self._source_size is not None:
             self._size = max(self._source_size, max((record.range.stop for record in self._records), default=0))
+
+    def _attach(self: Self) -> None:
+        if self._source is not None:
+            if file_size(self._source) >= (1 << (8 * self._off_sz)):
+                raise InvalidSource('Source file too large')
 
     def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):

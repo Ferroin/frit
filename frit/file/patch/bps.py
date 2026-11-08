@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import DEFAULT_LIMITS, CreatablePatch, PatchLimits, check_limit
+from .base import CreatablePatch, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -162,24 +162,16 @@ class BPSPatch(
        UPS implementation.'''
     __slots__ = (
         '_actions',
-        '_limits',
         '_metadata',
         '_source_checksum',
         '_output_checksum',
         '_patch_checksum',
     )
 
-    def __init__(
-        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
-        *, limits: PatchLimits = DEFAULT_LIMITS,
-    ) -> None:
-        super().__init__(patch, source)
+    def _parse(self: Self) -> None:
         self._actions: list[BPSAction] = []
-        self._limits = limits
-
-        check_limit(file_size(self._file), limits.max_patch_size, 'BPS patch')
-        self._file.seek(0, os.SEEK_SET)
-        data = self._file.read(-1)
+        limits = self._limits
+        data = read_at(self.storage, 0, self._patch_size)
 
         try:
             header = BEATS_HEADER.unpack(data)
@@ -197,14 +189,6 @@ class BPSPatch(
         self._source_checksum = cast(int, trailer['source_checksum'])
         self._output_checksum = cast(int, trailer['target_checksum'])
         self._patch_checksum = cast(int, trailer['patch_checksum'])
-
-        if self._source is not None:
-            if self._input_size != file_size(self._source):
-                raise InvalidSource('Source file size mismatch')
-
-            if self._source_checksum != file_crc32(self._source):
-                raise InvalidSource('Source file checksum mismatch')
-
         offset = header.size
         output = 0
 
@@ -272,6 +256,14 @@ class BPSPatch(
 
         if output != self._size:
             raise InvalidPatch('BPS actions do not match declared output size')
+
+    def _attach(self: Self) -> None:
+        if self._source is not None:
+            if self._input_size != file_size(self._source):
+                raise InvalidSource('Source file size mismatch')
+
+            if self._source_checksum != file_crc32(self._source):
+                raise InvalidSource('Source file checksum mismatch')
 
     def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):
@@ -389,7 +381,7 @@ class BPSPatch(
 
     def with_source(self: Self, source: ROBinary) -> BPSPatch:
         self._check_closed()
-        return type(self)(Path(self._file.name), source, limits=self._limits)
+        return type(self)(Path(self._name), source, limits=self._limits)
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Apply actions directly to the target using bounded transfers.

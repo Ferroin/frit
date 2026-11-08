@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch
+from .base import CreatablePatch, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -177,12 +177,9 @@ class UPSPatch(
         '_patch_checksum',
     )
 
-    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
-        super().__init__(patch, source)
+    def _parse(self: Self) -> None:
         self._records: list[UPSRecord] = []
-
-        self._file.seek(0, os.SEEK_SET)
-        data = self._file.read(-1)
+        data = read_at(self.storage, 0, self._patch_size)
 
         header = UPS_HEADER.unpack(data)
         trailer = UPS_TRAILER.unpack(data[-UPS_TRAILER_SIZE:])
@@ -193,14 +190,6 @@ class UPSPatch(
 
         self._source_size = cast(int, header['source_size'])
         self._size = cast(int, header['target_size'])
-
-        if self._source is not None:
-            if self._source_size != file_size(self._source):
-                raise InvalidSource('Source file size mismatch')
-
-            if self._source_checksum != file_crc32(self._source):
-                raise InvalidSource('Source file checksum mismatch')
-
         offset = header.size
         patch_offset = 0
 
@@ -224,6 +213,14 @@ class UPSPatch(
 
             patch_offset += len(cast(bytes, record['data'])) + 1
             offset += record.size
+
+    def _attach(self: Self) -> None:
+        if self._source is not None:
+            if self._source_size != file_size(self._source):
+                raise InvalidSource('Source file size mismatch')
+
+            if self._source_checksum != file_crc32(self._source):
+                raise InvalidSource('Source file checksum mismatch')
 
     def __eq__(self: Self, other: Any) -> bool:
         if not isinstance(other, self.__class__):

@@ -38,7 +38,7 @@ from frozendict import frozendict
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
-from ...types.file import ROBinary, ROBinaryFile, ROFileBase, RWBinaryFile
+from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size, read_exact, write_all
@@ -158,8 +158,23 @@ class Patch(
 ):
     '''Abstract base class for patch formats.
 
-       Subclasses can access the opened patch file as `self._file`,
-       and the source file as `self._source`.
+       Constructing a patch copies the patch data into temporary
+       storage owned by the patch, available to subclasses as
+       `self.storage`, with the size of the copied data in
+       `self._patch_size`. The constructor then calls `_parse()` to
+       read the stored data and `_attach()` to perform any checks that
+       depend on the source file, which is available as `self._source`.
+       Subclasses MUST read patch data only from the storage.
+
+       A patch never keeps or closes the file it was constructed from.
+       A file opened from a path is closed once its data has been
+       copied, and the read position of the file of a FileObjectInfo is
+       restored after copying. If construction fails, the storage is
+       closed before the exception propagates.
+
+       The resource limits passed to the constructor are available as
+       `self._limits`. The size of the patch data is always checked
+       against `max_patch_size`; subclasses apply the remaining limits.
 
        Patches provide a minimal file-like interface which returns data
        from the `source` file as if the patch had been applied to it.
@@ -172,47 +187,90 @@ class Patch(
        conversion, and the result is cached for the lifetime of the
        patch. Callers MUST NOT modify an attached source after that.'''
     __slots__ = (
-        '_file',
-        '_path',
+        '_limits',
+        '_name',
         '_offset',
-        '_ref',
+        '_patch_size',
+        '_path',
         '_size',
         '_source',
         '_source_size',
         '_source_verified',
+        '_storage',
         '_temp',
         '_temp_populated',
     )
 
     META: ClassVar[_PatchMeta]
 
-    def __init__(self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None) -> None:
+    def __init__(
+        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
+        *, limits: PatchLimits = DEFAULT_LIMITS,
+    ) -> None:
         if self._match_format(patch) <= FormatMatch.NO_MATCH:
             raise InvalidPatch
 
-        if isinstance(patch, Path):
-            self._path = patch
-            self._file: ROBinaryFile = patch.open('rb')
-            self._ref: FileObjectInfo | None = None
-        else:
-            self._path = patch.path
-            self._file = patch.file
-            self._ref = patch
-
+        self._limits = limits
         self._source = source
         self._source_verified = False
         self._offset = 0
         self._temp: SpooledCompressedTempFile | None = None
         self._temp_populated = False
+        self._storage: RWBinaryFile = SpooledCompressedTempFile()
 
-        if self._source is not None:
-            cur = self._source.tell()
-            self._source_size: int | None = self._source.seek(0, os.SEEK_END)
-            self._source.seek(cur, os.SEEK_SET)
-        else:
-            self._source_size = None
+        try:
+            if isinstance(patch, Path):
+                self._path = patch
 
-        self._size = self._source_size
+                with patch.open('rb') as stream:
+                    self._name: str | Path = stream.name
+                    self._store(stream)
+            else:
+                self._path = patch.path
+                self._name = patch.file.name
+                position = patch.file.tell()
+
+                try:
+                    self._store(patch.file)
+                finally:
+                    patch.file.seek(position)
+
+            self._source_size = file_size(source) if source is not None else None
+            self._size = self._source_size
+            self._parse()
+            self._attach()
+        except BaseException:
+            self._storage.close()
+            raise
+
+    def _store(self: Self, stream: ROBinary) -> None:
+        '''Copy all data from stream into the storage, enforcing the patch size limit.'''
+        size = file_size(stream)
+        check_limit(size, self._limits.max_patch_size, f'{self.META.id.upper()} patch')
+        stream.seek(0)
+
+        for offset in range(0, size, 65536):
+            write_all(self._storage, read_exact(stream, min(65536, size - offset)))
+
+        self._patch_size = size
+
+    @abstractmethod
+    def _parse(self: Self) -> None:
+        '''Read and validate the patch data in the storage.
+
+           Raises InvalidPatch if the data is not a valid patch.'''
+
+    def _attach(self: Self) -> None:
+        '''Check the attached source file after parsing.
+
+           Called even when no source is attached. Raises InvalidSource
+           if the source cannot be used with the patch. The default
+           implementation does nothing.'''
+
+    @property
+    def storage(self: Self) -> RWBinaryFile:
+        '''The temporary storage holding the patch data.'''
+        return self._storage
 
     @classmethod
     def __init_subclass__(
@@ -254,7 +312,7 @@ class Patch(
     def with_source(self: Self, source: ROBinary) -> Patch:
         '''Return a new Patch object for the current patch attached to the specified source file.'''
         self._check_closed()
-        return self.__class__(Path(self._file.name), source)
+        return self.__class__(Path(self._name), source, limits=self._limits)
 
     def readable(self: Self) -> bool:
         self._check_closed()
@@ -295,12 +353,12 @@ class Patch(
             if self._temp is not None:
                 self._temp.close()
         finally:
-            self._file.close()
+            self._storage.close()
 
     @property
     def info(self: Self) -> InfoDict:
         return {
-            'name': self._file.name,
+            'name': self._name,
             'format': self.META.name,
             'patched_file_size': self.size,
         }
@@ -317,11 +375,11 @@ class Patch(
 
     @property
     def name(self: Self) -> str | Path:
-        return self._file.name
+        return self._name
 
     @property
     def closed(self: Self) -> bool:
-        return self._file.closed
+        return self._storage.closed
 
     @property
     def source(self: Self) -> ROBinary | None:
@@ -466,62 +524,6 @@ class Patch(
             return b''
 
         return self._read(size)
-
-
-class DiskPatch(Patch, base=True):
-    '''Snapshot a patch before parsing, releasing owned resources on failure.'''
-    __slots__ = ('_storage', '_limits')
-
-    def __init__(
-        self: Self, patch: Path | FileObjectInfo, source: ROBinary | None = None,
-        *, limits: PatchLimits = DEFAULT_LIMITS,
-    ) -> None:
-        # Parse before consulting the source so all constructor failures are
-        # covered by the same ownership-aware cleanup path.
-        super().__init__(patch)
-        self._storage: RWBinaryFile | None = None
-        self._limits = limits
-        try:
-            size = file_size(self._file)
-            check_limit(size, limits.max_patch_size, 'Patch size')
-            self._storage = SpooledCompressedTempFile()
-            position = self._file.tell()
-            try:
-                self._file.seek(0)
-                for _ in range(0, size, 65536):
-                    write_all(self.storage, read_exact(self._file, min(65536, size - self._file.tell())))
-            finally:
-                self._file.seek(position)
-            self._parse()
-            self._source = source
-            self._source_size = file_size(source) if source is not None else None
-            self._attach()
-        except BaseException:
-            try:
-                if self._storage is not None:
-                    self._storage.close()
-            finally:
-                if self._ref is None:
-                    self._file.close()
-            raise
-
-    @property
-    def storage(self: Self) -> RWBinaryFile:
-        assert self._storage is not None
-        return self._storage
-
-    @abstractmethod
-    def _parse(self: Self) -> None:
-        '''Read and validate the immutable disk snapshot.'''
-
-    def _attach(self: Self) -> None:
-        '''Resolve any source-dependent state after parsing.'''
-
-    def close(self: Self) -> None:
-        try:
-            self.storage.close()
-        finally:
-            super().close()
 
 
 class CreatablePatch(
