@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frit.types.info',
     'frit.util',
     'frozendict',
+    'logging',
     'os',
     'os.path',
     'pathlib',
@@ -28,6 +29,7 @@ __lazy_modules__: Final = (
 )
 
 import contextlib
+import logging
 import os.path
 import re
 
@@ -52,6 +54,7 @@ if TYPE_CHECKING:
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
+_LOGGER: Final = logging.getLogger(__name__)
 _NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[set[Path]] = set()
 _NODE_CACHE_KEYS_LOCK: Final = Condition(RLock())
@@ -648,10 +651,15 @@ class WritableArchive[AT](
            then an archive will be created containing the contents of
            the filesystem path it references.
 
-           Internally this uses the _new_archive() and _new_member() methods.'''
-        try:
-            archive = cls._new_archive(target)
+           If creating the archive fails after the target file has been
+           created, the partially written target is removed before the
+           original exception is re-raised.
 
+           Internally this uses the _new_archive() and _new_member() methods.'''
+        archive = cls._new_archive(target)
+        completed = False
+
+        try:
             match source:
                 case Archive():
                     for item in source.members:
@@ -692,9 +700,19 @@ class WritableArchive[AT](
                     else:
                         raise ValueError('Specified path is not a regular file or directory.')
                 case _:
-                    raise RuntimeError
-        finally:
+                    raise ValueError('Unsupported source for creating an archive.')
+
             archive.close()
+            completed = True
+        finally:
+            if not completed:
+                # _new_archive() creates the target exclusively, so it is ours to remove.
+                try:
+                    archive.close()
+                except Exception:
+                    _LOGGER.debug(f'Ignoring error while closing failed archive {target}', exc_info=True)
+
+                target.unlink(missing_ok=True)
 
         return get_node(target, cls)
 
@@ -707,8 +725,10 @@ class WritableArchive[AT](
            invoked to get a reference to the archive being created,
            passing in the path to the archive file to create.
 
-           If a file already exists at the specified path, this should
-           raise an exception.
+           The file at the specified path MUST be created exclusively.
+           If a file already exists at the specified path, this MUST
+           raise an exception without modifying that file, as create()
+           removes the target if adding members to the archive fails.
 
            This should return a reference to the archive, which will be
            passed to the _new_member() method for each file being added

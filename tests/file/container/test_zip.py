@@ -13,7 +13,7 @@ __lazy_modules__: Final = (
     'zipfile',
 )
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, cast
 from zipfile import ZipFile
 
 import pytest
@@ -23,7 +23,8 @@ from frit.file.node import File
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
+
+    from frit.types.file import ROBinary
 
 
 @pytest.mark.parametrize('members', (
@@ -63,3 +64,121 @@ def test_copy_single_file(tmp_path: Path) -> None:
     with ZipFile(target_path) as target:
         assert target.namelist() == ['source.bin']
         assert target.read('source.bin') == b'contents'
+
+
+def test_create_existing_target(tmp_path: Path) -> None:
+    '''Creating an archive over an existing file MUST raise the original error and leave the file untouched.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    target = tmp_path / 'target.zip'
+    target.write_bytes(b'existing')
+
+    with pytest.raises(FileExistsError):
+        Zip.create(source, target)
+
+    assert target.read_bytes() == b'existing'
+
+
+def test_create_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure while adding members MUST propagate and remove the partial archive.'''
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'a.bin').write_bytes(b'first')
+    (source / 'b.bin').write_bytes(b'second')
+    target = tmp_path / 'target.zip'
+    original = Zip._new_member
+    calls = []
+
+    def fail_second(archive: ZipFile, name: str, data: ROBinary) -> None:
+        calls.append(name)
+
+        if len(calls) == 2:
+            raise OSError('simulated write failure')
+
+        original(archive, name, data)
+
+    monkeypatch.setattr(Zip, '_new_member', fail_second)
+
+    with pytest.raises(OSError, match='simulated write failure'):
+        Zip.create(source, target)
+
+    assert len(calls) == 2
+    assert not target.exists()
+
+
+def test_create_close_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure while finalizing the archive MUST propagate and remove the partial archive.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    target = tmp_path / 'target.zip'
+
+    class FailingZipFile(ZipFile):
+        failed = False
+
+        def close(self: FailingZipFile) -> None:
+            if not FailingZipFile.failed:
+                FailingZipFile.failed = True
+                raise OSError('simulated close failure')
+
+            super().close()
+
+    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path: FailingZipFile(path, mode='x')))
+
+    with pytest.raises(OSError, match='simulated close failure'):
+        Zip.create(source, target)
+
+    assert not target.exists()
+
+
+def test_create_cleanup_close_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors while closing a failed archive MUST NOT replace the original error.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    target = tmp_path / 'target.zip'
+
+    class BrokenZipFile(ZipFile):
+        failed = False
+
+        def close(self: BrokenZipFile) -> None:
+            if not BrokenZipFile.failed:
+                BrokenZipFile.failed = True
+                raise OSError('simulated close failure')
+
+            super().close()
+
+    def fail_member(archive: ZipFile, name: str, data: ROBinary) -> None:
+        raise ValueError('simulated member failure')
+
+    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path: BrokenZipFile(path, mode='x')))
+    monkeypatch.setattr(Zip, '_new_member', fail_member)
+
+    with pytest.raises(ValueError, match='simulated member failure'):
+        Zip.create(source, target)
+
+    assert not target.exists()
+
+
+@pytest.mark.parametrize('kind', ('missing', 'unsupported'))
+def test_create_bad_source(kind: str, tmp_path: Path) -> None:
+    '''Unusable sources MUST raise ValueError and leave no archive behind.'''
+    target = tmp_path / 'target.zip'
+    source = tmp_path / 'missing' if kind == 'missing' else cast('Path', object())
+
+    with pytest.raises(ValueError):
+        Zip.create(source, target)
+
+    assert not target.exists()
+
+
+def test_create_directory(tmp_path: Path) -> None:
+    '''Creating an archive from a directory MUST include each regular file under its relative name.'''
+    source = tmp_path / 'source'
+    (source / 'nested').mkdir(parents=True)
+    (source / 'a.bin').write_bytes(b'first')
+    (source / 'nested' / 'b.bin').write_bytes(b'second')
+    target = tmp_path / 'target.zip'
+
+    Zip.create(source, target)
+
+    with ZipFile(target) as archive:
+        assert {name: archive.read(name) for name in archive.namelist()} == {'a.bin': b'first', 'nested/b.bin': b'second'}
