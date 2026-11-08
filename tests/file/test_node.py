@@ -29,7 +29,7 @@ import pytest
 import frit.file.node as node_module
 
 from frit.file.container.zip import Zip
-from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, Node, _node_lock, get_node
+from frit.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -192,3 +192,78 @@ def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert not thread.is_alive()
     assert len(nested) == 1
     assert get_node(path) is result[0]
+
+
+def test_get_node_unchanged(tmp_path: Path) -> None:
+    '''Repeated lookups of an unchanged path MUST return the cached node.'''
+    path = tmp_path / 'same.bin'
+    path.write_bytes(b'data')
+    assert get_node(path) is get_node(path)
+
+
+def test_get_node_created(tmp_path: Path) -> None:
+    '''A path looked up before it existed MUST resolve to its real node type once created.'''
+    path = tmp_path / 'later.bin'
+    assert type(get_node(path)) is Node
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path, File), File)
+    assert isinstance(get_node(path), File)
+
+
+def test_get_node_replaced(tmp_path: Path) -> None:
+    '''Replacing a file with a directory MUST change the node type.'''
+    path = tmp_path / 'entry'
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path), File)
+    path.unlink()
+    path.mkdir()
+    assert isinstance(get_node(path), Directory)
+
+
+def test_get_node_archive_rewritten(tmp_path: Path) -> None:
+    '''Rewriting an archive MUST refresh both the archive node and its member nodes.'''
+    path = tmp_path / 'changing.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('a', b'first')
+
+    node = get_node(path)
+    assert isinstance(node, Archive)
+    assert tuple(node.members) == ('a',)
+
+    with get_node(path / 'a', ArchiveMemberFile).open('r') as member:
+        assert member.read() == b'first'
+
+    path.unlink()
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('a', b'second version')
+        archive.writestr('b', b'added')
+
+    node = get_node(path)
+    assert isinstance(node, Archive)
+    assert sorted(node.members) == ['a', 'b']
+
+    with get_node(path / 'a', ArchiveMemberFile).open('r') as member:
+        assert member.read() == b'second version'
+
+    assert isinstance(get_node(path / 'b'), ArchiveMemberFile)
+
+
+def test_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A path with no accessible ancestor MUST have no fingerprint.'''
+    def fail(_path: Path) -> os.stat_result:
+        raise PermissionError('simulated stat failure')
+
+    monkeypatch.setattr(node_module.os, 'stat', fail)
+    assert node_module._fingerprint(tmp_path / 'missing') is None
+
+
+def test_get_node_wrong_type(tmp_path: Path) -> None:
+    '''Requesting a different node type for an unchanged cached path MUST raise ValueError.'''
+    path = tmp_path / 'typed.bin'
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path), File)
+
+    with pytest.raises(ValueError, match='Invalid node type'):
+        get_node(path, Directory)

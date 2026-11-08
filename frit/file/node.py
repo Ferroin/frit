@@ -53,7 +53,9 @@ if TYPE_CHECKING:
 
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
 _LOGGER: Final = logging.getLogger(__name__)
-_NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)
+type _Fingerprint = tuple[Path, int, int, int, int, int] | None
+
+_NODE_CACHE: Final[Cache[Path, tuple[Node, _Fingerprint]]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
 
 
@@ -827,6 +829,29 @@ class ArchiveMemberFile(ArchiveMemberBase, FileBase):
 N = TypeVar('N', bound=Node)
 
 
+def _fingerprint(path: Path) -> _Fingerprint:
+    '''Identify the on-disk state that a cached Node for the given path depends on.
+
+       This is the device, inode, mode, size, and modification time of
+       the nearest existing path among the given path and its ancestors,
+       together with which path that was. For a path within an archive,
+       that is the archive file itself. For a path that does not exist,
+       it is normally the parent directory, and creating the path changes
+       the fingerprint because the path itself then exists.
+
+       A path rewritten in place with the same size within the timestamp
+       resolution of the filesystem is not detected.'''
+    for candidate in (path, *path.parents):
+        try:
+            st = os.stat(candidate)
+        except OSError:
+            continue
+
+        return (candidate, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
+
+    return None
+
+
 @overload
 def get_node(path: Path, node_type: None = None) -> Node: ...
 
@@ -836,9 +861,15 @@ def get_node(path: Path, node_type: type[N]) -> N: ...
 
 
 def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
-    '''Get the Node object representing the given path.'''
+    '''Get the Node object representing the given path.
+
+       Nodes are cached, and a cached Node is reused only while the
+       on-disk state it was created from appears unchanged, as described
+       for _fingerprint().'''
     with _node_lock(path):
-        ret = _NODE_CACHE.get(path, None)
+        fingerprint = _fingerprint(path)
+        cached = _NODE_CACHE.get(path, None)
+        ret = cached[0] if cached is not None and cached[1] == fingerprint else None
 
         if ret is not None:
             if node_type is not None and not isinstance(ret, node_type):
@@ -875,7 +906,7 @@ def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
         if ret is None:
             ret = Node(path)
 
-        _NODE_CACHE[path] = ret
+        _NODE_CACHE[path] = (ret, fingerprint)
 
         return ret
 
