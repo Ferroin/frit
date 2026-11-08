@@ -7,22 +7,29 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click.testing',
+    'errno',
     'frit.cli.rom.format',
     'frit.cli.util',
+    'frit.registry',
     'pytest',
     'tests.helpers',
     'typing',
+    'yaml',
 )
+
+import errno
 
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 
 from click.testing import CliRunner
 
 import frit.cli.rom.format as format_module
 
 from frit.cli.util import ExitStatus
+from frit.registry import FORMAT_REGISTRY
 
 from ...helpers import ambiguous_archive
 
@@ -59,3 +66,55 @@ def test_detect_known_format(get_test_data: Callable[[str], Path]) -> None:
 
     assert result.exit_code == ExitStatus.SUCCESS
     assert 'nintendo-entertainment-system-ines' in result.output
+
+
+@pytest.mark.parametrize('aliases', (False, True))
+def test_format_list(aliases: bool) -> None:
+    '''Listing MUST print the sorted ROM format IDs, including aliases only when requested.'''
+    expected = {*FORMAT_REGISTRY.keys(), *(FORMAT_REGISTRY.aliases.keys() if aliases else ())}
+    result = CliRunner().invoke(format_module.FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == sorted(expected)
+
+
+def test_format_info() -> None:
+    '''Information requests MUST print the format metadata.'''
+    result = CliRunner().invoke(format_module.format_info, ('nintendo-entertainment-system-ines',))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert result.output == f'{FORMAT_REGISTRY["nintendo-entertainment-system-ines"].META.yaml}\n'
+
+
+def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Information requests for unknown formats MUST exit with the invalid-format status.'''
+    messages: list[str] = []
+    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    result = CliRunner().invoke(format_module.format_info, ('bogus',))
+    assert result.exit_code == ExitStatus.INVALID_FORMAT
+    assert messages == ['bogus is not a recognized ROM format ID']
+
+
+@pytest.mark.parametrize('quiet', (False, True))
+def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Detection MUST fail with the autodetection-failed status when no format is detected.'''
+    path = tmp_path / 'unknown.bin'
+    path.write_bytes(b'not a ROM')
+    messages: list[str] = []
+    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    result = CliRunner().invoke(format_module.detect, (*(('--quiet',) if quiet else ()), str(path)))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert result.output == ''
+    assert messages == ([] if quiet else [f'No known ROM formats detected for {path}'])
+
+
+def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Detection MUST fail with a usage error when the ROM cannot be read.'''
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError(errno.EACCES, 'Permission denied', str(path))
+
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', fail)
+    result = CliRunner().invoke(format_module.FORMAT_CMD, ('detect', str(path)))
+    assert result.exit_code == 2
+    assert f'{path}: Permission denied' in result.output

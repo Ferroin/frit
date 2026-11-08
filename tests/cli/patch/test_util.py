@@ -6,8 +6,8 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.file.patch', 'frit.file.patch.ups', 'frozendict', 'logging',
-    'pytest', 'typing',
+    'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.file.patch', 'frit.file.patch.ips', 'frit.file.patch.ups',
+    'frit.types.format', 'frozendict', 'logging', 'pytest', 'typing',
 )
 
 import logging
@@ -25,7 +25,9 @@ import frit.cli.patch.util as util_module
 from frit.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
 from frit.cli.util import ExitStatus
 from frit.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
+from frit.file.patch.ips import IPSPatch
 from frit.file.patch.ups import UPSPatch
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,3 +88,61 @@ def test_parse_invalid_int_flag(value: str, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(UPSPatch, 'META', replace(UPSPatch.META, generate_flags=flags))
     with pytest.raises(click.BadParameter, match='Invalid integer value'):
         parse_generate_flags(UPSPatch, 'ups', (value,))
+
+
+@pytest.mark.parametrize('fmt', (None, 'ips'))
+def test_get_patch(fmt: str | None, ips_file: Path) -> None:
+    '''Patches MUST be loaded using the requested or uniquely detected format.'''
+    with click.Context(click.Command('test')) as ctx:
+        patch = get_patch(ctx, ips_file, fmt)
+    assert isinstance(patch, IPSPatch)
+
+
+def test_get_patch_unknown_format(ips_file: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Unrecognized patch formats MUST exit with the invalid-format status.'''
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_patch(ctx, ips_file, 'bogus')
+    assert exit.value.exit_code == ExitStatus.INVALID_FORMAT
+    assert 'bogus is not a recognized patch format' in caplog.text
+
+
+@pytest.mark.parametrize('fmt', (None, 'ips'))
+def test_get_patch_open_failure(fmt: str | None, ips_file: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Patches that cannot be opened MUST exit with the failed-to-open status.'''
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr(util_module, 'load_patch', fail)
+    monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_patch(ctx, ips_file, fmt)
+    assert exit.value.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert f'Failed to open file {ips_file}' in caplog.text
+
+
+def test_get_patch_undetected(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Patches of unknown format MUST exit with the autodetection-failed status.'''
+    path = tmp_path / 'unknown.bin'
+    path.write_bytes(b'not a patch')
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_patch(ctx, path)
+    assert exit.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert f'Could not determine format of {path}' in caplog.text
+
+
+def test_get_patch_ambiguous(ips_file: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When several patch formats are detected, the user MUST be prompted to choose one of them.'''
+    offered: list[str] = []
+
+    def prompt(text: str, *, type: click.Choice, **kwargs: object) -> str:
+        offered.extend(str(choice) for choice in type.choices)
+        return 'ips'
+
+    detected = [(UPSPatch, FormatMatch.FULL_MATCH), (IPSPatch, FormatMatch.FULL_MATCH)]
+    monkeypatch.setattr(type(REGISTRY), 'detect_format', lambda self, path: detected)
+    monkeypatch.setattr(click, 'prompt', prompt)
+    with click.Context(click.Command('test')) as ctx:
+        patch = get_patch(ctx, ips_file)
+    assert isinstance(patch, IPSPatch)
+    assert offered == ['ips', 'ups']
+    assert 'Multiple patch formats detected: ups ips' in caplog.text

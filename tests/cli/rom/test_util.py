@@ -110,3 +110,80 @@ def test_parse_failure_names_format(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     assert exit.value.exit_code == ExitStatus.BAD_ROM
     assert messages == [f'Parsing {path} as failing-format ROM failed']
+
+
+def test_explicit_format(get_test_data: Callable[[str], Path]) -> None:
+    '''ROMs MUST be loaded with an explicitly requested format without autodetection.'''
+    with click.Context(click.Command('test')) as ctx:
+        rom = get_rom(ctx, get_test_data('240pee.nes'), INES, autopatch=False)
+    assert rom.META.id == INES
+
+
+@pytest.mark.parametrize('error, status, message', (
+    (OSError, ExitStatus.FAILED_TO_OPEN_FILE, 'Failed to open file {path}'),
+    (ROMTooSmall, ExitStatus.BAD_ROM, 'Parsing {path} as failing-format ROM failed'),
+))
+def test_explicit_format_failure(
+    error: type[Exception], status: ExitStatus, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''ROMs that fail to load with an explicitly requested format MUST exit with a matching status.'''
+    def fail(*args: object, **kwargs: object) -> None:
+        raise error
+
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    messages: list[str] = []
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'get', lambda self, fmt, default: fail)
+    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_rom(ctx, path, 'failing-format', autopatch=False)
+
+    assert exit.value.exit_code == status
+    assert messages == [message.format(path=path)]
+
+
+def test_unknown_format(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Unrecognized ROM formats MUST exit with the invalid-format status.'''
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    messages: list[str] = []
+    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_rom(ctx, path, 'bogus', autopatch=False)
+
+    assert exit.value.exit_code == ExitStatus.INVALID_FORMAT
+    assert messages == ['bogus is not a recognized ROM format']
+
+
+def test_undetected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROMs of unknown format MUST exit with the autodetection-failed status.'''
+    path = tmp_path / 'unknown.bin'
+    path.write_bytes(b'not a ROM')
+    messages: list[str] = []
+    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_rom(ctx, path, autopatch=False)
+
+    assert exit.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert messages == [f'Could not determine format of {path}']
+
+
+def test_detection_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROMs that cannot be read during autodetection MUST exit with the failed-to-open status.'''
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError
+
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    messages: list[str] = []
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', fail)
+    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_rom(ctx, path, autopatch=False)
+
+    assert exit.value.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert messages == [f'Failed to open file {path}']

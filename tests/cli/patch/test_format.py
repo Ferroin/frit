@@ -5,7 +5,11 @@
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('click.testing', 'frit.cli.patch.format', 'pytest', 'typing', 'yaml')
+__lazy_modules__: Final = (
+    'click.testing', 'errno', 'frit.cli.patch.format', 'frit.cli.util', 'frit.file.patch', 'pytest', 'typing', 'yaml',
+)
+
+import errno
 
 from typing import TYPE_CHECKING
 
@@ -14,9 +18,14 @@ import yaml
 
 from click.testing import CliRunner
 
-from frit.cli.patch.format import format_info
+import frit.cli.patch.format as format_module
+
+from frit.cli.patch.format import FORMAT_CMD, detect, format_info
+from frit.cli.util import ExitStatus
+from frit.file.patch import REGISTRY
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
 
@@ -30,3 +39,60 @@ def test_format_info_flags(fmt: str, flags: dict[str, dict[str, object]]) -> Non
     result = CliRunner().invoke(format_info, (fmt,))
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output)['generate_flags'] == flags
+
+
+@pytest.mark.parametrize('aliases', (False, True))
+def test_format_list(aliases: bool) -> None:
+    '''Listing MUST print the sorted format IDs, including aliases only when requested.'''
+    expected = {*REGISTRY.keys(), *(REGISTRY.aliases.keys() if aliases else ())}
+    result = CliRunner().invoke(FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == sorted(expected)
+
+
+def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Information requests for unknown formats MUST exit with the invalid-format status.'''
+    messages: list[str] = []
+    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    result = CliRunner().invoke(format_info, ('bogus',))
+    assert result.exit_code == ExitStatus.INVALID_FORMAT
+    assert messages == ['bogus is not a recognized format ID']
+
+
+@pytest.mark.parametrize('quiet', (False, True))
+def test_detect(quiet: bool, ips_file: Path) -> None:
+    '''Detection MUST report the detected patch formats unless quiet.'''
+    result = CliRunner().invoke(FORMAT_CMD, ('detect', *(('--quiet',) if quiet else ()), str(ips_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == (None if quiet else {'ips': {'match': 'FULL_MATCH', 'name': REGISTRY['ips'].META.name}})
+
+
+def test_detect_all(ips_file: Path) -> None:
+    '''Detection with --all MUST report the detection status of every requested format.'''
+    result = CliRunner().invoke(detect, ('--all', '--format', 'ips', '--format', 'ups', str(ips_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert set(yaml.safe_load(result.output)) == {'ips', 'ups'}
+
+
+@pytest.mark.parametrize('quiet', (False, True))
+def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Detection MUST fail with the autodetection-failed status when no format is detected.'''
+    path = tmp_path / 'unknown.bin'
+    path.write_bytes(b'not a patch')
+    messages: list[str] = []
+    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    result = CliRunner().invoke(detect, (*(('--quiet',) if quiet else ()), str(path)))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert result.output == ''
+    assert messages == ([] if quiet else [f'No known patch formats detected for {path}'])
+
+
+def test_detect_open_failure(ips_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Detection MUST fail with a usage error when the patch cannot be read.'''
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError(errno.EACCES, 'Permission denied', str(ips_file))
+
+    monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
+    result = CliRunner().invoke(detect, (str(ips_file),))
+    assert result.exit_code == 2
+    assert f'{ips_file}: Permission denied' in result.output

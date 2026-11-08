@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from click.testing import CliRunner
 
-from frit.cli.patch.auto import auto_apply, auto_list
+from frit.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,3 +58,10 @@ def test_auto_unapplicable(source_file: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(auto_apply, (str(source_file), str(output)))
     assert result.exit_code == 8
     assert not output.exists()
+
+
+def test_auto_group(source_file: Path, ips_file: Path) -> None:
+    '''The auto command group MUST dispatch to its subcommands.'''
+    result = CliRunner().invoke(AUTO_CMD, ('list', str(source_file)))
+    assert result.exit_code == 0, result.output
+    assert result.output == f'- {ips_file}\n\n'

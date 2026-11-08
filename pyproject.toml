@@ -116,10 +116,6 @@ xfail_strict = true
 branch = true
 
 [tool.coverage.report]
-omit = [
-    'frit/cli/*',
-    'frit/__main__.py',
-]
 exclude_also = [
     "if TYPE_CHECKING:",
     "def __repr__",

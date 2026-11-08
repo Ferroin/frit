@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'errno',
     'frit.cli.util',
+    'logging',
     'os',
     'pathlib',
     'pytest',
@@ -18,6 +19,7 @@ __lazy_modules__: Final = (
 )
 
 import errno
+import logging
 import os
 import subprocess
 import sys
@@ -28,7 +30,7 @@ from typing import TYPE_CHECKING
 import click
 import pytest
 
-from frit.cli.util import new_output
+from frit.cli.util import log_message, new_output
 
 if TYPE_CHECKING:
     from typing import Final
@@ -168,3 +170,18 @@ def test_new_output_without_links_failure(failing: str, tmp_path: Path, monkeypa
         with new_output(path) as stream:
             stream.write(b'new')
     assert not tuple(tmp_path.iterdir())
+
+
+def test_log_message_handlers(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Messages MUST be logged through the logger when logging handlers are configured.'''
+    caplog.set_level(logging.INFO)
+    log_message(logging.getLogger('frit.test'), logging.WARNING, 'message')
+    assert [(r.name, r.levelno, r.message) for r in caplog.records] == [('frit.test', logging.WARNING, 'message')]
+    assert capsys.readouterr().err == ''
+
+
+def test_log_message_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Messages MUST be written to stderr when no logging handlers are configured.'''
+    monkeypatch.setattr(logging.getLogger(), 'handlers', [])
+    log_message(logging.getLogger('frit.test'), logging.WARNING, 'message')
+    assert capsys.readouterr().err == 'message\n'
