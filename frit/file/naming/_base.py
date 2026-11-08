@@ -153,7 +153,8 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
 
     @property
     def info(self: Self) -> InfoDict:
-        return cast(InfoDict, dict(self))
+        '''The parsed fields, plus the ID of the matched name format under the `filename_format` key.'''
+        return cast(InfoDict, dict(self)) | {'filename_format': self.ID}
 
     @property
     def name(self: Self) -> str:

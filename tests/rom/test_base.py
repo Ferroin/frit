@@ -239,3 +239,20 @@ def test_match_file_objects_with_patches(patched_first: bool, get_test_data: Cal
 
     assert results[True] == FormatMatch.FULL_MATCH
     assert results[False] < FormatMatch.FULL_MATCH
+
+
+@pytest.mark.parametrize('name, expected', (
+    ('Legend of No-Intro, The (USA) (Beta).nes', {'filename_format': 'no-intro', 'development_status': 'Beta'}),
+    ('game.nes', None),
+))
+def test_info_filename(name: str, expected: dict[str, object] | None, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROM info MUST include the parsed file name information, or None if the name matches no naming format.'''
+    path = tmp_path / name
+    path.write_bytes(get_test_data('240pee.nes').read_bytes())
+    filename = cast(dict[str, object] | None, FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path).info['filename'])
+
+    if expected is None:
+        assert filename is None
+    else:
+        assert filename is not None
+        assert expected.items() <= filename.items()

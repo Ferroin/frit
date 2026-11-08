@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',
     'frit.file',
+    'frit.file.naming',
     'frit.file.node',
     'frit.registry',
     'frit.rom.convert',
@@ -37,6 +38,7 @@ from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .hash import DeferredHash, FullHash, Hashes
 from ..file import FileObjectInfo, open_file
+from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
@@ -472,8 +474,15 @@ class ROM(
 
     @property
     def info(self: Self) -> InfoDict:
+        '''User-facing ROM information.
+
+           The `filename` key holds the parsed information for the stem of the
+           ROM path, or None if it does not match any known naming format.'''
+        filename = NAME_REGISTRY.parse_name(self.path.stem)
+
         return {
             'path': self.path,
+            'filename': None if filename is None else filename.info,
             'format': self.META.name,
             'platform': self.META.platform,
             'hashes': self.hashes.info,

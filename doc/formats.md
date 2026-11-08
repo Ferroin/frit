@@ -6,6 +6,10 @@ ROM formats supported by FRIT may be identified either by file extension or by t
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
 identification mechanism. File extensions are matched without regard to case for ROMs, containers, archive members, and patches.
 
+ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
+No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name
+matches none of these conventions.
+
 | Format | Identification | Extensions | Parsed Data |
 |:--- |:---:|:---:|:--- |
 | Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | Filename only |
