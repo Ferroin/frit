@@ -341,58 +341,60 @@ class FlatROM(
             )
 
         cur = file.file.tell()
-        size = file.file.seek(0, os.SEEK_END)
-        file.file.seek(0, os.SEEK_SET)
 
-        if size not in cls.META.file_size:
-            return FormatMatch.INVALID
+        try:
+            size = file.file.seek(0, os.SEEK_END)
+            file.file.seek(0, os.SEEK_SET)
 
-        for hdr in cls.META.headers:
-            try:
-                header = hdr(file.file)
-            except BadHeader:
-                if hdr.META.required:
-                    return FormatMatch.BAD_STRUCTURE
-                else:
-                    continue
+            if size not in cls.META.file_size:
+                return FormatMatch.INVALID
 
-            headers[header.META.name] = header
+            for hdr in cls.META.headers:
+                try:
+                    header = hdr(file.file)
+                except BadHeader:
+                    if hdr.META.required:
+                        return FormatMatch.BAD_STRUCTURE
+                    else:
+                        continue
 
-        file.file.seek(cur)
+                headers[header.META.name] = header
 
-        if optional_headers and not required_headers and len(headers) < len(optional_headers):
-            has_headers = False
+            if optional_headers and not required_headers and len(headers) < len(optional_headers):
+                has_headers = False
 
-        valid = True
+            valid = True
 
-        for h in headers.values():
-            v = cls._header_valid(h, file.file)
+            for h in headers.values():
+                v = cls._header_valid(h, file.file)
 
-            if v is not None:
-                valid = valid and v
+                if v is not None:
+                    valid = valid and v
 
-        ret = FormatMatch.NO_MATCH
+            ret = FormatMatch.NO_MATCH
 
-        match (base_match, has_headers, valid):
-            case (m, True, True) if m > FormatMatch.NO_MATCH:
-                ret = FormatMatch.FULL_MATCH
-            case (_, True, True):
-                ret = FormatMatch.STRUCTURE_MATCH
-            case (_, True, False):
-                ret = FormatMatch.PARTIAL_STRUCTURE_MATCH
-            case (FormatMatch.EXTENSION_MATCH, False, False):
-                ret = FormatMatch.EXTENSION_MATCH
-            case (FormatMatch.POSSIBLE_MATCH, False, False):
-                ret = FormatMatch.POSSIBLE_MATCH
+            match (base_match, has_headers, valid):
+                case (m, True, True) if m > FormatMatch.NO_MATCH:
+                    ret = FormatMatch.FULL_MATCH
+                case (_, True, True):
+                    ret = FormatMatch.STRUCTURE_MATCH
+                case (_, True, False):
+                    ret = FormatMatch.PARTIAL_STRUCTURE_MATCH
+                case (FormatMatch.EXTENSION_MATCH, False, False):
+                    ret = FormatMatch.EXTENSION_MATCH
+                case (FormatMatch.POSSIBLE_MATCH, False, False):
+                    ret = FormatMatch.POSSIBLE_MATCH
 
-        if ret <= FormatMatch.NO_MATCH or not headers:
-            return ret
+            if ret <= FormatMatch.NO_MATCH or not headers:
+                return ret
 
-        return cls._extra_match_checks(
-            headers,
-            file,
-            ret,
-        )
+            return cls._extra_match_checks(
+                headers,
+                file,
+                ret,
+            )
+        finally:
+            file.file.seek(cur)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
