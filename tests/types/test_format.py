@@ -6,22 +6,27 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file',
     'frit.types.format',
+    'os',
     'pytest',
     'typing',
+    'zipfile',
 )
 
+import os
+
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 import pytest
 
+from frit.file import FileObjectInfo, open_file
 from frit.types.format import AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, LiteAutodetectionRegistry, _FormatMeta
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import ClassVar, Final, Self
-
-    from frit.file import FileObjectInfo
+    from typing import Any, ClassVar, Final, Self
 
 
 class _FirstFormat(
@@ -142,3 +147,97 @@ def test_duplicate_compound_format_warning() -> None:
 
     assert str(caught[0].message) == f"Duplicate format ID compound-test-first: {__name__}._FirstFormat and compound format 'Compound'"
     assert registry['compound-test-first'] is _FirstFormat
+
+
+class _CountingFormat(
+    FormatBase, meta=_FormatMeta, name='Counting', id='cache-test-counting', file_extensions=frozenset({'.test'}),
+):
+    '''Counts how often its match is evaluated.'''
+    __slots__ = ()
+    calls: ClassVar[int] = 0
+
+    def __init__(self: Self, path: Path) -> None: ...
+
+    @classmethod
+    def _match_format(cls: type[_CountingFormat], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        _CountingFormat.calls += 1
+        return FormatMatch.NO_MATCH
+
+
+def _calls(file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> int:
+    before = _CountingFormat.calls
+    _CountingFormat.file_match(file, *args, **kwargs)
+    return _CountingFormat.calls - before
+
+
+def test_match_cache_file_changes(tmp_path: Path) -> None:
+    '''Cached results MUST be reused only while the file appears unchanged.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    assert _calls(path) == 1
+    assert _calls(path) == 0
+    path.write_bytes(b'ab')
+    assert _calls(path) == 1
+    os.utime(path, ns=(0, 0))
+    assert _calls(path) == 1
+    assert _calls(path) == 0
+
+
+@pytest.mark.parametrize('as_string', (False, True))
+def test_match_cache_patch_changes(as_string: bool, tmp_path: Path) -> None:
+    '''Cached results MUST be invalidated when a patch file in the arguments changes.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(b'patch')
+    patches = (str(patch) if as_string else patch,)
+    assert _calls(path, patches=patches) == 1
+    assert _calls(path, patches=patches) == 0
+    patch.write_bytes(b'longer patch')
+    assert _calls(path, patches=patches) == 1
+
+
+@pytest.mark.parametrize('archived', (False, True))
+def test_match_cache_softpatch_changes(archived: bool, tmp_path: Path) -> None:
+    '''Creating or changing softpatch files MUST invalidate cached results when softpatching is requested.'''
+    if archived:
+        archive = tmp_path / 'game.zip'
+        with ZipFile(archive, 'w') as zf:
+            zf.writestr('game.test', b'a')
+        path = archive / 'game.test'
+    else:
+        path = tmp_path / 'game.test'
+        path.write_bytes(b'a')
+    softpatch = tmp_path / 'game.ips'
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=True) == 0
+    assert _calls(path, autopatch=False) == 1
+    softpatch.write_bytes(b'PATCHEOF')
+    os.utime(tmp_path, ns=(1, 1))
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=False) == 0
+    softpatch.write_bytes(b'PATCH\x00\x00\x00\x00\x01aEOF')
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=True) == 0
+
+
+def test_match_cache_ignores_file_objects(tmp_path: Path) -> None:
+    '''Results for FileObjectInfo instances MUST NOT be cached.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    with open_file(path) as info:
+        assert _calls(info) == 1
+        assert _calls(info) == 1
+
+
+def test_match_cache_nested_argument_paths(tmp_path: Path) -> None:
+    '''Paths nested in mapping and sequence arguments MUST be part of the cached state.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    other = tmp_path / 'other'
+    other.write_bytes(b'a')
+    options = {'files': [other], 'label': 'not a path'}
+    assert _calls(path, options) == 1
+    assert _calls(path, options) == 0
+    other.write_bytes(b'ab')
+    assert _calls(path, options) == 1

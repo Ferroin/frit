@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file',
     'frit.file.node',
+    'frit.file.patch.ips',
     'frit.types.format',
     'frit.registry',
     'frit.rom.base',
@@ -23,7 +25,9 @@ from zipfile import ZipFile
 
 import pytest
 
+from frit.file import open_file
 from frit.file.node import Archive
+from frit.file.patch.ips import IPSPatch
 from frit.registry import FORMAT_REGISTRY
 from frit.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
 from frit.rom.exceptions import ROMTooSmall
@@ -213,3 +217,24 @@ def test_match_extension_case_insensitive(name: str, get_test_data: Callable[[st
     assert ines.file_match(path) == FormatMatch.FULL_MATCH
     assert ines.file_match(archive) == FormatMatch.FULL_MATCH
     assert FORMAT_REGISTRY.extension_match(name)
+
+
+@pytest.mark.parametrize('patched_first', (False, True))
+def test_match_file_objects_with_patches(patched_first: bool, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Patched and unpatched views of the same path MUST be matched against their own contents.'''
+    data = get_test_data('240pee.nes').read_bytes()
+    damaged = b'XXXX' + data[0x4:]
+    path = tmp_path / 'game.nes'
+    path.write_bytes(damaged)
+    patch = tmp_path / 'restore.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(damaged), BytesIO(data)))
+    ines = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+    order = ((True, False) if patched_first else (False, True))
+    results = {}
+
+    for patched in order:
+        with open_file(path, patches=(patch,) if patched else ()) as info:
+            results[patched] = ines.file_match(info)
+
+    assert results[True] == FormatMatch.FULL_MATCH
+    assert results[False] < FormatMatch.FULL_MATCH

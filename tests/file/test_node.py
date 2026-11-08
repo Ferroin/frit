@@ -264,15 +264,6 @@ def test_get_node_archive_rewritten(tmp_path: Path) -> None:
     assert isinstance(get_node(path / 'b'), ArchiveMemberFile)
 
 
-def test_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A path with no accessible ancestor MUST have no fingerprint.'''
-    def fail(_path: Path) -> os.stat_result:
-        raise PermissionError('simulated stat failure')
-
-    monkeypatch.setattr(node_module.os, 'stat', fail)
-    assert node_module._fingerprint(tmp_path / 'missing') is None
-
-
 def test_get_node_wrong_type(tmp_path: Path) -> None:
     '''Requesting a different node type for an unchanged cached path MUST raise ValueError.'''
     path = tmp_path / 'typed.bin'

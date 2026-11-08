@@ -33,10 +33,13 @@ from frozendict import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from .types.file import ROBinary, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+type PathFingerprint = tuple[Path, int, int, int, int, int] | None
 
 
 def is_power_of_two(v: int) -> bool:
@@ -262,6 +265,29 @@ def copy_file_data(
         cast('WRBinaryFile', target).seek(tcur, os.SEEK_SET)
 
 
+def path_fingerprint(path: Path) -> PathFingerprint:
+    '''Identify the on-disk state that cached data about the given path depends on.
+
+       This is the device, inode, mode, size, and modification time of
+       the nearest existing path among the given path and its ancestors,
+       together with which path that was. For a path within an archive,
+       that is the archive file itself. For a path that does not exist,
+       it is normally the parent directory, and creating the path changes
+       the fingerprint because the path itself then exists.
+
+       A path rewritten in place with the same size within the timestamp
+       resolution of the filesystem is not detected.'''
+    for candidate in (path, *path.parents):
+        try:
+            st = os.stat(candidate)
+        except OSError:
+            continue
+
+        return (candidate, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
+
+    return None
+
+
 __all__: Final = (
     'bytes_to_iec',
     'copy_file_data',
@@ -272,6 +298,8 @@ __all__: Final = (
     'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
+    'path_fingerprint',
+    'PathFingerprint',
     'read_exact',
     'write_all',
 )

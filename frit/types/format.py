@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.types.exceptions',
     'frit.types.info',
     'frit.types.meta',
+    'frit.util',
     'frozendict',
     'itertools',
     'logging',
@@ -39,6 +40,7 @@ from .cache import Cache
 from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
+from ..util import PathFingerprint, path_fingerprint
 
 if TYPE_CHECKING:
     from ..file import FileObjectInfo
@@ -153,7 +155,7 @@ class FormatBase(
        same restrictions as IDs.'''
     __slots__ = ()
     META: ClassVar[_FormatMeta]
-    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any]], FormatMatch]]
+    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any], tuple[PathFingerprint, ...]], FormatMatch]]
 
     @abstractmethod
     def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
@@ -186,12 +188,27 @@ class FormatBase(
 
     @classmethod
     def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a given file against the format.
+
+           Results for paths are cached for as long as the on-disk state
+           they depend on appears unchanged, as described for
+           frit.util.path_fingerprint(). That state covers the file, any
+           paths among the arguments, such as patch files, and, when
+           softpatching is requested with `autopatch`, the directory
+           softpatch files are found in and every softpatch file found.
+
+           Results for FileObjectInfo instances are not cached, because
+           their contents need not match the file at their path.'''
         _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
 
+        if not isinstance(file, Path):
+            return cls._match_format(file, *args, **kwargs)
+
         key = (
-            file if isinstance(file, Path) else file.path,
+            file,
             args,
             kwargs,
+            _match_state(file, args, kwargs),
         )
 
         if key in cls._MATCH_CACHE:
@@ -205,6 +222,46 @@ class FormatBase(
     @abstractmethod
     def _match_format(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         '''Check a given file against the required format constraints.'''
+
+
+def _argument_paths(value: Any, strings: bool = False) -> Iterator[Path]:
+    '''Yield the paths among a format check argument, including inside containers.'''
+    match value:
+        case Path():
+            yield value
+        case str() if strings:
+            yield Path(value)
+        case Mapping():
+            for v in value.values():
+                yield from _argument_paths(v, strings)
+        case list() | tuple() | set() | frozenset():
+            for v in value:
+                yield from _argument_paths(v, strings)
+
+
+def _match_state(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[PathFingerprint, ...]:
+    '''Fingerprint the on-disk state a format check of a path depends on.'''
+    paths = [
+        file,
+        *_argument_paths(args),
+        *chain.from_iterable(_argument_paths(v, k == 'patches') for k, v in kwargs.items()),
+    ]
+
+    if kwargs.get('autopatch'):
+        # Imported here because frit.file depends on this module.
+        from ..file.node import ArchiveMemberBase, get_node
+        from ..file.patch import autopatch_candidates
+
+        node = get_node(file)
+
+        # Softpatch files are found next to the file, or next to the
+        # archive for archive members, so creating or removing one
+        # changes the modification time of that directory.
+        paths.append(node.archive.path.parent if isinstance(node, ArchiveMemberBase) else file.parent)
+
+        paths.extend(candidate for slot in autopatch_candidates(node) for candidate, _ in slot)
+
+    return tuple(map(path_fingerprint, paths))
 
 
 T = TypeVar('T', bound=FormatBase)

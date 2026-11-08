@@ -7,6 +7,7 @@ __lazy_modules__: Final = (
     'annotationlib',
     'frit.util',
     'gc',
+    'os',
     'io',
     'pytest',
     'tests.helpers',
@@ -16,6 +17,7 @@ __lazy_modules__: Final = (
 )
 
 import gc
+import os
 import weakref
 
 from annotationlib import Format
@@ -28,7 +30,7 @@ import pytest
 import frit.util as export_module
 
 from frit.util import (bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic,
-                       is_3_adic, is_n_adic, is_power_of_two, read_exact, write_all)
+                       is_3_adic, is_n_adic, is_power_of_two, path_fingerprint, read_exact, write_all)
 
 from .helpers import ShortStream
 
@@ -357,3 +359,29 @@ def test_blocking_write() -> None:
     with pytest.raises(BlockingIOError) as error:
         write_all(cast('WRBinary', BlockingWriter()), b'abc')
     assert error.value.characters_written == 1
+
+
+def test_path_fingerprint(tmp_path: Path) -> None:
+    '''Fingerprints MUST change when a path is created, resized, or touched, and use the nearest existing ancestor.'''
+    path = tmp_path / 'file'
+    missing = path_fingerprint(path)
+    assert missing is not None and missing[0] == tmp_path
+    path.write_bytes(b'a')
+    created = path_fingerprint(path)
+    assert created is not None and created[0] == path
+    assert created != missing
+    path.write_bytes(b'ab')
+    resized = path_fingerprint(path)
+    assert resized != created
+    os.utime(path, ns=(0, 0))
+    assert path_fingerprint(path) != resized
+    assert path_fingerprint(path / 'inner') == path_fingerprint(path)
+
+
+def test_path_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A path with no accessible ancestor MUST have no fingerprint.'''
+    def fail(_path: Path) -> os.stat_result:
+        raise PermissionError('simulated stat failure')
+
+    monkeypatch.setattr(os, 'stat', fail)
+    assert path_fingerprint(tmp_path / 'missing') is None
