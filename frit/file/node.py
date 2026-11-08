@@ -40,7 +40,7 @@ import weakref
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
 from frozendict import frozendict
@@ -458,6 +458,10 @@ class _ArchiveHandle:
        handle is evicted, whichever happens last, or otherwise when the
        handle is garbage collected.
 
+       The usage lock serializes use of handles whose backend is not
+       safe for concurrent use. It is independent of leasing and
+       eviction, which never wait for it.
+
        __weakref__ is included in __slots__ because weakref.finalize()
        requires weak references to the handle.'''
     __slots__ = (
@@ -468,11 +472,13 @@ class _ArchiveHandle:
         '__weakref__',
         'handle',
         'key',
+        'usage',
     )
 
     def __init__(self: Self, handle: object, close: Callable[[object], None], /) -> None:
         self.handle = handle
         self.key = next(_ARCHIVE_HANDLE_KEYS)
+        self.usage = RLock()
         self.__cached = True
         self.__leases = 0
         self.__lock = Lock()
@@ -531,11 +537,16 @@ class Archive(
        of the node, so that the number of open archive files stays
        bounded no matter how many Archive nodes exist. Handles are
        kept in a shared pool of at most ARCHIVE_HANDLE_LIMIT handles
-       and reopened on demand after being evicted.'''
+       and reopened on demand after being evicted.
+
+       Backends whose handles are not safe for concurrent use from
+       multiple threads MUST leave _HANDLE_THREAD_SAFE as False, in
+       which case _handle() lets only one thread use a handle at a time.'''
     __slots__ = (
         '__handle',
         '__handle_lock',
     )
+    _HANDLE_THREAD_SAFE: ClassVar[bool] = False
 
     def __init__(self: Self, path: Path | str, *args: Any) -> None:
         self.__handle: _ArchiveHandle | None = None
@@ -561,7 +572,11 @@ class Archive(
 
            The handle stays open while leased, even if it is evicted from
            the pool in the meantime. Objects obtained from the handle that
-           outlive the block MUST remain usable after the handle is closed.'''
+           outlive the block MUST remain usable after the handle is closed.
+
+           Unless _HANDLE_THREAD_SAFE is True, other threads wait until
+           the block exits before using the same handle. The same thread
+           can nest _handle() blocks.'''
         with self.__handle_lock:
             handle = self.__handle
 
@@ -574,7 +589,11 @@ class Archive(
                 _ARCHIVE_HANDLES[handle.key] = handle
 
         try:
-            yield handle.handle
+            if self._HANDLE_THREAD_SAFE:
+                yield handle.handle
+            else:
+                with handle.usage:
+                    yield handle.handle
         finally:
             handle.release()
 

@@ -24,7 +24,7 @@ __lazy_modules__: Final = (
 
 import zipfile
 
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 from ..node import WritableArchive
 from ...util import copy_file_data
@@ -49,6 +49,8 @@ class Zip(
     __slots__ = (
         '__members',
     )
+    # ZipFile serializes access to the shared archive file internally.
+    _HANDLE_THREAD_SAFE: ClassVar[bool] = True
 
     def __init__(self: Self, path: Path) -> None:
         super().__init__(path)

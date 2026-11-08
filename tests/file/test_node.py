@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'concurrent.futures',
+    'frit.file.container._libarchive',
     'frit.file.container.seven_zip',
     'frit.file.container.zip',
     'frit.file.node',
@@ -14,12 +15,16 @@ __lazy_modules__: Final = (
     'os',
     'pytest',
     'shutil',
+    'subprocess',
+    'sys',
     'threading',
     'typing',
     'zipfile',
 )
 
 import os
+import subprocess
+import sys
 
 from concurrent.futures import ThreadPoolExecutor
 from shutil import copyfile
@@ -31,6 +36,7 @@ import pytest
 
 import frit.file.node as node_module
 
+from frit.file.container._libarchive import _Handle
 from frit.file.container.seven_zip import SevenZip
 from frit.file.container.zip import LibArchiveZip, Zip
 from frit.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
@@ -370,3 +376,95 @@ def test_open_handle_required(tmp_path: Path) -> None:
 
     with pytest.raises(NotImplementedError):
         Archive._close_handle(object())
+
+
+CONCURRENT_READ_SCRIPT: Final = '''
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zipfile import ZipFile
+
+from frit.file.container.seven_zip import SevenZip
+from frit.file.container.zip import LibArchiveZip
+
+backend = {'LibArchiveZip': LibArchiveZip, 'SevenZip': SevenZip}[sys.argv[1]]
+archive = backend(Path(sys.argv[2]))
+
+with ZipFile(sys.argv[3]) as reference:
+    expected = {name: reference.read(name) for name in reference.namelist()}
+
+def read(index):
+    name = sorted(expected)[index % len(expected)]
+    with archive.open_member(name) as member:
+        return member.read() == expected[name]
+
+with ThreadPoolExecutor(max_workers=8) as executor:
+    assert all(executor.map(read, range(200)))
+'''
+
+
+@pytest.mark.parametrize('backend, name', (
+    ('LibArchiveZip', 'case2.zip'),
+    ('SevenZip', 'case2.7z'),
+))
+def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Concurrent reads through one archive MUST each return the right member data.
+
+       This runs in a subprocess because unserialized access to a
+       non-thread-safe backend can crash the interpreter.'''
+    result = subprocess.run(
+        (sys.executable, '-c', CONCURRENT_READ_SCRIPT, backend, str(get_test_data(name)), str(get_test_data('case2.zip'))),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('backend, name, exclusive', (
+    (LibArchiveZip, 'case1.zip', True),
+    (SevenZip, 'case1.7z', True),
+    (Zip, 'case1.zip', False),
+))
+def test_handle_exclusive(backend: type[Archive], name: str, exclusive: bool, archive_copy: Callable[[str], Path]) -> None:
+    '''Handles of backends that are not thread-safe MUST be used by one thread at a time.'''
+    archive = backend(archive_copy(name))
+    entered = Event()
+
+    def other() -> None:
+        with archive._handle():
+            entered.set()
+
+    with archive._handle():
+        with archive._handle():
+            thread = Thread(target=other, daemon=True)
+            thread.start()
+            assert entered.wait(0.2) is not exclusive
+
+    assert entered.wait(5)
+    thread.join(5)
+
+
+def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> None:
+    '''Evicting a handle in use MUST NOT let another thread use it, and it MUST close once released.'''
+    archive = LibArchiveZip(archive_copy('case1.zip'))
+    entered = Event()
+    used: list[object] = []
+
+    def other() -> None:
+        with archive._handle() as handle:
+            used.append(handle)
+            entered.set()
+
+    with archive._handle() as handle:
+        assert isinstance(handle, _Handle)
+        fill_handle_pool(archive_copy('case2.zip'))
+        thread = Thread(target=other, daemon=True)
+        thread.start()
+        assert entered.wait(5)
+        assert used[0] is not handle
+        assert not handle.file.closed
+
+    thread.join(5)
+    assert handle.file.closed
