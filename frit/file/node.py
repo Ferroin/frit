@@ -715,7 +715,8 @@ class Archive(
     def default_member(self: Self) -> str | None:
         '''The inferred path to use for the open() and extract() methods.
 
-           The rules used to determine this are a bit complex:
+           The rules used to determine this are a bit complex. Directory
+           entries are never considered.
 
            1. If there is exactly one member, return that.
            2. All files that are known to not be ROM files are filtered
@@ -725,12 +726,14 @@ class Archive(
               return the member that has a different extension.
            5. If there is exactly one member left that has an extension
               supported by a registered ROM format, return that.'''
-        if len(self.members) == 1:
-            return self.members[0]
+        files = [x for x in self.members if not x.endswith('/')]
+
+        if len(files) == 1:
+            return files[0]
 
         possible = list(filter(
             lambda x: not IGNORE_ARCHIVE_MEMBERS.match(x),
-            self.members,
+            files,
         ))
 
         if len(possible) == 1:
@@ -747,7 +750,7 @@ class Archive(
 
         rom_matches = list(filter(
             lambda x: FORMAT_REGISTRY.extension_match(x),
-            self.members,
+            possible,
         ))
 
         if len(rom_matches) == 1:

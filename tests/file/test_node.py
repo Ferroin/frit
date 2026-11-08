@@ -551,3 +551,33 @@ def test_extension_case_insensitive(tmp_path: Path) -> None:
         archive.writestr('TRACK01.BIN', b'data')
         archive.writestr('GAME.CUE', b'cue')
     assert Zip(other).default_member == 'GAME.CUE'
+
+
+@pytest.mark.parametrize('members, expected', (
+    (('dir/',), None),
+    (('dir/', 'game.zzz'), 'game.zzz'),
+    (('dir/', 'track01.bin', 'track02.bin'), None),
+    (('dir/', 'game.cue', 'track01.bin'), 'game.cue'),
+))
+def test_default_member_ignores_directories(members: tuple[str, ...], expected: str | None, tmp_path: Path) -> None:
+    '''Directory entries MUST NOT be selected or counted as the default member.'''
+    path = tmp_path / 'dirs.zip'
+    with ZipFile(path, 'w') as archive:
+        for member in members:
+            archive.writestr(member, b'')
+    assert Zip(path).default_member == expected
+
+
+def test_default_member_rom_extension_ignores_filtered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The ROM extension rule MUST only consider members that were not filtered out as non-ROM files.'''
+    registry = node_module.FORMAT_REGISTRY
+    original = type(registry).extension_match
+    monkeypatch.setattr(
+        type(registry), 'extension_match',
+        lambda self, name: name.endswith(('.nes', '.txt')) if self is registry else original(self, name),
+    )
+    path = tmp_path / 'mixed.zip'
+    with ZipFile(path, 'w') as archive:
+        for member in ('game.nes', 'other.zzz', 'readme.txt'):
+            archive.writestr(member, b'')
+    assert Zip(path).default_member == 'game.nes'
