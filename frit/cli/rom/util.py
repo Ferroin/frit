@@ -89,7 +89,7 @@ def get_rom(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match FORMAT_REGISTRY.detect_format(path, apply_patches, autopatch):
+        match FORMAT_REGISTRY.detect_format(path, patches=apply_patches, autopatch=autopatch):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
