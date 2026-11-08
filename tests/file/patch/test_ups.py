@@ -266,3 +266,14 @@ def test_equality_ignores_source(tmp_path: Path) -> None:
         assert detached == attached
         assert hash(detached) == hash(attached)
         assert len({detached, attached}) == 1
+
+
+def test_seek_requires_source(tmp_path: Path) -> None:
+    '''Seeking fails without an attached source and succeeds once one is attached.'''
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(_ups_patch(b'abcd', b'xbcd', b'\x80\x19\x00'))
+    with UPSPatch(path) as detached:
+        with pytest.raises(OSError, match='No source file attached'):
+            detached.seek(0)
+        with detached.with_source(BytesIO(b'abcd')) as attached:
+            assert attached.seek(1) == 1

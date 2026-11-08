@@ -417,7 +417,7 @@ class Patch(
 
     def seek(self: Self, offset: int, whence: int = os.SEEK_SET, /) -> int:
         self._check_closed()
-        if self._source_size is None:
+        if self._source is None:
             raise OSError('No source file attached to patch file.')
 
         assert self._size is not None

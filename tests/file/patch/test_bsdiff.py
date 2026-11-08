@@ -133,3 +133,14 @@ def test_equality_ignores_source(tmp_path: Path) -> None:
         assert detached == attached == larger
         assert hash(detached) == hash(attached) == hash(larger)
         assert len({detached, attached, larger}) == 1
+
+
+def test_seek_requires_source(tmp_path: Path) -> None:
+    '''Seeking fails without an attached source and succeeds once one is attached.'''
+    path = tmp_path / 'patch.bsdiff'
+    path.write_bytes(encode(((2, 0, 0),), b'\x01\x01', b'', 2))
+    with BSDiffPatch(path) as detached:
+        with pytest.raises(OSError, match='No source file attached'):
+            detached.seek(0)
+        with detached.with_source(BytesIO(b'ab')) as attached:
+            assert attached.seek(1) == 1

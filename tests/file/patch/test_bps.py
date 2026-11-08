@@ -521,3 +521,14 @@ def test_apply_rejects_source_access(actions: bytes, tmp_path: Path) -> None:
     with BPSPatch(path) as patch, (tmp_path / 'output').open('w+b') as output:
         with pytest.raises(ApplyFailed, match='source'):
             patch.apply(BytesIO(b'ab'), cast('RWBinaryFile', output))
+
+
+def test_seek_requires_source(tmp_path: Path) -> None:
+    '''Seeking fails without an attached source and succeeds once one is attached.'''
+    path = tmp_path / 'patch.bps'
+    path.write_bytes(synthetic_patch(b'abc', b'abc', b'\x88'))
+    with BPSPatch(path) as detached:
+        with pytest.raises(OSError, match='No source file attached'):
+            detached.seek(0)
+        with detached.with_source(BytesIO(b'abc')) as attached:
+            assert attached.seek(1) == 1
