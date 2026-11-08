@@ -200,7 +200,10 @@ class ROMFSImage(ROMPart, ROMFSDir):
 
 
 class ROMFile(ROMPart):
-    '''ROMPart wrapper around a binary file-like object.'''
+    '''ROMPart wrapper around a binary file-like object.
+
+       Seeking past the end of the file is allowed, and reads there
+       return no data. Seeking to a negative position raises ValueError.'''
     __slots__ = (
         '__file',
         '__name',
@@ -223,14 +226,18 @@ class ROMFile(ROMPart):
     def seek(self: Self, offset: int, whence: int = 0) -> int:
         match whence:
             case 0:
-                self.__offset = offset
+                new = offset
             case 1:
-                self.__offset += offset
+                new = self.__offset + offset
             case 2:
-                self.__offset = self.__size + offset
+                new = self.__size + offset
             case _:
                 raise ValueError
 
+        if new < 0:
+            raise ValueError('Negative seek position')
+
+        self.__offset = new
         return self.__offset
 
     def tell(self: Self) -> int:

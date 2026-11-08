@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for ROM byte-size constraints, including copier-header alignment offsets, and ROM file regions.'''
+'''Tests for ROM byte-size constraints, including copier-header alignment offsets, and ROM file wrappers.'''
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from frit.rom.base import FileSizeConstraint, ROMFileRegion
+from frit.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
 from frit.rom.exceptions import ROMTooSmall
 
 if TYPE_CHECKING:
@@ -125,3 +125,26 @@ def test_region_preserves_position() -> None:
     assert stream.tell() == 5
     assert part.name == 'header'
     assert part.size == 0x10
+
+
+def test_file_seek() -> None:
+    '''ROMFile seeks MUST support every origin and reject negative positions without moving.'''
+    part = ROMFile(file=BytesIO(DATA), name='file')
+    assert part.seek(4) == 4
+    assert part.seek(2, 1) == 6
+    assert part.seek(-4, 2) == 0x3c
+    assert part.read() == DATA[0x3c:]
+    assert part.seek(0x50) == 0x50
+    assert part.read() == b''
+
+    for offset, whence in ((-1, 0), (-0x51, 1), (-0x41, 2)):
+        with pytest.raises(ValueError):
+            part.seek(offset, whence)
+
+        assert part.tell() == 0x50
+
+    with pytest.raises(ValueError):
+        part.seek(0, 3)
+
+    part.seek(0)
+    assert part.read(2) == DATA[:2]
