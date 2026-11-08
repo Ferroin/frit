@@ -532,3 +532,17 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'abc')) as attached:
             assert attached.seek(1) == 1
+
+
+@pytest.mark.parametrize('read', (False, True))
+def test_negative_target_copy(read: bool, tmp_path: Path) -> None:
+    '''Target copies before the start of the output MUST raise ApplyFailed, not a seek error.'''
+    path = tmp_path / 'negative.bps'
+    # TargetRead 'a', then TargetCopy of one byte at relative offset -2.
+    path.write_bytes(synthetic_patch(b'', b'aa', b'\x81a\x83\x85'))
+    with BPSPatch(path, BytesIO()) as patch, (tmp_path / 'output').open('w+b') as output:
+        with pytest.raises(ApplyFailed, match='target copy'):
+            if read:
+                patch.read()
+            else:
+                patch.apply(BytesIO(), cast('RWBinaryFile', output))
