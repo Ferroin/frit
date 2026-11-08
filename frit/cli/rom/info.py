@@ -61,7 +61,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -125,7 +125,7 @@ def dump(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -189,7 +189,7 @@ def crc(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -253,7 +253,7 @@ def md5(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -317,7 +317,7 @@ def sha1(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -381,7 +381,7 @@ def sha256(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
@@ -452,7 +452,7 @@ def rahash(
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('ROMFILE', type=click.Path(
     exists=True,

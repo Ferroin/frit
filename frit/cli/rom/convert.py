@@ -63,7 +63,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 )
 @click.option(
     '--autopatch/--no-autopatch', default=True,
-    help='Automaticaly softpatch the ROM with discovered patches.',
+    help='Automatically softpatch the ROM with discovered patches.',
 )
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
