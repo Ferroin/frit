@@ -210,3 +210,15 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'abc')) as attached:
             assert attached.seek(1) == 1
+
+
+@pytest.mark.parametrize('reverse', (False, True))
+def test_apply_large_entries(reverse: bool, tmp_path: Path) -> None:
+    '''XOR and overflow data spanning several blocks MUST be applied exactly.'''
+    source = bytes((index * 13) & 0xff for index in range(0x18001))
+    target = bytes((index * 7 + 3) & 0xff for index in range(0x2a003))
+    path = tmp_path / 'large.rup'
+    path.write_bytes(header() + entry(source, target) + b'\0')
+    left, right = (target, source) if reverse else (source, target)
+    with RUPPatch(path, BytesIO(left)) as patch:
+        assert patch.read() == right

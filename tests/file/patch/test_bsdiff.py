@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.file import open_file
-from frit.file.patch.bsdiff import BSDiffPatch
+from frit.file.patch.bsdiff import BSDiffPatch, _add_bytes
 from frit.file.patch.exceptions import InvalidPatch
 from frit.types.format import FormatMatch
 
@@ -144,3 +144,34 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'ab')) as attached:
             assert attached.seek(1) == 1
+
+
+def _reference_add(a: bytes, b: bytes) -> bytes:
+    '''Bytewise addition modulo 256, one byte at a time, as in the BSDIFF40 format.'''
+    return bytes((x + y) & 0xff for x, y in zip(a, b, strict=True))
+
+
+@pytest.mark.parametrize('a, b', (
+    (b'', b''),
+    (b'\xff', b'\x01'),
+    (b'\x80', b'\x80'),
+    (b'\xff' * 9, b'\xff' * 9),
+    (b'\x7f\x80\xff\x00\x01', b'\x01\x80\x01\xff\x7f'),
+    (bytes(range(256)), bytes(reversed(range(256)))),
+    (bytes(range(256)) * 3, bytes((index * 37) & 0xff for index in range(768))),
+))
+def test_add_bytes(a: bytes, b: bytes) -> None:
+    '''Block addition MUST match bytewise addition modulo 256, without carries between bytes.'''
+    assert _add_bytes(a, b) == _reference_add(a, b)
+    assert _add_bytes(bytearray(a), b) == _reference_add(a, b)
+
+
+def test_apply_large_blocks(tmp_path: Path) -> None:
+    '''Diff data added to partially overlapping source data MUST match bytewise addition across 64 KiB blocks.'''
+    source = bytes((index * 13) & 0xff for index in range(0x18000))
+    diff = bytes((index * 7 + 3) & 0xff for index in range(0x20000))
+    path = tmp_path / 'large.bsdiff'
+    path.write_bytes(encode(((len(diff), 0, 0),), diff, b'', len(diff)))
+    expected = _reference_add(source + bytes(len(diff) - len(source)), diff)
+    with BSDiffPatch(path, BytesIO(source)) as patch:
+        assert patch.read() == expected

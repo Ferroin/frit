@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary, RWBinaryFile
     from ...types.info import InfoDict
 
+# Translation table inverting every bit of a byte.
+_INVERT: Final = bytes(range(0xff, -1, -1))
 _FIELDS: Final = (('author', 84), ('version', 11), ('title', 256), ('genre', 48),
                   ('language', 48), ('date', 8), ('website', 512), ('description', 1074))
 
@@ -331,15 +333,13 @@ class RUPPatch(
                     write_all(output, block)
                 if size > source_size:
                     for block in entry.overflow_payload.chunks():
-                        write_all(output, bytes(byte ^ 0xff for byte in block))
+                        write_all(output, block.translate(_INVERT))
                 for record in entry.records:
                     offset = record.offset
                     for delta in record.payload.chunks():
-                        xor_block = bytearray(read_at(output, offset, len(delta)))
-                        for index, byte in enumerate(delta):
-                            xor_block[index] ^= byte
+                        xored = int.from_bytes(read_at(output, offset, len(delta))) ^ int.from_bytes(delta)
                         output.seek(offset)
-                        write_all(output, bytes(xor_block))
+                        write_all(output, xored.to_bytes(len(delta)))
                         offset += len(delta)
                 expected = entry.source_md5 if reverse else entry.target_md5
                 if _digest(output) != expected:

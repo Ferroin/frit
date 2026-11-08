@@ -59,6 +59,19 @@ def _decompress(reader: Reader, target: RWBinaryFile, maximum: int | None, decod
     return size
 
 
+def _add_bytes(a: bytes | bytearray, b: bytes | bytearray) -> bytes:
+    '''Add two equal-length byte strings bytewise, modulo 256.
+
+       The low seven bits of every byte are added at once as one large
+       integer, which cannot carry between bytes, and the top bit of each
+       byte is then the exclusive or of both top bits and that carry.'''
+    count = len(a)
+    x, y = int.from_bytes(a), int.from_bytes(b)
+    low = int.from_bytes(b'\x7f' * count)
+    high = int.from_bytes(b'\x80' * count)
+    return (((x & low) + (y & low)) ^ ((x ^ y) & high)).to_bytes(count)
+
+
 class BSDiffPatch(
     Patch, name='BSDiff Patch', id='bsdiff', file_extensions=frozenset({'.bsdiff', '.bdf'}),
 ):
@@ -152,8 +165,8 @@ class BSDiffPatch(
                     left, right = max(0, offset), min(size, offset + len(block))
                     if left < right:
                         source.seek(left)
-                        for index, value in enumerate(read_exact(source, right - left), left - offset):
-                            block[index] = (block[index] + value) & 0xff
+                        start = left - offset
+                        block[start:start + right - left] = _add_bytes(block[start:start + right - left], read_exact(source, right - left))
                     write_all(target, bytes(block))
                 for start in range(0, copy, 65536):
                     write_all(target, read_at(self.storage, self._extra.offset + extra_offset + start, min(65536, copy - start)))
