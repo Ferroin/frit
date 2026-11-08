@@ -246,7 +246,16 @@ class ROMFile(ROMPart):
 
 
 class ROMFileRegion(ROMPart):
-    '''ROMPart that exposes only a specific region of an underlying file-like object.'''
+    '''ROMPart that exposes only a specific region of an underlying file-like object.
+
+       Reads never return data outside the region from `start` to
+       `start + size` of the underlying file. If the file ends before the
+       end of the region, the region is shortened to end with the file.
+       Seeking past the end of the region is allowed, and reads there
+       return no data. Seeking to a negative position raises ValueError.
+
+       The position of the underlying file is preserved by the
+       constructor, but not by reads.'''
     __slots__ = (
         '__file',
         '__name',
@@ -256,13 +265,21 @@ class ROMFileRegion(ROMPart):
     )
 
     def __init__(self: Self, /, *, file: ROBinary | ROMPart, name: str, start: int, size: int) -> None:
+        if start < 0 or size < 0:
+            raise ValueError('Region start and size must be nonnegative')
+
         self.__file = file
         self.__name = name
         self.__size = size
         self.__start = start
         self.__offset = 0
 
-        file_sz = file.seek(0, 2)
+        cur = file.tell()
+
+        try:
+            file_sz = file.seek(0, 2)
+        finally:
+            file.seek(cur, 0)
 
         if start >= file_sz:
             raise ROMTooSmall
@@ -271,7 +288,13 @@ class ROMFileRegion(ROMPart):
             self.__size = file_sz - start
 
     def read(self: Self, size: int = -1) -> bytes:
-        self.__file.seek(self.__offset + self.__start, 0)
+        remaining = max(0, self.__size - self.__offset)
+        size = remaining if size is None or size < 0 else min(size, remaining)
+
+        if size == 0:
+            return b''
+
+        self.__file.seek(self.__start + self.__offset, 0)
         ret = self.__file.read(size)
         self.__offset += len(ret)
         return ret
@@ -279,14 +302,18 @@ class ROMFileRegion(ROMPart):
     def seek(self: Self, offset: int, whence: int = 0) -> int:
         match whence:
             case 0:
-                self.__offset = offset
+                new = offset
             case 1:
-                self.__offset += offset
+                new = self.__offset + offset
             case 2:
-                self.__offset = self.__size + offset
+                new = self.__size + offset
             case _:
                 raise ValueError
 
+        if new < 0:
+            raise ValueError('Negative seek position')
+
+        self.__offset = new
         return self.__offset
 
     def tell(self: Self) -> int:
