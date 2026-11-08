@@ -32,14 +32,14 @@ import weakref
 
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Condition, RLock
+from threading import RLock
 from typing import TYPE_CHECKING
 
 import frit.file.tempfile as tempfile
 
 from . import container, patch
 from .node import FileBase, Node, get_node
-from ..types.cache import Cache
+from ..types.cache import Cache, KeyedLock
 from ..types.exceptions import InvalidPath, SoftPatchFailed
 from ..types.file import ROBinaryFile, ROFileBase
 
@@ -267,22 +267,14 @@ _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
     tuple[_OpenFileState, Node],
 ]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
-_OPEN_FILE_KEYS: Final[set[_OpenFileKey]] = set()
-_OPEN_FILE_KEYS_LOCK: Final = Condition(RLock())
+_OPEN_FILE_KEYS: Final[KeyedLock[_OpenFileKey]] = KeyedLock()
 
 
 @contextlib.contextmanager
 def __of_lock(key: _OpenFileKey) -> Generator[None, None, None]:
-    with _OPEN_FILE_KEYS_LOCK:
-        _OPEN_FILE_KEYS_LOCK.wait_for(lambda: key not in _OPEN_FILE_KEYS)
-        _OPEN_FILE_KEYS.add(key)
-
-    try:
+    '''Hold the re-entrant construction lock for the given open_file() cache key.'''
+    with _OPEN_FILE_KEYS.hold(key):
         yield
-    finally:
-        with _OPEN_FILE_KEYS_LOCK:
-            _OPEN_FILE_KEYS.remove(key)
-            _OPEN_FILE_KEYS_LOCK.notify_all()
 
 
 def open_file(
@@ -306,11 +298,11 @@ def open_file(
     )
 
     with __of_lock(key):
-        if key in _OPEN_FILE_CACHE:
-            state, cached_node = _OPEN_FILE_CACHE[key]
+        cached = _OPEN_FILE_CACHE.get(key)
 
+        if cached is not None:
             try:
-                return _new_info(state, filename, cached_node)
+                return _new_info(cached[0], filename, cached[1])
             except ValueError:
                 del _OPEN_FILE_CACHE[key]
 

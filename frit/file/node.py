@@ -24,7 +24,6 @@ __lazy_modules__: Final = (
     'os.path',
     'pathlib',
     're',
-    'threading',
     'typing',
 )
 
@@ -36,13 +35,12 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Condition, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
 from frozendict import frozendict
 
 from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
-from ..types.cache import Cache
+from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 from ..util import copy_file_data
@@ -56,22 +54,14 @@ if TYPE_CHECKING:
 IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
 _LOGGER: Final = logging.getLogger(__name__)
 _NODE_CACHE: Final[Cache[Path, Node]] = Cache(maxsize=4096)
-_NODE_CACHE_KEYS: Final[set[Path]] = set()
-_NODE_CACHE_KEYS_LOCK: Final = Condition(RLock())
+_NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
 
 
 @contextlib.contextmanager
 def _node_lock(key: Path) -> Generator[None, None, None]:
-    with _NODE_CACHE_KEYS_LOCK:
-        _NODE_CACHE_KEYS_LOCK.wait_for(lambda: key not in _NODE_CACHE_KEYS)
-        _NODE_CACHE_KEYS.add(key)
-
-    try:
+    '''Hold the re-entrant construction lock for the node at the given path.'''
+    with _NODE_CACHE_KEYS.hold(key):
         yield
-    finally:
-        with _NODE_CACHE_KEYS_LOCK:
-            _NODE_CACHE_KEYS.remove(key)
-            _NODE_CACHE_KEYS_LOCK.notify_all()
 
 
 class Node(ObjectInfo):

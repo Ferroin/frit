@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'concurrent.futures',
     'frit.file.container.zip',
     'frit.file.node',
+    'frit.types.format',
     'os',
     'pytest',
     'threading',
@@ -19,11 +20,13 @@ __lazy_modules__: Final = (
 import os
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+from threading import Event, Thread
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
 
 import pytest
+
+import frit.file.node as node_module
 
 from frit.file.container.zip import Zip
 from frit.file.node import ArchiveMemberDirectory, ArchiveMemberFile, Node, _node_lock, get_node
@@ -163,3 +166,29 @@ def test_extract_empty_destination(portable: bool, tmp_path: Path, monkeypatch: 
         archive.writestr('../', b'')
     with pytest.raises(ValueError, match='empty destination'):
         Zip(path).extract_all(tmp_path / 'target')
+
+
+def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A nested lookup of the same path from within get_node() MUST NOT deadlock.'''
+    path = tmp_path / 'nested.bin'
+    path.write_bytes(b'data')
+    entered = Event()
+    nested: list[Node] = []
+
+    class Registry:
+        @staticmethod
+        def detect_format(target: Path) -> tuple[()]:
+            if not entered.is_set():
+                entered.set()
+                nested.append(get_node(target))
+
+            return ()
+
+    monkeypatch.setattr(node_module, 'CONTAINER_REGISTRY', Registry())
+    result: list[Node] = []
+    thread = Thread(target=lambda: result.append(get_node(path)), daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert len(nested) == 1
+    assert get_node(path) is result[0]

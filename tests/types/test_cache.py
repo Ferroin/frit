@@ -6,16 +6,20 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'concurrent.futures',
     'frit.types.cache',
     'pytest',
+    'threading',
     'typing',
 )
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event, Lock, Thread
 from typing import Final, cast
 
 import pytest
 
-from frit.types.cache import Cache
+from frit.types.cache import Cache, KeyedLock
 
 
 @pytest.mark.parametrize('v', (
@@ -234,3 +238,140 @@ def test_cache_none_values() -> None:
     cache['a'] = None
     cache['a'] = 1
     assert evicted == [('a', None)]
+
+
+def test_cache_concurrent() -> None:
+    '''Concurrent mixed operations MUST keep the cache consistent.'''
+    evicted: list[int] = []
+    evicted_lock = Lock()
+
+    def on_evict(_key: int, value: int) -> None:
+        with evicted_lock:
+            evicted.append(value)
+
+    cache: Cache[int, int] = Cache(maxsize=8, on_evict=on_evict)
+    workers = 8
+    rounds = 2000
+    barrier = Barrier(workers)
+
+    def worker(seed: int) -> int:
+        barrier.wait()
+        reads = 0
+
+        for idx in range(rounds):
+            key = (seed * 7 + idx) % 24
+            cache[key] = seed * rounds + idx
+            cache.get((key + 3) % 24)
+            reads += 1
+
+            if idx % 5 == 0:
+                del cache[(key + 11) % 24]
+
+            if idx % 50 == 0:
+                tuple(cache)
+
+            assert len(cache) <= cache.maxsize
+
+        return reads
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        reads = sum(executor.map(worker, range(workers)))
+
+    assert cache.hits + cache.misses == reads
+    stored = workers * rounds
+    remaining = tuple(cache[k] for k in tuple(cache))
+    assert len(evicted) + len(remaining) == stored
+    assert len(set(evicted) | set(remaining)) == stored
+
+
+def test_cache_callback_unlocked() -> None:
+    '''The eviction callback MUST run without the cache lock held, so other threads can use the cache meanwhile.'''
+    def on_evict(_key: str, _value: int) -> None:
+        thread = Thread(target=lambda: cache.__setitem__('other', 3))
+        thread.start()
+        thread.join(5)
+        assert not thread.is_alive()
+
+    cache: Cache[str, int] = Cache(maxsize=1, on_evict=on_evict)
+    cache['a'] = 1
+    cache['b'] = 2
+    assert 'other' in cache
+
+
+def test_keyed_lock_reentrant() -> None:
+    '''The holding thread MUST be able to re-acquire a key, which is released only after matching releases.'''
+    lock: KeyedLock[str] = KeyedLock()
+    acquired = Event()
+
+    def other() -> None:
+        with lock.hold('key'):
+            acquired.set()
+
+    with lock.hold('key'):
+        with lock.hold('key'):
+            thread = Thread(target=other, daemon=True)
+            thread.start()
+
+        assert not acquired.wait(0.1)
+
+    assert acquired.wait(5)
+    thread.join(5)
+
+
+def test_keyed_lock_independent_keys() -> None:
+    '''Different keys MUST NOT block each other.'''
+    lock: KeyedLock[str] = KeyedLock()
+    done = Event()
+
+    def other() -> None:
+        with lock.hold('second'):
+            done.set()
+
+    with lock.hold('first'):
+        Thread(target=other, daemon=True).start()
+        assert done.wait(5)
+
+
+def test_keyed_lock_exception() -> None:
+    '''An exception MUST release the key.'''
+    lock: KeyedLock[str] = KeyedLock()
+
+    with pytest.raises(ValueError):
+        with lock.hold('key'):
+            raise ValueError('failure')
+
+    done = Event()
+
+    def other() -> None:
+        lock.acquire('key')
+        done.set()
+
+    Thread(target=other, daemon=True).start()
+    assert done.wait(5)
+
+
+def test_keyed_lock_foreign_release() -> None:
+    '''Releasing a key that the calling thread does not hold MUST raise RuntimeError.'''
+    lock: KeyedLock[str] = KeyedLock()
+
+    with pytest.raises(RuntimeError):
+        lock.release('key')
+
+    held = Event()
+    finish = Event()
+
+    def holder() -> None:
+        with lock.hold('key'):
+            held.set()
+            finish.wait(5)
+
+    thread = Thread(target=holder, daemon=True)
+    thread.start()
+    assert held.wait(5)
+
+    try:
+        with pytest.raises(RuntimeError):
+            lock.release('key')
+    finally:
+        finish.set()
+        thread.join(5)

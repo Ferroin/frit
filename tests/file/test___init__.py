@@ -25,7 +25,7 @@ import os
 
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-from threading import Event
+from threading import Event, Thread
 from typing import TYPE_CHECKING, Final, cast
 
 import pytest
@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Self
 
+    from frit.file import FileObjectInfo
+    from frit.file.node import Node
     from frit.file.patch import Patch
     from frit.file.patch.base import CreatablePatch
     from frit.types.file import ROBinaryFile
@@ -299,3 +301,27 @@ def test_close_streams_errors() -> None:
     )
     assert (closed_patch.calls, failing_patch.calls, failing_file.calls, unpatched.calls) == (0, 1, 1, 1)
     assert unpatched.closed
+
+
+def test_open_file_reentrant(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A nested open_file() of the same key from within open_file() MUST NOT deadlock.'''
+    real_get_node = export_module.get_node
+    entered = Event()
+    nested: list[FileObjectInfo] = []
+
+    def get_node(path: Path) -> Node:
+        if not entered.is_set():
+            entered.set()
+            nested.append(open_file(path))
+
+        return real_get_node(path)
+
+    monkeypatch.setattr(export_module, 'get_node', get_node)
+    result: list[FileObjectInfo] = []
+    thread = Thread(target=lambda: result.append(open_file(data_file)), daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert len(nested) == 1
+    assert result[0].file.read() == DATA
+    assert nested[0].file.read() == DATA

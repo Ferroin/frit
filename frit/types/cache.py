@@ -1,25 +1,83 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Custom class for LRU caches.'''
+'''Thread-safe LRU caches and per-key locks for guarding cache entry construction.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
     'collections',
     'collections.abc',
+    'contextlib',
     'frozendict',
+    'threading',
     'typing',
 )
 
+import contextlib
+
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
+from threading import Condition, Lock, RLock, get_ident
 from typing import TYPE_CHECKING
 
 from frozendict import deepfreeze
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from typing import Any, Final, Self
+
+
+class KeyedLock[K]:
+    '''A set of re-entrant locks identified by key.
+
+       Each key can be held by one thread at a time. The thread holding a
+       key can acquire it again, and the key is released once it has
+       been released as many times as it was acquired. Other threads
+       acquiring a held key wait until it is released.'''
+    __slots__ = (
+        '__condition',
+        '__owners',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__condition = Condition(Lock())
+        self.__owners: dict[K, tuple[int, int]] = dict()
+
+    def acquire(self: Self, key: K) -> None:
+        '''Acquire the given key, waiting while another thread holds it.'''
+        me = get_ident()
+
+        with self.__condition:
+            self.__condition.wait_for(lambda: self.__owners.get(key, (me, 0))[0] == me)
+            count = self.__owners.get(key, (me, 0))[1]
+            self.__owners[key] = (me, count + 1)
+
+    def release(self: Self, key: K) -> None:
+        '''Release the given key once.
+
+           Raises RuntimeError if the calling thread does not hold the key.'''
+        with self.__condition:
+            owner, count = self.__owners.get(key, (None, 0))
+
+            if owner != get_ident():
+                raise RuntimeError('Cannot release a key held by another thread or not held at all')
+
+            if count > 1:
+                self.__owners[key] = (owner, count - 1)
+            else:
+                del self.__owners[key]
+                self.__condition.notify_all()
+
+    @contextlib.contextmanager
+    def hold(self: Self, key: K) -> Generator[None, None, None]:
+        '''Context manager that holds the given key for the duration of the block.'''
+        self.acquire(key)
+
+        try:
+            yield
+        finally:
+            self.release(key)
 
 
 class Cache[K, V](Mapping[K, V]):
@@ -33,13 +91,15 @@ class Cache[K, V](Mapping[K, V]):
        recently used entry when a new one was added, because it was
        deleted, because it was replaced by a different value, or because
        the cache was cleared. It is called after the entry has been
-       removed.
+       removed, without holding the internal lock of the cache.
 
-       This class is not safe against concurrent access. Callers must
-       ensure appropriate locking themselves.'''
+       All operations are safe for concurrent use from multiple threads.
+       Iteration covers a snapshot of the keys taken when iteration
+       starts.'''
     __slots__ = (
         '__data',
         '__hits',
+        '__lock',
         '__maxsize',
         '__misses',
         '__on_evict',
@@ -51,80 +111,90 @@ class Cache[K, V](Mapping[K, V]):
 
         self.__data: OrderedDict[K, V] = OrderedDict()
         self.__hits = 0
+        self.__lock = RLock()
         self.__misses = 0
         self.__maxsize = maxsize
         self.__on_evict = on_evict
 
-    def __evicted(self: Self, key: K, value: V) -> None:
+    def __evicted(self: Self, entries: tuple[tuple[K, V], ...]) -> None:
         if self.__on_evict is not None:
-            self.__on_evict(key, value)
+            for key, value in entries:
+                self.__on_evict(key, value)
 
     def __contains__(self: Self, value: Any) -> bool:
-        return deepfreeze(value) in self.__data
+        k = deepfreeze(value)
+
+        with self.__lock:
+            return k in self.__data
 
     def __len__(self: Self) -> int:
-        return len(self.__data)
+        with self.__lock:
+            return len(self.__data)
 
     def __iter__(self: Self) -> Iterator[K]:
-        return iter(self.__data)
+        with self.__lock:
+            return iter(tuple(self.__data))
 
     def __getitem__(self: Self, key: K) -> V:
         k = deepfreeze(key)
 
-        if k not in self.__data:
-            self.__misses += 1
-            raise KeyError
+        with self.__lock:
+            if k not in self.__data:
+                self.__misses += 1
+                raise KeyError
 
-        ret = self.__data[k]
-        self.__data.move_to_end(k, last=True)
-        self.__hits += 1
-        return ret
+            ret = self.__data[k]
+            self.__data.move_to_end(k, last=True)
+            self.__hits += 1
+            return ret
 
     def __setitem__(self: Self, key: K, value: V) -> None:
         k = deepfreeze(key)
+        evicted: tuple[tuple[K, V], ...] = ()
 
-        if k in self.__data:
-            old = self.__data[k]
+        with self.__lock:
+            if k in self.__data:
+                old = self.__data[k]
+
+                if old is not value:
+                    evicted = ((k, old),)
+            elif len(self.__data) >= self.__maxsize:
+                evicted = (self.__data.popitem(last=False),)
+
             self.__data[k] = value
             self.__data.move_to_end(k, last=True)
 
-            if old is not value:
-                self.__evicted(k, old)
-
-            return
-
-        evicted = self.__data.popitem(last=False) if len(self.__data) >= self.__maxsize else None
-        self.__data[k] = value
-
-        if evicted is not None:
-            self.__evicted(*evicted)
+        self.__evicted(evicted)
 
     def __delitem__(self: Self, key: K) -> None:
         k = deepfreeze(key)
 
-        try:
-            value = self.__data.pop(k)
-        except KeyError:
-            return
+        with self.__lock:
+            if k not in self.__data:
+                return
 
-        self.__evicted(k, value)
+            evicted = ((k, self.__data.pop(k)),)
+
+        self.__evicted(evicted)
 
     def clear(self: Self) -> None:
-        entries = tuple(self.__data.items())
-        self.__data.clear()
-        self.__hits = 0
-        self.__misses = 0
+        with self.__lock:
+            evicted = tuple(self.__data.items())
+            self.__data.clear()
+            self.__hits = 0
+            self.__misses = 0
 
-        for key, value in entries:
-            self.__evicted(key, value)
+        self.__evicted(evicted)
 
     @property
     def hits(self: Self) -> int:
-        return self.__hits
+        with self.__lock:
+            return self.__hits
 
     @property
     def misses(self: Self) -> int:
-        return self.__misses
+        with self.__lock:
+            return self.__misses
 
     @property
     def maxsize(self: Self) -> int:
