@@ -11,7 +11,7 @@ Already normalized images are also accepted by the RUP checksum matcher.
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('dataclasses', 'frit.file.patch.exceptions', 'zlib')
+__lazy_modules__: Final = ('dataclasses', 'frit.file.patch.exceptions', 'typing', 'zlib')
 
 import zlib
 

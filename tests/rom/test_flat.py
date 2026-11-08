@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'frit.file',
     'frit.formats.nintendo.gameboy',
     'frit.formats.sega.sms',
-    'frit.rom.flat',
     'frit.types.format',
     'pytest',
     'shutil',

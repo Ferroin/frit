@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.types.format',
     'io',
     'pytest',
+    'tests.helpers',
     'types',
     'typing',
 )
@@ -92,6 +93,7 @@ def test_undetectable_archive(get_test_data: Callable[[str], Path], tmp_path: Pa
 def test_parse_failure_names_format(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''ROMs that fail to parse after autodetection MUST name the detected format.'''
     class Failing:
+        __slots__ = ()
         META = SimpleNamespace(id='failing-format')
 
         def __init__(self: Failing, *args: object, **kwargs: object) -> None:

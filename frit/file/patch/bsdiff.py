@@ -11,7 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'bz2', 'frit.file.patch.exceptions', 'frit.file.patch.base',
-    'frit.file.patch.util', 'frit.types.format', 'frit.util', 'pathlib', 'typing',
+    'frit.types.format', 'frit.util', 'pathlib', 'typing',
 )
 
 import bz2

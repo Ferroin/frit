@@ -13,7 +13,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses', 'frit.file.patch.exceptions', 'frit.file.patch.base',
-    'frit.file.patch.rup_rom', 'frit.file.patch.util', 'frit.types.format',
+    'frit.file.patch.rup_rom', 'frit.types.format',
     'frit.util', 'frozendict', 'hashlib', 'io', 'pathlib', 'tempfile', 'typing',
 )
 

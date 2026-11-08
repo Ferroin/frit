@@ -7,7 +7,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click',
-    'frozendict',
     'frit.cli.util',
     'frit.file.patch',
     'frit.types.exceptions',
@@ -21,8 +20,6 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frozendict import frozendict
-
 from ..util import ExitStatus, log_message
 from ...file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 from ...types.exceptions import FRITException
@@ -31,6 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
     from typing import Final
+
+    from frozendict import frozendict
 
 _LOGGER: Final = logging.getLogger(__name__)
 

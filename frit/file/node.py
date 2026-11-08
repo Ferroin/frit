@@ -22,7 +22,6 @@ __lazy_modules__: Final = (
     'frozendict',
     'itertools',
     'logging',
-    'os',
     'os.path',
     'pathlib',
     're',

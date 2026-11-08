@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.cli.rom.format',
     'frit.cli.util',
     'pytest',
+    'tests.helpers',
     'typing',
 )
 

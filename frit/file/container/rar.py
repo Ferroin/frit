@@ -60,7 +60,7 @@ try:
             return cast(list[str], self.__rar_ref.namelist())
 
         def open_member(self: Self, member: str) -> ROBinaryFile:
-            return cast(ROBinaryFile, self.__rar_ref.open(member, mode='r'))
+            return cast('ROBinaryFile', self.__rar_ref.open(member, mode='r'))
 
         @classmethod
         def _structure_match(cls: type[RAR], path: Path) -> bool:

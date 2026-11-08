@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.rom.exceptions',
     'io',
     'pytest',
+    'tests.helpers',
     'typing',
     'zipfile',
 )

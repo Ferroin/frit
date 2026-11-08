@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.file.patch.exceptions',
     'frit.util',
     'logging',
     'os',

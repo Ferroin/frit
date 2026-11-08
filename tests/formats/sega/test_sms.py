@@ -13,11 +13,8 @@ __lazy_modules__: Final = (
     'frozendict',
     'io',
     'pytest',
-    're',
     'typing',
 )
-
-import re
 
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -32,6 +29,8 @@ from frit.registry import FORMAT_REGISTRY
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
+    import re
+
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
