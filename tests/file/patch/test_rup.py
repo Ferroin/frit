@@ -189,3 +189,13 @@ def test_shared_normalization_candidates(tmp_path: Path) -> None:
         assert patch.read() == b'NES\x1a' + bytes(12) + b'ABCD'
     with RUPPatch(path) as patch:
         assert not patch.verify(BytesIO(b'UNIF'))
+
+
+def test_equality_ignores_source(tmp_path: Path) -> None:
+    '''Attaching a source, in either direction, does not change patch equality or hashing.'''
+    path = tmp_path / 'patch.rup'
+    path.write_bytes(header() + entry(b'abc', b'xyzw') + b'\0')
+    with RUPPatch(path) as detached, RUPPatch(path, BytesIO(b'abc')) as attached, attached.with_source(BytesIO(b'xyzw')) as reverse:
+        assert detached == attached == reverse
+        assert hash(detached) == hash(attached) == hash(reverse)
+        assert len({detached, attached, reverse}) == 1

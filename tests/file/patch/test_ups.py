@@ -256,3 +256,13 @@ def test_source_mismatch(source: bytes, tmp_path: Path) -> None:
 
     with pytest.raises(InvalidSource):
         UPSPatch(path, BytesIO(source))
+
+
+def test_equality_ignores_source(tmp_path: Path) -> None:
+    '''Attaching a source does not change patch equality or hashing.'''
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(_ups_patch(b'abcd', b'xbcd', b'\x80\x19\x00'))
+    with UPSPatch(path) as detached, UPSPatch(path, BytesIO(b'abcd')) as attached:
+        assert detached == attached
+        assert hash(detached) == hash(attached)
+        assert len({detached, attached}) == 1

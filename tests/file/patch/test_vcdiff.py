@@ -521,3 +521,13 @@ def test_apply_in_place_resizes(original: bytes, delta: bytes, expected: bytes, 
     with target.open('r+b') as data, VCDIFFPatch(patch_path) as patch:
         patch.apply(cast('RWBinaryFile', data))
     assert target.read_bytes() == expected
+
+
+def test_equality_ignores_source(tmp_path: Path) -> None:
+    '''Attaching sources of any size does not change patch equality or hashing.'''
+    path = tmp_path / 'patch.vcdiff'
+    path.write_bytes(_MAGIC + window(3, b'abc', b'\x04'))
+    with VCDIFFPatch(path) as detached, VCDIFFPatch(path, BytesIO()) as attached, attached.with_source(BytesIO(b'a' * 64)) as larger:
+        assert detached == attached == larger
+        assert hash(detached) == hash(attached) == hash(larger)
+        assert len({detached, attached, larger}) == 1

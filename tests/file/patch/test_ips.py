@@ -339,3 +339,13 @@ def test_source_too_large(tmp_path: Path) -> None:
     with source.open('rb') as stream:
         with pytest.raises(InvalidSource, match='too large'):
             IPSPatch(path, stream)
+
+
+def test_equality_ignores_source(tmp_path: Path) -> None:
+    '''Attaching sources of any size does not change patch equality or hashing.'''
+    path = tmp_path / 'patch.ips'
+    path.write_bytes(b'PATCH\x00\x00\x01\x00\x01xEOF')
+    with IPSPatch(path) as detached, IPSPatch(path, BytesIO(b'abcd')) as attached, attached.with_source(BytesIO(b'a' * 64)) as larger:
+        assert detached == attached == larger
+        assert hash(detached) == hash(attached) == hash(larger)
+        assert len({detached, attached, larger}) == 1

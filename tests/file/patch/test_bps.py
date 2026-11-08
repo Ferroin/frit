@@ -357,7 +357,7 @@ def test_format_detection_restores_position(tmp_path: Path) -> None:
 
 
 def test_equality_and_hash(tmp_path: Path) -> None:
-    '''Equivalent parsed patches compare and hash equally, independent of their paths.'''
+    '''Equivalent parsed patches compare and hash equally, independent of their paths and attached sources.'''
     path = tmp_path / 'one.bps'
     other = tmp_path / 'two.bps'
     data = synthetic_patch(b'abc', b'abc', b'\x88')
@@ -367,7 +367,9 @@ def test_equality_and_hash(tmp_path: Path) -> None:
         assert first == second
         assert hash(first) == hash(second)
         assert first != object()
-        assert first != attached
+        assert first == attached
+        assert hash(first) == hash(attached)
+        assert len({first, second, attached}) == 1
         assert len({first, second}) == 1
     other.write_bytes(synthetic_patch(b'abc', b'xyz', b'\x89xyz'))
     with BPSPatch(path) as first, BPSPatch(other) as second:

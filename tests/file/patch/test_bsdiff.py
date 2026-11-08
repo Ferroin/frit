@@ -123,3 +123,13 @@ def test_reference_vectors(tmp_path: Path) -> None:
         path.write_bytes(bytes.fromhex(vector['patch']))
         with BSDiffPatch(path, BytesIO(bytes.fromhex(vector['source']))) as patch:
             assert patch.read() == bytes.fromhex(vector['target']), vector['name']
+
+
+def test_equality_ignores_source(tmp_path: Path) -> None:
+    '''Attaching sources of any size does not change patch equality or hashing.'''
+    path = tmp_path / 'patch.bsdiff'
+    path.write_bytes(encode(((2, 0, 0),), b'\x01\x01', b'', 2))
+    with BSDiffPatch(path) as detached, BSDiffPatch(path, BytesIO(b'ab')) as attached, attached.with_source(BytesIO(b'a' * 64)) as larger:
+        assert detached == attached == larger
+        assert hash(detached) == hash(attached) == hash(larger)
+        assert len({detached, attached, larger}) == 1

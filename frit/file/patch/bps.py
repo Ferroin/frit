@@ -180,7 +180,7 @@ class BPSPatch(
 
         trailer = BEATS_TRAILER.unpack(data[-BEATS_TRAILER_SIZE:])
 
-        self._input_size = cast(int, header['source_size'])
+        self._source_size = cast(int, header['source_size'])
         self._size = cast(int, header['output_size'])
         self._metadata = cast(bytes, header['metadata'])
         check_limit(self._size, limits.max_output_size, 'BPS output')
@@ -259,7 +259,7 @@ class BPSPatch(
 
     def _attach(self: Self) -> None:
         if self._source is not None:
-            if self._input_size != file_size(self._source):
+            if self._source_size != file_size(self._source):
                 raise InvalidSource('Source file size mismatch')
 
             if self._source_checksum != file_crc32(self._source):
@@ -292,7 +292,7 @@ class BPSPatch(
     def info(self: Self) -> InfoDict:
         return super().info | {
             'input': {
-                'size': self._input_size,
+                'size': self._source_size,
                 'checksum': self._source_checksum,
             },
             'output': {
@@ -348,7 +348,7 @@ class BPSPatch(
 
             file = self._source
 
-        if self._input_size != file_size(file):
+        if self._source_size != file_size(file):
             return False
 
         if self._source_checksum != file_crc32(file):
