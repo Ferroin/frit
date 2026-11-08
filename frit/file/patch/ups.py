@@ -274,7 +274,7 @@ class UPSPatch(
             return FormatMatch.NO_MATCH
 
         magic = patch_data[:4]
-        trailer = UPS_TRAILER.unpack(patch_data[-12:])
+        trailer = UPS_TRAILER.unpack(patch_data[-0xc:])
         csum = cast(int, trailer['patch_checksum'])
 
         head_match = magic == b'UPS1'

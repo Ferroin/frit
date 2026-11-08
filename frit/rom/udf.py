@@ -44,7 +44,7 @@ def _uint(data: bytes, offset: int, width: int = 4) -> int:
 def _tag(data: bytes, location: int | None = None) -> int:
     if len(data) < 0x10 or _uint(data, 2, 2) not in (2, 3):
         raise ValueError('Invalid UDF descriptor tag')
-    if (sum(data[:4]) + sum(data[5:0x10])) & 0xff != data[4]:
+    if (sum(data[:0x4]) + sum(data[0x5:0x10])) & 0xff != data[0x4]:
         raise ValueError('Invalid UDF tag checksum')
     length = _uint(data, 0xa, 2)
     if length + 0x10 > len(data) or crc_hqx(data[0x10:0x10 + length], 0) != _uint(data, 8, 2):

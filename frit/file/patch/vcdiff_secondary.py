@@ -11,13 +11,13 @@ FGK maintains the sibling property with ordered frequency blocks.
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('dataclasses', 'frit.file.patch.exceptions', 'tempfile')
+__lazy_modules__: Final = ('dataclasses', 'frit.file.patch.exceptions', 'frit.file.tempfile', 'typing')
 
 from dataclasses import dataclass
-from tempfile import TemporaryFile
 from typing import TYPE_CHECKING
 
 from .exceptions import InvalidPatch
+from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -136,16 +136,16 @@ def decompress_djw(section: _Section, expected: int, output: RWBinaryFile) -> No
     codes = tuple(_mtf_values(bits, prefix, initial, groups * 256, 256))
     tables = tuple(_Huffman(codes[index * 256:(index + 1) * 256], 20) for index in range(groups))
     sectors = (expected + sector_size - 1) // sector_size
-    with TemporaryFile() as selectors:
+    with SpooledCompressedTempFile() as selectors:
         if groups > 1:
             selection = _Huffman(tuple(bits.read(3) for _ in range(groups + 1)), 7)
             buffer = bytearray()
             for group in _mtf_values(bits, selection, list(range(groups)), sectors):
                 buffer.append(group)
                 if len(buffer) == 65536:
-                    selectors.write(buffer)
+                    selectors.write(bytes(buffer))
                     buffer.clear()
-            selectors.write(buffer)
+            selectors.write(bytes(buffer))
             selectors.seek(0)
         remaining = expected
         buffer = bytearray()
