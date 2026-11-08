@@ -500,3 +500,24 @@ def test_with_source_keeps_limits(tmp_path: Path) -> None:
     with VCDIFFPatch(run_patch(tmp_path, 1000), limits=limits) as patch, patch.with_source(BytesIO()) as attached:
         assert attached._limits is limits
         assert attached.read() == b'x' * 1000
+
+
+@pytest.mark.parametrize(('original', 'delta', 'expected'), (
+    # COPY (default code table index 19, RFC 3284 section 5.6) of 16 bytes from VCD_SELF address 8.
+    (bytes(range(64)), window(16, b'', b'\x13' + number(16), number(8), indicator=1, source_size=64), bytes(range(8, 24))),
+    # COPY all 16 source bytes, then ADD (index 1) 48 literal bytes.
+    (
+        bytes(range(16)),
+        window(64, b'\xaa' * 48, b'\x13' + number(16) + b'\x01' + number(48), number(0), indicator=1, source_size=16),
+        bytes(range(16)) + b'\xaa' * 48,
+    ),
+))
+def test_apply_in_place_resizes(original: bytes, delta: bytes, expected: bytes, tmp_path: Path) -> None:
+    '''In-place application MUST leave exactly the target window contents, truncating or extending the source.'''
+    patch_path = tmp_path / 'resize.vcdiff'
+    patch_path.write_bytes(_MAGIC + delta)
+    target = tmp_path / 'target'
+    target.write_bytes(original)
+    with target.open('r+b') as data, VCDIFFPatch(patch_path) as patch:
+        patch.apply(cast('RWBinaryFile', data))
+    assert target.read_bytes() == expected

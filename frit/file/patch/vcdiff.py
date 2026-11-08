@@ -34,7 +34,7 @@ from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .reader import DEFAULT_LIMITS, PatchLimits, check_limit
 from .vcdiff_secondary import FGKDecoder, decompress_djw
 from ...types.format import FormatMatch
-from ...util import copy_file_data, file_size
+from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -283,11 +283,6 @@ class VCDIFFPatch(
             target.seek(0)
         finally:
             source.seek(position)
-
-    def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
-        with TemporaryFile() as output:
-            self._apply(source, cast('RWBinaryFile', output))
-            copy_file_data(output, source)
 
     def _decode(
         self: Self, window: _Window, source: ROBinary, target: RWBinaryFile, sections: tuple[_Section, ...],
