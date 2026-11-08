@@ -48,9 +48,13 @@ class LibArchive(
 
     def __init__(self: Self, path: Path, *args: Any) -> None:
         self.__file = path.open('rb')
-        self.__archive = libarchive.SeekableArchive(self.__file, format=self.META.libarchive_format)
 
-        super().__init__(path, *args)
+        try:
+            self.__archive = libarchive.SeekableArchive(self.__file, format=self.META.libarchive_format)
+            super().__init__(path, *args)
+        except BaseException:
+            self.__file.close()
+            raise
 
     @classmethod
     def __init_subclass__(
