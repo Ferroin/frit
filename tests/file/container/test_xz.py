@@ -83,3 +83,25 @@ def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> N
     else:
         assert target.is_symlink()
         assert not linked.exists()
+
+
+def test_name() -> None:
+    '''The container MUST be named for the formats it handles.'''
+    assert XZ.META.name == 'XZ/LZMA compressed file'
+
+
+@pytest.mark.parametrize('suffix, check', (
+    ('.xz', lzma.FORMAT_XZ),
+    ('.lzma', lzma.FORMAT_ALONE),
+    ('.LZMA', lzma.FORMAT_ALONE),
+))
+@pytest.mark.parametrize('method', ('create', 'open'))
+def test_write_format(suffix: str, check: int, method: str, tmp_path: Path) -> None:
+    '''Writers MUST produce the legacy LZMA format for .lzma targets and XZ otherwise.'''
+    target = tmp_path / f'target{suffix}'
+    if method == 'create':
+        XZ._create_from_stream(BytesIO(b'payload'), target)
+    else:
+        with XZ(target).open('w') as stream:
+            stream.write(b'payload')
+    assert lzma.decompress(target.read_bytes(), format=check) == b'payload'

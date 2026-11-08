@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 class XZ(
     WritableCompressedFile,
-    name='GZip compressed file',
+    name='XZ/LZMA compressed file',
     id='xz',
     aliases=frozenset({
         'lzma',
@@ -39,8 +39,16 @@ class XZ(
     }),
     priority=1000,
 ):
-    '''Container class for handling of XZ/LZMA compressed files.'''
+    '''Container class for handling of XZ/LZMA compressed files.
+
+       Files are written in the legacy LZMA format when their name has
+       a `.lzma` extension, and in the XZ format otherwise.'''
     __slots__ = ()
+
+    @staticmethod
+    def _write_format(path: Path) -> int:
+        return lzma.FORMAT_ALONE if path.suffix.lower() == '.lzma' else lzma.FORMAT_XZ
+
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 
@@ -52,7 +60,10 @@ class XZ(
 
            Opening for writing creates a new file, raising FileExistsError
            if the path already exists.'''
-        return cast('ROBinaryFile | WRBinaryFile', lzma.open(self.path, 'xb' if mode == 'w' else 'rb'))
+        if mode == 'w':
+            return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=self._write_format(self.path)))
+
+        return cast('ROBinaryFile', lzma.open(self.path, 'rb'))
 
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
@@ -66,7 +77,7 @@ class XZ(
 
     @classmethod
     def _create_from_stream(cls: type[XZ], source: ROBinary, target: Path, name: str = '') -> XZ:
-        with lzma.open(target, 'xb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
+        with lzma.open(target, 'xb', format=cls._write_format(target), preset=9 | lzma.PRESET_EXTREME) as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
