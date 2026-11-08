@@ -22,8 +22,11 @@ from typing import TYPE_CHECKING, Final, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Any, Self
 
 import pytest
+
+import frit.file.chunked as chunked_module
 
 from frit.file.chunked import ChunkedFile, _CFBlockCache, _CFIndexCache
 
@@ -216,3 +219,115 @@ def test_index_cache_eviction_order() -> None:
     cache.add(4 << 2, Path('4'))
     assert Path('0') not in cache
     assert cache[Path('1')] == 1 << 2
+
+
+class _Compressions:
+    '''Counts block compressions by ChunkedFile.'''
+    __slots__ = ('count',)
+
+    def __init__(self: Self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.count = 0
+        original = chunked_module.zstd.compress
+
+        def compress(data: bytes, *args: Any) -> bytes:
+            self.count += 1
+            return original(data, *args)
+
+        monkeypatch.setattr(chunked_module.zstd, 'compress', compress)
+
+
+def _block_files(root: Path) -> list[Path]:
+    return [path for path in root.rglob('*') if path.is_file()]
+
+
+def test_writes_within_block_coalesce(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Writes within one block MUST be stored with a single compression, when flushed.'''
+    compressions = _Compressions(monkeypatch)
+    with ChunkedFile(tmp_path, block_size=0x1000) as file:
+        for index in range(0x3e8):
+            file.write(bytes((index & 0xff,)))
+        assert compressions.count == 0
+        assert not _block_files(tmp_path)
+        file.seek(0)
+        assert file.read(0x3) == b'\0\1\2'
+        assert compressions.count == 0
+        file.flush()
+        assert compressions.count == 1
+        file.flush()
+        assert compressions.count == 1
+
+
+def test_new_block_stores_previous(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Writing to another block MUST store the previously written block exactly once.'''
+    compressions = _Compressions(monkeypatch)
+    file = ChunkedFile(tmp_path, block_size=0x10, block_cache=1)
+    try:
+        file.write(b'first')
+        file.seek(0x20)
+        file.write(b'third')
+        assert compressions.count == 1
+        assert len(_block_files(tmp_path)) == 1
+        file.seek(0x10)
+        assert file.read(0x10) == bytes(0x10)
+        file.seek(0)
+        assert file.read(0x5) == b'first'
+        file.seek(0xe)
+        file.write(b'span')
+        assert compressions.count == 3
+        file.seek(0)
+        assert file.read() == b'first' + bytes(0x9) + b'span' + bytes(0xe) + b'third'
+    finally:
+        file.close()
+    assert compressions.count == 4
+    reopened = ChunkedFile(tmp_path, block_size=0x10)
+    reopened.truncate(0x25)
+    assert reopened.read() == b'first' + bytes(0x9) + b'span' + bytes(0xe) + b'third'
+
+
+def test_zero_pending_block_removed(tmp_path: Path) -> None:
+    '''A pending block that is entirely zero MUST leave no block file once stored.'''
+    with ChunkedFile(tmp_path, block_size=0x10) as file:
+        file.write(b'data')
+        file.flush()
+        assert _block_files(tmp_path)
+        file.seek(0)
+        file.write(bytes(0x4))
+        file.flush()
+        assert not _block_files(tmp_path)
+
+
+def test_truncate_pending_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Truncation MUST discard a pending block past the end, and trim one containing the end.'''
+    compressions = _Compressions(monkeypatch)
+    with ChunkedFile(tmp_path, block_size=0x10) as file:
+        file.write(b'a' * 0x10)
+        file.flush()
+        file.seek(0x18)
+        file.write(b'pending')
+        file.truncate(0x10)
+        assert compressions.count == 1
+        assert file.read() == b''
+        file.seek(0)
+        assert file.read() == b'a' * 0x10
+        file.seek(0)
+        file.write(b'bbbbbbbb')
+        file.truncate(0x4)
+        assert compressions.count == 1
+        file.truncate(0x10)
+        file.seek(0)
+        assert file.read() == b'bbbb' + bytes(0xc)
+        file.truncate(0)
+        assert file.read() == b''
+        assert compressions.count == 1
+    assert not _block_files(tmp_path)
+
+
+def test_close_stores_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Closing MUST store the pending block, and only once.'''
+    compressions = _Compressions(monkeypatch)
+    file = ChunkedFile(tmp_path, block_size=0x10)
+    file.write(b'data')
+    file.close()
+    file.close()
+    assert compressions.count == 1
+    assert len(_block_files(tmp_path)) == 1

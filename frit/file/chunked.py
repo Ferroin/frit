@@ -178,9 +178,12 @@ class ChunkedFile(RWFileBase):
        As the ‘file’ is read, the required blocks are decompressed
        into memory to be read from.
 
-       Writes only rewrite the blocks that actually contain changes,
-       but must rewrite entire blocks at once, so write performance is
-       less than ideal for small writes.
+       Writes are collected in memory for the most recently written
+       block, which is compressed and stored when a write moves on to
+       another block, and on flush(), truncate(), and close(). Small
+       writes within one block therefore cost a single compression,
+       but an error storing a block may be reported by one of those
+       later operations rather than by the write that changed it.
 
        Two internal LRU caches are used, one which caches uncompressed
        blocks to speed up access to recently read/written blocks, and
@@ -223,6 +226,8 @@ class ChunkedFile(RWFileBase):
         '__leaf_mask',
         '__max_sz',
         '__offset',
+        '__pending',
+        '__pending_index',
         '__root',
         '__root_path',
         '__size',
@@ -265,6 +270,9 @@ class ChunkedFile(RWFileBase):
 
         self.__offset = 0
         self.__size = 0
+        # The most recently written block, not yet stored, and its index.
+        self.__pending: bytearray | None = None
+        self.__pending_index: int | None = None
 
     def __enter__(self: Self) -> Self:
         return self
@@ -372,8 +380,25 @@ class ChunkedFile(RWFileBase):
 
         self.__index_to_path(idx).unlink(missing_ok=True)
 
+    def __store_pending(self: Self) -> None:
+        '''Compress and store the pending block, if any.'''
+        if self.__pending is not None and self.__pending_index is not None:
+            self.__write_block(self.__pending_index, bytes(self.__pending))
+
+        self.__discard_pending()
+
+    def __discard_pending(self: Self) -> None:
+        self.__pending = None
+        self.__pending_index = None
+
     def close(self: Self) -> None:
-        self.__offset = -1
+        if self.closed:
+            return
+
+        try:
+            self.__store_pending()
+        finally:
+            self.__offset = -1
 
     @property
     def name(self: Self) -> Path:
@@ -423,14 +448,21 @@ class ChunkedFile(RWFileBase):
 
         if size < self.__size:
             boundary = (size >> self.__idx_bits) << self.__idx_bits
+            pending = self.__pending_index
+
+            if pending is not None and (pending > boundary or (pending == boundary and size == boundary)):
+                self.__discard_pending()
 
             for block in tuple(self.__blocks):
                 if block > boundary or (block == boundary and size == boundary):
                     self.__del_block(block)
 
             if size != boundary:
-                data = self.__read_block(boundary)[:size - boundary]
-                self.__write_block(boundary, data.ljust(self.__blk_sz, b'\0'))
+                if self.__pending is not None and self.__pending_index == boundary:
+                    self.__pending[size - boundary:] = bytes(self.__blk_sz - (size - boundary))
+                else:
+                    data = self.__read_block(boundary)[:size - boundary]
+                    self.__write_block(boundary, data.ljust(self.__blk_sz, b'\0'))
 
         self.__size = size
 
@@ -446,8 +478,10 @@ class ChunkedFile(RWFileBase):
             block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
             start = self.__offset - block_idx
             count = min(size, self.__blk_sz - start)
-            block = self.__read_block(block_idx).ljust(self.__blk_sz, b'\0')
-            result.extend(block[start:start + count])
+            if block_idx == self.__pending_index and self.__pending is not None:
+                result.extend(self.__pending[start:start + count])
+            else:
+                result.extend(self.__read_block(block_idx).ljust(self.__blk_sz, b'\0')[start:start + count])
             self.__offset += count
             size -= count
 
@@ -461,11 +495,22 @@ class ChunkedFile(RWFileBase):
 
         while written < len(data):
             block_idx = (self.__offset >> self.__idx_bits) << self.__idx_bits
-            block = bytearray(self.__read_block(block_idx).ljust(self.__blk_sz, b'\0'))
+
+            if block_idx != self.__pending_index or self.__pending is None:
+                self.__store_pending()
+                # Validate the index before taking on the block.
+                self.__index_to_path(block_idx)
+                block = bytearray(self.__read_block(block_idx).ljust(self.__blk_sz, b'\0'))
+
+                if block_idx >> self.__idx_bits in self.__block_cache:
+                    self.__block_cache.drop(block_idx >> self.__idx_bits)
+
+                self.__pending = block
+                self.__pending_index = block_idx
+
             start = self.__offset - block_idx
             count = min(len(data) - written, self.__blk_sz - start)
-            block[start:start + count] = data[written:written + count]
-            self.__write_block(block_idx, bytes(block))
+            self.__pending[start:start + count] = data[written:written + count]
             self.__offset += count
             written += count
             self.__size = max(self.__size, self.__offset)
@@ -475,3 +520,5 @@ class ChunkedFile(RWFileBase):
     def flush(self: Self) -> None:
         if self.closed:
             raise OSError('Attempting to operate on closed file.')
+
+        self.__store_pending()
