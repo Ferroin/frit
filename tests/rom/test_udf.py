@@ -810,3 +810,23 @@ def test_continuation_points_to_wrong_descriptor_type() -> None:
     volume.put(305, file_entry(5, b'abc', 3, allocation=3))
     with pytest.raises(ValueError, match='allocation continuation'):
         volume.open().children['hello.txt']
+
+
+def test_directory_cycle() -> None:
+    '''Directories referring to themselves or an ancestor MUST be rejected only when reached.'''
+    volume = Volume()
+    root = fid('', 1, flags=8) + fid('hello.txt', 3) + fid('subdir', 5, flags=2) + fid('loop', 1, flags=2)
+    volume.put(301, file_entry(1, root, len(root), file_type=4, allocation=3))
+    nested = fid('', 1, flags=8) + fid('shared', 6, flags=2) + fid('up', 1, flags=2)
+    volume.put(305, file_entry(5, nested, len(nested), file_type=4, allocation=3))
+    shared = fid('', 5, flags=8)
+    volume.put(306, file_entry(6, shared, len(shared), file_type=4, allocation=3))
+    image = volume.open()
+    assert isinstance(image.children['hello.txt'], UDFFile)
+    sub = image.children['subdir']
+    assert isinstance(sub, UDFDirectory)
+    assert isinstance(sub.children['shared'], UDFDirectory)
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        sub.children['up']
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        image.children['loop']

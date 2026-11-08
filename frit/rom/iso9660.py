@@ -48,11 +48,15 @@ class ISO9660File(_FilesystemFile['ISO9660Image']):
 
 
 class ISO9660Directory(_Directory['ISO9660Image']):
-    '''A directory whose children are read only when requested.'''
+    '''A directory whose children are read only when requested.
+
+       `ancestors` holds the extent locations of this directory and every
+       directory above it, so that a directory referring back to one of
+       them is detected when it is reached.'''
     __slots__ = ()
 
-    def __init__(self: Self, image: ISO9660Image, extent: _Extent, name: str) -> None:
-        super().__init__(image, image._children(extent), name)
+    def __init__(self: Self, image: ISO9660Image, extent: _Extent, name: str, ancestors: frozenset[int | None]) -> None:
+        super().__init__(image, image._children(extent, ancestors), name)
 
 
 class ISO9660Image(_Stream, ROMFSImage):
@@ -113,7 +117,8 @@ class ISO9660Image(_Stream, ROMFSImage):
             self._warn('Apple')
         root = selected[0x9c:0xbe]
         self._validate_record(root)
-        self._children_map = _Children(self._children(self._extent(root)))
+        root_extent = self._extent(root)
+        self._children_map = _Children(self._children(root_extent, frozenset({root_extent.start})))
         self._primary_root = self._extent(primary[0x9c:0xbe]) if self._joliet else None
         # ISO 13490 volume recognition descriptors may follow the ISO terminator.
         offset += 0x800
@@ -243,7 +248,7 @@ class ISO9660Image(_Stream, ROMFSImage):
                 yield record
                 offset += length
 
-    def _children(self: Self, extent: _Extent) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
+    def _children(self: Self, extent: _Extent, ancestors: frozenset[int | None]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
         if self._primary_root is not None:
             primary_root = self._primary_root
             self._primary_root = None
@@ -278,6 +283,8 @@ class ISO9660Image(_Stream, ROMFSImage):
             if associated:
                 continue
             if directory:
-                yield name, ISO9660Directory(self, extents[0], name)
+                if extents[0].start in ancestors:
+                    raise ValueError('ISO 9660 directory refers to itself or an ancestor')
+                yield name, ISO9660Directory(self, extents[0], name, ancestors | {extents[0].start})
             else:
                 yield name, ISO9660File(self, tuple(extents), name)

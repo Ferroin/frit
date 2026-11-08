@@ -116,11 +116,17 @@ class UDFFile(_FilesystemFile['UDFImage']):
 
 
 class UDFDirectory(_Directory['UDFImage']):
-    '''A UDF directory with incrementally scanned and cached children.'''
+    '''A UDF directory with incrementally scanned and cached children.
+
+       `ancestors` holds the file entry locations of this directory and
+       every directory above it, so that a directory referring back to
+       one of them is detected when it is reached.'''
     __slots__ = ()
 
-    def __init__(self: Self, image: UDFImage, extents: tuple[_Extent, ...], name: str) -> None:
-        super().__init__(image, image._children(extents), name)
+    def __init__(
+        self: Self, image: UDFImage, extents: tuple[_Extent, ...], name: str, ancestors: frozenset[tuple[int, int]],
+    ) -> None:
+        super().__init__(image, image._children(extents, ancestors), name)
 
 
 class UDFImage(_Stream, ROMFSImage):
@@ -152,7 +158,7 @@ class UDFImage(_Stream, ROMFSImage):
         entry = self._entry(*root)
         if entry.file_type != 4:
             raise ValueError('UDF root is not a directory')
-        self._children_map = _Children(self._children(entry.extents))
+        self._children_map = _Children(self._children(entry.extents, frozenset({root})))
 
     @property
     def fs_image(self: Self) -> Self:
@@ -501,7 +507,9 @@ class UDFImage(_Stream, ROMFSImage):
                 break
         return _slice(tuple(extents), 0, size)
 
-    def _children(self: Self, extents: tuple[_Extent, ...]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
+    def _children(
+        self: Self, extents: tuple[_Extent, ...], ancestors: frozenset[tuple[int, int]],
+    ) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
         stream = _Stream(self._source, extents, '')
         while stream.tell() < stream.size:
             header = stream.read(0x26)
@@ -519,10 +527,13 @@ class UDFImage(_Stream, ROMFSImage):
             name = _unicode(data[0x26 + implementation:0x26 + implementation + name_length])
             if not name:
                 raise ValueError('Empty UDF file identifier')
-            entry = self._entry(*self._address(data, 0x14))
+            address = self._address(data, 0x14)
+            entry = self._entry(*address)
             if bool(flags & 2) != (entry.file_type == 4):
                 raise ValueError('Inconsistent UDF directory flag')
             if entry.file_type == 4:
-                yield name, UDFDirectory(self, entry.extents, name)
+                if address in ancestors:
+                    raise ValueError('UDF directory refers to itself or an ancestor')
+                yield name, UDFDirectory(self, entry.extents, name, ancestors | {address})
             else:
                 yield name, UDFFile(self, entry.extents, name)

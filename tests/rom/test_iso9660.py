@@ -497,3 +497,23 @@ def test_continuation_cycle_read_once() -> None:
     source, _, runtime = susp_warnings(data)
     assert runtime == []
     assert len([read for read in source.reads if read[0] == 30 * BLOCK]) == 1
+
+
+def test_directory_cycle() -> None:
+    '''Directories referring to themselves or an ancestor MUST be rejected only when reached.'''
+    loop = record(b'LOOP', 20, BLOCK, 2)
+    child = record(b'CHILD', 25, BLOCK, 2)
+    shared = record(b'SHARED', 26, BLOCK, 2)
+    data = volume((record(b'A;1', 30, 1), child, loop, shared))
+    data[25 * BLOCK:26 * BLOCK] = (record(b'\x00', 25, BLOCK, 2) + record(b'\x01', 20, BLOCK, 2)
+                                   + record(b'SHARED', 26, BLOCK, 2) + record(b'UP', 20, BLOCK, 2)).ljust(BLOCK, b'\x00')
+    data[26 * BLOCK:27 * BLOCK] = (record(b'\x00', 26, BLOCK, 2) + record(b'\x01', 20, BLOCK, 2)).ljust(BLOCK, b'\x00')
+    image = ISO9660Image(BytesIO(data))
+    assert isinstance(image.children['A'], ROMFSFile)
+    directory = image.children['CHILD']
+    assert isinstance(directory, ROMFSDir)
+    assert isinstance(directory.children['SHARED'], ROMFSDir)
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        directory.children['UP']
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        image.children['LOOP']
