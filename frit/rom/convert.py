@@ -67,14 +67,17 @@ class ROMConverter:
 
 
 def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
-    '''Factory function for generating functions that convert ROM images between specific byte orders.'''
+    '''Factory function for generating functions that convert ROM images between specific byte orders.
+
+       The generated functions convert the whole ROM file with any
+       softpatches applied.'''
     def f(source: ROM, target: Path) -> None:
-        cur = source['raw'].tell()
-        source['raw'].seek(0, os.SEEK_SET)
+        cur = source['patched'].tell()
+        source['patched'].seek(0, os.SEEK_SET)
 
         with target.open('xb') as t:
             copy_file_data(
-                source['raw'],
+                source['patched'],
                 t,
                 transform=partial(
                     byte_order_transform,
@@ -82,6 +85,6 @@ def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
                 ),
             )
 
-        source['raw'].seek(cur, os.SEEK_SET)
+        source['patched'].seek(cur, os.SEEK_SET)
 
     return f

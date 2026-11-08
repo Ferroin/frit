@@ -7,20 +7,24 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
+    'frit.file.patch.ips',
     'frit.formats.nintendo.gameboy',
     'frit.rom.convert',
     'frozendict',
+    'io',
     'pytest',
     'typing',
 )
 
 from dataclasses import replace
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
 from frozendict import frozendict
 
+from frit.file.patch.ips import IPSPatch
 from frit.formats.nintendo.gameboy import GameBoyCGBUnsupported
 from frit.rom.convert import ROMConverter
 
@@ -86,7 +90,7 @@ def test_byte_order_conversion(source_rom: ROM, tmp_path: Path) -> None:
     '''Byte-order conversion MUST transform all bytes and restore the source position.'''
     from frit.rom.convert import convert_byte_order
 
-    source = source_rom['raw']
+    source = source_rom['patched']
     source.seek(0)
     original = source.read()
     source.seek(0x3)
@@ -100,3 +104,24 @@ def test_byte_order_conversion(source_rom: ROM, tmp_path: Path) -> None:
         convert_byte_order((1, 0))(source_rom, target)
 
     assert target.read_bytes() == expected
+
+
+@pytest.mark.romtest
+def test_byte_order_conversion_patched(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Byte-order conversion MUST convert the softpatched ROM without touching the unpatched data.'''
+    from frit.rom.convert import convert_byte_order
+
+    path = get_test_data('clk.gb')
+    original = path.read_bytes()
+    modified = original[:0x200] + bytes((original[0x200] ^ 0xff, original[0x201] ^ 0xff)) + original[0x202:]
+    patch = tmp_path / 'clk.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
+    rom = GameBoyCGBUnsupported(path, patches=(patch,), autopatch=False)
+    raw = rom['raw']
+    raw.seek(0x5)
+    target = tmp_path / 'swapped.gb'
+    convert_byte_order((1, 0))(rom, target)
+    assert target.read_bytes() == b''.join(modified[index:index + 2][::-1] for index in range(0, len(modified), 2))
+    assert raw.tell() == 0x5
+    raw.seek(0)
+    assert raw.read() == original
