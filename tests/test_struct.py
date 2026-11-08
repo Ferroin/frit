@@ -1430,3 +1430,18 @@ def test_Structure_unpack_transform_at_offset() -> None:
     '''Byte order transforms apply only to the data from the offset onwards.'''
     s = Structure((Field(type=FieldType.FIXED_STRING, size=4),), transform=(1, 0))
     assert s.unpack(b'zzbadc', 2)[0] == b'abcd'
+
+
+def test_pack_fixed_string_too_long() -> None:
+    '''The error for an oversized fixed string MUST report the field size.'''
+    with pytest.raises(ValueError, match='fixed string of size 2$'):
+        _pack_fixed_string(b'abc', Field(type=FieldType.FIXED_STRING, size=2))
+
+
+def test_Structure_pack_float_from_int() -> None:
+    '''FLOAT fields MUST accept integer values, as struct.pack() does.'''
+    s = Structure((Field(type=FieldType.FLOAT, size=4),))
+    assert s.pack((2,)) == s.pack((2.0,))
+    assert s.unpack(s.pack((2,)))[0] == 2.0
+    with pytest.raises(ValueError, match='Invalid type'):
+        s.pack((b'x',))

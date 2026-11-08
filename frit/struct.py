@@ -429,7 +429,7 @@ def _unpack_fixed_string(data: bytes, field: Field, offset: int = 0) -> tuple[by
 
 def _pack_fixed_string(value: bytes, field: Field) -> bytes:
     if len(value) > field.size:
-        raise ValueError('Bytes object is too long to pack into a fixed string of size {field.size}')
+        raise ValueError(f'Bytes object is too long to pack into a fixed string of size {field.size}')
 
     return value.ljust(field.size, b'\0')
 
@@ -696,12 +696,13 @@ _FIELD_PACKERS: Final[
     FieldType.COMPOUND: _pack_compound,
 })
 
-_FIELD_TYPES: Final = frozendict({
+# Integers are accepted for FLOAT fields, as for struct.pack().
+_FIELD_TYPES: Final[frozendict[FieldType, type | tuple[type, ...]]] = frozendict({
     FieldType.INTEGER: int,
     FieldType.SIGNED_INTEGER: int,
     FieldType.BEATS_VARIABLE_INTEGER: int,
     FieldType.PACKED_BCD: int,
-    FieldType.FLOAT: float,
+    FieldType.FLOAT: (int, float),
     FieldType.FIXED_STRING: bytes,
     FieldType.VARIABLE_STRING: bytes,
     FieldType.PASCAL_STRING: bytes,
