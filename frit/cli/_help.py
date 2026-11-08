@@ -78,8 +78,9 @@ class HelpCommand(click.Command):
         def cb(ctx: click.Context, topic: str | None) -> None:
             match topic:
                 case '' | None:
-                    ctx.info_name = group.name
-                    click.echo(group.get_help(ctx))
+                    # The group's own context yields the group's command path; the help context would repeat the group name.
+                    group_ctx = ctx.parent if ctx.parent is not None else click.Context(group, info_name=group.name)
+                    click.echo(group.get_help(group_ctx))
                     ctx.exit(ExitStatus.SUCCESS)
                 case t if t in topic_map:
                     click.echo(topic_map[t].help_text)
