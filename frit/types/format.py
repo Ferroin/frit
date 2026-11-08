@@ -307,6 +307,14 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         }
 
 
+def _format_name(fmt: type[FormatBase] | CompoundFormat[Any, Any]) -> str:
+    '''Describe a registered format for diagnostics.'''
+    if isinstance(fmt, CompoundFormat):
+        return f'compound format {fmt.META.name!r}'
+
+    return f'{fmt.__module__}.{fmt.__qualname__}'
+
+
 class _RegistryBase(Generic[T, M]):
     '''Base class for autodetection registries.'''
     __slots__ = (
@@ -491,14 +499,16 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
            that is already registered will issue a warning and then
            override the existing format.'''
         try:
-            if self[fmt.META.id] == fmt:
-                return
+            existing = self[fmt.META.id]
         except KeyError:
             _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:
+            if existing == fmt:
+                return
+
             _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
             warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
+                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
                 RuntimeWarning,
             )
 
@@ -544,14 +554,16 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
            that is already registered will issue a warning and then
            override the existing format.'''
         try:
-            if self[fmt.META.id] == fmt:
-                return
+            existing = self[fmt.META.id]
         except KeyError:
             _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:
+            if existing == fmt:
+                return
+
             _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
             warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {fmt.__class__.__name__} and {self._formats[fmt.META.id].__class__.__name__}',
+                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
                 RuntimeWarning,
             )
 

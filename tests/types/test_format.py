@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.types.format import AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from frit.types.format import AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, LiteAutodetectionRegistry, _FormatMeta
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -105,3 +105,40 @@ def test_detect_format_undetectable(
 def test_undetectable_is_worst_match() -> None:
     '''UNDETECTABLE MUST order below every other match status.'''
     assert min(FormatMatch) is FormatMatch.UNDETECTABLE
+
+
+class _DuplicateFormat(
+    _FirstFormat, meta=_FormatMeta, name='Duplicate', id='compound-test-first', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('lite', (False, True))
+def test_duplicate_format_warning(lite: bool) -> None:
+    '''Duplicate format IDs MUST be reported with the names of both formats, and the new format MUST win.'''
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+    registry.register(_FirstFormat)
+    registry.register(_FirstFormat)
+
+    with pytest.warns(RuntimeWarning) as caught:
+        registry.register(_DuplicateFormat)
+
+    assert str(caught[0].message) == (
+        f'Duplicate format ID compound-test-first: {__name__}._DuplicateFormat and {__name__}._FirstFormat'
+    )
+    assert registry['compound-test-first'] is _DuplicateFormat
+
+
+def test_duplicate_compound_format_warning() -> None:
+    '''Replacing a compound format with a format class MUST warn rather than raise KeyError.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test-first', formats=(_SecondFormat,),
+    )
+    registry.register(compound)
+
+    with pytest.warns(RuntimeWarning) as caught:
+        registry.register(_FirstFormat)
+
+    assert str(caught[0].message) == f"Duplicate format ID compound-test-first: {__name__}._FirstFormat and compound format 'Compound'"
+    assert registry['compound-test-first'] is _FirstFormat
