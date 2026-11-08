@@ -23,7 +23,7 @@ import pytest
 from frozendict import frozendict
 
 from frit.formats.nintendo import nes
-from frit.formats.nintendo.nes import NES, NES2, iNES
+from frit.formats.nintendo.nes import NES, NES2, NESRaw, iNES
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -322,3 +322,13 @@ def test_nes2_trainer(tmp_path: Path) -> None:
     rom = NES2(path)
     assert nes._parse_is_nes2(rom.copier_header, rom['raw']) is True
     assert nes._parse_is_nes2(rom.copier_header, BytesIO(raw[:-1])) is False
+
+
+@pytest.mark.parametrize('n', NES_ROMS)
+def test_raw_conversion(n: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Converting iNES and NES 2.0 ROMs to headerless dumps MUST strip the 16-byte header.'''
+    source = get_test_data(n)
+    rom = (NES2 if n in NES2_ROMS else iNES)(source)
+    target = tmp_path / 'raw.nes'
+    NESRaw.convert(rom, target)
+    assert target.read_bytes() == source.read_bytes()[0x10:]

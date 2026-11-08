@@ -1056,7 +1056,7 @@ class NESRaw(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'nintendo-entertainment-system-ines': convert_strip_header,
-        'nintendo-entertainment-system-nes2': convert_strip_header,
+        'nintendo-entertainment-system-nes2.0': convert_strip_header,
     }),
 ):
     '''Class for NES ROMs without headers.'''
