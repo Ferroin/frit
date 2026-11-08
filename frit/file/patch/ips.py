@@ -34,14 +34,14 @@ from frozendict import frozendict
 
 from .base import CreatablePatch, GenerateFlag, check_limit, read_at
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
-from .util import range_overlap, read_patch_data
+from .util import diff_runs, range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size, read_exact
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
@@ -181,6 +181,32 @@ def _avoid_eof_marker(
             ret.append(IPSRecord(offset=marker - 1 + _MAX_RECORD, size=len(data) - _MAX_RECORD, data=data[_MAX_RECORD:]))
 
     return ret
+
+
+def _ips_runs(source: ROBinary, source_size: int, target: ROBinary, target_size: int) -> Iterator[range]:
+    '''Yield the ranges of the target that IPS records must write.
+
+       These are the ranges differing from the source, and everything past
+       the end of the source, merged when adjacent.'''
+    pending: range | None = None
+
+    for run in diff_runs(source, source_size, target, target_size, source_size):
+        if pending is not None:
+            yield pending
+
+        pending = run
+
+    if target_size > source_size:
+        if pending is not None and pending.stop == source_size:
+            pending = range(pending.start, target_size)
+        else:
+            if pending is not None:
+                yield pending
+
+            pending = range(source_size, target_size)
+
+    if pending is not None:
+        yield pending
 
 
 class IPSType(Enum):
@@ -459,28 +485,38 @@ class IPSPatch(
 
         regions: list[IPSRecord | IPSRLERecord] = []
         changed_data = bytearray()
-        first_changed = -2
-        change_end = False
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
+        first_changed = 0
 
-        for idx in range(0, tsz):
-            if idx >= ssz:
-                src_byte = b'\0'
+        def flush() -> None:
+            nonlocal changed_data
+
+            if len(changed_data) >= min_rle and changed_data.count(changed_data[0]) == len(changed_data):
+                regions.append(IPSRLERecord(
+                    offset=first_changed,
+                    rle_size=len(changed_data),
+                    value=bytes((changed_data[0],)),
+                ))
             else:
-                src_byte = source.read(1)
+                regions.append(IPSRecord(
+                    offset=first_changed,
+                    size=len(changed_data),
+                    data=bytes(changed_data),
+                ))
 
-            tgt_byte = target.read(1)
+            changed_data = bytearray()
 
-            if src_byte != tgt_byte or idx >= ssz:
-                if changed_data == bytearray():
+        # Only changed bytes need the per-byte record logic. Everything
+        # past the end of the source counts as changed.
+        for run in _ips_runs(source, ssz, target, tsz):
+            for idx, value in enumerate(read_at(target, run.start, len(run)), run.start):
+                if not changed_data:
                     first_changed = idx
 
-                changed_data += tgt_byte
+                changed_data.append(value)
 
                 if len(changed_data) >= min_rle_split + 1 and \
-                   all(map(lambda x: x == changed_data[-1], changed_data[-min_rle_split:-2])) and \
-                   changed_data[-(min_rle_split + 1)] != changed_data[-1]:
+                   changed_data[-min_rle_split:-2].count(value) == min_rle_split - 2 and \
+                   changed_data[-(min_rle_split + 1)] != value:
                     regions.append(IPSRecord(
                         offset=first_changed,
                         data=bytes(changed_data[:-min_rle_split]),
@@ -491,29 +527,10 @@ class IPSPatch(
                     changed_data = changed_data[-min_rle_split:]
 
                 if len(changed_data) == max_record:
-                    change_end = True
-            elif changed_data:
-                change_end = True
+                    flush()
 
-            if idx == tsz - 1 and changed_data:
-                change_end = True
-
-            if change_end:
-                if len(changed_data) >= min_rle and all(map(lambda x: x == changed_data[0], changed_data)):
-                    regions.append(IPSRLERecord(
-                        offset=first_changed,
-                        rle_size=len(changed_data),
-                        value=bytes((changed_data[0],)),
-                    ))
-                else:
-                    regions.append(IPSRecord(
-                        offset=first_changed,
-                        size=len(changed_data),
-                        data=bytes(changed_data),
-                    ))
-
-                changed_data = bytearray()
-                change_end = False
+            if changed_data:
+                flush()
 
         regions = _avoid_eof_marker(regions, _EOF_OFFSETS[ips32], target)
         ret = bytearray(b'IPS32') if ips32 else bytearray(b'PATCH')

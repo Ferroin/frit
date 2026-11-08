@@ -375,3 +375,46 @@ def test_limits(limits: PatchLimits, message: str, tmp_path: Path) -> None:
         IPSPatch(path, limits=limits)
     with IPSPatch(path, limits=PatchLimits(max_records=2, max_output_size=4)) as patch:
         assert len(patch.records) == 2
+
+
+_BOUNDARY_SOURCE: Final = bytes((index * 7 + index // 251) & 0xff for index in range(0x30000))
+
+
+def _boundary_target(kind: str) -> bytes:
+    data = bytearray(_BOUNDARY_SOURCE)
+    match kind:
+        case 'end-of-block':
+            data[0xfffe:0x10000] = b'XY'
+        case 'start-of-block':
+            data[0x10000:0x10002] = b'XY'
+        case 'across-blocks':
+            data[0xfff0:0x10010] = bytes(range(0x20))
+        case 'rle-across-blocks':
+            # Varied changed bytes followed by a run long enough to be split into an RLE record.
+            data[0xffe8:0xfff8] = bytes(byte ^ 0xff for byte in data[0xffe8:0xfff8])
+            data[0xfff8:0x10010] = bytes((0x100 - 0x7,)) * 0x18
+        case 'long':
+            # Exactly two maximum-size IPS records of changed bytes.
+            data[0x8000:0x8000 + 0x1fffe] = bytes(byte ^ 0xff for byte in data[0x8000:0x8000 + 0x1fffe])
+        case 'grown':
+            data[-2:] = bytes(byte ^ 0xff for byte in data[-2:])
+            data += b'tail' * 0x100
+        case 'scattered':
+            for offset in (0x100, 0x10000, 0x2ff00):
+                data[offset] ^= 0xff
+            data += b'tail' * 0x100
+    return bytes(data)
+
+
+@pytest.mark.parametrize('kind', ('end-of-block', 'start-of-block', 'across-blocks', 'rle-across-blocks', 'long', 'grown', 'scattered'))
+def test_generate_across_blocks(kind: str, tmp_path: Path) -> None:
+    '''Generated patches MUST reproduce changes that touch or cross the generator's block boundaries.'''
+    target = _boundary_target(kind)
+    path = tmp_path / 'boundary.ips'
+    path.write_bytes(IPSPatch.generate(BytesIO(_BOUNDARY_SOURCE), BytesIO(target)))
+    output = tmp_path / 'output'
+
+    with IPSPatch(path) as patch, output.open('w+b') as destination:
+        patch.apply(BytesIO(_BOUNDARY_SOURCE), cast('RWBinaryFile', destination))
+
+    assert output.read_bytes() == target

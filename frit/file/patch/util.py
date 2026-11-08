@@ -11,20 +11,23 @@ __lazy_modules__: Final = (
     'logging',
     'os',
     'pathlib',
+    're',
     'typing',
     'zlib',
 )
 
 import logging
 import os
+import re
 import zlib
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ...util import file_size
+from ...util import file_size, read_exact
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Final
 
     from .. import FileObjectInfo
@@ -33,6 +36,63 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 CRC32_BLOCK_SIZE: Final = 1024 * 1024
+DIFF_BLOCK_SIZE: Final = 0x10000
+
+_NONZERO: Final = re.compile(rb'[^\x00]+')
+
+
+def read_padded(file: ROBinary, size: int, offset: int, count: int) -> bytes:
+    '''Read count bytes at offset, reading bytes past size as zero.'''
+    if offset >= size:
+        return bytes(count)
+
+    file.seek(offset, os.SEEK_SET)
+    return read_exact(file, min(count, size - offset)).ljust(count, b'\0')
+
+
+def diff_runs(
+    source: ROBinary, source_size: int, target: ROBinary, target_size: int, length: int,
+    /, *, block_size: int = DIFF_BLOCK_SIZE,
+) -> Iterator[range]:
+    '''Yield the maximal ranges within the first length bytes where source and target differ.
+
+       Bytes past the end of either file read as zero. The files are
+       compared in blocks, and ranges continuing across block boundaries
+       are merged. The stream positions of both files are not preserved.'''
+    pending: int | None = None
+
+    for offset in range(0, length, block_size):
+        count = min(block_size, length - offset)
+        a = read_padded(source, source_size, offset, count)
+        b = read_padded(target, target_size, offset, count)
+
+        if a == b:
+            if pending is not None:
+                yield range(pending, offset)
+                pending = None
+
+            continue
+
+        xored = (int.from_bytes(a) ^ int.from_bytes(b)).to_bytes(count)
+
+        for match in _NONZERO.finditer(xored):
+            start, end = offset + match.start(), offset + match.end()
+
+            if pending is not None:
+                if start == offset:
+                    start = pending
+                else:
+                    yield range(pending, offset)
+
+                pending = None
+
+            if end == offset + count:
+                pending = start
+            else:
+                yield range(start, end)
+
+    if pending is not None:
+        yield range(pending, length)
 
 
 def range_overlap(r1: range, r2: range) -> range | None:

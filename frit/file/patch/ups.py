@@ -34,7 +34,7 @@ from frozendict import frozendict
 
 from .base import CreatablePatch, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .util import file_crc32, read_patch_data
+from .util import diff_runs, file_crc32, read_padded, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
@@ -362,36 +362,19 @@ class UPSPatch(
         tcrc: Final = file_crc32(target)
 
         records = []
-        change_data = bytearray()
-        first_changed = 0
         next_offset = 0
-        source.seek(0, os.SEEK_SET)
-        target.seek(0, os.SEEK_SET)
 
-        # A final zero pair flushes a run that reaches EOF. Missing bytes in
-        # either input are zero so the generated patch remains reversible.
-        for idx in range(max(ssz, tsz) + 1):
-            if idx >= ssz:
-                src_byte = b'\0'
-            else:
-                src_byte = source.read(1)
-
-            tgt_byte = b'\0' if idx >= tsz else target.read(1)
-
-            if src_byte != tgt_byte:
-                if change_data == bytearray():
-                    first_changed = idx
-
-                change_data += bytes((src_byte[0] ^ tgt_byte[0],))
-            elif change_data:
-                records.append(UPSRecord(
-                    offset=first_changed,
-                    rdo=first_changed - next_offset,
-                    data=bytes(change_data),
-                ))
-
-                next_offset = idx + 1
-                change_data = bytearray()
+        # Missing bytes in either input are zero so the generated patch
+        # remains reversible.
+        for run in diff_runs(source, ssz, target, tsz, max(ssz, tsz)):
+            delta = int.from_bytes(read_padded(source, ssz, run.start, len(run)))
+            delta ^= int.from_bytes(read_padded(target, tsz, run.start, len(run)))
+            records.append(UPSRecord(
+                offset=run.start,
+                rdo=run.start - next_offset,
+                data=delta.to_bytes(len(run)),
+            ))
+            next_offset = run.stop + 1
 
         ret = UPS_HEADER.pack((
             b'UPS1',
