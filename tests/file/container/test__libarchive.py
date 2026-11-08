@@ -11,10 +11,12 @@ __lazy_modules__: Final = (
     'pytest',
     'shutil',
     'typing',
+    'zipfile',
 )
 
 from shutil import copyfile
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 import pytest
 
@@ -73,3 +75,31 @@ def test_members_and_failed_member(get_test_data: Callable[[str], Path], monkeyp
 
     assert len(created) == 1
     assert created[0].closed
+
+
+@pytest.mark.parametrize('name, order', (
+    ('case1.zip', ('test.dat', 'test.dat')),
+    ('case2.zip', ('test.dat', 'test.dat', 'test.bps', 'test.dat', 'test.ups', 'test.ups')),
+))
+def test_read_order(name: str, order: tuple[str, ...], get_test_data: Callable[[str], Path]) -> None:
+    '''Members MUST read correctly when read again, after later members, and after earlier members.'''
+    path = get_test_data(name)
+    archive = LibArchiveZip(path)
+
+    with ZipFile(path) as reference:
+        for member in order:
+            with archive.open_member(member) as data:
+                assert data.read() == reference.read(member), member
+
+
+def test_rewind_missing_entry(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Failing to find the entry again while rewinding MUST raise instead of reading other data.'''
+    archive = LibArchiveZip(get_test_data('case1.zip'))
+
+    with archive.open_member('test.dat'):
+        pass
+
+    monkeypatch.setattr(libarchive_module.libarchive.Archive, '__iter__', lambda _self: iter(()))
+
+    with pytest.raises(RuntimeError, match='not found while rewinding'):
+        archive.open_member('test.dat')

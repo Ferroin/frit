@@ -118,7 +118,23 @@ class LibArchive(
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
         with self._handle() as handle:
-            stream = cast(_Handle, handle).archive.readstream(member)
+            archive = cast(_Handle, handle).archive
+            entry = archive.getentry(member)
+
+            if entry.header_position == archive.header_position:
+                # SeekableArchive.seek() treats the current entry as already
+                # positioned even when its data has been consumed, so rewind and
+                # advance to the entry's header again the same way it does for
+                # backward seeks.
+                archive.reopen()
+
+                for current in libarchive.Archive.__iter__(archive):
+                    if current.header_position == entry.header_position:
+                        break
+                else:
+                    raise RuntimeError(f'Archive entry {member} not found while rewinding {self.path}')
+
+            stream = archive.readstream(member)
 
             try:
                 copy_file_data(stream, target)
