@@ -11,7 +11,6 @@ __lazy_modules__: Final = (
     'frit.file.patch.exceptions',
     'frit.file.patch.reader',
     'frit.registry',
-    'functools',
     'logging',
     'pathlib',
     'typing',
@@ -19,7 +18,6 @@ __lazy_modules__: Final = (
 
 import logging
 
-from functools import lru_cache
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
@@ -175,12 +173,11 @@ def apply_autopatches(
     return tuple(applied), current
 
 
-@lru_cache(maxsize=32)
 def load_patch(path: Path | FileObjectInfo, cls: type[Patch]) -> Patch:
     '''Load a patch from a given path.
 
-       This uses an LRU cache to avoid rebuilding Patch objects
-       too frequently.'''
+       Each call returns a new Patch object, which is owned by the
+       caller and should be closed when no longer needed.'''
     return cls(path)
 
 

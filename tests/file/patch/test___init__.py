@@ -24,7 +24,7 @@ __lazy_modules__: Final = (
 import gzip
 
 from io import BytesIO
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, cast
 from zipfile import ZipFile
 
 import pytest
@@ -32,7 +32,7 @@ import pytest
 import frit.file.patch as export_module
 
 from frit.file import open_file
-from frit.file.patch import autopatch_candidates, get_autopatches
+from frit.file.patch import autopatch_candidates, get_autopatches, load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.bsdiff import BSDiffPatch
 from frit.file.patch.ips import IPSPatch
@@ -42,9 +42,9 @@ from frit.file.patch.vcdiff import VCDIFFPatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.file.patch.base import CreatablePatch
+    from frit.types.file import RWBinaryFile
 
 
 SLOT_FILES: Final = tuple(f'test.ips{x}' for x in ('', *range(1, 11)))
@@ -157,3 +157,28 @@ def test_declared_exports() -> None:
     '''Every declared public export MUST be available at runtime.'''
     for name in export_module.__all__:
         assert hasattr(export_module, name), name
+
+
+def ips_patch(offset: int, data: bytes) -> bytes:
+    '''Build a single-record IPS patch: PATCH, 3-byte offset, 2-byte size, data, EOF.'''
+    return b'PATCH' + offset.to_bytes(3, 'big') + len(data).to_bytes(2, 'big') + data + b'EOF'
+
+
+def test_load_patch_fresh(tmp_path: Path) -> None:
+    '''Each load MUST return a new, open patch reflecting the file on disk.'''
+    path = tmp_path / 'test.ips'
+    path.write_bytes(ips_patch(0, b'AB'))
+    first = load_patch(path, IPSPatch)
+    first.close()
+
+    path.write_bytes(ips_patch(0, b'XYZ'))
+
+    with load_patch(path, IPSPatch) as second:
+        assert second is not first
+        assert not second.closed
+        target = tmp_path / 'target'
+        target.write_bytes(b'')
+        with target.open('r+b') as data:
+            second.apply(cast('RWBinaryFile', data))
+
+    assert target.read_bytes() == b'XYZ'
