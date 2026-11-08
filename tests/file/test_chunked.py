@@ -186,3 +186,33 @@ def test_invalid_hashing_parameters(tmp_path: Path, parameter: str) -> None:
     '''Directory hashing parameters below 1 MUST be rejected.'''
     with pytest.raises(ValueError, match='at least 1'):
         ChunkedFile(tmp_path, **{parameter: 0})
+
+
+def test_block_cache_eviction_order() -> None:
+    '''Block caches MUST evict the least recently used entry, counting both lookups and additions.'''
+    cache = _CFBlockCache(3)
+    for index in range(3):
+        cache.add(index, bytes((index,)))
+    assert cache[0] == b'\0'
+    cache.add(1, b'refreshed')
+    cache.add(3, b'new')
+    assert 2 not in cache
+    assert all(index in cache for index in (0, 1, 3))
+    cache.add(4, b'newer')
+    assert 0 not in cache
+    assert cache[1] == b'refreshed'
+
+
+def test_index_cache_eviction_order() -> None:
+    '''Index caches MUST evict the least recently used entry, counting lookups in either direction.'''
+    cache = _CFIndexCache(3, 2)
+    for index in range(3):
+        cache.add(index << 2, Path(str(index)))
+    assert cache[Path('0')] == 0
+    assert cache[0x6] == Path('1')
+    cache.add(3 << 2, Path('3'))
+    assert Path('2') not in cache
+    assert 2 << 2 not in cache
+    cache.add(4 << 2, Path('4'))
+    assert Path('0') not in cache
+    assert cache[Path('1')] == 1 << 2

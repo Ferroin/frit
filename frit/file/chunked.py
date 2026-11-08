@@ -6,8 +6,8 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'collections',
     'compression',
-    'dataclasses',
     'frit.types.file',
     'frit.util',
     'logging',
@@ -19,8 +19,8 @@ __lazy_modules__: Final = (
 import logging
 import os
 
+from collections import OrderedDict
 from compression import zstd
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, overload
 
@@ -33,20 +33,15 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 
-# Cache lookups update entry ages, so these entries MUST remain mutable.
-@dataclass(kw_only=True, slots=True)
-class _CFIndexCacheEntry:
-    path: Path
-    age: int = 0
-
-
 class _CFIndexCache:
     '''Simple LRU cache for ChunkedFile index conversion.
 
        This is used to cache mappings from file indices to block paths
        and vice-versa.
 
-       Lookups are done via indexing, and can be done in either direction.'''
+       Lookups are done via indexing, and can be done in either direction.
+       Entries are kept in least recently used order, so every operation
+       takes constant time.'''
     __slots__ = (
         '__indices',
         '__mask',
@@ -59,7 +54,7 @@ class _CFIndexCache:
             raise ValueError('Cache size must be at least 1')
 
         self.__size: Final = size
-        self.__indices: dict[int, _CFIndexCacheEntry] = dict()
+        self.__indices: OrderedDict[int, Path] = OrderedDict()
         self.__paths: dict[Path, int] = dict()
         self.__mask: Final = mask
 
@@ -85,23 +80,14 @@ class _CFIndexCache:
                 k = key >> self.__mask
 
                 if k in self.__indices:
-                    self.__age()
-                    self.__indices[k].age = 0
-
-                    return self.__indices[k].path
+                    self.__indices.move_to_end(k)
+                    return self.__indices[k]
             case Path():
                 if key in self.__paths:
-                    self.__age()
-                    self.__indices[self.__paths[key]].age = 0
-
+                    self.__indices.move_to_end(self.__paths[key])
                     return self.__paths[key] << self.__mask
 
         raise IndexError
-
-    def __age(self: Self) -> None:
-        '''Increase the age of each item in the cache.'''
-        for entry in self.__indices.values():
-            entry.age += 1
 
     def add(self: Self, index: int, path: Path) -> None:
         '''Add an item to the cache.'''
@@ -111,11 +97,10 @@ class _CFIndexCache:
             self.drop(index)
 
         if len(self.__indices) >= self.__size:
-            oldest = max(self.__indices, key=lambda key: self.__indices[key].age)
+            oldest = next(iter(self.__indices))
             self.drop(oldest << self.__mask)
 
-        self.__age()
-        self.__indices[idx] = _CFIndexCacheEntry(path=path)
+        self.__indices[idx] = path
         self.__paths[path] = idx
 
     def drop(self: Self, key: int | Path) -> None:
@@ -123,7 +108,7 @@ class _CFIndexCache:
         match key:
             case int():
                 idx = key >> self.__mask
-                path = self.__indices[idx].path
+                path = self.__indices[idx]
             case Path():
                 idx = self.__paths[key]
                 path = key
@@ -134,19 +119,13 @@ class _CFIndexCache:
         del self.__paths[path]
 
 
-# Cache lookups update entry ages, so these entries MUST remain mutable.
-@dataclass(kw_only=True, slots=True)
-class _CFBlockCacheEntry:
-    data: bytes
-    age: int = 0
-
-
 class _CFBlockCache:
     '''Simple LRU cache for ChunkedFile blocks.
 
        This is used to do in-memory caching of the actual block data.
 
-       Lookups are done by indexing.'''
+       Lookups are done by indexing. Entries are kept in least recently
+       used order, so every operation takes constant time.'''
     __slots__ = (
         '__data',
         '__size',
@@ -157,7 +136,7 @@ class _CFBlockCache:
             raise ValueError('Cache size must be at least 1')
 
         self.__size: Final = size
-        self.__data: dict[int, _CFBlockCacheEntry] = dict()
+        self.__data: OrderedDict[int, bytes] = OrderedDict()
 
     def __len__(self: Self) -> int:
         return len(self.__data)
@@ -167,16 +146,10 @@ class _CFBlockCache:
 
     def __getitem__(self: Self, idx: int) -> bytes:
         if idx in self.__data:
-            self.__age()
-            self.__data[idx].age = 0
-            return self.__data[idx].data
+            self.__data.move_to_end(idx)
+            return self.__data[idx]
 
         raise IndexError
-
-    def __age(self: Self) -> None:
-        '''Increase the age of each item in the cache.'''
-        for entry in self.__data.values():
-            entry.age += 1
 
     def add(self: Self, idx: int, data: bytes) -> None:
         '''Add an item to the cache.'''
@@ -184,11 +157,9 @@ class _CFBlockCache:
             self.drop(idx)
 
         if len(self.__data) >= self.__size:
-            oldest = max(self.__data, key=lambda key: self.__data[key].age)
-            self.drop(oldest)
+            self.__data.popitem(last=False)
 
-        self.__age()
-        self.__data[idx] = _CFBlockCacheEntry(data=data)
+        self.__data[idx] = data
 
     def drop(self: Self, idx: int) -> None:
         '''Explicitly drop an item from the cache.'''
