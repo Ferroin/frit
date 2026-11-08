@@ -42,6 +42,7 @@ from frit.file.container._libarchive import _Handle
 from frit.file.container.seven_zip import SevenZip
 from frit.file.container.zip import LibArchiveZip, Zip
 from frit.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
+from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -535,3 +536,18 @@ def test_node_contains(tmp_path: Path) -> None:
     assert tmp_path / 'dirx' not in node
     assert Node(tmp_path / 'other') not in node
     assert 'dir' not in node
+
+
+def test_extension_case_insensitive(tmp_path: Path) -> None:
+    '''Container extensions and ignored member names MUST match regardless of case.'''
+    path = tmp_path / 'GAME.ZIP'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('GAME.NES', b'rom')
+        archive.writestr('README.TXT', b'text')
+    assert Zip.file_match(path) == FormatMatch.FULL_MATCH
+    assert Zip(path).default_member == 'GAME.NES'
+    other = tmp_path / 'tracks.zip'
+    with ZipFile(other, 'w') as archive:
+        archive.writestr('TRACK01.BIN', b'data')
+        archive.writestr('GAME.CUE', b'cue')
+    assert Zip(other).default_member == 'GAME.CUE'

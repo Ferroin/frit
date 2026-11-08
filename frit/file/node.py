@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
-IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$')
+IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$', re.IGNORECASE)
 _LOGGER: Final = logging.getLogger(__name__)
 type _Fingerprint = tuple[Path, int, int, int, int, int] | None
 
@@ -350,7 +350,7 @@ class Container(
         if not file.is_file():
             return FormatMatch.NO_MATCH
 
-        if str(file).endswith(tuple(cls.META.file_extensions)):
+        if file.name.lower().endswith(tuple(cls.META.file_extensions)):
             if cls._structure_match(file):
                 return FormatMatch.FULL_MATCH
 
@@ -736,9 +736,9 @@ class Archive(
         if len(possible) == 1:
             return possible[0]
 
-        if any(tuple(map(lambda x: x.endswith('.bin'), possible))):
+        if any(tuple(map(lambda x: x.lower().endswith('.bin'), possible))):
             nonbin = list(filter(
-                lambda x: not x.endswith('.bin'),
+                lambda x: not x.lower().endswith('.bin'),
                 possible,
             ))
 

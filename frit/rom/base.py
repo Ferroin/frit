@@ -501,9 +501,9 @@ class ROM(
             )
 
         if hasattr(file.node, 'default_member'):
-            suffix = Path(file.node.default_member).suffix
+            suffix = Path(file.node.default_member).suffix.lower()
         else:
-            suffix = file.path.suffix
+            suffix = file.path.suffix.lower()
 
         if suffix == '.bin' and '.bin' in cls.META.file_extensions:
             return FormatMatch.POSSIBLE_MATCH

@@ -389,7 +389,7 @@ class _RegistryBase(Generic[T, M]):
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
         extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
-        ext = Path(name).suffix
+        ext = Path(name).suffix.lower()
 
         return ext in extensions
 

@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.file.patch.exceptions', 'frit.file.patch.ips', 'frit.file.patch.rup', 'frit.file.patch.ups',
     'frit.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
     'tests.file.patch.helpers', 'tests.helpers', 'typing', 'zipfile', 'zlib',
+    'frit.types.format',
 )
 
 import os
@@ -34,6 +35,7 @@ from frit.file.patch.ips import IPSPatch
 from frit.file.patch.rup import RUPPatch
 from frit.file.patch.ups import UPSPatch
 from frit.file.patch.vcdiff import VCDIFFPatch
+from frit.types.format import FormatMatch
 
 from .helpers import bsdiff_encode, rup_entry, rup_header
 from ...helpers import ShortStream
@@ -494,3 +496,18 @@ def test_with_source_archive_member(kind: str, tmp_path: Path) -> None:
 
         if isinstance(rebound, RUPPatch):
             assert rebound._entry == 0
+
+
+@pytest.mark.parametrize('name, expected', (
+    ('patch.ips', FormatMatch.EXTENSION_MATCH),
+    ('PATCH.IPS', FormatMatch.EXTENSION_MATCH),
+    ('patch.ips1', FormatMatch.EXTENSION_MATCH),
+    ('patch.IPS9', FormatMatch.EXTENSION_MATCH),
+    ('patch.ips0', FormatMatch.NO_MATCH),
+    ('patch.ipsx', FormatMatch.NO_MATCH),
+    ('patch.ips12', FormatMatch.NO_MATCH),
+    ('patch.bin', FormatMatch.NO_MATCH),
+))
+def test_extension_match(name: str, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Patch extensions MUST match exactly, ignoring case, or with a softpatch slot number.'''
+    assert super(IPSPatch, IPSPatch)._match_format(tmp_path / name) == expected

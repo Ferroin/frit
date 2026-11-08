@@ -196,3 +196,20 @@ def test_match_archive_with_default_member(get_test_data: Callable[[str], Path],
         archive.write(get_test_data('240pee.nes'), '240pee.nes')
 
     assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.FULL_MATCH
+
+
+@pytest.mark.parametrize('name', ('game.nes', 'GAME.NES', 'Game.Nes'))
+def test_match_extension_case_insensitive(name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROM extensions MUST match regardless of case, for plain files and archive members.'''
+    data = get_test_data('240pee.nes').read_bytes()
+    ines = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+    path = tmp_path / name
+    path.write_bytes(data)
+    archive = tmp_path / 'rom.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.writestr(name, data)
+
+    assert ines.file_match(path) == FormatMatch.FULL_MATCH
+    assert ines.file_match(archive) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.extension_match(name)

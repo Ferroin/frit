@@ -4,7 +4,7 @@
 
 ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers within the file itself. File
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
-identification mechanism.
+identification mechanism. File extensions are matched without regard to case for ROMs, containers, archive members, and patches.
 
 | Format | Identification | Extensions | Parsed Data |
 |:--- |:---:|:---:|:--- |
