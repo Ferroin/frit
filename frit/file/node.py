@@ -19,22 +19,28 @@ __lazy_modules__: Final = (
     'frit.types.info',
     'frit.util',
     'frozendict',
+    'itertools',
     'logging',
     'os',
     'os.path',
     'pathlib',
     're',
+    'threading',
     'typing',
+    'weakref',
 )
 
 import contextlib
+import itertools
 import logging
 import os.path
 import re
+import weakref
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
 from frozendict import frozendict
@@ -46,7 +52,7 @@ from ..types.info import InfoDict, ObjectInfo
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Container as SupportsContains, Generator, Sequence
+    from collections.abc import Callable, Container as SupportsContains, Generator, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
@@ -444,12 +450,133 @@ class WritableCompressedFile(
         '''Create a compressed file from a readable binary data stream.'''
 
 
+class _ArchiveHandle:
+    '''An open backend handle for an Archive, managed by the shared handle pool.
+
+       The handle is closed once it has left the pool and no operation
+       is using it: immediately when the last lease is released or the
+       handle is evicted, whichever happens last, or otherwise when the
+       handle is garbage collected.
+
+       __weakref__ is included in __slots__ because weakref.finalize()
+       requires weak references to the handle.'''
+    __slots__ = (
+        '__cached',
+        '__finalizer',
+        '__leases',
+        '__lock',
+        '__weakref__',
+        'handle',
+        'key',
+    )
+
+    def __init__(self: Self, handle: object, close: Callable[[object], None], /) -> None:
+        self.handle = handle
+        self.key = next(_ARCHIVE_HANDLE_KEYS)
+        self.__cached = True
+        self.__leases = 0
+        self.__lock = Lock()
+        self.__finalizer = weakref.finalize(self, close, handle)
+
+    @property
+    def closed(self: Self) -> bool:
+        '''True if the backend handle has been closed.'''
+        return not self.__finalizer.alive
+
+    def acquire(self: Self) -> bool:
+        '''Lease the handle, returning False if it is no longer pooled or has been closed.'''
+        with self.__lock:
+            if not self.__cached or self.closed:
+                return False
+
+            self.__leases += 1
+            return True
+
+    def release(self: Self) -> None:
+        '''End a lease, closing the handle if it was the last one and the handle is no longer pooled.'''
+        with self.__lock:
+            self.__leases -= 1
+            close = not self.__leases and not self.__cached
+
+        if close:
+            self.__finalizer()
+
+    def evict(self: Self) -> None:
+        '''Mark the handle as no longer pooled, closing it if it is not leased.'''
+        with self.__lock:
+            self.__cached = False
+            close = not self.__leases
+
+        if close:
+            self.__finalizer()
+
+
+ARCHIVE_HANDLE_LIMIT: Final = 64
+'''The maximum number of idle archive backend handles kept open at once.'''
+_ARCHIVE_HANDLE_KEYS: Final = itertools.count()
+_ARCHIVE_HANDLES: Final[Cache[int, _ArchiveHandle]] = Cache(
+    maxsize=ARCHIVE_HANDLE_LIMIT,
+    on_evict=lambda _, handle: handle.evict(),
+)
+
+
 class Archive(
     DirectoryBase, CompressedFile, Container, ABC,
     base=True
 ):
-    '''Base class for archive files.'''
-    __slots__ = ()
+    '''Base class for archive files.
+
+       Backends that need an open handle to the archive file MUST obtain
+       it through _handle() instead of keeping one open for the lifetime
+       of the node, so that the number of open archive files stays
+       bounded no matter how many Archive nodes exist. Handles are
+       kept in a shared pool of at most ARCHIVE_HANDLE_LIMIT handles
+       and reopened on demand after being evicted.'''
+    __slots__ = (
+        '__handle',
+        '__handle_lock',
+    )
+
+    def __init__(self: Self, path: Path | str, *args: Any) -> None:
+        self.__handle: _ArchiveHandle | None = None
+        self.__handle_lock = Lock()
+        super().__init__(path, *args)
+
+    def _open_handle(self: Self) -> object:
+        '''Open a new backend handle for the archive.
+
+           Backends that use _handle() MUST override this.'''
+        raise NotImplementedError
+
+    @staticmethod
+    def _close_handle(handle: object) -> None:
+        '''Close a backend handle returned by _open_handle().
+
+           Backends that use _handle() MUST override this.'''
+        raise NotImplementedError
+
+    @contextlib.contextmanager
+    def _handle(self: Self) -> Generator[object, None, None]:
+        '''Lease an open backend handle for the duration of the block.
+
+           The handle stays open while leased, even if it is evicted from
+           the pool in the meantime. Objects obtained from the handle that
+           outlive the block MUST remain usable after the handle is closed.'''
+        with self.__handle_lock:
+            handle = self.__handle
+
+            if handle is not None and handle.acquire():
+                _ARCHIVE_HANDLES.get(handle.key)
+            else:
+                handle = _ArchiveHandle(self._open_handle(), self._close_handle)
+                handle.acquire()
+                self.__handle = handle
+                _ARCHIVE_HANDLES[handle.key] = handle
+
+        try:
+            yield handle.handle
+        finally:
+            handle.release()
 
     @property
     @abstractmethod

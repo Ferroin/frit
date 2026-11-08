@@ -24,7 +24,7 @@ __lazy_modules__: Final = (
 
 import zipfile
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from ..node import WritableArchive
 from ...util import copy_file_data
@@ -32,7 +32,6 @@ from ...util import copy_file_data
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from typing import Final, Self
 
     from ...types.file import ROBinary, ROBinaryFile
 
@@ -48,20 +47,31 @@ class Zip(
 ):
     '''Container class for handling of ZIP archive files.'''
     __slots__ = (
-        '__zip_ref',
+        '__members',
     )
 
     def __init__(self: Self, path: Path) -> None:
         super().__init__(path)
 
-        self.__zip_ref = zipfile.ZipFile(self.path, mode='r')
+        with self._handle() as handle:
+            self.__members = tuple(cast(zipfile.ZipFile, handle).namelist())
+
+    def _open_handle(self: Self) -> zipfile.ZipFile:
+        return zipfile.ZipFile(self.path, mode='r')
+
+    @staticmethod
+    def _close_handle(handle: object) -> None:
+        cast(zipfile.ZipFile, handle).close()
 
     @property
     def members(self: Self) -> Sequence[str]:
-        return self.__zip_ref.namelist()
+        return self.__members
 
     def open_member(self: Self, member: str) -> ROBinaryFile:
-        return self.__zip_ref.open(member, mode='r')
+        # Member streams keep their own reference to the archive file,
+        # so they remain usable after the ZipFile itself is closed.
+        with self._handle() as handle:
+            return cast(zipfile.ZipFile, handle).open(member, mode='r')
 
     @classmethod
     def _new_archive(cls: type[Zip], path: Path) -> zipfile.ZipFile:

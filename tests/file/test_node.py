@@ -7,11 +7,13 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'concurrent.futures',
+    'frit.file.container.seven_zip',
     'frit.file.container.zip',
     'frit.file.node',
     'frit.types.format',
     'os',
     'pytest',
+    'shutil',
     'threading',
     'typing',
     'zipfile',
@@ -20,6 +22,7 @@ __lazy_modules__: Final = (
 import os
 
 from concurrent.futures import ThreadPoolExecutor
+from shutil import copyfile
 from threading import Event, Thread
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
@@ -28,10 +31,12 @@ import pytest
 
 import frit.file.node as node_module
 
-from frit.file.container.zip import Zip
+from frit.file.container.seven_zip import SevenZip
+from frit.file.container.zip import LibArchiveZip, Zip
 from frit.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
 
@@ -267,3 +272,101 @@ def test_get_node_wrong_type(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='Invalid node type'):
         get_node(path, Directory)
+
+
+ARCHIVE_BACKENDS: Final = (
+    (Zip, 'case1.zip'),
+    (LibArchiveZip, 'case1.zip'),
+    (SevenZip, 'case1.7z'),
+)
+
+
+def fill_handle_pool(path: Path) -> None:
+    '''Evict every pooled archive handle by opening enough new ones.'''
+    for _ in range(node_module.ARCHIVE_HANDLE_LIMIT):
+        Zip(path)
+
+
+@pytest.fixture
+def archive_copy(get_test_data: Callable[[str], Path], tmp_path: Path) -> Callable[[str], Path]:
+    '''Copy a test archive into a private directory.'''
+    def f(name: str) -> Path:
+        path = tmp_path / name
+        copyfile(get_test_data(name), path)
+        return path
+
+    return f
+
+
+def test_archive_handles_bounded(archive_copy: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Archive nodes MUST NOT keep more than the pool limit of archive handles open.'''
+    path = archive_copy('case1.zip')
+    fill_handle_pool(path)
+    counts = {'open': 0, 'close': 0}
+    open_handle, close_handle = Zip._open_handle, Zip._close_handle
+
+    def counting_open(self: Zip) -> ZipFile:
+        counts['open'] += 1
+        return open_handle(self)
+
+    def counting_close(handle: object) -> None:
+        counts['close'] += 1
+        close_handle(handle)
+
+    monkeypatch.setattr(Zip, '_open_handle', counting_open)
+    monkeypatch.setattr(Zip, '_close_handle', staticmethod(counting_close))
+    archives = tuple(Zip(path) for _ in range(node_module.ARCHIVE_HANDLE_LIMIT * 3))
+    assert counts['open'] == len(archives)
+    assert counts['open'] - counts['close'] <= node_module.ARCHIVE_HANDLE_LIMIT
+    assert all(a.members == ('test.dat',) for a in archives)
+
+
+@pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
+def test_archive_handle_reopened(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+    '''An archive whose handle was evicted MUST reopen it on demand.'''
+    path = archive_copy(name)
+    archive = backend(path)
+
+    with archive.open_member('test.dat') as member:
+        expected = member.read()
+
+    fill_handle_pool(archive_copy('case1.zip'))
+
+    with archive.open_member('test.dat') as member:
+        assert member.read() == expected
+
+
+@pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
+def test_member_survives_eviction(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+    '''A member stream opened before its handle is evicted MUST remain readable.'''
+    path = archive_copy(name)
+    archive = backend(path)
+
+    with Zip(archive_copy('case1.zip')).open_member('test.dat') as member:
+        expected = member.read()
+
+    with archive.open_member('test.dat') as member:
+        fill_handle_pool(archive_copy('case1.zip'))
+        assert member.read() == expected
+
+
+def test_leased_handle_survives_eviction(archive_copy: Callable[[str], Path]) -> None:
+    '''A leased handle MUST stay open through eviction and close when the lease ends.'''
+    archive = Zip(archive_copy('case1.zip'))
+
+    with archive._handle() as handle:
+        assert isinstance(handle, ZipFile)
+        fill_handle_pool(archive_copy('case1.zip'))
+        assert handle.fp is not None
+        assert handle.read('test.dat')
+
+    assert handle.fp is None
+
+
+def test_open_handle_required(tmp_path: Path) -> None:
+    '''Backends that use _handle() without implementing the handle hooks MUST fail loudly.'''
+    with pytest.raises(NotImplementedError):
+        Archive._open_handle(Zip.__new__(Zip))
+
+    with pytest.raises(NotImplementedError):
+        Archive._close_handle(object())

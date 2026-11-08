@@ -27,6 +27,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import BinaryIO, Final
 
+    from frit.file.tempfile import SpooledCompressedTempFile
+
 
 def test_init_failure_closes_file(
     get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -47,3 +49,27 @@ def test_init_failure_closes_file(
 
     assert len(opened) == 1
     assert opened[0].closed
+
+
+def test_members_and_failed_member(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Members MUST be listed, and a failure while opening a member MUST discard the temporary file and propagate.'''
+    archive = LibArchiveZip(get_test_data('case1.zip'))
+    assert archive.members == ('test.dat',)
+    created: list[SpooledCompressedTempFile] = []
+    real = libarchive_module.SpooledCompressedTempFile
+
+    def tracking() -> SpooledCompressedTempFile:
+        created.append(real())
+        return created[-1]
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError('simulated copy failure')
+
+    monkeypatch.setattr(libarchive_module, 'SpooledCompressedTempFile', tracking)
+    monkeypatch.setattr(libarchive_module, 'copy_file_data', fail)
+
+    with pytest.raises(OSError, match='simulated copy failure'):
+        archive.open_member('test.dat')
+
+    assert len(created) == 1
+    assert created[0].closed

@@ -23,7 +23,7 @@ __lazy_modules__: Final = (
     'typing',
 )
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, Self, cast
 
 import py7zr
 
@@ -35,7 +35,6 @@ from ..tempfile import SpooledCompressedTempFile
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-    from typing import Final, Self
 
 
 class _7zIO(py7zr.Py7zIO):
@@ -101,20 +100,26 @@ class SevenZip(
 ):
     '''py7zr-based container class for 7-Zip archives.'''
     __slots__ = (
-        '__archive',
         '__names',
     )
 
     def __init__(self: Self, path: Path) -> None:
         super().__init__(path)
 
-        self.__archive = py7zr.SevenZipFile(self.path, mode='r')
-        # py7zr lists directories without the trailing slash used by other
-        # archive backends, so map conventional member names to py7zr entries.
-        self.__names = frozendict({
-            f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
-            for entry in self.__archive.list()
-        })
+        with self._handle() as handle:
+            # py7zr lists directories without the trailing slash used by other
+            # archive backends, so map conventional member names to py7zr entries.
+            self.__names = frozendict({
+                f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
+                for entry in cast(py7zr.SevenZipFile, handle).list()
+            })
+
+    def _open_handle(self: Self) -> py7zr.SevenZipFile:
+        return py7zr.SevenZipFile(self.path, mode='r')
+
+    @staticmethod
+    def _close_handle(handle: object) -> None:
+        cast(py7zr.SevenZipFile, handle).close()
 
     @property
     def members(self: Self) -> Sequence[str]:
@@ -132,15 +137,20 @@ class SevenZip(
             return ret
 
         try:
-            self.__archive.reset()
-            self.__archive.extract(targets=[name], factory=_Factory(ret, name))
+            with self._handle() as handle:
+                archive = cast(py7zr.SevenZipFile, handle)
+
+                try:
+                    archive.reset()
+                    archive.extract(targets=[name], factory=_Factory(ret, name))
+                finally:
+                    # py7zr requires a reset before the archive can be read again.
+                    archive.reset()
+
             ret.seek(0)
         except BaseException:
             ret.close()
             raise
-        finally:
-            # py7zr requires a reset before the archive can be read again.
-            self.__archive.reset()
 
         return ret
 
