@@ -54,7 +54,7 @@ from ..types.info import InfoDict, ObjectInfo
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Container as SupportsContains, Generator, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
@@ -157,13 +157,14 @@ class Node(ObjectInfo):
         return False
 
     def __contains__(self: Self, other: Any) -> bool:
+        '''Check whether a Node or Path is this node's path or lies beneath it.
+
+           The check is purely lexical, as with Path.is_relative_to().'''
         match other:
             case Node(p):
-                if isinstance(p, type(self.path)):
-                    return p in cast(SupportsContains[Path], self.path)
+                return p.is_relative_to(self.path)
             case Path():
-                if isinstance(other, type(self.path)):
-                    return other in cast(SupportsContains[Path], self.path)
+                return other.is_relative_to(self.path)
 
         return False
 

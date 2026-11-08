@@ -523,3 +523,15 @@ def test_archive_extract_new_destination(tmp_path: Path) -> None:
     stream = BytesIO()
     archive.extract(stream)
     assert stream.getvalue() == b'member'
+
+
+def test_node_contains(tmp_path: Path) -> None:
+    '''Nodes MUST contain their own path and paths beneath it, given as Paths or Nodes.'''
+    node = Node(tmp_path / 'dir')
+    assert tmp_path / 'dir' in node
+    assert tmp_path / 'dir' / 'child' / 'file' in node
+    assert Node(tmp_path / 'dir' / 'child') in node
+    assert tmp_path not in node
+    assert tmp_path / 'dirx' not in node
+    assert Node(tmp_path / 'other') not in node
+    assert 'dir' not in node
