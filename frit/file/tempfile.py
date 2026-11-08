@@ -122,12 +122,17 @@ class SpooledCompressedTempFile(RWFileBase):
        - It uses a CompressedTempFile instance for the on-disk storage.
        - It does not provide a fileno() method.
        - It has no way to force rollover.
+       - Truncating to a size larger than the in-memory buffer extends
+         the file with zero bytes. While the file is in memory, those
+         bytes are not stored, and rollover is deferred until data is
+         written to a file larger than the rollover threshold.
 
        The CompressedTempFile stores on-disk data using ChunkedFile.'''
     __slots__ = (
         '__disk',
         '__max_size',
         '__mem',
+        '__size',
     )
 
     def __init__(
@@ -145,6 +150,9 @@ class SpooledCompressedTempFile(RWFileBase):
         )
         self.__mem = BytesIO(b'')
         self.__max_size = max_size
+        # The logical size of the in-memory file. Bytes past the end of
+        # the buffer up to this size are zero and not stored.
+        self.__size = 0
 
     def __rollover(self: Self) -> None:
         if self.__mem.closed:
@@ -156,17 +164,26 @@ class SpooledCompressedTempFile(RWFileBase):
         self.__mem.seek(0, os.SEEK_SET)
         self.__disk.seek(0, os.SEEK_SET)
         copy_file_data(self.__mem, self.__disk, buffer_size=1024 * 1024)
+        self.__disk.truncate(self.__size)
         self.__disk.seek(cur)
         self.__mem.close()
 
     def read(self: Self, size: int = -1) -> bytes:
         if not self.__mem.closed:
-            return self.__mem.read(size)
+            pos = self.__mem.tell()
+            available = max(self.__size - pos, 0)
+            count = available if size < 0 else min(size, available)
+            data = self.__mem.read(count)
+            self.__mem.seek(pos + count)
+            return data.ljust(count, b'\0')
 
         return self.__disk.read(size)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
         if not self.__mem.closed:
+            if whence == os.SEEK_END:
+                return self.__mem.seek(self.__size + offset, os.SEEK_SET)
+
             return self.__mem.seek(offset, whence)
 
         return self.__disk.seek(offset, whence)
@@ -179,20 +196,33 @@ class SpooledCompressedTempFile(RWFileBase):
 
     def truncate(self: Self, size: int | None = None) -> None:
         if not self.__mem.closed:
-            if size is not None and size > self.__max_size:
-                self.__rollover()
-            else:
-                self.__mem.truncate(size)
-                return
+            size = self.__mem.tell() if size is None else size
+
+            if size < 0:
+                raise ValueError(f'Negative size value {size}')
+
+            with self.__mem.getbuffer() as buffer:
+                stored = buffer.nbytes
+
+            self.__mem.truncate(min(size, stored))
+            self.__size = size
+            return
 
         self.__disk.truncate(size)
 
     def write(self: Self, data: bytes) -> int:
         if not self.__mem.closed:
-            if self.__mem.tell() + len(data) > self.__max_size:
+            end = self.__mem.tell() + len(data)
+
+            if not data:
+                return 0
+
+            if max(end, self.__size) > self.__max_size:
                 self.__rollover()
             else:
-                return self.__mem.write(data)
+                ret = self.__mem.write(data)
+                self.__size = max(self.__size, end)
+                return ret
 
         return self.__disk.write(data)
 

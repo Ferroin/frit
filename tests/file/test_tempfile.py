@@ -76,3 +76,49 @@ def test_invalid_parameters_clean_up(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='power of two'):
         CompressedTempFile(dir=str(tmp_path), block_size=1000)
     assert not any(tmp_path.iterdir())
+
+
+def _in_memory(file: SpooledCompressedTempFile) -> bool:
+    return not getattr(file, '_SpooledCompressedTempFile__mem').closed
+
+
+def test_spooled_truncate_extends_in_memory(tmp_path: Path) -> None:
+    '''Extending within the spool threshold MUST zero-fill without rolling over.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=8) as file:
+        file.write(b'ab')
+        file.truncate(0x6)
+        assert _in_memory(file)
+        assert file.seek(0, os.SEEK_END) == 0x6
+        file.seek(0)
+        assert file.read() == b'ab' + b'\0' * 4
+        file.seek(0x1)
+        assert file.read(0x2) == b'b\0'
+        assert file.tell() == 0x3
+        file.seek(0x9)
+        assert file.read() == b''
+        file.truncate(0x1)
+        file.seek(0)
+        assert file.read() == b'a'
+
+
+def test_spooled_truncate_defers_rollover(tmp_path: Path) -> None:
+    '''Extending past the spool threshold MUST defer rollover until data is written.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=4) as file:
+        file.write(b'ab')
+        file.truncate(0x8)
+        assert _in_memory(file)
+        assert file.write(b'') == 0
+        assert _in_memory(file)
+        file.seek(0x1)
+        assert file.write(b'X') == 1
+        assert not _in_memory(file)
+        assert file.tell() == 0x2
+        file.seek(0)
+        assert file.read() == b'aX' + b'\0' * 6
+        assert file.seek(0, os.SEEK_END) == 0x8
+
+
+def test_spooled_truncate_negative(tmp_path: Path) -> None:
+    '''Truncating to a negative size MUST fail.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path)) as file, pytest.raises(ValueError):
+        file.truncate(-1)
