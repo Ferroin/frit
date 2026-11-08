@@ -27,8 +27,9 @@ import pytest
 import frit.file.patch.ups as ups_module
 
 from frit.file import open_file
+from frit.file.patch.base import PatchLimits
 from frit.file.patch.bps import BPSPatch
-from frit.file.patch.exceptions import ApplyFailed, InvalidSource
+from frit.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from frit.file.patch.ups import UPSPatch
 from frit.types.format import FormatMatch
 
@@ -277,3 +278,17 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'abcd')) as attached:
             assert attached.seek(1) == 1
+
+
+@pytest.mark.parametrize('limits, message', (
+    (PatchLimits(max_records=1), 'UPS record count'),
+    (PatchLimits(max_output_size=3), 'UPS output'),
+))
+def test_limits(limits: PatchLimits, message: str, tmp_path: Path) -> None:
+    '''Record counts and output sizes beyond the configured limits are rejected.'''
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(_ups_patch(b'abcd', b'xbbd', b'\x80\x19\x00\x80\x01\x00'))
+    with pytest.raises(InvalidPatch, match=message):
+        UPSPatch(path, limits=limits)
+    with UPSPatch(path, limits=PatchLimits(max_records=2, max_output_size=4)) as patch:
+        assert len(patch.records) == 2

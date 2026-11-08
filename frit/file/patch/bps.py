@@ -192,16 +192,13 @@ class BPSPatch(
         offset = header.size
         output = 0
 
-        while True:
-            tmp = data[offset:-BEATS_TRAILER_SIZE]
+        body = data[:-BEATS_TRAILER_SIZE]
 
-            if len(tmp) == 0:
-                break
-
+        while offset < len(body):
             check_limit(len(self._actions) + 1, limits.max_records, 'BPS action count')
 
             try:
-                action = BEATS_INTEGER.unpack(tmp)
+                action = BEATS_INTEGER.unpack(body, offset)
             except ValueError as error:
                 raise InvalidPatch('Invalid BPS action') from error
 
@@ -224,7 +221,7 @@ class BPSPatch(
                         length=action_length,
                     ))
                 case BPSActionID.TARGET_READ:
-                    action_data = tmp[consumed:consumed + action_length]
+                    action_data = body[offset + consumed:offset + consumed + action_length]
 
                     if len(action_data) != action_length:
                         raise InvalidPatch('Truncated BPS target read data')
@@ -237,7 +234,7 @@ class BPSPatch(
                     ))
                 case BPSActionID.SOURCE_COPY | BPSActionID.TARGET_COPY:
                     try:
-                        rdo_data = BEATS_INTEGER.unpack(tmp[consumed:])
+                        rdo_data = BEATS_INTEGER.unpack(body, offset + consumed)
                     except ValueError as error:
                         raise InvalidPatch('Invalid BPS relative offset') from error
 

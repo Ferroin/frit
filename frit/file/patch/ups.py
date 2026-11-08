@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch, read_at
+from .base import CreatablePatch, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -190,16 +190,16 @@ class UPSPatch(
 
         self._source_size = cast(int, header['source_size'])
         self._size = cast(int, header['target_size'])
+        check_limit(self._size, self._limits.max_output_size, 'UPS output')
+        body = data[:-UPS_TRAILER_SIZE]
         offset = header.size
         patch_offset = 0
 
-        while True:
-            tmp = data[offset:-UPS_TRAILER_SIZE]
-            if len(tmp) <= 0:
-                break
+        while offset < len(body):
+            check_limit(len(self._records) + 1, self._limits.max_records, 'UPS record count')
 
             try:
-                record = UPS_RECORD.unpack(tmp)
+                record = UPS_RECORD.unpack(body, offset)
             except ValueError:
                 raise InvalidPatch
 

@@ -22,8 +22,9 @@ from typing import TYPE_CHECKING, Final, cast
 import pytest
 
 from frit.file import open_file
+from frit.file.patch.base import PatchLimits
 from frit.file.patch.bps import BPSPatch
-from frit.file.patch.exceptions import InvalidSource, InvalidTarget
+from frit.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from frit.file.patch.ips import IPSPatch, IPSRecord, IPSRLERecord, _avoid_eof_marker, _select_variant
 from frit.types.format import FormatMatch
 
@@ -360,3 +361,17 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'abcd')) as attached:
             assert attached.seek(1) == 1
+
+
+@pytest.mark.parametrize('limits, message', (
+    (PatchLimits(max_records=1), 'IPS record count'),
+    (PatchLimits(max_output_size=3), 'IPS output'),
+))
+def test_limits(limits: PatchLimits, message: str, tmp_path: Path) -> None:
+    '''Record counts and output sizes beyond the configured limits are rejected.'''
+    path = tmp_path / 'patch.ips'
+    path.write_bytes(b'PATCH\x00\x00\x00\x00\x01x\x00\x00\x03\x00\x01yEOF')
+    with pytest.raises(InvalidPatch, match=message):
+        IPSPatch(path, limits=limits)
+    with IPSPatch(path, limits=PatchLimits(max_records=2, max_output_size=4)) as patch:
+        assert len(patch.records) == 2

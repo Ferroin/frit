@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 
 from frozendict import frozendict
 
-from .base import CreatablePatch, read_at
+from .base import CreatablePatch, check_limit, read_at
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
@@ -292,20 +292,22 @@ class IPSPatch(
         offset = 5
 
         while True:
-            if len(data[offset:]) < len(eof_marker):
+            if len(data) - offset < len(eof_marker):
                 raise InvalidPatch
 
             if data[offset:offset + len(eof_marker)] == eof_marker:
                 break
 
+            check_limit(len(self._records) + 1, self._limits.max_records, 'IPS record count')
+
             try:
-                d = rec_struct.unpack(data[offset:])
+                d = rec_struct.unpack(data, offset)
             except (ValueError, TypeError):
                 raise InvalidPatch
 
             if not d['data']:
                 try:
-                    d = rle_struct.unpack(data[offset:])
+                    d = rle_struct.unpack(data, offset)
                 except (ValueError, TypeError):
                     raise InvalidPatch
 
@@ -324,8 +326,11 @@ class IPSPatch(
             offset += d.size
 
         # Records may write past the end of the source, extending the patched file.
+        extent = max((record.range.stop for record in self._records), default=0)
+        check_limit(extent, self._limits.max_output_size, 'IPS output')
+
         if self._source_size is not None:
-            self._size = max(self._source_size, max((record.range.stop for record in self._records), default=0))
+            self._size = max(self._source_size, extent)
 
     def _attach(self: Self) -> None:
         if self._source is not None:
