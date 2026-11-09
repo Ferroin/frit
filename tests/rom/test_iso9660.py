@@ -309,7 +309,7 @@ def test_el_torito_ignored() -> None:
     assert not caught
 
 
-@pytest.mark.parametrize('mode', ('signature', 'terminator', 'primary', 'version', 'endian', 'block', 'truncated'))
+@pytest.mark.parametrize('mode', ('signature', 'terminator', 'primary', 'version', 'endian', 'block', 'volume_endian'))
 def test_invalid_volume(mode: str) -> None:
     data = volume()
     if mode == 'signature':
@@ -325,7 +325,7 @@ def test_invalid_volume(mode: str) -> None:
     elif mode == 'block':
         data[16 * BLOCK + 0x80:16 * BLOCK + 0x84] = both(3, 2)
     else:
-        data = data[:-1]
+        data[16 * BLOCK + 0x50] ^= 1
     with pytest.raises(ValueError):
         ISO9660Image(BytesIO(data))
 
@@ -530,3 +530,23 @@ def test_extent_offset() -> None:
     assert plain.extent_offset == 23 * BLOCK
     assert attrs.extent_offset == 26 * BLOCK
     assert ISO9660File(image, (), 'NONE').extent_offset is None
+
+
+def test_volume_larger_than_stream() -> None:
+    '''A Volume Space Size beyond the stream is accepted, but extents beyond it are still rejected.
+
+       This is a documented deviation from ECMA-119 8.4.8, for mixed-mode CDs whose recorded volume space size
+       covers tracks after the data track.'''
+    data = volume((record(b'INSIDE.;1', 23, 5), record(b'OUTSIDE.;1', 30, 5)))[:30 * BLOCK]
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data))
+
+    with pytest.raises(ValueError, match='outside image'):
+        len(image.children)
+
+    data = volume((record(b'INSIDE.;1', 23, 5),))[:24 * BLOCK]
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data))
+    inside = image.children['INSIDE']
+    assert isinstance(inside, ISO9660File)
+    assert inside.read() == b'hello'

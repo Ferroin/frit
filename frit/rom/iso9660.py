@@ -8,6 +8,13 @@
    file version suffixes and an empty final extension are removed. Directory records
    are scanned incrementally and cached, including unsuccessful lookups. Unsupported
    extensions contribute no names, permissions, links, or alternate file contents.
+
+   Deviation from ECMA-119: the Volume Space Size recorded in the volume descriptor
+   may exceed the size of the stream. On mixed-mode CDs, where the filesystem is in
+   a data track followed by audio tracks, the recorded size may cover the whole disc
+   rather than just the data track, as has been observed with PlayStation disc images.
+   Only the dual-endian encoding of the field is validated; instead, every file and
+   directory extent is checked against the size of the stream as it is read.
 '''
 
 from __future__ import annotations
@@ -114,9 +121,8 @@ class ISO9660Image(_Stream, ROMFSImage):
         if self._block_size < 0x200 or self._block_size & (self._block_size - 1) or 0x800 % self._block_size:
             raise ValueError('Invalid ISO 9660 logical block size')
         self._volume_sequence = self._both(selected, 0x7c, 2)
-        volume_size = self._both(selected, 0x50, 4) * self._block_size
-        if volume_size > size:
-            raise ValueError('Truncated ISO 9660 volume')
+        # The Volume Space Size is not compared with the stream size; see the module docstring.
+        self._both(selected, 0x50, 4)
         self._name = self._decode(selected[0x28:0x48]).rstrip(' \x00')
         if primary[8:0x28].rstrip() == b'APPLE COMPUTER, INC.':
             self._warn('Apple')
