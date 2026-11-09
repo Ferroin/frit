@@ -517,3 +517,16 @@ def test_directory_cycle() -> None:
         directory.children['UP']
     with pytest.raises(ValueError, match='refers to itself or an ancestor'):
         image.children['LOOP']
+
+
+def test_extent_offset() -> None:
+    '''ECMA-119 9.1.3 and 9.1.2: the extent starts after any extended attribute record blocks.'''
+    data = volume((record(b'PLAIN.;1', 23, 5), record(b'ATTRS.;1', 24, 5, attributes=2)))
+    image = ISO9660Image(ReadOnly(data))
+    plain = image.children['PLAIN']
+    attrs = image.children['ATTRS']
+    assert isinstance(plain, ISO9660File)
+    assert isinstance(attrs, ISO9660File)
+    assert plain.extent_offset == 23 * BLOCK
+    assert attrs.extent_offset == 26 * BLOCK
+    assert ISO9660File(image, (), 'NONE').extent_offset is None

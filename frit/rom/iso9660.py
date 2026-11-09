@@ -46,6 +46,11 @@ class ISO9660File(_FilesystemFile['ISO9660Image']):
     def __init__(self: Self, image: ISO9660Image, extents: tuple[_Extent, ...], name: str) -> None:
         super().__init__(image._source, image, extents, name)
 
+    @property
+    def extent_offset(self: Self) -> int | None:
+        '''Byte offset within the image of the start of the file's first extent, or None if no extent is recorded.'''
+        return self._extents[0].start if self._extents else None
+
 
 class ISO9660Directory(_Directory['ISO9660Image']):
     '''A directory whose children are read only when requested.
