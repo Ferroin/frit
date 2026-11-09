@@ -5,7 +5,9 @@
 
    The reference sectors are the raw Mode 1 sectors of the CHD fixtures, whose
    parity was generated as described in ECMA-130 Annex A and was confirmed
-   valid by chdman, which strips parity only from sectors that verify.
+   valid by chdman, which strips parity only from sectors that verify. Mode 2
+   Form 1 parity is computed with the header treated as zero (System
+   Description CD-ROM XA), unlike Mode 1 parity, which covers the header.
 '''
 
 from __future__ import annotations
@@ -45,3 +47,19 @@ def test_reference_sectors(chd_fixture: Callable[[str], BinaryIO]) -> None:
         damaged[0x81c:0x930] = bytes(0x114)
         regenerate(damaged)
         assert damaged == original
+
+
+def test_mode2_header_excluded_from_parity() -> None:
+    # With the header treated as zero, a Mode 2 sector with all-zero data has all-zero parity.
+    header = bytes((0x00, 0x02, 0x16, 0x02))
+    sector = bytearray(bytes(12) + header + bytes(2336))
+    regenerate(sector)
+    assert sector == SYNC + header + bytes(2336)
+
+
+def test_mode1_header_included_in_parity() -> None:
+    header = bytes((0x00, 0x02, 0x16, 0x01))
+    sector = bytearray(bytes(12) + header + bytes(2336))
+    regenerate(sector)
+    assert sector[:0x10] == SYNC + header
+    assert sector[0x81c:0x930] != bytes(0x114)

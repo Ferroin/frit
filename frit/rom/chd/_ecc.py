@@ -4,8 +4,11 @@
 '''CD-ROM sector sync and P/Q parity regeneration (ECMA-130 Annex A).
 
    The CHD CD codecs strip the sync pattern and P/Q parity from sectors whose
-   parity verified when compressed. Like MAME, the parity is regenerated over
-   the sector exactly as stored, without zeroing the Mode 2 header.
+   parity verified when compressed. Mode 1 parity covers the sector header, but
+   Mode 2 Form 1 parity is computed as though the 4-byte header were zero, so
+   that it remains valid when the header is rewritten (System Description CD-ROM
+   XA). The header of a Mode 2 sector is therefore zeroed while its parity is
+   regenerated, and then restored, as MAME does.
 '''
 
 from __future__ import annotations
@@ -56,7 +59,15 @@ def _block(data: memoryview, major_count: int, minor_count: int, major_mult: int
 
 
 def regenerate(sector: bytearray) -> None:
-    '''Restore the sync pattern and P/Q parity of a 2352-byte sector in place.'''
+    '''Restore the sync pattern and P/Q parity of a 2352-byte sector in place.
+
+       The sector mode is read from the header byte at offset 0xf.'''
     sector[0:0xc] = SYNC
+    header = bytes(sector[0xc:0x10])
+
+    if header[3] == 2:
+        sector[0xc:0x10] = bytes(4)
+
     sector[0x81c:0x8c8] = _block(memoryview(sector)[0xc:0x81c], 86, 24, 2, 86)
     sector[0x8c8:0x930] = _block(memoryview(sector)[0xc:0x8c8], 52, 43, 86, 88)
+    sector[0xc:0x10] = header
