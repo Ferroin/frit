@@ -13,12 +13,16 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.rom.base',
+    'frit.rom.cue',
+    'frit.rom.hash',
     'frit.types.frozen',
     'logging',
     'typing',
+    'zlib',
 )
 
 import logging
+import zlib
 
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -26,13 +30,38 @@ from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 from .base import ROM, ROMConverter, ROMPart, _ROMMeta
+from .cue import CUETrackType
+from .hash import DeferredHash, FullHash
 from ..types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from .hash import DeferredHash, FullHash
+    from collections.abc import Sequence
+
+    from .cue import CUETrack
+    from ..types.file import ROBinary
     from ..types.info import InfoDict
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+CD_USER_DATA_SIZE: Final = 0x800
+
+# Offset of the 2048 bytes of user data within each sector of a CD track, by track type. Raw Mode 1 sectors have a
+# 16-byte sync pattern and header, raw Mode 2 (CD-ROM XA) and CD-i sectors add an 8-byte subheader after that, and
+# 2336-byte sectors are raw sectors with the sync pattern and header removed (ECMA-130 section 14, and the System
+# Description CD-ROM XA).
+_USER_DATA_OFFSETS: Final = frozendict({
+    CUETrackType.MODE1_2048: 0,
+    CUETrackType.MODE1_2352: 0x10,
+    CUETrackType.MODE2_2048: 0,
+    CUETrackType.MODE2_2336: 0x8,
+    CUETrackType.MODE2_2352: 0x18,
+    CUETrackType.CDI_2336: 0x8,
+    CUETrackType.CDI_2352: 0x18,
+})
+
+# Disc numbers RetroArch's `cue_find_disc_number()` assigns to each letter after a `(Disc ` marker in a file name.
+_LIBRETRO_DISC_LETTERS: Final = frozendict({letter: index + 1 for index, letter in enumerate(b'ABCDEFGHI')})
+_LIBRETRO_DISC_MARKERS: Final = (b'(Disc ', b'(disc ', b'(Disk ', b'(disk ')
 
 
 @unique
@@ -129,6 +158,244 @@ OPTICAL_MEDIA_TYPES: Final = frozendict({
         sector_size=2048,
     ),
 })
+
+
+class CDUserData(ROMPart):
+    '''Read-only view of the 2048 bytes of user data in each sector of a CD data track.
+
+       User data is located using the track type, as described for `_USER_DATA_OFFSETS`. Cooked 2048-byte tracks
+       are passed through unchanged. Mode 2 Form 2 sectors are read as though they were Form 1 sectors, so only the
+       first 2048 bytes of their 2324 bytes of user data are exposed, which is how CD-ROM XA filesystem structures
+       and executables are read by most software. A trailing partial sector is ignored.
+
+       Seeking past the end is allowed, and reads there return no data. Seeking to a negative position raises
+       ValueError. Tracks without 2048-byte user data, such as audio tracks, raise ValueError.'''
+    __slots__ = (
+        '__name',
+        '__offset',
+        '__position',
+        '__sector_size',
+        '__size',
+        '__track',
+    )
+
+    def __init__(self: Self, track: CUETrack, /, *, name: str | None = None) -> None:
+        if track.track_type not in _USER_DATA_OFFSETS:
+            raise ValueError(f'{track.track_type} tracks do not contain 2048-byte user data')
+
+        self.__track = track
+        self.__name = track.name if name is None else name
+        self.__offset = _USER_DATA_OFFSETS[track.track_type]
+        self.__sector_size = track.sector_size
+        self.__size = track.size // self.__sector_size * CD_USER_DATA_SIZE
+        self.__position = 0
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.__size - self.__position)
+        count = remaining if size < 0 else min(size, remaining)
+
+        if self.__sector_size == CD_USER_DATA_SIZE:
+            self.__track.seek(self.__position)
+            ret = self.__track.read(count)
+            self.__position += len(ret)
+            return ret
+
+        chunks = []
+
+        while count:
+            sector, within = divmod(self.__position, CD_USER_DATA_SIZE)
+            length = min(count, CD_USER_DATA_SIZE - within)
+            self.__track.seek(sector * self.__sector_size + self.__offset + within)
+            chunks.append(self.__track.read(length))
+            self.__position += length
+            count -= length
+
+        return b''.join(chunks)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self.__position + offset
+            case 2:
+                position = self.__size + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+
+        if position < 0:
+            raise ValueError('Negative seek position')
+
+        self.__position = position
+        return position
+
+    def tell(self: Self) -> int:
+        return self.__position
+
+    @property
+    def size(self: Self) -> int:
+        return self.__size
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+
+class ConcatenatedROMPart(ROMPart):
+    '''Read-only view of several binary streams placed one after another.
+
+       The size of each stream is determined once, when the view is created, by seeking to its end. The positions
+       of the streams are not preserved. Seeking past the end is allowed, and reads there return no data. Seeking to
+       a negative position raises ValueError. A stream that ends early while being read raises ValueError.'''
+    __slots__ = (
+        '__name',
+        '__position',
+        '__sizes',
+        '__streams',
+    )
+
+    def __init__(self: Self, streams: Sequence[ROBinary], /, *, name: str) -> None:
+        self.__streams = tuple(streams)
+        self.__sizes = tuple(stream.seek(0, 2) for stream in self.__streams)
+        self.__name = name
+        self.__position = 0
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.size - self.__position)
+        count = remaining if size < 0 else min(size, remaining)
+        offset = self.__position
+        chunks = []
+
+        for stream, length in zip(self.__streams, self.__sizes, strict=True):
+            if not count:
+                break
+
+            if offset >= length:
+                offset -= length
+                continue
+
+            stream.seek(offset)
+
+            while count and offset < length:
+                data = stream.read(min(count, length - offset))
+
+                if not data:
+                    raise ValueError('Truncated stream data')
+
+                chunks.append(data)
+                offset += len(data)
+                count -= len(data)
+                self.__position += len(data)
+
+            offset = 0
+
+        return b''.join(chunks)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self.__position + offset
+            case 2:
+                position = self.size + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+
+        if position < 0:
+            raise ValueError('Negative seek position')
+
+        self.__position = position
+        return position
+
+    def tell(self: Self) -> int:
+        return self.__position
+
+    @property
+    def size(self: Self) -> int:
+        return sum(self.__sizes)
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+
+def libretro_disc_suffix(name: str) -> str:
+    '''The multi-disc suffix RetroArch appends to a disc serial number based on the name of the file it was read from.
+
+       This replicates `cue_append_multi_disc_suffix()` from RetroArch\'s `tasks/task_database_cue.c`. The first
+       of the markers `(Disc `, `(disc `, `(Disk `, and `(disk ` found in the name, checked in that order, selects
+       the character following it. The letters A through I, in either case, give the disc numbers 1 through 9.
+       Any other character gives its character code minus that of `0`, so `2` gives 2, but `J` gives 26. A
+       disc number of at least 1 produces a suffix of a hyphen followed by one less than the disc number. Names
+       are compared as UTF-8, and bytes outside the ASCII range give no suffix, as RetroArch uses signed
+       characters for this calculation on the platforms it is normally built for.'''
+    data = name.encode('utf-8', 'surrogateescape')
+
+    for marker in _LIBRETRO_DISC_MARKERS:
+        index = data.find(marker)
+
+        if index >= 0:
+            break
+    else:
+        return ''
+
+    position = index + len(marker)
+    character = data[position] if position < len(data) else 0
+    upper = character & ~0x20 if 0x61 <= character <= 0x7a else character
+    number = _LIBRETRO_DISC_LETTERS.get(upper, character - 0x30 if character < 0x80 else 0)
+
+    return f'-{number - 1}' if number >= 1 else ''
+
+
+class LibRetroSerial(
+    DeferredHash,
+    name='Disc serial number, or CRC32 of the primary data track',
+):
+    '''Deferred hash for the libretro playlist ID of an optical-media ROM.
+
+       RetroArch identifies disc images by their serial number when it can detect one, recording the ID as
+       `<serial><disc suffix>|serial`, where the disc suffix is as described for libretro_disc_suffix(). When no
+       serial number is detected, it falls back to the CRC32 of the primary data track, recorded as `<CRC32>|crc`
+       with the CRC32 written as 8 uppercase hexadecimal digits.
+
+       The serial number, the name the disc suffix is derived from, and the primary data track are obtained from
+       the `_libretro_serial`, `_libretro_source`, and `_libretro_crc_data` properties of the OpticalROM. If no
+       serial number is detected and no primary data track is available, the value is `Not Supported`.'''
+    __slots__ = (
+        '__value',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        if not isinstance(rom, OpticalROM):
+            raise TypeError('LibRetroSerial can only hash optical-media ROMs')
+
+        serial = rom._libretro_serial
+
+        if serial is not None:
+            self.__value = f'{serial}{libretro_disc_suffix(rom._libretro_source)}|serial'
+            return
+
+        data = rom._libretro_crc_data
+
+        if data is None:
+            self.__value = 'Not Supported'
+            return
+
+        crc = 0
+        data.seek(0)
+
+        while block := data.read(0x10_0000):
+            crc = zlib.crc32(block, crc)
+
+        self.__value = f'{crc:08X}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -268,6 +535,29 @@ class OpticalROM(
             'serial': self.serial,
             'tracks': len([x for x in self.keys() if x.startswith('track')]),
         }
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        '''The serial number RetroArch detects for the ROM, without any multi-disc suffix, or None if it detects none.
+
+           Used by LibRetroSerial. Defaults to the `serial` property. Subclasses should override this if RetroArch's
+           serial number detection for the platform differs from the `serial` property.'''
+        return self.serial
+
+    @property
+    def _libretro_source(self: Self) -> str:
+        '''The name of the file RetroArch reads the serial number from, used to derive the multi-disc suffix.
+
+           Used by LibRetroSerial. Defaults to the path used to load the ROM.'''
+        return str(self.path)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        '''The data RetroArch computes a CRC32 of when it detects no serial number, or None if there is none.
+
+           Used by LibRetroSerial. Defaults to None. Subclasses should override this to provide the primary data
+           track of the ROM, as RetroArch reads it.'''
+        return None
 
     @property
     def media(self: Self) -> OpticalMedia:

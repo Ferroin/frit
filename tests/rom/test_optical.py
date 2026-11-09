@@ -4,31 +4,45 @@
 '''Tests for the optical-media ROM base class and its format metadata.
 
    Sector sizes are checked against ECMA-130 (CD-ROM, 2352 bytes per raw
-   sector) and ECMA-267 (DVD-ROM, 2048 bytes of user data per sector).'''
+   sector) and ECMA-267 (DVD-ROM, 2048 bytes of user data per sector).
+   User data offsets follow ECMA-130 section 14 for Mode 1 sectors and the
+   CD-ROM XA subheader layout for Mode 2 sectors. The libretro ID cases follow
+   `cue_append_multi_disc_suffix()` and `cue_find_disc_number()` in RetroArch's
+   `tasks/task_database_cue.c`, and the `|serial` and `%08lX|crc` ID formats
+   written by `database_info_list_iterate_found_match()` in
+   `tasks/task_database.c`.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.registry',
     'frit.rom.base',
+    'frit.rom.cue',
     'frit.rom.hash',
     'frit.rom.optical',
     'frit.types.format',
     'frit.types.frozen',
+    'io',
     'pathlib',
     'pytest',
     'typing',
+    'zlib',
 )
 
+import zlib
+
+from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from frit.registry import FORMAT_REGISTRY
-from frit.rom.base import ROM, ROMPart
+from frit.rom.base import ROM, ROMFile, ROMPart
+from frit.rom.cue import CUETrack, CUETrackType
 from frit.rom.hash import LibRetroCRC, RAHeaderlessMD5
-from frit.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia, OpticalROM, _OpticalROMMeta
+from frit.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LibRetroSerial,
+                              OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 from frit.types.format import FormatMatch
 from frit.types.frozen import frozendict
 
@@ -160,3 +174,167 @@ def test_instance_media_and_info(monkeypatch: pytest.MonkeyPatch) -> None:
         'serial': 'TEST-00001',
         'tracks': 0,
     }
+
+
+def _sector(index: int, size: int, offset: int) -> bytes:
+    '''A sector with recognizable framing before and after 2048 bytes of user data at the given offset.'''
+    user = bytes((index + i) % 251 for i in range(0x800))
+    return b'\xee' * offset + user + b'\xdd' * (size - offset - 0x800)
+
+
+@pytest.mark.parametrize('mode, offset', (
+    (CUETrackType.MODE1_2048, 0),
+    (CUETrackType.MODE1_2352, 16),
+    (CUETrackType.MODE2_2048, 0),
+    (CUETrackType.MODE2_2336, 8),
+    (CUETrackType.MODE2_2352, 24),
+    (CUETrackType.CDI_2336, 8),
+    (CUETrackType.CDI_2352, 24),
+))
+def test_cd_user_data(mode: CUETrackType, offset: int) -> None:
+    '''User data is extracted from each sector, and a trailing partial sector is ignored.'''
+    raw = b''.join(_sector(index, mode.sector_size, offset) for index in range(3)) + b'\xcc' * 5
+    track = CUETrack(BytesIO(raw), start=0, size=len(raw), number=1, track_type=mode)
+    view = CDUserData(track)
+    expected = b''.join(_sector(index, 0x800, 0) for index in range(3))
+
+    assert view.name == 'Track 01'
+    assert CDUserData(track, name='Data').name == 'Data'
+    assert view.size == 3 * 0x800
+    assert view.read() == expected
+    assert view.read() == b''
+    assert view.seek(0x7fe) == 0x7fe
+    assert view.read(4) == expected[0x7fe:0x802]
+    assert view.tell() == 0x802
+    assert view.seek(-2, 1) == 0x800
+    assert view.seek(-1, 2) == 3 * 0x800 - 1
+    assert view.read(10) == expected[-1:]
+    assert view.seek(10 * 0x800) == 10 * 0x800
+    assert view.read() == b''
+
+    for position, whence in ((-1, 0), (-0x2000, 2), (0, 3)):
+        with pytest.raises(ValueError):
+            view.seek(position, whence)
+
+
+@pytest.mark.parametrize('mode', (CUETrackType.AUDIO, CUETrackType.CDG, CUETrackType.MODE2_2324))
+def test_cd_user_data_requires_2048_byte_user_data(mode: CUETrackType) -> None:
+    track = CUETrack(BytesIO(bytes(mode.sector_size)), start=0, size=mode.sector_size, number=1, track_type=mode)
+
+    with pytest.raises(ValueError, match='do not contain 2048-byte user data'):
+        CDUserData(track)
+
+
+class _Chunked(BytesIO):
+    '''Returns at most three bytes per read, as permitted for binary streams.'''
+    __slots__ = ()
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        return super().read(3 if size is None or size < 0 else min(size, 3))
+
+
+def test_concatenated_rom_part() -> None:
+    part = ConcatenatedROMPart((_Chunked(b'abcdef'), BytesIO(b''), BytesIO(b'ghij')), name='joined')
+
+    assert part.name == 'joined'
+    assert part.size == 10
+    assert part.read() == b'abcdefghij'
+    assert part.read() == b''
+    assert part.seek(4) == 4
+    assert part.read(4) == b'efgh'
+    assert part.tell() == 8
+    assert part.seek(-1, 1) == 7
+    assert part.seek(-3, 2) == 7
+    assert part.read(100) == b'hij'
+    assert part.seek(50) == 50
+    assert part.read() == b''
+
+    for position, whence in ((-1, 0), (-11, 2), (0, 3)):
+        with pytest.raises(ValueError):
+            part.seek(position, whence)
+
+
+def test_concatenated_rom_part_truncated() -> None:
+    stream = BytesIO(b'abcdef')
+    part = ConcatenatedROMPart((stream,), name='joined')
+    stream.truncate(2)
+
+    with pytest.raises(ValueError, match='Truncated'):
+        part.read()
+
+
+@pytest.mark.parametrize('name, suffix', (
+    ('Game.bin', ''),
+    ('Game (Disc 1).bin', '-0'),
+    ('Game (Disc 2).bin', '-1'),
+    ('Game (disc 3).bin', '-2'),
+    ('Game (Disk 4).bin', '-3'),
+    ('Game (disk 9).bin', '-8'),
+    ('Game (Disc A).bin', '-0'),
+    ('Game (Disc i).bin', '-8'),
+    ('Game (Disc J).bin', '-25'),
+    ('Game (Disc 0).bin', ''),
+    ('Game (Disc ).bin', ''),
+    ('Game (Disc ', ''),
+    ('Game (Disc \u00e9).bin', ''),
+    ('Game (disk 2) (Disc 3).bin', '-2'),
+    ('/roms/Set (Disc 2)/Game.bin', '-1'),
+))
+def test_libretro_disc_suffix(name: str, suffix: str) -> None:
+    assert libretro_disc_suffix(name) == suffix
+
+
+def _libretro_rom(serial: str | None, path: str, crc_data: ROMPart | None) -> ROM:
+    class LibRetro(_Concrete, meta=_OpticalROMMeta, media_types=_CD, **_KWARGS):
+        __slots__ = ()
+
+        @property
+        def _libretro_serial(self: Self) -> str | None:
+            return serial
+
+        @property
+        def _libretro_crc_data(self: Self) -> ROMPart | None:
+            return crc_data
+
+    return LibRetro(Path(path))
+
+
+def test_libretro_serial_with_serial() -> None:
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom('SLUS-00001', 'Game (Disc 2).cue', None))
+
+    assert libretro.value == 'SLUS-00001-1|serial'
+
+
+def test_libretro_serial_crc_fallback() -> None:
+    data = bytes(range(256)) * 0x2000
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom(None, 'Game (Disc 2).cue', ROMFile(file=BytesIO(data), name='track')))
+
+    assert libretro.value == f'{zlib.crc32(data):08X}|crc'
+    assert libretro.value.split('|')[0].isupper()
+
+
+def test_libretro_serial_not_supported() -> None:
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom(None, 'Game.cue', None))
+
+    assert libretro.value == 'Not Supported'
+
+
+def test_libretro_serial_requires_optical_rom() -> None:
+    with pytest.raises(TypeError, match='optical-media'):
+        LibRetroSerial().update(cast(ROM, object()))
+
+
+def test_libretro_defaults() -> None:
+    '''By default, the serial number and path of the ROM are used, and no CRC32 fallback data is available.'''
+    rom = _define(_CD)(Path('dir/Game (Disc 1).cue'))
+
+    assert rom._libretro_serial == 'TEST-00001'
+    assert rom._libretro_source == str(Path('dir/Game (Disc 1).cue'))
+    assert rom._libretro_crc_data is None
+
+    libretro = LibRetroSerial()
+    libretro.update(rom)
+    assert libretro.value == 'TEST-00001-0|serial'
