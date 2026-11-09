@@ -126,15 +126,18 @@ class _Region(ROMPart):
 
 
 class CUETrack(_Region):
-    '''Raw track data, bounded to exclude adjacent tracks and stored pregaps.'''
-    __slots__ = ('_number', '_track_type')
+    '''Raw track data, bounded to exclude adjacent tracks and stored pregaps.
 
-    def __init__(self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType) -> None:
+       `file_name` is the name given by the FILE command containing the track, exactly as written in the sheet.'''
+    __slots__ = ('_number', '_track_type', '_file_name')
+
+    def __init__(self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType, file_name: str = '') -> None:
         if start < 0 or size <= 0 or not 1 <= number <= 99:
             raise ValueError('Invalid CUE track region')
         super().__init__(file, start=start, size=size, name=f'Track {number:02}')
         self._number = number
         self._track_type = track_type
+        self._file_name = file_name
 
     @property
     def number(self: Self) -> int:
@@ -147,6 +150,10 @@ class CUETrack(_Region):
     @property
     def sector_size(self: Self) -> int:
         return self.track_type.sector_size
+
+    @property
+    def file_name(self: Self) -> str:
+        return self._file_name
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -258,7 +265,9 @@ def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
         # Include pregap bytes in alignment validation, even though they are not exposed.
         if group.file_type in ('BINARY', 'MOTOROLA') and (end - boundary) % spec.track_type.sector_size:
             raise ValueError('CUE file is not aligned to track sector size')
-        tracks.append(CUETrack(source, start=start, size=end - start, number=spec.number, track_type=spec.track_type))
+        tracks.append(CUETrack(
+            source, start=start, size=end - start, number=spec.number, track_type=spec.track_type, file_name=group.name,
+        ))
     return tuple(tracks)
 
 

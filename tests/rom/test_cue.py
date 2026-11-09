@@ -303,3 +303,16 @@ def test_source_truncated_after_parsing() -> None:
     data.truncate(0)
     with pytest.raises(ValueError, match='Truncated'):
         image.tracks[0].read()
+
+
+def test_track_file_names() -> None:
+    '''Each track records the FILE name containing it, exactly as written in the sheet.'''
+    image = sheet('''FILE "Disc (Track 1).bin" BINARY
+    TRACK 01 MODE2/2352
+      INDEX 01 00:00:00
+FILE audio.bin BINARY
+    TRACK 02 AUDIO
+      INDEX 01 00:00:00
+''', {'Disc (Track 1).bin': BytesIO(b'A' * 2352), 'audio.bin': BytesIO(b'B' * 2352)})
+    assert tuple(track.file_name for track in image.tracks) == ('Disc (Track 1).bin', 'audio.bin')
+    assert CUETrack(BytesIO(b'A'), start=0, size=1, number=1, track_type=CUETrackType.AUDIO).file_name == ''
