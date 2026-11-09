@@ -172,6 +172,7 @@ class ROMFSFile(ROMPart):
     '''Base class representing a file within a ROMFSImage.'''
     __slots__ = ()
 
+    @property
     @abstractmethod
     def fs_image(self: Self) -> ROMFSImage:
         '''The ROMFSImage that contains this file.'''

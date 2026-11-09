@@ -164,6 +164,7 @@ class _FilesystemFile[Image: ROMFSImage](_Stream, ROMFSFile):
         super().__init__(source, extents, name)
         self._image = image
 
+    @property
     def fs_image(self: Self) -> Image:
         return self._image
 

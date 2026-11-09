@@ -135,7 +135,7 @@ def test_levels_one_two_and_streams(name: bytes) -> None:
     child = children[key]
     assert isinstance(child, ISO9660File)
     assert isinstance(child, ROMFSFile)
-    assert child.fs_image() is image
+    assert child.fs_image is image
     assert child.name == key
     assert child.size == 5
     count = len(source.reads)

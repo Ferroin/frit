@@ -236,7 +236,7 @@ def test_revisions_and_main_api(revision: int, extended: bool) -> None:
     child = image.children['hello.txt']
     assert isinstance(child, UDFFile)
     assert isinstance(child, ROMFSFile)
-    assert child.fs_image() is image
+    assert child.fs_image is image
     assert child.name == 'hello.txt'
     assert child.size == 5
     assert child.tell() == 0
