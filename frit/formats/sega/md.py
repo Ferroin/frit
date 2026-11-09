@@ -75,10 +75,10 @@ MD_HEADER_REGEX: Final = re.compile(rb'''
 .{16}                      # Device/feature support list (optional)
 \0{4}                      # ROM start address
 .{4}                       # ROM end address
-.{4}                       # RAM start address
-\0\xff{3}                  # RAM end address
+.\xff\0{2}                 # RAM start address (high byte ignored)
+.\xff{3}                   # RAM end address (high byte ignored)
 ([ ]{2}.{10}|RA.{10}|\0{12}) # Extra memory field
-([ ]{12}|MO.{6}[,.].{3})   # Modem support
+[ -~]{12}                  # Modem support
 .{40}                      # Padding
 .{3}                       # Region support code
 .{13}                      # Padding
@@ -705,7 +705,8 @@ class MDHeader(
         ),
         HeaderDataMeta(
             name='RAM Start Address',
-            validator=lambda x: (True, '') if x == 0xff_0000 else (False, 'RAM Start Address is not 0x00FF0000'),
+            validator=validate_via_header_regex,
+            must_validate=True,
         ),
         HeaderDataMeta(
             name='RAM End Address',
@@ -798,12 +799,16 @@ class MDHeader(
        - 4 bytes for the ROM start address in the memory map (always 0x00000000)
        - 4 bytes for the ROM end address in the memory map
        - 4 bytes for the RAM start address in the memory map (always 0x00FF0000)
-         Other values are accepted, but fail validation.
        - 4 bytes for the RAM end address in the memory map (always 0x00FFFFFF)
+         Only the low 24 bits of the RAM addresses are checked, since
+         the 68000 ignores the high byte of addresses. Some cartridges
+         use 0xFFFF0000 and 0xFFFFFFFF instead.
        - 12 bytes for information about extra memory on the cartridge
          A field filled with NUL bytes is treated the same as one filled
          with spaces, indicating no extra memory.
        - 12 bytes for information about modem support
+         Any printable ASCII is accepted. Values other than spaces or
+         the documented modem layout fail validation.
        - 40 bytes of padding
        - 3 bytes for information about supported regions
          Arbitrary bytes are accepted, but are treated as an invalid region.
@@ -819,8 +824,8 @@ class MDHeader(
          max size of the ROM region of the memory map)
        - The ROM start address and RAM end address are valid
 
-       An unrecognized software type, a RAM start address other than
-       0x00FF0000, or an invalid region only cause the corresponding
+       An unrecognized software type, an invalid modem support field,
+       or an invalid region only cause the corresponding
        data to fail validation, and do not prevent the header from
        matching.'''
     __slots__ = ()

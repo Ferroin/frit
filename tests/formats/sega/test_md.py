@@ -284,7 +284,8 @@ def test_special_platform_selection(format_class: type[FlatROM], field: str, val
 
 def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: bytes = b'GM 00000000-00', system: bytes = b'SEGA MEGA DRIVE ',
               devices: bytes = b'J'.ljust(16, b' '), extra_memory: bytes = b' ' * 12, ram_start: bytes = bytes.fromhex('00ff0000'),
-              region: bytes = b'JUE', name: str = 'synthetic.md') -> Path:
+              region: bytes = b'JUE', name: str = 'synthetic.md', ram_end: bytes = bytes.fromhex('00ffffff'),
+              modem: bytes = b' ' * 12) -> Path:
     '''Write a zero-filled Mega Drive cartridge with the given header field values.'''
     data = bytearray(0x400)
     data[0x100:0x200] = b' ' * 0x100
@@ -298,8 +299,9 @@ def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: by
     data[0x1a0:0x1a4] = b'\0' * 4
     data[0x1a4:0x1a8] = (len(data) - 1).to_bytes(4, 'big')
     data[0x1a8:0x1ac] = ram_start
-    data[0x1ac:0x1b0] = bytes.fromhex('00ffffff')
+    data[0x1ac:0x1b0] = ram_end
     data[0x1b0:0x1bc] = extra_memory
+    data[0x1bc:0x1c8] = modem
     data[0x1f0:0x1f3] = region
     path = tmp_path / name
     path.write_bytes(data)
@@ -439,13 +441,32 @@ def test_null_extra_memory(extra_memory: bytes, matches: bool, tmp_path: Path) -
 
 
 # The layouts below are not covered by https://plutiedev.com/rom-header, so these cases follow the implementation.
-@pytest.mark.parametrize('ram_start, match', (
-    (bytes.fromhex('00ff0000'), FormatMatch.FULL_MATCH),
-    (bytes.fromhex('ffff0000'), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+# The layouts below are not covered by https://plutiedev.com/rom-header, so these cases follow the implementation.
+@pytest.mark.parametrize('ram_start, ram_end, match', (
+    ('00ff0000', '00ffffff', FormatMatch.FULL_MATCH),
+    ('ffff0000', 'ffffffff', FormatMatch.FULL_MATCH),
+    ('12ff0000', '34ffffff', FormatMatch.FULL_MATCH),
+    ('00fe0000', '00ffffff', FormatMatch.BAD_STRUCTURE),
+    ('00ff0001', '00ffffff', FormatMatch.BAD_STRUCTURE),
+    ('00ff0000', '00fffffe', FormatMatch.BAD_STRUCTURE),
 ))
-def test_ram_start_not_required(ram_start: bytes, match: FormatMatch, tmp_path: Path) -> None:
-    '''A RAM start address other than 0x00FF0000 MUST fail validation without preventing a match.'''
-    assert MegaDrive.file_match(_write_md(tmp_path, ram_start=ram_start)) == match
+def test_ram_address_high_byte_ignored(ram_start: str, ram_end: str, match: FormatMatch, tmp_path: Path) -> None:
+    '''RAM addresses MUST have correct low 3 bytes, while the high byte is ignored.'''
+    path = _write_md(tmp_path, ram_start=bytes.fromhex(ram_start), ram_end=bytes.fromhex(ram_end))
+    assert MegaDrive.file_match(path) == match
+
+
+@pytest.mark.parametrize('modem, match', (
+    (b' ' * 12, FormatMatch.FULL_MATCH),
+    (b'MOTEST12,320', FormatMatch.FULL_MATCH),
+    (b'SEGAJUE     ', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'    Multi La', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'\0' * 12, FormatMatch.BAD_STRUCTURE),
+    (b'\xff' + b' ' * 11, FormatMatch.BAD_STRUCTURE),
+))
+def test_modem_printable(modem: bytes, match: FormatMatch, tmp_path: Path) -> None:
+    '''Any printable ASCII modem field MUST match, with undocumented values failing validation.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, modem=modem)) == match
 
 
 @pytest.mark.parametrize('system, expected', (
