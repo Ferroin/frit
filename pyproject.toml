@@ -24,6 +24,9 @@ libarchive = [
 cli = [
     "click~=8.5.0"
 ]
+chd = [
+    "av~=19.0.2"
+]
 
 [tool.poetry.scripts]
 frit = "frit.__main__:main"
