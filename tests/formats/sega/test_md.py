@@ -180,6 +180,9 @@ def test_software_codes(prefix: bytes, expected: md.MDSoftwareType, header_facto
     (b'J E', 9),
     (b'?  ', 2),
     (b'J?E', 11),
+    (b'F  ', 13),
+    (b'A  ', 8),
+    (b'2  ', 0),
 ))
 def test_regions(raw: bytes, expected: int, header_factory: HeaderFactory) -> None:
     '''Both region formats MUST decode their documented flags and reject invalid codes.'''
@@ -325,6 +328,9 @@ def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: by
     (b'(C)ABC 1991 MARC', 'ABC', '1991', 'MARC'),
     (b'(C) T-99        ', 'T-99', None, None),
     (b'(C)ABCD         ', 'ABCD', None, None),
+    (b'T-99 1991.JUL   ', 'T-99', '1991', 'JUL'),
+    (b'T-9991993.DEC   ', 'T-999', '1993', 'DEC'),
+    (b'ABCD            ', 'ABCD', None, None),
 ))
 def test_copyright_variants(
     copyright: bytes, publisher: str, year: str | None, month: str | None, tmp_path: Path, header_factory: HeaderFactory,
@@ -349,7 +355,8 @@ def test_copyright_unmatched(header_factory: HeaderFactory) -> None:
 
 
 @pytest.mark.parametrize('copyright', (
-    b'(C)T_99 1994.APR', b'(C)TEST 1994.N1V', b'(C)TEST 1994-NOV', b'(C)T-9991993.D3C', b'(C)SEGA 1994.05 ', b'(C)ABCD   1994  ',
+    b'(C)T_99 1994.APR', b'(C)TEST 1994.N1V', b'T-99 1991.JULXYZ', b'(c)TEST 1994.APR',
+    b'(C)TEST 1994-NOV', b'(C)T-9991993.D3C', b'(C)SEGA 1994.05 ', b'(C)ABCD   1994  ',
 ))
 def test_copyright_rejected(copyright: bytes, tmp_path: Path) -> None:
     '''Copyright fields outside the accepted variants MUST NOT match.'''

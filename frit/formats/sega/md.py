@@ -62,12 +62,13 @@ _MD_COPYRIGHT_LAYOUTS: Final = (
     rb'(?P<publisher>[ A-Z0-9-]{5})[ ]{8}',
 )
 _MD_COPYRIGHT_REGEXES: Final = tuple(map(lambda x: re.compile(x, re.DOTALL), _MD_COPYRIGHT_LAYOUTS))
+_MD_COPYRIGHT_PATTERN: Final = rb'(?:' + rb'|'.join(map(lambda x: re.sub(rb'\(\?P<\w+>', rb'(?:', x), _MD_COPYRIGHT_LAYOUTS)) + rb')'
 
 MD_HEADER_REGEX: Final = re.compile(rb'''
 (SEGA[ _][A-Z0-9 _]{11}|[ ]SEGA[ _][A-Z0-9 _]{10}) # SEGA text and system type, optionally shifted by 1 byte
-\(C\)                      # Copyright sign
-''' + rb'(?:' + rb'|'.join(map(lambda x: re.sub(rb'\(\?P<\w+>', rb'(?:', x), _MD_COPYRIGHT_LAYOUTS)) + rb''')
-                           # Publisher ID, copyright year, and release month
+(?:\(C\)''' + _MD_COPYRIGHT_PATTERN + rb'|' + _MD_COPYRIGHT_PATTERN + rb'''[ ]{3})
+                           # Copyright sign, publisher ID, copyright year, and release month,
+                           # or the same without the copyright sign, shifted left by 3 bytes
 .{48}                      # Domestic game title (Shift-JIS)
 .{48}                      # Overseas game title (Shift-JIS)
 [\0 -~]{14}                # Software type, serial number, and revision (layout varies)
@@ -309,12 +310,14 @@ def _parse_md_rom_version(header: BaseHeader) -> int | None:
 def _parse_md_copyright_part(part: str) -> Callable[[BaseHeader], str | None]:
     '''Factory for parsers of parts of a Sega MD cartridge header copyright field.
 
-       The field is matched against each layout in `_MD_COPYRIGHT_LAYOUTS`
-       in order, and the named part of the first matching layout is
+       The 13 bytes following the `(C)` copyright sign, or the first 13
+       bytes if the copyright sign is missing, are matched against each
+       layout in `_MD_COPYRIGHT_LAYOUTS` in order, and the named part of the first matching layout is
        returned with separators and padding removed. None is returned if
        no layout matches or the matching layout lacks the part.'''
     def f(header: BaseHeader) -> str | None:
-        raw = header.fields.get_value(bytes, 'Copyright and Release Date')[3:]
+        field = header.fields.get_value(bytes, 'Copyright and Release Date')
+        raw = field[3:] if field.startswith(b'(C)') else field[:13]
 
         for regex in _MD_COPYRIGHT_REGEXES:
             if (m := regex.fullmatch(raw)) is not None:
@@ -484,15 +487,15 @@ def _parse_region(header: BaseHeader) -> MDRegion:
        - ‘New’ style, which uses a single hexadecimal digit as an
          ASCII character to represent a bitfield of regions:
            - Bit 0 is Japan
-           - Bit 1 is an invalid region
+           - Bit 1 is unused and ignored (many cartridges use `F` to
+             indicate all regions)
            - Bit 2 is Americas
            - Bit 3 is Europe
 
        The questionable design of the new style means that a single `E`
        in the first character is ambiguous (Europe in the old style,
-       all regions except Japan in the new style). Because the new style
-       interpretation of this case would indicate an invalid region,
-       it is always interpreted using the old style.
+       Americas and Europe in the new style). It is always interpreted
+       using the old style.
 
        As usual this field is padded with ASCII spaces. Any other bytes
        in the field are flagged as an invalid region.'''
@@ -510,7 +513,7 @@ def _parse_region(header: BaseHeader) -> MDRegion:
                 return MDRegion.EUROPE
             case _:
                 try:
-                    return MDRegion(int(chr(region[0]), 16))
+                    return MDRegion(int(chr(region[0]), 16) & ~MDRegion.INVALID.value)
                 except ValueError:
                     return MDRegion.INVALID
     else:
@@ -781,7 +784,9 @@ class MDHeader(
          separator. Others use a three or five character publisher
          ID, omit the space after the publisher ID, use a numeric month,
          or contain no date at all. The accepted layouts are listed in
-         `_MD_COPYRIGHT_LAYOUTS`.
+         `_MD_COPYRIGHT_LAYOUTS`. Some cartridges omit the copyright
+         symbol, with the rest of the field shifted left by 3 bytes and
+         padded with spaces.
        - 48 Shift-JIS encoded bytes for the ‘domestic’ (Japanese) title for the game
        - 48 Shift-JIS encoded bytes for the ‘overseas’ (International) title for the game
        - 14 bytes for the serial number, consisting of:
@@ -818,7 +823,8 @@ class MDHeader(
 
        When validating the header, this class checks that:
        - The exact bytes `SEGA` are present at the start of the header
-       - The ASCII copyright symbol at bytes 17-19 is valid
+       - The copyright field matches an accepted layout, with or without
+         the ASCII copyright symbol
        - The system type is a recognized value
        - The ROM end address is no larger than 0x003FFFFF (this is the
          max size of the ROM region of the memory map)
