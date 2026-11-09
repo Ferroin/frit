@@ -1,0 +1,298 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for CHD header, map, metadata, and hunk handling.
+
+   Files are constructed by the builder helper following the layouts in
+   MAME's src/lib/util/chd.cpp and chd.h, which was cross-checked against
+   chdman 0.284. Parent references in v3/v4 maps are hunk numbers, while v5
+   parent references are in units of the header's unit size.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'binascii',
+    'compression',
+    'frit.rom.chd.file',
+    'io',
+    'pytest',
+    'struct',
+    'tests.rom.chd.builder',
+    'typing',
+    'zlib',
+)
+
+import struct
+import zlib
+
+from binascii import crc_hqx
+from compression import zstd
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.rom.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CHDLogicalFile, ChecksumType, HunkStorage, read_header
+
+from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final
+
+HUNK: Final = 0x100
+A: Final = b'A' * HUNK
+B: Final = bytes(range(256))
+PARENT_SHA1: Final = b'\x11' * 20
+PARENT_MD5: Final = b'\x22' * 16
+
+
+def legacy(version: int, hunks: Sequence[LegacyHunk], *, parent: CHDFile | None = None, flags: int = 0, compression: int = 1,
+           metadata: Sequence[tuple[bytes, bytes]] = (), logical_bytes: int | None = None) -> CHDFile:
+    data = build_legacy(
+        version, hunk_bytes=HUNK, hunks=hunks, flags=flags, compression=compression, metadata=metadata, logical_bytes=logical_bytes,
+        parent_sha1=PARENT_SHA1 if flags & 1 else bytes(20), parent_md5=PARENT_MD5 if flags & 1 and version == 3 else bytes(16),
+    )
+    return CHDFile(BytesIO(data), parent=parent)
+
+
+def parent_chd(version: int = 3, data: bytes = B + A, md5: bytes = PARENT_MD5) -> CHDFile:
+    '''A parent whose header carries the hashes that child files reference.'''
+    built = bytearray(build_legacy(version, hunk_bytes=HUNK, hunks=[plain(data[i:i + HUNK]) for i in range(0, len(data), HUNK)]))
+    if version == 3:
+        built[0x2c:0x3c] = md5
+        built[0x50:0x64] = PARENT_SHA1
+    else:
+        built[0x30:0x44] = PARENT_SHA1
+    return CHDFile(BytesIO(bytes(built)))
+
+
+def plain(data: bytes, crc: bool = True) -> LegacyHunk:
+    return LegacyHunk(kind=2, data=data, crc=zlib.crc32(data) if crc else None, no_crc=not crc)
+
+
+@pytest.mark.parametrize('version, header_type', [(3, CHDHeaderV3), (4, CHDHeaderV4)])
+def test_legacy_hunk_types(version: int, header_type: type) -> None:
+    hunks = [
+        compressed_hunk(A),
+        plain(B),
+        LegacyHunk(kind=3, value=0x0102030405060708, crc=zlib.crc32(bytes(range(1, 9)) * 32)),
+        LegacyHunk(kind=4, value=1, no_crc=True),
+        LegacyHunk(kind=5, value=1, no_crc=True),
+        plain(A, crc=False),
+    ]
+    chd = legacy(version, hunks, parent=parent_chd(version), flags=1, metadata=[(b'TEST', b'meta'), (b'MORE', b'data')])
+    assert isinstance(chd.header, header_type)
+    assert chd.header.version == version
+    assert chd.header.has_parent
+    assert chd.header.codecs == ('zlib',)
+    assert [codec.TAG for codec in chd.codecs] == ['zlib']
+    assert [entry.storage for entry in chd.hunk_map] == [
+        HunkStorage.COMPRESSED, HunkStorage.UNCOMPRESSED, HunkStorage.MINI, HunkStorage.SELF, HunkStorage.PARENT, HunkStorage.UNCOMPRESSED,
+    ]
+    assert chd.hunk_map[4].offset == HUNK
+    assert chd.hunk_map[5].checksum_type is ChecksumType.NONE
+    assert [chd.read_hunk(i) for i in range(6)] == [A, B, bytes(range(1, 9)) * 32, B, A, A]
+    assert chd.read_hunk(0) is chd.read_hunk(0)
+    assert [(entry.tag, entry.flags, entry.data) for entry in chd.metadata] == [(b'TEST', 1, b'meta'), (b'MORE', 1, b'data')]
+    assert [entry.data for entry in chd.find_metadata(b'MORE')] == [b'data']
+    with pytest.raises(IndexError):
+        chd.read_hunk(6)
+
+
+def test_legacy_header_fields() -> None:
+    v3 = legacy(3, [plain(A)]).header
+    assert isinstance(v3, CHDHeaderV3)
+    assert (v3.md5, v3.raw_sha1, v3.parent_sha1, v3.parent_md5, v3.has_parent) == (bytes(16), None, None, None, False)
+    v4 = legacy(4, [plain(A)], compression=0).header
+    assert (v4.md5, v4.raw_sha1, v4.codecs, v4.unit_bytes) == (None, bytes(20), (), HUNK)
+
+
+@pytest.mark.parametrize('compression, error', [(3, NotImplementedError), (7, ValueError)])
+def test_legacy_compression(compression: int, error: type[Exception]) -> None:
+    with pytest.raises(error):
+        legacy(3, [plain(A)], compression=compression)
+
+
+@pytest.mark.parametrize('hunks, message', [
+    ([LegacyHunk(kind=0)], 'entry type'),
+    ([LegacyHunk(kind=6)], 'entry type'),
+    ([LegacyHunk(kind=2, data=A, crc=0)], 'checksum'),
+    ([LegacyHunk(kind=4, value=0)], 'self reference'),
+    ([LegacyHunk(kind=4, value=5)], 'self reference'),
+    ([LegacyHunk(kind=4, value=1), LegacyHunk(kind=4, value=0)], 'self reference'),
+])
+def test_legacy_invalid_hunks(hunks: list[LegacyHunk], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        chd = legacy(3, hunks)
+        chd.read_hunk(0)
+
+
+def test_compressed_hunk_without_codec() -> None:
+    with pytest.raises(ValueError, match='codec'):
+        legacy(4, [compressed_hunk(A)], compression=0)
+
+
+def test_parent_validation() -> None:
+    with pytest.raises(ValueError, match='requires a parent'):
+        legacy(3, [plain(A)], flags=1)
+    with pytest.raises(ValueError, match='does not match'):
+        legacy(4, [plain(A)], flags=1, parent=legacy(4, [plain(A)]))
+    with pytest.raises(ValueError, match='does not match'):
+        legacy(3, [plain(A)], flags=1, parent=parent_chd(3, md5=bytes(16)))
+    # A parent supplied for a CHD that does not need one is ignored.
+    chd = legacy(3, [plain(A)], parent=parent_chd(3))
+    assert chd.read_hunk(0) == A
+
+
+def test_header_errors() -> None:
+    with pytest.raises(ValueError, match='Not a CHD'):
+        read_header(BytesIO(b'MComprHD'))
+    with pytest.raises(ValueError, match='Not a CHD'):
+        read_header(BytesIO(b'NotAChd!' + bytes(8)))
+    with pytest.raises(NotImplementedError):
+        read_header(BytesIO(b'MComprHD' + struct.pack('>II', 76, 2)))
+    with pytest.raises(ValueError, match='length'):
+        read_header(BytesIO(b'MComprHD' + struct.pack('>II', 120, 4)))
+    with pytest.raises(OSError):
+        read_header(BytesIO(b'MComprHD' + struct.pack('>II', 120, 3)))
+
+
+def test_metadata_loop() -> None:
+    data = bytearray(build_legacy(3, hunk_bytes=HUNK, hunks=[plain(A)], metadata=[(b'TEST', b'')]))
+    offset = len(data) - 0x10
+    data[offset + 8:offset + 0x10] = offset.to_bytes(8, 'big')
+    with pytest.raises(ValueError, match='loop'):
+        CHDFile(BytesIO(bytes(data)))
+
+
+def v5(hunks: Sequence[V5Hunk], symbols: Sequence[int], *, codecs: Sequence[bytes] = (b'zlib',), parent: CHDFile | None = None,
+       parent_sha1: bytes = bytes(20), map_crc: int | None = None, logical_bytes: int | None = None, unit_bytes: int = 0x80) -> CHDFile:
+    data = build_v5(
+        hunk_bytes=HUNK, unit_bytes=unit_bytes, codecs=codecs, symbols=symbols, hunks=hunks, parent_sha1=parent_sha1, map_crc=map_crc,
+        logical_bytes=logical_bytes,
+    )
+    return CHDFile(BytesIO(data), parent=parent)
+
+
+def zhunk(data: bytes, code: int = 0) -> V5Hunk:
+    return V5Hunk(code=code, data=deflate(data), plain=data)
+
+
+def test_v5_compressed_map() -> None:
+    hunks = [
+        zhunk(A),
+        V5Hunk(code=4, data=B, plain=B),
+        V5Hunk(code=5, value=1),
+        V5Hunk(code=9, target=1),
+        V5Hunk(code=10, target=2),
+        V5Hunk(code=1, data=zstd.compress(B), plain=B),
+    ] + [V5Hunk(code=10, target=3 + i) for i in range(20)]
+    # RLE_LARGE with arguments 0, 0 repeats the last code for 2 + 16 more hunks after the current one.
+    chd = v5(hunks, [0, 4, 5, 9, 10, 1, 10, 8, 0, 0], codecs=(b'zlib', b'zstd'))
+    header = chd.header
+    assert isinstance(header, CHDHeaderV5)
+    assert header.codecs == ('zlib', 'zstd')
+    assert (header.hunk_count, header.unit_bytes, header.md5, header.parent_sha1, header.has_parent) == (26, 0x80, None, None, False)
+    assert chd.hunk_map[1].storage is HunkStorage.UNCOMPRESSED
+    assert chd.hunk_map[5].codec == 1
+    assert [entry.offset for entry in chd.hunk_map[2:5]] == [1, 1, 2]
+    assert [entry.offset for entry in chd.hunk_map[6:]] == list(range(3, 23))
+    assert [chd.read_hunk(i) for i in range(26)] == [A] + [B] * 25
+
+
+def test_v5_four_codecs() -> None:
+    chd = v5([zhunk(A, 3)], [3], codecs=(b'huff', b'flac', b'lzma', b'zlib'))
+    assert chd.header.codecs == ('huff', 'flac', 'lzma', 'zlib')
+    assert chd.read_hunk(0) == A
+
+
+def test_v5_parent_codes() -> None:
+    parent_data = bytes(range(256)) * 4
+    parent = parent_chd(4, parent_data)
+    hunks = [
+        V5Hunk(code=6, value=1),
+        V5Hunk(code=12, target=1),
+        V5Hunk(code=13, target=3),
+        V5Hunk(code=11, target=6),
+        V5Hunk(code=6, value=0),
+    ]
+    chd = v5(hunks, [6, 12, 13, 11, 6], parent=parent, parent_sha1=PARENT_SHA1)
+    assert chd.header.has_parent
+    expected = [parent_data[unit * 0x80:unit * 0x80 + HUNK] for unit in (1, 1, 3, 6, 0)]
+    assert [chd.read_hunk(i) for i in range(5)] == expected
+    without = v5([V5Hunk(code=6, value=0)], [6])
+    with pytest.raises(ValueError, match='without a parent'):
+        without.read_hunk(0)
+
+
+@pytest.mark.parametrize('hunks, symbols, kwargs, message', [
+    ([zhunk(A)], [0], {'map_crc': 0}, 'Corrupt CHD map'),
+    ([zhunk(A, 1)], [1], {}, 'undefined codec'),
+    ([V5Hunk(code=14)], [14], {}, 'entry type'),
+    ([zhunk(A)], [0], {'unit_bytes': 0}, 'unit size'),
+    ([zhunk(A)], [0], {'unit_bytes': 0x60}, 'unit size'),
+])
+def test_v5_map_errors(hunks: list[V5Hunk], symbols: list[int], kwargs: dict[str, int], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        v5(hunks, symbols, map_crc=kwargs.get('map_crc'), unit_bytes=kwargs.get('unit_bytes', 0x80))
+
+
+def test_v5_hunk_crc() -> None:
+    chd = v5([V5Hunk(code=0, data=deflate(A), plain=A, crc=crc_hqx(A, 0xffff) ^ 1)], [0])
+    with pytest.raises(ValueError, match='checksum'):
+        chd.read_hunk(0)
+
+
+def test_v5_uncompressed_map() -> None:
+    chd = CHDFile(BytesIO(build_v5_uncompressed(hunk_bytes=0x400, blocks=[1, 0, 2], data=b'1' * 0x400 + b'2' * 0x400)))
+    assert chd.header.codecs == ()
+    assert [entry.storage for entry in chd.hunk_map] == [HunkStorage.UNCOMPRESSED, HunkStorage.UNALLOCATED, HunkStorage.UNCOMPRESSED]
+    assert chd.read_logical(0x3fe, 0x404) == b'11' + bytes(0x400) + b'22'
+    parent_data = bytearray(build_v5_uncompressed(hunk_bytes=0x400, blocks=[1, 2, 3], data=b'P' * 0xc00))
+    parent_data[0x54:0x68] = PARENT_SHA1
+    parent = CHDFile(BytesIO(bytes(parent_data)))
+    child = CHDFile(BytesIO(build_v5_uncompressed(hunk_bytes=0x400, blocks=[0, 1, 0], data=b'C' * 0x400, parent_sha1=PARENT_SHA1)),
+                    parent=parent)
+    assert child.hunk_map[0].storage is HunkStorage.PARENT
+    assert child.read_logical(0, 0xc00) == b'P' * 0x400 + b'C' * 0x400 + b'P' * 0x400
+
+
+def is_open(view: CHDLogicalFile) -> bool:
+    return not view.closed
+
+
+def test_logical_file() -> None:
+    chd = legacy(3, [plain(A), plain(B)], logical_bytes=HUNK + 10)
+    assert chd.logical_bytes == HUNK + 10
+    assert chd.read_logical(HUNK + 5, 100) == B[5:10]
+    assert chd.read_logical(HUNK + 20, 100) == b''
+    with CHDLogicalFile(chd, name='disc') as view:
+        assert view.name == 'disc'
+        assert view.chd is chd
+        assert view.read(4) == b'AAAA'
+        assert view.seek(-2, 1) == 2
+        assert view.tell() == 2
+        assert view.read() == A[2:] + B[:10]
+        assert view.read() == b''
+        assert view.seek(-3, 2) == HUNK + 7
+        assert view.read(10) == B[7:10]
+        assert view.seek(HUNK) == HUNK
+        assert view.read(1) == B[:1]
+        with pytest.raises(ValueError):
+            view.seek(0, 3)
+        with pytest.raises(ValueError):
+            view.seek(-1)
+        assert is_open(view)
+    assert not is_open(view)
+    for operation in (view.read, view.tell, lambda: view.seek(0)):
+        with pytest.raises(ValueError, match='closed'):
+            operation()
+
+
+def test_metadata_chain_offsets() -> None:
+    # The builder links entries by absolute offset; confirm reading follows them.
+    entries = [(b'ONE ', b'1'), (b'TWO ', b'22')]
+    chained = metadata_chain(0x200, entries)
+    assert struct.unpack_from('>4sIQ', chained, 0) == (b'ONE ', 0x01000001, 0x211)
