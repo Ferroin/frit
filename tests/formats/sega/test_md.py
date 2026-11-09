@@ -303,28 +303,49 @@ def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: by
     return path
 
 
-# Publisher IDs follow https://plutiedev.com/rom-header, which notes Sega-assigned T-series codes. Month separator and
-# four-letter month variants are not covered by that documentation, so these cases follow the implementation.
-@pytest.mark.parametrize('copyright, publisher, month', (
-    (b'(C)TEST 2026.NOV', 'TEST', 'NOV'),
-    (b'(C)T-99 1994.APR', 'T-99', 'APR'),
-    (b'(C)TEST 1994 NOV', 'TEST', 'NOV'),
-    (b'(C)TEST 1994,NOV', 'TEST', 'NOV'),
-    (b'(C)TEST 1994\0SEP', 'TEST', 'SEP'),
-    (b'(C)TEST 1994.Nov', 'TEST', 'Nov'),
-    (b'(C)TEST 1994JULY', 'TEST', 'JULY'),
-    (b'(C)TEST 1994.???', 'TEST', '???'),
+# Publisher IDs follow https://plutiedev.com/rom-header, which documents the `(C)XXXX YYYY.MMM` layout and notes Sega-assigned
+# T-series codes. The other layouts are not covered by that documentation, so these cases follow the implementation.
+@pytest.mark.parametrize('copyright, publisher, year, month', (
+    (b'(C)TEST 2026.NOV', 'TEST', '2026', 'NOV'),
+    (b'(C)T-99 1994.APR', 'T-99', '1994', 'APR'),
+    (b'(C)TEST 1994 NOV', 'TEST', '1994', 'NOV'),
+    (b'(C)TEST 1994,NOV', 'TEST', '1994', 'NOV'),
+    (b'(C)TEST 1994\0SEP', 'TEST', '1994', 'SEP'),
+    (b'(C)TEST 1994.Nov', 'TEST', '1994', 'Nov'),
+    (b'(C)TEST 1994JULY', 'TEST', '1994', 'JULY'),
+    (b'(C)TEST 1994.???', 'TEST', '1994', '???'),
+    (b'(C)T-9991993.DEC', 'T-999', '1993', 'DEC'),
+    (b'(C)T-999 1996.07', 'T-999', '1996', '07'),
+    (b'(C)ABCD1997.JUNE', 'ABCD', '1997', 'JUNE'),
+    (b'(C)ABC 1991 MARC', 'ABC', '1991', 'MARC'),
+    (b'(C) T-99        ', 'T-99', None, None),
+    (b'(C)ABCD         ', 'ABCD', None, None),
 ))
-def test_copyright_variants(copyright: bytes, publisher: str, month: str, tmp_path: Path, header_factory: HeaderFactory) -> None:
-    '''Real-world publisher ID and release month variants MUST be accepted and parsed.'''
+def test_copyright_variants(
+    copyright: bytes, publisher: str, year: str | None, month: str | None, tmp_path: Path, header_factory: HeaderFactory,
+) -> None:
+    '''Real-world copyright field layouts MUST be accepted and split into publisher, year, and month.'''
     assert MegaDrive.file_match(_write_md(tmp_path, copyright=copyright)) == FormatMatch.FULL_MATCH
     header = header_factory(frozendict({'Copyright and Release Date': copyright}))
-    assert md._parse_md_release_month(header) == month
+    assert md._parse_md_copyright_part('publisher')(header) == publisher
+    assert md._parse_md_copyright_part('year')(header) == year
+    assert md._parse_md_copyright_part('month')(header) == month
+
     with _write_md(tmp_path, copyright=copyright).open('rb') as file:
-        assert md.MDHeader(file)['Publisher'].value == publisher
+        parsed = md.MDHeader(file)
+
+    assert (parsed['Publisher'].value, parsed['Copyright Year'].value, parsed['Release Month'].value) == (publisher, year, month)
 
 
-@pytest.mark.parametrize('copyright', (b'(C)T_99 1994.APR', b'(C)TEST 1994.N1V', b'(C)TEST 1994-NOV'))
+def test_copyright_unmatched(header_factory: HeaderFactory) -> None:
+    '''Copyright fields matching no known layout MUST parse as None.'''
+    header = header_factory(frozendict({'Copyright and Release Date': b'(C)???? ????.???'}))
+    assert md._parse_md_copyright_part('publisher')(header) is None
+
+
+@pytest.mark.parametrize('copyright', (
+    b'(C)T_99 1994.APR', b'(C)TEST 1994.N1V', b'(C)TEST 1994-NOV', b'(C)T-9991993.D3C', b'(C)SEGA 1994.05 ', b'(C)ABCD   1994  ',
+))
 def test_copyright_rejected(copyright: bytes, tmp_path: Path) -> None:
     '''Copyright fields outside the accepted variants MUST NOT match.'''
     assert MegaDrive.file_match(_write_md(tmp_path, copyright=copyright)) == FormatMatch.BAD_STRUCTURE

@@ -40,20 +40,35 @@ from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+# Layouts of the 13 bytes following `(C)` in the copyright and release
+# date field. Each alternative MUST total exactly 13 bytes so that the
+# remainder of the header stays aligned. The first layout is the
+# documented one. The others cover cartridges with longer or shorter
+# publisher IDs, missing separators, numeric or four-letter months,
+# or no date at all.
+_MD_COPYRIGHT_LAYOUTS: Final = (
+    rb'(?P<publisher>[A-Z0-9 -]{4})[ ](?P<year>[0-9]{4})(?P<month>[.,\0 ][A-Za-z? ]{3}|[A-Za-z]{4})',
+    rb'(?P<publisher>T-[0-9]{3})(?P<year>[0-9]{4})(?P<month>[.,\0 ][A-Za-z]{3})',
+    rb'(?P<publisher>T-[0-9]{3})[ ](?P<year>[0-9]{4})(?P<month>\.[0-9]{2})',
+    rb'(?P<publisher>[A-Z0-9]{4})(?P<year>[0-9]{4})(?P<month>[.,\0 ][A-Za-z]{4})',
+    rb'(?P<publisher>[A-Z0-9]{3})[ ](?P<year>[0-9]{4})(?P<month>[.,\0 ][A-Za-z]{4})',
+    rb'(?P<publisher>[ A-Z0-9-]{5})[ ]{8}',
+)
+_MD_COPYRIGHT_REGEXES: Final = tuple(map(lambda x: re.compile(x, re.DOTALL), _MD_COPYRIGHT_LAYOUTS))
+
 MD_HEADER_REGEX: Final = re.compile(rb'''
 SEGA                       # SEGA text
 [ ][A-Z0-9 ]{11}           # System type
 \(C\)                      # Copyright sign
-[A-Z0-9 -]{4}              # Publisher ID (Sega-assigned T-series codes include a hyphen)
-[ ][0-9]{4}                # Copyright year
-([.,\0 ][A-Za-z? ]{3}|[A-Za-z]{4}) # Copyright month (separator variants, or a 4-letter month)
+''' + rb'(?:' + rb'|'.join(map(lambda x: re.sub(rb'\(\?P<\w+>', rb'(?:', x), _MD_COPYRIGHT_LAYOUTS)) + rb''')
+                           # Publisher ID, copyright year, and release month
 .{48}                      # Domestic game title (Shift-JIS)
 .{48}                      # Overseas game title (Shift-JIS)
 [A-Z]{2}                   # Software type
@@ -268,14 +283,24 @@ def _parse_md_rom_version(header: BaseHeader) -> int | None:
     return None if rev is None else int(rev.decode('ascii'))
 
 
-def _parse_md_release_month(header: BaseHeader) -> str:
-    '''Parse the release month from a Sega MD cartridge header.
+def _parse_md_copyright_part(part: str) -> Callable[[BaseHeader], str | None]:
+    '''Factory for parsers of parts of a Sega MD cartridge header copyright field.
 
-       The month is normally preceded by a `.`, but some cartridges use a
-       space, comma, or NUL byte, or spell out a four-letter month with no
-       separator at all.'''
-    f = header.fields.get_value(bytes, 'Copyright and Release Date')
-    return f[12:16].decode('ascii').strip('.,\0 ')
+       The field is matched against each layout in `_MD_COPYRIGHT_LAYOUTS`
+       in order, and the named part of the first matching layout is
+       returned with separators and padding removed. None is returned if
+       no layout matches or the matching layout lacks the part.'''
+    def f(header: BaseHeader) -> str | None:
+        raw = header.fields.get_value(bytes, 'Copyright and Release Date')[3:]
+
+        for regex in _MD_COPYRIGHT_REGEXES:
+            if (m := regex.fullmatch(raw)) is not None:
+                value = m.groupdict()[part] if part in regex.groupindex else None
+                return None if value is None else value.decode('ascii').strip('.,\0 ')
+
+        return None
+
+    return f
 
 
 def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -594,15 +619,15 @@ class MDHeader(
         ),
         HeaderDataMeta(
             name='Publisher',
-            parser=parse_ascii('Copyright and Release Date', None, slice(3, 7)),
+            parser=_parse_md_copyright_part('publisher'),
         ),
         HeaderDataMeta(
             name='Copyright Year',
-            parser=parse_ascii('Copyright and Release Date', None, slice(8, 12)),
+            parser=_parse_md_copyright_part('year'),
         ),
         HeaderDataMeta(
             name='Release Month',
-            parser=_parse_md_release_month,
+            parser=_parse_md_copyright_part('month'),
         ),
         HeaderDataMeta(
             name='Domestic Game Title',
@@ -715,7 +740,10 @@ class MDHeader(
            - A 3 character release month
          Some cartridges separate the month with a space, comma, or NUL
          byte instead of a `.`, or use a four-letter month with no
-         separator.
+         separator. Others use a three or five character publisher
+         ID, omit the space after the publisher ID, use a numeric month,
+         or contain no date at all. The accepted layouts are listed in
+         `_MD_COPYRIGHT_LAYOUTS`.
        - 48 Shift-JIS encoded bytes for the ‘domestic’ (Japanese) title for the game
        - 48 Shift-JIS encoded bytes for the ‘overseas’ (International) title for the game
        - 14 bytes for the serial number, consisting of:
