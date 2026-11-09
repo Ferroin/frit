@@ -21,12 +21,14 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'array',
     'dataclasses',
+    'functools',
     'frit.rom.chd._bitstream',
     'struct',
     'sys',
     'typing',
 )
 
+import functools
 import struct
 import sys
 
@@ -264,10 +266,23 @@ def _crc8(data: bytes | memoryview) -> int:
     return value
 
 
+@functools.cache
+def _crc16_pairs() -> tuple[int, ...]:
+    '''CRC-16 register updates for two bytes at a time, indexed by the register XORed with the two bytes.
+
+       With a 16-bit register, both register bytes are shifted out after two input bytes, so the new register
+       depends only on the old register XORed with the two input bytes, taken as a big-endian 16-bit value.'''
+    return tuple(((_CRC16[high] << 8) & 0xffff) ^ _CRC16[(_CRC16[high] >> 8) ^ low] for high in range(0x100) for low in range(0x100))
+
+
 def _crc16(data: bytes | memoryview) -> int:
+    pairs = _crc16_pairs()
     value = 0
-    for byte in data:
-        value = ((value << 8) & 0xffff) ^ _CRC16[(value >> 8) ^ byte]
+    count = len(data) // 2
+    for word in struct.unpack_from(f'>{count}H', data):
+        value = pairs[value ^ word]
+    if len(data) % 2:
+        value = ((value << 8) & 0xffff) ^ _CRC16[(value >> 8) ^ data[-1]]
     return value
 
 

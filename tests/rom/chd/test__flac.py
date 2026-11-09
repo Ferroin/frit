@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.rom.chd._flac import STREAM_HEADER, decode, locate_end
+from frit.rom.chd._flac import STREAM_HEADER, _crc16, decode, locate_end
 
 from .flac_writer import footer, header, pack, residual, stereo, subframe, u, utf8, verbatim
 
@@ -167,3 +167,23 @@ def test_locate_end_rejects_false_sync() -> None:
     assert locate_end(first + wrong + second, [256, 256], lambda rest: rest == b'') == len(first + wrong + second)
     with pytest.raises(ValueError, match='boundaries'):
         locate_end(data, [256, 256, 256], lambda rest: True)
+
+
+def _bitwise_crc16(data: bytes) -> int:
+    '''CRC-16 with polynomial x^16 + x^15 + x^2 + 1 and a zero initial value, as specified for FLAC frames.'''
+    value = 0
+    for byte in data:
+        value ^= byte << 8
+        for _ in range(8):
+            value = ((value << 1) ^ 0x8005 if value & 0x8000 else value << 1) & 0xffff
+    return value
+
+
+def test_crc16() -> None:
+    # The CRC RevEng catalogue gives 0xFEE8 as the check value of CRC-16/UMTS, which uses these parameters.
+    assert _crc16(b'123456789') == 0xfee8
+    assert _crc16(b'') == 0
+    data = bytes(range(256)) * 3
+    for length in (1, 2, 3, 255, 256, 767):
+        assert _crc16(data[:length]) == _bitwise_crc16(data[:length])
+        assert _crc16(memoryview(data)[:length]) == _bitwise_crc16(data[:length])
