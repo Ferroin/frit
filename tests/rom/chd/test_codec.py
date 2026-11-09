@@ -92,8 +92,10 @@ def test_huffman() -> None:
     bits += '0' * (-len(bits) % 8)
     data = int(bits, 2).to_bytes(len(bits) // 8, 'big')
     assert HuffmanCodec(4).decompress(data, 4) == b'CHD!'
-    with pytest.raises(ValueError):
-        HuffmanCodec(8).decompress(data, 8)
+    # One symbol past the data reads into the zero padding; more runs out entirely.
+    for length in (5, 8):
+        with pytest.raises(ValueError, match='Truncated'):
+            HuffmanCodec(length).decompress(data, length)
 
 
 @pytest.mark.parametrize('data, length', [(b'', 4), (b'L', 6), (b'X\0\0', 4)])

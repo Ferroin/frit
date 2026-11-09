@@ -160,3 +160,53 @@ def test_huffman_tree_long_run() -> None:
     bits = BitReader(bits_of(small + '1 0 111 11110110 00000101'))
     decoder.import_tree_huffman(bits)
     assert decoder.decode(bits) == 5
+
+
+@pytest.mark.parametrize('num_codes, max_bits', [(0, 8), (257, 8), (16, 0), (16, 17)])
+def test_unsupported_parameters(num_codes: int, max_bits: int) -> None:
+    with pytest.raises(ValueError):
+        HuffmanDecoder(num_codes, max_bits)
+
+
+def long_run_tree() -> str:
+    '''A 256-symbol tree in which every byte has an 8-bit code equal to its value.'''
+    return '001 111 000 001 111' + '1 0 111 11110110'
+
+
+@pytest.mark.parametrize('offset', range(8))
+def test_decode_bytes_matches_decode(offset: int) -> None:
+    payload = bytes(range(0, 256, 7))
+    text = '0' * offset + long_run_tree() + ''.join(format(b, '08b') for b in payload)
+    for method in ('single', 'bulk'):
+        bits = BitReader(bits_of(text))
+        bits.skip(offset)
+        decoder = HuffmanDecoder(256, 16)
+        decoder.import_tree_huffman(bits)
+        start = bits.position
+        if method == 'bulk':
+            assert decoder.decode_bytes(bits, len(payload)) == payload
+        else:
+            assert bytes(decoder.decode(bits) for _ in payload) == payload
+        assert bits.position == start + 8 * len(payload)
+        assert not bits.overflowed
+
+
+def test_decode_bytes_padding_and_truncation() -> None:
+    # Codes for 0 continue into the zero padding past the end of the data.
+    bits = BitReader(bits_of(long_run_tree()))
+    decoder = HuffmanDecoder(256, 16)
+    decoder.import_tree_huffman(bits)
+    remaining = len(bits.data) * 8 - bits.position
+    assert decoder.decode_bytes(bits, remaining // 8 + 2) == bytes(remaining // 8 + 2)
+    assert bits.overflowed
+    with pytest.raises(ValueError, match='Truncated'):
+        decoder.decode_bytes(bits, 8)
+
+
+def test_decode_bytes_invalid_code() -> None:
+    # A lone 1-bit code is `0`, leaving `1` without a symbol.
+    decoder = HuffmanDecoder(2, 8)
+    decoder.import_tree_rle(BitReader(bits_of('0001 0001 0000')))
+    assert decoder.decode_bytes(BitReader(bits_of('0000')), 4) == bytes(4)
+    with pytest.raises(ValueError, match='Invalid Huffman code'):
+        decoder.decode_bytes(BitReader(bits_of('0010')), 4)

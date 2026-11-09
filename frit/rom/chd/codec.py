@@ -161,8 +161,7 @@ class HuffmanCodec(CHDCodec):
         bits = BitReader(data)
         decoder = HuffmanDecoder(256, 16)
         decoder.import_tree_huffman(bits)
-        decode = decoder.decode
-        result = bytes(decode(bits) for _ in range(length))
+        result = decoder.decode_bytes(bits, length)
         if bits.overflowed:
             raise ValueError('Truncated Huffman data')
         return result

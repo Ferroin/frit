@@ -96,20 +96,33 @@ class BitReader:
     def overflowed(self: Self) -> bool:
         return self._position > self._limit
 
+    @property
+    def data(self: Self) -> bytes:
+        '''The data being read.'''
+        return self._data
+
 
 class HuffmanDecoder:
     '''Decoder for MAME's canonical Huffman trees.
 
-       `num_codes` is the alphabet size and `max_bits` the maximum code length.
-       A tree must be imported with one of the `import_tree_*` methods before
-       symbols can be decoded.'''
-    __slots__ = ('_num_codes', '_max_bits', '_lengths', '_table')
+       `num_codes` is the alphabet size, at most 256, and `max_bits` the
+       maximum code length, at most 16. A tree must be imported with one of the
+       `import_tree_*` methods before symbols can be decoded.
+
+       Decoding uses two tables indexed by the next `max_bits` bits of input,
+       holding the symbol and the code length (zero for unassigned codes).
+       Each code fills a contiguous run of entries, so the tables are built
+       with slice assignments rather than per-entry loops.'''
+    __slots__ = ('_num_codes', '_max_bits', '_lengths', '_symbol_table', '_length_table')
 
     def __init__(self: Self, num_codes: int, max_bits: int) -> None:
+        if not 0 < num_codes <= 0x100 or not 0 < max_bits <= 16:
+            raise ValueError('Unsupported Huffman alphabet or code length')
         self._num_codes = num_codes
         self._max_bits = max_bits
         self._lengths = [0] * num_codes
-        self._table: tuple[int, ...] = ()
+        self._symbol_table = bytearray(1 << max_bits)
+        self._length_table = bytearray(1 << max_bits)
 
     def import_tree_rle(self: Self, bits: BitReader) -> None:
         '''Import code lengths stored with simple run-length encoding.'''
@@ -178,24 +191,57 @@ class HuffmanDecoder:
                 raise ValueError('Invalid Huffman tree')
             histogram[length] = start
             start = following
-        # Each table entry packs the symbol with its code length in the low byte.
-        table = [0] * (1 << self._max_bits)
+        size = 1 << self._max_bits
+        symbols = bytearray(size)
+        lengths = bytearray(size)
         for symbol, length in enumerate(self._lengths):
             if not length:
                 continue
             code = histogram[length]
             histogram[length] += 1
-            shift = self._max_bits - length
-            first = code << shift
-            if first + (1 << shift) > len(table):
+            count = 1 << (self._max_bits - length)
+            first = code * count
+            if first + count > size:
                 raise ValueError('Invalid Huffman tree')
-            table[first:first + (1 << shift)] = [(symbol << 8) | length] * (1 << shift)
-        self._table = tuple(table)
+            symbols[first:first + count] = bytes((symbol,)) * count
+            lengths[first:first + count] = bytes((length,)) * count
+        self._symbol_table = symbols
+        self._length_table = lengths
 
     def decode(self: Self, bits: BitReader) -> int:
         '''Decode a single symbol.'''
-        entry = self._table[bits.peek(self._max_bits)]
-        if not entry:
+        index = bits.peek(self._max_bits)
+        length = self._length_table[index]
+        if not length:
             raise ValueError('Invalid Huffman code')
-        bits.skip(entry & 0xff)
-        return entry >> 8
+        bits.skip(length)
+        return self._symbol_table[index]
+
+    def decode_bytes(self: Self, bits: BitReader, count: int) -> bytes:
+        '''Decode `count` symbols, returning them as bytes.
+
+           Equivalent to calling decode() `count` times, but reads each code
+           from a precomputed 24-bit window starting at the byte holding its
+           first bit, which covers any code of up to 16 bits at any bit offset.
+           As with BitReader, bits past the end of the data read as zero and
+           set `bits.overflowed`; decoding beyond that padding raises ValueError.'''
+        padded = bits.data + bytes(3)
+        windows = [(a << 16) | (b << 8) | c for a, b, c in zip(padded, padded[1:], padded[2:])]
+        base = 24 - self._max_bits
+        mask = (1 << self._max_bits) - 1
+        symbols = self._symbol_table
+        lengths = self._length_table
+        output = bytearray(count)
+        start = position = bits.position
+        try:
+            for index in range(count):
+                entry = (windows[position >> 3] >> (base - (position & 7))) & mask
+                length = lengths[entry]
+                if not length:
+                    raise ValueError('Invalid Huffman code')
+                output[index] = symbols[entry]
+                position += length
+        except IndexError as exc:
+            raise ValueError('Truncated Huffman data') from exc
+        bits.skip(position - start)
+        return bytes(output)
