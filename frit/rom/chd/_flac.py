@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Minimal FLAC frame decoder for CHD hunks.
+'''Minimal FLAC frame decoder for CHD hunks, and helpers shared by other FLAC backends.
 
    CHD stores bare FLAC frames without a stream header. MAME synthesizes a
    STREAMINFO block describing 16-bit stereo audio at 44.1 kHz, so frame
@@ -10,27 +10,39 @@
    implemented: every subframe type, both Rice residual coding methods, and
    all stereo decorrelation modes. Frame CRCs are not verified, as the CHD
    hunk checksums already cover the decoded data.
+
+   `STREAMINFO` and `STREAM_HEADER` provide the synthesized stream header for
+   decoders that require one. `locate_end()` finds where the FLAC frames of a
+   hunk end, for decoders that cannot report how much input they consumed.
 '''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
     'array',
+    'dataclasses',
     'frit.rom.chd._bitstream',
+    'struct',
     'sys',
     'typing',
 )
 
+import struct
 import sys
 
 from array import array
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ._bitstream import BitReader
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from typing import Final
+
+# STREAMINFO: block sizes 16-65535, unknown frame sizes, 44.1 kHz, 2 channels, 16 bits, unknown length and MD5.
+STREAMINFO: Final = struct.pack('>HH', 16, 0xffff) + bytes(6) + ((44_100 << 44) | (1 << 41) | (15 << 36)).to_bytes(8, 'big') + bytes(16)
+STREAM_HEADER: Final = b'fLaC' + bytes((0x80, 0, 0, len(STREAMINFO))) + STREAMINFO
 
 _SYNC: Final = 0x3ffe
 _SAMPLE_SIZES: Final = (16, 8, 12, None, 16, 20, 24, 32)
@@ -57,14 +69,53 @@ def _block_size(code: int, bits: BitReader) -> int:
     raise ValueError('Reserved FLAC block size')
 
 
-def _skip_utf8(bits: BitReader) -> None:
+def _utf8(bits: BitReader) -> int:
     first = bits.read(8)
     extra = 0
     while first & (0x80 >> extra):
         extra += 1
     if extra == 1 or extra > 7:
         raise ValueError('Invalid FLAC frame number')
-    bits.skip(8 * max(0, extra - 1))
+    if not extra:
+        return first
+    value = first & (0x7f >> extra)
+    for _ in range(extra - 1):
+        following = bits.read(8)
+        if following & 0xc0 != 0x80:
+            raise ValueError('Invalid FLAC frame number')
+        value = (value << 6) | (following & 0x3f)
+    return value
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Header:
+    block_size: int
+    sample_size: int
+    channels: int
+    number: int
+    variable: bool
+
+
+def _header(bits: BitReader) -> _Header:
+    if bits.read(14) != _SYNC or bits.read(1):
+        raise ValueError('Invalid FLAC frame header')
+    variable = bool(bits.read(1))
+    size_code = bits.read(4)
+    rate_code = bits.read(4)
+    channels = bits.read(4)
+    sample_size = _SAMPLE_SIZES[bits.read(3)]
+    if sample_size is None or bits.read(1):
+        raise ValueError('Reserved FLAC sample size')
+    number = _utf8(bits)
+    block_size = _block_size(size_code, bits)
+    if rate_code == 12:
+        bits.skip(8)
+    elif rate_code in (13, 14):
+        bits.skip(16)
+    elif rate_code == 15:
+        raise ValueError('Invalid FLAC sample rate')
+    bits.skip(8)
+    return _Header(block_size=block_size, sample_size=sample_size, channels=channels, number=number, variable=variable)
 
 
 def _residual(bits: BitReader, block_size: int, order: int, samples: list[int]) -> None:
@@ -134,24 +185,8 @@ def _subframe(bits: BitReader, block_size: int, sample_size: int) -> list[int]:
 
 
 def _frame(bits: BitReader) -> tuple[list[int], list[int]]:
-    if bits.read(14) != _SYNC or bits.read(1):
-        raise ValueError('Invalid FLAC frame header')
-    bits.skip(1)
-    size_code = bits.read(4)
-    rate_code = bits.read(4)
-    channels = bits.read(4)
-    sample_size = _SAMPLE_SIZES[bits.read(3)]
-    if sample_size is None or bits.read(1):
-        raise ValueError('Reserved FLAC sample size')
-    _skip_utf8(bits)
-    block_size = _block_size(size_code, bits)
-    if rate_code == 12:
-        bits.skip(8)
-    elif rate_code in (13, 14):
-        bits.skip(16)
-    elif rate_code == 15:
-        raise ValueError('Invalid FLAC sample rate')
-    bits.skip(8)
+    header = _header(bits)
+    block_size, sample_size, channels = header.block_size, header.sample_size, header.channels
     if channels == 1:
         left = _subframe(bits, block_size, sample_size)
         right = _subframe(bits, block_size, sample_size)
@@ -179,11 +214,13 @@ def _frame(bits: BitReader) -> tuple[list[int], list[int]]:
     return left, right
 
 
-def decode(data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]:
+def decode(data: bytes, samples: int, *, big_endian: bool, trailer: Callable[[bytes], bool] | None = None) -> tuple[bytes, int]:
     '''Decode `samples` interleaved 16-bit stereo sample pairs.
 
        Returns the decoded PCM data in the requested byte order and the
-       number of bytes of `data` consumed by the frames that were decoded.'''
+       number of bytes of `data` consumed by the frames that were decoded.
+       `trailer` is accepted for compatibility with other backends and is
+       unused, since this decoder tracks its position exactly.'''
     bits = BitReader(data)
     output = array('h')
     while len(output) < samples * 2:
@@ -202,3 +239,73 @@ def decode(data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]:
     if big_endian != (sys.byteorder == 'big'):
         output.byteswap()
     return output.tobytes(), bits.byte_position
+
+
+def _crc_table(polynomial: int, width: int) -> tuple[int, ...]:
+    top = 1 << (width - 1)
+    mask = (1 << width) - 1
+    table = []
+    for byte in range(0x100):
+        value = byte << (width - 8)
+        for _ in range(8):
+            value = ((value << 1) ^ polynomial if value & top else value << 1) & mask
+        table.append(value)
+    return tuple(table)
+
+
+_CRC8: Final = _crc_table(0x07, 8)
+_CRC16: Final = _crc_table(0x8005, 16)
+
+
+def _crc8(data: bytes | memoryview) -> int:
+    value = 0
+    for byte in data:
+        value = _CRC8[value ^ byte]
+    return value
+
+
+def _crc16(data: bytes | memoryview) -> int:
+    value = 0
+    for byte in data:
+        value = ((value << 8) & 0xffff) ^ _CRC16[(value >> 8) ^ byte]
+    return value
+
+
+def _is_frame_start(data: bytes, offset: int, number: int) -> bool:
+    '''Whether a valid frame header with the expected frame or sample number starts at `offset`.'''
+    bits = BitReader(data, offset)
+    try:
+        header = _header(bits)
+    except ValueError:
+        return False
+    end = bits.position >> 3
+    return not bits.overflowed and header.number == number and _crc8(memoryview(data)[offset:end]) == 0
+
+
+def locate_end(data: bytes, block_sizes: Sequence[int], trailer: Callable[[bytes], bool]) -> int:
+    '''Find the offset just past the frames with the given block sizes.
+
+       Each following frame is found by its sync code, header CRC-8, and its
+       frame number (or sample number for variable block size streams). The
+       end of the final frame is the last offset whose remaining bytes are
+       accepted by `trailer` and at which the frame's CRC-16 verifies.'''
+    start = 0
+    position = 0
+    for index, size in enumerate(block_sizes[:-1], 1):
+        position += size
+        candidate = start + 1
+        while True:
+            candidate = data.find(b'\xff', candidate)
+            if candidate < 0:
+                raise ValueError('Unable to locate FLAC frame boundaries')
+            if data[candidate + 1:candidate + 2] in (b'\xf8', b'\xf9'):
+                variable = bool(data[candidate + 1] & 1)
+                if _is_frame_start(data, candidate, position if variable else index):
+                    break
+            candidate += 1
+        start = candidate
+    view = memoryview(data)
+    for end in range(len(data), start, -1):
+        if trailer(data[end:]) and _crc16(view[start:end]) == 0:
+            return end
+    raise ValueError('Unable to locate the end of the FLAC data')

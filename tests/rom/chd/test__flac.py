@@ -3,10 +3,7 @@
 
 '''Tests for the CHD FLAC frame decoder.
 
-   Frames are written here following RFC 9639 (Free Lossless Audio Codec),
-   sections 9.1 (frame header), 9.2 (subframes), and 9.2.7 (residuals).
-   Frame header and footer CRCs are written as zero, since CHD hunk checksums
-   make verifying them unnecessary and the decoder does not check them.
+   Frames are written by the flac_writer helper following RFC 9639.
 '''
 
 from __future__ import annotations
@@ -14,88 +11,20 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.rom.chd._flac',
     'pytest',
-    'struct',
+    'tests.rom.chd.flac_writer',
     'typing',
 )
-
-import struct
 
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.rom.chd._flac import decode
+from frit.rom.chd._flac import STREAM_HEADER, decode, locate_end
+
+from .flac_writer import footer, header, pack, residual, stereo, subframe, u, utf8, verbatim
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from typing import Final
-
-
-def u(value: int, width: int) -> str:
-    return format(value & ((1 << width) - 1), f'0{width}b') if width else ''
-
-
-def pack(bits: str) -> bytes:
-    bits += '0' * (-len(bits) % 8)
-    return int(bits, 2).to_bytes(len(bits) // 8, 'big') if bits else b''
-
-
-def header(
-    *,
-    block_code: int = 8,
-    block_extra: str = '',
-    rate_code: int = 9,
-    rate_extra: str = '',
-    channels: int = 1,
-    size_code: int = 4,
-    number: str = u(0, 8),
-    sync: int = 0x3ffe,
-    reserved: int = 0,
-    size_reserved: int = 0,
-) -> str:
-    return (
-        u(sync, 14) + u(reserved, 1) + '0' + u(block_code, 4) + u(rate_code, 4) + u(channels, 4) + u(size_code, 3)
-        + u(size_reserved, 1) + number + block_extra + rate_extra + u(0, 8)
-    )
-
-
-def footer(bits: str) -> str:
-    return bits + '0' * (-len(bits) % 8) + u(0, 16)
-
-
-def subframe(kind: int, body: str, *, wasted: int = 0, padding: int = 0) -> str:
-    return u(padding, 1) + u(kind, 6) + ('1' + '0' * (wasted - 1) + '1' if wasted else '0') + body
-
-
-def verbatim(samples: Sequence[int], size: int, *, wasted: int = 0) -> str:
-    return subframe(1, ''.join(u(sample, size - wasted) for sample in samples), wasted=wasted)
-
-
-def rice(values: Sequence[int], parameter: int) -> str:
-    bits = ''
-    for value in values:
-        folded = value * 2 if value >= 0 else -value * 2 - 1
-        bits += '0' * (folded >> parameter) + '1' + u(folded, parameter)
-    return bits
-
-
-def residual(partitions: Sequence[tuple[int, Sequence[int]]], *, method: int = 0, escape_width: int = 0) -> str:
-    '''Encode partitions of (parameter, residuals); an escape parameter stores raw values.'''
-    width = 4 if method == 0 else 5
-    escape = (1 << width) - 1
-    order = (len(partitions) - 1).bit_length()
-    bits = u(method, 2) + u(order, 4)
-    for parameter, values in partitions:
-        bits += u(parameter, width)
-        if parameter == escape:
-            bits += u(escape_width, 5) + ''.join(u(value, escape_width) for value in values)
-        else:
-            bits += rice(values, parameter)
-    return bits
-
-
-def stereo(left: Sequence[int], right: Sequence[int]) -> bytes:
-    return b''.join(struct.pack('<hh', a, b) for a, b in zip(left, right, strict=True))
 
 
 def test_independent_verbatim_and_constant() -> None:
@@ -170,6 +99,8 @@ def test_block_size_codes(code: int, size: int) -> None:
     pytest.param(header(size_reserved=1), id='reserved-size-bit'),
     pytest.param(header(number=u(0x80, 8)), id='utf8-continuation'),
     pytest.param(header(number=u(0xff, 8)), id='utf8-too-long'),
+    pytest.param(header(number=u(0xc2, 8) + u(0x00, 8)), id='utf8-bad-continuation'),
+    pytest.param(header(number=utf8(0x10_0000)), id='utf8-large-number'),
     pytest.param(header(block_code=0), id='reserved-block-size'),
     pytest.param(header(rate_code=15), id='invalid-rate'),
     pytest.param(header(channels=0), id='mono'),
@@ -197,3 +128,42 @@ def test_overflow_and_length() -> None:
     wide = header(size_code=6) + subframe(0, u(1 << 20, 24)) + subframe(0, u(0, 24))
     with pytest.raises(ValueError, match='16 bits'):
         decode(pack(footer(wide)), 256, big_endian=False)
+
+
+def test_stream_header() -> None:
+    # Section 8.1 and 8.2: marker, then a last-block STREAMINFO header of length 34.
+    assert STREAM_HEADER[:8] == b'fLaC\x80\x00\x00\x22'
+    info = int.from_bytes(STREAM_HEADER[8:], 'big')
+    assert len(STREAM_HEADER) == 42
+    assert (info >> 256) & 0xffff == 16
+    assert (info >> 240) & 0xffff == 65535
+    assert (info >> 172) & 0xfffff == 44100
+    assert (info >> 169) & 0x7 == 1
+    assert (info >> 164) & 0x1f == 15
+
+
+def constant_frame(number: int, value: int, *, variable: int = 0) -> str:
+    # The verbatim sample -8 (0xfff8) in the left channel mimics a frame sync code.
+    return footer(header(number=utf8(number), variable=variable) + verbatim([-8] + [value] * 255, 16) + subframe(0, u(value, 16)))
+
+
+@pytest.mark.parametrize('variable, numbers', [(0, (0, 1, 2)), (1, (0, 256, 512))])
+def test_locate_end(variable: int, numbers: tuple[int, ...]) -> None:
+    frames = pack(''.join(constant_frame(number, index, variable=variable) for index, number in enumerate(numbers)))
+    data = frames + b'TAIL'
+    assert locate_end(data, [256] * 3, lambda rest: rest == b'TAIL') == len(frames)
+    with pytest.raises(ValueError, match='end'):
+        locate_end(data, [256] * 3, lambda rest: False)
+    with pytest.raises(ValueError, match='boundaries'):
+        locate_end(data, [256] * 4, lambda rest: rest == b'TAIL')
+
+
+def test_locate_end_rejects_false_sync() -> None:
+    # A header with the wrong frame number, a truncated header, and a lone 0xff are skipped.
+    first = pack(constant_frame(0, 1))
+    wrong = pack(header(number=u(5, 8)))
+    second = pack(constant_frame(1, 2))
+    data = first + second + wrong + b'\xff\xf8\x00' + b'\xff'
+    assert locate_end(first + wrong + second, [256, 256], lambda rest: rest == b'') == len(first + wrong + second)
+    with pytest.raises(ValueError, match='boundaries'):
+        locate_end(data, [256, 256, 256], lambda rest: True)
