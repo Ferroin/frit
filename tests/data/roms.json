@@ -47,5 +47,53 @@
         "source": "https://www.pokemon-mini.net/games/p0p-scroll-demo/",
         "author": "p0p",
         "license": "De-facto public domain"
+    },
+    {
+        "path": "240pTestSuitePS1.cue",
+        "format": "sony-ps1-cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1.zip in the release."
+    },
+    {
+        "path": "240pTestSuitePS1.bin.zst",
+        "format": "sony-ps1-cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1.zip in the release, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pTestSuitePS1.chd.zst",
+        "format": "sony-ps1-chd",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pTestSuitePS1-EMU.cue",
+        "format": "sony-ps1-cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release."
+    },
+    {
+        "path": "240pTestSuitePS1-EMU.bin.zst",
+        "format": "sony-ps1-cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pTestSuitePS1-EMU.chd.zst",
+        "format": "sony-ps1-chd",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
+        "author": "Artemio Urbina, Filip Aláč",
+        "license": "GPL-2.0-or-later",
+        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1-EMU.zip, compressed with zstd --ultra --long -22."
     }
 ]
