@@ -283,7 +283,8 @@ def test_special_platform_selection(format_class: type[FlatROM], field: str, val
 
 
 def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: bytes = b'GM 00000000-00', system: bytes = b'SEGA MEGA DRIVE ',
-              devices: bytes = b'J'.ljust(16, b' '), extra_memory: bytes = b' ' * 12) -> Path:
+              devices: bytes = b'J'.ljust(16, b' '), extra_memory: bytes = b' ' * 12, ram_start: bytes = bytes.fromhex('00ff0000'),
+              region: bytes = b'JUE', name: str = 'synthetic.md') -> Path:
     '''Write a zero-filled Mega Drive cartridge with the given header field values.'''
     data = bytearray(0x400)
     data[0x100:0x200] = b' ' * 0x100
@@ -296,11 +297,11 @@ def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: by
     data[0x190:0x1a0] = devices
     data[0x1a0:0x1a4] = b'\0' * 4
     data[0x1a4:0x1a8] = (len(data) - 1).to_bytes(4, 'big')
-    data[0x1a8:0x1ac] = bytes.fromhex('00ff0000')
+    data[0x1a8:0x1ac] = ram_start
     data[0x1ac:0x1b0] = bytes.fromhex('00ffffff')
     data[0x1b0:0x1bc] = extra_memory
-    data[0x1f0:0x1f3] = b'JUE'
-    path = tmp_path / 'synthetic.md'
+    data[0x1f0:0x1f3] = region
+    path = tmp_path / name
     path.write_bytes(data)
     return path
 
@@ -435,3 +436,73 @@ def test_null_extra_memory(extra_memory: bytes, matches: bool, tmp_path: Path) -
     if matches:
         with path.open('rb') as file:
             assert md.MDHeader(file)['Extra Memory'].value is None
+
+
+# The layouts below are not covered by https://plutiedev.com/rom-header, so these cases follow the implementation.
+@pytest.mark.parametrize('ram_start, match', (
+    (bytes.fromhex('00ff0000'), FormatMatch.FULL_MATCH),
+    (bytes.fromhex('ffff0000'), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+))
+def test_ram_start_not_required(ram_start: bytes, match: FormatMatch, tmp_path: Path) -> None:
+    '''A RAM start address other than 0x00FF0000 MUST fail validation without preventing a match.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, ram_start=ram_start)) == match
+
+
+@pytest.mark.parametrize('system, expected', (
+    (b'SEGA 32X      JU', md.MDSystemType.SEGA32X),
+    (b'SEGA 32X       U', md.MDSystemType.SEGA32X),
+    (b'SEGA GENESIS   U', md.MDSystemType.MEGA_DRIVE),
+    (b'SEGA MEGA DRIVE ', md.MDSystemType.MEGA_DRIVE),
+    (b'SEGA 32XU       ', md.MDSystemType.UNKNOWN),
+    (b'SEGA MEGAWIFIX  ', md.MDSystemType.UNKNOWN),
+))
+def test_system_type_trailing_characters(system: bytes, expected: md.MDSystemType, header_factory: HeaderFactory) -> None:
+    '''Recognized system types MUST allow trailing characters only when separated by at least one space.'''
+    header = header_factory(frozendict({'Sega Logo': system[:4], 'System Type': system[4:]}))
+    assert md._parse_md_system_type(header) is expected
+
+
+def test_system_type_trailing_detection(tmp_path: Path) -> None:
+    '''A 32X header with a trailing region code in the system type MUST be detected as a 32X cartridge.'''
+    path = _write_md(tmp_path, system=b'SEGA 32X       U', name='synthetic.32x')
+    assert Sega32X.file_match(path) == FormatMatch.FULL_MATCH
+    assert MegaDrive.file_match(path) < FormatMatch.POSSIBLE_MATCH
+
+
+@pytest.mark.parametrize('region, expected, match', (
+    (b'JUE', md.MDRegion.JAPAN | md.MDRegion.AMERICAS | md.MDRegion.EUROPE, FormatMatch.FULL_MATCH),
+    (b'4  ', md.MDRegion.AMERICAS, FormatMatch.FULL_MATCH),
+    (b'\x04  ', md.MDRegion.INVALID, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'J\x04 ', md.MDRegion.JAPAN | md.MDRegion.INVALID, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'jue', md.MDRegion.INVALID, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+))
+def test_arbitrary_region(region: bytes, expected: md.MDRegion, match: FormatMatch, tmp_path: Path) -> None:
+    '''Arbitrary region bytes MUST be accepted by the header, but parsed as an invalid region.'''
+    path = _write_md(tmp_path, region=region)
+    assert MegaDrive.file_match(path) == match
+
+    with path.open('rb') as file:
+        assert md.MDHeader(file)['Region'].value == expected
+
+
+@pytest.mark.parametrize('serial, software_type, number, revision', (
+    (b'GM 00001051-00', md.MDSoftwareType.GAME, '00001051', 0),
+    (b'MK 00001234-01', md.MDSoftwareType.UNKNOWN, '00001234', 1),
+    (b'Gk 00001234-00', md.MDSoftwareType.UNKNOWN, '00001234', 0),
+    (b'T-12345-00    ', md.MDSoftwareType.UNKNOWN, 'T-12345', 0),
+    (b'MK-1234       ', md.MDSoftwareType.UNKNOWN, 'MK-1234', None),
+))
+def test_unknown_software_type(
+    serial: bytes, software_type: md.MDSoftwareType, number: str, revision: int | None, tmp_path: Path,
+) -> None:
+    '''Unknown or missing software types MUST fail validation, but MUST still identify the cartridge like a game.'''
+    path = _write_md(tmp_path, serial=serial)
+    expected = FormatMatch.FULL_MATCH if software_type is md.MDSoftwareType.GAME else FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert MegaDrive.file_match(path) == expected
+
+    with path.open('rb') as file:
+        header = md.MDHeader(file)
+
+    assert header['Software Type'].value is software_type
+    assert header['Serial Number'].value == number
+    assert header['ROM Version'].value == revision

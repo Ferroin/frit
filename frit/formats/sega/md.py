@@ -70,22 +70,35 @@ MD_HEADER_REGEX: Final = re.compile(rb'''
                            # Publisher ID, copyright year, and release month
 .{48}                      # Domestic game title (Shift-JIS)
 .{48}                      # Overseas game title (Shift-JIS)
-[A-Z]{2}                   # Software type
-[ ][\0 -~]{11}             # Serial number and revision (layout varies)
+[\0 -~]{14}                # Software type, serial number, and revision (layout varies)
 ..                         # ROM checksum
 .{16}                      # Device/feature support list (optional)
 \0{4}                      # ROM start address
 .{4}                       # ROM end address
-\0\xff\0{2}                # RAM start address
+.{4}                       # RAM start address
 \0\xff{3}                  # RAM end address
 ([ ]{2}.{10}|RA.{10}|\0{12}) # Extra memory field
 ([ ]{12}|MO.{6}[,.].{3})   # Modem support
 .{40}                      # Padding
-([ JUE]{3}|[0-9A-F][ ]{2}) # Region support code
+.{3}                       # Region support code
 .{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
 
 _MD_DEV_SUPPORT_REGEX: Final = re.compile(rb'[A-Z0-9 ]{16}')
+
+_MD_SOFTWARE_TYPE_PREFIX_REGEX: Final = re.compile(rb'[A-Za-z]{2} ')
+
+_MD_SYSTEM_TYPES: Final = (
+    (b' MEGA DRIVE', 'MEGA_DRIVE'),
+    (b' GENESIS', 'MEGA_DRIVE'),
+    (b' 32X', 'SEGA32X'),
+    (b' EVERDRIVE', 'EVERDRIVE'),
+    (b' SSF', 'SSF'),
+    (b' MEGAWIFI', 'MEGAWIFI'),
+    (b' PICO', 'PICO'),
+    (b' TERA68K', 'TERA68K'),
+    (b' TERA286', 'TERA286'),
+)
 
 _MD_SERIAL_REGEX: Final = re.compile(rb'(?P<serial>.*?)(?:[- ,]+(?P<revision>[0-9]{2}))?[\0 ]*', re.DOTALL)
 
@@ -234,28 +247,18 @@ def _parse_md_sega_logo(header: BaseHeader) -> str:
 
 
 def _parse_md_system_type(header: BaseHeader) -> MDSystemType:
-    '''Parse a Sega MD cartridge header system type value.'''
+    '''Parse a Sega MD cartridge header system type value.
+
+       Recognized system types MAY be followed by arbitrary trailing
+       characters, provided they are separated from the system type by
+       at least one space. Some cartridges place region codes there.'''
     sys_type = _md_system_text(header)[4:].rstrip()
 
-    match sys_type:
-        case b' MEGA DRIVE' | b' GENESIS':
-            return MDSystemType.MEGA_DRIVE
-        case b' 32X':
-            return MDSystemType.SEGA32X
-        case b' EVERDRIVE':
-            return MDSystemType.EVERDRIVE
-        case b' SSF':
-            return MDSystemType.SSF
-        case b' MEGAWIFI':
-            return MDSystemType.MEGAWIFI
-        case b' PICO':
-            return MDSystemType.PICO
-        case b' TERA68K':
-            return MDSystemType.TERA68K
-        case b' TERA286':
-            return MDSystemType.TERA286
-        case _:
-            return MDSystemType.UNKNOWN
+    for name, member in _MD_SYSTEM_TYPES:
+        if sys_type == name or sys_type.startswith(name + b' '):
+            return MDSystemType[member]
+
+    return MDSystemType.UNKNOWN
 
 
 def _parse_md_software_type(header: BaseHeader) -> MDSoftwareType:
@@ -281,9 +284,13 @@ def _split_md_serial(header: BaseHeader) -> re.Match[bytes]:
        Real cartridges do not consistently follow the documented
        `XX YYYYYYYY-ZZ` layout. The serial may be shorter or longer than
        eight characters, the revision may be separated by a space or
-       comma instead of `-`, and the revision may be missing.'''
+       comma instead of `-`, and the revision may be missing. If the
+       field does not start with two letters followed by a space, it is
+       treated as having no software type, and the whole field is
+       parsed as the serial number and revision.'''
     f = header.fields.get_value(bytes, 'Serial Number')
-    return cast(re.Match[bytes], _MD_SERIAL_REGEX.fullmatch(f[3:]))
+    start = 3 if _MD_SOFTWARE_TYPE_PREFIX_REGEX.fullmatch(f[:3]) else 0
+    return cast(re.Match[bytes], _MD_SERIAL_REGEX.fullmatch(f[start:]))
 
 
 def _parse_md_serial(header: BaseHeader) -> str:
@@ -487,7 +494,8 @@ def _parse_region(header: BaseHeader) -> MDRegion:
        interpretation of this case would indicate an invalid region,
        it is always interpreted using the old style.
 
-       As usual this field is padded with ASCII spaces.'''
+       As usual this field is padded with ASCII spaces. Any other bytes
+       in the field are flagged as an invalid region.'''
     region = header.fields.get_value(bytes, 'Region Support')
 
     if region.endswith(b'  '):
@@ -667,7 +675,6 @@ class MDHeader(
             name='Software Type',
             parser=_parse_md_software_type,
             validator=validate_not_unknown,
-            must_validate=True
         ),
         HeaderDataMeta(
             name='Serial Number',
@@ -698,8 +705,7 @@ class MDHeader(
         ),
         HeaderDataMeta(
             name='RAM Start Address',
-            validator=validate_via_header_regex,
-            must_validate=True,
+            validator=lambda x: (True, '') if x == 0xff_0000 else (False, 'RAM Start Address is not 0x00FF0000'),
         ),
         HeaderDataMeta(
             name='RAM End Address',
@@ -758,6 +764,8 @@ class MDHeader(
          by the console hardware, and systems with TMSS lockout hardware
          will refuse to boot without this being present
        - 12 printable ASCII bytes indicating the system type
+         A recognized system type MAY be followed by arbitrary characters
+         after at least one space.
          Some cartridges start the SEGA text 1 byte late, leaving a
          leading space and an 11 byte system type, and some use
          underscores in place of spaces in the system type.
@@ -781,8 +789,8 @@ class MDHeader(
            - 2 ASCII digits for the ROM revision
          Many cartridges deviate from this layout, using a shorter or
          longer serial number, a space or comma before the revision, or
-         no revision at all. Any 11 printable ASCII or NUL bytes are
-         accepted after the software type.
+         no revision at all. Some omit the software type entirely. Any
+         14 printable ASCII or NUL bytes are accepted.
        - 2 bytes for the ROM checksum
        - 16 ASCII bytes for a list of supported peripherals and features
          This list is optional. Fields not consisting of uppercase ASCII
@@ -790,6 +798,7 @@ class MDHeader(
        - 4 bytes for the ROM start address in the memory map (always 0x00000000)
        - 4 bytes for the ROM end address in the memory map
        - 4 bytes for the RAM start address in the memory map (always 0x00FF0000)
+         Other values are accepted, but fail validation.
        - 4 bytes for the RAM end address in the memory map (always 0x00FFFFFF)
        - 12 bytes for information about extra memory on the cartridge
          A field filled with NUL bytes is treated the same as one filled
@@ -797,6 +806,7 @@ class MDHeader(
        - 12 bytes for information about modem support
        - 40 bytes of padding
        - 3 bytes for information about supported regions
+         Arbitrary bytes are accepted, but are treated as an invalid region.
        - 13 bytes of padding
 
        All padding in this format consists of ASCII space characters (0x20)
@@ -804,10 +814,15 @@ class MDHeader(
        When validating the header, this class checks that:
        - The exact bytes `SEGA` are present at the start of the header
        - The ASCII copyright symbol at bytes 17-19 is valid
-       - The system type and software type are both recognized values
+       - The system type is a recognized value
        - The ROM end address is no larger than 0x003FFFFF (this is the
          max size of the ROM region of the memory map)
-       - The ROM start address and RAM addresses are valid'''
+       - The ROM start address and RAM end address are valid
+
+       An unrecognized software type, a RAM start address other than
+       0x00FF0000, or an invalid region only cause the corresponding
+       data to fail validation, and do not prevent the header from
+       matching.'''
     __slots__ = ()
 
 
