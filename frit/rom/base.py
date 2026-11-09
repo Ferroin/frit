@@ -173,8 +173,8 @@ class ROMFSFile(ROMPart):
     __slots__ = ()
 
     @abstractmethod
-    def fs_image(self: Self) -> ROMFSImage: ...
-    '''The ROMFS image that contains this file.'''
+    def fs_image(self: Self) -> ROMFSImage:
+        '''The ROMFSImage that contains this file.'''
 
 
 class ROMFSDir(ABC):
@@ -183,13 +183,13 @@ class ROMFSDir(ABC):
 
     @property
     @abstractmethod
-    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]: ...
-    '''A mapping of names of child objects to ROMFSDir and ROMFSFile objects.'''
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
+        '''A mapping of names of child objects to ROMFSDir and ROMFSFile objects.'''
 
     @property
     @abstractmethod
-    def fs_image(self: Self) -> ROMFSImage: ...
-    '''The ROMFSImage that contains this directory.'''
+    def fs_image(self: Self) -> ROMFSImage:
+        '''The ROMFSImage that contains this directory.'''
 
     @property
     @abstractmethod
