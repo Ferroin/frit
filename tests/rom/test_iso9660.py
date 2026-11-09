@@ -331,7 +331,7 @@ def test_invalid_volume(mode: str) -> None:
 
 
 @pytest.mark.parametrize('entry', (
-    b'\x03ab', record(b'BAD', 50, 1), record(b'BAD', 23, 1, gap=1),
+    b'\x03ab', record(b'BAD', 50, 1, 2), record(b'BAD', 23, 1, gap=1),
     record(b'MULTI;1', 23, 1, 0x80),
     record(b'MULTI;1', 23, 1, 0x80) + record(b'OTHER;1', 24, 1),
     record(b'SUB', 23, 1, 0x82) + record(b'SUB', 24, 1, 2),
@@ -533,16 +533,23 @@ def test_extent_offset() -> None:
 
 
 def test_volume_larger_than_stream() -> None:
-    '''A Volume Space Size beyond the stream is accepted, but extents beyond it are still rejected.
+    '''A Volume Space Size and file extents beyond the stream are accepted, but directories beyond it are rejected.
 
        This is a documented deviation from ECMA-119 8.4.8, for mixed-mode CDs whose recorded volume space size
-       covers tracks after the data track.'''
+       covers tracks after the data track. Data of files beyond the stream cannot be read.'''
     data = volume((record(b'INSIDE.;1', 23, 5), record(b'OUTSIDE.;1', 30, 5)))[:30 * BLOCK]
     data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
     image = ISO9660Image(BytesIO(data))
+    outside = image.children['OUTSIDE']
+    assert isinstance(outside, ISO9660File)
+    assert outside.size == 5
+    assert outside.extent_offset == 30 * BLOCK
+
+    with pytest.raises(ValueError, match='Truncated'):
+        outside.read()
 
     with pytest.raises(ValueError, match='outside image'):
-        len(image.children)
+        len(ISO9660Image(BytesIO(volume((record(b'SUB', 30, BLOCK, 2),))[:30 * BLOCK])).children)
 
     data = volume((record(b'INSIDE.;1', 23, 5),))[:24 * BLOCK]
     data[23 * BLOCK:23 * BLOCK + 5] = b'hello'

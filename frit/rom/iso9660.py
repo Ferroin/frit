@@ -13,8 +13,11 @@
    may exceed the size of the stream. On mixed-mode CDs, where the filesystem is in
    a data track followed by audio tracks, the recorded size may cover the whole disc
    rather than just the data track, as has been observed with PlayStation disc images.
-   Only the dual-endian encoding of the field is validated; instead, every file and
-   directory extent is checked against the size of the stream as it is read.
+   Only the dual-endian encoding of the field is validated. For the same reason, files
+   recorded in such filesystems may lie in sectors after the data track, such as the
+   padding files found on some PlayStation disc images. Directory extents outside the
+   stream are rejected when the directory is listed, but file extents outside it are
+   accepted, and reading data from them raises ValueError.
 '''
 
 from __future__ import annotations
@@ -173,7 +176,11 @@ class ISO9660Image(_Stream, ROMFSImage):
         if record[0x1b] and not record[0x1a]:
             raise ValueError('ISO 9660 interleave gap without file unit')
 
-    def _extent(self: Self, record: bytes) -> _Extent:
+    def _extent(self: Self, record: bytes, *, check: bool = True) -> _Extent:
+        '''Decode the extent of a directory record.
+
+           Raises ValueError if `check` is set and the extent lies outside the image. File extents are not
+           checked; see the module docstring.'''
         unit = record[0x1a] * self._block_size
         gap = record[0x1b] * self._block_size
         start = (self._both(record, 2, 4) + record[1]) * self._block_size
@@ -183,7 +190,7 @@ class ISO9660Image(_Stream, ROMFSImage):
         end = start + size
         if unit and size:
             end += (size - 1) // unit * gap
-        if end > self.size:
+        if check and end > self.size:
             raise ValueError('ISO 9660 file extent outside image')
         return _Extent(start=start, size=size, unit=unit, gap=gap)
 
@@ -280,7 +287,7 @@ class ISO9660Image(_Stream, ROMFSImage):
                 if separator and version.isdecimal():
                     name = stem
                 name = name.removesuffix('.')
-            extents = [self._extent(record)]
+            extents = [self._extent(record, check=directory)]
             associated = bool(record[0x19] & 4)
             while record[0x19] & 0x80:
                 try:
@@ -290,7 +297,7 @@ class ISO9660Image(_Stream, ROMFSImage):
                 if directory or following[0x21:0x21 + following[0x20]] != identifier or following[0x19] & 6 != record[0x19] & 6:
                     raise ValueError('Inconsistent ISO 9660 multi-extent file')
                 record = following
-                extents.append(self._extent(record))
+                extents.append(self._extent(record, check=directory))
             if associated:
                 continue
             if directory:
