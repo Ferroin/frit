@@ -65,7 +65,7 @@ class _Concrete(OpticalROM, meta=_OpticalROMMeta, base=True):
         return 'TEST-00001'
 
     @property
-    def regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         return frozendict({'whole_disc': ()})
 
 
@@ -92,7 +92,7 @@ def test_optical_media_values_are_unique_strings() -> None:
 
 
 def test_optical_media_types_cover_every_media() -> None:
-    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia)
+    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia) - {OpticalMedia.UNKNOWN}
     assert all(info.max_size > 0 for info in OPTICAL_MEDIA_TYPES.values())
 
 
@@ -158,4 +158,5 @@ def test_instance_media_and_info(monkeypatch: pytest.MonkeyPatch) -> None:
         'format': 'Test Optical',
         'media': OpticalMedia.CD,
         'serial': 'TEST-00001',
+        'tracks': 0,
     }
