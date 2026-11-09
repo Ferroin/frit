@@ -7,8 +7,11 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file',
+    'frit.formats.atari.a2600',
+    'frit.formats.atari.a5200',
     'frit.formats.nintendo.gameboy',
     'frit.formats.sega.sms',
+    'frit.registry',
     'frit.types.format',
     'pytest',
     'shutil',
@@ -21,8 +24,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.file import open_file
+from frit.formats.atari.a2600 import Atari2600
+from frit.formats.atari.a5200 import Atari5200
 from frit.formats.nintendo.gameboy import GameBoyColor
 from frit.formats.sega.sms import MasterSystem
+from frit.registry import FORMAT_REGISTRY
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -53,3 +59,34 @@ def test_match_preserves_position(
     info.file.seek(5)
     assert cls._match_format(info) == expected
     assert info.file.tell() == 5
+
+
+@pytest.mark.parametrize('name, expected', (
+    ('game.a26', FormatMatch.EXTENSION_MATCH),
+    ('game.bin', FormatMatch.POSSIBLE_MATCH),
+    ('game.md', FormatMatch.NO_MATCH),
+))
+def test_headerless_match_limited_to_extension(name: str, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Formats without headers MUST NOT report a better match than the extension check provides.'''
+    path = tmp_path / name
+    path.write_bytes(b'\0' * 4096)
+    assert Atari2600.file_match(path) == expected
+
+
+def test_headerless_size_mismatch_invalid(tmp_path: Path) -> None:
+    '''Formats without headers MUST still reject files of an unsupported size.'''
+    path = tmp_path / 'game.a26'
+    path.write_bytes(b'\0' * 100)
+    assert Atari2600.file_match(path) == FormatMatch.INVALID
+
+
+def test_partial_header_match_beats_headerless(tmp_path: Path) -> None:
+    '''A partially valid header match MUST outrank formats without headers.'''
+    data = bytearray(0x8000)
+    data[0x7ff0:0x7ff8] = b'TMR SEGA'
+    data[0x7fff] = 0x4c
+    path = tmp_path / 'game.sms'
+    path.write_bytes(data)
+    detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
+    assert Atari5200 not in detected
+    assert MasterSystem in detected

@@ -69,6 +69,13 @@ def test_NES_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
 
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', NES_ROMS)
+def test_NESRaw_file_match_headered(n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Test that NESRaw.file_match() reports only an extension match for headered ROMs.'''
+    assert NESRaw.file_match(get_test_data(n)) == FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('n', NES_ROMS)
 def test_NES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating NES ROM instances works.'''
     NES(get_test_data(n))

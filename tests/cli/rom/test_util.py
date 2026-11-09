@@ -53,7 +53,7 @@ def test_detection_uses_patches(
     '''Format autodetection MUST run on the ROM data with the requested softpatches applied.'''
     data = get_test_data('240pee.nes').read_bytes()
     damaged = b'XXXX' + data[0x4:]
-    path = tmp_path / 'game.rom'
+    path = tmp_path / 'game.nes'
     path.write_bytes(damaged)
     patch = tmp_path / 'restore.ips'
     patch.write_bytes(IPSPatch.generate(BytesIO(damaged), BytesIO(data)))
@@ -68,7 +68,7 @@ def test_detection_uses_patches(
     with click.Context(click.Command('test')) as ctx:
         rom = get_rom(ctx, path, patches=(patch,) if patched else (), autopatch=False)
 
-    assert (INES in offered) is patched
+    assert 'nintendo-entertainment-system-raw' not in offered
     assert (rom.META.id == INES) is patched
 
 

@@ -348,6 +348,11 @@ class FlatROM(
             if size not in cls.META.file_size:
                 return FormatMatch.INVALID
 
+            # Without headers there is no internal structure to confirm, so
+            # the result MUST NOT exceed what the extension check established.
+            if not cls.META.headers:
+                return base_match
+
             for hdr in cls.META.headers:
                 try:
                     header = hdr(file.file)
