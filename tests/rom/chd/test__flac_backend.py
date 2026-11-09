@@ -4,7 +4,8 @@
 '''Tests for FLAC backend selection.
 
    Every backend must decode the chdman-created fixtures to the data hashes
-   recorded by chdman, whichever backend would otherwise be selected.
+   recorded by chdman, whichever backend would otherwise be selected. Tests
+   that use the real libFLAC are skipped if it cannot be found.
 '''
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ __lazy_modules__: Final = (
     'frit.rom.chd.file',
     'hashlib',
     'pytest',
+    'tests.rom.chd.libflac',
     'typing',
 )
 
@@ -31,6 +33,8 @@ import frit.rom.chd.codec as codec_module
 
 from frit.rom.chd._flac_backend import BACKENDS, select
 from frit.rom.chd.file import CHDFile, CHDLogicalFile
+
+from .libflac import requires_libflac
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -62,6 +66,7 @@ def no_library() -> None:
     raise OSError('simulated missing libFLAC')
 
 
+@requires_libflac
 def test_falls_back_to_libflac(fresh_selection: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(backend_module, 'import_module', missing)
     assert select()[0] == 'libFLAC'
@@ -73,7 +78,9 @@ def test_falls_back_to_python(fresh_selection: None, monkeypatch: pytest.MonkeyP
     assert select()[0] == 'Python'
 
 
-@pytest.mark.parametrize('name, loader', BACKENDS)
+@pytest.mark.parametrize('name, loader', [
+    pytest.param(name, loader, marks=[requires_libflac] if name == 'libFLAC' else [], id=name) for name, loader in BACKENDS
+])
 @pytest.mark.parametrize('fixture', ['cd', 'dvd-flac'])
 def test_fixtures(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch, name: str, loader: Callable[[], object],
                   fixture: str) -> None:
