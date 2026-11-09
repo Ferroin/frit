@@ -280,3 +280,76 @@ def test_special_platform_selection(format_class: type[FlatROM], field: str, val
     path.touch()
     result = format_class._extra_match_checks(frozendict({md.MDHeader.META.name: header}), open_file(path), FormatMatch.FULL_MATCH)
     assert result == (FormatMatch.FULL_MATCH if matches else FormatMatch.BAD_STRUCTURE)
+
+
+def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: bytes = b'GM 00000000-00') -> Path:
+    '''Write a zero-filled Mega Drive cartridge with the given copyright and serial fields.'''
+    data = bytearray(0x400)
+    data[0x100:0x200] = b' ' * 0x100
+    data[0x100:0x110] = b'SEGA MEGA DRIVE '
+    data[0x110:0x120] = copyright
+    data[0x120:0x150] = b'SYNTHETIC CARTRIDGE'.ljust(48, b' ')
+    data[0x150:0x180] = b'SYNTHETIC CARTRIDGE'.ljust(48, b' ')
+    data[0x180:0x18e] = serial
+    data[0x18e:0x190] = b'\0\0'
+    data[0x190:0x1a0] = b'J'.ljust(16, b' ')
+    data[0x1a0:0x1a4] = b'\0' * 4
+    data[0x1a4:0x1a8] = (len(data) - 1).to_bytes(4, 'big')
+    data[0x1a8:0x1ac] = bytes.fromhex('00ff0000')
+    data[0x1ac:0x1b0] = bytes.fromhex('00ffffff')
+    data[0x1f0:0x1f3] = b'JUE'
+    path = tmp_path / 'synthetic.md'
+    path.write_bytes(data)
+    return path
+
+
+# Publisher IDs follow https://plutiedev.com/rom-header, which notes Sega-assigned T-series codes. Month separator and
+# four-letter month variants are not covered by that documentation, so these cases follow the implementation.
+@pytest.mark.parametrize('copyright, publisher, month', (
+    (b'(C)TEST 2026.NOV', 'TEST', 'NOV'),
+    (b'(C)T-99 1994.APR', 'T-99', 'APR'),
+    (b'(C)TEST 1994 NOV', 'TEST', 'NOV'),
+    (b'(C)TEST 1994,NOV', 'TEST', 'NOV'),
+    (b'(C)TEST 1994\0SEP', 'TEST', 'SEP'),
+    (b'(C)TEST 1994.Nov', 'TEST', 'Nov'),
+    (b'(C)TEST 1994JULY', 'TEST', 'JULY'),
+    (b'(C)TEST 1994.???', 'TEST', '???'),
+))
+def test_copyright_variants(copyright: bytes, publisher: str, month: str, tmp_path: Path, header_factory: HeaderFactory) -> None:
+    '''Real-world publisher ID and release month variants MUST be accepted and parsed.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, copyright=copyright)) == FormatMatch.FULL_MATCH
+    header = header_factory(frozendict({'Copyright and Release Date': copyright}))
+    assert md._parse_md_release_month(header) == month
+    with _write_md(tmp_path, copyright=copyright).open('rb') as file:
+        assert md.MDHeader(file)['Publisher'].value == publisher
+
+
+@pytest.mark.parametrize('copyright', (b'(C)T_99 1994.APR', b'(C)TEST 1994.N1V', b'(C)TEST 1994-NOV'))
+def test_copyright_rejected(copyright: bytes, tmp_path: Path) -> None:
+    '''Copyright fields outside the accepted variants MUST NOT match.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, copyright=copyright)) == FormatMatch.BAD_STRUCTURE
+
+
+# The documented layout follows https://plutiedev.com/rom-header. The other layouts are not covered by that documentation,
+# so these cases follow the implementation.
+@pytest.mark.parametrize('serial, number, revision', (
+    (b'GM 00001051-00', '00001051', 0),
+    (b'GM MK-1234 -01', 'MK-1234', 1),
+    (b'GM T-123456-02', 'T-123456', 2),
+    (b'GM T-12345-03 ', 'T-12345', 3),
+    (b'GM T-12345  04', 'T-12345', 4),
+    (b'GM T-1234,0.0 ', 'T-1234,0.0', None),
+    (b'GM T-12345    ', 'T-12345', None),
+    (b'GM  T-12345 \0 ', 'T-12345', None),
+))
+def test_serial_variants(serial: bytes, number: str, revision: int | None, tmp_path: Path, header_factory: HeaderFactory) -> None:
+    '''Real-world serial number layouts MUST be accepted, with the revision parsed when present.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, serial=serial)) == FormatMatch.FULL_MATCH
+    header = header_factory(frozendict({'Serial Number': serial}))
+    assert md._parse_md_serial(header) == number
+    assert md._parse_md_rom_version(header) == revision
+
+
+def test_serial_rejects_non_ascii(tmp_path: Path) -> None:
+    '''Serial numbers containing bytes outside printable ASCII and NUL MUST NOT match.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, serial=b'GM T-12345\xff-00')) == FormatMatch.BAD_STRUCTURE

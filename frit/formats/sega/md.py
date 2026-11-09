@@ -51,14 +51,13 @@ MD_HEADER_REGEX: Final = re.compile(rb'''
 SEGA                       # SEGA text
 [ ][A-Z0-9 ]{11}           # System type
 \(C\)                      # Copyright sign
-[A-Z0-9 ]{4}               # Publisher ID
+[A-Z0-9 -]{4}              # Publisher ID (Sega-assigned T-series codes include a hyphen)
 [ ][0-9]{4}                # Copyright year
-\.[A-Z]{3}                 # Copyright month
+([.,\0 ][A-Za-z? ]{3}|[A-Za-z]{4}) # Copyright month (separator variants, or a 4-letter month)
 .{48}                      # Domestic game title (Shift-JIS)
 .{48}                      # Overseas game title (Shift-JIS)
 [A-Z]{2}                   # Software type
-[ ][A-Z0-9]{8}-            # Serial number
-[0-9]{2}                   # Revision number
+[ ][\0 -~]{11}             # Serial number and revision (layout varies)
 ..                         # ROM checksum
 [A-Z0-9 ]{16}              # Device/feature support list
 \0{4}                      # ROM start address
@@ -72,6 +71,8 @@ SEGA                       # SEGA text
 ([ JUE]{3}|[0-9A-F][ ]{2}) # Region support code
 .{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
+
+_MD_SERIAL_REGEX: Final = re.compile(rb'(?P<serial>.*?)(?:[- ,]+(?P<revision>[0-9]{2}))?[\0 ]*', re.DOTALL)
 
 # No max size here, because the standard bank switching hardware could
 # technically support up to 32 GiB of data.
@@ -243,10 +244,38 @@ def _parse_md_software_type(header: BaseHeader) -> MDSoftwareType:
             return MDSoftwareType.UNKNOWN
 
 
-def _parse_md_rom_version(header: BaseHeader) -> int:
-    '''Parse the ROM version from a Sega MD cartridge header.'''
+def _split_md_serial(header: BaseHeader) -> re.Match[bytes]:
+    '''Split a Sega MD cartridge header serial number into the serial and revision.
+
+       Real cartridges do not consistently follow the documented
+       `XX YYYYYYYY-ZZ` layout. The serial may be shorter or longer than
+       eight characters, the revision may be separated by a space or
+       comma instead of `-`, and the revision may be missing.'''
     f = header.fields.get_value(bytes, 'Serial Number')
-    return int(f[-2:].decode('ascii'))
+    return cast(re.Match[bytes], _MD_SERIAL_REGEX.fullmatch(f[3:]))
+
+
+def _parse_md_serial(header: BaseHeader) -> str:
+    '''Parse the serial number from a Sega MD cartridge header.'''
+    return _split_md_serial(header)['serial'].decode('ascii').strip('\0 ')
+
+
+def _parse_md_rom_version(header: BaseHeader) -> int | None:
+    '''Parse the ROM version from a Sega MD cartridge header.
+
+       Returns None if the header does not contain a two-digit revision.'''
+    rev = _split_md_serial(header)['revision']
+    return None if rev is None else int(rev.decode('ascii'))
+
+
+def _parse_md_release_month(header: BaseHeader) -> str:
+    '''Parse the release month from a Sega MD cartridge header.
+
+       The month is normally preceded by a `.`, but some cartridges use a
+       space, comma, or NUL byte, or spell out a four-letter month with no
+       separator at all.'''
+    f = header.fields.get_value(bytes, 'Copyright and Release Date')
+    return f[12:16].decode('ascii').strip('.,\0 ')
 
 
 def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -573,7 +602,7 @@ class MDHeader(
         ),
         HeaderDataMeta(
             name='Release Month',
-            parser=parse_ascii('Copyright and Release Date', None, slice(13, 16)),
+            parser=_parse_md_release_month,
         ),
         HeaderDataMeta(
             name='Domestic Game Title',
@@ -591,7 +620,7 @@ class MDHeader(
         ),
         HeaderDataMeta(
             name='Serial Number',
-            parser=parse_ascii('Serial Number', None, slice(3, 11)),
+            parser=_parse_md_serial,
         ),
         HeaderDataMeta(
             name='ROM Version',
@@ -681,14 +710,22 @@ class MDHeader(
        - 16 bytes for the copyright and release date, consisting of:
            - 3 bytes for the ASCII copyright symbol
            - A four ASCII character publisher ID followed by a space
+             (Sega-assigned third party IDs take the form `T-NN`)
            - A four digit copyright/release year, followed by a `.`
            - A 3 character release month
+         Some cartridges separate the month with a space, comma, or NUL
+         byte instead of a `.`, or use a four-letter month with no
+         separator.
        - 48 Shift-JIS encoded bytes for the ‘domestic’ (Japanese) title for the game
        - 48 Shift-JIS encoded bytes for the ‘overseas’ (International) title for the game
        - 14 bytes for the serial number, consisting of:
            - 2 ASCII bytes for the software type, followed by a space
            - 8 ASCII bytes for the serial number itself, followed by a `-`
            - 2 ASCII digits for the ROM revision
+         Many cartridges deviate from this layout, using a shorter or
+         longer serial number, a space or comma before the revision, or
+         no revision at all. Any 11 printable ASCII or NUL bytes are
+         accepted after the software type.
        - 2 bytes for the ROM checksum
        - 16 ASCII bytes for a list of supported peripherals and features
        - 4 bytes for the ROM start address in the memory map (always 0x00000000)
