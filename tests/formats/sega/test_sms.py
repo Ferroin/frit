@@ -10,7 +10,7 @@ __lazy_modules__: Final = (
     'frit.formats.sega.sms',
     'frit.registry',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -21,12 +21,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.formats.sega import sms
 from frit.formats.sega.sms import GameGear, MasterSystem
 from frit.registry import FORMAT_REGISTRY
 from frit.types.format import FormatMatch
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     import re

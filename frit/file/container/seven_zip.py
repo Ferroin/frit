@@ -18,7 +18,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.file.node',
     'frit.file.tempfile',
-    'frozendict',
+    'frit.types.frozen',
     'py7zr',
     'typing',
 )
@@ -27,10 +27,9 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 import py7zr
 
-from frozendict import frozendict
-
 from ..node import Archive
 from ..tempfile import SpooledCompressedTempFile
+from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

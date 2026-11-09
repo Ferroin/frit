@@ -41,7 +41,7 @@ __lazy_modules__: Final = (
     'frit.rom.header.fields',
     'frit.struct',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'hashlib',
     'itertools',
     'logging',
@@ -61,8 +61,6 @@ from enum import StrEnum
 from itertools import batched
 from typing import TYPE_CHECKING, Final, Self, cast
 
-from frozendict import frozendict
-
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
@@ -72,6 +70,7 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, p
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...struct import CompoundData, byte_order_transform
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

@@ -7,7 +7,7 @@
 __lazy_modules__: Final = (
     'frit.rom.header.data',
     'frit.rom.header.fields',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'types',
@@ -20,11 +20,10 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.rom.header.data import (HeaderData, HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_ascii, parse_bool,
                                   parse_direct, validate_magic_number, validate_not_unknown, validate_via_header_regex)
 from frit.rom.header.fields import HeaderFields, HeaderFieldValue
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from frit.rom.header.core import BaseHeader

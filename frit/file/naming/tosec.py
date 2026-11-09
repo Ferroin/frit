@@ -16,7 +16,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.file.naming._base',
-    'frozendict',
+    'frit.types.frozen',
     'pycountry',
     're',
     'typing',
@@ -28,9 +28,8 @@ from typing import Final, Self, cast
 
 import pycountry
 
-from frozendict import frozendict
-
 from ._base import NameInfo, NameInfoValue
+from ...types.frozen import frozendict
 
 TOSEC_VIDEO_TAGS: Final = (
     'CGA',

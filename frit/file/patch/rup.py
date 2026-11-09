@@ -14,7 +14,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses', 'frit.file.patch.exceptions', 'frit.file.patch.base',
     'frit.file.patch.rup_rom', 'frit.file.tempfile', 'frit.types.format',
-    'frit.util', 'frozendict', 'hashlib', 'io', 'pathlib', 'typing',
+    'frit.util', 'frit.types.frozen', 'hashlib', 'io', 'pathlib', 'typing',
 )
 
 from dataclasses import dataclass, replace
@@ -23,13 +23,12 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from frozendict import frozendict
-
 from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, _Snapshot, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .rup_rom import ROMImage, normalize
 from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:

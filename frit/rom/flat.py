@@ -14,8 +14,8 @@ __lazy_modules__: Final = (
     'frit.rom.base',
     'frit.rom.header.exceptions',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.util',
-    'frozendict',
     'logging',
     'os',
     'pathlib',
@@ -29,12 +29,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from frozendict import frozendict
-
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
 from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
 from ..types.format import FormatMatch
+from ..types.frozen import frozendict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:

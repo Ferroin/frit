@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = "~=3.14"
 repository = "https://github.com/Ferroin/frit/"
 dependencies = [
-    "frozendict ~=2.5.1",
+    "frozendict ~=2.5.1 ; python_version < \"3.15\"",
     "py7zr ~=1.1.4",
     "pyyaml ~=6.0.3",
     "rarfile ~=4.5",

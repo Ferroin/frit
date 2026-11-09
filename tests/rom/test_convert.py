@@ -10,7 +10,7 @@ __lazy_modules__: Final = (
     'frit.file.patch.ips',
     'frit.formats.nintendo.gameboy',
     'frit.rom.convert',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -22,11 +22,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.file.patch.ips import IPSPatch
 from frit.formats.nintendo.gameboy import GameBoyCGBUnsupported
 from frit.rom.convert import ROMConverter
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'collections.abc',
+    'frit.types.frozen',
     'frit.types.info',
-    'frozendict',
     'logging',
     'typing',
     'warnings',
@@ -20,8 +20,7 @@ import warnings
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
-from frozendict import frozendict
-
+from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:

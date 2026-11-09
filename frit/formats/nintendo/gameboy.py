@@ -14,8 +14,8 @@ __lazy_modules__: Final = (
     'frit.rom.header.data',
     'frit.rom.header.fields',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.util',
-    'frozendict',
     'logging',
     're',
     'struct',
@@ -29,8 +29,6 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
-from frozendict import frozendict
-
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -38,6 +36,7 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 from ...util import file_size
 
 if TYPE_CHECKING:

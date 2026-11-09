@@ -8,8 +8,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',
+    'frit.types.frozen',
     'frit.types.info',
-    'frozendict',
     'json',
     'pathlib',
     'pytest',
@@ -27,8 +27,7 @@ from typing import Final, Self, cast
 import pytest
 import yaml
 
-from frozendict import frozendict
-
+from frit.types.frozen import frozendict
 from frit.types.info import InfoDict, InfoProp, ObjectInfo, SafeInfoProp, _prep_serialize
 
 

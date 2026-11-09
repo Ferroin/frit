@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'bisect',
     'dataclasses',
     'enum',
     'frit.file.patch.base',
@@ -13,10 +14,9 @@ __lazy_modules__: Final = (
     'frit.file.patch.util',
     'frit.struct',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.types.info',
     'frit.util',
-    'bisect',
-    'frozendict',
     'logging',
     'os',
     'pathlib',
@@ -32,13 +32,12 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
-from frozendict import frozendict
-
 from .base import CreatablePatch, GenerateFlag, check_limit, read_at
 from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from .util import diff_runs, range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size, read_exact
 

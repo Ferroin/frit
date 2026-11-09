@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'frit.formats.atari',
     'frit.formats.atari.a7800',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -20,17 +20,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.formats.atari import a7800 as a78
 from frit.types.format import FormatMatch
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final
     from pathlib import Path
 
     from tests.formats.conftest import HeaderFactory
-
 
 import frit.formats.atari.a7800 as format_module
 

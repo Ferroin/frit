@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'annotationlib',
     'errno',
-    'frozendict',
+    'frit.types.frozen',
     'inspect',
     'logging',
     'os',
@@ -29,7 +29,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 from weakref import WeakKeyDictionary
 
-from frozendict import frozendict
+from .types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

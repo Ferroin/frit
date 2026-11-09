@@ -10,7 +10,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.formats.gce.vectrex',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -21,9 +21,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.formats.gce.vectrex import VectrexHeader, _parse_vectrex_game_title
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

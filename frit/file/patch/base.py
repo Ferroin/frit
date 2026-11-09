@@ -13,9 +13,9 @@ __lazy_modules__: Final = (
     'frit.registry',
     'frit.types.file',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.types.info',
     'frit.util',
-    'frozendict',
     'hashlib',
     'logging',
     'os',
@@ -32,13 +32,12 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
-from frozendict import frozendict
-
 from .exceptions import InvalidPatch, InvalidSource
 from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
+from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size, read_exact, write_all
 

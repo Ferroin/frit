@@ -10,7 +10,7 @@ __lazy_modules__: Final = (
     'frit.formats.sega',
     'frit.formats.sega.md',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -21,14 +21,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 import frit.formats.sega.md as format_module
 
 from frit.file import open_file
 from frit.formats.sega import md
 from frit.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.types.format import FormatMatch
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -652,6 +652,7 @@ description = "A simple immutable dictionary"
 optional = false
 python-versions = ">=3.6"
 groups = ["main"]
+markers = "python_version == \"3.14\""
 files = [
     {file = "frozendict-2.5.1-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:b49f3c24b6ebca99521cfd63a54e49e3b99ba298eaddee712cfb823b446683b7"},
     {file = "frozendict-2.5.1-cp310-cp310-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:8cae5bfba358da3991168560e2455f5df3c11667c8e185b026178a0bbd84a30e"},
@@ -2226,4 +2227,4 @@ libarchive = ["python-libarchive"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14,<4.0"
-content-hash = "6d5e7ed467e7336c435e63659b39786534fe9b3ea4e03fd52dd5cce4837a481f"
+content-hash = "91a858776032304fa15db14d050bccbc66278b3cc9529b3602657d4ab22c2fba"

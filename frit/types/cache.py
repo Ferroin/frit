@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'collections',
     'collections.abc',
     'contextlib',
-    'frozendict',
+    'frit.types.frozen',
     'threading',
     'typing',
 )
@@ -19,9 +19,9 @@ import contextlib
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
 from threading import Condition, Lock, RLock, get_ident
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from frozendict import deepfreeze
+from .frozen import deepfreeze
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -139,7 +139,7 @@ class Cache[K, V](Mapping[K, V]):
             return iter(tuple(self.__data))
 
     def __getitem__(self: Self, key: K) -> V:
-        k = deepfreeze(key)
+        k = cast(K, deepfreeze(key))
 
         with self.__lock:
             if k not in self.__data:
@@ -152,7 +152,7 @@ class Cache[K, V](Mapping[K, V]):
             return ret
 
     def __setitem__(self: Self, key: K, value: V) -> None:
-        k = deepfreeze(key)
+        k = cast(K, deepfreeze(key))
         evicted: tuple[tuple[K, V], ...] = ()
 
         with self.__lock:
@@ -170,7 +170,7 @@ class Cache[K, V](Mapping[K, V]):
         self.__evicted(evicted)
 
     def __delitem__(self: Self, key: K) -> None:
-        k = deepfreeze(key)
+        k = cast(K, deepfreeze(key))
 
         with self.__lock:
             if k not in self.__data:

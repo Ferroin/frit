@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._help',
-    'frozendict',
+    'frit.types.frozen',
     'functools',
     'importlib',
     'typing',
@@ -21,9 +21,8 @@ from typing import TYPE_CHECKING, Concatenate, Final, ParamSpec, Self, TypeVar
 
 import click
 
-from frozendict import frozendict
-
 from ._help import HelpCommand, HelpTopic
+from ..types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence

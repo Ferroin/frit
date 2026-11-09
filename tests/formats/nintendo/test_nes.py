@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'frit.formats.nintendo',
     'frit.formats.nintendo.nes',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -20,11 +20,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.formats.nintendo import nes
 from frit.formats.nintendo.nes import NES, NES2, NESRaw, iNES
 from frit.types.format import FormatMatch
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -253,7 +252,7 @@ def test_legacy_expansion_devices(header_factory: HeaderFactory) -> None:
 ))
 def test_total_rom_size(mapper: int, console: nes.NESConsoleType, extra: int, header_factory: HeaderFactory) -> None:
     '''Total sizes MUST include trainers and console- or mapper-specific extra ROM data.'''
-    fields = frozendict({
+    fields: ImmutableHeaderFieldMap = frozendict({
         'Flags 6': frozendict({'512-Byte Trainer at 0x7000': True}),
         'Mapper/Submapper': frozendict({'Submapper ID': 1}),
     })

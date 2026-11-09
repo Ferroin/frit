@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
-    'frozendict',
+    'frit.types.frozen',
     'logging.config',
     'typing',
 )
@@ -19,9 +19,8 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frozendict import frozendict
-
 from ._group import Group
+from ..types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

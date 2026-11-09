@@ -7,8 +7,8 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.struct',
+    'frit.types.frozen',
     'frit.util',
-    'frozendict',
     'functools',
     'os',
     'types',
@@ -21,9 +21,8 @@ import types
 from functools import partial
 from typing import TYPE_CHECKING, Final, Self, cast
 
-from frozendict import frozendict
-
 from ..struct import byte_order_transform
+from ..types.frozen import frozendict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-    from frozendict import frozendict
+    from ...types.frozen import frozendict
 
 _LOGGER: Final = logging.getLogger(__name__)
 

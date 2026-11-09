@@ -13,7 +13,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'contextlib', 'lzma', 'dataclasses', 'frit.file.patch.base', 'frit.file.patch.bps', 'frit.file.patch.exceptions',
     'frit.file.patch.vcdiff_secondary', 'frit.file.tempfile', 'frit.types.format', 'frit.util',
-    'frozendict', 'hashlib', 'io', 'pathlib', 'typing', 'zlib',
+    'frit.types.frozen', 'hashlib', 'io', 'pathlib', 'typing', 'zlib',
 )
 
 import hashlib
@@ -26,14 +26,13 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
-from frozendict import frozendict
-
 from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
 from .bps import _match_length, _read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .vcdiff_secondary import FGKDecoder, decompress_djw
 from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 from ...util import file_size
 
 if TYPE_CHECKING:

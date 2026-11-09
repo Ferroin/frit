@@ -13,9 +13,9 @@ __lazy_modules__: Final = (
     'frit.file.patch.util',
     'frit.struct',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.types.info',
     'frit.util',
-    'frozendict',
     'logging',
     'os',
     'pathlib',
@@ -32,13 +32,12 @@ from enum import IntEnum, unique
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
-from frozendict import frozendict
-
 from .base import CreatablePatch, check_limit, read_at
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
+from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 from ...util import file_size, read_exact, write_all
 

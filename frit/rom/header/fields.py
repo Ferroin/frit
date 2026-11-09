@@ -9,8 +9,8 @@ __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',
     'frit.struct',
+    'frit.types.frozen',
     'frit.types.info',
-    'frozendict',
     'typing',
 )
 
@@ -18,9 +18,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Self, cast
 
-import frozendict
-
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
+from ...types.frozen import deepfreeze, frozendict
 from ...types.info import InfoDict, ObjectInfo
 
 type HeaderFieldValue = int | float | bytes | CompoundData
@@ -46,7 +45,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         if isinstance(data, Data):
             self.__data: Data | ImmutableHeaderFieldMap = data
         else:
-            self.__data = cast(ImmutableHeaderFieldMap, frozendict.deepfreeze(data))
+            self.__data = cast(ImmutableHeaderFieldMap, deepfreeze(data))
 
     def __len__(self: Self) -> int:
         return len(self.__data)
@@ -66,7 +65,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         f = self[field]
 
         if subfield is not None:
-            if not (isinstance(f, frozendict.frozendict) or isinstance(f, CompoundData)):
+            if not (isinstance(f, frozendict) or isinstance(f, CompoundData)):
                 raise RuntimeError
 
             f = f[subfield]
@@ -93,7 +92,7 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         if not f:
             return tuple()
 
-        if not all(tuple(map(lambda x: isinstance(x, (frozendict.frozendict, Data)), f))):
+        if not all(tuple(map(lambda x: isinstance(x, (frozendict, Data)), f))):
             raise RuntimeError
 
         return tuple([

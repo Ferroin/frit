@@ -7,15 +7,14 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.cli._group',
-    'frozendict',
+    'frit.types.frozen',
     'typing',
 )
 
 from typing import Final
 
-from frozendict import frozendict
-
 from .._group import Group
+from ...types.frozen import frozendict
 
 PATCH: Final = Group(
     name='patch',

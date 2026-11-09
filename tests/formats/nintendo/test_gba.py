@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'frit.formats.nintendo',
     'frit.formats.nintendo.gba',
     'frit.types.format',
-    'frozendict',
+    'frit.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -20,11 +20,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frozendict import frozendict
-
 from frit.formats.nintendo import gba
 from frit.formats.nintendo.gba import GameBoyAdvance
 from frit.types.format import FormatMatch
+from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -17,9 +17,9 @@ __lazy_modules__: Final = (
     'frit.registry',
     'frit.types.cache',
     'frit.types.format',
+    'frit.types.frozen',
     'frit.types.info',
     'frit.util',
-    'frozendict',
     'itertools',
     'logging',
     'os.path',
@@ -44,11 +44,10 @@ from pathlib import Path
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
-from frozendict import frozendict
-
 from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
+from ..types.frozen import frozendict
 from ..types.info import InfoDict, ObjectInfo
 from ..util import PathFingerprint, copy_file_data, path_fingerprint
 
