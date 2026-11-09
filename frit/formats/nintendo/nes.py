@@ -1004,6 +1004,7 @@ class NES2(
     HeaderROM,
     name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
     id='nintendo-entertainment-system-nes2.0',
+    priority=90,
     aliases=frozenset({
         'famicom-nes2.0',
         'nes2.0',

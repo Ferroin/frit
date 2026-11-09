@@ -113,7 +113,7 @@ class _FormatMeta(_BaseMetaInfo):
     id: str
     aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
-    priority: int = 0
+    priority: int = 100
 
     @property
     def info(self: Self) -> InfoDict:
@@ -147,7 +147,9 @@ class FormatBase(
        - `priority`: Specifies the priority of the format for
          autodetection. Formats with a lower priority will be tested
          first. Formats with the same priority will be tested in the
-         order they are defined.
+         order they are defined. When several formats match a file
+         equally well, only those with the lowest priority among them
+         are reported by autodetection. Defaults to 100.
 
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
@@ -169,7 +171,7 @@ class FormatBase(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
-        priority: int = -1,
+        priority: int = 100,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -179,6 +181,7 @@ class FormatBase(
             id=id,
             aliases=aliases,
             file_extensions=file_extensions,
+            priority=priority,
             **kwargs,
         )
 
@@ -470,8 +473,10 @@ class _RegistryBase(Generic[T, M]):
            registered formats will be checked.
 
            If `return_all` is False (the default), then only the
-           best matches will be returned. Otherwise, results from all
-           registered formats will be returned.
+           best matches will be returned. When several formats share the
+           best match, only those with the lowest priority among them
+           are returned. Otherwise, results from all registered formats
+           will be returned.
 
            If no format matches better than FormatMatch.POSSIBLE_MATCH
            and any format reports FormatMatch.UNDETECTABLE, then the
@@ -510,6 +515,10 @@ class _RegistryBase(Generic[T, M]):
 
                 if r == best_match:
                     ret.append((f, r))
+
+        if ret and not return_all:
+            top = min(map(lambda x: x[0].META.priority, ret))
+            ret = list(filter(lambda x: x[0].META.priority == top, ret))
 
         return ret if ret or return_all else undetectable
 

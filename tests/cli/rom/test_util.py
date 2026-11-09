@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from typing import Final
 
 INES: Final = 'nintendo-entertainment-system-ines'
+NES2: Final = 'nintendo-entertainment-system-nes2.0'
 
 
 @pytest.mark.parametrize('patched', (False, True))
@@ -61,7 +62,7 @@ def test_detection_uses_patches(
 
     def prompt(text: str, *, type: click.Choice, **kwargs: object) -> str:
         offered.extend(str(choice) for choice in type.choices)
-        return INES if INES in offered else 'nintendo-entertainment-system-raw'
+        return NES2 if NES2 in offered else 'nintendo-entertainment-system-raw'
 
     monkeypatch.setattr(click, 'prompt', prompt)
 
@@ -69,7 +70,7 @@ def test_detection_uses_patches(
         rom = get_rom(ctx, path, patches=(patch,) if patched else (), autopatch=False)
 
     assert 'nintendo-entertainment-system-raw' not in offered
-    assert (rom.META.id == INES) is patched
+    assert (rom.META.id == NES2) is patched
 
 
 def test_undetectable_archive(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

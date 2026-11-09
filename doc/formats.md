@@ -6,6 +6,8 @@ ROM formats supported by FRIT may be identified either by file extension or by t
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
 identification mechanism. File extensions are matched without regard to case for ROMs, containers, archive members, and patches.
 Formats identified only by file extension never take precedence over formats whose headers match the file, even partially.
+When a ROM matches both the iNES and NES 2.0 formats equally well, NES 2.0 is selected. Game Boy Color ROMs that also support the
+original Game Boy are identified as `nintendo-gameboy-cgb-supported` rather than `nintendo-gameboy-color`.
 
 ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
 No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name

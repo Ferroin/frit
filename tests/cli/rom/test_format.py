@@ -65,7 +65,7 @@ def test_detect_known_format(get_test_data: Callable[[str], Path]) -> None:
     result = CliRunner().invoke(format_module.detect, (str(get_test_data('240pee.nes')),))
 
     assert result.exit_code == ExitStatus.SUCCESS
-    assert 'nintendo-entertainment-system-ines' in result.output
+    assert 'nintendo-entertainment-system-nes2.0' in result.output
 
 
 @pytest.mark.parametrize('aliases', (False, True))

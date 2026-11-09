@@ -107,6 +107,46 @@ def test_detect_format_undetectable(
     assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
 
 
+class _PreferredFormat(
+    _FirstFormat, meta=_FormatMeta, name='Preferred', id='compound-test-preferred', file_extensions=frozenset({'.test'}),
+    priority=90,
+):
+    __slots__ = ()
+
+
+def test_priority_default() -> None:
+    '''Formats MUST default to a priority of 100 and retain an explicitly specified priority.'''
+    assert _FirstFormat.META.priority == 100
+    assert _PreferredFormat.META.priority == 90
+
+
+@pytest.mark.parametrize('first, preferred, return_all, expected', (
+    (FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, False, ((_PreferredFormat, FormatMatch.FULL_MATCH),)),
+    (
+        FormatMatch.FULL_MATCH, FormatMatch.PARTIAL_STRUCTURE_MATCH, False,
+        ((_FirstFormat, FormatMatch.FULL_MATCH), (_SecondFormat, FormatMatch.FULL_MATCH)),
+    ),
+    (
+        FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, True,
+        ((_PreferredFormat, FormatMatch.FULL_MATCH), (_FirstFormat, FormatMatch.FULL_MATCH), (_SecondFormat, FormatMatch.FULL_MATCH)),
+    ),
+))
+def test_detect_format_priority_tiebreak(
+    first: FormatMatch, preferred: FormatMatch, return_all: bool, expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Equally good matches MUST be narrowed to the lowest priority, but a worse match MUST NOT win on priority.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', first)
+    monkeypatch.setattr(_PreferredFormat, 'MATCH', preferred)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+    registry.register(_PreferredFormat)
+
+    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+
+
 def test_undetectable_is_worst_match() -> None:
     '''UNDETECTABLE MUST order below every other match status.'''
     assert min(FormatMatch) is FormatMatch.UNDETECTABLE

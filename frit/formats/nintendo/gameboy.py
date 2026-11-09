@@ -574,6 +574,7 @@ class GameBoyCGBSupported(
     FlatROM,
     name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
     id='nintendo-gameboy-cgb-supported',
+    priority=90,
     aliases=frozenset({
         'gameboy-cgb-supported',
         'gb-cgb-supported',
