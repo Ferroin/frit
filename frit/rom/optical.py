@@ -39,7 +39,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 class OpticalMedia(StrEnum):
     '''Enumeration of known optical media types.
 
-       UNKNOWN represents the specifc case of not being able to determine the media type.
+       UNKNOWN represents the specific case of not being able to determine the media type.
 
        Values are user-facing descriptions of the associated media types.'''
     UNKNOWN = 'Unknown'
@@ -203,7 +203,7 @@ class OpticalROM(
        - `file01` through `file99`: Provides direct access to the individual files that make up the ROM, such as the associated BIN files
          for a BIN/CUE format ROM. The file represented by the `raw` part should not be provided. Only parts for files that are actually used
          need to be provided. If the ROM is a single file (such as a CHD file), then no parts need to be provided.
-       - `data`: Provides a view of the decoded data of the ROM .
+       - `data`: Provides a view of the decoded data of the ROM.
        - `track01` through `track99`: Provides access to the data of the indicated track within the disc image. If the media format has
          multiple regions, tracks will be numbered starting with the first region. If the media format does not have any tracks, the
          full data will be exposed as `track01`. Data tracks containing recognized filesystems will be represented using an appropriate
