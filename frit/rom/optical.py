@@ -39,7 +39,10 @@ _LOGGER: Final = logging.getLogger(__name__)
 class OpticalMedia(StrEnum):
     '''Enumeration of known optical media types.
 
+       UNKNOWN represents the specifc case of not being able to determine the media type.
+
        Values are user-facing descriptions of the associated media types.'''
+    UNKNOWN = 'Unknown'
     CD = 'CD-ROM'
     DVD_5 = 'DVD-ROM (Single Layer)'
     DVD_9 = 'DVD-ROM (Dual Layer)'
@@ -195,17 +198,22 @@ class OpticalROM(
 
        Subclasses must provide the following named parts:
 
-       - `raw`: Provides direct access to the underlying file data of the file used to open the ROM without any applied patches.
+       - `raw`: Provides direct access to the underlying file data of the file used to open the ROM without any applied patches. For example,
+         for a ROM in BIN/CUE format, this should provide access to the CUE file.
+       - `file01` through `file99`: Provides direct access to the individual files that make up the ROM, such as the associated BIN files
+         for a BIN/CUE format ROM. The file represented by the `raw` part should not be provided. Only parts for files that are actually used
+         need to be provided. If the ROM is a single file (such as a CHD file), then no parts need to be provided.
+       - `data`: Provides a view of the decoded data of the ROM .
        - `track01` through `track99`: Provides access to the data of the indicated track within the disc image. If the media format has
          multiple regions, tracks will be numbered starting with the first region. If the media format does not have any tracks, the
          full data will be exposed as `track01`. Data tracks containing recognized filesystems will be represented using an appropriate
-         frit.rom.base.ROMFSImage subclass.
+         frit.rom.base.ROMFSImage subclass. Only parts for the tracks that actually exist in the ROM should be provided.
 
        Subclasses must support the following properties in addition to those required by the ROM base class:
 
        - `media`: Indicates the detected media type of the ROM.
        - `serial`: Indicates the disc serial number of the ROM, or None if one cannot be determined.
-       - `regions`: Allows lookup of tracks by index within the region containing them.
+       - `disc_regions`: Allows lookup of tracks by index within the region of the disc containing them.
     '''
     __slots__ = ()
 
@@ -234,6 +242,8 @@ class OpticalROM(
                 raise RuntimeError('At least one media type must be defined.')
             elif len(media_types) > 1 and cls.media is OpticalROM.media:
                 raise RuntimeError('Child classes of OpticalROM must override the `media` property if they specify more than one media type.')
+            elif OpticalMedia.UNKNOWN in media_types:
+                raise RuntimeError('OpticalMedia.UNKNOWN should not be specified as a supported media type.')
 
         super().__init_subclass__(
             meta=meta,
@@ -256,13 +266,16 @@ class OpticalROM(
         return super().info | {
             'media': self.media,
             'serial': self.serial,
+            'tracks': len([x for x in self.keys() if x.startswith('track')]),
         }
 
     @property
     def media(self: Self) -> OpticalMedia:
         '''The media type of the ROM.
 
-           Subclasses must override this with heuristic media type detection if the format supports more than one media type.'''
+           Subclasses must override this with heuristic media type detection if the format supports more than one media type.
+
+           If the format supports more than one media type, and the media type cannot be determined, this should return OpticalMedia.UNKNOWN.'''
         return next(iter(self.META.media_types))
 
     @property
@@ -272,8 +285,8 @@ class OpticalROM(
 
     @property
     @abstractmethod
-    def regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
-        '''A mapping of region names to regions on the original media the ROM was dumped from.
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+        '''A mapping of names of regions on the media to regions on the original media the ROM was dumped from.
 
            Most types of media only have a single region, in which case this mapping should contain a single entry named `whole_disc`.
 
