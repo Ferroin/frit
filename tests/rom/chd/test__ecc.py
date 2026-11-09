@@ -21,7 +21,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from frit.rom.chd._ecc import SYNC, regenerate
+from frit.rom.chd._ecc import SYNC, regenerate, regenerate_many
 from frit.rom.chd.cd import CHDCD
 from frit.rom.chd.file import CHDFile
 
@@ -63,3 +63,24 @@ def test_mode1_header_included_in_parity() -> None:
     regenerate(sector)
     assert sector[:0x10] == SYNC + header
     assert sector[0x81c:0x930] != bytes(0x114)
+
+
+def test_regenerate_many(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    '''Sectors regenerated together are restored exactly as when regenerated individually.'''
+    track = CHDCD(CHDFile(chd_fixture('raw-cdzl'))).tracks[0]
+    track.seek(0)
+    originals = [track.read(2352) for _ in range(5)]
+    mode2 = bytearray(bytes(12) + bytes((0x00, 0x02, 0x16, 0x02)) + bytes(2336))
+    damaged = []
+
+    for original in originals:
+        sector = bytearray(original)
+        sector[0:12] = bytes(12)
+        sector[0x81c:0x930] = bytes(0x114)
+        damaged.append(sector)
+
+    regenerate_many([*damaged, mode2])
+
+    assert damaged[1:] == originals[1:]
+    assert mode2 == SYNC + bytes((0x00, 0x02, 0x16, 0x02)) + bytes(2336)
+    regenerate_many([])

@@ -36,7 +36,7 @@ from compression import zstd
 from typing import TYPE_CHECKING
 
 from ._bitstream import BitReader, HuffmanDecoder
-from ._ecc import regenerate
+from ._ecc import regenerate_many
 from ._flac_backend import select as select_flac
 from ...types.frozen import frozendict
 
@@ -250,12 +250,12 @@ class _CDGenericCodec(_CDCodec):
         sectors = self._base.decompress(data[header:header + base_length], frames * CD_SECTOR_SIZE)
         subcode = self._subcode.decompress(data[header + base_length:], frames * CD_SUBCODE_SIZE)
         result = self._interleave(sectors, subcode, frames)
-        for frame in range(frames):
-            if data[frame >> 3] & (1 << (frame & 7)):
-                sector = memoryview(result)[frame * CD_FRAME_SIZE:frame * CD_FRAME_SIZE + CD_SECTOR_SIZE]
-                restored = bytearray(sector)
-                regenerate(restored)
-                sector[:] = restored
+        view = memoryview(result)
+        regenerate_many([
+            view[frame * CD_FRAME_SIZE:frame * CD_FRAME_SIZE + CD_SECTOR_SIZE]
+            for frame in range(frames) if data[frame >> 3] & (1 << (frame & 7))
+        ])
+        view.release()
         return bytes(result)
 
 
