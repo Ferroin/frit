@@ -37,7 +37,7 @@ matches none of these conventions.
 | Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
 | Sega TMSS boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
 | Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | Filename, most internal ROM header fields |
-| Sony PlayStation disc image in BIN/CUE format | Disc boot structure (Mode 2 data track 1 followed only by audio tracks, ISO 9660 filesystem, and a PS-X EXE boot executable named by `SYSTEM.CNF` or `PSX.EXE`) | `.cue` | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
+| Sony PlayStation disc image in BIN/CUE format | Disc boot structure (Mode 2 data track 1 with an ISO 9660 filesystem and a PS-X EXE boot executable named by `SYSTEM.CNF` or `PSX.EXE`) | `.cue` | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
 | Sony PlayStation disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
 | Super Nintendo Entertainment System / Super Famicom cartridge dump | Internal ROM header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields |
 | Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header | Internal ROM header and SWC/SMC header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields, most SWC/SMC header fields |

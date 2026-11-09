@@ -6,7 +6,7 @@
    A disc is recognized when it has the structure the PlayStation BIOS needs to boot it, as described in the
    `CDROM File Formats` and `CDROM Disk Format` chapters of psx-spx (https://psx-spx.consoledev.net/):
 
-   - Track 1 is a Mode 2 (CD-ROM XA) data track, and every other track is an audio track.
+   - Track 1 is a Mode 2 (CD-ROM XA) data track. Other tracks are not used to boot, and may be of any type.
    - Track 1 holds an ISO 9660 filesystem.
    - The root directory holds a SYSTEM.CNF file whose BOOT entry names a PS-X EXE executable, or, if there is
      no SYSTEM.CNF file, a PS-X EXE executable named PSX.EXE.
@@ -98,7 +98,7 @@ _EXE_MARKER_OFFSET: Final = 0x4c
 _DATA_TRACK_TYPES: Final = frozenset((CUETrackType.MODE2_2048, CUETrackType.MODE2_2336, CUETrackType.MODE2_2352))
 
 _BOOT_DEVICE: Final = re.compile(r'cdrom0?:', re.IGNORECASE)
-_SERIAL_NAME: Final = re.compile(r'([A-Z]{4})_([0-9]{3})\.([0-9]{2})', re.IGNORECASE)
+_SERIAL_NAME: Final = re.compile(r'([A-Z]{4}).([0-9]{3})\.([0-9]{2})', re.IGNORECASE)
 
 # CUE sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
 _MAX_CUE_SIZE: Final = 0x10_0000
@@ -232,9 +232,6 @@ def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
     if not tracks or tracks[0].number != 1 or tracks[0].track_type not in _DATA_TRACK_TYPES:
         raise NotPlayStationDisc('Track 1 is not a Mode 2 data track')
 
-    if any(track.track_type is not CUETrackType.AUDIO for track in tracks[1:]):
-        raise NotPlayStationDisc('Tracks after track 1 are not all audio tracks')
-
     user_data = CDUserData(tracks[0])
     filesystem = ISO9660Image(user_data)
     config_file = _lookup(filesystem, ('SYSTEM.CNF',))
@@ -276,8 +273,12 @@ def serial_from_executable(name: str) -> str | None:
 
        Licensed discs name the boot executable after the serial number printed on the disc, with the hyphen
        replaced by an underscore and the last two digits moved into the extension, so `SLUS_007.12` is the boot
-       executable of `SLUS-00712` (psx-spx `CDROM File Formats`). Returns None for names not following that
-       convention.'''
+       executable of `SLUS-00712` (psx-spx `CDROM File Formats`). Any single character is accepted in place of
+       the underscore, since some discs use another character, such as `SLUSP012.06` for `SLUS-01206`. Returns
+       None for names not following that convention.
+
+       The result is not necessarily the serial number printed on the disc. Re-releases may keep the boot
+       executable of the original release, so the serial number of the original release is returned for them.'''
     match = _SERIAL_NAME.fullmatch(name)
 
     if match is None:
@@ -625,8 +626,9 @@ class PlayStationDisc(
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart:
-        # RetroArch uses the largest data track, which on a PlayStation disc is always track 1.
-        return self.__disc.tracks[0]
+        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
+        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
+        return max(data, key=lambda track: track.size)
 
     @property
     def filesystem(self: Self) -> ISO9660Image:
@@ -635,7 +637,9 @@ class PlayStationDisc(
 
     @property
     def serial(self: Self) -> str | None:
-        '''The disc serial number derived from the name of the boot executable, as for serial_from_executable().'''
+        '''The disc serial number derived from the name of the boot executable, as for serial_from_executable().
+
+           This may differ from the serial number printed on the disc, as described there.'''
         return serial_from_executable(self.__disc.executable_path[-1])
 
     @property

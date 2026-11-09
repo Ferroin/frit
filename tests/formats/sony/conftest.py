@@ -73,13 +73,14 @@ class Disc:
        `files` maps backslash-separated paths to file contents. Directories are created as needed. `extents` maps
        paths to the logical block to record for a file instead of storing its contents. `mode` is the sector mode of
        track 1, and `audio` holds the contents of the audio tracks following it. `data_tracks` adds Mode 2 data
-       tracks after track 1.'''
+       tracks of `data_track_sectors` sectors after track 1.'''
     files: Mapping[str, bytes]
     extents: Mapping[str, int] = field(default_factory=dict)
     mode: int = 2
     license: bool = True
     audio: Sequence[bytes] = ()
     data_tracks: int = 0
+    data_track_sectors: int = 1
 
 
 def _raw(lba: int, data: bytes, mode: int) -> bytes:
@@ -173,7 +174,7 @@ def write_disc(tmp_path: Path) -> DiscWriter:
        With `separate`, each track is stored in its own BIN file, otherwise all tracks are stored in one BIN file.'''
     def write(disc: Disc, /, *, name: str = 'disc', separate: bool = False) -> Path:
         tracks: list[tuple[str, bytes]] = [(f'MODE{disc.mode}/2352', build_track(disc))]
-        tracks += [('MODE2/2352', _raw(0, bytes(BLOCK), 2)) for _ in range(disc.data_tracks)]
+        tracks += [('MODE2/2352', _raw(0, bytes(BLOCK), 2) * disc.data_track_sectors) for _ in range(disc.data_tracks)]
         tracks += [('AUDIO', audio) for audio in disc.audio]
         lines = []
         offset = 0

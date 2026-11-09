@@ -49,7 +49,7 @@ from frit.registry import FORMAT_REGISTRY
 from frit.rom.base import ROM
 from frit.rom.iso9660 import ISO9660Image
 from frit.types.format import FormatMatch, InvalidFormat
-from tests.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, Disc, build_track, exe
+from tests.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -238,6 +238,29 @@ def test_multiple_files_and_audio_tracks(write_disc: DiscWriter) -> None:
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(track):08X}|crc'
 
 
+def _raw_sector(mode: int) -> bytes:
+    '''The raw empty sector the disc builder uses for additional data tracks.'''
+    return SYNC + bytes((0, 2, 0, mode)) + bytes((0, 0, 8, 0)) * 2 + bytes(BLOCK + 280)
+
+
+def test_additional_data_tracks(write_disc: DiscWriter) -> None:
+    '''Only track 1 is used to boot, so other tracks may be data tracks.
+
+       RetroArch computes the CRC32 of the largest data track when it detects no serial number.'''
+    disc = Disc(files={'PSX.EXE': exe()}, license=False, data_tracks=2, data_track_sectors=64, audio=(bytes(RAW_SECTOR),))
+    rom = PlayStationCUE(write_disc(disc))
+    track = build_track(disc)
+
+    assert len(track) < 64 * RAW_SECTOR
+    assert rom.info['tracks'] == 4
+    assert rom.boot_executable == 'PSX.EXE'
+    expected = f'{zlib.crc32(_raw_sector(2) * 64):08X}|crc'
+    assert rom.hashes['libretro_crc'] == expected
+
+    small = Disc(files={'PSX.EXE': exe()}, license=False, data_tracks=1)
+    assert PlayStationCUE(write_disc(small, name='small')).hashes['libretro_crc'] == f'{zlib.crc32(build_track(small)):08X}|crc'
+
+
 def test_cue_in_archive(write_disc: DiscWriter, tmp_path: Path) -> None:
     '''BIN files are found next to the CUE sheet within an archive.'''
     cue = write_disc(_bootable())
@@ -276,7 +299,6 @@ def test_structure_match_without_extension(write_disc: DiscWriter, tmp_path: Pat
 
 @pytest.mark.parametrize('disc', (
     pytest.param(_bootable(mode=1), id='mode1'),
-    pytest.param(_bootable(data_tracks=1), id='second-data-track'),
     pytest.param(Disc(files={'OTHER.EXE': exe()}), id='no-boot-file'),
     pytest.param(Disc(files={'SYSTEM.CNF': b'TCB = 4\n', 'PSX.EXE': exe()}), id='no-boot-entry'),
     pytest.param(Disc(files={'SYSTEM.CNF': b'BOOT = cdrom:\\MAIN.EXE;1\n', 'PSX.EXE': exe()}), id='missing-executable'),
@@ -423,6 +445,9 @@ def test_parse_executable_header() -> None:
     ('scus_946.06', 'SCUS-94606'),
     ('PSX.EXE', None),
     ('SLUS_007.123', None),
+    ('SLUSP012.06', 'SLUS-01206'),
+    ('SLUS-012.06', 'SLUS-01206'),
+    ('SLUS012.06', None),
 ))
 def test_serial_from_executable(name: str, expected: str | None) -> None:
     assert serial_from_executable(name) == expected
