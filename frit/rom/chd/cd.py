@@ -19,6 +19,11 @@
    not stored, it is described with a PREGAP command and its data is omitted.
    POSTGAP values are carried over as POSTGAP commands. Subcode data is not
    exposed through the cue sheet.
+
+   Reads of raw sector data that do not include any part of the P/Q parity of
+   a sector, such as reads of only the user data of sectors, read the CHD
+   partially, as described for CHDFile, so that parity is not regenerated. The
+   checksums of such hunks are therefore not verified.
 '''
 
 from __future__ import annotations
@@ -46,7 +51,7 @@ from enum import StrEnum, unique
 from io import BytesIO
 from typing import TYPE_CHECKING
 
-from .codec import CD_FRAME_SIZE
+from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2
 from ..cue import CUESheet, CUETrackType
 from ...types.frozen import frozendict
@@ -61,6 +66,9 @@ if TYPE_CHECKING:
 type _RawTrack = tuple[int, CHDTrackType, str, int, int, int, int, CHDTrackType | None, bool]
 
 _TRACK_PADDING: Final = 4
+# Offsets of the P and Q parity within a raw sector (ECMA-130 section 14).
+_PARITY_START: Final = 0x81c
+_PARITY_END: Final = 0x930
 _MAX_TRACKS: Final = 99
 _FIELD: Final = re.compile(r'([A-Z]+):(\S+)')
 
@@ -214,6 +222,19 @@ def _parse_legacy(data: bytes) -> list[_RawTrack]:
     return raw
 
 
+def _needs_parity(start: int, end: int, data_size: int) -> bool:
+    '''Whether the byte range from `start` to `end` of raw 2352-byte sectors includes any P/Q parity bytes.'''
+    if data_size != CD_SECTOR_SIZE:
+        return False
+    if end - start >= data_size:
+        return True
+    for frame in (start // data_size, (end - 1) // data_size):
+        base = frame * data_size
+        if start < base + _PARITY_END and end > base + _PARITY_START:
+            return True
+    return False
+
+
 class _TrackData:
     '''Sector data of a range of frames, presented as a ROBinary stream.'''
     __slots__ = ('_chd', '_first', '_frames', '_data_size', '_audio', '_position')
@@ -233,7 +254,8 @@ class _TrackData:
             return b''
         first, skip = divmod(self._position, self._data_size)
         last = -(-end // self._data_size)
-        raw = self._chd.read_logical((self._first + first) * CD_FRAME_SIZE, (last - first) * CD_FRAME_SIZE)
+        partial = not self._audio and not _needs_parity(self._position, end, self._data_size)
+        raw = self._chd.read_logical((self._first + first) * CD_FRAME_SIZE, (last - first) * CD_FRAME_SIZE, partial=partial)
         if len(raw) != (last - first) * CD_FRAME_SIZE:
             raise ValueError('Truncated CHD track data')
         view = memoryview(raw)

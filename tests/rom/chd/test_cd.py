@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.rom.chd.cd import CHDCD, CHDTrackType, _TrackData
+from frit.rom.chd.cd import CHDCD, CHDTrackType, _needs_parity, _TrackData
 from frit.rom.chd.codec import CD_FRAME_SIZE
 from frit.rom.chd.content import open_chd
 from frit.rom.chd.file import CHDFile
@@ -176,3 +176,33 @@ def test_track_data_stream() -> None:
     beyond = _TrackData(chd, first=18, frames=4, data_size=2048, audio=False)
     with pytest.raises(ValueError, match='Truncated'):
         beyond.read()
+
+
+@pytest.mark.parametrize('start, end, data_size, expected', [
+    (0x18, 0x818, 2352, False),
+    (0, 0x81c, 2352, False),
+    (0x81b, 0x81d, 2352, True),
+    (0x92f, 0x930, 2352, True),
+    (0x930, 2352 + 0x81c, 2352, False),
+    (0x930, 2352 + 0x81d, 2352, True),
+    (2352 + 0x10, 2352 + 0x818, 2352, False),
+    (0, 2352, 2352, True),
+    (0, 4096, 2048, False),
+])
+def test_needs_parity(start: int, end: int, data_size: int, expected: bool) -> None:
+    '''P and Q parity occupy bytes 0x81C to 0x92F of each raw sector (ECMA-130 section 14).'''
+    assert _needs_parity(start, end, data_size) is expected
+
+
+def test_user_data_reads_match_raw_reads(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    '''Reads avoiding parity bytes return the same data as reads of whole sectors.'''
+    track = CHDCD(CHDFile(chd_fixture('raw-cdzl'))).tracks[0]
+    pieces = []
+
+    for sector in range(8):
+        track.seek(sector * 2352 + 0x10)
+        pieces.append(track.read(0x800))
+
+    track.seek(0)
+    raw = track.read(8 * 2352)
+    assert pieces == [raw[i * 2352 + 0x10:i * 2352 + 0x810] for i in range(8)]

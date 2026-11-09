@@ -36,7 +36,7 @@ from compression import zstd
 from typing import TYPE_CHECKING
 
 from ._bitstream import BitReader, HuffmanDecoder
-from ._ecc import regenerate_many
+from ._ecc import SYNC, regenerate_many
 from ._flac_backend import select as select_flac
 from ...types.frozen import frozendict
 
@@ -81,6 +81,15 @@ class CHDCodec(ABC):
 
            Raises ValueError if the data is corrupt or decompresses to a
            different length.'''
+
+    def decompress_partial(self: Self, data: bytes, length: int) -> tuple[bytes, bool]:
+        '''Decompress `data` into exactly `length` bytes, possibly omitting redundant data.
+
+           Codecs that store data that can be recomputed may leave it zeroed
+           when that is faster, such as the P/Q parity of CD sectors. Returns
+           the data, and whether it is complete. By default, this is the same
+           as decompress(), and the data is always complete.'''
+        return self.decompress(data, length), True
 
 
 def _exact(data: bytes, length: int) -> bytes:
@@ -238,6 +247,16 @@ class _CDGenericCodec(_CDCodec):
         self._subcode = self.SUBCODE(frames * CD_SUBCODE_SIZE)
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
+        return self._decode(data, length, regenerate=True)[0]
+
+    def decompress_partial(self: Self, data: bytes, length: int) -> tuple[bytes, bool]:
+        '''Decompress a hunk without regenerating the P/Q parity of its sectors.
+
+           The sync pattern of sectors with stripped parity is restored, but their parity is left zeroed, in which case
+           the data is reported as incomplete.'''
+        return self._decode(data, length, regenerate=False)
+
+    def _decode(self: Self, data: bytes, length: int, *, regenerate: bool) -> tuple[bytes, bool]:
         frames = self._frames(length)
         ecc_bytes = (frames + 7) // 8
         length_bytes = 2 if length < 0x10000 else 3
@@ -250,13 +269,17 @@ class _CDGenericCodec(_CDCodec):
         sectors = self._base.decompress(data[header:header + base_length], frames * CD_SECTOR_SIZE)
         subcode = self._subcode.decompress(data[header + base_length:], frames * CD_SUBCODE_SIZE)
         result = self._interleave(sectors, subcode, frames)
-        view = memoryview(result)
-        regenerate_many([
-            view[frame * CD_FRAME_SIZE:frame * CD_FRAME_SIZE + CD_SECTOR_SIZE]
-            for frame in range(frames) if data[frame >> 3] & (1 << (frame & 7))
-        ])
-        view.release()
-        return bytes(result)
+        flagged = [frame * CD_FRAME_SIZE for frame in range(frames) if data[frame >> 3] & (1 << (frame & 7))]
+
+        if regenerate:
+            view = memoryview(result)
+            regenerate_many([view[offset:offset + CD_SECTOR_SIZE] for offset in flagged])
+            view.release()
+        else:
+            for offset in flagged:
+                result[offset:offset + len(SYNC)] = SYNC
+
+        return bytes(result), regenerate or not flagged
 
 
 class CDZlibCodec(_CDGenericCodec):

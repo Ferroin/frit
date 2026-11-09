@@ -411,8 +411,13 @@ class CHDFile:
 
        `parent` must be supplied when the CHD has a parent; it is only used to
        read hunks the child does not store itself. The parent's SHA-1 is
-       checked against the child's header when the header records one.'''
-    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache')
+       checked against the child's header when the header records one.
+
+       Hunks and logical data can be read partially, in which case codecs may
+       leave redundant data that is costly to recompute zeroed, as described
+       for CHDCodec.decompress_partial(). The checksums of hunks that are not
+       read completely cannot be verified, and are not checked.'''
+    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache')
 
     def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
         self._file = file
@@ -429,6 +434,7 @@ class CHDFile:
         self._map = self._header.read_map(file)
         self._metadata = _read_metadata(file, self._header.meta_offset)
         self._cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
+        self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
 
     @property
     def header(self: Self) -> CHDHeader:
@@ -451,25 +457,37 @@ class CHDFile:
         '''Yield the metadata entries with the given tag, in order.'''
         return (entry for entry in self._metadata if entry.tag == tag)
 
-    def read_hunk(self: Self, index: int) -> bytes:
-        '''Return the decompressed contents of a hunk.'''
+    def read_hunk(self: Self, index: int, *, partial: bool = False) -> bytes:
+        '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.'''
         if not 0 <= index < len(self._map):
             raise IndexError('CHD hunk index out of range')
         try:
             return self._cache[index]
         except KeyError:
             pass
-        data = self._read_hunk(index, frozenset())
-        self._cache[index] = data
+        if partial:
+            try:
+                return self._partial_cache[index]
+            except KeyError:
+                pass
+        data, complete = self._read_hunk(index, frozenset(), partial)
+        if complete:
+            self._cache[index] = data
+        else:
+            self._partial_cache[index] = data
         return data
 
-    def _read_hunk(self: Self, index: int, visited: frozenset[int]) -> bytes:
+    def _read_hunk(self: Self, index: int, visited: frozenset[int], partial: bool) -> tuple[bytes, bool]:
+        '''Read a hunk, returning its data and whether it is complete.'''
         entry = self._map[index]
         size = self._header.hunk_bytes
+        complete = True
         match entry.storage:
             case HunkStorage.COMPRESSED:
                 self._file.seek(entry.offset)
-                data = self._codecs[entry.codec].decompress(read_exact(self._file, entry.length), size)
+                codec = self._codecs[entry.codec]
+                compressed = read_exact(self._file, entry.length)
+                data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
             case HunkStorage.UNCOMPRESSED:
                 self._file.seek(entry.offset)
                 data = read_exact(self._file, size)
@@ -478,15 +496,18 @@ class CHDFile:
             case HunkStorage.SELF:
                 if entry.offset in visited or entry.offset >= len(self._map):
                     raise ValueError('Invalid CHD self reference')
-                return self._read_hunk(entry.offset, visited | {index})
+                return self._read_hunk(entry.offset, visited | {index}, partial)
             case HunkStorage.PARENT:
                 if self._parent is None:
                     raise ValueError('CHD parent hunk referenced without a parent')
-                return self._parent.read_logical(entry.offset, size)
+                # Whether a partial read of the parent is complete is not known, so it is never treated as complete.
+                return self._parent.read_logical(entry.offset, size, partial=partial), not partial
             case HunkStorage.UNALLOCATED:
-                return bytes(size)
+                return bytes(size), True
             case _:
                 raise RuntimeError
+        if not complete:
+            return data, False
         match entry.checksum_type:
             case ChecksumType.CRC16:
                 valid = crc_hqx(data, 0xffff) == entry.checksum
@@ -496,18 +517,19 @@ class CHDFile:
                 valid = True
         if not valid:
             raise ValueError(f'CHD hunk {index} failed checksum verification')
-        return data
+        return data, True
 
-    def read_logical(self: Self, offset: int, size: int) -> bytes:
+    def read_logical(self: Self, offset: int, size: int, *, partial: bool = False) -> bytes:
         '''Read up to `size` bytes of logical data starting at `offset`.
 
-           Reads are truncated at the end of the logical data.'''
+           Reads are truncated at the end of the logical data. If `partial` is
+           set, hunks are read as for read_hunk() with `partial` set.'''
         size = max(0, min(size, self._header.logical_bytes - offset))
         hunk_bytes = self._header.hunk_bytes
         chunks = []
         while size:
             hunk, start = divmod(offset, hunk_bytes)
-            chunk = self.read_hunk(hunk)[start:start + size]
+            chunk = self.read_hunk(hunk, partial=partial)[start:start + size]
             chunks.append(chunk)
             offset += len(chunk)
             size -= len(chunk)

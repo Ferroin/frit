@@ -145,3 +145,28 @@ def test_cd_codec_errors() -> None:
         codec.decompress(b'\0\0', CD_FRAME_SIZE)
     with pytest.raises(ValueError, match='Truncated'):
         codec.decompress(b'\0\0\x10', CD_FRAME_SIZE)
+
+
+def test_cd_codec_partial() -> None:
+    '''Partial decompression restores the sync pattern of flagged sectors, but leaves their parity zeroed.'''
+    frames = 8
+    flagged = {0, 2, 7}
+    data, plain = cd_hunk(frames, flagged)
+    codec = CDZlibCodec(frames * CD_FRAME_SIZE)
+    result, complete = codec.decompress_partial(data, frames * CD_FRAME_SIZE)
+    expected = bytearray(plain)
+
+    for frame in flagged:
+        expected[frame * CD_FRAME_SIZE + 0x81c:frame * CD_FRAME_SIZE + 0x930] = bytes(0x114)
+
+    assert not complete
+    assert result == expected
+
+    data, plain = cd_hunk(frames, set())
+    assert codec.decompress_partial(data, frames * CD_FRAME_SIZE) == (plain, True)
+
+
+def test_partial_default() -> None:
+    '''Codecs without redundant data always decompress completely.'''
+    data = bytes(range(256)) * 4
+    assert ZlibCodec(len(data)).decompress_partial(deflate(data), len(data)) == (data, True)

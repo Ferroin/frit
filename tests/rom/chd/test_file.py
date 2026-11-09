@@ -38,8 +38,8 @@ from frit.rom.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CH
 from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from typing import Final
+    from collections.abc import Callable, Sequence
+    from typing import BinaryIO, Final
 
 HUNK: Final = 0x100
 A: Final = b'A' * HUNK
@@ -296,3 +296,28 @@ def test_metadata_chain_offsets() -> None:
     entries = [(b'ONE ', b'1'), (b'TWO ', b'22')]
     chained = metadata_chain(0x200, entries)
     assert struct.unpack_from('>4sIQ', chained, 0) == (b'ONE ', 0x01000001, 0x211)
+
+
+def test_partial_reads(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    '''Partial reads skip regenerating CD parity, and complete reads are preferred once cached.'''
+    chd = CHDFile(chd_fixture('raw-cdzl'))
+    partial = chd.read_hunk(0, partial=True)
+
+    assert chd.read_hunk(0, partial=True) is partial
+    assert chd.read_logical(0, 16, partial=True) == partial[:16]
+
+    full = chd.read_hunk(0)
+    assert partial != full
+    assert len(partial) == len(full)
+    assert chd.read_hunk(0, partial=True) is full
+
+
+def test_partial_parent_and_self_references() -> None:
+    '''Partial reads through parent and self references return the same data.'''
+    parent_data = bytes(range(256)) * 4
+    hunks = [zhunk(A), V5Hunk(code=6, value=1), V5Hunk(code=9, target=0)]
+    chd = v5(hunks, [0, 6, 9], parent=parent_chd(4, parent_data), parent_sha1=PARENT_SHA1)
+    expected = [A, parent_data[0x80:0x80 + HUNK], A]
+
+    assert [chd.read_hunk(i, partial=True) for i in range(3)] == expected
+    assert [chd.read_hunk(i) for i in range(3)] == expected
