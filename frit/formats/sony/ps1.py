@@ -108,6 +108,8 @@ _CHD_MAGIC: Final = b'MComprHD'
 _RA_MAX_SIZE: Final = 64 * 1024 * 1024
 _RA_MAX_NAME: Final = 63
 _RA_SYSTEM_CNF_SIZE: Final = _SECTOR_SIZE - 1
+_RA_NOT_FOUND: Final = 'Hashing failed: could not locate primary executable'
+_RA_UNREADABLE: Final = 'Hashing failed: could not read primary executable'
 
 # Constants from detect_system() and detect_ps1_game() in RetroArch (tasks/task_database_cue.c).
 _LIBRETRO_SCAN_SIZE: Final = 60_000
@@ -375,11 +377,15 @@ def retroachievements_hash(filesystem: ISO9660Image, user_data: CDUserData) -> s
        SYSTEM.CNF, followed by the contents of the executable. The contents are read as contiguous sectors from the
        start of the executable. Their size is the size given in the PS-X EXE header plus the 2048 bytes of the
        header itself, or the size recorded in the directory if the executable has no `PS-X EX` ID, limited to 64
-       MiB. Returns an empty string if rcheevos would fail to produce a hash.'''
+       MiB.
+
+       If rcheevos would fail to produce a hash, a message describing the failure is returned instead, matching
+       the error rcheevos reports: `_RA_NOT_FOUND` if the primary executable cannot be found, or `_RA_UNREADABLE`
+       if its first sector cannot be read in full.'''
     found = _ra_boot_executable(filesystem, user_data)
 
     if found is None:
-        return ''
+        return _RA_NOT_FOUND
 
     name, executable = found
     assert executable.extent_offset is not None
@@ -387,7 +393,7 @@ def retroachievements_hash(filesystem: ISO9660Image, user_data: CDUserData) -> s
     first = user_data.read(_SECTOR_SIZE)
 
     if len(first) < _SECTOR_SIZE:
-        return ''
+        return _RA_UNREADABLE
 
     size = executable.size
 

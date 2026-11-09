@@ -351,20 +351,27 @@ def test_ra_hash_executable_size(write_disc: DiscWriter) -> None:
 _HIDDEN_BOOT: Final = {'SYSTEM.CNF': b' BOOT = cdrom:\\MAIN.EXE;1\n', 'MAIN.EXE': exe()}
 
 
-@pytest.mark.parametrize('disc', (
-    pytest.param(Disc(files=_HIDDEN_BOOT), id='no-fallback'),
-    pytest.param(Disc(files=_HIDDEN_BOOT, extents={'PSX.EXE': 0x1000}), id='fallback-outside-track'),
-    pytest.param(Disc(files=_HIDDEN_BOOT | {'PSX.EXE\\X': b''}), id='fallback-directory'),
-    pytest.param(Disc(files={'SYSTEM.CNF': b' BOOT = cdrom:\\MAIN.EXE;1\nBOOT = MAIN.EXE\\X;1\n', 'MAIN.EXE': exe()}),
+_NOT_FOUND: Final = 'Hashing failed: could not locate primary executable'
+_UNREADABLE: Final = 'Hashing failed: could not read primary executable'
+
+
+@pytest.mark.parametrize('disc, expected', (
+    pytest.param(Disc(files=_HIDDEN_BOOT), _NOT_FOUND, id='no-fallback'),
+    pytest.param(Disc(files=_HIDDEN_BOOT, extents={'PSX.EXE': 0x1000}), _UNREADABLE, id='fallback-outside-track'),
+    pytest.param(Disc(files=_HIDDEN_BOOT | {'PSX.EXE\\X': b''}), _NOT_FOUND, id='fallback-directory'),
+    pytest.param(Disc(files={'SYSTEM.CNF': b' BOOT = cdrom:\\MAIN.EXE;1\nBOOT = MAIN.EXE\\X;1\n', 'MAIN.EXE': exe()}), _NOT_FOUND,
                  id='boot-through-file'),
-    pytest.param(Disc(files={'SYSTEM.CNF': b' BOOT = cdrom:\\MAIN.EXE;1\nTCB = 4', 'MAIN.EXE': exe()}), id='no-final-newline'),
+    pytest.param(Disc(files={'SYSTEM.CNF': b' BOOT = cdrom:\\MAIN.EXE;1\nTCB = 4', 'MAIN.EXE': exe()}), _NOT_FOUND,
+                 id='no-final-newline'),
 ))
-def test_ra_hash_unavailable(disc: Disc, write_disc: DiscWriter) -> None:
-    '''No hash is produced when rcheevos cannot locate or read the primary executable.'''
+def test_ra_hash_unavailable(disc: Disc, expected: str, write_disc: DiscWriter) -> None:
+    '''When rcheevos cannot locate or read the primary executable, the failure is reported instead of a hash.
+
+       The messages match the errors reported by rc_hash_psx() and rc_hash_cd_file() in rcheevos.'''
     rom = PlayStationCUE(write_disc(disc))
 
     assert rom.boot_executable == 'MAIN.EXE'
-    assert rom.hashes['retroachievements_hash'] == ''
+    assert rom.hashes['retroachievements_hash'] == expected
 
 
 def test_hashes_require_playstation_disc() -> None:
