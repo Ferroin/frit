@@ -1,0 +1,319 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Hunk codecs for CHD files.
+
+   Each codec is identified by the four-character tag stored in CHD v5
+   headers. CHD v3 and v4 files use numeric compression identifiers, which
+   are mapped onto the equivalent v5 codecs by `LEGACY_CODECS`.
+
+   Codecs are instantiated per CHD file with its hunk size, allowing them to
+   retain state between hunks. Only decompression is currently implemented;
+   a future writer can extend `CHDCodec` with a matching `compress()` method.
+   The `avhu` A/V Huffman codec is recognized by `CODEC_NAMES` but has no
+   implementation, so `get_codec()` raises NotImplementedError for it.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'abc',
+    'compression',
+    'frit.rom.chd._bitstream',
+    'frit.rom.chd._ecc',
+    'frit.rom.chd._flac',
+    'frit.types.frozen',
+    'lzma',
+    'typing',
+    'zlib',
+)
+
+import lzma
+import zlib
+
+from abc import ABC, abstractmethod
+from compression import zstd
+from typing import TYPE_CHECKING
+
+from ._bitstream import BitReader, HuffmanDecoder
+from ._ecc import regenerate
+from ._flac import decode as flac_decode
+from ...types.frozen import frozendict
+
+if TYPE_CHECKING:
+    from typing import ClassVar, Final, Self
+
+# Sizes of the components of a CD frame as stored in CHD files.
+CD_SECTOR_SIZE: Final = 2352
+CD_SUBCODE_SIZE: Final = 96
+CD_FRAME_SIZE: Final = CD_SECTOR_SIZE + CD_SUBCODE_SIZE
+
+CODEC_NAMES: Final = frozendict({
+    'zlib': 'Deflate',
+    'zstd': 'Zstandard',
+    'lzma': 'LZMA',
+    'huff': 'Huffman',
+    'flac': 'FLAC',
+    'cdzl': 'CD Deflate',
+    'cdzs': 'CD Zstandard',
+    'cdlz': 'CD LZMA',
+    'cdfl': 'CD FLAC',
+    'avhu': 'A/V Huffman',
+})
+
+
+class CHDCodec(ABC):
+    '''Base class for CHD hunk codecs.'''
+    __slots__ = ('_hunk_bytes',)
+
+    TAG: ClassVar[str]
+
+    def __init__(self: Self, hunk_bytes: int) -> None:
+        self._hunk_bytes = hunk_bytes
+
+    @property
+    def name(self: Self) -> str:
+        return CODEC_NAMES[self.TAG]
+
+    @abstractmethod
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        '''Decompress `data` into exactly `length` bytes.
+
+           Raises ValueError if the data is corrupt or decompresses to a
+           different length.'''
+
+
+def _exact(data: bytes, length: int) -> bytes:
+    if len(data) != length:
+        raise ValueError('Decompressed CHD data has an unexpected length')
+    return data
+
+
+class ZlibCodec(CHDCodec):
+    '''Raw Deflate streams without zlib headers.'''
+    __slots__ = ()
+
+    TAG = 'zlib'
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        try:
+            # Unused trailing input is ignored, as it is by MAME.
+            return _exact(zlib.decompressobj(-15).decompress(data, length), length)
+        except zlib.error as exc:
+            raise ValueError(f'Corrupt Deflate data: {exc}') from exc
+
+
+class ZstdCodec(CHDCodec):
+    '''Single Zstandard frames.'''
+    __slots__ = ()
+
+    TAG = 'zstd'
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        try:
+            decompressor = zstd.ZstdDecompressor()
+            return _exact(decompressor.decompress(data, length), length)
+        except zstd.ZstdError as exc:
+            raise ValueError(f'Corrupt Zstandard data: {exc}') from exc
+
+
+def _lzma_dictionary_size(hunk_bytes: int) -> int:
+    '''Replicate the LZMA SDK dictionary sizing MAME uses for level 8 and its hunk size.'''
+    for shift in range(11, 31):
+        if hunk_bytes <= 2 << shift:
+            return 2 << shift
+        if hunk_bytes <= 3 << shift:
+            return 3 << shift
+    return 1 << 26
+
+
+class LZMACodec(CHDCodec):
+    '''Raw LZMA streams using MAME's fixed encoder properties and no end marker.'''
+    __slots__ = ('_filters',)
+
+    TAG = 'lzma'
+
+    def __init__(self: Self, hunk_bytes: int) -> None:
+        super().__init__(hunk_bytes)
+        self._filters = ({
+            'id': lzma.FILTER_LZMA1,
+            'dict_size': min(_lzma_dictionary_size(hunk_bytes), 1 << 26),
+            'lc': 3,
+            'lp': 0,
+            'pb': 2,
+        },)
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        try:
+            decompressor = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=self._filters)
+            return _exact(decompressor.decompress(data, length), length)
+        except lzma.LZMAError as exc:
+            raise ValueError(f'Corrupt LZMA data: {exc}') from exc
+
+
+class HuffmanCodec(CHDCodec):
+    '''Bytes coded with a single Huffman-compressed tree, as used by MAME.'''
+    __slots__ = ()
+
+    TAG = 'huff'
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        bits = BitReader(data)
+        decoder = HuffmanDecoder(256, 16)
+        decoder.import_tree_huffman(bits)
+        decode = decoder.decode
+        result = bytes(decode(bits) for _ in range(length))
+        if bits.overflowed:
+            raise ValueError('Truncated Huffman data')
+        return result
+
+
+def _flac_endianness(marker: int) -> bool:
+    if marker not in b'LB':
+        raise ValueError('Invalid CHD FLAC byte order marker')
+    return marker == ord('B')
+
+
+class FLACCodec(CHDCodec):
+    '''FLAC-compressed 16-bit stereo samples preceded by a byte order marker.'''
+    __slots__ = ()
+
+    TAG = 'flac'
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        if not data or length % 4:
+            raise ValueError('Invalid CHD FLAC hunk')
+        return flac_decode(data[1:], length // 4, big_endian=_flac_endianness(data[0]))[0]
+
+
+class _CDCodec(CHDCodec):
+    '''Common handling for CD codecs that split sector data and subcode.
+
+       Subclasses decode the sector data and subcode streams, and this
+       class interleaves them back into frames.'''
+    __slots__ = ()
+
+    @staticmethod
+    def _frames(length: int) -> int:
+        if length % CD_FRAME_SIZE:
+            raise ValueError('CD hunk size is not a whole number of frames')
+        return length // CD_FRAME_SIZE
+
+    @staticmethod
+    def _interleave(sectors: bytes, subcode: bytes, frames: int) -> bytearray:
+        result = bytearray(frames * CD_FRAME_SIZE)
+        for frame in range(frames):
+            offset = frame * CD_FRAME_SIZE
+            result[offset:offset + CD_SECTOR_SIZE] = sectors[frame * CD_SECTOR_SIZE:(frame + 1) * CD_SECTOR_SIZE]
+            result[offset + CD_SECTOR_SIZE:offset + CD_FRAME_SIZE] = subcode[frame * CD_SUBCODE_SIZE:(frame + 1) * CD_SUBCODE_SIZE]
+        return result
+
+
+class _CDGenericCodec(_CDCodec):
+    '''CD codecs with an ECC bitmap and separately compressed sector data and subcode.'''
+    __slots__ = ('_base', '_subcode')
+
+    BASE: ClassVar[type[CHDCodec]]
+    SUBCODE: ClassVar[type[CHDCodec]]
+
+    def __init__(self: Self, hunk_bytes: int) -> None:
+        super().__init__(hunk_bytes)
+        frames = self._frames(hunk_bytes)
+        self._base = self.BASE(frames * CD_SECTOR_SIZE)
+        self._subcode = self.SUBCODE(frames * CD_SUBCODE_SIZE)
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        frames = self._frames(length)
+        ecc_bytes = (frames + 7) // 8
+        length_bytes = 2 if length < 0x10000 else 3
+        header = ecc_bytes + length_bytes
+        if len(data) < header:
+            raise ValueError('Truncated CD hunk')
+        base_length = int.from_bytes(data[ecc_bytes:header], 'big')
+        if header + base_length > len(data):
+            raise ValueError('Truncated CD hunk')
+        sectors = self._base.decompress(data[header:header + base_length], frames * CD_SECTOR_SIZE)
+        subcode = self._subcode.decompress(data[header + base_length:], frames * CD_SUBCODE_SIZE)
+        result = self._interleave(sectors, subcode, frames)
+        for frame in range(frames):
+            if data[frame >> 3] & (1 << (frame & 7)):
+                sector = memoryview(result)[frame * CD_FRAME_SIZE:frame * CD_FRAME_SIZE + CD_SECTOR_SIZE]
+                restored = bytearray(sector)
+                regenerate(restored)
+                sector[:] = restored
+        return bytes(result)
+
+
+class CDZlibCodec(_CDGenericCodec):
+    __slots__ = ()
+
+    TAG = 'cdzl'
+    BASE = ZlibCodec
+    SUBCODE = ZlibCodec
+
+
+class CDZstdCodec(_CDGenericCodec):
+    __slots__ = ()
+
+    TAG = 'cdzs'
+    BASE = ZstdCodec
+    SUBCODE = ZstdCodec
+
+
+class CDLZMACodec(_CDGenericCodec):
+    __slots__ = ()
+
+    TAG = 'cdlz'
+    BASE = LZMACodec
+    SUBCODE = ZlibCodec
+
+
+class CDFLACCodec(_CDCodec):
+    '''Big-endian FLAC sector data followed by Deflate-compressed subcode.'''
+    __slots__ = ('_subcode',)
+
+    TAG = 'cdfl'
+
+    def __init__(self: Self, hunk_bytes: int) -> None:
+        super().__init__(hunk_bytes)
+        self._subcode = ZlibCodec(self._frames(hunk_bytes) * CD_SUBCODE_SIZE)
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        frames = self._frames(length)
+        sectors, consumed = flac_decode(data, frames * CD_SECTOR_SIZE // 4, big_endian=True)
+        subcode = self._subcode.decompress(data[consumed:], frames * CD_SUBCODE_SIZE)
+        return bytes(self._interleave(sectors, subcode, frames))
+
+
+CODECS: Final = frozendict({
+    codec.TAG: codec for codec in (
+        ZlibCodec,
+        ZstdCodec,
+        LZMACodec,
+        HuffmanCodec,
+        FLACCodec,
+        CDZlibCodec,
+        CDZstdCodec,
+        CDLZMACodec,
+        CDFLACCodec,
+    )
+})
+
+# CHD v3/v4 compression identifiers; both zlib variants decode identically.
+# Identifier 3 is the legacy A/V codec, which is not supported.
+LEGACY_CODECS: Final = frozendict({
+    1: 'zlib',
+    2: 'zlib',
+})
+
+
+def get_codec(tag: str, hunk_bytes: int) -> CHDCodec:
+    '''Instantiate the codec identified by `tag` for the given hunk size.
+
+       Raises NotImplementedError for recognized but unsupported codecs, and
+       ValueError for unknown codec tags.'''
+    if tag in CODECS:
+        return CODECS[tag](hunk_bytes)
+    if tag in CODEC_NAMES:
+        raise NotImplementedError(f'Unsupported CHD codec: {CODEC_NAMES[tag]}')
+    raise ValueError(f'Unknown CHD codec: {tag!r}')
