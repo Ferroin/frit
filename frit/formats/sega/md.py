@@ -34,7 +34,7 @@ from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
-from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_decode, validate_not_unknown, validate_via_header_regex
+from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
@@ -64,8 +64,7 @@ _MD_COPYRIGHT_LAYOUTS: Final = (
 _MD_COPYRIGHT_REGEXES: Final = tuple(map(lambda x: re.compile(x, re.DOTALL), _MD_COPYRIGHT_LAYOUTS))
 
 MD_HEADER_REGEX: Final = re.compile(rb'''
-SEGA                       # SEGA text
-[ ][A-Z0-9 ]{11}           # System type
+(SEGA[ _][A-Z0-9 _]{11}|[ ]SEGA[ _][A-Z0-9 _]{10}) # SEGA text and system type, optionally shifted by 1 byte
 \(C\)                      # Copyright sign
 ''' + rb'(?:' + rb'|'.join(map(lambda x: re.sub(rb'\(\?P<\w+>', rb'(?:', x), _MD_COPYRIGHT_LAYOUTS)) + rb''')
                            # Publisher ID, copyright year, and release month
@@ -74,18 +73,19 @@ SEGA                       # SEGA text
 [A-Z]{2}                   # Software type
 [ ][\0 -~]{11}             # Serial number and revision (layout varies)
 ..                         # ROM checksum
-[A-Z0-9 ]{16}              # Device/feature support list
+.{16}                      # Device/feature support list (optional)
 \0{4}                      # ROM start address
 .{4}                       # ROM end address
 \0\xff\0{2}                # RAM start address
 \0\xff{3}                  # RAM end address
-([ ]{2}|RA)                # Extra memory field start
-.{10}                      # Extra memory field
+([ ]{2}.{10}|RA.{10}|\0{12}) # Extra memory field
 ([ ]{12}|MO.{6}[,.].{3})   # Modem support
 .{40}                      # Padding
 ([ JUE]{3}|[0-9A-F][ ]{2}) # Region support code
 .{13}                      # Padding
 ''', re.VERBOSE | re.DOTALL)
+
+_MD_DEV_SUPPORT_REGEX: Final = re.compile(rb'[A-Z0-9 ]{16}')
 
 _MD_SERIAL_REGEX: Final = re.compile(rb'(?P<serial>.*?)(?:[- ,]+(?P<revision>[0-9]{2}))?[\0 ]*', re.DOTALL)
 
@@ -217,9 +217,25 @@ DEVICE_SUPPORT_MAP: Final = frozendict({
 })
 
 
+def _md_system_text(header: BaseHeader) -> bytes:
+    '''Get the normalized 16 bytes of the SEGA text and system type from a Sega MD cartridge header.
+
+       Some cartridges start the SEGA text 1 byte late, and some use
+       underscores in place of spaces. The text is realigned and underscores are replaced with
+       spaces so the result can be handled like a standard header.'''
+    raw = header.fields.get_value(bytes, 'Sega Logo') + header.fields.get_value(bytes, 'System Type')
+    raw = raw[1:] + b' ' if raw.startswith(b' SEGA') else raw
+    return raw.replace(b'_', b' ')
+
+
+def _parse_md_sega_logo(header: BaseHeader) -> str:
+    '''Parse the SEGA text from a Sega MD cartridge header.'''
+    return _md_system_text(header)[:4].decode('ascii')
+
+
 def _parse_md_system_type(header: BaseHeader) -> MDSystemType:
     '''Parse a Sega MD cartridge header system type value.'''
-    sys_type = header.fields.get_value(bytes, 'System Type').rstrip()
+    sys_type = _md_system_text(header)[4:].rstrip()
 
     match sys_type:
         case b' MEGA DRIVE' | b' GENESIS':
@@ -322,9 +338,16 @@ def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> Va
     return (True, '')
 
 
-def _parse_md_dev_support(header: BaseHeader) -> list[str]:
-    '''Parse the device support list from a Sega MD cartridge header'''
+def _parse_md_dev_support(header: BaseHeader) -> list[str] | None:
+    '''Parse the device support list from a Sega MD cartridge header.
+
+       The list is optional. If the field does not consist entirely of
+       uppercase ASCII letters, digits, and spaces, the cartridge is
+       treated as not providing a list, and None is returned.'''
     f = header.fields.get_value(bytes, 'Device Support')
+
+    if _MD_DEV_SUPPORT_REGEX.fullmatch(f) is None:
+        return None
 
     ret = []
 
@@ -337,8 +360,11 @@ def _parse_md_dev_support(header: BaseHeader) -> list[str]:
     return ret
 
 
-def _validate_md_dev_support(value: list[str]) -> ValidationStatus:
+def _validate_md_dev_support(value: list[str] | None) -> ValidationStatus:
     '''Validate the device support list from a Sega MD cartridge header'''
+    if value is None:
+        return (None, '')
+
     if any(tuple(map(lambda x: x.startswith('Unknown '), value))):
         return (False, 'Unknown device types in device support list')
 
@@ -349,7 +375,7 @@ def _parse_extra_mem(header: BaseHeader) -> str | None:
     '''Parse the extra memory information from a Sega MD cartridge header'''
     data = header.fields.get_value(bytes, 'Extra Memory')
 
-    if data in {(b' ' * 12), b'  \0\0' + (b' ' * 8)}:
+    if data in {(b' ' * 12), b'  \0\0' + (b' ' * 8), (b'\0' * 12)}:
         return None
 
     if data.startswith(b'RA'):
@@ -607,7 +633,7 @@ class MDHeader(
     data=(
         HeaderDataMeta(
             name='Sega Logo',
-            parser=parse_ascii('Sega Logo'),
+            parser=_parse_md_sega_logo,
             validator=validate_via_header_regex,
             must_validate=True,
         ),
@@ -732,6 +758,9 @@ class MDHeader(
          by the console hardware, and systems with TMSS lockout hardware
          will refuse to boot without this being present
        - 12 printable ASCII bytes indicating the system type
+         Some cartridges start the SEGA text 1 byte late, leaving a
+         leading space and an 11 byte system type, and some use
+         underscores in place of spaces in the system type.
        - 16 bytes for the copyright and release date, consisting of:
            - 3 bytes for the ASCII copyright symbol
            - A four ASCII character publisher ID followed by a space
@@ -756,11 +785,15 @@ class MDHeader(
          accepted after the software type.
        - 2 bytes for the ROM checksum
        - 16 ASCII bytes for a list of supported peripherals and features
+         This list is optional. Fields not consisting of uppercase ASCII
+         letters, digits, and spaces are treated as not providing a list.
        - 4 bytes for the ROM start address in the memory map (always 0x00000000)
        - 4 bytes for the ROM end address in the memory map
        - 4 bytes for the RAM start address in the memory map (always 0x00FF0000)
        - 4 bytes for the RAM end address in the memory map (always 0x00FFFFFF)
        - 12 bytes for information about extra memory on the cartridge
+         A field filled with NUL bytes is treated the same as one filled
+         with spaces, indicating no extra memory.
        - 12 bytes for information about modem support
        - 40 bytes of padding
        - 3 bytes for information about supported regions

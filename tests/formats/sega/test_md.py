@@ -153,7 +153,7 @@ def test_system_type_discrimination(name: str, expected: type[Sega32X] | type[Pi
 ))
 def test_system_codes(encoded: bytes, expected: md.MDSystemType, header_factory: HeaderFactory) -> None:
     '''System identifiers MUST decode after trimming space padding.'''
-    assert md._parse_md_system_type(header_factory(frozendict({'System Type': encoded}))) is expected
+    assert md._parse_md_system_type(header_factory(frozendict({'Sega Logo': b'SEGA', 'System Type': encoded}))) is expected
 
 
 @pytest.mark.parametrize('prefix, expected', (
@@ -261,7 +261,7 @@ def test_unknown_devices(header_factory: HeaderFactory) -> None:
     '''Unknown controller codes MUST fail validation while known controller codes validate.'''
     assert md._validate_md_dev_support(['Unknown (63)'])[0] is False
     assert md._validate_md_dev_support(['3-button controller'])[0] is True
-    assert md._parse_md_dev_support(header_factory(frozendict({'Device Support': b'?'})))
+    assert md._parse_md_dev_support(header_factory(frozendict({'Device Support': b'Z'.ljust(16)}))) == ['Unknown (90)']
 
 
 @pytest.mark.parametrize('format_class, field, value', (
@@ -282,21 +282,23 @@ def test_special_platform_selection(format_class: type[FlatROM], field: str, val
     assert result == (FormatMatch.FULL_MATCH if matches else FormatMatch.BAD_STRUCTURE)
 
 
-def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: bytes = b'GM 00000000-00') -> Path:
-    '''Write a zero-filled Mega Drive cartridge with the given copyright and serial fields.'''
+def _write_md(tmp_path: Path, copyright: bytes = b'(C)TEST 2026.NOV', serial: bytes = b'GM 00000000-00', system: bytes = b'SEGA MEGA DRIVE ',
+              devices: bytes = b'J'.ljust(16, b' '), extra_memory: bytes = b' ' * 12) -> Path:
+    '''Write a zero-filled Mega Drive cartridge with the given header field values.'''
     data = bytearray(0x400)
     data[0x100:0x200] = b' ' * 0x100
-    data[0x100:0x110] = b'SEGA MEGA DRIVE '
+    data[0x100:0x110] = system
     data[0x110:0x120] = copyright
     data[0x120:0x150] = b'SYNTHETIC CARTRIDGE'.ljust(48, b' ')
     data[0x150:0x180] = b'SYNTHETIC CARTRIDGE'.ljust(48, b' ')
     data[0x180:0x18e] = serial
     data[0x18e:0x190] = b'\0\0'
-    data[0x190:0x1a0] = b'J'.ljust(16, b' ')
+    data[0x190:0x1a0] = devices
     data[0x1a0:0x1a4] = b'\0' * 4
     data[0x1a4:0x1a8] = (len(data) - 1).to_bytes(4, 'big')
     data[0x1a8:0x1ac] = bytes.fromhex('00ff0000')
     data[0x1ac:0x1b0] = bytes.fromhex('00ffffff')
+    data[0x1b0:0x1bc] = extra_memory
     data[0x1f0:0x1f3] = b'JUE'
     path = tmp_path / 'synthetic.md'
     path.write_bytes(data)
@@ -374,3 +376,62 @@ def test_serial_variants(serial: bytes, number: str, revision: int | None, tmp_p
 def test_serial_rejects_non_ascii(tmp_path: Path) -> None:
     '''Serial numbers containing bytes outside printable ASCII and NUL MUST NOT match.'''
     assert MegaDrive.file_match(_write_md(tmp_path, serial=b'GM T-12345\xff-00')) == FormatMatch.BAD_STRUCTURE
+
+
+# The layouts below are not covered by https://plutiedev.com/rom-header, so these cases follow the implementation.
+@pytest.mark.parametrize('system, logo, expected', (
+    (b'SEGA MEGA DRIVE ', 'SEGA', md.MDSystemType.MEGA_DRIVE),
+    (b'SEGA_MEGA_DRIVE ', 'SEGA', md.MDSystemType.MEGA_DRIVE),
+    (b' SEGA MEGA DRIVE', 'SEGA', md.MDSystemType.MEGA_DRIVE),
+    (b' SEGA GENESIS   ', 'SEGA', md.MDSystemType.MEGA_DRIVE),
+    (b' SEGA_GENESIS   ', 'SEGA', md.MDSystemType.MEGA_DRIVE),
+))
+def test_system_field_variants(system: bytes, logo: str, expected: md.MDSystemType, tmp_path: Path) -> None:
+    '''Underscores in place of spaces and SEGA text shifted by 1 byte MUST be accepted and normalized.'''
+    path = _write_md(tmp_path, system=system)
+    assert MegaDrive.file_match(path) == FormatMatch.FULL_MATCH
+
+    with path.open('rb') as file:
+        header = md.MDHeader(file)
+
+    assert header['Sega Logo'].value == logo
+    assert header['System Type'].value is expected
+
+
+@pytest.mark.parametrize('system', (b'  SEGA GENESIS  ', b'SEGA-MEGA-DRIVE ', b' SEGAMEGA DRIVE '))
+def test_system_field_rejected(system: bytes, tmp_path: Path) -> None:
+    '''SEGA text shifted by more than 1 byte or followed by an invalid separator MUST NOT match.'''
+    assert MegaDrive.file_match(_write_md(tmp_path, system=system)) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('devices, expected', (
+    (b'J'.ljust(16), ['3-button controller']),
+    (b' ' * 16, []),
+    (b'\xb6\x13'.ljust(16), None),
+    (b'j'.ljust(16), None),
+))
+def test_optional_device_support(devices: bytes, expected: list[str] | None, tmp_path: Path) -> None:
+    '''Device support lists that are not uppercase ASCII letters, digits, and spaces MUST be treated as absent.'''
+    path = _write_md(tmp_path, devices=devices)
+    assert MegaDrive.file_match(path) == FormatMatch.FULL_MATCH
+
+    with path.open('rb') as file:
+        assert md.MDHeader(file)['Supported Devices'].value == expected
+
+    assert md._validate_md_dev_support(None) == (None, '')
+
+
+@pytest.mark.parametrize('extra_memory, matches', (
+    (b' ' * 12, True),
+    (b'\0' * 12, True),
+    (b'\0' * 11 + b' ', False),
+    (b'\0\0' + b' ' * 10, False),
+))
+def test_null_extra_memory(extra_memory: bytes, matches: bool, tmp_path: Path) -> None:
+    '''An extra memory field of all NUL bytes MUST be accepted and treated like one of all spaces.'''
+    path = _write_md(tmp_path, extra_memory=extra_memory)
+    assert MegaDrive.file_match(path) == (FormatMatch.FULL_MATCH if matches else FormatMatch.BAD_STRUCTURE)
+
+    if matches:
+        with path.open('rb') as file:
+            assert md.MDHeader(file)['Extra Memory'].value is None
