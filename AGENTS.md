@@ -61,6 +61,8 @@ when documenting enforceable rules:
 ## Repository structure
 
 - Package code is located under `frit/`.
+- ROM format implementations are located under `frit/formats`. Formats should be sorted into modules based on the manufacturer and the
+  associated platform, such as `frit.formats.nintendo.nes` for NES/Famicom formats, or `frit.formats.sony.psx` for PlayStation 1 formats.
 - The test suite is located under `tests/`.
 - Documentation for user-facing APIs is located under `doc/`.
 - The only current user-facing API is the CLI interface.
