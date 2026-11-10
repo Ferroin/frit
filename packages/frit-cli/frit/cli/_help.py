@@ -1,5 +1,5 @@
 # Copyright (c) 2023-2026 Austin S. Hemmelgarn
-# SPDX-License-Identifier: MITNFA
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Class used to create help commands for frit command groups.'''
 
