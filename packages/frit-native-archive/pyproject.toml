@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-archive"
+# The version MUST match the version of frit-core, including in the `libarchive` extra of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Inspection Tool (native libarchive bindings)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+# The bindings use the license of libarchive itself. The bundled libarchive code carries the additional terms listed in its COPYING file.
+license = "BSD-2-Clause"
+license-files = ["LICENSE.md", "vendor/libarchive/COPYING"]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: C",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.21"
+build.verbose = true
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+wheel.packages = ["frit"]
+# Cython sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd"]
+# The vendored sources are a git submodule, and parts of them match patterns in the `.gitignore` file of this repository.
+sdist.include = ["vendor/libarchive/**"]
+
+[tool.uv]
+# Rebuild the extension when its sources, build configuration, or the pinned libarchive revision change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**/*.py" },
+    { file = "frit/**/*.pyi" },
+    { file = "frit/**/*.pyx" },
+    { file = "frit/**/*.pxd" },
+    { file = "vendor/libarchive/build/version" },
+]
+
+[build-system]
+requires = [
+    "cython>=3.3.1,<4.0.0",
+    "scikit-build-core>=0.12.2,<0.13.0",
+]
+build-backend = "scikit_build_core.build"

@@ -55,7 +55,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 
 ## Repository structure
 
-The repository is a uv workspace containing two independently publishable distributions that share the `frit` namespace package.
+The repository is a uv workspace containing independently publishable distributions that share the `frit` namespace package.
 
 | Path | Contents |
 |------|----------|
@@ -63,21 +63,32 @@ The repository is a uv workspace containing two independently publishable distri
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
 | `packages/frit-cli/` | `frit-cli` distribution, with `frit.cli` under `frit/cli/`; the CLI code; depends on `frit-core` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
-| `tests/` | Test suite shared by both distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.cli` |
+| `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
+| `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
+| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.cli`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation for user-facing APIs (currently only the CLI) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
-- Code in `frit.core` MUST NOT import from `frit.cli`.
-- The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by both distributions.
+- Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or `frit.cli`.
+- The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all distributions.
 - `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native extensions, written in
   C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own independently publishable distribution, and
   `frit.native` itself MUST NOT contain an `__init__.py` or any other files directly.
 - Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced performance or reduced
   functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
-- Both distributions MUST use the same version, which MUST match `frit.core.version.VERSION`, and `frit-cli` MUST depend on exactly
-  that version of `frit-core`.
+- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` MUST depend on exactly that version of
+  `frit-core`, and any dependency of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+- Distributions for `frit.native` packages are built with scikit-build-core and installed into the development environment as built wheels,
+  not as editable installs. uv rebuilds them when the files listed under `tool.uv.cache-keys` in their `pyproject.toml` change; that list MUST
+  cover every file that affects the build.
+- Third-party native code MUST be vendored as a git submodule under the `vendor/` directory of the distribution that uses it, pinned to a
+  tagged upstream release, and MUST be linked directly into the extension module rather than loaded from the system. Vendored sources MUST NOT
+  be modified in place, and MUST be excluded from this project's linters. Submodules MUST be initialized
+  (`git submodule update --init --recursive`) before the development environment is created.
+- External libraries that a native extension links dynamically MUST be required unconditionally by its build, so that functionality does not
+  vary between builds. Adding one counts as adding a new dependency.
 - Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or `frit.core.formats.sony.psx`. A
   new format manufacturer MUST get a new label in the labeling configuration.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
@@ -101,6 +112,10 @@ The repository is a uv workspace containing two independently publishable distri
   expressed as an SPDX expression of SPDX-listed licenses. If a file's copyright holder or license is unclear, the user MUST be asked about that
   specific file; this information MUST NOT be guessed.
 - `LICENSE.md` at the repository root, and the symbolic links to it from each distribution, MUST contain the text of the license used for the code.
+  A `frit.native` distribution with a different license MUST instead carry its own `LICENSE.md` with the text of that license, and MUST also
+  list the license files of the third-party code it bundles in `license-files`.
+- A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its own code, so that
+  `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
 
 ## Coding Style
 
@@ -117,6 +132,33 @@ The repository is a uv workspace containing two independently publishable distri
   as `0`.
 - All code not covered by a more specific subsection below SHOULD follow standard formatting and style rules for that language except where
   overridden by the above rules.
+
+### Native Code
+
+- Cython is the only language currently in use for native extensions. Introducing handwritten C, C++, or Rust sources requires adding
+  style and linting rules for that language to this document in the same change.
+- The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
+  - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public interface MUST instead
+    be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub MUST be kept in sync with the implementation;
+  - `__lazy_modules__`, `Final`, and `__slots__` do not apply to `.pyx` and `.pxd` files; `cdef class` types MUST NOT allow instance
+    dictionaries;
+  - compile-time constants MUST be all-caps, with a leading underscore when nonpublic.
+- Extension modules MUST be private (`_name.pyx`) and re-exported from the `__init__.py` of their package, which is ordinary Python code.
+- The GIL MUST be released around calls into native libraries that can block or run for long, and any callback such a call makes into
+  Python MUST reacquire it, MUST NOT let an exception escape into native code, and MUST preserve the exception so that it is raised to the
+  caller once the native call returns.
+- Native resources MUST be released deterministically through `close()` and context manager support, with `__dealloc__` only as a fallback
+  that MUST NOT call into Python.
+- Misuse from Python, including concurrent or reentrant use of an object and use after it is closed, MUST raise an exception and MUST NOT
+  be able to corrupt memory. Modules that rely on the GIL for this MUST NOT be declared compatible with free-threaded builds.
+- Errors reported by a native library MUST be raised as a dedicated exception type deriving from the closest built-in exception.
+- Only functionality that the linked build actually provides MUST be exposed; features that a native library would implement by running
+  external programs MUST NOT be exposed.
+- Extensions MUST build without warnings from Cython or, for the generated module, from the C compiler at `-Wall` (`/W3` for MSVC), which
+  the `FRIT_NATIVE_WERROR` CMake option enforces. Warnings in vendored code are exempt.
+- CMake files MUST be formatted with gersemi using the configuration in `.gersemirc`.
+- Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public interface SHOULD
+  still be exercised by tests, and those tests MUST go through the public interface of the package.
 
 ### Python Code
 
@@ -221,3 +263,8 @@ The repository is a uv workspace containing two independently publishable distri
   - `uv run bandit -r .`
   - `uv run yamllint .`
   - `uv run reuse lint`
+- Whenever native code or its build configuration has changed, all of the following MUST also pass:
+  - `uv run cython-lint packages`
+  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run gersemi --check`
+  - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each changed `frit.native` distribution; the output
+    directory MAY be redirected with `-o`, and the built artifacts MUST NOT be committed.

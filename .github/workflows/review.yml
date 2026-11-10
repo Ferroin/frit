@@ -18,6 +18,8 @@ env:
   PYTHON_VERSION: '3.14'
   UV_VERSION: '0.13.7'
   UV_PYTHON_DOWNLOADS: never
+  # Packages needed to build the native extensions under packages/frit-native-*.
+  NATIVE_BUILD_DEPS: build-essential cmake ninja-build zlib1g-dev libbz2-dev liblzma-dev libzstd-dev
 
 jobs:
   actionlint:
@@ -187,10 +189,14 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@v5
+        with:
+          submodules: recursive
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10.3.3
         with:
@@ -248,3 +254,68 @@ jobs:
         run: uv sync --locked --only-dev
       - name: Run reuse lint
         run: uv run --no-sync reuse lint
+
+  cython-lint:
+    name: cython-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Install python dependencies
+        run: uv sync --locked --only-dev
+      - name: Run cython-lint
+        run: uv run --no-sync cython-lint packages
+
+  gersemi:
+    name: gersemi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Install python dependencies
+        run: uv sync --locked --only-dev
+      - name: Run gersemi
+        run: git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --no-sync gersemi --check
+
+  native-build:
+    name: native-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Build frit-native-archive with warnings treated as errors
+        run: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON

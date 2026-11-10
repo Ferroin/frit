@@ -1,0 +1,397 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.native.archive._archive.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.native.archive',
+    'io',
+    'pathlib',
+    'pytest',
+    'tarfile',
+    'typing',
+    'zipfile',
+)
+
+import tarfile
+
+from io import BytesIO
+from pathlib import Path
+from typing import TYPE_CHECKING
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+
+import pytest
+
+from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, ArchiveError, ArchiveReader, Entry, is_archive
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Final, Self
+
+VENDORED_VERSION_FILE: Final = Path(__file__).parents[3] / 'packages' / 'frit-native-archive' / 'vendor' / 'libarchive' / 'build' / 'version'
+
+MEMBERS: Final = (
+    ('first.bin', bytes(range(0x100)) * 0x40),
+    ('dir/second.txt', b'second member\n'),
+    ('dir/ünicøde.dat', b''),
+    ('last.bin', b'\xa5' * 0x30_0000),
+)
+
+
+@pytest.fixture
+def archive(tmp_path: Path) -> Path:
+    '''A ZIP archive holding MEMBERS in order, preceded by a directory entry.'''
+    path = tmp_path / 'members.zip'
+
+    with ZipFile(path, mode='x', compression=ZIP_DEFLATED) as target:
+        target.mkdir('dir')
+
+        for name, data in MEMBERS:
+            target.writestr(name, data)
+
+    return path
+
+
+class FailingSource:
+    '''A source that serves an archive until told to fail.'''
+    __slots__ = ('data', 'fail_read', 'fail_seek', 'wrong_type')
+
+    def __init__(self: Self, data: bytes) -> None:
+        self.data = BytesIO(data)
+        self.fail_read = False
+        self.fail_seek = False
+        self.wrong_type = False
+
+    def read(self: Self, size: int = -1, /) -> bytes:
+        if self.fail_read:
+            raise LookupError('simulated read failure')
+
+        if self.wrong_type:
+            return 'text'  # type: ignore[return-value]
+
+        return self.data.read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+        # Rewinding to the start is done by the reader itself, so it is let through to reach the seeks done by libarchive.
+        if self.fail_seek and (offset, whence) != (0, 0):
+            raise LookupError('simulated seek failure')
+
+        return self.data.seek(offset, whence)
+
+
+def test_constants() -> None:
+    '''The vendored libarchive MUST be the one in use, and the required formats and filters MUST be offered.'''
+    number = int(VENDORED_VERSION_FILE.read_text().strip().rstrip('abcdefghijklmnopqrstuvwxyz'))
+
+    assert LIBARCHIVE_VERSION == f'{number // 1_000_000}.{number // 1_000 % 1_000}.{number % 1_000}'
+    assert {'7zip', 'iso9660', 'rar', 'zip'} <= FORMATS
+    assert {'bzip2', 'gzip', 'xz', 'zstd'} <= FILTERS
+
+
+def test_entries(archive: Path) -> None:
+    '''Iteration MUST yield every entry in order with its metadata.'''
+    with ArchiveReader(archive, formats=('zip',)) as reader:
+        assert reader.entry is None
+        entries = tuple(reader)
+        assert reader.entry is None
+        assert reader.next_entry() is None
+
+    assert tuple(e.index for e in entries) == tuple(range(len(MEMBERS) + 1))
+    assert tuple(e.pathname for e in entries) == ('dir/',) + tuple(name for name, _ in MEMBERS)
+    assert tuple(e.size for e in entries[1:]) == tuple(len(data) for _, data in MEMBERS)
+    assert entries[0].is_dir and not entries[0].is_file and not entries[0].is_symlink
+    assert all(e.is_file and not e.is_dir and not e.is_symlink for e in entries[1:])
+    assert all(e.symlink_target is None for e in entries)
+    assert all(isinstance(e.mtime_ns, int) for e in entries)
+    assert all(e.mode for e in entries)
+    assert repr(entries[1]) == "<Entry 1: 'first.bin'>"
+
+
+def test_entry_not_constructible() -> None:
+    '''Entry objects MUST NOT be creatable outside of a reader.'''
+    with pytest.raises(TypeError, match='only created by ArchiveReader'):
+        Entry()
+
+
+def test_read(archive: Path) -> None:
+    '''Entry data MUST be readable in bounded pieces and as a whole.'''
+    with ArchiveReader(archive, formats=('zip',)) as reader:
+        with pytest.raises(ValueError, match='No current archive entry'):
+            reader.read()
+
+        entry = reader.seek_entry('first.bin')
+        assert reader.entry is entry
+        expected = MEMBERS[0][1]
+        assert reader.read(0) == b''
+        assert reader.read(0x10) == expected[:0x10]
+        assert reader.read(len(expected)) == expected[0x10:]
+        assert reader.read(0x10) == b''
+        assert reader.read() == b''
+
+        # Larger than the piece size used for unbounded reads.
+        reader.seek_entry('last.bin')
+        assert reader.read() == MEMBERS[3][1]
+
+
+@pytest.mark.parametrize('order', (
+    (0, 0),
+    (3, 1, 1, 0, 2, 3),
+    (2, 1, 0),
+))
+@pytest.mark.parametrize('by', ('name', 'index', 'entry'))
+def test_seek_entry(archive: Path, order: tuple[int, ...], by: str) -> None:
+    '''Entries MUST read correctly when read again, after later entries, and after earlier entries.'''
+    with ArchiveReader(archive) as reader:
+        entries = tuple(reader)[1:]
+
+        for member in order:
+            name, data = MEMBERS[member]
+            keys: dict[str, int | str | Entry] = {'name': name, 'index': member + 1, 'entry': entries[member]}
+            key = keys[by]
+            entry = reader.seek_entry(key)
+            assert entry.pathname == name
+            # Seeking to the current entry before reading from it MUST NOT move.
+            assert reader.seek_entry(key) is entry
+            assert reader.read() == data, name
+
+
+def test_seek_entry_errors(archive: Path) -> None:
+    '''Selecting a missing entry MUST raise KeyError and leave no current entry.'''
+    with ArchiveReader(archive) as reader:
+        for key in ('missing', len(MEMBERS) + 1):
+            reader.seek_entry('dir/second.txt')
+
+            with pytest.raises(KeyError):
+                reader.seek_entry(key)
+
+            assert reader.entry is None
+
+        with pytest.raises(KeyError):
+            reader.seek_entry('missing')
+
+        with pytest.raises(TypeError, match='not float'):
+            reader.seek_entry(1.5)  # type: ignore[arg-type]
+
+        assert reader.seek_entry('first.bin').index == 1
+
+
+def test_rewind(archive: Path) -> None:
+    '''Rewinding MUST restart iteration from the first entry.'''
+    with ArchiveReader(archive) as reader:
+        first = tuple(e.pathname for e in reader)
+        reader.rewind()
+        assert reader.entry is None
+        assert tuple(e.pathname for e in reader) == first
+
+
+def test_close(archive: Path) -> None:
+    '''A closed reader MUST reject further use, and closing MUST be idempotent.'''
+    reader = ArchiveReader(archive)
+    reader.close()
+    reader.close()
+    assert reader.closed
+
+    for call in (reader.next_entry, reader.read, reader.rewind, lambda: reader.seek_entry(0)):
+        with pytest.raises(ValueError, match='closed archive'):
+            call()
+
+
+def test_stream_source(archive: Path) -> None:
+    '''A stream source MUST be read from its start and MUST stay open when the reader is closed.'''
+    source = BytesIO(archive.read_bytes())
+    source.seek(0x20)
+
+    with ArchiveReader(source, formats=('zip',), block_size=0x100) as reader:
+        reader.seek_entry('dir/second.txt')
+        assert reader.read() == MEMBERS[1][1]
+
+    assert not source.closed
+
+
+@pytest.mark.parametrize('kind', (str, bytes, Path))
+def test_path_source(archive: Path, kind: Callable[[str], str | bytes | Path]) -> None:
+    '''Every kind of path MUST be accepted.'''
+    source = bytes(archive) if kind is bytes else kind(str(archive))
+
+    with ArchiveReader(source) as reader:
+        assert reader.seek_entry(2).pathname == 'dir/second.txt'
+
+
+def test_invalid_arguments(archive: Path) -> None:
+    '''Unsupported formats and filters, and unusable block sizes, MUST be rejected.'''
+    with pytest.raises(ValueError, match="Unsupported libarchive format: 'bogus'"):
+        ArchiveReader(archive, formats=('zip', 'bogus'))
+
+    with pytest.raises(ValueError, match="Unsupported libarchive filter: 'bogus'"):
+        ArchiveReader(archive, filters=('bogus',))
+
+    with pytest.raises(ValueError, match='At least one libarchive format'):
+        ArchiveReader(archive, formats=())
+
+    with pytest.raises(ValueError, match='Block size'):
+        ArchiveReader(archive, block_size=0)
+
+    with pytest.raises(FileNotFoundError):
+        ArchiveReader(archive.with_name('missing.zip'))
+
+
+def test_every_format_and_filter(archive: Path) -> None:
+    '''Every offered format and filter MUST be usable.'''
+    with ArchiveReader(archive, formats=FORMATS, filters=FILTERS) as reader:
+        assert reader.seek_entry('first.bin').size == len(MEMBERS[0][1])
+
+
+def test_is_archive(archive: Path, tmp_path: Path) -> None:
+    '''Detection MUST honor the requested formats and MUST propagate errors from the source.'''
+    other = tmp_path / 'other.bin'
+    other.write_bytes(b'This is not an archive of any kind.\n' * 0x40)
+
+    assert is_archive(archive)
+    assert is_archive(archive, formats=('zip',))
+    assert is_archive(BytesIO(archive.read_bytes()), formats=('zip',))
+    assert not is_archive(archive, formats=('7zip',))
+    assert not is_archive(other)
+
+    with pytest.raises(FileNotFoundError):
+        is_archive(tmp_path / 'missing.zip')
+
+
+def test_not_an_archive(tmp_path: Path) -> None:
+    '''libarchive failures MUST be reported as ArchiveError.'''
+    path = tmp_path / 'other.bin'
+    path.write_bytes(b'This is not an archive of any kind.\n' * 0x40)
+
+    with pytest.raises(ArchiveError, match='Unrecognized archive format') as raised:
+        ArchiveReader(path)
+
+    assert isinstance(raised.value, OSError)
+    assert isinstance(raised.value.errno, int)
+
+
+def test_corrupt_data(tmp_path: Path) -> None:
+    '''Damaged entry data MUST raise ArchiveError instead of being returned.'''
+    path = tmp_path / 'corrupt.zip'
+    payload = b'payload that will be damaged' * 0x10
+
+    with ZipFile(path, mode='x', compression=ZIP_STORED) as target:
+        target.writestr('data.bin', payload)
+
+    data = bytearray(path.read_bytes())
+    offset = data.index(payload)
+    data[offset] ^= 0xff
+
+    with ArchiveReader(BytesIO(bytes(data)), formats=('zip',)) as reader:
+        reader.seek_entry('data.bin')
+
+        with pytest.raises(ArchiveError):
+            reader.read()
+
+
+@pytest.mark.parametrize('failure, error, match', (
+    ('fail_read', LookupError, 'simulated read failure'),
+    ('fail_seek', LookupError, 'simulated seek failure'),
+    ('wrong_type', TypeError, 'returned str instead of bytes'),
+))
+def test_source_failure(archive: Path, failure: str, error: type[Exception], match: str) -> None:
+    '''Exceptions raised by the source MUST propagate unchanged, both while opening and while reading.'''
+    source = FailingSource(archive.read_bytes())
+
+    with ArchiveReader(source, formats=('zip',), block_size=0x400) as reader:
+        reader.seek_entry('last.bin')
+        setattr(source, failure, True)
+
+        with pytest.raises(error, match=match):
+            reader.seek_entry('first.bin')
+            reader.read()
+
+    with pytest.raises(error, match=match):
+        ArchiveReader(source, formats=('zip',))
+
+
+def test_reentrant_use(archive: Path) -> None:
+    '''Using a reader while it is already in use MUST raise instead of corrupting its state.'''
+    class Reentrant(FailingSource):
+        __slots__ = ('attempt',)
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.attempt: Callable[[], object] | None = None
+
+        def read(self: Self, size: int = -1, /) -> bytes:
+            if self.attempt is not None:
+                self.attempt()
+
+            return super().read(size)
+
+    source = Reentrant(archive.read_bytes())
+
+    with ArchiveReader(source, formats=('zip',), block_size=0x400) as reader:
+        for attempt in (reader.next_entry, reader.read, reader.rewind, reader.close):
+            reader.rewind()
+            reader.seek_entry('first.bin')
+            source.attempt = attempt
+
+            with pytest.raises(RuntimeError, match='already in use'):
+                reader.seek_entry('last.bin')
+                reader.read()
+
+            source.attempt = None
+
+        assert not reader.closed
+
+
+def test_filter_and_symlink(tmp_path: Path) -> None:
+    '''Filters MUST be applied when requested, and symbolic links MUST expose their target.'''
+    path = tmp_path / 'links.tar.gz'
+
+    with tarfile.open(path, mode='x:gz') as target:
+        link = tarfile.TarInfo('link')
+        link.type = tarfile.SYMTYPE
+        link.linkname = 'target/of/link'
+        link.mtime = 0x4000_0000
+        target.addfile(link)
+        regular = tarfile.TarInfo('regular')
+        regular.size = 4
+        target.addfile(regular, BytesIO(b'data'))
+
+    assert not is_archive(path, formats=('tar',))
+    assert is_archive(path, formats=('tar',), filters=('gzip',))
+
+    with ArchiveReader(path, formats=('tar',), filters=('gzip',)) as reader:
+        entry = reader.seek_entry('link')
+        assert entry.is_symlink and not entry.is_file and not entry.is_dir
+        assert entry.symlink_target == 'target/of/link'
+        assert entry.mtime_ns == 0x4000_0000 * 1_000_000_000
+        assert reader.read() == b''
+        assert reader.seek_entry('regular').symlink_target is None
+        assert reader.read() == b'data'
+
+
+@pytest.mark.romtest
+def test_seven_zip(get_test_data: Callable[[str], Path]) -> None:
+    '''7-Zip archives MUST be readable.'''
+    with ZipFile(get_test_data('case1.zip')) as reference:
+        expected = reference.read('test.dat')
+
+    with ArchiveReader(get_test_data('case1.7z'), formats=('7zip',)) as reader:
+        assert tuple(e.pathname for e in reader) == ('test.dat',)
+        reader.seek_entry('test.dat')
+        assert reader.read() == expected
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('name', ('iso9660-plain.iso', 'iso9660-joliet.iso'))
+def test_iso9660_stream(name: str, get_test_data: Callable[[str], Path]) -> None:
+    '''ISO 9660 filesystems MUST be readable from a stream, as needed to serve as a filesystem backend.'''
+    source = BytesIO(get_test_data(name).read_bytes())
+
+    with ArchiveReader(source, formats=('iso9660',)) as reader:
+        entries = {e.pathname.lower().rstrip('.'): e for e in reader}
+        assert entries['subdir'].is_dir
+        hello = entries['subdir/hello.txt']
+        assert hello.is_file
+        assert hello.size == 28
+        reader.seek_entry(hello)
+        assert reader.read() == b'ISO filesystem test payload\n'

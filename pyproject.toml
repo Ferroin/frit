@@ -8,6 +8,8 @@ members = ["packages/*"]
 [tool.uv.sources]
 frit-cli = { workspace = true }
 frit-core = { workspace = true }
+# Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
+frit-native-archive = { workspace = true, editable = false }
 
 [tool.uv]
 # The workspace root is not a package, so the members are installed through the `packages` group.
@@ -17,10 +19,13 @@ default-groups = ["dev", "packages"]
 packages = [
     "frit-cli",
     "frit-core[chd,libarchive]",
+    "frit-native-archive",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
     "coverage (>=7.17.2,<8.0.0)",
+    "cython (>=3.3.1,<4.0.0)",
+    "cython-lint (>=0.18.1,<0.19.0)",
     "flake8-2020 (>=1.8.1,<2.0.0)",
     "flake8 (>=7.5.0,<8.0.0)",
     "flake8-async (>=26.8.1,<27.0.0)",
@@ -28,6 +33,7 @@ dev = [
     "flake8-isort (>=7.1.0,<8.0.0)",
     "flake8-quotes (>=3.4.0,<4.0.0)",
     "flake8-sfs (>=1.0.1,<2.0.0)",
+    "gersemi (>=0.29.2,<0.30.0)",
     "isort (>=9.0.2,<10.0.0)",
     "mypy (>=2.4.1,<3.0.0)",
     "pydantic (>=2.14.3,<3.0.0)",
@@ -54,11 +60,16 @@ exclude = [
     '^.git/*',
     '^.cache/*',
     '^.venv/*',
+    '^packages/[^/]+/vendor/',
 ]
 explicit_package_bases = true
 files = ["**/*.py", ".github/scripts/*.py"]
 # Each workspace member contributes one portion of the `frit` namespace package.
-mypy_path = ["$MYPY_CONFIG_FILE_DIR/packages/frit-cli", "$MYPY_CONFIG_FILE_DIR/packages/frit-core"]
+mypy_path = [
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-cli",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
+]
 sqlite_cache = true
 warn_redundant_casts = true
 warn_return_any = true
@@ -74,6 +85,11 @@ ignore_missing_imports = true
 module = "rarfile"
 ignore_missing_imports = true
 
+[tool.cython-lint]
+# The 150-character limit includes the newline.
+max-line-length = 149
+exclude = '(^|/)(\.venv|vendor)/'
+
 [tool.isort]
 balanced_wrapping = true
 combine_as_imports = true
@@ -85,6 +101,8 @@ line_length = 149
 lines_between_types = 1
 remove_redundant_aliases = true
 reverse_relative = true
+# Vendored third-party sources are not ours to reformat.
+extend_skip_glob = ["packages/*/vendor/*"]
 skip_gitignore = true
 use_parentheses = true
 
@@ -127,4 +145,5 @@ exclude_dirs = [
     './tests',
     './.cache',
     './.venv',
+    './packages/frit-native-archive/vendor',
 ]

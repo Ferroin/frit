@@ -18,6 +18,13 @@ package/cli:
               - packages/frit-cli/**
               - tests/cli/**
 
+package/native/archive:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-archive/**
+              - tests/native/archive/**
+
 component/common:
   - any:
       - changed-files:
@@ -140,6 +147,7 @@ infra/ci:
       - changed-files:
           - any-glob-to-any-file:
               - .bandit
+              - .gersemirc
               - .flake8
               - .github/dependabot.yml
               - .github/scripts/**
@@ -153,6 +161,7 @@ infra/packaging:
           - any-glob-to-any-file:
               - uv.lock
               - pyproject.toml
+              - packages/*/CMakeLists.txt
               - packages/*/LICENSE.md
               - packages/*/pyproject.toml
 
