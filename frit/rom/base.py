@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'abc',
     'collections.abc',
     'dataclasses',
-    'frit.file',
     'frit.file.naming',
     'frit.file.node',
     'frit.registry',
@@ -37,7 +36,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .hash import DeferredHash, FullHash, Hashes
-from ..file import FileObjectInfo, open_file
 from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
@@ -45,6 +43,7 @@ from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
+    from ..file import FileObjectInfo
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -498,23 +497,24 @@ class ROM(
         autopatch: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
+        # The extension is determined from the file's node without opening
+        # the file, so that checking it never requires decompressing or
+        # patching the file contents.
         if isinstance(file, Path):
             node = get_node(file)
+            path = file
 
             # An archive without a default member has no single file to check.
             if isinstance(node, Archive) and node.default_member is None:
                 return FormatMatch.UNDETECTABLE
-
-            file = open_file(
-                file,
-                patches=patches if cls.META.supports_softpatching else (),
-                autopatch=autopatch and cls.META.supports_softpatching,
-            )
-
-        if hasattr(file.node, 'default_member'):
-            suffix = Path(file.node.default_member).suffix.lower()
         else:
-            suffix = file.path.suffix.lower()
+            node = file.node
+            path = file.path
+
+        if hasattr(node, 'default_member'):
+            suffix = Path(node.default_member).suffix.lower()
+        else:
+            suffix = path.suffix.lower()
 
         if suffix == '.bin' and '.bin' in cls.META.file_extensions:
             return FormatMatch.POSSIBLE_MATCH

@@ -9,9 +9,13 @@ __lazy_modules__: Final = (
     'frit.file',
     'frit.file.node',
     'frit.file.patch.ips',
+    'frit.formats.atari.a2600',
+    'frit.formats.sega.sms',
     'frit.types.format',
     'frit.registry',
+    'frit.rom',
     'frit.rom.base',
+    'frit.rom.flat',
     'frit.rom.exceptions',
     'io',
     'pytest',
@@ -29,7 +33,10 @@ import pytest
 from frit.file import open_file
 from frit.file.node import Archive
 from frit.file.patch.ips import IPSPatch
+from frit.formats.atari.a2600 import Atari2600
+from frit.formats.sega.sms import MasterSystem
 from frit.registry import FORMAT_REGISTRY
+from frit.rom import flat
 from frit.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
 from frit.rom.exceptions import ROMTooSmall
 from frit.types.format import FormatMatch
@@ -256,3 +263,41 @@ def test_info_filename(name: str, expected: dict[str, object] | None, get_test_d
     else:
         assert filename is not None
         assert expected.items() <= filename.items()
+
+
+@pytest.mark.parametrize('name, member, expected', (
+    ('game.a26', None, FormatMatch.EXTENSION_MATCH),
+    ('game.bin', None, FormatMatch.POSSIBLE_MATCH),
+    ('game.sms', None, FormatMatch.NO_MATCH),
+    ('game.zip', 'game.a26', FormatMatch.EXTENSION_MATCH),
+    ('game.zip', 'game.sms', FormatMatch.NO_MATCH),
+))
+def test_extension_checked_without_opening(
+    name: str, member: str | None, expected: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The base format check MUST determine the extension match without opening the file.'''
+    path = tmp_path / name
+
+    if member is None:
+        path.write_bytes(b'\0' * 4096)
+    else:
+        with ZipFile(path, 'w') as archive:
+            archive.writestr(member, b'\0' * 4096)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError('file opened during extension check')
+
+    monkeypatch.setattr(flat, 'open_file', fail)
+    assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
+
+
+def test_extension_checked_from_open_file(tmp_path: Path) -> None:
+    '''The base format check MUST still use the extension of an already opened file.'''
+    path = tmp_path / 'game.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.a26', b'\0' * 4096)
+
+    with open_file(path) as file:
+        assert super(flat.FlatROM, Atari2600)._match_format(file) == FormatMatch.EXTENSION_MATCH
+        assert super(flat.FlatROM, MasterSystem)._match_format(file) == FormatMatch.NO_MATCH

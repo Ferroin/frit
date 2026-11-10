@@ -12,6 +12,7 @@ __lazy_modules__: Final = (
     'frit.formats.nintendo.gameboy',
     'frit.formats.sega.sms',
     'frit.registry',
+    'frit.rom',
     'frit.types.format',
     'pytest',
     'shutil',
@@ -29,6 +30,7 @@ from frit.formats.atari.a5200 import Atari5200
 from frit.formats.nintendo.gameboy import GameBoyColor
 from frit.formats.sega.sms import MasterSystem
 from frit.registry import FORMAT_REGISTRY
+from frit.rom import flat
 from frit.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -90,3 +92,15 @@ def test_partial_header_match_beats_headerless(tmp_path: Path) -> None:
     detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
     assert Atari5200 not in detected
     assert MasterSystem in detected
+
+
+def test_headerless_mismatch_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Formats without headers MUST NOT open a file whose extension does not match.'''
+    path = tmp_path / 'game.md'
+    path.write_bytes(b'\0' * 4096)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError('file opened for a header-less format with a mismatched extension')
+
+    monkeypatch.setattr(flat, 'open_file', fail)
+    assert Atari2600.file_match(path) == FormatMatch.NO_MATCH
