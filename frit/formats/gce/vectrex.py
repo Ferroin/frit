@@ -167,8 +167,7 @@ class Vectrex(
     }),
     platform='GCE Vectrex',
     file_size=FileSizeConstraint(
-        minimum=4096,
-        maximum=8192,
+        maximum=16 * 1024,
     ),
     headers=(
         VectrexHeader,

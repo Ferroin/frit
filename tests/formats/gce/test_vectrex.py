@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.formats.gce.vectrex import VectrexHeader, _parse_vectrex_game_title
+from frit.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
 from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
@@ -43,3 +43,16 @@ def test_variable_header() -> None:
     header = VectrexHeader(BytesIO(raw))
     assert header['Game Title'].value == 'HELLO'
     assert header['Startup Music Address'].value == 0x1234
+
+
+@pytest.mark.parametrize('size, expected', (
+    (1, True),
+    (3671, True),
+    (8 * 1024, True),
+    (12 * 1024, True),
+    (16 * 1024, True),
+    (16 * 1024 + 1, False),
+))
+def test_cartridge_size_limit(size: int, expected: bool) -> None:
+    '''Vectrex cartridge dumps MUST have no lower size limit and an upper limit of 16 KiB.'''
+    assert (size in Vectrex.META.file_size) is expected
