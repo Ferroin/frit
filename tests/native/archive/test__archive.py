@@ -30,8 +30,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Final, Self
 
-VENDORED_VERSION_FILE: Final = Path(__file__).parents[3] / 'packages' / 'frit-native-archive' / 'vendor' / 'libarchive' / 'build' / 'version'
-
 MEMBERS: Final = (
     ('first.bin', bytes(range(0x100)) * 0x40),
     ('dir/second.txt', b'second member\n'),
@@ -81,9 +79,9 @@ class FailingSource:
         return self.data.seek(offset, whence)
 
 
-def test_constants() -> None:
+def test_constants(vendored_version_file: Path) -> None:
     '''The vendored libarchive MUST be the one in use, and the required formats and filters MUST be offered.'''
-    number = int(VENDORED_VERSION_FILE.read_text().strip().rstrip('abcdefghijklmnopqrstuvwxyz'))
+    number = int(vendored_version_file.read_text().strip().rstrip('abcdefghijklmnopqrstuvwxyz'))
 
     assert LIBARCHIVE_VERSION == f'{number // 1_000_000}.{number // 1_000 % 1_000}.{number % 1_000}'
     assert {'7zip', 'iso9660', 'rar', 'zip'} <= FORMATS
@@ -370,12 +368,12 @@ def test_filter_and_symlink(tmp_path: Path) -> None:
 
 
 @pytest.mark.romtest
-def test_seven_zip(get_test_data: Callable[[str], Path]) -> None:
+def test_seven_zip(native_test_data: Callable[[str], Path]) -> None:
     '''7-Zip archives MUST be readable.'''
-    with ZipFile(get_test_data('case1.zip')) as reference:
+    with ZipFile(native_test_data('case1.zip')) as reference:
         expected = reference.read('test.dat')
 
-    with ArchiveReader(get_test_data('case1.7z'), formats=('7zip',)) as reader:
+    with ArchiveReader(native_test_data('case1.7z'), formats=('7zip',)) as reader:
         assert tuple(e.pathname for e in reader) == ('test.dat',)
         reader.seek_entry('test.dat')
         assert reader.read() == expected
@@ -383,9 +381,9 @@ def test_seven_zip(get_test_data: Callable[[str], Path]) -> None:
 
 @pytest.mark.romtest
 @pytest.mark.parametrize('name', ('iso9660-plain.iso', 'iso9660-joliet.iso'))
-def test_iso9660_stream(name: str, get_test_data: Callable[[str], Path]) -> None:
+def test_iso9660_stream(name: str, native_test_data: Callable[[str], Path]) -> None:
     '''ISO 9660 filesystems MUST be readable from a stream, as needed to serve as a filesystem backend.'''
-    source = BytesIO(get_test_data(name).read_bytes())
+    source = BytesIO(native_test_data(name).read_bytes())
 
     with ArchiveReader(source, formats=('iso9660',)) as reader:
         entries = {e.pathname.lower().rstrip('.'): e for e in reader}
