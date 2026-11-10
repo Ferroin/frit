@@ -45,10 +45,10 @@ __lazy_modules__: Final = (
     'frit.types.format',
     'frit.types.frozen',
     'hashlib',
-    'itertools',
     'logging',
     'os',
     're',
+    'struct',
     'typing',
     'zlib',
 )
@@ -57,10 +57,10 @@ import hashlib
 import logging
 import os
 import re
+import struct
 import zlib
 
 from enum import StrEnum
-from itertools import batched
 from typing import TYPE_CHECKING, Final, Self, cast
 
 from ...file import FileObjectInfo, FileSource, file_source
@@ -237,11 +237,6 @@ def __uint32(i: int) -> int:
     return i & 0xffffffff
 
 
-def __rol32(i: int, b: int) -> int:
-    '''32-bit bitwise rotate left implementation.'''
-    return __uint32((i << b) | i >> __uint32(32 - b))
-
-
 def n64_ipl3_checksum(cic: N64CIC, data: bytes) -> int:
     '''Compute the IPL3 checksum of the given data based on the specified CIC variant.
 
@@ -272,44 +267,39 @@ def n64_ipl3_checksum(cic: N64CIC, data: bytes) -> int:
     if seed is None or magic is None:
         raise ValueError('Unknown CIC variant')
 
-    initial_csum = __uint32((seed * magic) + 1)
-    t1 = t2 = t3 = t4 = t5 = t6 = initial_csum
-    i = N64_IPL3_CSUM_START
+    mask = 0xffffffff
+    t1 = t2 = t3 = t4 = t5 = t6 = ((seed * magic) + 1) & mask
 
-    for d in map(
-        lambda x: int.from_bytes(x, byteorder='big', signed=False),
-        batched(data[N64_IPL3_CSUM_START:N64_IPL3_CSUM_END], n=4),
-    ):
-        v = __uint32(t6 + d)
+    # Converting all words up front, inlining the 32-bit masking and
+    # rotation, and reading the CIC 6105 table once avoid per-word
+    # function calls and slicing. The loop itself must stay sequential,
+    # because the update of t2 depends on its previous value.
+    count = N64_IPL3_CSUM_SIZE // 4
+    words = struct.unpack(f'>{count}I', data[N64_IPL3_CSUM_START:N64_IPL3_CSUM_END])
+    table_start = N64_HEADER_SIZE + 0x0710
+    table = struct.unpack('>64I', data[table_start:table_start + 0x100]) if cic == N64CIC.CIC6105 else None
+
+    for index, d in enumerate(words):
+        v = (t6 + d) & mask
 
         if v < t6:
-            t4 = __uint32(t4 + 1)
+            t4 = (t4 + 1) & mask
 
         t6 = v
         t3 ^= d
-        r = __rol32(d, d & 0x1f)
-        t5 = __uint32(t5 + r)
+        shift = d & 0x1f
+        r = ((d << shift) | (d >> (32 - shift))) & mask
+        t5 = (t5 + r) & mask
 
         if t2 > d:
             t2 ^= r
         else:
             t2 ^= t6 ^ d
 
-        if cic == N64CIC.CIC6105:
-            offset = N64_HEADER_SIZE + 0x0710 + (i & 0xff)
-            t1 = __uint32(
-                t1 + (
-                    int.from_bytes(
-                        data[offset:offset + 4],
-                        byteorder='big',
-                        signed=False,
-                    ) ^ d
-                )
-            )
+        if table is not None:
+            t1 = (t1 + (table[index & 0x3f] ^ d)) & mask
         else:
-            t1 = __uint32(t1 + (t5 ^ d))
-
-        i += 4
+            t1 = (t1 + (t5 ^ d)) & mask
 
     match cic:
         case N64CIC.CIC6103:
