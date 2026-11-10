@@ -319,3 +319,5 @@ jobs:
           enable-cache: true
       - name: Build frit-native-archive with warnings treated as errors
         run: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
+      - name: Build frit-native-chd with warnings treated as errors
+        run: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON

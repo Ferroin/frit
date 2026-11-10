@@ -25,6 +25,13 @@ package/native/archive:
               - packages/frit-native-archive/**
               - tests/native/archive/**
 
+package/native/chd:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-chd/**
+              - tests/native/chd/**
+
 component/common:
   - any:
       - changed-files:

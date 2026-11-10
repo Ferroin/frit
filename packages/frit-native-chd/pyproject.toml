@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-chd"
+# The version MUST match the version of frit-core, including in the `libchdr` extra of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Inspection Tool (native libchdr bindings)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+# The bindings use the license of libchdr itself. The remaining terms are those of the libraries linked into the extension: the LZMA SDK
+# (public domain), dr_flac (used under MIT-0), zlib (Zlib), and zstd (used under BSD-3-Clause).
+license = "BSD-3-Clause AND LicenseRef-Public-Domain AND MIT-0 AND Zlib"
+license-files = [
+    "LICENSE.md",
+    "vendor/libchdr/LICENSE.txt",
+    "vendor/libchdr/deps/lzma-25.01/LICENSE",
+    "vendor/libchdr/include/dr_libs/dr_flac.h",
+    "native/vendor/zlib/LICENSE",
+    "native/vendor/zstd/LICENSE",
+]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: C",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+build.verbose = true
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+wheel.packages = ["frit"]
+# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
+# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
+wheel.py-api = "cp314"
+# Cython sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd"]
+# The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
+sdist.include = ["vendor/libchdr/**", "native/**"]
+
+[tool.uv]
+# Rebuild the extension when its sources, build configuration, or the pinned revisions of the vendored libraries change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**/*.py" },
+    { file = "frit/**/*.pyi" },
+    { file = "frit/**/*.pyx" },
+    { file = "frit/**/*.pxd" },
+    { file = "vendor/libchdr/CMakeLists.txt" },
+    { file = "vendor/libchdr/src/*.c" },
+    { file = "native/cmake/**" },
+    # Files that change with every release of the shared vendored libraries.
+    { file = "native/vendor/zlib/zlib.h" },
+    { file = "native/vendor/zstd/lib/zstd.h" },
+]
+
+[tool.cibuildwheel]
+# cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
+# tests use files from outside of it.
+#
+# The wheel targets the stable ABI, so it is built once, with the oldest supported version, and then reused and tested
+# for each of the others. Free-threaded builds are not selected, as the extension is not compatible with them.
+build = ["cp314-*", "cp315-*"]
+build-frontend = "build"
+test-requires = ["pytest"]
+# Exactly the files listed in the docstring of tests/native/chd/conftest.py.
+test-sources = [
+    "tests/native/chd",
+    "tests/data/chd-cd-cdzs.chd.zst",
+    "tests/data/chd-cd.chd.zst",
+    "tests/data/chd-dvd-child.chd",
+    "tests/data/chd-dvd-flac.chd.zst",
+    "tests/data/chd-dvd-huff.chd.zst",
+    "tests/data/chd-dvd-lzma.chd.zst",
+    "tests/data/chd-dvd-none.chd.zst",
+    "tests/data/chd-dvd-parent.chd.zst",
+    "tests/data/chd-dvd-zlib.chd.zst",
+    "tests/data/chd-dvd-zstd.chd.zst",
+    "tests/data/chd-raw-cdlz.chd",
+    "tests/data/chd-raw-cdzl.chd",
+    "tests/data/chd-raw-cdzs.chd",
+]
+test-command = "pytest -W error tests/native/chd"
+
+[tool.cibuildwheel.linux]
+# All of the libraries are linked statically, so there is nothing for the repair step to bundle. It still verifies that
+# the wheel satisfies the platform tag it is given.
+#
+# armv7l is built on ARM runners, which the CI configuration has to request, as it is not part of `auto` everywhere.
+archs = ["auto"]
+
+[tool.cibuildwheel.macos]
+archs = ["native"]
+
+[tool.cibuildwheel.windows]
+archs = ["auto"]
+
+[build-system]
+requires = [
+    "cython>=3.3.1,<4.0.0",
+    "scikit-build-core>=0.12.2,<0.13.0",
+]
+build-backend = "scikit_build_core.build"

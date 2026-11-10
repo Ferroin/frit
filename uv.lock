@@ -11,6 +11,7 @@ members = [
     "frit-cli",
     "frit-core",
     "frit-native-archive",
+    "frit-native-chd",
 ]
 default-groups = ["dev", "packages"]
 
@@ -44,7 +45,7 @@ dev = [
 ]
 packages = [
     { name = "frit-cli", editable = "packages/frit-cli" },
-    { name = "frit-core", extras = ["chd", "libarchive"], editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["chd", "libarchive", "libchdr"], editable = "packages/frit-core" },
 ]
 
 [[package]]
@@ -526,23 +527,32 @@ chd = [
 libarchive = [
     { name = "frit-native-archive" },
 ]
+libchdr = [
+    { name = "frit-native-chd" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "av", marker = "extra == 'chd'", specifier = "~=19.0.2" },
     { name = "frit-native-archive", marker = "extra == 'libarchive'", directory = "packages/frit-native-archive" },
+    { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
     { name = "frozendict", marker = "python_full_version < '3.15'", specifier = "~=2.5.1" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
 ]
-provides-extras = ["libarchive", "chd"]
+provides-extras = ["libarchive", "libchdr", "chd"]
 
 [[package]]
 name = "frit-native-archive"
 version = "0.0.1"
 source = { directory = "packages/frit-native-archive" }
+
+[[package]]
+name = "frit-native-chd"
+version = "0.0.1"
+source = { directory = "packages/frit-native-chd" }
 
 [[package]]
 name = "frozendict"

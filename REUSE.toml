@@ -24,6 +24,12 @@ path = "packages/frit-native-archive/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "BSD-2-Clause"
 
+# The license text shipped with the native libchdr bindings, which use the license of libchdr itself.
+[[annotations]]
+path = "packages/frit-native-chd/LICENSE.md"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # AGENTS.md discusses copyright notices in its own text, which would otherwise be mistaken for copyright notices.
 [[annotations]]
 path = "AGENTS.md"

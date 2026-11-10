@@ -30,9 +30,12 @@ dependencies = [
 Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
-# The version MUST match the version of frit-core.
+# The versions of the frit.native distributions MUST match the version of frit-core.
 libarchive = [
     "frit-native-archive==0.0.1"
+]
+libchdr = [
+    "frit-native-chd==0.0.1"
 ]
 chd = [
     "av~=19.0.2"

@@ -16,3 +16,6 @@
 [submodule "native/vendor/zstd"]
 	path = native/vendor/zstd
 	url = https://github.com/facebook/zstd
+[submodule "packages/frit-native-chd/vendor/libchdr"]
+	path = packages/frit-native-chd/vendor/libchdr
+	url = https://github.com/rtissera/libchdr

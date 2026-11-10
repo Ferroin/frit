@@ -59,6 +59,9 @@
 - name: package/native/archive
   description: Issues and PRs involving the frit-native-archive package.
   color: *package
+- name: package/native/chd
+  description: Issues and PRs involving the frit-native-chd package.
+  color: *package
 
 # Area labels
 #
