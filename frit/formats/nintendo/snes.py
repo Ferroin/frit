@@ -332,6 +332,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
     CX4 = auto()
     UNKNOWN = auto()
     UNKNOWN_COPROCESSOR = auto()
+    RTC4513 = auto()
 
     def __str__(self: SNESChipset) -> str:
         if self is SNESChipset.ROM:
@@ -356,6 +357,7 @@ class SNESChipset(Flag, boundary=FlagBoundary.STRICT):
             SNESChipset.ST018: 'ST018',
             SNESChipset.CX4: 'CX4',
             SNESChipset.UNKNOWN_COPROCESSOR: 'Unknown Coprocessor',
+            SNESChipset.RTC4513: 'RTC-4513',
         })
 
         return ' + '.join([names[x] for x in self])
@@ -446,6 +448,9 @@ def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
     ret = SNESChipset.ROM
 
     match chipset & 0x0f:
+        case 0x2:
+            # Same as 0x5, used only by the F1 Grand Prix Sample (J) prototype.
+            ret = ret | SNESChipset.RAM | SNESChipset.BATTERY
         case 0x3:
             pass
         case 0x4:
@@ -454,6 +459,8 @@ def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
             ret = ret | SNESChipset.RAM | SNESChipset.BATTERY
         case 0x6:
             ret = ret | SNESChipset.BATTERY
+        case 0x9:
+            ret = ret | SNESChipset.RAM | SNESChipset.BATTERY | SNESChipset.RTC4513
         case 0xa:
             # Used only by Stunt Race FX, with a GSU-1 that may run in a faster mode.
             ret = ret | SNESChipset.RAM | SNESChipset.BATTERY

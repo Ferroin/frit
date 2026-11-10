@@ -171,6 +171,7 @@ def test_map_modes(code: int, mode: snes.SNESMapMode, offset: int, header_factor
     (3, snes.SNESChipset.ROM | snes.SNESChipset.DSP),
     (20, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.SUPERFX),
     (0x1a, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.SUPERFX),
+    (0x32, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.SA1),
     (37, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.OBC1),
     (54, snes.SNESChipset.ROM | snes.SNESChipset.BATTERY | snes.SNESChipset.SA1),
     (67, snes.SNESChipset.ROM | snes.SNESChipset.SDD1),
@@ -183,6 +184,15 @@ def test_chipsets(code: int, flags: snes.SNESChipset, header_factory: HeaderFact
     '''Chipset codes MUST retain ROM, RAM, battery, and coprocessor distinctions.'''
     assert snes._parse_snes_chipset(header_factory(frozendict({'Chipset': code}))) == flags
     assert str(flags)
+
+
+def test_rtc_chipset(header_factory: HeaderFactory) -> None:
+    '''Chipset x9h MUST indicate RAM, battery, and an RTC-4513 alongside the coprocessor, such as F9h for SPC7110 carts.'''
+    header = header_factory(frozendict({'Chipset': 0xf9, 'Chipset Subtype': 0}))
+    flags = snes._parse_snes_chipset(header)
+    assert flags == (snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.SPC7110 |
+                     snes.SNESChipset.RTC4513)
+    assert str(flags) == 'ROM + RAM + Battery + SPC7110 + RTC-4513'
 
 
 @pytest.mark.parametrize('subtype, flag', (
