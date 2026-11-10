@@ -60,6 +60,8 @@ when documenting enforceable rules:
 - Mypy MAY target the approved development interpreter when checking an older target would require dependencies intentionally absent
   from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as verification of older supported
   Python versions.
+- When a new top level package within the `frit` namespace is added, a `package/` label for it MUST be added to the automatic labeling configuration.
+- When a new sub-package under `frit.core` is added, a `component/` label for it SHOULD be added to the automatic labeling configuration.
 
 ## Repository structure
 
@@ -76,13 +78,14 @@ when documenting enforceable rules:
 - Both distributions MUST use the same version, which MUST match `frit.core.version.VERSION`, and `frit-cli` MUST depend on exactly
   that version of `frit-core`.
 - ROM format implementations are located under `packages/frit-core/frit/core/formats`. Formats should be sorted into modules based on the
-  manufacturer and the associated platform, such as `frit.core.formats.nintendo.nes` for NES/Famicom formats, or
-  `frit.core.formats.sony.psx` for PlayStation 1 formats.
+  manufacturer and the associated platform, such as `frit.core.formats.nintendo.nes` for NES/Famicom formats, or `frit.core.formats.sony.psx`
+  for PlayStation 1 formats. When a new format manufacturer is added, the labeling configuration MUST be updated to add a new label for it.
 - The test suite is located under `tests/`, and is shared by both distributions. Tests for `frit.core` are located under `tests/core/`,
   and tests for `frit.cli` are located under `tests/cli/`.
 - Documentation for user-facing APIs is located under `doc/`.
 - The only current user-facing API is the CLI interface.
 - Documentation for developer-facing APIs is located within docstrings and comments in the Python code itself.
+- Automatic labeling configuration for GitHub is stored in `.github/labels.yml` and `.github/labeler.yml`.
 
 ## Coding Style
 
