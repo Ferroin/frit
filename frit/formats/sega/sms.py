@@ -54,7 +54,7 @@ SMS_HEADER_REGEX: Final = re.compile(
     rb'TMR SEGA'  # Sega logo
     rb'..'  # Reserved bytes
     rb'..'  # Checksum
-    + _BCD_BYTE + rb'{2}'  # Product code (packed BCD)
+    rb'..'  # Product code (packed BCD, but not required to be valid)
     + rb'..',  # Product code high digit and version, region and ROM size
     re.DOTALL,
 )
@@ -164,12 +164,22 @@ def _validate_sms_checksum(value: int, header: BaseHeader, file: ROBinary) -> Va
     return (True, '')
 
 
-def _parse_product_code(header: BaseHeader) -> int:
-    '''Parse the product code from a SMS header.'''
-    ret = header.fields.get_value(int, 'Product Code')
-    ret += 10000 * header.fields.get_value(int, 'Data 0', 'Product Code')
+def _parse_product_code(header: BaseHeader) -> int | str:
+    '''Parse the product code from a SMS header.
 
-    return ret
+       The last four digits are stored as little-endian packed BCD, and
+       the leading digits as a binary value in the high nibble of the
+       following byte. Some cartridges store other data in place of the
+       packed BCD digits. Those product codes are returned as an
+       ‘Unknown’ string containing the raw digits, so that they fail
+       validation without preventing the header from matching.'''
+    digits = header.fields.get_value(bytes, 'Product Code')[::-1].hex()
+    high = header.fields.get_value(int, 'Data 0', 'Product Code')
+
+    if not digits.isdecimal():
+        return f'Unknown ({high:x}{digits})'
+
+    return int(digits) + 10000 * high
 
 
 def _parse_region_code(header: BaseHeader) -> SMSRegion:
@@ -269,9 +279,8 @@ class SMSHeader(
         ),
         HeaderFieldMeta(
             name='Product Code',
-            type=FieldType.PACKED_BCD,
-            little_endian=True,
-            extra=4,
+            type=FieldType.FIXED_STRING,
+            size=2,
         ),
         HeaderFieldMeta(
             name='Data 0',
@@ -320,8 +329,7 @@ class SMSHeader(
         HeaderDataMeta(
             name='Product Code',
             parser=_parse_product_code,
-            validator=validate_via_header_regex,
-            must_validate=True,
+            validator=validate_not_unknown,
         ),
         HeaderDataMeta(
             name='ROM Version',
@@ -357,6 +365,8 @@ class SMSHeader(
        - 2 bytes of reserved space (functionally padding, usually 0x00, 0xff, or 0x20)
        - 2 bytes for a checksum (calculation is not over the whole ROM but based on the reported ROM size)
        - 2 bytes of bit-packed BCD for the last four digits of the product code
+         Some cartridges store other data here. Such product codes are
+         accepted, but fail validation.
        - 1 byte storing the remaining product code bits and the version number, consisting of:
            - 4 bits storing the binary value of the leading digits of the product code
            - 4 bits storing the binary value of the ROM version

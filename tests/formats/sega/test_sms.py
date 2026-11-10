@@ -259,20 +259,28 @@ def cartridge_header(tmp_path: Path, product: bytes, suffix: str = '.sms') -> Pa
     return path
 
 
-@pytest.mark.parametrize('product', (b'\xff\xff', b'\x0a\x00', b'\x00\xa0'))
-@pytest.mark.parametrize('suffix', ('.sms', '.gg'))
-def test_non_bcd_product_code(product: bytes, suffix: str, tmp_path: Path) -> None:
-    '''Product codes that are not packed BCD MUST fail to match instead of raising.'''
-    path = cartridge_header(tmp_path, product, suffix)
-    assert MasterSystem.file_match(path) <= FormatMatch.NO_MATCH
-    assert GameGear.file_match(path) <= FormatMatch.NO_MATCH
-    assert not any(fmt in (MasterSystem, GameGear) for fmt, _ in FORMAT_REGISTRY.detect_format(path))
+# Non-BCD product codes are not covered by https://www.smspower.org/Development/ROMHeader, so these cases follow the implementation.
+@pytest.mark.parametrize('product, expected', (
+    (b'\xff\xff', 'Unknown (1ffff)'),
+    (b'\x0a\x00', 'Unknown (1000a)'),
+    (b'\x00\xa0', 'Unknown (1a000)'),
+    (b'RK', 'Unknown (14b52)'),
+))
+def test_non_bcd_product_code(product: bytes, expected: str, tmp_path: Path) -> None:
+    '''Product codes that are not packed BCD MUST be marked invalid without preventing the header from matching.'''
+    path = cartridge_header(tmp_path, product)
+    assert MasterSystem.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [MasterSystem]
+    header = MasterSystem(path).headers['Sega Master System / Game Gear cartridge header']
+    assert header['Product Code'].value == expected
+    assert header['Product Code'].valid is False
 
 
 def test_bcd_product_code(tmp_path: Path) -> None:
     '''Product codes store their last two BCD digits first, then the fifth digit in 0x7FFE.'''
     rom = MasterSystem(cartridge_header(tmp_path, b'\x34\x12'))
     assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11234
+    assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].valid is True
 
 
 CM_NAME: Final = 'Sega Master System / Game Gear Codemasters header'
