@@ -338,3 +338,21 @@ def test_retroachievements_hash(headered: bool, chunk_size: int) -> None:
 def test_reset_vector_range(vector: int, valid: bool) -> None:
     '''Reset vectors MUST be accepted anywhere in the documented 0x8000-0xFFFE range, including the unused vector slots.'''
     assert snes._validate_snes_reset_vector(vector)[0] is valid
+
+
+def test_rom_size_is_size_check() -> None:
+    '''The SNES ROM size check MUST be a size check that does not prevent the header from matching.'''
+    meta = next(filter(lambda x: x.name == 'ROM Size', snes.SNESCartHeader.META.data))
+    assert meta.size_check is True
+    assert meta.must_validate is False
+
+
+@pytest.mark.romtest
+def test_oversized_rom_still_matches(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A ROM larger than its header reports, such as after an expanding patch, MUST still match.'''
+    data = get_test_data(SNES_RAW_ROMS[0]).read_bytes()
+    path = tmp_path / 'expanded.sfc'
+    path.write_bytes(data * 3)
+    rom = SNESRaw(path)
+    assert rom.headers[snes.SNESCartHeader.META.name]['ROM Size'].valid is False
+    assert SNESRaw.file_match(path) >= FormatMatch.PARTIAL_STRUCTURE_MATCH

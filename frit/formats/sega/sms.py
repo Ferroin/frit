@@ -349,6 +349,7 @@ class SMSHeader(
             name='ROM Size',
             parser=_parse_sms_rom_size,
             validator=_validate_sms_rom_size,
+            size_check=True,
         ),
     ),
 ):
@@ -513,6 +514,7 @@ class CodemastersHeader(
             name='ROM Size',
             parser=lambda x: 16384 * x.fields.get_value(int, 'ROM Size'),
             validator=_validate_cm_rom_size,
+            size_check=True,
         ),
         HeaderDataMeta(
             name='Build Date',

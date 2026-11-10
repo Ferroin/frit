@@ -90,6 +90,13 @@ class HeaderDataMeta[HD](ObjectInfo):
         ),
     )
     must_validate: bool = dataclass_field(default=False, doc='Treat a failed validation as a failure to parse the header.')
+    size_check: bool = dataclass_field(
+        default=False,
+        doc=(
+            'The validator checks the ROM size reported by the header against the file. '
+            'A failure of only such checks results in a SIZE_MISMATCH format match instead of a partial match.'
+        ),
+    )
 
     def __post_init__(self: Self) -> None:
         if self.type is None:
@@ -135,6 +142,7 @@ class HeaderDataMeta[HD](ObjectInfo):
             'name': self.name,
             'validated': self.validator is not None,
             'must_validate': self.must_validate,
+            'size_check': self.size_check,
         }
 
 

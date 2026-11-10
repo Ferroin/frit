@@ -845,7 +845,7 @@ class SNESCartHeader(
             name='ROM Size',
             parser=lambda x: _shiftkilo(x.fields.get_value(int, 'ROM Size')),
             validator=_validate_snes_rom_size,
-            must_validate=True,
+            size_check=True,
         ),
         HeaderDataMeta(
             name='RAM Size',

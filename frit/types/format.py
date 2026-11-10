@@ -88,8 +88,15 @@ class FormatMatch(IntEnum):
 
        PARTIAL_STRUCTURE_MATCH means that the file structure matches,
        but some parts appear to be incorrect. For example, the file has
-       a header that matches the expected format, but the file size or
-       checksum in the header is wrong.
+       a header that matches the expected format, but the checksum in
+       the header is wrong.
+
+       SIZE_MISMATCH means that the file structure matches, and the only
+       problem found is that the ROM size reported by a header does not
+       agree with the size of the file. This is less problematic than
+       other validation failures, because the size of a ROM image is
+       commonly changed by patches and trimming without the header being
+       updated.
 
        STRUCTURE_MATCH means that the file structure matches (whether
        the extension matches or not).
@@ -103,6 +110,7 @@ class FormatMatch(IntEnum):
     POSSIBLE_MATCH = auto()
     EXTENSION_MATCH = auto()
     PARTIAL_STRUCTURE_MATCH = auto()
+    SIZE_MISMATCH = auto()
     STRUCTURE_MATCH = auto()
     FULL_MATCH = auto()
 

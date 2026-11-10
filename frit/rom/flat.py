@@ -270,6 +270,21 @@ class FlatROM(
 
         return True
 
+    @staticmethod
+    def _header_size_mismatch_only(header: FixedHeader | VariableHeader) -> bool:
+        '''Check whether the only failed validations of a header are ROM size checks.
+
+           Returns True if at least one header data entry marked with
+           size_check failed validation, and every other validated entry
+           that is not required to validate passed or could not be
+           validated.'''
+        failed = tuple(filter(
+            lambda x: x.validator is not None and not x.must_validate and header[x.name].valid is False,
+            header.META.data,
+        ))
+
+        return bool(failed) and all(map(lambda x: x.size_check, failed))
+
     @property
     def headers_ok(self: Self) -> bool | None:
         if not self.headers:
@@ -374,25 +389,33 @@ class FlatROM(
                 has_headers = False
 
             valid = True
+            size_mismatch = False
 
             for h in headers.values():
                 v = cls._header_valid(h, file.file)
+
+                # Failures of only ROM size checks are less severe than other validation failures.
+                if v is False and cls._header_size_mismatch_only(h):
+                    size_mismatch = True
+                    v = True
 
                 if v is not None:
                     valid = valid and v
 
             ret = FormatMatch.NO_MATCH
 
-            match (base_match, has_headers, valid):
-                case (m, True, True) if m > FormatMatch.NO_MATCH:
+            match (base_match, has_headers, valid, size_mismatch):
+                case (_, True, True, True):
+                    ret = FormatMatch.SIZE_MISMATCH
+                case (m, True, True, False) if m > FormatMatch.NO_MATCH:
                     ret = FormatMatch.FULL_MATCH
-                case (_, True, True):
+                case (_, True, True, False):
                     ret = FormatMatch.STRUCTURE_MATCH
-                case (_, True, False):
+                case (_, True, False, _):
                     ret = FormatMatch.PARTIAL_STRUCTURE_MATCH
-                case (FormatMatch.EXTENSION_MATCH, False, False):
+                case (FormatMatch.EXTENSION_MATCH, False, False, _):
                     ret = FormatMatch.EXTENSION_MATCH
-                case (FormatMatch.POSSIBLE_MATCH, False, False):
+                case (FormatMatch.POSSIBLE_MATCH, False, False, _):
                     ret = FormatMatch.POSSIBLE_MATCH
 
             if ret <= FormatMatch.NO_MATCH or not headers:

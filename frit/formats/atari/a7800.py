@@ -345,6 +345,7 @@ class A78Header(
         HeaderDataMeta(
             name='ROM Size',
             validator=_a78_validate_rom_size,
+            size_check=True,
         ),
         HeaderDataMeta(
             name='Cart Type',

@@ -904,6 +904,7 @@ class iNESHeader(
             name='Expected ROM Size',
             parser=_parse_expected_rom_size,
             validator=_validate_nes_rom_size,
+            size_check=True,
         ),
     ),
 ):

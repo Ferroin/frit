@@ -93,7 +93,7 @@ def test_magic_validation(magic: HeaderFieldValue | set[HeaderFieldValue], value
 def test_metadata_info_and_no_validator() -> None:
     '''Unvalidated metadata MUST report its policy and return an unknown status.'''
     meta = HeaderDataMeta(name='value', type=int)
-    assert meta.info == {'name': 'value', 'validated': False, 'must_validate': False}
+    assert meta.info == {'name': 'value', 'validated': False, 'must_validate': False, 'size_check': False}
     assert meta.validate(7, cast('BaseHeader', object()), BytesIO()) == (None, '')
 
 

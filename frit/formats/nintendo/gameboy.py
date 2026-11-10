@@ -480,6 +480,7 @@ class GBHeader(
             name='ROM Size',
             parser=lambda x: 32768 * (1 << x.fields.get_value(int, 'ROM Size')),
             validator=_gb_validate_rom_size,
+            size_check=True,
         ),
         HeaderDataMeta(
             name='RAM Size',

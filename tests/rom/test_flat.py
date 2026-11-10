@@ -104,3 +104,29 @@ def test_headerless_mismatch_not_opened(tmp_path: Path, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(flat, 'open_file', fail)
     assert Atari2600.file_match(path) == FormatMatch.NO_MATCH
+
+
+def _sms_rom(tmp_path: Path, size: int, product: bytes = b'\0\0') -> Path:
+    '''Write a zero-filled Master System ROM whose header reports a 32 KiB ROM size.'''
+    data = bytearray(size)
+    data[0x7ff0:0x7ff8] = b'TMR SEGA'
+    data[0x7ffc:0x7ffe] = product
+    data[0x7fff] = 0x4c  # Export Master System region, 32 KiB size code.
+    path = tmp_path / 'game.sms'
+    path.write_bytes(data)
+    return path
+
+
+@pytest.mark.parametrize('size, product, expected', (
+    (0x8000, b'\0\0', FormatMatch.FULL_MATCH),
+    (0x10000, b'\0\0', FormatMatch.SIZE_MISMATCH),
+    (0x10000, b'RK', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+))
+def test_size_mismatch_match(size: int, product: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''ROM size check failures alone MUST yield SIZE_MISMATCH, while other validation failures MUST still yield a partial match.'''
+    assert SMSModern.file_match(_sms_rom(tmp_path, size, product)) == expected
+
+
+def test_size_mismatch_ranking() -> None:
+    '''SIZE_MISMATCH MUST rank above partial structure matches and below full structure matches.'''
+    assert FormatMatch.PARTIAL_STRUCTURE_MATCH < FormatMatch.SIZE_MISMATCH < FormatMatch.STRUCTURE_MATCH < FormatMatch.FULL_MATCH
