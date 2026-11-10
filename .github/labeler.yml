@@ -1,51 +1,116 @@
 ---
 # Configuration for the pr-labeler workflow.
 
+package/core:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/**
+              - tests/core/**
+
+package/cli:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-cli/**
+              - tests/cli/**
+
 component/common:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - pyrmtk/__init__.py
-              - pyrmtk/version.py
-              - pyrmtk/exceptions.py
-              - pyrmtk/util.py
-              - tests/test_version.py
-              - tests/test_util.py
+              - packages/frit-core/frit/core/__init__.py
+              - packages/frit-core/frit/core/registry.py
+              - packages/frit-core/frit/core/struct.py
+              - packages/frit-core/frit/core/util.py
+              - packages/frit-core/frit/core/version.py
+              - tests/core/test___init__.py
+              - tests/core/test_registry.py
+              - tests/core/test_struct.py
+              - tests/core/test_util.py
+              - tests/core/test_version.py
 
-component/cli:
-  - any:
-      - changed-files:
-          - any-glob-to-any-file:
-              - pyrmtk/cli/**
-              - tests/cli/**
-
+# Patch handling lives under the file handling code, but has its own label.
 component/file:
   - any:
       - changed-files:
+          - all-globs-to-any-file:
+              - packages/frit-core/frit/core/file/**
+              - '!packages/frit-core/frit/core/file/patch/**'
+      - changed-files:
+          - all-globs-to-any-file:
+              - tests/core/file/**
+              - '!tests/core/file/patch/**'
+
+component/patch:
+  - any:
+      - changed-files:
           - any-glob-to-any-file:
-              - pyrmtk/file/**
-              - tests/file/**
+              - packages/frit-core/frit/core/file/patch/**
+              - tests/core/file/patch/**
+
+component/rom:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/**
+              - tests/core/rom/**
+
+component/rom/chd:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/chd/**
+              - tests/core/rom/chd/**
+
+component/types:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/types/**
+              - tests/core/types/**
 
 component/formats:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - pyrmtk/formats/**
-              - tests/formats/**
+              - packages/frit-core/frit/core/formats/**
+              - tests/core/formats/**
 
 component/formats/atari:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - pyrmtk/formats/atari/**
-              - tests/formats/atari/**
+              - packages/frit-core/frit/core/formats/atari/**
+              - tests/core/formats/atari/**
+
+component/formats/gce:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/gce/**
+              - tests/core/formats/gce/**
 
 component/formats/nintendo:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - pyrmtk/formats/nintendo/**
-              - tests/formats/nintendo/**
+              - packages/frit-core/frit/core/formats/nintendo/**
+              - tests/core/formats/nintendo/**
+
+component/formats/sega:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/sega/**
+              - tests/core/formats/sega/**
+
+component/formats/sony:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/sony/**
+              - tests/core/formats/sony/**
 
 documentation:
   - any:
@@ -53,26 +118,31 @@ documentation:
           - any-glob-to-any-file:
               - LICENSE.md
               - README.md
+              - doc/**
+              - packages/*/README.md
 
 infra:
   - any:
       - changed-files:
           - any-glob-to-any-file:
               - .gitattributes
-              - .gigignore
+              - .gitignore
               - .gitmodules
               - .github/labeler.yml
               - .github/labels.yml
+              - AGENTS.md
 
 infra/ci:
   - any:
       - changed-files:
           - any-glob-to-any-file:
+              - .bandit
               - .flake8
               - .github/dependabot.yml
-              - .github/scripts/check-labels.py
+              - .github/scripts/**
               - .github/workflows/**
               - .mdl-style.rb
+              - .yamllint.yml
 
 infra/packaging:
   - any:
@@ -80,6 +150,7 @@ infra/packaging:
           - any-glob-to-any-file:
               - uv.lock
               - pyproject.toml
+              - packages/*/LICENSE.md
               - packages/*/pyproject.toml
 
 tests:

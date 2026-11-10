@@ -27,7 +27,7 @@
   description: This issue is in some way invalid
   color: e4e669
 - name: question
-  description: A question about femtoRE, but not nescesarily a bug
+  description: A question about FRIT, but not necessarily a bug
   color: d876e3
 - name: wontfix
   description: This will not be worked on
@@ -44,17 +44,36 @@
   description: A bug report about intentional behavior
   color: c2e0c6
 
+# Package labels
+#
+# These labels identify which of the independently published packages are involved.
+- name: package/core
+  description: Issues and PRs involving the frit-core package.
+  color: &package '5319e7'
+- name: package/cli
+  description: Issues and PRs involving the frit-cli package.
+  color: *package
+
 # Area labels
 #
-# These labels identify specific areas of the code.
+# These labels identify specific areas of the code within the frit-core package.
 - name: component/common
   description: Issues and PRs involving our package-level code.
   color: &component '328754'
-- name: component/cli
-  description: Issues and PRs involving the cli interface.
-  color: *component
 - name: component/file
-  description: Issues and PRs involving file handling functionality.
+  description: Issues and PRs involving file handling functionality other than patch handling.
+  color: *component
+- name: component/patch
+  description: Issues and PRs involving patch handling functionality.
+  color: *component
+- name: component/rom
+  description: Issues and PRs involving generic ROM handling functionality.
+  color: *component
+- name: component/rom/chd
+  description: Issues and PRs involving CHD support.
+  color: *component
+- name: component/types
+  description: Issues and PRs involving our shared base types.
   color: *component
 - name: component/formats
   description: Issues and PRs involving our ROM format support code.
@@ -62,8 +81,17 @@
 - name: component/formats/atari
   description: Issues and PRs involving support for Atari ROM formats.
   color: *component
+- name: component/formats/gce
+  description: Issues and PRs involving support for GCE ROM formats.
+  color: *component
 - name: component/formats/nintendo
   description: Issues and PRs involving support for Nintendo ROM formats.
+  color: *component
+- name: component/formats/sega
+  description: Issues and PRs involving support for Sega ROM formats.
+  color: *component
+- name: component/formats/sony
+  description: Issues and PRs involving support for Sony ROM formats.
   color: *component
 - name: component/formats/new
   description: Issues and PRs involving support for new formats.

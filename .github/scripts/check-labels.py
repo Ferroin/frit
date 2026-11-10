@@ -58,6 +58,11 @@ SRC_DIR: Final = SCRIPT_DIR.parent.parent
 # The limitations it describes are our own and are imposed for consistency.
 LABEL_REGEX: Final = r'^([a-zA-Z0-9 ._/-])+$'
 
+# Globs in the labeler config for files that do not need to exist.
+OPTIONAL_GLOBS: Final = (
+    '.gitmodules',
+)
+
 # Regex for matching six-digit hexadecimal strings.
 COLOR_REGEX: Final = r'^[a-fA-F0-9]{6}$'
 
@@ -247,6 +252,41 @@ def check_labeler_labels(labels: Collection[str], labeler_config: Mapping[str, A
     return True
 
 
+def labeler_globs(item: Any) -> tuple[str, ...]:
+    '''Collect every string nested under `changed-files` keys of a labeler config item.'''
+    match item:
+        case str():
+            return (item,)
+        case dict():
+            return tuple(g for k, v in item.items() if k not in ('head-branches', 'base-branches') for g in labeler_globs(v))
+        case list():
+            return tuple(g for v in item for g in labeler_globs(v))
+        case _:
+            return ()
+
+
+def check_labeler_globs(labeler_config: Mapping[str, Any]) -> bool:
+    '''Confirm that every glob in the labeler config matches something in the repository.
+
+       A leading `!` negates a glob for the labeler, so the rest of the
+       glob is what gets checked. Globs for files that are allowed to
+       be absent are listed in OPTIONAL_GLOBS.'''
+    ret = True
+
+    for label, limits in labeler_config.items():
+        for glob in labeler_globs(limits):
+            pattern = glob.removeprefix('!')
+
+            if pattern not in OPTIONAL_GLOBS and next(SRC_DIR.glob(pattern), None) is None:
+                print(f'!!! Glob for {label} in labeler config matches nothing: {glob}')  # noqa: DB100
+                ret = False
+
+    if ret:
+        print('>>> All globs in labeler config match something in the repository.')  # noqa: DB100
+
+    return ret
+
+
 def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[str, Any]) -> bool:
     '''Confirm that dependabot labels are all correct.'''
     ret = True
@@ -294,6 +334,7 @@ LABELS: Final = tuple(map(lambda x: x['name'], LABELS_CONFIG))
 
 if not all((
         check_labeler_labels(LABELS, LABELER_CONFIG),
+        check_labeler_globs(LABELER_CONFIG),
         check_dependabot_labels(LABELS, DEPENDABOT_CONFIG),
        )):
     sys.exit(1)
