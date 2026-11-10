@@ -5,10 +5,15 @@ description = "Ferroin's ROM Inspection Tool"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
-license = {text = "GPL-3.0-or-later"}
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md"]
 readme = "README.md"
-requires-python = "~=3.14"
-repository = "https://github.com/Ferroin/frit/"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
 dependencies = [
     "frozendict ~=2.5.1 ; python_version < \"3.15\"",
     "py7zr ~=1.1.4",
@@ -16,6 +21,12 @@ dependencies = [
     "rarfile ~=4.5",
     "pycountry (>=26.2.16,<27.0.0)",
 ]
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[project.scripts]
+frit = "frit.__main__:main"
 
 [project.optional-dependencies]
 libarchive = [
@@ -28,34 +39,30 @@ chd = [
     "av~=19.0.2"
 ]
 
-[tool.poetry.scripts]
-frit = "frit.__main__:main"
-
-[tool.poetry.dependencies]
-python = ">=3.14,<4.0"
-
-[tool.poetry.group.dev.dependencies]
-bandit = "^1.9.4"
-coverage = "^7.17.2"
-flake8-2020 = "^1.8.1"
-flake8 = "^7.5.0"
-flake8-async = "^26.8.1"
-flake8-debug = "^0.3.0"
-flake8-isort = "^7.1.0"
-flake8-quotes = "^3.4.0"
-flake8-sfs = "^1.0.1"
-isort = "^9.0.2"
-mypy = "^2.4.1"
-pydantic = "^2.14.3"
-pytest = "^9.2.0"
-pytest-cov = "^7.1.0"
-pytest-timeout = "^2.4.0"
-pytest-xdist = "^3.8.0"
-ruamel-yaml = "^0.19.1"
-types-pyyaml = "^6.0.12.20261103"
-types-zstd = "^1.5.7.3.20260722"
-yamllint = "^1.38.0"
-pyinstrument = "^5.1.3"
+[dependency-groups]
+dev = [
+    "bandit (>=1.9.4,<2.0.0)",
+    "coverage (>=7.17.2,<8.0.0)",
+    "flake8-2020 (>=1.8.1,<2.0.0)",
+    "flake8 (>=7.5.0,<8.0.0)",
+    "flake8-async (>=26.8.1,<27.0.0)",
+    "flake8-debug (>=0.3.0,<0.4.0)",
+    "flake8-isort (>=7.1.0,<8.0.0)",
+    "flake8-quotes (>=3.4.0,<4.0.0)",
+    "flake8-sfs (>=1.0.1,<2.0.0)",
+    "isort (>=9.0.2,<10.0.0)",
+    "mypy (>=2.4.1,<3.0.0)",
+    "pydantic (>=2.14.3,<3.0.0)",
+    "pytest (>=9.2.0,<10.0.0)",
+    "pytest-cov (>=7.1.0,<8.0.0)",
+    "pytest-timeout (>=2.4.0,<3.0.0)",
+    "pytest-xdist (>=3.8.0,<4.0.0)",
+    "ruamel-yaml (>=0.19.1,<0.20.0)",
+    "types-pyyaml (>=6.0.12.20261103,<7.0.0)",
+    "types-zstd (>=1.5.7.3.20260722,<2.0.0)",
+    "yamllint (>=1.38.0,<2.0.0)",
+    "pyinstrument (>=5.1.3,<6.0.0)",
+]
 
 [tool.mypy]
 # Match the development interpreter so conditional stdlib imports are checked correctly.
@@ -67,6 +74,7 @@ disallow_untyped_defs = true
 exclude = [
     '^.git/*',
     '^.cache/*',
+    '^.venv/*',
 ]
 files = ["**/*.py", ".github/scripts/*.py"]
 sqlite_cache = true
@@ -135,8 +143,13 @@ skips = [
 exclude_dirs = [
     './tests',
     './.cache',
+    './.venv',
 ]
 
+[tool.uv.build-backend]
+# The package lives at the root of the repository instead of under `src/`.
+module-root = ""
+
 [build-system]
-requires = ["poetry-core>=2.5.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

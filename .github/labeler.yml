@@ -78,7 +78,7 @@ infra/packaging:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - poetry.lock
+              - uv.lock
               - pyproject.toml
 
 tests:

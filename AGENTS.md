@@ -36,18 +36,21 @@ when documenting enforceable rules:
 
 ## Development Environment
 
-- Developers MUST use `poetry install --all-extras` to set up a virtualenv with Poetry for running tests.
+- Developers MUST use `uv sync --all-extras` to set up a virtualenv with uv for running tests.
 - Development work MUST be done using the newest release version of Python available in the system configured PATH that fits the version
   constraints for supported Python versions.
-- When utilizing an existing Poetry virtualenv, the installed packages SHOULD be made consistent with `poetry.lock` prior to performing any
-  work in that environment by running `poetry install --all-extras`. This applies both on the first use of a virtualenv, and on any instance
-  of switching to that virtualenv after having used another virtualenv.
-- When testing multiple Python versions, each Python major/minor version MUST use its own virtualenv managed through Poetry.
+- The primary development environment is the `.venv` directory managed by uv at the root of the repository. It MUST be created with
+  `uv sync --all-extras --python X.Y`, where `X.Y` is the Python version selected according to the rule above. An existing `.venv` that
+  uses a different interpreter version MUST be recreated the same way.
+- When utilizing an existing uv virtualenv, the installed packages SHOULD be made consistent with `uv.lock` prior to performing any
+  work in that environment by running `uv sync --all-extras`.
+- `uv.lock` MUST be kept consistent with `pyproject.toml`. This SHOULD be verified with `uv lock --check`.
+- When testing multiple Python versions, each Python major/minor version MUST use its own virtualenv managed through uv.
   Compatibility tests MAY use older supported interpreters without changing the primary development interpreter.
-- Existing environments MUST be discovered with `poetry env list --full-path` and reused for their matching interpreter versions.
-  Missing environments MUST be created with `poetry env use pythonX.Y` and configured with `poetry install --all-extras`.
-- Tests MUST run using the target environment's interpreter and dependencies, either through `poetry run` after selecting that environment
-  or by invoking its interpreter directly, for example `<virtualenv>/bin/python -m pytest`.
+- Compatibility tests with interpreters other than the one used for the primary development environment MUST be run with
+  `uv run --isolated --python X.Y --all-extras`, which uses a temporary environment for that interpreter and leaves `.venv` unchanged.
+- Tests MUST run using the target environment's interpreter and dependencies, either through `uv run` or by invoking its interpreter
+  directly, for example `.venv/bin/python -m pytest`.
   The interpreter version MUST be verified before testing. Dependencies from another interpreter's environment MUST NOT be reused through
   `PYTHONPATH`, `sys.path` changes, or similar workarounds.
 - If environment selection changes during compatibility testing, the primary development environment SHOULD be restored afterward.
@@ -77,12 +80,12 @@ when documenting enforceable rules:
 - Code other than Python code SHOULD utilize standard formatting and style rules for that language.
 - All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
 - Imports MUST be sorted in a manner consistent with the isort configuration in `pyproject.toml`. Once a development environment is set up,
-  `poetry run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
+  `uv run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
 - Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
   long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
 - Markdown table rows MAY exceed the line-length limit.
-- Programmatically generated text files, including `poetry.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
+- Programmatically generated text files, including `uv.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
   subject to the limit except as explicitly allowed above.
 - Docstrings SHOULD accurately describe the behavior of the current implementation of the code.
 - Supplementary documentation MUST be kept in sync with the state of the current implementation of the code.
@@ -199,9 +202,9 @@ when documenting enforceable rules:
 - All testing instructions assume a development environment has been configured and that the commands are being run from the root of the repository.
 - If changes have been made to the code, configuration, or included data, then all tests outlined here MUST be checked prior to each commit
   and before handing back uncommitted work.
-- The internal test suite run by `poetry run pytest` MUST NOT have any failures. Skipped tests MUST
+- The internal test suite run by `uv run pytest` MUST NOT have any failures. Skipped tests MUST
   not be treated as a case of failure.
-- Static type checking with `poetry run mypy` MUST pass.
-- General linting with `poetry run flake8` MUST pass.
-- Security scanning with `poetry run bandit -r .` MUST pass.
-- YAML linting with `poetry run yamllint .` MUST pass.
+- Static type checking with `uv run mypy` MUST pass.
+- General linting with `uv run flake8` MUST pass.
+- Security scanning with `uv run bandit -r .` MUST pass.
+- YAML linting with `uv run yamllint .` MUST pass.

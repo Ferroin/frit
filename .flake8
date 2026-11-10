@@ -1,6 +1,7 @@
 [flake8]
 # The 150-character limit includes the newline.
 max-line-length=149
+extend-exclude=.venv
 extend-ignore=SFS301
 
 inline-quotes=single
