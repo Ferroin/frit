@@ -19,7 +19,6 @@ default-groups = ["dev", "packages"]
 packages = [
     "frit-cli",
     "frit-core[chd,libarchive]",
-    "frit-native-archive",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
@@ -76,10 +75,6 @@ warn_return_any = true
 warn_unreachable = true
 warn_unused_configs = true
 warn_unused_ignores = true
-
-[[tool.mypy.overrides]]
-module = "libarchive"
-ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "rarfile"

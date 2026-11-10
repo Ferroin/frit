@@ -7,11 +7,11 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'concurrent.futures',
-    'frit.core.file.container._libarchive',
     'frit.core.file.container.seven_zip',
     'frit.core.file.container.zip',
     'frit.core.file.node',
     'frit.core.types.format',
+    'frit.native.archive',
     'io',
     'os',
     'pytest',
@@ -38,11 +38,11 @@ import pytest
 
 import frit.core.file.node as node_module
 
-from frit.core.file.container._libarchive import _Handle
 from frit.core.file.container.seven_zip import SevenZip
 from frit.core.file.container.zip import LibArchiveZip, Zip
 from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
 from frit.core.types.format import FormatMatch
+from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -454,16 +454,16 @@ def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> 
             entered.set()
 
     with archive._handle() as handle:
-        assert isinstance(handle, _Handle)
+        assert isinstance(handle, ArchiveReader)
         fill_handle_pool(archive_copy('case2.zip'))
         thread = Thread(target=other, daemon=True)
         thread.start()
         assert entered.wait(5)
         assert used[0] is not handle
-        assert not handle.file.closed
+        assert not handle.closed
 
     thread.join(5)
-    assert handle.file.closed
+    assert handle.closed
 
 
 def _single_member_zip(directory: Path) -> Path:

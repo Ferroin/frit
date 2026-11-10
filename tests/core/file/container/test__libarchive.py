@@ -8,13 +8,12 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file.container._libarchive',
     'frit.core.file.container.zip',
+    'frit.native.archive',
     'pytest',
-    'shutil',
     'typing',
     'zipfile',
 )
 
-from shutil import copyfile
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
 
@@ -23,34 +22,33 @@ import pytest
 import frit.core.file.container._libarchive as libarchive_module
 
 from frit.core.file.container.zip import LibArchiveZip
+from frit.native.archive import ArchiveError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import BinaryIO, Final
+    from typing import Final
 
     from frit.core.file.tempfile import SpooledCompressedTempFile
 
 
-def test_init_failure_closes_file(
-    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    '''A failure while opening the archive MUST close the archive file and propagate.'''
-    path = tmp_path / 'case1.zip'
-    copyfile(get_test_data('case1.zip'), path)
-    opened: list[BinaryIO] = []
+def test_init_failure(tmp_path: Path) -> None:
+    '''A failure while opening the archive MUST propagate.'''
+    path = tmp_path / 'broken.zip'
+    path.write_bytes(b'This is not a ZIP archive.\n' * 0x40)
 
-    def fail(file: BinaryIO, format: str) -> None:
-        opened.append(file)
-        raise OSError('simulated libarchive failure')
-
-    monkeypatch.setattr(libarchive_module.libarchive, 'SeekableArchive', fail)
-
-    with pytest.raises(OSError, match='simulated libarchive failure'):
+    with pytest.raises(ArchiveError, match='Unrecognized archive format'):
         LibArchiveZip(path)
 
-    assert len(opened) == 1
-    assert opened[0].closed
+
+def test_structure_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Structure matching MUST accept only archives of the format of the class.'''
+    other = tmp_path / 'other.zip'
+    other.write_bytes(b'This is not a ZIP archive.\n' * 0x40)
+
+    assert LibArchiveZip._structure_match(get_test_data('case1.zip'))
+    assert not LibArchiveZip._structure_match(get_test_data('case1.7z'))
+    assert not LibArchiveZip._structure_match(other)
 
 
 def test_members_and_failed_member(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,14 +90,13 @@ def test_read_order(name: str, order: tuple[str, ...], get_test_data: Callable[[
                 assert data.read() == reference.read(member), member
 
 
-def test_rewind_missing_entry(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Failing to find the entry again while rewinding MUST raise instead of reading other data.'''
-    archive = LibArchiveZip(get_test_data('case1.zip'))
+def test_missing_member(get_test_data: Callable[[str], Path]) -> None:
+    '''Opening a member that does not exist MUST raise instead of reading other data, and MUST leave the archive usable.'''
+    path = get_test_data('case1.zip')
+    archive = LibArchiveZip(path)
 
-    with archive.open_member('test.dat'):
-        pass
+    with pytest.raises(KeyError):
+        archive.open_member('missing.dat')
 
-    monkeypatch.setattr(libarchive_module.libarchive.Archive, '__iter__', lambda _self: iter(()))
-
-    with pytest.raises(RuntimeError, match='not found while rewinding'):
-        archive.open_member('test.dat')
+    with ZipFile(path) as reference, archive.open_member('test.dat') as data:
+        assert data.read() == reference.read('test.dat')

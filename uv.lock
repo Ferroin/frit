@@ -45,7 +45,6 @@ dev = [
 packages = [
     { name = "frit-cli", editable = "packages/frit-cli" },
     { name = "frit-core", extras = ["chd", "libarchive"], editable = "packages/frit-core" },
-    { name = "frit-native-archive", directory = "packages/frit-native-archive" },
 ]
 
 [[package]]
@@ -525,16 +524,16 @@ chd = [
     { name = "av" },
 ]
 libarchive = [
-    { name = "python-libarchive" },
+    { name = "frit-native-archive" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "av", marker = "extra == 'chd'", specifier = "~=19.0.2" },
+    { name = "frit-native-archive", marker = "extra == 'libarchive'", directory = "packages/frit-native-archive" },
     { name = "frozendict", marker = "python_full_version < '3.15'", specifier = "~=2.5.1" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
-    { name = "python-libarchive", marker = "extra == 'libarchive'", specifier = "~=4.2.1" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
 ]
@@ -1306,12 +1305,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/75/36/f90e7d006dd9311a6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6e/47/e184f0004e63dbc49c4bad5e811218f66bece1b519f80b06a619b42e6ec3/python_debian-1.1.1-py3-none-any.whl", hash = "sha256:f98ae013e8e5310e49041cc3860a7105df73af73d4ff1d8afb474770d328a6ad", size = 138101, upload-time = "2026-06-07T11:06:56.632Z" },
 ]
-
-[[package]]
-name = "python-libarchive"
-version = "4.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/47/2f/4dc8be4fa6f835786c359b918d131ab748727446336e9030ad5b41603740/python-libarchive-4.2.1.tar.gz", hash = "sha256:966c40723dcb2ea4a38b29b0d4b130ad0961b9142314528edd7fceff44e8ad3f", size = 58544, upload-time = "2022-09-27T12:57:49.21Z" }
 
 [[package]]
 name = "python-magic"
