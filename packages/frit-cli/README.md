@@ -1,0 +1,13 @@
+# frit-cli: Command-line interface for FRIT
+
+`frit-cli` provides the `frit` command and the `frit.cli` Python package, the command-line interface for FRIT
+(Ferroin’s ROM Inspection Tool). It is built on [`frit-core`](https://pypi.org/project/frit-core/), which provides
+the underlying `frit.core` library.
+
+It requires Python 3.14 or newer.
+
+Each release of `frit-cli` requires the release of `frit-core` with the same version number. Optional features
+of the library are enabled by installing the matching extras of `frit-core` alongside `frit-cli`, for example
+`pip install frit-cli 'frit-core[chd]'`.
+
+See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

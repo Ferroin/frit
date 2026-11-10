@@ -80,6 +80,7 @@ infra/packaging:
           - any-glob-to-any-file:
               - uv.lock
               - pyproject.toml
+              - packages/*/pyproject.toml
 
 tests:
   - any:

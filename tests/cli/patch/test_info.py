@@ -8,8 +8,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.patch.info',
-    'frit.file.patch',
-    'frit.file.patch.ips',
+    'frit.core.file.patch',
+    'frit.core.file.patch.ips',
     'pytest',
     'typing',
     'yaml',
@@ -23,8 +23,8 @@ import yaml
 from click.testing import CliRunner
 
 from frit.cli.patch.info import info
-from frit.file.patch import load_patch
-from frit.file.patch.ips import IPSPatch
+from frit.core.file.patch import load_patch
+from frit.core.file.patch.ips import IPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path

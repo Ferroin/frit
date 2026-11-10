@@ -1,45 +1,20 @@
-[project]
-name = "frit"
-version = "0.0.1"
-description = "Ferroin's ROM Inspection Tool"
-authors = [
-    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
-]
-license = "GPL-3.0-or-later"
-license-files = ["LICENSE.md"]
-readme = "README.md"
-requires-python = ">=3.14,<4.0"
-classifiers = [
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.15",
-]
-dependencies = [
-    "frozendict ~=2.5.1 ; python_version < \"3.15\"",
-    "py7zr ~=1.1.4",
-    "pyyaml ~=6.0.3",
-    "rarfile ~=4.5",
-    "pycountry (>=26.2.16,<27.0.0)",
-]
+[tool.uv.workspace]
+# Each member is an independently publishable distribution that provides one package in the `frit` namespace.
+members = ["packages/*"]
 
-[project.urls]
-Repository = "https://github.com/Ferroin/frit/"
+[tool.uv.sources]
+frit-cli = { workspace = true }
+frit-core = { workspace = true }
 
-[project.scripts]
-frit = "frit.__main__:main"
-
-[project.optional-dependencies]
-libarchive = [
-    "python-libarchive~=4.2.1"
-]
-cli = [
-    "click~=8.5.0"
-]
-chd = [
-    "av~=19.0.2"
-]
+[tool.uv]
+# The workspace root is not a package, so the members are installed through the `packages` group.
+default-groups = ["dev", "packages"]
 
 [dependency-groups]
+packages = [
+    "frit-cli",
+    "frit-core[chd,libarchive]",
+]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
     "coverage (>=7.17.2,<8.0.0)",
@@ -76,7 +51,10 @@ exclude = [
     '^.cache/*',
     '^.venv/*',
 ]
+explicit_package_bases = true
 files = ["**/*.py", ".github/scripts/*.py"]
+# Each workspace member contributes one portion of the `frit` namespace package.
+mypy_path = ["$MYPY_CONFIG_FILE_DIR/packages/frit-cli", "$MYPY_CONFIG_FILE_DIR/packages/frit-core"]
 sqlite_cache = true
 warn_redundant_casts = true
 warn_return_any = true
@@ -97,6 +75,7 @@ balanced_wrapping = true
 combine_as_imports = true
 combine_star = true
 include_trailing_comma = false
+known_first_party = ["frit"]
 # The 150-character limit includes the newline.
 line_length = 149
 lines_between_types = 1
@@ -145,11 +124,3 @@ exclude_dirs = [
     './.cache',
     './.venv',
 ]
-
-[tool.uv.build-backend]
-# The package lives at the root of the repository instead of under `src/`.
-module-root = ""
-
-[build-system]
-requires = ["uv_build>=0.13.7,<0.14.0"]
-build-backend = "uv_build"

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click.testing', 'frit.cli.patch.apply', 'frit.file.patch', 'pytest', 'types', 'typing',
+    'click.testing', 'frit.cli.patch.apply', 'frit.core.file.patch', 'pytest', 'types', 'typing',
 )
 
 from types import SimpleNamespace
@@ -18,13 +18,13 @@ from click.testing import CliRunner
 
 import frit.cli.patch.apply as apply_module
 
-from frit.file.patch import ApplyFailed, InvalidSource
+from frit.core.file.patch import ApplyFailed, InvalidSource
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-    from frit.types.file import ROBinary, RWBinaryFile
+    from frit.core.types.file import ROBinary, RWBinaryFile
 
 
 @pytest.mark.parametrize('alias', (False, True))

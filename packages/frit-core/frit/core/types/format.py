@@ -1,0 +1,646 @@
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Base classes for object types that represent files with specific formats.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'abc',
+    'collections.abc',
+    'dataclasses',
+    'enum',
+    'frit.core.types.cache',
+    'frit.core.types.exceptions',
+    'frit.core.types.frozen',
+    'frit.core.types.info',
+    'frit.core.types.meta',
+    'frit.core.util',
+    'itertools',
+    'logging',
+    'pathlib',
+    'typing',
+    'warnings',
+)
+
+import logging
+import warnings
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from enum import IntEnum, auto, unique
+from itertools import chain
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
+
+from .cache import Cache
+from .exceptions import FRITException
+from .frozen import frozendict
+from .info import InfoDict, ObjectInfo
+from .meta import MetaBase, _BaseMetaInfo
+from ..util import PathFingerprint, path_fingerprint
+
+if TYPE_CHECKING:
+    from ..file import FileObjectInfo
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+
+class InvalidFormat(FRITException):
+    '''Raised when trying to create a FormatBase instance from a file that does not match the format.'''
+    __slots__ = ()
+
+
+@unique
+class FormatMatch(IntEnum):
+    '''Indicates the degree to which a file matches a given format.
+
+       UNDETECTABLE means that the format of the file cannot be
+       determined from the specified path, independent of any particular
+       format. For example, the path refers to an archive with multiple
+       members and no clear default member, so there is no single file
+       to check.
+
+       BAD_STRUCTURE means that the file does not match the format due
+       to required internal structures not existing. For example, if a
+       format requires a header and the file does not include the
+       required header.
+
+       INVALID means that the file does not match the format due to
+       non-internal properties of the file being invalid for the
+       format. For example, a file format that has a hard upper limit on
+       file size, and the file is larger than that limit.
+
+       NO_MATCH means that the file does not meet any positive
+       requirements for a match (for example, a specific file extension),
+       but also does not fail any negative requirements (for example,
+       it’s the right size). This should generally not be returned
+       for formats that have a strict internal structure requirement.
+
+       POSSIBLE_MATCH means that the file may match, but it’s not
+       reasonably possible to determine for certain. The canonical
+       example of this code is the special case of a `.bin` extension
+       for a flat ROM file that cannot match on internal structure.
+
+       EXTENSION_MATCH means that the file extension matches, but no
+       other checks can be done to further clarify the match.
+
+       PARTIAL_STRUCTURE_MATCH means that the file structure matches,
+       but some parts appear to be incorrect. For example, the file has
+       a header that matches the expected format, but the checksum in
+       the header is wrong.
+
+       SIZE_MISMATCH means that the file structure matches, and the only
+       problem found is that the ROM size reported by a header does not
+       agree with the size of the file. This is less problematic than
+       other validation failures, because the size of a ROM image is
+       commonly changed by patches and trimming without the header being
+       updated.
+
+       STRUCTURE_MATCH means that the file structure matches (whether
+       the extension matches or not).
+
+       FULL_MATCH means that the file extension and structure match.'''
+    __slots__ = ()
+    UNDETECTABLE = auto()
+    BAD_STRUCTURE = auto()
+    INVALID = auto()
+    NO_MATCH = auto()
+    POSSIBLE_MATCH = auto()
+    EXTENSION_MATCH = auto()
+    PARTIAL_STRUCTURE_MATCH = auto()
+    SIZE_MISMATCH = auto()
+    STRUCTURE_MATCH = auto()
+    FULL_MATCH = auto()
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _FormatMeta(_BaseMetaInfo):
+    '''Meta information about a format.'''
+    id: str
+    aliases: frozenset[str] = frozenset()
+    file_extensions: frozenset[str]
+    priority: int = 100
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'id': self.id,
+            'aliases': self.aliases,
+            'file_extensions': self.file_extensions,
+            'priority': self.priority
+        }
+
+
+class FormatBase(
+    MetaBase, ABC,
+    meta=_FormatMeta,
+):
+    '''Base class for objects representing files that must match a specific format.
+
+       Subclasses that are base classes must specify the class parameter
+       `base` as True.
+
+       The following class parameters must be defined on a subclass that
+       does not indicate that it is a base class:
+
+       - `name`: Defines the name of the format. Any valid string is
+         acceptable.
+       - `id`: Specifies an id for the format. The ID may only contain
+         lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
+         '.', and the first character must be a letter or digit.
+       - `file_extensions`: Specifies a frozen set of file extensions
+         for the format.
+       - `priority`: Specifies the priority of the format for
+         autodetection. Formats with a lower priority will be tested
+         first. Formats with the same priority will be tested in the
+         order they are defined. When several formats match a file
+         equally well, only those with the lowest priority among them
+         are reported by autodetection. Defaults to 100.
+
+       Such subclasses may also define a frozen set of aliases for the ID
+       using the `aliases` class parameter. Aliases must conform to the
+       same restrictions as IDs.'''
+    __slots__ = ()
+    META: ClassVar[_FormatMeta]
+    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any], tuple[PathFingerprint, ...]], FormatMatch]]
+
+    @abstractmethod
+    def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[FormatBase],
+        /, *,
+        base: bool = False,
+        meta: type[_FormatMeta],
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        priority: int = 100,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            base=base,
+            meta=meta,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            priority=priority,
+            **kwargs,
+        )
+
+        if not base:
+            cls._MATCH_CACHE = Cache(maxsize=256)
+
+    @classmethod
+    def file_match(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a given file against the format.
+
+           Results for paths are cached for as long as the on-disk state
+           they depend on appears unchanged, as described for
+           frit.core.util.path_fingerprint(). That state covers the file, any
+           paths among the arguments, such as patch files, and, when
+           softpatching is requested with `autopatch`, the directory
+           softpatch files are found in and every softpatch file found.
+
+           Results for FileObjectInfo instances are not cached, because
+           their contents need not match the file at their path.'''
+        _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
+
+        if not isinstance(file, Path):
+            return cls._match_format(file, *args, **kwargs)
+
+        key = (
+            file,
+            args,
+            kwargs,
+            _match_state(file, args, kwargs),
+        )
+
+        if key in cls._MATCH_CACHE:
+            return cls._MATCH_CACHE[key]
+
+        ret = cls._match_format(file, *args, **kwargs)
+        cls._MATCH_CACHE[key] = ret
+        return ret
+
+    @classmethod
+    @abstractmethod
+    def _match_format(cls: type[FormatBase], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a given file against the required format constraints.'''
+
+
+def _argument_paths(value: Any, strings: bool = False) -> Iterator[Path]:
+    '''Yield the paths among a format check argument, including inside containers.'''
+    match value:
+        case Path():
+            yield value
+        case str() if strings:
+            yield Path(value)
+        case Mapping():
+            for v in value.values():
+                yield from _argument_paths(v, strings)
+        case list() | tuple() | set() | frozenset():
+            for v in value:
+                yield from _argument_paths(v, strings)
+
+
+def _match_state(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[PathFingerprint, ...]:
+    '''Fingerprint the on-disk state a format check of a path depends on.'''
+    paths = [
+        file,
+        *_argument_paths(args),
+        *chain.from_iterable(_argument_paths(v, k == 'patches') for k, v in kwargs.items()),
+    ]
+
+    if kwargs.get('autopatch'):
+        # Imported here because frit.core.file depends on this module.
+        from ..file.node import ArchiveMemberBase, get_node
+        from ..file.patch import autopatch_candidates
+
+        node = get_node(file)
+
+        # Softpatch files are found next to the file, or next to the
+        # archive for archive members, so creating or removing one
+        # changes the modification time of that directory.
+        paths.append(node.archive.path.parent if isinstance(node, ArchiveMemberBase) else file.parent)
+
+        paths.extend(candidate for slot in autopatch_candidates(node) for candidate, _ in slot)
+
+    return tuple(map(path_fingerprint, paths))
+
+
+T = TypeVar('T', bound=FormatBase)
+M = TypeVar('M', bound=_FormatMeta)
+
+
+class CompoundFormat(ObjectInfo, Generic[T, M]):
+    '''Class associating a format ID with a group of formats.
+
+       Compound formats are used to provide generic IDs that match
+       what a normal user would expect in terms of format names, and
+       can be thought of as functioning like aliases for autodetection.
+
+       A CompoundFormat instance provides essentially the same API as
+       a FormatBase class.
+
+       Calling a CompoundFormat instance will produce an instance
+       of one of the formats that were specified when creating the
+       CompoundFormat, selected by determining what format indicates
+       the best match. The formats are tried in order, and if multiple
+       formats return the same match level from their file_match()
+       method the first one tested will be used. If no format indicates
+       a better match than FormatMatch.NO_MATCH, then an InvalidFormat
+       exception will be raised.
+
+       The file_match() method for a CompoundFormat will return the
+       highest FormatMatch value returned by any of the formats specified
+       when creating the CompoundFormat instance.'''
+    __slots__ = (
+        '__aliases',
+        '__formats',
+        '__id',
+        '__meta',
+        '__meta_info_attrs',
+        '__name',
+    )
+
+    def __init__(
+        self: Self,
+        /, *,
+        meta: type[M],
+        name: str,
+        id: str,
+        aliases: frozenset[str] = frozenset(),
+        formats: Sequence[type[T]],
+        **kwargs: Any,
+    ) -> None:
+        if not formats:
+            raise RuntimeError
+
+        for fmt in formats:
+            assert fmt.META.id != id
+            assert fmt.META.id not in aliases
+            assert fmt.META.aliases.isdisjoint(aliases)
+            assert id not in fmt.META.aliases
+
+        self.__formats = tuple(formats)
+        self.__meta = meta(
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self.formats))),
+            **kwargs,
+        )
+
+    def __call__(self: Self, file: Path, *args: Any, **kwargs: Any) -> T:
+        best_fmt = None
+        best_match = FormatMatch.NO_MATCH
+
+        for fmt in self.__formats:
+            match = fmt.file_match(file)
+
+            if match > best_match:
+                best_fmt = fmt
+                best_match = match
+
+        if best_fmt is None:
+            raise InvalidFormat
+
+        return best_fmt(file, *args, **kwargs)
+
+    @property
+    def META(self: Self) -> M:
+        return self.__meta
+
+    @property
+    def formats(self: Self) -> Sequence[type[T]]:
+        return tuple(self.__formats)
+
+    def file_match(self: Self, file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return {
+            'name': self.META.name,
+            'id': self.META.id,
+            'aliases': self.META.aliases,
+            'file_extensions': self.META.file_extensions,
+        }
+
+
+def _format_name(fmt: type[FormatBase] | CompoundFormat[Any, Any]) -> str:
+    '''Describe a registered format for diagnostics.'''
+    if isinstance(fmt, CompoundFormat):
+        return f'compound format {fmt.META.name!r}'
+
+    return f'{fmt.__module__}.{fmt.__qualname__}'
+
+
+class _RegistryBase(Generic[T, M]):
+    '''Base class for autodetection registries.'''
+    __slots__ = (
+        '_aliases',
+        '_compound',
+        '_formats',
+    )
+
+    def __init__(self: Self) -> None:
+        self._aliases: dict[str, str] = dict()
+        self._compound: dict[str, CompoundFormat[T, M]] = dict()
+        self._formats: dict[str, type[T]] = dict()
+
+    def __len__(self: Self) -> int:
+        return len(self._formats) + len(self._compound)
+
+    def __iter__(self: Self) -> Iterator[str]:
+        return chain(self._formats, self._compound)
+
+    def __contains__(self: Self, key: Any) -> bool:
+        return any((
+            key in {x for x in self._formats.keys()},
+            key in {x for x in self._compound.keys()},
+            key in {x for x in self._aliases.keys()},
+        ))
+
+    @property
+    def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
+        '''A frozendict mapping file extensions to tuples of registered formats for those extensions.'''
+        ret: dict[str, tuple[type[T], ...]] = dict()
+
+        for f in self._formats.values():
+            for ext in f.META.file_extensions:
+                if ext not in ret:
+                    ret[ext] = (f,)
+                else:
+                    ret[ext] = ret[ext] + (f,)
+
+        return frozendict(ret)
+
+    @property
+    def formats(self: Self) -> frozendict[str, type[T]]:
+        '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
+        return frozendict(self._formats)
+
+    @property
+    def compound(self: Self) -> frozendict[str, CompoundFormat[T, M]]:
+        '''A frozendict mapping format IDs to registered compound formats.'''
+        return frozendict(self._compound)
+
+    @property
+    def aliases(self: Self) -> frozendict[str, str]:
+        '''A frozendict mapping aliases for registered formats to format IDs.'''
+        return frozendict(self._aliases)
+
+    def resolve(self: Self, fmt: str) -> str:
+        '''Resolve a format ID to its canonical form.
+
+           If the format ID does not correspond to a format in the registry, raise KeyError.
+
+           If the format ID is an alias, returns the ID of the class
+           that defines it as an alias.
+
+           Otherwise, returns the format ID unmodified.'''
+        if fmt not in self:
+            raise KeyError
+        elif fmt in self._aliases:
+            return self._aliases[fmt]
+
+        return fmt
+
+    def extension_match(self: Self, name: str) -> bool:
+        '''Return True if the specified filename has an extension that matches a registered format.'''
+        extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
+        ext = Path(name).suffix.lower()
+
+        return ext in extensions
+
+    def detect_format(
+        self: Self,
+        /,
+        file: Path | FileObjectInfo,
+        *args: Any,
+        formats: Sequence[str] = (),
+        return_all: bool = False,
+        **kwargs: Any,
+    ) -> list[tuple[type[T], FormatMatch]]:
+        '''Run autodetection on a given path.
+
+           This will try the file_match() method of every registered
+           format class on it, returning a list of tuples consisting
+           of a format class and the FormatMatch value returned by the
+           file_match method.
+
+           Only formats with their ID listed in `formats` will be
+           checked. If `formats` is empty (the default), then all
+           registered formats will be checked.
+
+           If `return_all` is False (the default), then only the
+           best matches will be returned. When several formats share the
+           best match, only those with the lowest priority among them
+           are returned. Otherwise, results from all registered formats
+           will be returned.
+
+           If no format matches better than FormatMatch.POSSIBLE_MATCH
+           and any format reports FormatMatch.UNDETECTABLE, then the
+           UNDETECTABLE results are returned instead of an empty list.
+
+           Registered CompoundFormat types will be skipped during
+           autodetection.'''
+        ret = []
+        undetectable: list[tuple[type[T], FormatMatch]] = []
+        best_match = FormatMatch.POSSIBLE_MATCH
+        match_formats = {x for x in formats}
+
+        if isinstance(file, Path):
+            path = file
+        else:
+            path = file.path
+
+        _LOGGER.info(f'Running format autodetection for {path}')
+
+        for f in sorted(tuple(self._formats.values()), key=lambda x: x.META.priority):
+            if match_formats and \
+               f.META.id not in match_formats and \
+               f.META.aliases.isdisjoint(match_formats):
+                continue
+
+            r = f.file_match(file, *args, **kwargs)
+
+            if return_all:
+                ret.append((f, r))
+            elif r == FormatMatch.UNDETECTABLE:
+                undetectable.append((f, r))
+            else:
+                if r > best_match:
+                    best_match = r
+                    ret.clear()
+
+                if r == best_match:
+                    ret.append((f, r))
+
+        if ret and not return_all:
+            top = min(map(lambda x: x[0].META.priority, ret))
+            ret = list(filter(lambda x: x[0].META.priority == top, ret))
+
+        return ret if ret or return_all else undetectable
+
+
+class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | CompoundFormat[T, M]]):
+    '''Class for managing format autodetection.
+
+       Most users will not need to instantiate this class themselves and
+       can instead use the global registries managed by the various
+       frit modules.
+
+       Mapping access to an AutodetectionRegistry instance allows lookup
+       of the registered formats by format ID with the following behavior:
+
+       - Lookups will first search registered formats, and then aliases
+         of registered formats.
+       - Checking membership will return True if any registered format
+         ID or alias of a registered format ID matches.
+       - Length computation and iteration ignore aliases.'''
+    __slots__ = ()
+
+    def __getitem__(self: Self, key: str) -> type[T] | CompoundFormat[T, M]:
+        if key in self._formats:
+            return self._formats[key]
+        elif key in self._compound:
+            return self._compound[key]
+        elif key in self._aliases:
+            if self._aliases[key] in self._formats:
+                return self._formats[self._aliases[key]]
+            elif self._aliases[key] in self._compound:
+                return self._compound[self._aliases[key]]
+
+            raise RuntimeError
+
+        raise KeyError
+
+    def register(self: Self, fmt: type[T] | CompoundFormat[T, M]) -> None:
+        '''Register a format for autodetection.
+
+           This method is idempotent.
+
+           Attempting to register a format with the same ID as a format
+           that is already registered will issue a warning and then
+           override the existing format.'''
+        try:
+            existing = self[fmt.META.id]
+        except KeyError:
+            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
+        else:
+            if existing == fmt:
+                return
+
+            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            warnings.warn(
+                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
+                RuntimeWarning,
+            )
+
+        if isinstance(fmt, CompoundFormat):
+            try:
+                del self._formats[fmt.META.id]
+            except KeyError:
+                pass
+
+            self._compound[fmt.META.id] = fmt
+        else:
+            try:
+                del self._compound[fmt.META.id]
+            except KeyError:
+                pass
+
+            self._formats[fmt.META.id] = fmt
+
+        for alias in fmt.META.aliases:
+            self._aliases[alias] = fmt.META.id
+
+
+class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type[T]]):
+    '''Class for managing format autodetection without compound formats.
+
+       This is functionally identical to the regular AutodetectionRegistry
+       class, but without support for registering CompoundFormat
+       instances.'''
+    __slots__ = ()
+
+    def __getitem__(self: Self, key: str) -> type[T]:
+        try:
+            return self._formats[key]
+        except KeyError:
+            return self._formats[self._aliases[key]]
+
+    def register(self: Self, fmt: type[T]) -> None:
+        '''Register a format for autodetection.
+
+           This method is idempotent.
+
+           Attempting to register a format with the same ID as a format
+           that is already registered will issue a warning and then
+           override the existing format.'''
+        try:
+            existing = self[fmt.META.id]
+        except KeyError:
+            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
+        else:
+            if existing == fmt:
+                return
+
+            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
+            warnings.warn(
+                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
+                RuntimeWarning,
+            )
+
+        self._formats[fmt.META.id] = fmt
+
+        for alias in fmt.META.aliases:
+            self._aliases[alias] = fmt.META.id

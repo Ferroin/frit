@@ -6,6 +6,13 @@ tooling. It is intended to supplement a ‘regular’ ROM manager like [igir](ht
 
 FRIT requires Python 3.14 or newer.
 
+FRIT is split into two packages that share the `frit` namespace and a single version number:
+
+- [`frit-core`](./packages/frit-core/) provides the `frit.core` Python package, which implements all of the
+  functionality of FRIT.
+- [`frit-cli`](./packages/frit-cli/) provides the `frit.cli` Python package and the `frit` command-line tool, and
+  depends on `frit-core`.
+
 Information about supported file formats can be found [here](./doc/formats.md).
 
 ## Features

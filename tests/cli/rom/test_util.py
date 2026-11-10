@@ -9,10 +9,10 @@ __lazy_modules__: Final = (
     'click',
     'frit.cli.rom.util',
     'frit.cli.util',
-    'frit.file.patch.ips',
-    'frit.registry',
-    'frit.rom.exceptions',
-    'frit.types.format',
+    'frit.core.file.patch.ips',
+    'frit.core.registry',
+    'frit.core.rom.exceptions',
+    'frit.core.types.format',
     'io',
     'pytest',
     'tests.helpers',
@@ -31,10 +31,10 @@ import frit.cli.rom.util as util_module
 
 from frit.cli.rom.util import get_rom
 from frit.cli.util import ExitStatus
-from frit.file.patch.ips import IPSPatch
-from frit.registry import FORMAT_REGISTRY
-from frit.rom.exceptions import ROMTooSmall
-from frit.types.format import FormatMatch
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.exceptions import ROMTooSmall
+from frit.core.types.format import FormatMatch
 
 from ...helpers import ambiguous_archive
 

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click.testing', 'frit.cli.patch.create', 'frit.file.patch.ips', 'frit.file.patch.ups', 'io', 'pytest', 'typing',
+    'click.testing', 'frit.cli.patch.create', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups', 'io', 'pytest', 'typing',
 )
 
 from io import BytesIO
@@ -18,13 +18,13 @@ from click.testing import CliRunner
 
 import frit.cli.patch.create as create_module
 
-from frit.file.patch.ips import IPSPatch
-from frit.file.patch.ups import UPSPatch
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.file.patch.ups import UPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from frit.types.file import RWBinaryFile
+    from frit.core.types.file import RWBinaryFile
 
 
 @pytest.mark.parametrize('mode', ('create', 'convert'))

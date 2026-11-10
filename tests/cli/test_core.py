@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.core',
-    'frit.version',
+    'frit.core.version',
     'logging.config',
     'pytest',
     'typing',
@@ -23,7 +23,7 @@ import pytest
 from click.testing import CliRunner
 
 from frit.cli.core import CLI
-from frit.version import VERSION
+from frit.core.version import VERSION
 
 if TYPE_CHECKING:
     from typing import Final

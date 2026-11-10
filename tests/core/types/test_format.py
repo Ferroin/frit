@@ -1,0 +1,284 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for format selection and autodetection.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.types.format',
+    'os',
+    'pytest',
+    'typing',
+    'zipfile',
+)
+
+import os
+
+from typing import TYPE_CHECKING
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import FileObjectInfo, open_file
+from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch,
+                                    InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Any, ClassVar, Final, Self
+
+
+class _FirstFormat(
+    FormatBase, meta=_FormatMeta, name='First', id='compound-test-first', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ('path', 'marker')
+    MATCH: ClassVar[FormatMatch] = FormatMatch.NO_MATCH
+
+    def __init__(self: Self, path: Path, marker: str = 'default') -> None:
+        self.path = path
+        self.marker = marker
+
+    @classmethod
+    def _match_format(cls: type[_FirstFormat], file: Path | FileObjectInfo) -> FormatMatch:
+        return cls.MATCH
+
+
+class _SecondFormat(
+    _FirstFormat, meta=_FormatMeta, name='Second', id='compound-test-second', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('first, second, expected', (
+    (FormatMatch.FULL_MATCH, FormatMatch.NO_MATCH, _FirstFormat),
+    (FormatMatch.NO_MATCH, FormatMatch.FULL_MATCH, _SecondFormat),
+    (FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, _FirstFormat),
+))
+def test_compound_selection(
+    first: FormatMatch, second: FormatMatch, expected: type[_FirstFormat], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Compound formats MUST select the best match, retaining the first on ties.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', second)
+    compound = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat),
+    )
+    path = tmp_path / 'source.test'
+
+    result = compound(path, marker='forwarded')
+
+    assert type(result) is expected
+    assert result.path == path
+    assert result.marker == 'forwarded'
+
+
+def test_compound_no_match(tmp_path: Path) -> None:
+    '''Compound formats MUST reject a file when no candidate matches.'''
+    compound = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat),
+    )
+
+    with pytest.raises(InvalidFormat):
+        compound(tmp_path / 'source.test')
+
+
+@pytest.mark.parametrize('first, second, return_all, expected', (
+    (
+        FormatMatch.UNDETECTABLE, FormatMatch.UNDETECTABLE, False,
+        ((_FirstFormat, FormatMatch.UNDETECTABLE), (_SecondFormat, FormatMatch.UNDETECTABLE)),
+    ),
+    (FormatMatch.UNDETECTABLE, FormatMatch.NO_MATCH, False, ((_FirstFormat, FormatMatch.UNDETECTABLE),)),
+    (FormatMatch.UNDETECTABLE, FormatMatch.POSSIBLE_MATCH, False, ((_SecondFormat, FormatMatch.POSSIBLE_MATCH),)),
+    (FormatMatch.NO_MATCH, FormatMatch.NO_MATCH, False, ()),
+    (FormatMatch.UNDETECTABLE, FormatMatch.FULL_MATCH, True, ((_FirstFormat, FormatMatch.UNDETECTABLE), (_SecondFormat, FormatMatch.FULL_MATCH))),
+))
+def test_detect_format_undetectable(
+    first: FormatMatch, second: FormatMatch, return_all: bool, expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''UNDETECTABLE results MUST be returned only when no format matches at least as well as POSSIBLE_MATCH.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', second)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+
+    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+
+
+class _PreferredFormat(
+    _FirstFormat, meta=_FormatMeta, name='Preferred', id='compound-test-preferred', file_extensions=frozenset({'.test'}),
+    priority=90,
+):
+    __slots__ = ()
+
+
+def test_priority_default() -> None:
+    '''Formats MUST default to a priority of 100 and retain an explicitly specified priority.'''
+    assert _FirstFormat.META.priority == 100
+    assert _PreferredFormat.META.priority == 90
+
+
+@pytest.mark.parametrize('first, preferred, return_all, expected', (
+    (FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, False, ((_PreferredFormat, FormatMatch.FULL_MATCH),)),
+    (
+        FormatMatch.FULL_MATCH, FormatMatch.PARTIAL_STRUCTURE_MATCH, False,
+        ((_FirstFormat, FormatMatch.FULL_MATCH), (_SecondFormat, FormatMatch.FULL_MATCH)),
+    ),
+    (
+        FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, True,
+        ((_PreferredFormat, FormatMatch.FULL_MATCH), (_FirstFormat, FormatMatch.FULL_MATCH), (_SecondFormat, FormatMatch.FULL_MATCH)),
+    ),
+))
+def test_detect_format_priority_tiebreak(
+    first: FormatMatch, preferred: FormatMatch, return_all: bool, expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Equally good matches MUST be narrowed to the lowest priority, but a worse match MUST NOT win on priority.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', first)
+    monkeypatch.setattr(_PreferredFormat, 'MATCH', preferred)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+    registry.register(_PreferredFormat)
+
+    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+
+
+def test_undetectable_is_worst_match() -> None:
+    '''UNDETECTABLE MUST order below every other match status.'''
+    assert min(FormatMatch) is FormatMatch.UNDETECTABLE
+
+
+class _DuplicateFormat(
+    _FirstFormat, meta=_FormatMeta, name='Duplicate', id='compound-test-first', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('lite', (False, True))
+def test_duplicate_format_warning(lite: bool) -> None:
+    '''Duplicate format IDs MUST be reported with the names of both formats, and the new format MUST win.'''
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+    registry.register(_FirstFormat)
+    registry.register(_FirstFormat)
+
+    with pytest.warns(RuntimeWarning) as caught:
+        registry.register(_DuplicateFormat)
+
+    assert str(caught[0].message) == (
+        f'Duplicate format ID compound-test-first: {__name__}._DuplicateFormat and {__name__}._FirstFormat'
+    )
+    assert registry['compound-test-first'] is _DuplicateFormat
+
+
+def test_duplicate_compound_format_warning() -> None:
+    '''Replacing a compound format with a format class MUST warn rather than raise KeyError.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test-first', formats=(_SecondFormat,),
+    )
+    registry.register(compound)
+
+    with pytest.warns(RuntimeWarning) as caught:
+        registry.register(_FirstFormat)
+
+    assert str(caught[0].message) == f"Duplicate format ID compound-test-first: {__name__}._FirstFormat and compound format 'Compound'"
+    assert registry['compound-test-first'] is _FirstFormat
+
+
+class _CountingFormat(
+    FormatBase, meta=_FormatMeta, name='Counting', id='cache-test-counting', file_extensions=frozenset({'.test'}),
+):
+    '''Counts how often its match is evaluated.'''
+    __slots__ = ()
+    calls: ClassVar[int] = 0
+
+    def __init__(self: Self, path: Path) -> None: ...
+
+    @classmethod
+    def _match_format(cls: type[_CountingFormat], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        _CountingFormat.calls += 1
+        return FormatMatch.NO_MATCH
+
+
+def _calls(file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> int:
+    before = _CountingFormat.calls
+    _CountingFormat.file_match(file, *args, **kwargs)
+    return _CountingFormat.calls - before
+
+
+def test_match_cache_file_changes(tmp_path: Path) -> None:
+    '''Cached results MUST be reused only while the file appears unchanged.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    assert _calls(path) == 1
+    assert _calls(path) == 0
+    path.write_bytes(b'ab')
+    assert _calls(path) == 1
+    os.utime(path, ns=(0, 0))
+    assert _calls(path) == 1
+    assert _calls(path) == 0
+
+
+@pytest.mark.parametrize('as_string', (False, True))
+def test_match_cache_patch_changes(as_string: bool, tmp_path: Path) -> None:
+    '''Cached results MUST be invalidated when a patch file in the arguments changes.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(b'patch')
+    patches = (str(patch) if as_string else patch,)
+    assert _calls(path, patches=patches) == 1
+    assert _calls(path, patches=patches) == 0
+    patch.write_bytes(b'longer patch')
+    assert _calls(path, patches=patches) == 1
+
+
+@pytest.mark.parametrize('archived', (False, True))
+def test_match_cache_softpatch_changes(archived: bool, tmp_path: Path) -> None:
+    '''Creating or changing softpatch files MUST invalidate cached results when softpatching is requested.'''
+    if archived:
+        archive = tmp_path / 'game.zip'
+        with ZipFile(archive, 'w') as zf:
+            zf.writestr('game.test', b'a')
+        path = archive / 'game.test'
+    else:
+        path = tmp_path / 'game.test'
+        path.write_bytes(b'a')
+    softpatch = tmp_path / 'game.ips'
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=True) == 0
+    assert _calls(path, autopatch=False) == 1
+    softpatch.write_bytes(b'PATCHEOF')
+    os.utime(tmp_path, ns=(1, 1))
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=False) == 0
+    softpatch.write_bytes(b'PATCH\x00\x00\x00\x00\x01aEOF')
+    assert _calls(path, autopatch=True) == 1
+    assert _calls(path, autopatch=True) == 0
+
+
+def test_match_cache_ignores_file_objects(tmp_path: Path) -> None:
+    '''Results for FileObjectInfo instances MUST NOT be cached.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    with open_file(path) as info:
+        assert _calls(info) == 1
+        assert _calls(info) == 1
+
+
+def test_match_cache_nested_argument_paths(tmp_path: Path) -> None:
+    '''Paths nested in mapping and sequence arguments MUST be part of the cached state.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    other = tmp_path / 'other'
+    other.write_bytes(b'a')
+    options = {'files': [other], 'label': 'not a path'}
+    assert _calls(path, options) == 1
+    assert _calls(path, options) == 0
+    other.write_bytes(b'ab')
+    assert _calls(path, options) == 1

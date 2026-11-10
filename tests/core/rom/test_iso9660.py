@@ -1,0 +1,559 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ISO tests derived from ECMA-119 clauses 7, 9, 10, 11 and annex C (Joliet).
+
+   https://ecma-international.org/wp-content/uploads/ECMA-119_6th_edition_december_2025.pdf
+   ISO 13490 recognition: ECMA-168, part 3, clause 10:
+   https://ecma-international.org/wp-content/uploads/ECMA-168_2nd_edition_december_1994.pdf
+   Rock Ridge field signatures and extension reference: IEEE P1282, clauses 4.1 and 5:
+   https://people.freebsd.org/~emaste/rrip112.pdf
+
+   Small constructed volumes isolate uncommon features and malformed metadata
+   without requiring copyrighted disc images or external programs at test time.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.rom.base',
+    'frit.core.rom.iso9660',
+    'io',
+    'pytest',
+    'typing',
+    'warnings',
+)
+
+import warnings
+
+from io import BytesIO
+from typing import TYPE_CHECKING, Final
+
+import pytest
+
+from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+from frit.core.rom.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Self
+
+BLOCK: Final = 0x800
+
+
+def both(value: int, width: int = 4) -> bytes:
+    return value.to_bytes(width, 'little') + value.to_bytes(width, 'big')
+
+
+def record(name: bytes, sector: int, size: int, flags: int = 0, *, system: bytes = b'', unit: int = 0,
+           gap: int = 0, attributes: int = 0) -> bytes:
+    '''ECMA-119 table 8: fixed fields, identifier, even-byte padding, system use.'''
+    data = bytearray(0x21)
+    data[1] = attributes
+    data[2:0xa] = both(sector)
+    data[0xa:0x12] = both(size)
+    data[0x19:0x1c] = bytes((flags, unit, gap))
+    data[0x1c:0x20] = both(1, 2)
+    data[0x20] = len(name)
+    data += name
+    if len(name) % 2 == 0:
+        data += b'\x00'
+    data += system
+    if len(data) % 2:
+        data += b'\x00'
+    data[0] = len(data)
+    return bytes(data)
+
+
+def descriptor(kind: int = 1, *, joliet: bytes = b'', label: str = 'TEST_VOLUME', root: int = 20,
+               root_size: int = BLOCK, block_size: int = BLOCK) -> bytes:
+    '''ECMA-119 tables 3 and 4: primary/supplementary volume descriptor.'''
+    data = bytearray(BLOCK)
+    data[:7] = bytes((kind,)) + b'CD001\x01'
+    encoding = 'utf-16-be' if joliet else 'ascii'
+    data[0x28:0x48] = label.ljust(16 if joliet else 32).encode(encoding)
+    data[0x50:0x58] = both(40 * BLOCK // block_size)
+    data[0x78:0x7c] = both(1, 2)
+    data[0x7c:0x80] = both(1, 2)
+    data[0x80:0x84] = both(block_size, 2)
+    data[0x58:0x58 + len(joliet)] = joliet
+    data[0x9c:0xbe] = record(b'\x00', root * BLOCK // block_size, root_size, 2)
+    return bytes(data)
+
+
+def volume(entries: tuple[bytes, ...] = (), *, descriptors: tuple[bytes, ...] = (), root_size: int = BLOCK,
+           system: bytes = b'') -> bytearray:
+    data = bytearray(40 * BLOCK)
+    headers = descriptors or (descriptor(root_size=root_size),)
+    for index, header in enumerate((*headers, descriptor(255))):
+        data[(16 + index) * BLOCK:(17 + index) * BLOCK] = header
+    root = int.from_bytes(headers[0][0x9e:0xa2], 'little')
+    block_size = int.from_bytes(headers[0][0x80:0x82], 'little')
+    directory = record(b'\x00', root, root_size, 2, system=system) + record(b'\x01', root, root_size, 2)
+    directory += b''.join(entries)
+    data[root * block_size:root * block_size + len(directory)] = directory
+    return data
+
+
+class ReadOnly:
+    '''Deliberately supplies only the three methods required by ROBinary.'''
+    __slots__ = ('stream', 'reads', 'limit')
+
+    def __init__(self: Self, data: bytes | bytearray, limit: int = 10_000_000) -> None:
+        self.stream = BytesIO(data)
+        self.reads: list[tuple[int, int]] = []
+        self.limit = limit
+
+    def read(self: Self, size: int = -1) -> bytes:
+        self.reads.append((self.tell(), size))
+        return self.stream.read(min(size, self.limit) if size >= 0 else self.limit)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        return self.stream.seek(offset, whence)
+
+    def tell(self: Self) -> int:
+        return self.stream.tell()
+
+
+@pytest.mark.parametrize('name', (b'A.TXT;1', b'LONG_LEVEL_TWO_FILENAME.TXT;1', b'NOEXT.;1', b'VERSION;123'))
+def test_levels_one_two_and_streams(name: bytes) -> None:
+    data = volume((record(name, 23, 5), record(b'EMPTY.;1', 24, 0)))
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    source = ReadOnly(data, limit=97)
+    image = ISO9660Image(source)
+    assert isinstance(image, ROMFSImage)
+    assert image.name == 'TEST_VOLUME'
+    assert image.size == len(data)
+    assert image.fs_image is image
+    assert image.tell() == 0
+    assert all(start < 20 * BLOCK for start, _ in source.reads)
+    children = image.children
+    assert image.children is children
+    assert all(start < 20 * BLOCK for start, _ in source.reads)
+    key = name.decode().split(';')[0].rstrip('.')
+    child = children[key]
+    assert isinstance(child, ISO9660File)
+    assert isinstance(child, ROMFSFile)
+    assert child.fs_image is image
+    assert child.name == key
+    assert child.size == 5
+    count = len(source.reads)
+    assert children[key] is child
+    assert len(source.reads) == count
+    assert child.read(0) == b''
+    assert child.read(2) == b'he'
+    assert image.read(7) == bytes(data[:7])
+    assert child.read() == b'llo'
+    assert child.read() == b''
+    assert child.tell() == 5
+    assert child.seek(-2, 2) == 3
+    assert child.read(50) == b'lo'
+    assert child.seek(1) == 1
+    assert child.seek(1, 1) == 2
+    assert child.read(1) == b'l'
+    assert child.seek(100) == 100
+    assert child.read() == b''
+    for offset, whence in ((-1, 0), (-200, 1), (-6, 2), (0, 3)):
+        with pytest.raises(ValueError):
+            child.seek(offset, whence)
+    assert set(children) == {key, 'EMPTY'}
+    assert len(children) == 2
+    empty = children['EMPTY']
+    assert isinstance(empty, ROMFSFile)
+    assert empty.read() == b''
+    with pytest.raises(KeyError):
+        children['missing']
+    count = len(source.reads)
+    with pytest.raises(KeyError):
+        children['missing']
+    assert len(source.reads) == count
+    assert image.seek(-3, 2) == len(data) - 3
+    assert len(image.read(500)) == 3
+    with image as same:
+        assert same is image
+    assert not source.stream.closed
+
+
+def test_lazy_subdirectory_and_sector_padding() -> None:
+    data = volume((record(b'SUB', 22, BLOCK, 2),), root_size=2 * BLOCK)
+    entry = record(b'SECOND.;1', 24, 1)
+    data[21 * BLOCK:21 * BLOCK + len(entry)] = entry
+    nested = record(b'\x00', 22, BLOCK, 2) + record(b'\x01', 20, 2 * BLOCK, 2) + record(b'NESTED;1', 23, 1)
+    data[22 * BLOCK:22 * BLOCK + len(nested)] = nested
+    data[23 * BLOCK] = 42
+    image = ISO9660Image(ReadOnly(data))
+    sub = image.children['SUB']
+    assert isinstance(sub, ISO9660Directory)
+    assert isinstance(sub, ROMFSDir)
+    assert sub.name == 'SUB'
+    assert sub.fs_image is image
+    assert len(image.children) == 2
+    nested_file = sub.children['NESTED']
+    assert isinstance(nested_file, ROMFSFile)
+    assert nested_file.read() == b'*'
+    assert sub.children is sub.children
+
+
+def test_level_three_interleave_and_extended_attributes() -> None:
+    data = volume((
+        record(b'MULTI.BIN;1', 22, BLOCK, 0x80, attributes=1),
+        record(b'MULTI.BIN;1', 24, 3),
+        record(b'INTER.BIN;1', 25, BLOCK + 3, unit=1, gap=1, attributes=1),
+    ))
+    data[23 * BLOCK:24 * BLOCK] = b'A' * BLOCK
+    data[24 * BLOCK:24 * BLOCK + 3] = b'end'
+    data[27 * BLOCK:28 * BLOCK] = b'B' * BLOCK
+    data[29 * BLOCK:29 * BLOCK + 3] = b'fin'
+    image = ISO9660Image(BytesIO(data))
+    multi = image.children['MULTI.BIN']
+    inter = image.children['INTER.BIN']
+    assert isinstance(multi, ROMFSFile) and isinstance(inter, ROMFSFile)
+    assert multi.size == BLOCK + 3
+    assert multi.seek(BLOCK - 2) == BLOCK - 2
+    assert multi.read() == b'AAend'
+    assert inter.read() == b'B' * BLOCK + b'fin'
+    inter.seek(BLOCK - 1)
+    assert inter.read(3) == b'Bfi'
+
+
+@pytest.mark.parametrize('escape', (b'%/@', b'%/C', b'%/E'))
+def test_joliet(escape: bytes) -> None:
+    data = volume((record(b'ASCII.TXT;1', 23, 5),), descriptors=(
+        descriptor(), descriptor(2, joliet=escape, label='光ディスク', root=21),
+    ))
+    root = record(b'\x00', 21, BLOCK, 2) + record(b'\x01', 21, BLOCK, 2)
+    root += record('日本語.txt;1'.encode('utf-16-be'), 23, 5)
+    data[21 * BLOCK:21 * BLOCK + len(root)] = root
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        image = ISO9660Image(BytesIO(data))
+        assert image.name == '光ディスク'
+        child = image.children['日本語.txt']
+        assert isinstance(child, ROMFSFile)
+        assert child.read() == b'hello'
+    assert not caught
+
+
+def test_best_joliet_and_ignored_descriptors() -> None:
+    data = volume(descriptors=(descriptor(0, root=28), descriptor(root=28), descriptor(root=28),
+                               descriptor(2, joliet=b'%/E', label='BEST', root=28),
+                               descriptor(2, joliet=b'%/@', label='OTHER', root=28), descriptor(3, root=28)))
+    # This test uses the shared empty root (its special identifiers are single bytes).
+    assert ISO9660Image(BytesIO(data)).name == 'BEST'
+
+
+def field(signature: bytes, payload: bytes = b'') -> bytes:
+    return signature + bytes((len(payload) + 4, 1)) + payload
+
+
+@pytest.mark.parametrize('xa', (False, True))
+def test_extension_warnings_and_continuations(xa: bool) -> None:
+    continuation = field(b'ER', bytes((10, 0, 0, 1)) + b'RRIP_1991A') + field(b'CE', both(30) + both(0) + both(0x40))
+    continuation = continuation.ljust(0x40, b'\x00')
+    system = (b'\x00' * 14 if xa else b'') + field(b'SP', b'\xbe\xef\x00')
+    system += field(b'CE', both(30) + both(0) + both(len(continuation)))
+    system += field(b'AA') + field(b'ST') + field(b'AB')
+    data = volume((record(b'lowercase;1', 23, 1, system=field(b'NM', b'\x00ignored')),
+                   record(b'lowercase2;1', 23, 1, system=field(b'AB'))), system=system)
+    data[30 * BLOCK:30 * BLOCK + len(continuation)] = continuation
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        image = ISO9660Image(BytesIO(data))
+        assert set(image.children) == {'lowercase', 'lowercase2'}
+        assert len(image.children) == 2
+    messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
+    assert sorted(messages) == ['Apple', 'Rock Ridge', 'Romeo', 'SUSP']
+    # The warning registry belongs to each image, independently of warning filters.
+    with pytest.warns(UserWarning) as repeated:
+        assert len(ISO9660Image(BytesIO(data)).children) == 2
+    assert len(repeated) == 4
+
+
+def test_susp_skip_and_associated_files() -> None:
+    data = volume((record(b'DATA;1', 23, 3, 4, system=b'xx' + field(b'PX')),
+                   record(b'DATA;1', 24, 4, system=b'xx' + field(b'NM', b'\x00alternate'))),
+                  system=field(b'SP', b'\xbe\xef\x02'))
+    data[24 * BLOCK:24 * BLOCK + 4] = b'data'
+    with pytest.warns(UserWarning) as caught:
+        image = ISO9660Image(BytesIO(data))
+        assert len(image.children) == 1
+    assert len(caught) == 2
+    child = image.children['DATA']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == b'data'
+
+
+def test_iso13490_and_apple_system_identifier() -> None:
+    primary = bytearray(descriptor())
+    primary[8:0x28] = b'APPLE COMPUTER, INC.'.ljust(32)
+    extension = bytearray(descriptor())
+    extension[1:6] = b'CDW02'
+    data = volume(descriptors=(bytes(extension), bytes(primary), bytes(extension)))
+    data[20 * BLOCK:21 * BLOCK] = extension
+    with pytest.warns(UserWarning) as caught:
+        image = ISO9660Image(BytesIO(data))
+    assert len(caught) == 2
+    assert image.name == 'TEST_VOLUME'
+
+
+def test_el_torito_ignored() -> None:
+    boot = bytearray(descriptor(0))
+    boot[7:0x27] = b'EL TORITO SPECIFICATION'.ljust(32, b'\x00')
+    boot[0x47:0x4b] = (0xffffffff).to_bytes(4, 'little')
+    data = volume(descriptors=(bytes(boot), descriptor()))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        assert len(ISO9660Image(BytesIO(data)).children) == 0
+    assert not caught
+
+
+@pytest.mark.parametrize('mode', ('signature', 'terminator', 'primary', 'version', 'endian', 'block', 'volume_endian'))
+def test_invalid_volume(mode: str) -> None:
+    data = volume()
+    if mode == 'signature':
+        data[16 * BLOCK + 1] = 0
+    elif mode == 'terminator':
+        data = data[:17 * BLOCK]
+    elif mode == 'primary':
+        data[16 * BLOCK] = 3
+    elif mode == 'version':
+        data[16 * BLOCK + 6] = 2
+    elif mode == 'endian':
+        data[16 * BLOCK + 0x82] = 1
+    elif mode == 'block':
+        data[16 * BLOCK + 0x80:16 * BLOCK + 0x84] = both(3, 2)
+    else:
+        data[16 * BLOCK + 0x50] ^= 1
+    with pytest.raises(ValueError):
+        ISO9660Image(BytesIO(data))
+
+
+@pytest.mark.parametrize('entry', (
+    b'\x03ab', record(b'BAD', 50, 1, 2), record(b'BAD', 23, 1, gap=1),
+    record(b'MULTI;1', 23, 1, 0x80),
+    record(b'MULTI;1', 23, 1, 0x80) + record(b'OTHER;1', 24, 1),
+    record(b'SUB', 23, 1, 0x82) + record(b'SUB', 24, 1, 2),
+))
+def test_invalid_directory(entry: bytes) -> None:
+    image = ISO9660Image(BytesIO(volume((entry,))))
+    with pytest.raises(ValueError):
+        len(image.children)
+
+
+def test_truncation_after_open() -> None:
+    source = BytesIO(volume((record(b'FILE;1', 23, 5),)))
+    image = ISO9660Image(source)
+    child = image.children['FILE']
+    assert isinstance(child, ROMFSFile)
+    source.truncate(23 * BLOCK)
+    with pytest.raises(ValueError, match='Truncated'):
+        child.read()
+    source.truncate(0)
+    with pytest.raises(ValueError, match='Truncated'):
+        image._at(0, 1)
+    with pytest.raises(ValueError, match='outside'):
+        image._at(-1, 1)
+
+
+@pytest.mark.parametrize('joliet', (False, True))
+def test_independent_writer(get_test_data: Callable[[str], Path], joliet: bool) -> None:
+    '''Read independently generated libarchive images, including primary-only RRIP.'''
+    filename = 'iso9660-joliet.iso' if joliet else 'iso9660-plain.iso'
+    with get_test_data(filename).open('rb') as source, warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        image = ISO9660Image(source)
+        assert image.name == ('FRIT_JOLIET_TEST' if joliet else 'FRIT_ISO_TEST')
+        sub = image.children['subdir' if joliet else 'SUBDIR']
+        assert isinstance(sub, ROMFSDir)
+        child = sub.children['hello.txt' if joliet else 'HELLO.TXT']
+        assert isinstance(child, ROMFSFile)
+        assert child.read() == b'ISO filesystem test payload\n'
+    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == (['Rock Ridge', 'SUSP'] if joliet else [])
+
+
+def test_multi_extent_seek_past_first_extent() -> None:
+    data = volume((record(b'FILE;1', 23, BLOCK, 0x80), record(b'FILE;1', 25, 2)))
+    data[25 * BLOCK:25 * BLOCK + 2] = b'AB'
+    image = ISO9660Image(BytesIO(data))
+    child = image.children['FILE']
+    assert isinstance(child, ROMFSFile)
+    child.seek(BLOCK + 1)
+    assert child.read() == b'B'
+
+
+def test_complete_sector_and_crossing_record() -> None:
+    entries = tuple(record(f'{index:02}'.encode(), 22, BLOCK, 2) for index in range(55))
+    data = volume(entries)
+    assert len(ISO9660Image(BytesIO(data)).children) == 55
+    data[21 * BLOCK - 36] = 0xff
+    with pytest.raises(ValueError, match='crosses'):
+        len(ISO9660Image(BytesIO(data)).children)
+
+
+def test_recognition_area_to_eof() -> None:
+    data = volume()
+    recognition = bytearray(BLOCK)
+    recognition[1:6] = b'BEA01'
+    for index in range(18, 40):
+        data[index * BLOCK:(index + 1) * BLOCK] = recognition
+    assert ISO9660Image(BytesIO(data)).name == 'TEST_VOLUME'
+
+
+def test_unrecognized_system_use_is_ignored() -> None:
+    data = volume((record(b'FILE;1', 23, 0, system=field(b'ZZ') + b'bad'),))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        assert len(ISO9660Image(BytesIO(data)).children) == 1
+    assert not caught
+
+
+def test_foreign_volume() -> None:
+    entry = bytearray(record(b'FILE;1', 23, 0))
+    entry[0x1c:0x20] = both(2, 2)
+    image = ISO9660Image(BytesIO(volume((bytes(entry),))))
+    with pytest.raises(ValueError, match='another volume'):
+        len(image.children)
+
+
+@pytest.mark.parametrize('block_size', (0x200, 0x400))
+def test_small_logical_blocks(block_size: int) -> None:
+    '''Directory padding is per logical sector, even when blocks are smaller.'''
+    ratio = BLOCK // block_size
+    entries = tuple(record(f'D{index:02}'.encode(), 22 * ratio, BLOCK, 2) for index in range(20))
+    data = volume(entries, descriptors=(descriptor(block_size=block_size),))
+    image = ISO9660Image(BytesIO(data))
+    assert len(image.children) == 20
+
+
+def test_nonzero_susp_skip_does_not_apply_to_continuation() -> None:
+    data = volume(system=field(b'SP', b'\xbe\xef\x02') + field(b'CE', both(30) + both(0) + both(4)))
+    data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
+    with pytest.warns(UserWarning) as caught:
+        assert len(ISO9660Image(BytesIO(data)).children) == 0
+    assert len(caught) == 2
+
+
+def ce(block: int, offset: int, size: int) -> bytes:
+    return field(b'CE', both(block) + both(offset) + both(size))
+
+
+def susp_warnings(data: bytes | bytearray) -> tuple[ReadOnly, list[str], list[str]]:
+    '''Open an image, returning the source with the reads it saw, and the extension and runtime warning messages.'''
+    source = ReadOnly(data)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        assert len(ISO9660Image(source).children) == 0
+    extensions = sorted(str(w.message).split(' extensions')[0] for w in caught if w.category is UserWarning)
+    runtime = [str(w.message) for w in caught if w.category is RuntimeWarning]
+    return source, extensions, runtime
+
+
+def test_continuation_spans_blocks() -> None:
+    '''SUSP 1.12 measures a Continuation Area from a block without confining it to that block.'''
+    data = volume(system=ce(30, 0x7f0, 0x14))
+    data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'PX')
+    _, extensions, runtime = susp_warnings(data)
+    assert extensions == ['Rock Ridge', 'SUSP']
+    assert runtime == []
+
+
+def test_continuation_chain_limit() -> None:
+    '''Continuation chains stop after the maximum number of areas with a RuntimeWarning.'''
+    data = volume(system=ce(30, 0, 0x1c))
+    for index in range(70):
+        start = 30 * BLOCK + index * 0x1c
+        data[start:start + 0x1c] = ce(30, (index + 1) * 0x1c, 0x1c)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == ['Ignoring SUSP continuation areas beyond the first 64']
+    assert len([read for read in source.reads if read[0] // BLOCK == 30]) == 64
+
+
+def test_continuation_byte_limit() -> None:
+    '''Continuation areas beyond the total byte budget are not read, and a RuntimeWarning is issued.'''
+    data = volume(system=ce(1, 0, 0x9000))
+    data[BLOCK:BLOCK + 0x1c] = ce(30, 0, 0x8000)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == ['Ignoring SUSP continuation areas beyond 65536 bytes in total']
+    assert (BLOCK, 0x9000) in source.reads
+    assert not any(read[0] == 30 * BLOCK for read in source.reads)
+
+
+def test_continuation_single_ce_per_area() -> None:
+    '''Only the first CE entry in a System Use field is followed, as SUSP 1.12 allows only one.'''
+    data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
+    data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
+    source, extensions, runtime = susp_warnings(data)
+    assert extensions == ['SUSP']
+    assert runtime == []
+    assert not any(read[0] == 30 * BLOCK for read in source.reads)
+
+
+def test_continuation_cycle_read_once() -> None:
+    '''A continuation area that designates itself, with any length, is read once.'''
+    data = volume(system=ce(30, 0, 0x1c))
+    data[30 * BLOCK:30 * BLOCK + 0x1c] = ce(30, 0, 0x30)
+    source, _, runtime = susp_warnings(data)
+    assert runtime == []
+    assert len([read for read in source.reads if read[0] == 30 * BLOCK]) == 1
+
+
+def test_directory_cycle() -> None:
+    '''Directories referring to themselves or an ancestor MUST be rejected only when reached.'''
+    loop = record(b'LOOP', 20, BLOCK, 2)
+    child = record(b'CHILD', 25, BLOCK, 2)
+    shared = record(b'SHARED', 26, BLOCK, 2)
+    data = volume((record(b'A;1', 30, 1), child, loop, shared))
+    data[25 * BLOCK:26 * BLOCK] = (record(b'\x00', 25, BLOCK, 2) + record(b'\x01', 20, BLOCK, 2)
+                                   + record(b'SHARED', 26, BLOCK, 2) + record(b'UP', 20, BLOCK, 2)).ljust(BLOCK, b'\x00')
+    data[26 * BLOCK:27 * BLOCK] = (record(b'\x00', 26, BLOCK, 2) + record(b'\x01', 20, BLOCK, 2)).ljust(BLOCK, b'\x00')
+    image = ISO9660Image(BytesIO(data))
+    assert isinstance(image.children['A'], ROMFSFile)
+    directory = image.children['CHILD']
+    assert isinstance(directory, ROMFSDir)
+    assert isinstance(directory.children['SHARED'], ROMFSDir)
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        directory.children['UP']
+    with pytest.raises(ValueError, match='refers to itself or an ancestor'):
+        image.children['LOOP']
+
+
+def test_extent_offset() -> None:
+    '''ECMA-119 9.1.3 and 9.1.2: the extent starts after any extended attribute record blocks.'''
+    data = volume((record(b'PLAIN.;1', 23, 5), record(b'ATTRS.;1', 24, 5, attributes=2)))
+    image = ISO9660Image(ReadOnly(data))
+    plain = image.children['PLAIN']
+    attrs = image.children['ATTRS']
+    assert isinstance(plain, ISO9660File)
+    assert isinstance(attrs, ISO9660File)
+    assert plain.extent_offset == 23 * BLOCK
+    assert attrs.extent_offset == 26 * BLOCK
+    assert ISO9660File(image, (), 'NONE').extent_offset is None
+
+
+def test_volume_larger_than_stream() -> None:
+    '''A Volume Space Size and file extents beyond the stream are accepted, but directories beyond it are rejected.
+
+       This is a documented deviation from ECMA-119 8.4.8, for mixed-mode CDs whose recorded volume space size
+       covers tracks after the data track. Data of files beyond the stream cannot be read.'''
+    data = volume((record(b'INSIDE.;1', 23, 5), record(b'OUTSIDE.;1', 30, 5)))[:30 * BLOCK]
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data))
+    outside = image.children['OUTSIDE']
+    assert isinstance(outside, ISO9660File)
+    assert outside.size == 5
+    assert outside.extent_offset == 30 * BLOCK
+
+    with pytest.raises(ValueError, match='Truncated'):
+        outside.read()
+
+    with pytest.raises(ValueError, match='outside image'):
+        len(ISO9660Image(BytesIO(volume((record(b'SUB', 30, BLOCK, 2),))[:30 * BLOCK])).children)
+
+    data = volume((record(b'INSIDE.;1', 23, 5),))[:24 * BLOCK]
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data))
+    inside = image.children['INSIDE']
+    assert isinstance(inside, ISO9660File)
+    assert inside.read() == b'hello'

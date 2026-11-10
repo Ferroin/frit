@@ -6,8 +6,8 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.file.patch', 'frit.file.patch.ips', 'frit.file.patch.ups',
-    'frit.types.format', 'frit.types.frozen', 'logging', 'pytest', 'typing',
+    'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.core.file.patch', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups',
+    'frit.core.types.format', 'frit.core.types.frozen', 'logging', 'pytest', 'typing',
 )
 
 import logging
@@ -22,11 +22,11 @@ import frit.cli.patch.util as util_module
 
 from frit.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
 from frit.cli.util import ExitStatus
-from frit.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
-from frit.file.patch.ips import IPSPatch
-from frit.file.patch.ups import UPSPatch
-from frit.types.format import FormatMatch
-from frit.types.frozen import frozendict
+from frit.core.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.file.patch.ups import UPSPatch
+from frit.core.types.format import FormatMatch
+from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

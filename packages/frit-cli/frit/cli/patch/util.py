@@ -1,0 +1,150 @@
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Utility functions for patch commands for the frit CLI.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli.util',
+    'frit.core.file.patch',
+    'frit.core.types.exceptions',
+    'logging',
+    'typing',
+)
+
+import logging
+
+from typing import TYPE_CHECKING
+
+import click
+
+from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
+from frit.core.types.exceptions import FRITException
+
+from ..util import ExitStatus, log_message
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.types.frozen import frozendict
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+# Aliases are accepted as for ROM format IDs, so that alias-specific defaults such as xdelta3 can be selected.
+PATCH_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
+
+
+def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
+    '''Get the registered patch class if it supports creation.'''
+    p = REGISTRY[fmt]
+
+    if not issubclass(p, CreatablePatch):
+        log_message(_LOGGER, logging.ERROR, f'{fmt} does not support patch creation')
+        ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    return p
+
+
+_TRUE: Final = frozenset({'true', 'yes', '1'})
+_FALSE: Final = frozenset({'false', 'no', '0'})
+
+
+def parse_generate_flags(cls: type[CreatablePatch], fmt: str, values: Sequence[str]) -> frozendict[str, bool | int]:
+    '''Parse `NAME[=VALUE]` generation flags for a creatable patch format.
+
+       A flag given without a value sets a boolean flag to true. Boolean
+       values may be true, false, yes, no, 1, or 0, ignoring case, and
+       integer values are parsed as Python integer literals. When `fmt`
+       is an alias of the format that matches the name of one of its
+       boolean flags, such as xdelta3 for VCDIFF, that flag defaults to
+       true.
+
+       Raises click.BadParameter for unknown, repeated, or invalid flags.'''
+    declared = cls.META.generate_flags
+    supported = ', '.join(sorted(declared)) or 'none'
+    flags: dict[str, bool | int] = {}
+
+    for item in values:
+        name, separator, raw = item.partition('=')
+
+        if name not in declared:
+            raise click.BadParameter(f'Unknown flag {name!r} for {cls.META.id} patches (supported: {supported})', param_hint='--flag')
+
+        if name in flags:
+            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint='--flag')
+
+        if declared[name].type is bool:
+            if not separator or raw.lower() in _TRUE:
+                flags[name] = True
+            elif raw.lower() in _FALSE:
+                flags[name] = False
+            else:
+                raise click.BadParameter(f'Invalid boolean value {raw!r} for flag {name!r}', param_hint='--flag')
+        else:
+            try:
+                flags[name] = int(raw, 0)
+            except ValueError as error:
+                raise click.BadParameter(f'Invalid integer value {raw!r} for flag {name!r}', param_hint='--flag') from error
+
+    alias = fmt.lower()
+
+    if alias in cls.META.aliases and alias in declared and declared[alias].type is bool:
+        flags.setdefault(alias, True)
+
+    return cls.check_flags(flags)
+
+
+def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
+    '''Get a Patch instance for the given path.
+
+       fmt should be a format ID for the format to try to use for the
+       patch. If fmt is None (the default) then format autodetection will
+       be done. If autodetection returns exactly _one_ format, then that
+       format will be used, otherwise the user will be prompted to choose
+       from the detected formats.
+
+       If autodetection fails or the patch can't be parsed as a given
+       format, exit.'''
+    if fmt is not None:
+        if fmt in REGISTRY:
+            try:
+                _LOGGER.info(f'Parsing {path} as a {fmt} patch')
+                return load_patch(path, REGISTRY[fmt])
+            except (OSError, IOError):
+                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+                ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+            except (FRITException, ValueError, IndexError):
+                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
+                ctx.exit(ExitStatus.BAD_PATCH)
+        else:
+            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized patch format')
+            ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    try:
+        match REGISTRY.detect_format(path):
+            case []:
+                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(matched_fmt, _)]:
+                f = matched_fmt
+            case formats:
+                log_message(_LOGGER, logging.ERROR, f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                f = REGISTRY[click.prompt(
+                    'Select format to use',
+                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
+                    show_choices=True,
+                )]
+
+        try:
+            _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
+            return load_patch(path, f)
+        except (FRITException, ValueError, IndexError):
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} patch failed')
+            ctx.exit(ExitStatus.BAD_PATCH)
+    except (OSError, IOError):
+        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

@@ -1,0 +1,576 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for node locking and archive paths.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'concurrent.futures',
+    'frit.core.file.container._libarchive',
+    'frit.core.file.container.seven_zip',
+    'frit.core.file.container.zip',
+    'frit.core.file.node',
+    'frit.core.types.format',
+    'io',
+    'os',
+    'pytest',
+    'shutil',
+    'subprocess',
+    'sys',
+    'threading',
+    'typing',
+    'zipfile',
+)
+
+import os
+import subprocess
+import sys
+
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from shutil import copyfile
+from threading import Event, Thread
+from typing import TYPE_CHECKING
+from zipfile import ZipFile
+
+import pytest
+
+import frit.core.file.node as node_module
+
+from frit.core.file.container._libarchive import _Handle
+from frit.core.file.container.seven_zip import SevenZip
+from frit.core.file.container.zip import LibArchiveZip, Zip
+from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
+from frit.core.types.format import FormatMatch
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+
+def test_node_lock_exception(tmp_path: Path) -> None:
+    '''An exception MUST release the key for the next operation.'''
+    with pytest.raises(ValueError):
+        with _node_lock(tmp_path):
+            raise ValueError('failure')
+    with _node_lock(tmp_path):
+        pass
+
+
+def test_node_lock_contention(tmp_path: Path) -> None:
+    '''A waiting thread MUST acquire the key after exceptional release.'''
+    waiting = Event()
+
+    def acquire() -> None:
+        waiting.set()
+        with _node_lock(tmp_path):
+            pass
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with pytest.raises(ValueError):
+            with _node_lock(tmp_path):
+                future = pool.submit(acquire)
+                assert waiting.wait(5)
+                assert not future.done()
+                with _node_lock(tmp_path / 'other'):
+                    pass
+                raise ValueError('failure')
+        future.result(timeout=5)
+
+
+def test_archive_member_component_matching(tmp_path: Path) -> None:
+    '''Prefix collisions MUST NOT hide files or invent directories.'''
+    path = tmp_path / 'members.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('foo', b'first')
+        archive.writestr('foobar', b'second')
+        archive.writestr('dir/child', b'nested')
+        archive.writestr('empty/', b'')
+    get_node(path, Zip)
+    member = get_node(path / 'foo')
+    assert isinstance(member, ArchiveMemberFile)
+    with member.open('r') as source:
+        assert source.read() == b'first'
+    assert isinstance(get_node(path / 'dir'), ArchiveMemberDirectory)
+    assert isinstance(get_node(path / 'empty'), ArchiveMemberDirectory)
+    for missing in ('fo', 'di', 'missing'):
+        with pytest.raises(ValueError, match='does not exist within archive'):
+            get_node(path / missing)
+
+
+def test_archive_children(tmp_path: Path) -> None:
+    '''Enumeration MUST include each direct file and implicit or explicit directory once.'''
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        for name in ('root', 'dir/a', 'dir/deep/b', 'dir/deep/c', 'empty/'):
+            archive.writestr(name, b'contents')
+    node = get_node(path, Zip)
+    assert tuple(child.name for child in node.children) == ('root', 'dir', 'empty')
+    directory = get_node(path / 'dir', ArchiveMemberDirectory)
+    assert tuple(child.name for child in directory.children) == ('a', 'deep')
+    deep = get_node(path / 'dir' / 'deep', ArchiveMemberDirectory)
+    assert tuple(child.name for child in deep.children) == ('b', 'c')
+    assert not get_node(path / 'empty', ArchiveMemberDirectory).children
+
+
+def test_empty_archive_children(tmp_path: Path) -> None:
+    '''Empty archives MUST enumerate no children.'''
+    path = tmp_path / 'empty.zip'
+    with ZipFile(path, 'w'):
+        pass
+    assert not Zip(path).children
+
+
+@pytest.mark.parametrize('portable', (False, True))
+@pytest.mark.parametrize('link_kind', ('file', 'directory', 'root', 'dangling'))
+def test_extract_rejects_links(portable: bool, link_kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Existing links MUST NOT redirect extraction outside its destination.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    victim = outside / 'file'
+    victim.write_bytes(b'preserve')
+    target = tmp_path / 'target'
+    if link_kind == 'root':
+        target.symlink_to(outside, target_is_directory=True)
+    else:
+        target.mkdir()
+        if link_kind == 'directory':
+            (target / 'dir').symlink_to(outside, target_is_directory=True)
+        else:
+            (target / 'file').symlink_to(victim if link_kind == 'file' else outside / 'missing')
+    path = tmp_path / 'links.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('dir/file' if link_kind == 'directory' else 'file', b'replacement')
+    with pytest.raises((OSError, ValueError)):
+        Zip(path).extract_all(target)
+    assert victim.read_bytes() == b'preserve'
+    assert not (outside / 'missing').exists()
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_extract_directories(portable: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Extraction MUST support nested and explicit directories without overwriting files.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        for name, data in (('dir/', b''), ('dir/one', b'1'), ('dir/two', b'2'), ('empty/', b'')):
+            archive.writestr(name, data)
+    target = tmp_path / 'target'
+    Zip(path).extract_all(Node(target))
+    assert (target / 'dir' / 'one').read_bytes() == b'1'
+    assert (target / 'dir' / 'two').read_bytes() == b'2'
+    assert (target / 'empty').is_dir()
+    with pytest.raises(FileExistsError):
+        Zip(path).extract_all(target)
+    assert (target / 'dir' / 'one').read_bytes() == b'1'
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_extract_empty_destination(portable: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Sanitizing a member to an empty path MUST fail rather than open the root.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    path = tmp_path / 'invalid.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('../', b'')
+    with pytest.raises(ValueError, match='empty destination'):
+        Zip(path).extract_all(tmp_path / 'target')
+
+
+def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A nested lookup of the same path from within get_node() MUST NOT deadlock.'''
+    path = tmp_path / 'nested.bin'
+    path.write_bytes(b'data')
+    entered = Event()
+    nested: list[Node] = []
+
+    class Registry:
+        __slots__ = ()
+
+        @staticmethod
+        def detect_format(target: Path) -> tuple[()]:
+            if not entered.is_set():
+                entered.set()
+                nested.append(get_node(target))
+
+            return ()
+
+    monkeypatch.setattr(node_module, 'CONTAINER_REGISTRY', Registry())
+    result: list[Node] = []
+    thread = Thread(target=lambda: result.append(get_node(path)), daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert len(nested) == 1
+    assert get_node(path) is result[0]
+
+
+def test_get_node_unchanged(tmp_path: Path) -> None:
+    '''Repeated lookups of an unchanged path MUST return the cached node.'''
+    path = tmp_path / 'same.bin'
+    path.write_bytes(b'data')
+    assert get_node(path) is get_node(path)
+
+
+def test_get_node_created(tmp_path: Path) -> None:
+    '''A path looked up before it existed MUST resolve to its real node type once created.'''
+    path = tmp_path / 'later.bin'
+    assert type(get_node(path)) is Node
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path, File), File)
+    assert isinstance(get_node(path), File)
+
+
+def test_get_node_replaced(tmp_path: Path) -> None:
+    '''Replacing a file with a directory MUST change the node type.'''
+    path = tmp_path / 'entry'
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path), File)
+    path.unlink()
+    path.mkdir()
+    assert isinstance(get_node(path), Directory)
+
+
+def test_get_node_archive_rewritten(tmp_path: Path) -> None:
+    '''Rewriting an archive MUST refresh both the archive node and its member nodes.'''
+    path = tmp_path / 'changing.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('a', b'first')
+
+    node = get_node(path)
+    assert isinstance(node, Archive)
+    assert tuple(node.members) == ('a',)
+
+    with get_node(path / 'a', ArchiveMemberFile).open('r') as member:
+        assert member.read() == b'first'
+
+    path.unlink()
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('a', b'second version')
+        archive.writestr('b', b'added')
+
+    node = get_node(path)
+    assert isinstance(node, Archive)
+    assert sorted(node.members) == ['a', 'b']
+
+    with get_node(path / 'a', ArchiveMemberFile).open('r') as member:
+        assert member.read() == b'second version'
+
+    assert isinstance(get_node(path / 'b'), ArchiveMemberFile)
+
+
+def test_get_node_wrong_type(tmp_path: Path) -> None:
+    '''Requesting a different node type for an unchanged cached path MUST raise ValueError.'''
+    path = tmp_path / 'typed.bin'
+    path.write_bytes(b'data')
+    assert isinstance(get_node(path), File)
+
+    with pytest.raises(ValueError, match='Invalid node type'):
+        get_node(path, Directory)
+
+
+ARCHIVE_BACKENDS: Final = (
+    (Zip, 'case1.zip'),
+    (LibArchiveZip, 'case1.zip'),
+    (SevenZip, 'case1.7z'),
+)
+
+
+def fill_handle_pool(path: Path) -> None:
+    '''Evict every pooled archive handle by opening enough new ones.'''
+    for _ in range(node_module.ARCHIVE_HANDLE_LIMIT):
+        Zip(path)
+
+
+@pytest.fixture
+def archive_copy(get_test_data: Callable[[str], Path], tmp_path: Path) -> Callable[[str], Path]:
+    '''Copy a test archive into a private directory.'''
+    def f(name: str) -> Path:
+        path = tmp_path / name
+        copyfile(get_test_data(name), path)
+        return path
+
+    return f
+
+
+def test_archive_handles_bounded(archive_copy: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Archive nodes MUST NOT keep more than the pool limit of archive handles open.'''
+    path = archive_copy('case1.zip')
+    fill_handle_pool(path)
+    counts = {'open': 0, 'close': 0}
+    open_handle, close_handle = Zip._open_handle, Zip._close_handle
+
+    def counting_open(self: Zip) -> ZipFile:
+        counts['open'] += 1
+        return open_handle(self)
+
+    def counting_close(handle: object) -> None:
+        counts['close'] += 1
+        close_handle(handle)
+
+    monkeypatch.setattr(Zip, '_open_handle', counting_open)
+    monkeypatch.setattr(Zip, '_close_handle', staticmethod(counting_close))
+    archives = tuple(Zip(path) for _ in range(node_module.ARCHIVE_HANDLE_LIMIT * 3))
+    assert counts['open'] == len(archives)
+    assert counts['open'] - counts['close'] <= node_module.ARCHIVE_HANDLE_LIMIT
+    assert all(a.members == ('test.dat',) for a in archives)
+
+
+@pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
+def test_archive_handle_reopened(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+    '''An archive whose handle was evicted MUST reopen it on demand.'''
+    path = archive_copy(name)
+    archive = backend(path)
+
+    with archive.open_member('test.dat') as member:
+        expected = member.read()
+
+    fill_handle_pool(archive_copy('case1.zip'))
+
+    with archive.open_member('test.dat') as member:
+        assert member.read() == expected
+
+
+@pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
+def test_member_survives_eviction(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+    '''A member stream opened before its handle is evicted MUST remain readable.'''
+    path = archive_copy(name)
+    archive = backend(path)
+
+    with Zip(archive_copy('case1.zip')).open_member('test.dat') as member:
+        expected = member.read()
+
+    with archive.open_member('test.dat') as member:
+        fill_handle_pool(archive_copy('case1.zip'))
+        assert member.read() == expected
+
+
+def test_leased_handle_survives_eviction(archive_copy: Callable[[str], Path]) -> None:
+    '''A leased handle MUST stay open through eviction and close when the lease ends.'''
+    archive = Zip(archive_copy('case1.zip'))
+
+    with archive._handle() as handle:
+        assert isinstance(handle, ZipFile)
+        fill_handle_pool(archive_copy('case1.zip'))
+        assert handle.fp is not None
+        assert handle.read('test.dat')
+
+    assert handle.fp is None
+
+
+def test_open_handle_required(tmp_path: Path) -> None:
+    '''Backends that use _handle() without implementing the handle hooks MUST fail loudly.'''
+    with pytest.raises(NotImplementedError):
+        Archive._open_handle(Zip.__new__(Zip))
+
+    with pytest.raises(NotImplementedError):
+        Archive._close_handle(object())
+
+
+CONCURRENT_READ_SCRIPT: Final = '''
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zipfile import ZipFile
+
+from frit.core.file.container.seven_zip import SevenZip
+from frit.core.file.container.zip import LibArchiveZip
+
+backend = {'LibArchiveZip': LibArchiveZip, 'SevenZip': SevenZip}[sys.argv[1]]
+archive = backend(Path(sys.argv[2]))
+
+with ZipFile(sys.argv[3]) as reference:
+    expected = {name: reference.read(name) for name in reference.namelist()}
+
+def read(index):
+    name = sorted(expected)[index % len(expected)]
+    with archive.open_member(name) as member:
+        return member.read() == expected[name]
+
+with ThreadPoolExecutor(max_workers=8) as executor:
+    assert all(executor.map(read, range(200)))
+'''
+
+
+@pytest.mark.parametrize('backend, name', (
+    ('LibArchiveZip', 'case2.zip'),
+    ('SevenZip', 'case2.7z'),
+))
+def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Concurrent reads through one archive MUST each return the right member data.
+
+       This runs in a subprocess because unserialized access to a
+       non-thread-safe backend can crash the interpreter.'''
+    result = subprocess.run(
+        (sys.executable, '-c', CONCURRENT_READ_SCRIPT, backend, str(get_test_data(name)), str(get_test_data('case2.zip'))),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('backend, name, exclusive', (
+    (LibArchiveZip, 'case1.zip', True),
+    (SevenZip, 'case1.7z', True),
+    (Zip, 'case1.zip', False),
+))
+def test_handle_exclusive(backend: type[Archive], name: str, exclusive: bool, archive_copy: Callable[[str], Path]) -> None:
+    '''Handles of backends that are not thread-safe MUST be used by one thread at a time.'''
+    archive = backend(archive_copy(name))
+    entered = Event()
+
+    def other() -> None:
+        with archive._handle():
+            entered.set()
+
+    with archive._handle():
+        with archive._handle():
+            thread = Thread(target=other, daemon=True)
+            thread.start()
+            assert entered.wait(0.2) is not exclusive
+
+    assert entered.wait(5)
+    thread.join(5)
+
+
+def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> None:
+    '''Evicting a handle in use MUST NOT let another thread use it, and it MUST close once released.'''
+    archive = LibArchiveZip(archive_copy('case1.zip'))
+    entered = Event()
+    used: list[object] = []
+
+    def other() -> None:
+        with archive._handle() as handle:
+            used.append(handle)
+            entered.set()
+
+    with archive._handle() as handle:
+        assert isinstance(handle, _Handle)
+        fill_handle_pool(archive_copy('case2.zip'))
+        thread = Thread(target=other, daemon=True)
+        thread.start()
+        assert entered.wait(5)
+        assert used[0] is not handle
+        assert not handle.file.closed
+
+    thread.join(5)
+    assert handle.file.closed
+
+
+def _single_member_zip(directory: Path) -> Path:
+    path = directory / 'single.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('member.bin', b'member')
+    return path
+
+
+@pytest.mark.parametrize('kind', ('file', 'dangling', 'link', 'member'))
+def test_archive_extract_existing_destination(kind: str, tmp_path: Path) -> None:
+    '''Extracting the default member MUST NOT replace existing paths or follow links at the destination.'''
+    archive = Zip(_single_member_zip(tmp_path))
+    linked = tmp_path / 'linked'
+    match kind:
+        case 'file':
+            target = existing = tmp_path / 'existing'
+            existing.write_bytes(b'existing')
+        case 'dangling':
+            target = tmp_path / 'dangling'
+            target.symlink_to(linked)
+        case 'link':
+            target = tmp_path / 'link'
+            existing = linked
+            existing.write_bytes(b'existing')
+            target.symlink_to(linked)
+        case _:
+            target = tmp_path / 'output'
+            target.mkdir()
+            existing = target / 'member.bin'
+            existing.write_bytes(b'existing')
+    with pytest.raises(FileExistsError) as error:
+        archive.extract(target)
+    if kind == 'dangling':
+        assert error.value.filename == str(target)
+        assert target.is_symlink()
+        assert not linked.exists()
+    else:
+        assert existing.read_bytes() == b'existing'
+
+
+def test_archive_extract_new_destination(tmp_path: Path) -> None:
+    '''Extracting the default member MUST write new paths, directories, and streams.'''
+    archive = Zip(_single_member_zip(tmp_path))
+    archive.extract(tmp_path / 'new' / 'file.bin')
+    assert (tmp_path / 'new' / 'file.bin').read_bytes() == b'member'
+    directory = tmp_path / 'directory'
+    directory.mkdir()
+    archive.extract(Node(directory))
+    assert (directory / 'member.bin').read_bytes() == b'member'
+    stream = BytesIO()
+    archive.extract(stream)
+    assert stream.getvalue() == b'member'
+
+
+def test_node_contains(tmp_path: Path) -> None:
+    '''Nodes MUST contain their own path and paths beneath it, given as Paths or Nodes.'''
+    node = Node(tmp_path / 'dir')
+    assert tmp_path / 'dir' in node
+    assert tmp_path / 'dir' / 'child' / 'file' in node
+    assert Node(tmp_path / 'dir' / 'child') in node
+    assert tmp_path not in node
+    assert tmp_path / 'dirx' not in node
+    assert Node(tmp_path / 'other') not in node
+    assert 'dir' not in node
+
+
+def test_extension_case_insensitive(tmp_path: Path) -> None:
+    '''Container extensions and ignored member names MUST match regardless of case.'''
+    path = tmp_path / 'GAME.ZIP'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('GAME.NES', b'rom')
+        archive.writestr('README.TXT', b'text')
+    assert Zip.file_match(path) == FormatMatch.FULL_MATCH
+    assert Zip(path).default_member == 'GAME.NES'
+    other = tmp_path / 'tracks.zip'
+    with ZipFile(other, 'w') as archive:
+        archive.writestr('TRACK01.BIN', b'data')
+        archive.writestr('GAME.CUE', b'cue')
+    assert Zip(other).default_member == 'GAME.CUE'
+
+
+@pytest.mark.parametrize('members, expected', (
+    (('dir/',), None),
+    (('dir/', 'game.zzz'), 'game.zzz'),
+    (('dir/', 'track01.bin', 'track02.bin'), None),
+    (('dir/', 'game.cue', 'track01.bin'), 'game.cue'),
+))
+def test_default_member_ignores_directories(members: tuple[str, ...], expected: str | None, tmp_path: Path) -> None:
+    '''Directory entries MUST NOT be selected or counted as the default member.'''
+    path = tmp_path / 'dirs.zip'
+    with ZipFile(path, 'w') as archive:
+        for member in members:
+            archive.writestr(member, b'')
+    assert Zip(path).default_member == expected
+
+
+def test_default_member_rom_extension_ignores_filtered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The ROM extension rule MUST only consider members that were not filtered out as non-ROM files.'''
+    registry = node_module.FORMAT_REGISTRY
+    original = type(registry).extension_match
+    monkeypatch.setattr(
+        type(registry), 'extension_match',
+        lambda self, name: name.endswith(('.nes', '.txt')) if self is registry else original(self, name),
+    )
+    path = tmp_path / 'mixed.zip'
+    with ZipFile(path, 'w') as archive:
+        for member in ('game.nes', 'other.zzz', 'readme.txt'):
+            archive.writestr(member, b'')
+    assert Zip(path).default_member == 'game.nes'

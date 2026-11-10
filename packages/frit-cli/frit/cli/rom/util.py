@@ -1,0 +1,123 @@
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Utility functions for ROM commands for frit CLI.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'click',
+    'frit.cli.patch.util',
+    'frit.cli.util',
+    'frit.core.registry',
+    'frit.core.types.exceptions',
+    'frit.core.types.format',
+    'logging',
+    'typing',
+)
+
+import logging
+
+from typing import TYPE_CHECKING
+
+import click
+
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.types.exceptions import FRITException
+from frit.core.types.format import FormatMatch
+
+from ..patch.util import get_patch
+from ..util import ExitStatus, log_message
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+
+ROM_ID_TYPE: Final = click.Choice(
+    sorted(
+        list(set(
+            list(FORMAT_REGISTRY.formats.keys()) +
+            list(FORMAT_REGISTRY.compound.keys()) +
+            list(FORMAT_REGISTRY.aliases.keys())
+        ))
+    ),
+    case_sensitive=False,
+)
+
+
+def get_rom(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    patches: Sequence[Path] = (),
+    autopatch: bool = True,
+) -> ROM:
+    '''Get a ROM instance for the given path.
+
+       fmt should be a format ID for the format to try to use for the
+       ROM. If fmt is None (the default) then format autodetection will
+       be done. If autodetection returns exactly _one_ format, then that
+       format will be used, otherwise the user will be prompted to choose
+       from the detected formats.
+
+       If autodetection fails or the ROM can't be parsed as a given
+       format, exit.'''
+    if patches:
+        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt), patches))
+    else:
+        apply_patches = ()
+
+    if fmt is not None:
+        if f := FORMAT_REGISTRY.get(fmt, None):
+            try:
+                return f(
+                    path,
+                    patches=apply_patches,
+                    autopatch=autopatch,
+                )
+            except (OSError, IOError):
+                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+                ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+            except FRITException:
+                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+                ctx.exit(ExitStatus.BAD_ROM)
+        else:
+            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized ROM format')
+            ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    try:
+        match FORMAT_REGISTRY.detect_format(path, patches=apply_patches, autopatch=autopatch):
+            case []:
+                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(_, FormatMatch.UNDETECTABLE), *_]:
+                log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {path}: the archive has no default member')
+                ctx.exit(ExitStatus.AUTODETECTION_FAILED)
+            case [(Format, _)]:
+                f = Format
+            case formats:
+                click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                f = FORMAT_REGISTRY[click.prompt(
+                    'Select format to use',
+                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
+                    show_choices=True,
+                )]
+
+        try:
+            return f(
+                path,
+                patches=apply_patches,
+                autopatch=autopatch,
+            )
+        except FRITException:
+            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')
+            ctx.exit(ExitStatus.BAD_ROM)
+    except (OSError, IOError):
+        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

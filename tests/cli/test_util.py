@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 def test_runtime_imports() -> None:
     '''Runtime dependencies MUST be deferred on 3.15+, with type-only imports absent.'''
-    source = Path(__file__).parents[2] / 'frit' / 'cli' / 'util.py'
+    source = Path(__file__).parents[2] / 'packages' / 'frit-cli' / 'frit' / 'cli' / 'util.py'
     script = '''
 import importlib.util
 import sys

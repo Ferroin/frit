@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.rom.info',
     'frit.cli.util',
-    'frit.formats.nintendo.nes',
+    'frit.core.formats.nintendo.nes',
     'pytest',
     'types',
     'typing',
@@ -27,7 +27,7 @@ from click.testing import CliRunner
 import frit.cli.rom.info as info_module
 
 from frit.cli.util import ExitStatus
-from frit.formats.nintendo.nes import iNES
+from frit.core.formats.nintendo.nes import iNES
 
 if TYPE_CHECKING:
     from collections.abc import Callable

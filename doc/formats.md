@@ -138,7 +138,7 @@ RUP record `.data` and file `.overflow` properties materialize payload bytes onl
 A bound patch reader snapshots its output on the first nonempty read. RUP then reads that snapshot without rescanning the source;
 `verify(file)` and `apply()` always validate the supplied source again.
 
-Every patch format accepts `limits=PatchLimits(...)`, imported from `frit.file.patch`. The patch size limit applies to every format;
+Every patch format accepts `limits=PatchLimits(...)`, imported from `frit.core.file.patch`. The patch size limit applies to every format;
 the other limits apply to the formats that use the corresponding resource. Defaults allow 1 GiB each of patch and decoded payload,
 8 GiB of output, 64 MiB of normalization input, one million records/container chunks, and 1 MiB per metadata field.
 Each limit MAY be increased or set to `None` to disable it. Limit violations reject the patch or source before the corresponding

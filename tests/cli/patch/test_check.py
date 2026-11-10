@@ -9,7 +9,7 @@ __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.patch.check',
     'frit.cli.util',
-    'frit.file.patch.ups',
+    'frit.core.file.patch.ups',
     'io',
     'pytest',
     'typing',
@@ -25,7 +25,7 @@ from click.testing import CliRunner
 import frit.cli.patch.check as check_module
 
 from frit.cli.util import ExitStatus
-from frit.file.patch.ups import UPSPatch
+from frit.core.file.patch.ups import UPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path

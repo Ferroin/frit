@@ -1,0 +1,158 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Regression tests for runtime availability of declared public exports.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.formats.atari',
+    'frit.core.formats.atari.a7800',
+    'frit.core.types.format',
+    'frit.core.types.frozen',
+    'io',
+    'pytest',
+    'typing',
+)
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.formats.atari import a7800 as a78
+from frit.core.types.format import FormatMatch
+from frit.core.types.frozen import frozendict
+
+if TYPE_CHECKING:
+    from typing import Final
+    from pathlib import Path
+
+    from tests.core.formats.conftest import HeaderFactory
+
+import frit.core.formats.atari.a7800 as format_module
+
+
+def test_public_format_alias() -> None:
+    '''Original imports MUST resolve to the same registered format.'''
+    assert format_module.Atari7800 is format_module.ATARI_7800
+    with pytest.raises(AttributeError, match='has no attribute'):
+        getattr(format_module, 'missing_format')
+
+
+# Field definitions: https://7800.8bitdev.org/index.php/A78_Header_Specification
+@pytest.mark.parametrize('version, valid', ((1, True), (3, True), (4, True), (0, False), (2, False), (255, False)))
+def test_header_versions(version: int, valid: bool) -> None:
+    '''Only supported A78 header revisions MUST validate.'''
+    assert a78._validate_header_version(version)[0] is valid
+
+
+@pytest.mark.parametrize('size, actual, valid', ((0, 128, False), (4096, 4224, True), (4096, 4225, False)))
+def test_rom_size(size: int, actual: int, valid: bool, header_factory: HeaderFactory) -> None:
+    '''Reported size MUST exclude the 128-byte copier header.'''
+    assert a78._a78_validate_rom_size(size, header_factory(frozendict()), BytesIO(b'\0' * actual))[0] is valid
+
+
+@pytest.mark.parametrize('value, expected', (
+    (0, 'NTSC, component, single-region'),
+    (1, 'PAL, component, single-region'),
+    (2, 'NTSC, composite, single-region'),
+    (4, 'NTSC, component, multi-region'),
+    (7, 'PAL, composite, multi-region'),
+    (8, 'Unknown (8)'),
+))
+def test_tv_type(value: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''TV flags MUST independently describe frequency, video output, and region support.'''
+    assert a78._parse_tv_type(header_factory(frozendict({'TV Type': value}))) == expected
+
+
+@pytest.mark.parametrize('mapper, expected', (
+    (0, 'Linear'),
+    (1, 'SuperGame'),
+    (2, 'Activision'),
+    (3, 'Absolute'),
+    (4, 'Souper'),
+    (255, 'Unknown (255)'),
+))
+def test_v4_mapper(mapper: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Mapper codes MUST retain their documented names.'''
+    value = a78._parse_v4_mapper(header_factory(frozendict({'Header Version': 4, 'v4+ Mapper': mapper})))
+    assert str(value) == expected
+
+
+@pytest.mark.parametrize('mapper, options, expected', (
+    (0, 0, ''),
+    (0, 128, 'Bankset ROM'),
+    (0, 1, '16 KiB RAM at 0x4000'),
+    (0, 2, '8 KiB EXRAM/A8 at 0x4000'),
+    (0, 3, '32K EXRAM/M2 at 0x4000'),
+    (1, 0, ''),
+    (1, 128, 'Bankset ROM'),
+    (1, 1, '16 KiB RAM at 0x4000'),
+    (1, 2, '8 KiB EXRAM/A8 at 0x4000'),
+    (1, 3, '32K EXRAM/M2 at 0x4000'),
+    (1, 4, 'EXROM at 0x4000'),
+    (1, 5, 'EXFIX at 0x4000'),
+    (1, 6, '32K EXRAM/X2 at 0x4000'),
+    (2, 0, None),
+))
+def test_mapper_options(mapper: int, options: int, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''Mapper-specific options MUST use the documented bit layout.'''
+    header = header_factory(frozendict({'Header Version': 4, 'v4+ Mapper': mapper, 'v4+ Mapper Options': options}))
+    assert a78._parse_v4_mapper_options(header) == expected
+
+
+@pytest.mark.parametrize('value, expected', (
+    (0, None),
+    (1, 'POKEY at 0x440'),
+    (2, 'POKEY at 0x450'),
+    (3, 'POKEY at 0x450 and 0x440'),
+    (4, 'POKEY at 0x800'),
+    (5, 'POKEY at 0x4000'),
+    (6, 'POKEY at unknown address'),
+    (8, 'YM2151 at 0x460'),
+    (16, 'COVOX at 0x430'),
+    (32, 'ADPCM Audio Stream at 0x420'),
+    (64, 'Unknown Audio Device'),
+))
+def test_audio(value: int, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''Audio bits MUST distinguish supported devices and reserved values.'''
+    assert a78._parse_v4_audio(header_factory(frozendict({'Header Version': 4, 'v4+ Audio': value}))) == expected
+
+
+@pytest.mark.parametrize('value, expected', (
+    (0, None),
+    (1, 'POKEY 1 (at 0x450, 0x800, or 0x4000)'),
+    (2, 'POKEY 2 (at 0x440)'),
+    (4, 'YM2151'),
+    (8, 'Unknown Interrupt'),
+))
+def test_interrupts(value: int, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''Interrupt flags MUST report each device independently.'''
+    assert a78._parse_v4_interrupt(header_factory(frozendict({'Header Version': 4, 'v4+ Interrupt': value}))) == expected
+
+
+def test_pre_v4_fields(header_factory: HeaderFactory) -> None:
+    '''Earlier headers MUST leave v4 extension fields uninterpreted.'''
+    header = header_factory(frozendict({'Header Version': 3}))
+    assert a78._parse_v4_mapper(header) is None
+    assert a78._parse_v4_mapper_options(header) is None
+    assert a78._parse_v4_audio(header) is None
+    assert a78._parse_v4_interrupt(header) is None
+
+
+def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
+    '''Documented A78 offsets MUST parse together in an actual headered cartridge.'''
+    raw = bytearray(0x1080)
+    raw[0] = 4
+    raw[0x1:0x11] = b'ATARI7800'.ljust(16, b'\0')
+    raw[0x11:0x31] = b'SYNTHETIC A78'.ljust(32, b'\0')
+    raw[0x31:0x35] = (0x1000).to_bytes(4, 'big')
+    raw[0x64:0x80] = b'ACTUAL CART DATA STARTS HERE'
+    path = tmp_path / 'synthetic.a78'
+    path.write_bytes(raw)
+    assert a78.Atari7800Headered.file_match(path) == FormatMatch.FULL_MATCH
+    rom = a78.Atari7800Headered(path)
+    assert rom.copier_header['Cart Title'].value == 'SYNTHETIC A78'
+    assert rom.copier_header['ROM Size'].value == 0x1000
+    assert rom['data'].size == 0x1000

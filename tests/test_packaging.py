@@ -1,0 +1,44 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for consistency of the packaging metadata of the frit distributions.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.version',
+    'pathlib',
+    'tomllib',
+    'typing',
+)
+
+import tomllib
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from frit.core.version import VERSION
+
+if TYPE_CHECKING:
+    from typing import Any, Final
+
+PACKAGES: Final = Path(__file__).parents[1] / 'packages'
+
+
+def project_metadata(name: str) -> dict[str, Any]:
+    '''Return the project table from the pyproject.toml file of the named distribution.'''
+    with open(PACKAGES / name / 'pyproject.toml', 'rb') as f:
+        project: dict[str, Any] = tomllib.load(f)['project']
+
+    return project
+
+
+def test_shared_version() -> None:
+    '''Both distributions MUST use the version reported by frit.core.version.'''
+    assert project_metadata('frit-core')['version'] == VERSION
+    assert project_metadata('frit-cli')['version'] == VERSION
+
+
+def test_cli_requires_matching_core() -> None:
+    '''The CLI distribution MUST depend on the release of the core distribution with the same version.'''
+    assert f'frit-core=={VERSION}' in project_metadata('frit-cli')['dependencies']

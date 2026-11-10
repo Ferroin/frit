@@ -63,10 +63,23 @@ when documenting enforceable rules:
 
 ## Repository structure
 
-- Package code is located under `frit/`.
-- ROM format implementations are located under `frit/formats`. Formats should be sorted into modules based on the manufacturer and the
-  associated platform, such as `frit.formats.nintendo.nes` for NES/Famicom formats, or `frit.formats.sony.psx` for PlayStation 1 formats.
-- The test suite is located under `tests/`.
+- The repository is a uv workspace. The root `pyproject.toml` is not a package; it holds the workspace definition, the development
+  dependencies, and the shared linting and testing configuration.
+- The code is split into two independently publishable distributions which share the `frit` namespace package. Each distribution has
+  its own `pyproject.toml`, which holds only its packaging metadata and its own dependencies.
+- The `frit-core` distribution is located under `packages/frit-core/`, with the code for the `frit.core` package under
+  `packages/frit-core/frit/core/`. It contains all package code other than the CLI code.
+- The `frit-cli` distribution is located under `packages/frit-cli/`, with the code for the `frit.cli` package under
+  `packages/frit-cli/frit/cli/`. It contains the CLI code and depends on `frit-core`. Code in `frit.core` MUST NOT import from `frit.cli`.
+- The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by both distributions.
+- Dependencies MUST be declared by each distribution that imports them directly.
+- Both distributions MUST use the same version, which MUST match `frit.core.version.VERSION`, and `frit-cli` MUST depend on exactly
+  that version of `frit-core`.
+- ROM format implementations are located under `packages/frit-core/frit/core/formats`. Formats should be sorted into modules based on the
+  manufacturer and the associated platform, such as `frit.core.formats.nintendo.nes` for NES/Famicom formats, or
+  `frit.core.formats.sony.psx` for PlayStation 1 formats.
+- The test suite is located under `tests/`, and is shared by both distributions. Tests for `frit.core` are located under `tests/core/`,
+  and tests for `frit.cli` are located under `tests/cli/`.
 - Documentation for user-facing APIs is located under `doc/`.
 - The only current user-facing API is the CLI interface.
 - Documentation for developer-facing APIs is located within docstrings and comments in the Python code itself.
@@ -173,15 +186,17 @@ when documenting enforceable rules:
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
 - Tests SHOULD be grouped into modules based on which module they are testing. The individual test modules SHOULD be named `test_*.py`, where
   the `*` is replaced with the base name of the file containing the module the test file contains tests for. The directory structure under
-  `tests/` SHOULD mirror that under `frit/` so that test modules are organized hierarchically in the same manner as the main package.
+  `tests/` SHOULD mirror that of the `frit` namespace package so that test modules are organized hierarchically in the same manner as the
+  package code.
 - All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`.
   Smaller binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
   uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to comply
   with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
 - Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for this purpose in
   `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
-- When temporary storage of data in a file-like object is required, `frit.file.tempfile.SpooledCompressedTempFile()` SHOULD be used.
-- When copying data between two file-like objects, `frit.util.copy_file_data()` SHOULD be used.
+- When temporary storage of data in a file-like object is required, `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be
+  used.
+- When copying data between two file-like objects, `frit.core.util.copy_file_data()` SHOULD be used.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a dedicated file for shared helper code.
 
 ## Handling dependencies and version compatibility

@@ -1,0 +1,44 @@
+[project]
+name = "frit-core"
+# The version MUST match the version of frit-cli and `frit.core.version.VERSION`.
+version = "0.0.1"
+description = "Ferroin's ROM Inspection Tool (core library)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md"]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+    "frozendict ~=2.5.1 ; python_version < \"3.15\"",
+    "py7zr ~=1.1.4",
+    "pyyaml ~=6.0.3",
+    "rarfile ~=4.5",
+    "pycountry (>=26.2.16,<27.0.0)",
+]
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[project.optional-dependencies]
+libarchive = [
+    "python-libarchive~=4.2.1"
+]
+chd = [
+    "av~=19.0.2"
+]
+
+[tool.uv.build-backend]
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+module-name = "frit.core"
+module-root = ""
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

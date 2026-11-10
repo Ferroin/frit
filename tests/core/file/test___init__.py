@@ -1,0 +1,449 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.file.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'concurrent.futures',
+    'frit.core.file',
+    'frit.core.file.patch',
+    'frit.core.file.patch.bps',
+    'frit.core.file.patch.ips',
+    'frit.core.file.patch.ups',
+    'frit.core.types.exceptions',
+    'frit.core.types.format',
+    'gc',
+    'io',
+    'os',
+    'pytest',
+    'threading',
+    'typing',
+)
+
+import gc
+import os
+
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from threading import Event, Thread
+from typing import TYPE_CHECKING, Final, cast
+
+import pytest
+
+import frit.core.file as export_module
+
+from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file
+from frit.core.file.patch import load_patch
+from frit.core.file.patch.bps import BPSPatch
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.file.patch.ups import UPSPatch
+from frit.core.types.exceptions import SoftPatchFailed
+from frit.core.types.format import FormatMatch
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Any, Self
+
+    from frit.core.file.node import Node
+    from frit.core.file.patch import Patch
+    from frit.core.file.patch.base import CreatablePatch
+    from frit.core.types.file import ROBinaryFile
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
+
+
+def test_file_lock_exception(tmp_path: Path) -> None:
+    '''Exceptions MUST release file keys so retrying can succeed.'''
+    key = (tmp_path, (), False)
+    with pytest.raises(ValueError):
+        with export_module.__of_lock(key):
+            raise ValueError('failure')
+    with export_module.__of_lock(key):
+        pass
+
+
+def test_file_lock_contention(tmp_path: Path) -> None:
+    '''A waiting file opener MUST be released after an exception.'''
+    key = (tmp_path, (), False)
+    waiting = Event()
+
+    def acquire() -> None:
+        waiting.set()
+        with export_module.__of_lock(key):
+            pass
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with pytest.raises(ValueError):
+            with export_module.__of_lock(key):
+                future = pool.submit(acquire)
+                assert waiting.wait(5)
+                assert not future.done()
+                with export_module.__of_lock((tmp_path / 'other', (), False)):
+                    pass
+                raise ValueError('failure')
+        future.result(timeout=5)
+
+
+@pytest.mark.parametrize('patch_type, suffix', (
+    (IPSPatch, '.ips'),
+    (UPSPatch, '.ups'),
+    (BPSPatch, '.bps'),
+))
+def test_open_file_patch_path(patch_type: type[CreatablePatch], suffix: str, tmp_path: Path) -> None:
+    '''Patch paths MUST be detected and applied regardless of format matcher order.'''
+    source = bytes(range(16))
+    target = bytes(reversed(source))
+    rom = tmp_path / 'game.bin'
+    rom.write_bytes(source)
+    patch = tmp_path / f'game{suffix}'
+    patch.write_bytes(patch_type.generate(BytesIO(source), BytesIO(target)))
+    info = export_module.open_file(rom, patches=(patch,))
+    assert info.file.read() == target
+    assert len(info.patches) == 1
+    assert isinstance(info.patches[0], patch_type)
+
+
+DATA: Final = bytes(range(64))
+
+
+@pytest.fixture
+def data_file(tmp_path: Path) -> Path:
+    '''A file with distinct byte values at each offset, absent from the open_file() cache.'''
+    path = tmp_path / 'data.bin'
+    path.write_bytes(DATA)
+    return path
+
+
+def cached_state(path: Path) -> export_module._OpenFileState:
+    '''Return the cached shared state for a plain open_file() of path.'''
+    return export_module._OPEN_FILE_CACHE[(path, (), False)][0]
+
+
+def test_open_file_independent(data_file: Path) -> None:
+    '''Each open_file() result MUST have its own file objects, positions, and closed state.'''
+    first = open_file(data_file)
+    second = open_file(data_file)
+    assert first is not second
+    assert first.file is not second.file
+    assert isinstance(first.file, SharedFileView)
+    first.file.seek(10)
+    assert second.file.read(4) == DATA[:4]
+    assert first.file.read(2) == DATA[10:12]
+    assert first.unpatched_file.read(1) == DATA[:1]
+
+    with first:
+        pass
+
+    assert first.closed
+    assert first.unpatched_file.closed
+
+    with pytest.raises(ValueError):
+        first.file.read()
+
+    assert not second.closed
+    assert second.file.read(1) == DATA[4:5]
+    assert open_file(data_file).file.read() == DATA
+
+
+def test_patch_close_independent(tmp_path: Path) -> None:
+    '''Closing a patch loaded from an open_file() result MUST NOT affect other results.'''
+    path = tmp_path / 'test.ips'
+    path.write_bytes(b'PATCH' + bytes((0, 0, 0, 0, 1)) + b'X' + b'EOF')
+    other = open_file(path)
+    load_patch(open_file(path), IPSPatch).close()
+    assert other.file.read() == path.read_bytes()
+
+
+def test_patch_file_released(tmp_path: Path) -> None:
+    '''Loading a patch for open_file() MUST NOT keep a view of the patch file open.'''
+    source, target = bytes(range(16)), bytes(reversed(range(16)))
+    rom = tmp_path / 'game.bin'
+    rom.write_bytes(source)
+    patch = tmp_path / 'game.bps'
+    patch.write_bytes(BPSPatch.generate(BytesIO(source), BytesIO(target)))
+    info = open_file(rom, patches=(patch,))
+    state = cached_state(patch)
+    del export_module._OPEN_FILE_CACHE[(patch, (), False)]
+    assert state.closed
+    assert info.file.read() == target
+
+
+def test_view_seek(data_file: Path) -> None:
+    '''Views MUST implement standard seek semantics against the stream size.'''
+    view = open_file(data_file).file
+    assert str(view.name) == str(data_file)
+    assert view.seek(8) == 8
+    assert view.seek(4, os.SEEK_CUR) == 12
+    assert view.tell() == 12
+    assert view.seek(-4, os.SEEK_END) == 60
+    assert view.read() == DATA[60:]
+    assert view.seek(100) == 100
+    assert view.read(4) == b''
+    assert view.tell() == 100
+
+    with pytest.raises(ValueError):
+        view.seek(-1)
+
+    with pytest.raises(ValueError):
+        view.seek(0, 3)
+
+    view.close()
+
+    for operation in (view.tell, view.read, lambda: view.seek(0)):
+        with pytest.raises(ValueError):
+            operation()
+
+
+def test_evicted_view_usable(data_file: Path) -> None:
+    '''An open result MUST remain readable after its cache entry is evicted.'''
+    info = open_file(data_file)
+    state = cached_state(data_file)
+
+    for idx in range(export_module._OPEN_FILE_CACHE.maxsize):
+        other = data_file.with_name(f'other{idx}.bin')
+        other.write_bytes(b'x')
+        open_file(other).close()
+
+    assert (data_file, (), False) not in export_module._OPEN_FILE_CACHE
+    assert not state.closed
+    assert info.file.read() == DATA
+    info.close()
+    assert state.closed
+
+
+def test_deleted_views_close_streams(data_file: Path) -> None:
+    '''Deleting every result of an evicted entry MUST close its streams without waiting for garbage collection.'''
+    info = open_file(data_file)
+    state = cached_state(data_file)
+    stream = state.unpatched_file
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    enabled = gc.isenabled()
+    gc.disable()
+
+    try:
+        assert not stream.closed
+        del info
+        assert stream.closed
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def test_closed_views_close_streams(data_file: Path) -> None:
+    '''Closing the last view of an evicted entry MUST close its streams even while the view still exists.'''
+    first = open_file(data_file)
+    second = open_file(data_file)
+    state = cached_state(data_file)
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    first.close()
+    first.close()
+    first.file.close()
+    assert not state.closed
+    assert second.file.read(2) == DATA[:2]
+    second.close()
+    assert state.unpatched_file.closed
+    assert second.file.closed
+
+
+def test_cached_streams_reused(data_file: Path) -> None:
+    '''Closing every view of a cached entry MUST keep its streams open for reuse.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    assert not state.closed
+
+    with open_file(data_file) as info:
+        assert cached_state(data_file) is state
+        assert info.file.read(3) == DATA[:3]
+
+
+def test_closed_cache_entry_replaced(data_file: Path) -> None:
+    '''A cache entry whose streams were closed externally MUST be replaced.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    state.file.close()
+    info = open_file(data_file)
+    assert cached_state(data_file) is not state
+    assert info.file.read() == DATA
+
+
+def test_concurrent_views(data_file: Path) -> None:
+    '''Concurrent reads through different views of one stream MUST each return the bytes at their own position.'''
+    def worker(offset: int) -> bool:
+        view = open_file(data_file).file
+
+        for _ in range(200):
+            view.seek(offset)
+
+            if view.read(4) != DATA[offset:offset + 4]:
+                return False
+
+        return True
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        assert all(executor.map(worker, range(0, 64, 4)))
+
+
+class _Closable:
+    '''Minimal stream or patch stand-in that records close() calls and can fail them.'''
+    __slots__ = ('calls', 'closed', 'fail')
+
+    def __init__(self: Self, *, closed: bool = False, fail: bool = False) -> None:
+        self.calls = 0
+        self.closed = closed
+        self.fail = fail
+
+    def close(self: Self) -> None:
+        self.calls += 1
+
+        if self.fail:
+            raise OSError('simulated close failure')
+
+        self.closed = True
+
+
+def test_close_streams_errors() -> None:
+    '''Closing shared streams MUST skip closed objects and close everything else despite OSError.'''
+    closed_patch, failing_patch = _Closable(closed=True), _Closable(fail=True)
+    failing_file, unpatched = _Closable(fail=True), _Closable()
+    export_module._close_streams(
+        cast('ROBinaryFile', failing_file),
+        cast('ROBinaryFile', unpatched),
+        cast('tuple[Patch, ...]', (closed_patch, failing_patch)),
+    )
+    assert (closed_patch.calls, failing_patch.calls, failing_file.calls, unpatched.calls) == (0, 1, 1, 1)
+    assert unpatched.closed
+
+
+def test_open_file_reentrant(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A nested open_file() of the same key from within open_file() MUST NOT deadlock.'''
+    real_get_node = export_module.get_node
+    entered = Event()
+    nested: list[FileObjectInfo] = []
+
+    def get_node(path: Path) -> Node:
+        if not entered.is_set():
+            entered.set()
+            nested.append(open_file(path))
+
+        return real_get_node(path)
+
+    monkeypatch.setattr(export_module, 'get_node', get_node)
+    result: list[FileObjectInfo] = []
+    thread = Thread(target=lambda: result.append(open_file(data_file)), daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert len(nested) == 1
+    assert result[0].file.read() == DATA
+    assert nested[0].file.read() == DATA
+
+
+@pytest.mark.parametrize('kind', ('unknown', 'multiple', 'invalid'))
+def test_soft_patch_failure_messages(kind: str, data_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Softpatch failures MUST name the offending patch.'''
+    patch = tmp_path / 'unknown.dat'
+    patch.write_bytes(b'not a patch')
+    spec: object = patch
+    match kind:
+        case 'unknown':
+            message = f'Could not determine format of {patch} patch file'
+        case 'multiple':
+            registry = export_module.patch.REGISTRY
+            original = type(registry).detect_format
+            both = [(IPSPatch, FormatMatch.FULL_MATCH), (UPSPatch, FormatMatch.FULL_MATCH)]
+            monkeypatch.setattr(type(registry), 'detect_format', lambda self, file: both if self is registry else original(self, file))
+            message = f'Multiple patch formats match {patch}'
+        case _:
+            spec = 42
+            message = 'Invalid patch specification: 42'
+
+    with pytest.raises(SoftPatchFailed) as error:
+        open_file(data_file, patches=cast('tuple[Path]', (spec,)))
+
+    assert str(error.value) == message
+
+
+def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An entry evicted by another thread after it was looked up MUST be replaced rather than fail.'''
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    original = export_module._new_info
+    evicted = False
+
+    def evict_then_create(*args: Any) -> FileObjectInfo:
+        nonlocal evicted
+
+        if not evicted:
+            # Simulate another thread evicting the entry, which closes its unused streams.
+            evicted = True
+            del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+
+        return original(*args)
+
+    monkeypatch.setattr(export_module, '_new_info', evict_then_create)
+
+    with open_file(data_file) as info:
+        assert evicted
+        assert state.closed
+        assert cached_state(data_file) is not state
+        assert info.file.read() == DATA
+
+
+def test_file_source(tmp_path: Path) -> None:
+    '''Views from open_file() MUST identify their path, on-disk state, patches, and autopatching, and other objects MUST have no source.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+    patch = tmp_path / 'change.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(b'abcd'), BytesIO(b'abce')))
+
+    with open_file(path) as plain, open_file(path, patches=(patch,)) as patched:
+        plain_source = file_source(plain.file)
+        assert plain_source is not None
+        assert plain_source[0] == path
+        assert plain_source[2:] == ((), False)
+        assert file_source(patched.file) == (path, plain_source[1], (patch,), False)
+        assert file_source(patched.unpatched_file) == plain_source
+        assert cast(SharedFileView, patched.file).source == file_source(patched.file)
+
+    assert file_source(BytesIO(b'abcd')) is None
+
+
+def test_file_source_tracks_disk_state(tmp_path: Path) -> None:
+    '''Rewriting a file MUST change the source of views opened afterwards.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+
+    with open_file(path) as before:
+        first = file_source(before.file)
+
+    path.write_bytes(b'abcdef')
+    os.utime(path, ns=(0, 0))
+    export_module._OPEN_FILE_CACHE.clear()
+
+    with open_file(path) as after:
+        assert file_source(after.file) != first
+
+
+def test_sourced_file_wrapper(tmp_path: Path) -> None:
+    '''Wrappers implementing SourcedFile MUST report the source they declare.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+
+    with open_file(path) as info:
+        source = file_source(info.file)
+
+        class Wrapper:
+            __slots__ = ()
+
+            @property
+            def data_source(self: Wrapper) -> FileSource | None:
+                return source
+
+        assert isinstance(Wrapper(), SourcedFile)
+        assert file_source(Wrapper()) == source

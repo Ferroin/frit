@@ -1,0 +1,181 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Container plugins for 7-Zip archives.
+
+   frit provides two plugins for reading 7-Zip archives:
+
+   - SevenZip: Based on py7zr, lacks support for a few features (notably
+     BCJ2 filters), marginally slower in some cases, always available.
+   - LibArchiveSevenZip: Based on libarchive.
+
+   The LibArchiveSevenZip plugin is preferred when available, as it
+   provides more complete support for the format as well as being
+   marginally faster in a number of cases.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file.node',
+    'frit.core.file.tempfile',
+    'frit.core.types.frozen',
+    'py7zr',
+    'typing',
+)
+
+from typing import TYPE_CHECKING, Final, Self, cast
+
+import py7zr
+
+from ..node import Archive
+from ..tempfile import SpooledCompressedTempFile
+from ...types.frozen import frozendict
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+
+class _7zIO(py7zr.Py7zIO):
+    __slots__ = (
+        '__file',
+    )
+
+    def __init__(self: Self, file: SpooledCompressedTempFile) -> None:
+        self.__file = file
+
+    def write(self: Self, data: bytes | bytearray) -> int:
+        return self.__file.write(bytes(data))
+
+    def read(self: Self, size: int | None = None) -> bytes:
+        if size is None:
+            size = -1
+
+        return self.__file.read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        return self.__file.seek(offset, whence)
+
+    def flush(self: Self) -> None:
+        self.__file.flush()
+
+    def size(self: Self) -> int:
+        cur = self.__file.tell()
+        ret = self.__file.seek(0, 2)
+        self.__file.seek(cur, 0)
+        return ret
+
+
+class _Factory(py7zr.WriterFactory):
+    '''Writer factory that accepts only the requested archive member.'''
+    __slots__ = (
+        '__file',
+        '__member',
+    )
+
+    def __init__(self: Self, file: SpooledCompressedTempFile, member: str) -> None:
+        self.__file = file
+        self.__member = member
+
+    def create(self: Self, filename: str) -> _7zIO:
+        if filename != self.__member:
+            raise RuntimeError(f'Unexpected 7-Zip member extracted: {filename}')
+
+        return _7zIO(self.__file)
+
+
+class SevenZip(
+    Archive,
+    name='7-zip archive',
+    id='7z-py7zr',
+    aliases=frozenset({
+        '7-zip-py7zr',
+        '7zip-py7zr',
+    }),
+    file_extensions=frozenset({
+        '.7z',
+    }),
+    priority=1000,
+):
+    '''py7zr-based container class for 7-Zip archives.'''
+    __slots__ = (
+        '__names',
+    )
+
+    def __init__(self: Self, path: Path) -> None:
+        super().__init__(path)
+
+        with self._handle() as handle:
+            # py7zr lists directories without the trailing slash used by other
+            # archive backends, so map conventional member names to py7zr entries.
+            self.__names = frozendict({
+                f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
+                for entry in cast(py7zr.SevenZipFile, handle).list()
+            })
+
+    def _open_handle(self: Self) -> py7zr.SevenZipFile:
+        return py7zr.SevenZipFile(self.path, mode='r')
+
+    @staticmethod
+    def _close_handle(handle: object) -> None:
+        cast(py7zr.SevenZipFile, handle).close()
+
+    @property
+    def members(self: Self) -> Sequence[str]:
+        '''Archive members, with a trailing slash on directory entries.'''
+        return tuple(self.__names)
+
+    def open_member(self: Self, member: str) -> SpooledCompressedTempFile:
+        '''Extract one member into a temporary file positioned at its start.
+
+           Directory members produce an empty file.'''
+        name, directory = self.__names[member]
+        ret = SpooledCompressedTempFile()
+
+        if directory:
+            return ret
+
+        try:
+            with self._handle() as handle:
+                archive = cast(py7zr.SevenZipFile, handle)
+
+                try:
+                    archive.reset()
+                    archive.extract(targets=[name], factory=_Factory(ret, name))
+                finally:
+                    # py7zr requires a reset before the archive can be read again.
+                    archive.reset()
+
+            ret.seek(0)
+        except BaseException:
+            ret.close()
+            raise
+
+        return ret
+
+    @classmethod
+    def _structure_match(cls: type[SevenZip], path: Path) -> bool:
+        return py7zr.is_7zfile(path)
+
+
+try:
+    from ._libarchive import LibArchive
+
+    class LibArchiveSevenZip(
+        LibArchive,
+        name='7-Zip archive',
+        id='7z-libarchive',
+        aliases=frozenset({
+            '7-zip-libarchive',
+            '7zip-libarchive',
+        }),
+        file_extensions=frozenset({
+            '.7z',
+        }),
+        libarchive_format='7zip',
+        priority=900,
+    ):
+        '''Libarchive-based container class for 7-Zip archives.'''
+        __slots__ = ()
+except ImportError:
+    pass

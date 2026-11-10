@@ -10,7 +10,7 @@ __lazy_modules__: Final = (
     'errno',
     'frit.cli.rom.format',
     'frit.cli.util',
-    'frit.registry',
+    'frit.core.registry',
     'pytest',
     'tests.helpers',
     'typing',
@@ -29,7 +29,7 @@ from click.testing import CliRunner
 import frit.cli.rom.format as format_module
 
 from frit.cli.util import ExitStatus
-from frit.registry import FORMAT_REGISTRY
+from frit.core.registry import FORMAT_REGISTRY
 
 from ...helpers import ambiguous_archive
 

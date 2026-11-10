@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click.testing', 'errno', 'frit.cli.patch.format', 'frit.cli.util', 'frit.file.patch', 'pytest', 'typing', 'yaml',
+    'click.testing', 'errno', 'frit.cli.patch.format', 'frit.cli.util', 'frit.core.file.patch', 'pytest', 'typing', 'yaml',
 )
 
 import errno
@@ -22,7 +22,7 @@ import frit.cli.patch.format as format_module
 
 from frit.cli.patch.format import FORMAT_CMD, detect, format_info
 from frit.cli.util import ExitStatus
-from frit.file.patch import REGISTRY
+from frit.core.file.patch import REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path
