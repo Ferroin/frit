@@ -642,6 +642,19 @@ def _parse_snes_reset_vector(header: BaseHeader) -> int:
     )[0])
 
 
+def _validate_snes_reset_vector(value: int) -> ValidationStatus:
+    '''Validate the reset vector from an SNES header.
+
+       The CPU always starts in 6502 mode in bank 0x00, so the reset
+       vector must point into the ROM area at 0x8000-0xFFFE. Some games
+       place a short boot routine in the unused exception vector slots
+       at the end of this area, so the full range is accepted.'''
+    if value in range(0x8000, 0xffff):
+        return (True, '')
+
+    return (False, 'Reset vector is outside of the range 0x8000-0xFFFE')
+
+
 def _snes_extended_header_parser[T](func: Callable[[BaseHeader], T]) -> Callable[[BaseHeader], T | None]:
     '''Decorator to wrap parsers for SNES extended header fields.'''
     def f(header: BaseHeader) -> T | None:
@@ -847,7 +860,7 @@ class SNESCartHeader(
         HeaderDataMeta(
             name='Reset Vector',
             parser=_parse_snes_reset_vector,
-            validator=lambda x: (True, '') if x in range(0x8000, 0xFFBC) else (False, 'Reset vector points outside of ROM data'),
+            validator=_validate_snes_reset_vector,
             must_validate=True,
         ),
         HeaderDataMeta(
@@ -929,7 +942,8 @@ class SNESCartHeader(
        - The ROM speed and memory map mode byte is correct based on the
          location of the header within the file.
        - The reset vector in the interrupt vectors points to a location
-         within ROM data (that is, it has a value of at least 0x8000).
+         within ROM data in bank 0x00 (that is, it is in the range
+         0x8000-0xFFFE).
        - The specified ROM size is at least as large as the file size
          (minus any header).
        - Both the specified ROM size and specified RAM size are no

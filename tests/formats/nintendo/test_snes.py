@@ -287,3 +287,19 @@ def test_retroachievements_hash(headered: bool, chunk_size: int) -> None:
     for index in range(0, len(raw), chunk_size):
         state.update(raw[index:index + chunk_size])
     assert state.value == hashlib.md5(payload, usedforsecurity=False).hexdigest()
+
+
+# Valid entry points are documented as 8000h..FFFEh at https://problemkaputt.de/fullsnes.htm.
+@pytest.mark.parametrize('vector, valid', (
+    (0x7fff, False),
+    (0x8000, True),
+    (0xffbc, True),
+    (0xffe0, True),
+    (0xfff0, True),
+    (0xfff2, True),
+    (0xfffe, True),
+    (0xffff, False),
+))
+def test_reset_vector_range(vector: int, valid: bool) -> None:
+    '''Reset vectors MUST be accepted anywhere in the documented 0x8000-0xFFFE range, including the unused vector slots.'''
+    assert snes._validate_snes_reset_vector(vector)[0] is valid
