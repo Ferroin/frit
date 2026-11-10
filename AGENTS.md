@@ -101,6 +101,8 @@ The repository is a uv workspace containing independently publishable distributi
 - Extension modules MUST be built against CPython's Limited API for the minimum supported Python version and tagged as `abi3`, so that one
   wheel per platform serves every supported version. They MUST NOT use any C API outside of it, and their file name MUST use a suffix that
   every supported version recognizes for the stable ABI.
+- Each `frit.native` distribution MUST carry a `[tool.cibuildwheel]` configuration that builds and tests its wheels. The `test-sources` in
+  it MUST be exactly the test directory of the package and the files listed in the docstring of its `conftest.py`.
 - Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or `frit.core.formats.sony.psx`. A
   new format manufacturer MUST get a new label in the labeling configuration.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.

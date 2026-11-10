@@ -21,7 +21,12 @@ git submodule update --init --recursive
 The build additionally requires a C compiler and CMake 3.26 or newer, and nothing else from the system.
 
 The extension is built against the stable ABI of CPython 3.14, so a single wheel per platform works with every
-supported Python version.
+supported Python version. Release wheels are built and tested with [cibuildwheel](https://cibuildwheel.pypa.io/),
+which has to be run from the root of the repository:
+
+```sh
+cibuildwheel packages/frit-native-archive
+```
 
 ## Licensing
 
