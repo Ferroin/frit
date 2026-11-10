@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, parse_ascii, parse_decode, validate_via_header_regex
+from ...rom.header.core import BaseHeader, FixedHeader
+from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
@@ -34,11 +34,19 @@ PKMN_MINI_HEADER_REGEX: Final = re.compile(rb'''
 MN                  # Header start marker
 .{162}              # Interrupt table
 NINTENDO            # Copyright logo
-[ -~]{4}            # Game ID
-[ -~\xa1-\xdf]{1,12}\0{0,11} # Game title (ASCII or half-width katakana)
+[ -~]{2}([ -~]{2}|[ -~]\0|\0{2}) # Game ID (last 2 bytes may be NUL padding)
+[ -~\xa1-\xdf]{1,12}[\0\xff]{0,11} # Game title (ASCII or half-width katakana, padded with NUL or 0xFF)
 2P                  # Header end marker
 [\0\xff]{18}        # Padding
 ''', re.VERBOSE | re.DOTALL)
+
+
+def _parse_game_title(header: BaseHeader) -> str:
+    '''Parse the game title from a Pokemon Mini header.
+
+       Trailing NUL and 0xFF padding is removed, and the remainder is
+       decoded as Shift-JIS to support half-width katakana titles.'''
+    return header.fields.get_value(bytes, 'Game Title').rstrip(b'\0\xff').decode('shift_jis').rstrip()
 
 
 class MiniHeader(
@@ -103,7 +111,7 @@ class MiniHeader(
         ),
         HeaderDataMeta(
             name='Game Title',
-            parser=parse_decode('shift_jis', 'Game Title'),
+            parser=_parse_game_title,
         ),
         HeaderDataMeta(
             name='2P Marker',
@@ -128,8 +136,10 @@ class MiniHeader(
          reset vector).
        - 8 ASCII bytes spelling 'NINTENDO', which appears to be checked
          by the system boot ROM.
-       - 4 ASCII bytes which comprise the game ID.
-       - 12 bytes for a zero-padded game title. Titles of Japanese
+       - 4 ASCII bytes which comprise the game ID. Some homebrew images
+         use a 2 or 3 character ID padded with NUL bytes.
+       - 12 bytes for a zero-padded game title. Some homebrew images pad
+         the title with 0xFF instead of 0x00. Titles of Japanese
          releases use single-byte half-width katakana (0xA1-0xDF) in
          addition to ASCII, so titles are decoded as Shift-JIS.
        - 2 ASCII bytes, always ‘2P’, which also appears to be checked
