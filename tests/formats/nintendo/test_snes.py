@@ -148,20 +148,55 @@ def test_swc_sram_sizes(code: int, expected: int, header_factory: HeaderFactory)
     assert snes._parse_swc_sram_size(header) == expected
 
 
-@pytest.mark.parametrize('code, mode, offset', (
-    (0, snes.SNESMapMode.LoROM, 32688),
-    (1, snes.SNESMapMode.HiROM, 65456),
-    (3, snes.SNESMapMode.SA1, 32688),
-    (5, snes.SNESMapMode.ExHiROM, 4259760),
-    (2, snes.SNESMapMode.UNKNOWN, 0),
+def _map_mode_fields(raw: int) -> frozendict[str, frozendict[str, int | bool]]:
+    '''Split a raw ROM speed and map mode byte into the header subfields.'''
+    return frozendict({'ROM Speed & Map Mode': frozendict({
+        'Fixed Value': raw >> 5,
+        'ROM Speed': bool(raw & 0x10),
+        'Map Mode': raw & 0x0f,
+    })})
+
+
+# Documented map mode values follow https://problemkaputt.de/fullsnes.htm. Treating other ASCII characters as LoROM is not
+# documented there, so those cases follow the implementation.
+@pytest.mark.parametrize('raw, mode, offset', (
+    (0x20, snes.SNESMapMode.LoROM, 0x7fb0),
+    (0x30, snes.SNESMapMode.LoROM, 0x7fb0),
+    (0x21, snes.SNESMapMode.HiROM, 0xffb0),
+    (0x31, snes.SNESMapMode.HiROM, 0xffb0),
+    (0x22, snes.SNESMapMode.SDD1, 0x7fb0),
+    (0x32, snes.SNESMapMode.SDD1, 0x81b0),
+    (0x23, snes.SNESMapMode.SA1, 0x7fb0),
+    (0x25, snes.SNESMapMode.ExHiROM, 0x40ffb0),
+    (0x2a, snes.SNESMapMode.SPC7110, 0xffb0),
+    (0x3a, snes.SNESMapMode.SPC7110, 0x101b0),
+    (0x53, snes.SNESMapMode.LoROM, 0x7fb0),
+    (0x44, snes.SNESMapMode.LoROM, 0x81b0),
+    (0x24, snes.SNESMapMode.LoROM, 0x7fb0),
 ))
-def test_map_modes(code: int, mode: snes.SNESMapMode, offset: int, header_factory: HeaderFactory) -> None:
+def test_map_modes(raw: int, mode: snes.SNESMapMode, offset: int, header_factory: HeaderFactory) -> None:
     '''Map-mode values MUST agree with the location of the internal cartridge header.'''
-    fields = frozendict({'ROM Speed & Map Mode': frozendict({'Map Mode': code})})
+    fields = _map_mode_fields(raw)
     header = header_factory(fields, offset=offset)
     assert snes._parse_snes_map_mode(header) is mode
-    assert snes._validate_snes_map_mode(mode, header, BytesIO())[0] is (code != 2)
+    assert snes._validate_snes_map_mode(mode, header, BytesIO())[0] is True
     assert snes._validate_snes_map_mode(mode, header_factory(fields, offset=0x1234), BytesIO())[0] is False
+
+
+@pytest.mark.parametrize('raw', (0x53, 0x44, 0x24))
+def test_ascii_map_mode_requires_lorom_location(raw: int, header_factory: HeaderFactory) -> None:
+    '''ASCII characters in the map mode byte MUST only be accepted at the LoROM header locations.'''
+    for offset in (0xffb0, 0x101b0, 0x40ffb0, 0x4101b0):
+        header = header_factory(_map_mode_fields(raw), offset=offset)
+        assert snes._validate_snes_map_mode(snes._parse_snes_map_mode(header), header, BytesIO())[0] is False
+
+
+@pytest.mark.parametrize('raw', (0x00, 0x1f, 0x7f, 0x80, 0xff))
+def test_unknown_map_modes(raw: int, header_factory: HeaderFactory) -> None:
+    '''Map mode bytes that are neither documented values nor printable ASCII MUST be unknown and fail validation.'''
+    header = header_factory(_map_mode_fields(raw), offset=0x7fb0)
+    assert snes._parse_snes_map_mode(header) is snes.SNESMapMode.UNKNOWN
+    assert snes._validate_snes_map_mode(snes.SNESMapMode.UNKNOWN, header, BytesIO())[0] is False
 
 
 @pytest.mark.parametrize('code, flags', (

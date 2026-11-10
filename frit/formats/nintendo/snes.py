@@ -66,7 +66,7 @@ SWC_HEADER_REGEX: Final = re.compile(rb'''
 SNES_CART_HEADER_REGEX: Final = re.compile(rb'''
 .{16}                          # Extended header data
 [ -~]{20}[ -~\0]               # Cartridge title
-[\x20\x21\x23\x25\x30\x31\x35] # ROM speed and memory map mode
+[\x20-\x7e]                    # ROM speed and memory map mode, or the last character of a 22 character title
 .                              # Chipset
 [\x01-\x0e]                    # ROM size
 .{8}                           # Assorted header fields
@@ -305,8 +305,10 @@ class SNESMapMode(StrEnum):
     __slots__ = ()
     LoROM = 'LoROM'
     HiROM = 'HiROM'
+    SDD1 = 'LoROM + S-DD1'
     SA1 = 'SA-1'
     ExHiROM = 'ExHiROM'
+    SPC7110 = 'HiROM + SPC7110'
     UNKNOWN = 'Unknown'
 
 
@@ -388,20 +390,35 @@ class SNESRegion(StrEnum):
 
 
 def _parse_snes_map_mode(header: BaseHeader) -> SNESMapMode:
-    '''Parse the map mode from an SNES header.'''
+    '''Parse the map mode from an SNES header.
+
+       Documented map mode values have the upper three bits set to 001.
+       Some cartridges have a 22 character title, which overwrites the
+       map mode byte with the last character of the title. Any other
+       printable ASCII value is therefore treated as indicating LoROM,
+       which only validates if the header is in the LoROM location.'''
+    fixed = header.fields.get_value(int, 'ROM Speed & Map Mode', 'Fixed Value')
+    speed = header.fields.get_value(bool, 'ROM Speed & Map Mode', 'ROM Speed')
     mode = header.fields.get_value(int, 'ROM Speed & Map Mode', 'Map Mode')
 
-    match mode:
-        case 0x0:
-            return SNESMapMode.LoROM
-        case 0x1:
-            return SNESMapMode.HiROM
-        case 0x3:
-            return SNESMapMode.SA1
-        case 0x5:
-            return SNESMapMode.ExHiROM
-        case _:
-            return SNESMapMode.UNKNOWN
+    if fixed == 0x1:
+        match mode:
+            case 0x0:
+                return SNESMapMode.LoROM
+            case 0x1:
+                return SNESMapMode.HiROM
+            case 0x2:
+                return SNESMapMode.SDD1
+            case 0x3:
+                return SNESMapMode.SA1
+            case 0x5:
+                return SNESMapMode.ExHiROM
+            case 0xa:
+                return SNESMapMode.SPC7110
+
+    raw = (fixed << 5) | (int(speed) << 4) | mode
+
+    return SNESMapMode.LoROM if raw in range(0x20, 0x7f) else SNESMapMode.UNKNOWN
 
 
 def _validate_snes_map_mode(value: str, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
@@ -409,13 +426,13 @@ def _validate_snes_map_mode(value: str, header: BaseHeader, _file: ROBinary) -> 
     assert isinstance(header, FixedHeader)
 
     match value:
-        case SNESMapMode.LoROM | SNESMapMode.SA1:
+        case SNESMapMode.LoROM | SNESMapMode.SDD1 | SNESMapMode.SA1:
             if header.offset in {
                 SNESHeaderOffset.LoROM,
                 SNESHeaderOffset.LoROM_SWC,
             }:
                 return (True, '')
-        case SNESMapMode.HiROM:
+        case SNESMapMode.HiROM | SNESMapMode.SPC7110:
             if header.offset in {
                 SNESHeaderOffset.HiROM,
                 SNESHeaderOffset.HiROM_SWC,
@@ -898,8 +915,10 @@ class SNESCartHeader(
        hardware, there are three possible locations the header may be
        found at in the actual ROM file:
 
-       - Offset 0x007FB0 for ROMs that use the LoROM mapping.
-       - Offset 0x00FFB0 for ROMs that use the HiROM mapping.
+       - Offset 0x007FB0 for ROMs that use the LoROM mapping, including
+         LoROM with an S-DD1 or SA-1.
+       - Offset 0x00FFB0 for ROMs that use the HiROM mapping, including
+         HiROM with an SPC7110.
        - Offset 0x40FFB0 for ROMs that use the ExHiROM mapping.
 
        Because we support headered ROMs, we also need to check locations
@@ -940,7 +959,10 @@ class SNESCartHeader(
        This class validates the following aspects of the header:
 
        - The ROM speed and memory map mode byte is correct based on the
-         location of the header within the file.
+         location of the header within the file. A printable ASCII
+         character that is not a documented map mode value, as left by a
+         22 character title overwriting the byte, is treated as LoROM,
+         and so is only accepted at the LoROM header locations.
        - The reset vector in the interrupt vectors points to a location
          within ROM data in bank 0x00 (that is, it is in the range
          0x8000-0xFFFE).
