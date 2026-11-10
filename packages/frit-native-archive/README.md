@@ -10,20 +10,22 @@ It requires Python 3.14 or newer.
 
 ## Building
 
-libarchive is built from the copy vendored as a git submodule under `vendor/libarchive` and linked statically into
-the extension module, so the system copy of libarchive is never used. Building from a git checkout requires the
-submodule to be initialized:
+libarchive and the compression libraries it uses (zlib, bzip2, liblzma, and zstd) are built from copies vendored as
+git submodules and linked statically into the extension module, so copies provided by the system are never used.
+Building from a git checkout requires the submodules to be initialized:
 
 ```sh
 git submodule update --init --recursive
 ```
 
-The build additionally requires a C compiler, CMake, and the development files of zlib, bzip2, liblzma, and zstd,
-which are linked dynamically.
+The build additionally requires a C compiler and CMake 3.26 or newer, and nothing else from the system.
+
+The extension is built against the stable ABI of CPython 3.14, so a single wheel per platform works with every
+supported Python version.
 
 ## Licensing
 
-The bindings are distributed under the same 2-clause BSD license as libarchive itself. The bundled libarchive
-code is covered by the terms in its `COPYING` file, which is included in built distributions.
+The bindings are distributed under the same 2-clause BSD license as libarchive itself. The libraries linked into
+the extension are covered by their own terms, which are included in built distributions.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

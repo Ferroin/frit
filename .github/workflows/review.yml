@@ -19,7 +19,7 @@ env:
   UV_VERSION: '0.13.7'
   UV_PYTHON_DOWNLOADS: never
   # Packages needed to build the native extensions under packages/frit-native-*.
-  NATIVE_BUILD_DEPS: build-essential cmake ninja-build zlib1g-dev libbz2-dev liblzma-dev libzstd-dev
+  NATIVE_BUILD_DEPS: build-essential cmake ninja-build
 
 jobs:
   actionlint:

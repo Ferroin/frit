@@ -24,7 +24,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 
-from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, ArchiveError, ArchiveReader, Entry, is_archive
+from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,6 +86,38 @@ def test_constants(vendored_version_file: Path) -> None:
     assert LIBARCHIVE_VERSION == f'{number // 1_000_000}.{number // 1_000 % 1_000}.{number % 1_000}'
     assert {'7zip', 'iso9660', 'rar', 'zip'} <= FORMATS
     assert {'bzip2', 'gzip', 'xz', 'zstd'} <= FILTERS
+
+
+def test_library_versions() -> None:
+    '''Every compression library MUST be linked in, as libarchive otherwise falls back to running external programs.'''
+    assert set(LIBRARY_VERSIONS) == {'bzlib', 'liblzma', 'libzstd', 'zlib'}
+    assert all(isinstance(version, str) and version[0].isdecimal() for version in LIBRARY_VERSIONS.values())
+
+    with pytest.raises(TypeError):
+        LIBRARY_VERSIONS['zlib'] = None  # type: ignore[index]
+
+
+@pytest.mark.parametrize('mode, filter', (
+    ('bz2', 'bzip2'),
+    ('gz', 'gzip'),
+    ('xz', 'xz'),
+    ('zst', 'zstd'),
+))
+def test_filters(tmp_path: Path, mode: str, filter: str) -> None:
+    '''Data compressed with each of the linked compression libraries MUST be readable.'''
+    path = tmp_path / f'data.tar.{mode}'
+    data = bytes(range(0x100)) * 0x100
+
+    with tarfile.open(path, mode=f'x:{mode}') as target:  # type: ignore[call-overload]
+        member = tarfile.TarInfo('data.bin')
+        member.size = len(data)
+        target.addfile(member, BytesIO(data))
+
+    assert not is_archive(path, formats=('tar',))
+
+    with ArchiveReader(path, formats=('tar',), filters=(filter,)) as reader:
+        assert reader.seek_entry('data.bin').size == len(data)
+        assert reader.read() == data
 
 
 def test_entries(archive: Path) -> None:

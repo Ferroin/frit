@@ -14,7 +14,7 @@ SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = ["doc/**.md", "packages/*/README.md", "tests/data/*.md"]
+path = ["doc/**.md", "native/README.md", "packages/*/README.md", "tests/data/*.md"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 

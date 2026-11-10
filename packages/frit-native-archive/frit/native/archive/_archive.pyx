@@ -17,9 +17,12 @@
 
 import os
 
+from types import MappingProxyType
+
 from stat import S_IFDIR, S_IFLNK, S_IFREG
 
-from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_FromStringAndSize, PyBytes_GET_SIZE
+# Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
+from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
 from libc.errno cimport EIO
 
 
@@ -42,6 +45,10 @@ cdef extern from 'archive.h' nogil:
     const int ARCHIVE_FATAL
 
     const char *archive_version_string()
+    const char *archive_bzlib_version()
+    const char *archive_liblzma_version()
+    const char *archive_libzstd_version()
+    const char *archive_zlib_version()
 
     archive *archive_read_new()
     int archive_read_free(archive *)
@@ -105,6 +112,20 @@ DEF _S_IFMT = 0o170000
 # linked into the extension, are intentionally left out.
 FILTERS = frozenset({'bzip2', 'compress', 'gzip', 'lzma', 'xz', 'zstd'})
 FORMATS = frozenset({'7zip', 'ar', 'cab', 'cpio', 'iso9660', 'lha', 'rar', 'rar5', 'tar', 'warc', 'zip'})
+
+
+cdef object _version(const char *version):
+    return None if version is NULL else version.decode('ascii')
+
+
+# The versions of the compression libraries that libarchive was built with. A library that is missing from a
+# build maps to None, in which case libarchive cannot handle the corresponding data itself.
+LIBRARY_VERSIONS = MappingProxyType({
+    'bzlib': _version(archive_bzlib_version()),
+    'liblzma': _version(archive_liblzma_version()),
+    'libzstd': _version(archive_libzstd_version()),
+    'zlib': _version(archive_zlib_version()),
+})
 LIBARCHIVE_VERSION = archive_version_string().decode('ascii').removeprefix('libarchive ')
 
 
@@ -215,6 +236,7 @@ cdef Entry _entry(archive_entry *raw, Py_ssize_t index):
     entry.mode = archive_entry_mode(raw)
     entry.mtime_ns = None
     if archive_entry_mtime_is_set(raw):
+        # The C type of the seconds may be only 32 bits wide, so the arithmetic MUST be done on Python integers.
         seconds = archive_entry_mtime(raw)
         entry.mtime_ns = seconds * 1_000_000_000 + archive_entry_mtime_nsec(raw)
     entry.symlink_target = _text(archive_entry_symlink_utf8(raw), archive_entry_symlink(raw))
@@ -235,8 +257,8 @@ cdef la_ssize_t _read_callback(archive *handle, void *data, const void **buffer)
             raise TypeError(f'Archive source read() returned {type(chunk).__name__} instead of bytes')
         # libarchive uses the block until the next callback, so it MUST be kept alive.
         reader._chunk = chunk
-        buffer[0] = PyBytes_AS_STRING(chunk)
-        return PyBytes_GET_SIZE(chunk)
+        buffer[0] = PyBytes_AsString(chunk)
+        return PyBytes_Size(chunk)
     except BaseException as exc:
         reader._pending = exc
         archive_set_error(handle, EIO, '%s', <const char *>'Reading from the archive source failed')
@@ -473,7 +495,7 @@ cdef class ArchiveReader:
 
     cdef bytes _read(self, Py_ssize_t size):
         cdef bytes data = PyBytes_FromStringAndSize(NULL, size)
-        cdef char *buffer = PyBytes_AS_STRING(data)
+        cdef char *buffer = PyBytes_AsString(data)
         cdef la_ssize_t count
 
         with nogil:

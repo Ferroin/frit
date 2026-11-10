@@ -59,10 +59,12 @@ exclude = [
     '^.git/*',
     '^.cache/*',
     '^.venv/*',
-    '^packages/[^/]+/vendor/',
+    '^native/vendor/',
+    '^packages/[^/]+/(native|vendor)/',
 ]
 explicit_package_bases = true
-files = ["**/*.py", ".github/scripts/*.py"]
+# Directories are searched recursively, which, unlike glob patterns, honors `exclude`.
+files = [".github/scripts/*.py", "packages", "tests"]
 # Each workspace member contributes one portion of the `frit` namespace package.
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-cli",
@@ -83,7 +85,7 @@ ignore_missing_imports = true
 [tool.cython-lint]
 # The 150-character limit includes the newline.
 max-line-length = 149
-exclude = '(^|/)(\.venv|vendor)/'
+exclude = '(^|/)(\.venv|vendor|packages/[^/]+/native)/'
 
 [tool.isort]
 balanced_wrapping = true
@@ -97,7 +99,7 @@ lines_between_types = 1
 remove_redundant_aliases = true
 reverse_relative = true
 # Vendored third-party sources are not ours to reformat.
-extend_skip_glob = ["packages/*/vendor/*"]
+extend_skip_glob = ["native/vendor/*", "packages/*/native/*", "packages/*/vendor/*"]
 skip_gitignore = true
 use_parentheses = true
 
@@ -140,5 +142,7 @@ exclude_dirs = [
     './tests',
     './.cache',
     './.venv',
+    './native/vendor',
+    './packages/frit-native-archive/native',
     './packages/frit-native-archive/vendor',
 ]

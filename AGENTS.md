@@ -65,6 +65,9 @@ The repository is a uv workspace containing independently publishable distributi
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
+| `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
+| `native/cmake/` | CMake module that builds the shared vendored libraries, and build files for vendored libraries that lack a usable one |
+| `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.cli`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation for user-facing APIs (currently only the CLI) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
@@ -83,12 +86,21 @@ The repository is a uv workspace containing independently publishable distributi
 - Distributions for `frit.native` packages are built with scikit-build-core and installed into the development environment as built wheels,
   not as editable installs. uv rebuilds them when the files listed under `tool.uv.cache-keys` in their `pyproject.toml` change; that list MUST
   cover every file that affects the build.
-- Third-party native code MUST be vendored as a git submodule under the `vendor/` directory of the distribution that uses it, pinned to a
-  tagged upstream release, and MUST be linked directly into the extension module rather than loaded from the system. Vendored sources MUST NOT
-  be modified in place, and MUST be excluded from this project's linters. Submodules MUST be initialized
+- Third-party native code MUST be vendored as a git submodule pinned to a tagged upstream release, and MUST be linked statically into the
+  extension module on every platform rather than loaded from the system. Extension modules MUST NOT link dynamically against anything
+  other than the platform's C runtime and system libraries, so that wheels are self-contained and functionality does not vary between
+  builds. Vendoring a new library counts as adding a new dependency.
+- A vendored library that only one distribution can reasonably use belongs under the `vendor/` directory of that distribution. General
+  purpose libraries, such as compression libraries, MUST instead be vendored under `native/vendor/` and built through
+  `native/cmake/FritNativeDependencies.cmake`, so that every `frit.native` distribution uses the same copy and build configuration.
+- Each `frit.native` distribution MUST reach the shared build support through a `native` symbolic link to `native/` in its project
+  directory, so that the shared files are part of its source distribution, and its build MUST also work when that link is not usable.
+- Vendored sources MUST NOT be modified in place, and MUST be excluded from this project's linters. When a vendored library has no usable
+  build system for CMake, one MUST be added under `native/cmake/` instead. Submodules MUST be initialized
   (`git submodule update --init --recursive`) before the development environment is created.
-- External libraries that a native extension links dynamically MUST be required unconditionally by its build, so that functionality does not
-  vary between builds. Adding one counts as adding a new dependency.
+- Extension modules MUST be built against CPython's Limited API for the minimum supported Python version and tagged as `abi3`, so that one
+  wheel per platform serves every supported version. They MUST NOT use any C API outside of it, and their file name MUST use a suffix that
+  every supported version recognizes for the stable ABI.
 - Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or `frit.core.formats.sony.psx`. A
   new format manufacturer MUST get a new label in the labeling configuration.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
@@ -112,8 +124,9 @@ The repository is a uv workspace containing independently publishable distributi
   expressed as an SPDX expression of SPDX-listed licenses. If a file's copyright holder or license is unclear, the user MUST be asked about that
   specific file; this information MUST NOT be guessed.
 - `LICENSE.md` at the repository root, and the symbolic links to it from each distribution, MUST contain the text of the license used for the code.
-  A `frit.native` distribution with a different license MUST instead carry its own `LICENSE.md` with the text of that license, and MUST also
-  list the license files of the third-party code it bundles in `license-files`.
+  A `frit.native` distribution with a different license MUST instead carry its own `LICENSE.md` with the text of that license. It MUST also
+  list the license files of every library linked into its extension modules in `license-files`, and its `license` expression MUST cover the
+  licenses under which those libraries are used.
 - A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its own code, so that
   `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
 

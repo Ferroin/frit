@@ -10,8 +10,9 @@
    seekable binary stream, so disc image filesystems such as ISO 9660 can
    be read from tracks that are not regular files.
 
-   libarchive itself is built from a vendored copy and linked directly
-   into the extension module; the system copy of libarchive is not used.'''
+   libarchive and the compression libraries it uses are built from
+   vendored copies and linked directly into the extension module; copies
+   provided by the system are not used.'''
 
 from __future__ import annotations
 
@@ -22,12 +23,13 @@ __lazy_modules__: Final = (
 
 from typing import Final
 
-from ._archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, ArchiveError, ArchiveReader, Entry, is_archive
+from ._archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
 
 __all__: Final = (
     'FILTERS',
     'FORMATS',
     'LIBARCHIVE_VERSION',
+    'LIBRARY_VERSIONS',
     'ArchiveError',
     'ArchiveReader',
     'Entry',

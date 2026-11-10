@@ -161,6 +161,7 @@ infra/packaging:
           - any-glob-to-any-file:
               - uv.lock
               - pyproject.toml
+              - native/**
               - packages/*/CMakeLists.txt
               - packages/*/LICENSE.md
               - packages/*/pyproject.toml

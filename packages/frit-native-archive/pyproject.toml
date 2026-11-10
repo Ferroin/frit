@@ -9,9 +9,19 @@ description = "Ferroin's ROM Inspection Tool (native libarchive bindings)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
-# The bindings use the license of libarchive itself. The bundled libarchive code carries the additional terms listed in its COPYING file.
-license = "BSD-2-Clause"
-license-files = ["LICENSE.md", "vendor/libarchive/COPYING"]
+# The bindings use the license of libarchive itself. The remaining terms are those of the libraries linked into the extension: libarchive
+# (BSD-2-Clause, with BSD-3-Clause, public domain, and CC0-1.0 parts), zlib (Zlib), bzip2 (bzip2-1.0.6), liblzma (0BSD), and zstd (used
+# under BSD-3-Clause).
+license = "BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND Zlib AND bzip2-1.0.6 AND 0BSD"
+license-files = [
+    "LICENSE.md",
+    "vendor/libarchive/COPYING",
+    "native/vendor/bzip2/LICENSE",
+    "native/vendor/xz/COPYING",
+    "native/vendor/xz/COPYING.0BSD",
+    "native/vendor/zlib/LICENSE",
+    "native/vendor/zstd/LICENSE",
+]
 readme = "README.md"
 requires-python = ">=3.14,<4.0"
 classifiers = [
@@ -28,14 +38,17 @@ Repository = "https://github.com/Ferroin/frit/"
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-cmake.version = ">=3.21"
+cmake.version = ">=3.26"
 build.verbose = true
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
 wheel.packages = ["frit"]
+# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
+# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in CMakeLists.txt.
+wheel.py-api = "cp314"
 # Cython sources are compiled into the extension module and are not needed at runtime.
 wheel.exclude = ["**.pyx", "**.pxd"]
 # The vendored sources are a git submodule, and parts of them match patterns in the `.gitignore` file of this repository.
-sdist.include = ["vendor/libarchive/**"]
+sdist.include = ["vendor/libarchive/**", "native/**"]
 
 [tool.uv]
 # Rebuild the extension when its sources, build configuration, or the pinned libarchive revision change.
@@ -47,6 +60,12 @@ cache-keys = [
     { file = "frit/**/*.pyx" },
     { file = "frit/**/*.pxd" },
     { file = "vendor/libarchive/build/version" },
+    { file = "native/cmake/**" },
+    # Files that change with every release of the shared vendored libraries.
+    { file = "native/vendor/bzip2/bzlib.h" },
+    { file = "native/vendor/xz/src/liblzma/api/lzma/version.h" },
+    { file = "native/vendor/zlib/zlib.h" },
+    { file = "native/vendor/zstd/lib/zstd.h" },
 ]
 
 [build-system]

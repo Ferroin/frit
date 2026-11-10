@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-2-Clause
 
-cmake_minimum_required(VERSION 3.21...4.3)
+cmake_minimum_required(VERSION 3.26...4.3)
 
 project(frit_native_archive LANGUAGES C)
 
@@ -13,15 +13,28 @@ if(NOT EXISTS "${LIBARCHIVE_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "The vendored libarchive sources are missing. " "Run `git submodule update --init --recursive` and try again.")
 endif()
 
-find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+# The extension targets the stable ABI of the oldest supported Python version.
+# This MUST match `wheel.py-api` in pyproject.toml.
+set(FRIT_NATIVE_SABI_VERSION 3.14)
 
-# The compression libraries are the only external libraries used, and all
-# of them are required so that format support does not vary between builds.
-find_package(ZLIB REQUIRED)
-find_package(BZip2 REQUIRED)
-find_package(LibLZMA REQUIRED)
-find_library(ZSTD_LIBRARY NAMES zstd libzstd REQUIRED)
-find_path(ZSTD_INCLUDE_DIR zstd.h REQUIRED)
+find_package(Python REQUIRED COMPONENTS Interpreter Development.SABIModule)
+
+# The build support shared by all frit.native packages is reached through a
+# symbolic link, which is replaced by a copy in source distributions. Fall
+# back to its location in the repository for checkouts made without support
+# for symbolic links.
+set(FRIT_NATIVE_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/native")
+
+if(NOT EXISTS "${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeDependencies.cmake")
+    set(FRIT_NATIVE_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../native")
+endif()
+
+include("${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeDependencies.cmake")
+
+# The compression libraries are the only libraries libarchive is built with.
+# They are vendored and linked statically, and this also directs the
+# find_package() calls made by libarchive to the vendored builds.
+frit_native_require(zlib bzip2 xz zstd)
 
 # Configuration of the vendored libarchive: a static, position-independent
 # library with nothing but the required compression libraries enabled.
@@ -87,9 +100,17 @@ add_custom_command(
     VERBATIM
 )
 
-python_add_library(_archive MODULE WITH_SOABI "${CYTHON_OUTPUT}")
+python_add_library(_archive MODULE USE_SABI ${FRIT_NATIVE_SABI_VERSION} "${CYTHON_OUTPUT}")
+
+# The suffix CMake derives from the interpreter running the build is not
+# necessarily one that older supported versions recognize, so the suffix
+# every version accepts for the stable ABI is set explicitly. Windows uses
+# the plain extension module suffix, which is the default.
+if(NOT WIN32)
+    set_target_properties(_archive PROPERTIES SUFFIX ".abi3.so")
+endif()
 target_link_libraries(_archive PRIVATE archive_static)
-target_compile_definitions(_archive PRIVATE LIBARCHIVE_STATIC)
+target_compile_definitions(_archive PRIVATE LIBARCHIVE_STATIC CYTHON_LIMITED_API=1)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     # Stricter warning sets are not usable, as the generated code is outside of our control.
@@ -106,9 +127,11 @@ elseif(MSVC)
     endif()
 endif()
 
-if(UNIX AND NOT APPLE)
-    # Keep the symbols of the bundled libarchive out of the dynamic symbol
-    # table, so that they cannot clash with any other copy in the process.
+# Keep the symbols of the bundled libraries out of the dynamic symbol table,
+# so that they cannot clash with any other copy of them in the process.
+if(APPLE)
+    target_link_options(_archive PRIVATE LINKER:-exported_symbol,_PyInit__archive)
+elseif(UNIX)
     target_link_options(_archive PRIVATE LINKER:--exclude-libs,ALL)
 endif()
 

@@ -3,7 +3,7 @@
 
 '''Type information for the frit.native.archive._archive extension module.'''
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from os import PathLike
 from types import TracebackType
 from typing import Final, Protocol, Self, final
@@ -15,6 +15,7 @@ class _Source(Protocol):
 FILTERS: Final[frozenset[str]]
 FORMATS: Final[frozenset[str]]
 LIBARCHIVE_VERSION: Final[str]
+LIBRARY_VERSIONS: Final[Mapping[str, str | None]]
 
 class ArchiveError(OSError): ...
 

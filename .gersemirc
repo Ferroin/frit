@@ -3,7 +3,9 @@
 
 # Configuration for gersemi, which checks the formatting of CMake files.
 
-definitions: []
+# Directories defining the custom commands used by our CMake files.
+definitions:
+  - native/cmake
 indent: 4
 # The 150-character limit includes the newline.
 line_length: 149
