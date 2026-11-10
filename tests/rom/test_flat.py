@@ -28,7 +28,7 @@ from frit.file import open_file
 from frit.formats.atari.a2600 import Atari2600
 from frit.formats.atari.a5200 import Atari5200
 from frit.formats.nintendo.gameboy import GameBoyColor
-from frit.formats.sega.sms import MasterSystem
+from frit.formats.sega.sms import SMSModern
 from frit.registry import FORMAT_REGISTRY
 from frit.rom import flat
 from frit.types.format import FormatMatch
@@ -43,8 +43,8 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize('cls, name, expected', (
     (GameBoyColor, '240p.sms', FormatMatch.BAD_STRUCTURE),
-    (MasterSystem, 'short.sms', FormatMatch.INVALID),
-    (MasterSystem, '240p.sms', FormatMatch.FULL_MATCH),
+    (SMSModern, 'short.sms', FormatMatch.INVALID),
+    (SMSModern, '240p.sms', FormatMatch.FULL_MATCH),
 ))
 def test_match_preserves_position(
     cls: type[FlatROM], name: str, expected: FormatMatch, get_test_data: Callable[[str], Path], tmp_path: Path,
@@ -91,7 +91,7 @@ def test_partial_header_match_beats_headerless(tmp_path: Path) -> None:
     path.write_bytes(data)
     detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
     assert Atari5200 not in detected
-    assert MasterSystem in detected
+    assert SMSModern in detected
 
 
 def test_headerless_mismatch_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

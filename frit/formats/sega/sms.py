@@ -30,7 +30,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -735,22 +735,25 @@ class SDSCHeader(
     __slots__ = ()
 
 
-class MasterSystem(
+SMS_FILE_EXTENSIONS: Final = frozenset({
+    '.sms',
+    '.bms',
+    '.rom',
+    '.bin',
+})
+
+
+class SMSModern(
     FlatROM,
-    name='Sega Master System / Mark III cartridge dump',
-    id='sega-master-system',
+    name='Sega Master System / Mark III cartridge dump (with TMR SEGA header)',
+    id='sega-master-system-modern',
     aliases=frozenset({
-        'sega-mark-iii',
-        'master-system',
-        'mark-iii',
-        'sms',
+        'sega-mark-iii-modern',
+        'master-system-modern',
+        'mark-iii-modern',
+        'sms-modern',
     }),
-    file_extensions=frozenset({
-        '.sms',
-        '.bms',
-        '.rom',
-        '.bin',
-    }),
+    file_extensions=SMS_FILE_EXTENSIONS,
     platform='Sega Master System / Mark III',
     headers=(
         SMSHeader,
@@ -761,7 +764,7 @@ class MasterSystem(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
-    '''Class for Sega Master System ROMs.'''
+    '''Class for Sega Master System ROMs with a TMR SEGA header.'''
     __slots__ = ()
 
     @classmethod
@@ -775,6 +778,49 @@ class MasterSystem(
             return FormatMatch.BAD_STRUCTURE
 
         return result
+
+
+class SMSLegacy(
+    FlatROM,
+    name='Sega Master System / Mark III cartridge dump (without TMR SEGA header)',
+    id='sega-master-system-legacy',
+    aliases=frozenset({
+        'sega-mark-iii-legacy',
+        'master-system-legacy',
+        'mark-iii-legacy',
+        'sms-legacy',
+    }),
+    file_extensions=SMS_FILE_EXTENSIONS,
+    platform='Sega Master System / Mark III',
+    file_size=SMS_FILE_SIZE,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Sega Master System ROMs without a TMR SEGA header.
+
+       This format exists specifically to support Master System BIOS
+       images and early Japanese releases, neither of which use the
+       standard TMR SEGA ROM header. Japanese consoles do not check for
+       the header, and the BIOS is not loaded as a cartridge, so these
+       images can only be identified by file extension.'''
+    __slots__ = ()
+
+
+SMS: Final = CompoundROMFormat(
+    name='Sega Master System / Mark III cartridge dump',
+    id='sega-master-system',
+    aliases=frozenset({
+        'sega-mark-iii',
+        'master-system',
+        'mark-iii',
+        'sms',
+    }),
+    platform='Sega Master System / Mark III',
+    formats=(
+        SMSModern,
+        SMSLegacy,
+    ),
+)
 
 
 class GameGear(

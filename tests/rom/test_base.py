@@ -34,7 +34,7 @@ from frit.file import open_file
 from frit.file.node import Archive
 from frit.file.patch.ips import IPSPatch
 from frit.formats.atari.a2600 import Atari2600
-from frit.formats.sega.sms import MasterSystem
+from frit.formats.sega.sms import SMSModern
 from frit.registry import FORMAT_REGISTRY
 from frit.rom import flat
 from frit.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
@@ -300,4 +300,4 @@ def test_extension_checked_from_open_file(tmp_path: Path) -> None:
 
     with open_file(path) as file:
         assert super(flat.FlatROM, Atari2600)._match_format(file) == FormatMatch.EXTENSION_MATCH
-        assert super(flat.FlatROM, MasterSystem)._match_format(file) == FormatMatch.NO_MATCH
+        assert super(flat.FlatROM, SMSModern)._match_format(file) == FormatMatch.NO_MATCH

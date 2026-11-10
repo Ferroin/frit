@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
 from .sg1k import SG1000
-from .sms import CodemastersHeader, GameGear, MasterSystem, SDSCHeader, SMSHeader
+from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
 if TYPE_CHECKING:
     from typing import Final
@@ -21,15 +21,17 @@ if TYPE_CHECKING:
 __all__: Final = (
     'CodemastersHeader',
     'GameGear',
-    'MasterSystem',
     'MCDBoot',
     'MDHeader',
     'MegaDrive',
     'Pico',
     'SDSCHeader',
+    'SMS',
     'Sega32X',
     'SG1000',
     'SMSHeader',
+    'SMSLegacy',
+    'SMSModern',
     'TeraDrive',
     'TeraDrive68k',
     'TeraDrivex86',

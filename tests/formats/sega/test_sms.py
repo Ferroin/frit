@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.formats.sega import sms
-from frit.formats.sega.sms import GameGear, MasterSystem
+from frit.formats.sega.sms import SMS, GameGear, SMSLegacy, SMSModern
 from frit.registry import FORMAT_REGISTRY
 from frit.types.format import FormatMatch
 from frit.types.frozen import frozendict
@@ -65,15 +65,15 @@ def get_test_data(get_test_data: Callable[[str], Path], tmp_path: Path) -> Calla
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', SMS_ROMS)
 def test_MasterSystem_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that MasterSystem.file_match() identifies valid ROMs.'''
-    assert MasterSystem.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
+    '''Test that SMSModern.file_match() identifies valid ROMs.'''
+    assert SMSModern.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', SMS_ROMS)
 def test_MasterSystem_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating MasterSystem ROM instances works.'''
-    MasterSystem(get_test_data(n))
+    '''Test that creating SMSModern ROM instances works.'''
+    SMSModern(get_test_data(n))
 
 
 @pytest.mark.romtest
@@ -244,7 +244,7 @@ def test_sdsc_strings(pointer: int, raw: bytes, expected: str | None, header_fac
 
 def test_master_system_rejects_game_gear(get_test_data: Callable[[str], Path]) -> None:
     '''A Game Gear header MUST NOT match the Master System format.'''
-    assert MasterSystem.file_match(get_test_data(GG_ROMS[0])) == FormatMatch.BAD_STRUCTURE
+    assert SMSModern.file_match(get_test_data(GG_ROMS[0])) == FormatMatch.BAD_STRUCTURE
 
 
 def cartridge_header(tmp_path: Path, product: bytes, suffix: str = '.sms') -> Path:
@@ -269,16 +269,16 @@ def cartridge_header(tmp_path: Path, product: bytes, suffix: str = '.sms') -> Pa
 def test_non_bcd_product_code(product: bytes, expected: str, tmp_path: Path) -> None:
     '''Product codes that are not packed BCD MUST be marked invalid without preventing the header from matching.'''
     path = cartridge_header(tmp_path, product)
-    assert MasterSystem.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
-    assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [MasterSystem]
-    header = MasterSystem(path).headers['Sega Master System / Game Gear cartridge header']
+    assert SMSModern.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [SMSModern]
+    header = SMSModern(path).headers['Sega Master System / Game Gear cartridge header']
     assert header['Product Code'].value == expected
     assert header['Product Code'].valid is False
 
 
 def test_bcd_product_code(tmp_path: Path) -> None:
     '''Product codes store their last two BCD digits first, then the fifth digit in 0x7FFE.'''
-    rom = MasterSystem(cartridge_header(tmp_path, b'\x34\x12'))
+    rom = SMSModern(cartridge_header(tmp_path, b'\x34\x12'))
     assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].value == 11234
     assert rom.headers['Sega Master System / Game Gear cartridge header']['Product Code'].valid is True
 
@@ -291,7 +291,7 @@ SDSC_NAME: Final = 'Sega Master System / Game Gear SDSC header'
 def test_sdsc_header(get_test_data: Callable[[str], Path]) -> None:
     '''The SDSC header in the 240p homebrew ROM MUST be detected and decoded.'''
     path = get_test_data('240p.sms')
-    rom = MasterSystem(path)
+    rom = SMSModern(path)
     header = rom.headers[SDSC_NAME]
     assert {name: header[name].value for name in header} == {
         'SDSC Marker': 'SDSC',
@@ -303,7 +303,7 @@ def test_sdsc_header(get_test_data: Callable[[str], Path]) -> None:
         'Sega Logo': 'TMR SEGA',
     }
     assert sms.SDSC_HEADER_REGEX.fullmatch(header.raw)
-    assert MasterSystem.file_match(path) == FormatMatch.FULL_MATCH
+    assert SMSModern.file_match(path) == FormatMatch.FULL_MATCH
 
 
 def codemasters_rom(tmp_path: Path, corrupt: bool = False, banks: int = 2) -> Path:
@@ -326,7 +326,7 @@ def codemasters_rom(tmp_path: Path, corrupt: bool = False, banks: int = 2) -> Pa
 
 def test_codemasters_header(tmp_path: Path) -> None:
     '''A Codemasters header MUST be detected and decoded from ROM data.'''
-    header = MasterSystem(codemasters_rom(tmp_path)).headers[CM_NAME]
+    header = SMSModern(codemasters_rom(tmp_path)).headers[CM_NAME]
     assert header['ROM Size'].value == 0x8000
     assert header['ROM Size'].valid is True
     assert header['Build Date'].value == '1993-08-31T10:59:00'
@@ -336,7 +336,7 @@ def test_codemasters_header(tmp_path: Path) -> None:
 
 def test_codemasters_header_bad_checksum(tmp_path: Path) -> None:
     '''A Codemasters header with a wrong checksum MUST NOT be reported.'''
-    assert CM_NAME not in MasterSystem(codemasters_rom(tmp_path, corrupt=True)).headers
+    assert CM_NAME not in SMSModern(codemasters_rom(tmp_path, corrupt=True)).headers
 
 
 @pytest.mark.parametrize('regex, raw', (
@@ -358,9 +358,58 @@ def test_sdsc_version_minor_digits(major: int, minor: int, expected: str, header
 
 def test_codemasters_header_requires_banks(tmp_path: Path) -> None:
     '''A zero bank count MUST NOT identify a Codemasters header, even with a consistent checksum.'''
-    assert CM_NAME not in MasterSystem(codemasters_rom(tmp_path, banks=0)).headers
+    assert CM_NAME not in SMSModern(codemasters_rom(tmp_path, banks=0)).headers
     blank = bytearray(0x8000)
     blank[0x7ff0:0x8000] = b'TMR SEGA' + bytes(6) + b'\x10\x4c'
     path = tmp_path / 'blank.sms'
     path.write_bytes(blank)
-    assert CM_NAME not in MasterSystem(path).headers
+    assert CM_NAME not in SMSModern(path).headers
+
+
+def test_sms_format_ids() -> None:
+    '''The original Master System IDs MUST select the compound format, with suffixed IDs for each variant.'''
+    for name in ('sega-master-system', 'sega-mark-iii', 'master-system', 'mark-iii', 'sms'):
+        assert FORMAT_REGISTRY[name] is SMS
+
+    for suffix, fmt in (('-modern', SMSModern), ('-legacy', SMSLegacy)):
+        for name in ('sega-master-system', 'sega-mark-iii', 'master-system', 'mark-iii', 'sms'):
+            assert FORMAT_REGISTRY[name + suffix] is fmt
+
+
+def test_legacy_format_metadata() -> None:
+    '''The legacy format MUST share the extensions and size limits of the modern format, without any headers.'''
+    assert SMSLegacy.META.file_extensions == SMSModern.META.file_extensions
+    assert SMSLegacy.META.file_size == SMSModern.META.file_size
+    assert SMSLegacy.META.headers == ()
+
+
+@pytest.mark.parametrize('name, size, expected', (
+    ('legacy.sms', 0x8000, FormatMatch.EXTENSION_MATCH),
+    ('bios.sms', 0x2000, FormatMatch.EXTENSION_MATCH),
+    ('legacy.bin', 0x8000, FormatMatch.POSSIBLE_MATCH),
+    ('legacy.gg', 0x8000, FormatMatch.NO_MATCH),
+    ('tiny.sms', 0x1000, FormatMatch.INVALID),
+))
+def test_legacy_match(name: str, size: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Headerless BIOS images and early Japanese releases MUST be identified by extension and size only.'''
+    path = tmp_path / name
+    path.write_bytes(b'\xff' * size)
+    assert SMSLegacy.file_match(path) == expected
+    assert SMSModern.file_match(path) < FormatMatch.POSSIBLE_MATCH
+
+
+def test_compound_selects_legacy(tmp_path: Path) -> None:
+    '''A Master System ROM without a TMR SEGA header MUST be detected and opened as the legacy format.'''
+    path = tmp_path / 'legacy.sms'
+    path.write_bytes(b'\xff' * 0x8000)
+    assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [SMSLegacy]
+    assert SMS.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert type(SMS(path)) is SMSLegacy
+
+
+def test_compound_selects_modern(tmp_path: Path) -> None:
+    '''A Master System ROM with a TMR SEGA header MUST be detected and opened as the modern format.'''
+    path = cartridge_header(tmp_path, b'\x34\x12')
+    assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [SMSModern]
+    assert SMS.file_match(path) == SMSModern.file_match(path)
+    assert type(SMS(path)) is SMSModern

@@ -8,6 +8,10 @@ identification mechanism. File extensions are matched without regard to case for
 Formats identified only by file extension never take precedence over formats whose headers match the file, even partially.
 When a ROM matches both the iNES and NES 2.0 formats equally well, NES 2.0 is selected. Game Boy Color ROMs that also support the
 original Game Boy are identified as `nintendo-gameboy-cgb-supported` rather than `nintendo-gameboy-color`.
+Sega Master System ROMs are handled by two formats. `sega-master-system-modern` covers ROMs with the standard `TMR SEGA` ROM header.
+`sega-master-system-legacy` exists specifically to support Master System BIOS images and early Japanese releases, neither of which use
+the standard ROM header, and identifies them by file extension only. The `sega-master-system` format ID selects whichever of the two
+matches a ROM best, preferring the header-based format.
 
 ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
 No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name
@@ -35,6 +39,7 @@ matches none of these conventions.
 | Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
 | Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
 | Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
+| Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension | `.sms`, `.bms`, `.rom`, `.bin` | Filename only |
 | Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
 | Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
 | Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
