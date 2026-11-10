@@ -17,6 +17,7 @@ __lazy_modules__: Final = (
     'frit.types.cache',
     'frit.types.exceptions',
     'frit.types.file',
+    'frit.util',
     'logging',
     'os',
     'pathlib',
@@ -42,12 +43,23 @@ from .node import FileBase, Node, get_node
 from ..types.cache import Cache, KeyedLock
 from ..types.exceptions import InvalidPath, SoftPatchFailed
 from ..types.file import ROBinaryFile, ROFileBase
+from ..util import PathFingerprint, path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
     from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+type FileSource = tuple[Path, PathFingerprint, tuple[str | Path | patch.Patch, ...], bool]
+'''Identifies the data presented by a file object returned by open_file().
+
+   This consists of the full path that was opened, the fingerprint of
+   its on-disk state when it was opened as described for
+   frit.util.path_fingerprint(), the patches requested, and whether
+   autopatching was requested. Two file objects with equal sources
+   present the same data, so a source can be used as a key for caching
+   values computed from the data.'''
 
 
 def _close_streams(file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch]) -> None:
@@ -89,13 +101,18 @@ class _OpenFileState:
         'file',
         'lock',
         'patches',
+        'source',
         'unpatched_file',
+        'unpatched_source',
     )
 
-    def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch]) -> None:
+    def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch],
+                 source: FileSource, unpatched_source: FileSource) -> None:
         self.file = file
         self.unpatched_file = unpatched_file
         self.patches = tuple(patches)
+        self.source = source
+        self.unpatched_source = unpatched_source
         self.lock = RLock()
         self.__cached = True
         self.__views = 0
@@ -153,11 +170,12 @@ class SharedFileView(ROFileBase):
         '__name',
         '__offset',
         '__size',
+        '__source',
         '__state',
         '__weakref__',
     )
 
-    def __init__(self: Self, state: _OpenFileState, file: ROBinaryFile, /) -> None:
+    def __init__(self: Self, state: _OpenFileState, file: ROBinaryFile, source: FileSource, /) -> None:
         state.acquire()
         self.__finalizer = weakref.finalize(self, state.release)
 
@@ -168,6 +186,7 @@ class SharedFileView(ROFileBase):
         self.__file = file
         self.__name = file.name
         self.__offset = 0
+        self.__source = source
 
     def __check(self: Self) -> _OpenFileState:
         if self.__state is None:
@@ -220,6 +239,13 @@ class SharedFileView(ROFileBase):
     def name(self: Self) -> str | Path:
         return self.__name
 
+    @property
+    def source(self: Self) -> FileSource:
+        '''Identifies the data presented by this view, for use as a cache key.
+
+           See FileSource for details.'''
+        return self.__source
+
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FileObjectInfo:
@@ -254,12 +280,19 @@ class FileObjectInfo:
 def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
     '''Create a new open_file() result backed by the given state.'''
     return FileObjectInfo(
-        file=SharedFileView(state, state.file),
+        file=SharedFileView(state, state.file, state.source),
         patches=state.patches,
-        unpatched_file=SharedFileView(state, state.unpatched_file),
+        unpatched_file=SharedFileView(state, state.unpatched_file, state.unpatched_source),
         path=path,
         node=node,
     )
+
+
+def file_source(file: object) -> FileSource | None:
+    '''Get the FileSource identifying the data of a file object, if known.
+
+       Returns None for file objects not created by open_file().'''
+    return file.source if isinstance(file, SharedFileView) else None
 
 
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
@@ -310,6 +343,7 @@ def open_file(
                     del _OPEN_FILE_CACHE[key]
 
         node = get_node(filename)
+        fingerprint = path_fingerprint(filename)
 
         if isinstance(node, FileBase):
             file = node.open('r')
@@ -350,7 +384,13 @@ def open_file(
                 patched = new_data
                 patched.seek(0)
 
-        state = _OpenFileState(file=patched, unpatched_file=file, patches=applied_patches)
+        state = _OpenFileState(
+            file=patched,
+            unpatched_file=file,
+            patches=applied_patches,
+            source=(filename, fingerprint, tuple(patches), autopatch),
+            unpatched_source=(filename, fingerprint, (), False),
+        )
         ret = _new_info(state, filename, node)
         _OPEN_FILE_CACHE[key] = (state, node)
 
@@ -359,7 +399,9 @@ def open_file(
 
 __all__: Final = (
     'container',
+    'file_source',
     'FileObjectInfo',
+    'FileSource',
     'open_file',
     'patch',
     'SharedFileView',

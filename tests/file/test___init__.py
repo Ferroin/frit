@@ -34,7 +34,7 @@ import pytest
 
 import frit.file as export_module
 
-from frit.file import FileObjectInfo, SharedFileView, open_file
+from frit.file import FileObjectInfo, SharedFileView, file_source, open_file
 from frit.file.patch import load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.ips import IPSPatch
@@ -393,3 +393,38 @@ def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyP
         assert state.closed
         assert cached_state(data_file) is not state
         assert info.file.read() == DATA
+
+
+def test_file_source(tmp_path: Path) -> None:
+    '''Views from open_file() MUST identify their path, on-disk state, patches, and autopatching, and other objects MUST have no source.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+    patch = tmp_path / 'change.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(b'abcd'), BytesIO(b'abce')))
+
+    with open_file(path) as plain, open_file(path, patches=(patch,)) as patched:
+        plain_source = file_source(plain.file)
+        assert plain_source is not None
+        assert plain_source[0] == path
+        assert plain_source[2:] == ((), False)
+        assert file_source(patched.file) == (path, plain_source[1], (patch,), False)
+        assert file_source(patched.unpatched_file) == plain_source
+        assert cast(SharedFileView, patched.file).source == file_source(patched.file)
+
+    assert file_source(BytesIO(b'abcd')) is None
+
+
+def test_file_source_tracks_disk_state(tmp_path: Path) -> None:
+    '''Rewriting a file MUST change the source of views opened afterwards.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+
+    with open_file(path) as before:
+        first = file_source(before.file)
+
+    path.write_bytes(b'abcdef')
+    os.utime(path, ns=(0, 0))
+    export_module._OPEN_FILE_CACHE.clear()
+
+    with open_file(path) as after:
+        assert file_source(after.file) != first
