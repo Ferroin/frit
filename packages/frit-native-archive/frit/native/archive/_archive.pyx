@@ -86,6 +86,7 @@ cdef extern from 'archive_entry.h' nogil:
     unsigned int archive_entry_mode(archive_entry *)
     la_int64_t archive_entry_size(archive_entry *)
     int archive_entry_size_is_set(archive_entry *)
+    # Declared as time_t, which is narrower than this on some platforms.
     la_int64_t archive_entry_mtime(archive_entry *)
     long archive_entry_mtime_nsec(archive_entry *)
     int archive_entry_mtime_is_set(archive_entry *)
@@ -205,6 +206,7 @@ cdef class Entry:
 
 cdef Entry _entry(archive_entry *raw, Py_ssize_t index):
     cdef Entry entry = Entry.__new__(Entry)
+    cdef object seconds
     pathname = _text(archive_entry_pathname_utf8(raw), archive_entry_pathname(raw))
 
     entry.index = index
@@ -213,7 +215,8 @@ cdef Entry _entry(archive_entry *raw, Py_ssize_t index):
     entry.mode = archive_entry_mode(raw)
     entry.mtime_ns = None
     if archive_entry_mtime_is_set(raw):
-        entry.mtime_ns = archive_entry_mtime(raw) * 1_000_000_000 + archive_entry_mtime_nsec(raw)
+        seconds = archive_entry_mtime(raw)
+        entry.mtime_ns = seconds * 1_000_000_000 + archive_entry_mtime_nsec(raw)
     entry.symlink_target = _text(archive_entry_symlink_utf8(raw), archive_entry_symlink(raw))
 
     return entry
