@@ -41,6 +41,8 @@ from frit.core.rom.cue import CUESheet, CUETrackType
 
 from .builder import RAW_SHA1, TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, build_legacy, chcd, cht2, chtr, compressed_hunk
 
+pytestmark = pytest.mark.usefixtures('chd_backend')
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from typing import BinaryIO, Final

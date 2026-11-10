@@ -14,6 +14,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'binascii',
     'compression',
+    'frit.core.rom.chd._native',
     'frit.core.rom.chd.file',
     'io',
     'pytest',
@@ -33,9 +34,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from frit.core.rom.chd._native import NativeHunks
 from frit.core.rom.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CHDLogicalFile, ChecksumType, HunkStorage, read_header
 
 from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain
+
+pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -298,6 +302,7 @@ def test_metadata_chain_offsets() -> None:
     assert struct.unpack_from('>4sIQ', chained, 0) == (b'ONE ', 0x01000001, 0x211)
 
 
+@pytest.mark.parametrize('chd_backend', ('python',), indirect=True)
 def test_partial_reads(chd_fixture: Callable[[str], BinaryIO]) -> None:
     '''Partial reads skip regenerating CD parity, and complete reads are preferred once cached.'''
     chd = CHDFile(chd_fixture('raw-cdzl'))
@@ -310,6 +315,19 @@ def test_partial_reads(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert partial != full
     assert len(partial) == len(full)
     assert chd.read_hunk(0, partial=True) is full
+
+
+@pytest.mark.parametrize('chd_backend', ('libchdr',), indirect=True)
+def test_partial_reads_libchdr(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    '''libchdr always decodes complete hunks, so partial reads through it are complete and cached as such.'''
+    chd = CHDFile(chd_fixture('raw-cdzl'))
+    partial = chd.read_hunk(0, partial=True)
+
+    assert chd.read_hunk(0) is partial
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(NativeHunks, 'open', classmethod(lambda *_args, **_kwargs: None))
+        assert CHDFile(chd_fixture('raw-cdzl')).read_hunk(0) == partial
 
 
 def test_partial_parent_and_self_references() -> None:

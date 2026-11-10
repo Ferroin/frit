@@ -35,6 +35,8 @@ from frit.core.types.file import ROFileBase
 
 from .builder import CHILD_SHA1, DVD_SHA1, LegacyHunk, build_legacy
 
+pytestmark = pytest.mark.usefixtures('chd_backend')
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import BinaryIO, Final

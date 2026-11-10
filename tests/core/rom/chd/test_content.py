@@ -31,6 +31,8 @@ from frit.core.rom.chd.dvd import CHDDVD
 
 from .builder import LegacyHunk, build_legacy, cht2
 
+pytestmark = pytest.mark.usefixtures('chd_backend')
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import BinaryIO, Final

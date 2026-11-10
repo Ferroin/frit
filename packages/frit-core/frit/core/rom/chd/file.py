@@ -12,7 +12,9 @@
    also the representation a future writer would serialize.
 
    Hunks are decompressed on demand and cached. Every hunk is verified against
-   the checksum stored in its map entry. Hunks stored in a parent CHD require
+   the checksum stored in its map entry. Compressed hunks are decompressed with
+   libchdr when the optional frit.native.chd package is installed, and with the
+   pure Python codecs otherwise, with identical results. Hunks stored in a parent CHD require
    that parent to be supplied. Content-specific views, such as those for CDs
    and DVDs, are built on top of CHDFile in other modules.
 '''
@@ -25,6 +27,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.rom.chd._bitstream',
+    'frit.core.rom.chd._native',
     'frit.core.rom.chd.codec',
     'frit.core.types.cache',
     'frit.core.types.file',
@@ -45,6 +48,7 @@ from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar
 
 from ._bitstream import BitReader, HuffmanDecoder
+from ._native import NativeHunks
 from .codec import LEGACY_CODECS, get_codec
 from ...types.cache import Cache
 from ...types.file import ROFileBase
@@ -417,7 +421,7 @@ class CHDFile:
        leave redundant data that is costly to recompute zeroed, as described
        for CHDCodec.decompress_partial(). The checksums of hunks that are not
        read completely cannot be verified, and are not checked.'''
-    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache')
+    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache', '_native')
 
     def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
         self._file = file
@@ -435,6 +439,13 @@ class CHDFile:
         self._metadata = _read_metadata(file, self._header.meta_offset)
         self._cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
         self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
+        self._native: NativeHunks | None = NativeHunks.open(
+            file,
+            hunk_bytes=self._header.hunk_bytes,
+            hunk_count=len(self._map),
+            parent=None if self._parent is None else self._parent._native,
+            has_parent=self._parent is not None,
+        )
 
     @property
     def header(self: Self) -> CHDHeader:
@@ -484,6 +495,11 @@ class CHDFile:
         complete = True
         match entry.storage:
             case HunkStorage.COMPRESSED:
+                # Data from libchdr is always complete, and is only used if it passes the same verification as data
+                # from the Python codecs, which otherwise decode the hunk and report any error in it.
+                native = None if self._native is None else self._native.read(index)
+                if native is not None and self._valid(entry, native):
+                    return native, True
                 self._file.seek(entry.offset)
                 codec = self._codecs[entry.codec]
                 compressed = read_exact(self._file, entry.length)
@@ -508,16 +524,20 @@ class CHDFile:
                 raise RuntimeError
         if not complete:
             return data, False
-        match entry.checksum_type:
-            case ChecksumType.CRC16:
-                valid = crc_hqx(data, 0xffff) == entry.checksum
-            case ChecksumType.CRC32:
-                valid = zlib.crc32(data) == entry.checksum
-            case _:
-                valid = True
-        if not valid:
+        if not self._valid(entry, data):
             raise ValueError(f'CHD hunk {index} failed checksum verification')
         return data, True
+
+    @staticmethod
+    def _valid(entry: HunkEntry, data: bytes) -> bool:
+        '''Check the complete contents of a hunk against the checksum in its map entry, if it has one.'''
+        match entry.checksum_type:
+            case ChecksumType.CRC16:
+                return crc_hqx(data, 0xffff) == entry.checksum
+            case ChecksumType.CRC32:
+                return zlib.crc32(data) == entry.checksum
+            case _:
+                return True
 
     def read_logical(self: Self, offset: int, size: int, *, partial: bool = False) -> bytes:
         '''Read up to `size` bytes of logical data starting at `offset`.

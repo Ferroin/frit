@@ -12,6 +12,8 @@ provides the `frit.cli` package and the `frit` command.
 
 - `frit-core[libarchive]`: Support for reading additional archive formats through libarchive, using the bindings in
   [`frit-native-archive`](https://pypi.org/project/frit-native-archive/).
+- `frit-core[libchdr]`: Faster decompression of CHD files through libchdr, using the bindings in
+  [`frit-native-chd`](https://pypi.org/project/frit-native-chd/).
 - `frit-core[chd]`: Support for decoding FLAC-compressed CHD data through PyAV.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
