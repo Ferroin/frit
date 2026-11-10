@@ -1,24 +1,10 @@
 [
     {
-        "path": "clk.gb.zst",
-        "format": "gb",
-        "source": "https://hh.gbdev.io/game/gbclock-v1-2",
-        "author": "Jeff Frohwein",
-        "license": "De-facto public domain"
-    },
-    {
         "path": "gb240p.gb.zst",
         "format": "gb",
         "source": "https://github.com/pinobatch/240p-test-mini",
         "author": "pinobatch",
         "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "colors.gbc.zst",
-        "format": "gbc",
-        "source": "https://hh.gbdev.io/game/2560-colors-demo",
-        "author": "Icarus Productions",
-        "license": "De-facto public domain"
     },
     {
         "path": "240pee_mb.gba.zst",
@@ -32,21 +18,28 @@
         "format": "gba",
         "source": "https://github.com/Hpmason/gba-dvd",
         "author": "Hpmason",
-        "license": "Apache-2.0/MIT/Zlib"
+        "license": "Apache-2.0 OR MIT OR Zlib"
     },
     {
-        "path": "6shades.min.zst",
-        "format": "pkmn-mini",
-        "source": "https://www.pokemon-mini.net/games/6-color-demo/",
-        "author": "Lupin",
-        "license": "De-facto public domain"
+        "path": "240pee.nes.zst",
+        "format": "nes",
+        "source": "https://github.com/pinobatch/240p-test-mini",
+        "author": "pinobatch",
+        "license": "GPL-2.0-or-later"
     },
     {
-        "path": "popscrol.min.zst",
-        "format": "pkmn-mini",
-        "source": "https://www.pokemon-mini.net/games/p0p-scroll-demo/",
-        "author": "p0p",
-        "license": "De-facto public domain"
+        "path": "240pSuite.sfc.zst",
+        "format": "snes",
+        "source": "https://github.com/ArtemioUrbina/240pTestSuite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later"
+    },
+    {
+        "path": "240pSuite_emu.md.zst",
+        "format": "md",
+        "source": "https://github.com/ArtemioUrbina/240pTestSuite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later"
     },
     {
         "path": "240pTestSuitePS1.cue",

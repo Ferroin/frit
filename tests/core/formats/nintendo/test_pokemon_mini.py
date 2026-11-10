@@ -20,28 +20,8 @@ from frit.core.formats.nintendo.pokemon_mini import PokemonMini
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
-
-ROMS: Final = (
-    '6shades.min',
-    'popscrol.min',
-)
-
-
-@pytest.mark.romtest
-@pytest.mark.parametrize('n', ROMS)
-def test_PokemonMini_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that PokemonMini.file_match() identifies valid ROMs.'''
-    assert PokemonMini.file_match(get_test_data(n)) is FormatMatch.FULL_MATCH
-
-
-@pytest.mark.romtest
-@pytest.mark.parametrize('n', ROMS)
-def test_PokemonMini_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating PokemonMini ROM instances works.'''
-    PokemonMini(get_test_data(n))
 
 
 def _write_mini(tmp_path: Path, title: bytes, game_id: bytes = b'TEST') -> Path:

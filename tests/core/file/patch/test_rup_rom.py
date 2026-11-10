@@ -93,7 +93,7 @@ def test_unif(size: int, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('kind, name, alignment', (
-    (5, 'gb240p.gb', 0x4000), (8, '240p.sms', 0x1000),
+    (5, 'gb240p.gb', 0x4000), (8, 'synthetic.sms', 0x1000),
 ))
 def test_copier_headers(kind: int, name: str, alignment: int, get_test_data: Callable[[str], Path]) -> None:
     data = get_test_data(name).read_bytes()
@@ -104,7 +104,7 @@ def test_copier_headers(kind: int, name: str, alignment: int, get_test_data: Cal
     assert normalize(data, kind).data == data
 
 
-@pytest.mark.parametrize('kind, name', ((6, '240p.sms'), (7, '240pSuite_emu.md')))
+@pytest.mark.parametrize('kind, name', ((6, 'synthetic.sms'), (7, '240pSuite_emu.md')))
 @pytest.mark.parametrize('even_first', (False, True))
 def test_smd(kind: int, name: str, even_first: bool, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     data = get_test_data(name).read_bytes()

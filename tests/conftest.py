@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'pathlib',
     'pytest',
     'shutil',
+    'tests.helpers',
     'typing',
 )
 
@@ -19,6 +20,8 @@ from shutil import copyfileobj
 from typing import TYPE_CHECKING
 
 import pytest
+
+from .helpers import SYNTHETIC_ROMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,10 +40,17 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
         if (TESTDATA / name).exists():
             return TESTDATA / name
 
-        if (TESTDATA / f'{name}.zst').exists():
-            if name in unpacked:
-                return unpacked[name]
+        if name in unpacked:
+            return unpacked[name]
 
+        if name in SYNTHETIC_ROMS:
+            target = tmp_path / name
+            target.write_bytes(SYNTHETIC_ROMS[name]())
+            unpacked[name] = target
+
+            return target
+
+        if (TESTDATA / f'{name}.zst').exists():
             target = tmp_path / name
 
             with open(target, 'wb') as t:

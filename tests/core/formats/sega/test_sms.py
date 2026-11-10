@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from tests.core.formats.conftest import HeaderFactory
 
 SMS_ROMS: Final = (
-    '240p.sms',
+    'synthetic.sms',
 )
 
 GG_ROMS: Final = ('synthetic-japan.gg', 'synthetic-export.gg', 'synthetic-international.gg')
@@ -62,28 +62,24 @@ def get_test_data(get_test_data: Callable[[str], Path], tmp_path: Path) -> Calla
     return get_rom
 
 
-@pytest.mark.romtest
 @pytest.mark.parametrize('n', SMS_ROMS)
 def test_MasterSystem_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that SMSModern.file_match() identifies valid ROMs.'''
     assert SMSModern.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
-@pytest.mark.romtest
 @pytest.mark.parametrize('n', SMS_ROMS)
 def test_MasterSystem_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating SMSModern ROM instances works.'''
     SMSModern(get_test_data(n))
 
 
-@pytest.mark.romtest
 @pytest.mark.parametrize('n', GG_ROMS)
 def test_GameGear_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that GameGear.file_match() identifies valid ROMs.'''
     assert GameGear.file_match(get_test_data(n)) > FormatMatch.EXTENSION_MATCH
 
 
-@pytest.mark.romtest
 @pytest.mark.parametrize('n', GG_ROMS)
 def test_GameGear_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating GameGear ROM instances works.'''
@@ -287,19 +283,18 @@ CM_NAME: Final = 'Sega Master System / Game Gear Codemasters header'
 SDSC_NAME: Final = 'Sega Master System / Game Gear SDSC header'
 
 
-@pytest.mark.romtest
 def test_sdsc_header(get_test_data: Callable[[str], Path]) -> None:
-    '''The SDSC header in the 240p homebrew ROM MUST be detected and decoded.'''
-    path = get_test_data('240p.sms')
+    '''The SDSC header in the synthetic ROM MUST be detected and decoded.'''
+    path = get_test_data('synthetic.sms')
     rom = SMSModern(path)
     header = rom.headers[SDSC_NAME]
     assert {name: header[name].value for name in header} == {
         'SDSC Marker': 'SDSC',
-        'Version': '0.36',
-        'Build Date': '2025-02-10',
-        'Author': 'sverx',
-        'Name': 'SEGA Master System TestSuite',
-        'Description': 'Built using devkitSMS/SMSlib\n[https://github.com/sverx/devkitSMS]',
+        'Version': '1.05',
+        'Build Date': '2026-11-10',
+        'Author': 'FRIT Test Author',
+        'Name': 'FRIT Test ROM',
+        'Description': 'Synthetic ROM\nfor testing',
         'Sega Logo': 'TMR SEGA',
     }
     assert sms.SDSC_HEADER_REGEX.fullmatch(header.raw)

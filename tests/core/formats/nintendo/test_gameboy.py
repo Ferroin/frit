@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from tests.core.formats.conftest import HeaderFactory
 
 CGB_UNSUPPORTED_ROMS: Final = (
-    'clk.gb',
+    'synthetic-dmg.gb',
 )
 
 CGB_SUPPORTED_ROMS: Final = (
@@ -90,7 +90,7 @@ def test_GameBoyCGBUnsupported_instantiate(n: str, get_test_data: Callable[[str]
 
 
 GBC_ROMS: Final = (
-    'colors.gbc',
+    'synthetic-cgb.gbc',
     'gb240p.gb',
 )
 
@@ -250,10 +250,9 @@ def test_cartridge_flag_labels() -> None:
         assert str(flag)
 
 
-@pytest.mark.romtest
 def test_color_format_rejects_original_cartridge(get_test_data: Callable[[str], Path]) -> None:
     '''A valid original-only cartridge MUST NOT match the color-only format.'''
-    assert GameBoyColor.file_match(get_test_data('clk.gb')) == FormatMatch.BAD_STRUCTURE
+    assert GameBoyColor.file_match(get_test_data('synthetic-dmg.gb')) == FormatMatch.BAD_STRUCTURE
 
 
 @pytest.mark.parametrize('size, expected', (

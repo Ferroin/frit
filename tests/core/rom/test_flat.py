@@ -42,9 +42,9 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize('cls, name, expected', (
-    (GameBoyColor, '240p.sms', FormatMatch.BAD_STRUCTURE),
+    (GameBoyColor, 'synthetic.sms', FormatMatch.BAD_STRUCTURE),
     (SMSModern, 'short.sms', FormatMatch.INVALID),
-    (SMSModern, '240p.sms', FormatMatch.FULL_MATCH),
+    (SMSModern, 'synthetic.sms', FormatMatch.FULL_MATCH),
 ))
 def test_match_preserves_position(
     cls: type[FlatROM], name: str, expected: FormatMatch, get_test_data: Callable[[str], Path], tmp_path: Path,

@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.file.patch.ips import IPSPatch
-from frit.core.formats.nintendo.gameboy import GameBoyCGBUnsupported
+from frit.core.formats.nintendo.gameboy import GameBoyCGBSupported
 from frit.core.rom.convert import ROMConverter
 from frit.core.types.frozen import frozendict
 
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def source_rom(get_test_data: Callable[[str], Path]) -> ROM:
     '''Use the existing redistributable Game Boy homebrew fixture.'''
-    return GameBoyCGBUnsupported(get_test_data('clk.gb'))
+    return GameBoyCGBSupported(get_test_data('gb240p.gb'))
 
 
 @pytest.mark.romtest
@@ -110,12 +110,12 @@ def test_byte_order_conversion_patched(get_test_data: Callable[[str], Path], tmp
     '''Byte-order conversion MUST convert the softpatched ROM without touching the unpatched data.'''
     from frit.core.rom.convert import convert_byte_order
 
-    path = get_test_data('clk.gb')
+    path = get_test_data('gb240p.gb')
     original = path.read_bytes()
     modified = original[:0x200] + bytes((original[0x200] ^ 0xff, original[0x201] ^ 0xff)) + original[0x202:]
-    patch = tmp_path / 'clk.ips'
+    patch = tmp_path / 'gb240p.ips'
     patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
-    rom = GameBoyCGBUnsupported(path, patches=(patch,), autopatch=False)
+    rom = GameBoyCGBSupported(path, patches=(patch,), autopatch=False)
     raw = rom['raw']
     raw.seek(0x5)
     target = tmp_path / 'swapped.gb'
