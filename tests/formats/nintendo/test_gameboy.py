@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file',
     'frit.formats.nintendo',
     'frit.formats.nintendo.gameboy',
     'frit.types.format',
@@ -22,6 +23,7 @@ import pytest
 
 import frit.formats.nintendo.gameboy as format_module
 
+from frit.file import file_source, open_file
 from frit.formats.nintendo import gameboy as gb
 from frit.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
 from frit.types.format import FormatMatch
@@ -266,3 +268,27 @@ def test_color_format_rejects_original_cartridge(get_test_data: Callable[[str], 
 def test_cartridge_size_limit(size: int, expected: bool) -> None:
     '''Cartridge dumps up to 8 MiB, the largest commercially released Game Boy or Game Boy Color size, MUST be accepted.'''
     assert (size in gb.GB_CART_SIZE) is expected
+
+
+def test_cart_checksum_cached_by_source(tmp_path: Path) -> None:
+    '''Cartridge checksums MUST be cached for files from open_file(), and never for other file objects.'''
+    data = bytearray(0x8000)
+    data[0x100] = 5
+    data[0x14e:0x150] = b'\xff\xff'
+    path = tmp_path / 'game.gb'
+    path.write_bytes(data)
+
+    with open_file(path) as first:
+        source = file_source(first.file)
+        assert source is not None
+        assert gb.gb_cart_checksum(first.file) == 5
+        assert gb._GB_CART_CHECKSUM_CACHE[source] == 5
+        gb._GB_CART_CHECKSUM_CACHE[source] = 0x1234
+
+    with open_file(path) as second:
+        assert gb.gb_cart_checksum(second.file) == 0x1234
+
+    del gb._GB_CART_CHECKSUM_CACHE[source]
+    size = len(gb._GB_CART_CHECKSUM_CACHE)
+    assert gb.gb_cart_checksum(BytesIO(bytes(data))) == 5
+    assert len(gb._GB_CART_CHECKSUM_CACHE) == size

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.file',
     'frit.rom.base',
     'frit.rom.flat',
     'frit.rom.hash',
     'frit.rom.header.core',
     'frit.rom.header.data',
     'frit.rom.header.fields',
+    'frit.types.cache',
     'frit.types.format',
     'frit.types.frozen',
     'frit.util',
@@ -29,12 +31,14 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
+from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.cache import Cache
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 from ...util import file_size
@@ -43,10 +47,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import Final
 
-    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+_GB_CART_CHECKSUM_CACHE: Final[Cache[FileSource, int]] = Cache(maxsize=256)
 
 GB_HEADER_REGEX: Final = re.compile(rb'''
 ....                                                             # Entry point
@@ -334,16 +339,32 @@ def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary)
 
 
 def gb_cart_checksum(rom: ROBinary) -> int:
-    '''Compute the GB/GBC cartridge checksum for a binary stream.'''
+    '''Compute the GB/GBC cartridge checksum for a binary stream.
+
+       The checksum is a 16-bit sum of every byte of the ROM except the
+       two bytes of the checksum itself at 0x014E-0x014F.
+
+       Results are cached based on the source of the stream, as described
+       for frit.file.FileSource, so that the checksum of a file opened
+       with open_file() is computed only once when it is checked against
+       several formats. Streams from other sources are never cached.'''
+    source = file_source(rom)
+
+    if source is not None and (cached := _GB_CART_CHECKSUM_CACHE.get(source)) is not None:
+        return cached
+
     _LOGGER.info('Computing GameBoy cartridge data checksum')
     cur = rom.tell()
     rom.seek(0)
-    data = rom.read(0x014e)
-    rom.seek(0x0150)
-    data += rom.read()
+    data = memoryview(rom.read())
     rom.seek(cur)
 
-    return sum(list(data)) & 0xffff
+    ret = (sum(data[:0x014e]) + sum(data[0x0150:])) & 0xffff
+
+    if source is not None:
+        _GB_CART_CHECKSUM_CACHE[source] = ret
+
+    return ret
 
 
 def _gb_validate_cart_checksum(csum: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
