@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.file',
     'frit.formats.nintendo',
     'frit.struct',
     'frit.types.format',
@@ -32,6 +33,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from frit.file import file_source, open_file
 from frit.formats.nintendo import n64
 from frit.struct import CompoundData, CompoundField, CompoundFieldType, Field, FieldType
 from frit.types.format import FormatMatch
@@ -264,3 +266,29 @@ def test_native_byte_order_conversion(target_class: type[FlatROM], width: int, t
     assert target_class.convert(n64.N64Native(source), target) is None
     expected = b''.join(native[index:index + width][::-1] for index in range(0, len(native), width))
     assert target.read_bytes() == expected
+
+
+@pytest.mark.parametrize('order', ((0, 1, 2, 3), (3, 2, 1, 0), (1, 0, 3, 2)))
+def test_checksum_cached_by_source(order: tuple[int, int, int, int], tmp_path: Path) -> None:
+    '''N64 checksums MUST be cached per source and CIC variant for files from open_file(), and never for other file objects.'''
+    native = b'\x80\x37\x12\x40' + bytes(n64.N64_IPL3_CSUM_END - 4)
+    data = bytes(native[i + j] for i in range(0, len(native), 4) for j in order)
+    path = tmp_path / 'game.z64'
+    path.write_bytes(data)
+    expected = n64.n64_ipl3_checksum(n64.N64CIC.CIC6102, native)
+
+    with open_file(path) as first:
+        source = file_source(first.file)
+        assert source is not None
+        assert n64._n64_file_checksum(n64.N64CIC.CIC6102, first.file) == expected
+        assert n64._N64_CHECKSUM_CACHE[(source, n64.N64CIC.CIC6102)] == expected
+        assert (source, n64.N64CIC.CIC6105) not in n64._N64_CHECKSUM_CACHE
+        n64._N64_CHECKSUM_CACHE[(source, n64.N64CIC.CIC6102)] = 0x1234
+
+    with open_file(path) as second:
+        assert n64._n64_file_checksum(n64.N64CIC.CIC6102, second.file) == 0x1234
+
+    del n64._N64_CHECKSUM_CACHE[(source, n64.N64CIC.CIC6102)]
+    size = len(n64._N64_CHECKSUM_CACHE)
+    assert n64._n64_file_checksum(n64.N64CIC.CIC6102, BytesIO(data)) == expected
+    assert len(n64._N64_CHECKSUM_CACHE) == size

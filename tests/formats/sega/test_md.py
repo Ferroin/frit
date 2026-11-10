@@ -23,7 +23,7 @@ import pytest
 
 import frit.formats.sega.md as format_module
 
-from frit.file import open_file
+from frit.file import file_source, open_file
 from frit.formats.sega import md
 from frit.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.types.format import FormatMatch
@@ -534,3 +534,24 @@ def test_unknown_software_type(
     assert header['Software Type'].value is software_type
     assert header['Serial Number'].value == number
     assert header['ROM Version'].value == revision
+
+
+def test_checksum_cached_by_source(tmp_path: Path) -> None:
+    '''MD checksums MUST be cached for files from open_file(), and never for other file objects.'''
+    path = _write_md(tmp_path)
+
+    with open_file(path) as first:
+        source = file_source(first.file)
+        assert source is not None
+        assert md._md_checksum(first.file) == 0
+        assert md._MD_CHECKSUM_CACHE[source] == 0
+        md._MD_CHECKSUM_CACHE[source] = 0x1234
+
+    with open_file(path) as second:
+        assert md._md_checksum(second.file) == 0x1234
+        assert second.file.tell() == 0
+
+    del md._MD_CHECKSUM_CACHE[source]
+    size = len(md._MD_CHECKSUM_CACHE)
+    assert md._md_checksum(BytesIO(path.read_bytes())) == 0
+    assert len(md._MD_CHECKSUM_CACHE) == size

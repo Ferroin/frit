@@ -7,12 +7,14 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.file',
     'frit.rom.base',
     'frit.rom.flat',
     'frit.rom.hash',
     'frit.rom.header.core',
     'frit.rom.header.data',
     'frit.rom.header.fields',
+    'frit.types.cache',
     'frit.types.format',
     'frit.types.frozen',
     'logging',
@@ -30,22 +32,25 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self, cast
 
+from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.cache import Cache
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+_MD_CHECKSUM_CACHE: Final[Cache[FileSource, int]] = Cache(maxsize=256)
 
 # Layouts of the 13 bytes following `(C)` in the copyright and release
 # date field. Each alternative MUST total exactly 13 bytes so that the
@@ -329,18 +334,38 @@ def _parse_md_copyright_part(part: str) -> Callable[[BaseHeader], str | None]:
     return f
 
 
-def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
-    '''Validate a MD ROM image checksum.
+def _md_checksum(file: ROBinary) -> int:
+    '''Compute the checksum of a MD ROM image.
 
        The checksum is a simple unsigned 16-bit sum of big-endian words from
-       offset 0x200 onwards.'''
+       offset 0x200 onwards.
+
+       Results are cached based on the source of the file, as described
+       for frit.file.FileSource, so that the checksum of a file opened
+       with open_file() is computed only once when it is checked against
+       several formats. Files from other sources are never cached.'''
+    source = file_source(file)
+
+    if source is not None and (cached := _MD_CHECKSUM_CACHE.get(source)) is not None:
+        return cached
+
     cur = file.tell()
     file.seek(0x200, os.SEEK_SET)
 
     data = file.read(-1)
-    actual = sum(int.from_bytes(data[index:index + 2], 'big') for index in range(0, len(data), 2)) & 0xffff
+    ret = sum(int.from_bytes(data[index:index + 2], 'big') for index in range(0, len(data), 2)) & 0xffff
 
     file.seek(cur, os.SEEK_SET)
+
+    if source is not None:
+        _MD_CHECKSUM_CACHE[source] = ret
+
+    return ret
+
+
+def _validate_md_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate a MD ROM image checksum.'''
+    actual = _md_checksum(file)
 
     if value != actual:
         return (False, f'Checksum mismatch (expected: {value}, actual: {actual})')

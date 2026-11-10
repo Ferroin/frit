@@ -32,6 +32,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.file',
     'frit.rom.base',
     'frit.rom.convert',
     'frit.rom.flat',
@@ -40,6 +41,7 @@ __lazy_modules__: Final = (
     'frit.rom.header.data',
     'frit.rom.header.fields',
     'frit.struct',
+    'frit.types.cache',
     'frit.types.format',
     'frit.types.frozen',
     'hashlib',
@@ -61,6 +63,7 @@ from enum import StrEnum
 from itertools import batched
 from typing import TYPE_CHECKING, Final, Self, cast
 
+from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
@@ -69,16 +72,18 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...struct import CompoundData, byte_order_transform
+from ...types.cache import Cache
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from ...file import FileObjectInfo
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+_N64_CHECKSUM_CACHE: Final[Cache[tuple[FileSource, N64CIC], int]] = Cache(maxsize=256)
 
 N64_BE_HEADER_REGEX: Final = re.compile(rb'''
 \x80...           # PI BSD DOM1 config flags
@@ -372,23 +377,46 @@ def _parse_libultra_version(header: BaseHeader) -> str:
     return f'Unknown ({version:02x} {rev[0]:02x})'
 
 
-def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
-    '''Validate the checksum of a N64 ROM.'''
-    cic = cast(N64CIC, header['CIC Variant'].value)
+def _n64_file_checksum(cic: N64CIC, file: ROBinary) -> int:
+    '''Compute the IPL3 checksum of a N64 ROM file in any byte order.
+
+       Results are cached based on the source of the file, as described
+       for frit.file.FileSource, together with the CIC variant, so that
+       the checksum of a file opened with open_file() is computed only
+       once when it is checked against several formats. Files from other
+       sources are never cached.'''
+    source = file_source(file)
+    key = None if source is None else (source, cic)
+
+    if key is not None and (cached := _N64_CHECKSUM_CACHE.get(key)) is not None:
+        return cached
+
     cur = file.tell()
     file.seek(0, os.SEEK_SET)
     data = file.read(N64_IPL3_CSUM_END)
     file.seek(cur, os.SEEK_SET)
-
-    if cic not in N64_IPL3_CSUM_MAGIC.keys():
-        return (None, 'Unknown CIC variant')
 
     if data[:0x4] == b'\x40\x12\x37\x80':
         data = byte_order_transform(data, (3, 2, 1, 0))
     elif data[:0x4] == b'\x37\x80\x40\x12':
         data = byte_order_transform(data, (1, 0, 3, 2))
 
-    actual = n64_ipl3_checksum(cic, data)
+    ret = n64_ipl3_checksum(cic, data)
+
+    if key is not None:
+        _N64_CHECKSUM_CACHE[key] = ret
+
+    return ret
+
+
+def _validate_n64_checksum(expected: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate the checksum of a N64 ROM.'''
+    cic = cast(N64CIC, header['CIC Variant'].value)
+
+    if cic not in N64_IPL3_CSUM_MAGIC.keys():
+        return (None, 'Unknown CIC variant')
+
+    actual = _n64_file_checksum(cic, file)
 
     if actual == expected:
         return (True, '')
