@@ -138,7 +138,24 @@ def test_SNESHeadered_rejects_invalid_copier_header(
 ))
 def test_checksum_mirroring(size: int, expected: tuple[int, ...]) -> None:
     '''Non-power-of-two ROM tails MUST be padded and mirrored to the next addressable size.'''
-    assert tuple(snes._generate_rom_mirror_data(bytes(range(size)))) == expected
+    assert snes._mirrored_sum(memoryview(bytes(range(size)))) == sum(expected)
+
+
+@pytest.mark.parametrize('size, header_offset, copier, expected', (
+    (0x8000, 0x7fb0, False, 0x1fe),
+    (0x8200, 0x81b0, True, 0x1fe),
+    (0x500000, 0x40ffb0, False, (4 * 0x1fe) & 0xffff),
+    (0x500200, 0x4101b0, True, (4 * 0x1fe) & 0xffff),
+))
+def test_checksum_header_normalization(size: int, header_offset: int, copier: bool, expected: int) -> None:
+    '''The stored checksum words MUST be normalized wherever the header appears in the mirrored data, with copier headers skipped.'''
+    data = bytearray(size)
+    data[header_offset + 44:header_offset + 48] = b'\x12\x34\x56\x78'
+
+    if copier:
+        data[:0x200] = b'\xaa' * 0x200
+
+    assert snes.snes_checksum(bytes(data), header_offset) == expected
 
 
 @pytest.mark.parametrize('code, expected', ((0, 32768), (1, 8192), (2, 2048), (3, 0)))

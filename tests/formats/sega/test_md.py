@@ -567,3 +567,13 @@ def test_checksum_cache_used_when_opening(tmp_path: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(md, 'sum', fail, raising=False)
     MegaDrive(path).headers[md.MDHeader.META.name]['ROM Checksum']
+
+
+@pytest.mark.parametrize('payload, expected', (
+    (b'\x01\x02\x03\x04', 0x0406),
+    (b'\x01\x02\x03', 0x0105),
+    (b'\xff\xff\x00\x02', 0x0001),
+))
+def test_word_checksum_layouts(payload: bytes, expected: int) -> None:
+    '''The checksum MUST sum big-endian words after offset 0x200, adding a trailing odd byte as its value.'''
+    assert md._md_checksum(BytesIO(b'\0' * 0x200 + payload)) == expected

@@ -413,3 +413,10 @@ def test_compound_selects_modern(tmp_path: Path) -> None:
     assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [SMSModern]
     assert SMS.file_match(path) == SMSModern.file_match(path)
     assert type(SMS(path)) is SMSModern
+
+
+@pytest.mark.parametrize('tail, expected', ((b'\x01\x02', 0x0201), (b'\x01\x02\x03', 0x0204)))
+def test_codemasters_checksum_tail(tail: bytes, expected: int) -> None:
+    '''Codemasters checksums MUST sum little-endian words outside the header, adding a trailing odd byte as its value.'''
+    data = b'\0' * 0x7ff0 + b'\xff' * 0x10 + tail
+    assert sms._compute_cm_checksum(data) == expected

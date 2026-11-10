@@ -352,8 +352,13 @@ def _md_checksum(file: ROBinary) -> int:
     cur = file.tell()
     file.seek(0x200, os.SEEK_SET)
 
-    data = file.read(-1)
-    ret = sum(int.from_bytes(data[index:index + 2], 'big') for index in range(0, len(data), 2)) & 0xffff
+    data = memoryview(file.read(-1))
+
+    # A sum of big-endian words is 256 times the sum of the high bytes plus
+    # the sum of the low bytes. A trailing odd byte is added as a value.
+    tail = data[-1] if len(data) % 2 else 0
+    words = data[:len(data) - (len(data) % 2)]
+    ret = ((sum(words[0::2]) << 8) + sum(words[1::2]) + tail) & 0xffff
 
     file.seek(cur, os.SEEK_SET)
 

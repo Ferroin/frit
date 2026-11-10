@@ -422,8 +422,17 @@ def _compute_cm_checksum(data: bytes) -> int:
 
        The checksum is calculated as a 16-bit sum of little-endian words in the
        data except for the region from 0x7ff0 to 0x7fff inclusive.'''
-    payload = data[:0x7ff0] + data[0x8000:]
-    return sum(int.from_bytes(payload[index:index + 2], 'little') for index in range(0, len(payload), 2)) & 0xffff
+    view = memoryview(data)
+    ret = 0
+
+    # A sum of little-endian words is the sum of the low bytes plus 256 times
+    # the sum of the high bytes. Both regions start at even offsets of the
+    # payload, so they can be summed separately. A trailing odd byte falls
+    # on an even index and is added as a value.
+    for region in (view[:0x7ff0], view[0x8000:]):
+        ret += sum(region[0::2]) + (sum(region[1::2]) << 8)
+
+    return ret & 0xffff
 
 
 def _validate_cm_checksum(value: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:

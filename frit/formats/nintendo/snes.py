@@ -18,7 +18,6 @@ __lazy_modules__: Final = (
     'frit.util',
     'hashlib',
     'logging',
-    'math',
     'os',
     're',
     'struct',
@@ -27,7 +26,6 @@ __lazy_modules__: Final = (
 
 import hashlib
 import logging
-import math
 import os
 import re
 import struct
@@ -47,7 +45,7 @@ from ...types.frozen import frozendict
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable
     from typing import Final, Self
 
     from ...types.file import ROBinary
@@ -81,8 +79,8 @@ def _shiftkilo(v: int) -> int:
     return (1 << v) * 1024
 
 
-def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, None]:
-    '''Generator that handles the ROM mirroring required for SNES checksum calculation.
+def _rom_mirror_layout(size: int) -> tuple[int, int]:
+    '''Describe the ROM mirroring used for SNES checksum calculation.
 
        A physical cartridge will mirror its ROM chips to fill the memory
        map, but a ROM file dump will usually try to omit duplication. To
@@ -98,31 +96,24 @@ def _generate_rom_mirror_data(data: bytes | bytearray) -> Generator[int, None, N
        If a ROM file's data size is neither a power of 2 nor the sum of
        two powers of 2, the smaller portion will be padded using null
        bytes to the next power of two and then the above logic will
-       be applied.'''
-    total_sz = len(data)
+       be applied.
 
-    if is_power_of_two(total_sz):
-        for x in data:
-            yield x
-    else:
-        region1_sz = 2 ** math.floor(math.log2(total_sz))
-        region2_sz = total_sz - region1_sz
-        padding_sz = 0
+       Returns the size of the first region and the number of times the
+       second region (the rest of the data) is repeated. Padding consists
+       of null bytes, so it does not need to be described.'''
+    if size == 0 or is_power_of_two(size):
+        return (size, 0)
 
-        if not is_power_of_two(region2_sz):
-            padding_sz = (2 ** math.ceil(math.log2(region2_sz))) - region2_sz
+    region1_sz = 1 << (size.bit_length() - 1)
+    region2_total = 1 << (size - region1_sz - 1).bit_length()
 
-        region2_total = region2_sz + padding_sz
+    return (region1_sz, region1_sz // region2_total)
 
-        for x in data[:region1_sz]:
-            yield x
 
-        for i in range(0, region1_sz // region2_total):
-            for x in data[region1_sz:]:
-                yield x
-
-            for j in range(0, padding_sz):
-                yield 0
+def _mirrored_sum(data: memoryview) -> int:
+    '''Sum the bytes of ROM data after mirroring, as described for _rom_mirror_layout().'''
+    region1_sz, repeats = _rom_mirror_layout(len(data))
+    return sum(data[:region1_sz]) + repeats * sum(data[region1_sz:])
 
 
 def _parse_swc_sram_size(header: BaseHeader) -> int:
@@ -619,22 +610,24 @@ def _validate_snes_checksum_complement(value: int, header: BaseHeader, _file: RO
 
 
 def snes_checksum(data: bytes, header_offset: int) -> int:
-    '''Calculate the SNES checksum of the given data.'''
-    tmp = bytearray(data)
-    tmp[header_offset + 44] = 0xff
-    tmp[header_offset + 45] = 0xff
-    tmp[header_offset + 46] = 0x00
-    tmp[header_offset + 47] = 0x00
+    '''Calculate the SNES checksum of the given data.
 
-    if (len(tmp) - 512) % 8192 == 0:
-        tmp = tmp[0x200:]
+       The checksum and its complement in the header are treated as
+       0xFFFF and 0x0000 respectively. Instead of copying the data to
+       replace them, the sum is adjusted for the difference, once for each
+       time those bytes appear in the mirrored data.'''
+    view = memoryview(data)
+    position = header_offset + 44
 
-    ret = 0
+    if (len(view) - 512) % 8192 == 0:
+        view = view[0x200:]
+        position -= 0x200
 
-    for x in _generate_rom_mirror_data(tmp):
-        ret += x
+    region1_sz, repeats = _rom_mirror_layout(len(view))
+    count = 1 if position < region1_sz else repeats
+    adjustment = (0xff + 0xff) - sum(view[position:position + 4])
 
-    return ret & 0xffff
+    return (_mirrored_sum(view) + count * adjustment) & 0xffff
 
 
 def _validate_snes_checksum(value: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
