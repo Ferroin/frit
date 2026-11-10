@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
 [project]
 name = "frit-cli"
 # The version MUST match the version of frit-core, including in the frit-core dependency below.

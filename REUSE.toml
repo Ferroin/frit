@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+# Licensing information for files that cannot carry it themselves. See https://reuse.software/spec-3.3/ for the format.
+# In-file copyright and licensing information takes precedence over the annotations in this file.
+
+version = 1
+
+# Documentation.
+
+[[annotations]]
+path = "README.md"
+SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = ["doc/**.md", "packages/*/README.md", "tests/data/*.md"]
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# AGENTS.md discusses copyright notices in its own text, which would otherwise be mistaken for copyright notices.
+[[annotations]]
+path = "AGENTS.md"
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# Lockfiles, marker files, and test fixture metadata.
+
+[[annotations]]
+path = ["uv.lock", "packages/**/py.typed"]
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["tests/**/__init__.py", "tests/data/roms.json"]
+SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Self-generated test fixtures.
+
+[[annotations]]
+path = ["tests/data/1m-case*", "tests/data/case*"]
+SPDX-FileCopyrightText = "Copyright (c) 2025 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+    "tests/core/file/patch/*_vectors.json",
+    "tests/data/chd-*.chd",
+    "tests/data/chd-*.chd.zst",
+    "tests/data/iso9660-*.iso.zst",
+    "tests/data/udf-*.img.zst",
+]
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Third-party homebrew ROMs used as test fixtures. Their provenance is recorded in tests/data/roms.json.
+
+[[annotations]]
+path = ["tests/data/240pee.nes.zst", "tests/data/240pee_mb.gba.zst", "tests/data/gb240p.gb.zst"]
+SPDX-FileCopyrightText = "pinobatch"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = ["tests/data/240pSuite.sfc.zst", "tests/data/240pSuite_emu.md.zst"]
+SPDX-FileCopyrightText = "Artemio Urbina"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = "tests/data/240pTestSuitePS1*"
+SPDX-FileCopyrightText = "Artemio Urbina, Filip Aláč"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = "tests/data/gba-dvd.gba.zst"
+SPDX-FileCopyrightText = "Hpmason"
+SPDX-License-Identifier = "Apache-2.0 OR MIT OR Zlib"

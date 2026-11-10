@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
 ---
 name: Review
 
@@ -224,3 +227,24 @@ jobs:
         run: uv sync --locked --only-dev
       - name: Run bandit
         run: uv run --no-sync bandit -c pyproject.toml -r .
+
+  reuse:
+    name: reuse
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Install python dependencies
+        run: uv sync --locked --only-dev
+      - name: Run reuse lint
+        run: uv run --no-sync reuse lint

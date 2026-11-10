@@ -87,6 +87,33 @@ when documenting enforceable rules:
 - Documentation for developer-facing APIs is located within docstrings and comments in the Python code itself.
 - Automatic labeling configuration for GitHub is stored in `.github/labels.yml` and `.github/labeler.yml`.
 
+## Licensing
+
+- The repository MUST comply with version 3.3 of the [REUSE Specification](https://reuse.software/spec-3.3/). Every file tracked in
+  the repository, other than empty files and the license texts themselves, MUST have both copyright and licensing information.
+- Files that support comments MUST carry their copyright and licensing information in a comment header at the top of the file, after any
+  shebang line, consisting of a copyright notice of the form `Copyright (c) <years> <copyright holder>` followed by an
+  `SPDX-License-Identifier:` tag containing a valid SPDX license expression.
+- Files that cannot carry a comment header, including binary files, JSON files, Markdown files, and programmatically generated files such
+  as `uv.lock`, MUST instead be covered by an annotation in `REUSE.toml` at the root of the repository. Annotations for files that share
+  the same copyright holder, years, and license SHOULD be grouped together.
+- The text of every license used in the repository MUST be present as `LICENSES/<SPDX identifier>.txt`, and license texts that are no longer
+  used by any file MUST be removed. License texts for SPDX-listed licenses SHOULD be added with `uv run reuse download --all` and MUST
+  NOT be modified.
+- New files authored for this project MUST use the following licenses unless the user explicitly specifies otherwise:
+  - `GPL-3.0-or-later` for code, including the code of the test suite.
+  - `CC-BY-SA-4.0` for documentation, including this file.
+  - `CC0-1.0` for configuration files, lockfiles, empty files, and self-generated test fixtures.
+- The license of an existing file MUST NOT be changed without explicit approval from the user.
+- Files which originate from third parties MUST record the copyright holders and license given by their original source. Third-party files
+  whose license cannot be expressed as an SPDX license expression using SPDX-listed licenses MUST NOT be added to the repository.
+- If the copyright holder or license of a file is unclear, the user MUST be asked for the correct information for that specific file.
+  Copyright and licensing information MUST NOT be guessed.
+- The `LICENSE.md` file at the root of the repository and the symbolic links to it from each distribution are retained for packaging, and
+  MUST contain the text of the license used for the code.
+- The rules for updating copyright notices in the Coding Style section also apply to the copyright notices in `REUSE.toml` annotations
+  whenever the files covered by those annotations are modified.
+
 ## Coding Style
 
 - Copyright notices at the top of code files MUST be updated whenever those files are modified. Existing start years MUST be preserved,
@@ -96,8 +123,8 @@ when documenting enforceable rules:
   long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
 - Markdown table rows MAY exceed the line-length limit.
-- Programmatically generated text files, including `uv.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
-  subject to the limit except as explicitly allowed above.
+- License texts under `LICENSES/` and programmatically generated text files, including `uv.lock`, MAY exceed the line-length limit.
+  Hand-maintained source files remain subject to the limit except as explicitly allowed above.
 - Inline documentation MUST accurately describe the behavior of the current implementation of the code.
 - Supplementary documentation MUST be kept in sync with the state of the current implementation of the code.
 - Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets MAY be written
@@ -192,6 +219,9 @@ when documenting enforceable rules:
   the user MUST be asked to confirm which sources take precedence.
 - When testing parsing of ROM files and headers, legally redistributable homebrew ROM files of the required type SHOULD be used when available
   for public download instead of synthetic data, unless the individual required ROM files are larger than 8 MiB in size uncompressed.
+- Third-party ROM files and other third-party test data MUST have their source, authors, and license recorded in `tests/data/roms.json`,
+  and MUST comply with the requirements for third-party files in the Licensing section. When no ROM file of the required type with an
+  acceptable license is available, synthetic data MUST be used instead.
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
 - Tests SHOULD be grouped into modules based on which module they are testing. The individual test modules SHOULD be named `test_*.py`, where
   the `*` is replaced with the base name of the file containing the module the test file contains tests for. The directory structure under
@@ -232,3 +262,4 @@ when documenting enforceable rules:
 - General linting with `uv run flake8` MUST pass.
 - Security scanning with `uv run bandit -r .` MUST pass.
 - YAML linting with `uv run yamllint .` MUST pass.
+- REUSE compliance checking with `uv run reuse lint` MUST pass.
