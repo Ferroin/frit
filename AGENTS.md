@@ -92,25 +92,28 @@ when documenting enforceable rules:
 - Copyright notices at the top of code files MUST be updated whenever those files are modified. Existing start years MUST be preserved,
   and the ending year MUST include the year of the modification. Historical corrections MUST use Git history, following renames,
   to determine the years in which each file was modified.
-- The coding style outlined here applies to Python code within the project unless otherwise stated.
-- Code other than Python code SHOULD utilize standard formatting and style rules for that language.
-- All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
-- Imports MUST be sorted in a manner consistent with the isort configuration in `pyproject.toml`. Once a development environment is set up,
-  `uv run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
 - Lines MUST NOT exceed 150 characters in length, including the newline, unless it is impossible to enforce this constraint due to excessively
   long character sequences that cannot be broken across multiple lines. This applies to all textual file types. When calculating line lengths,
   assume a single line feed as a line ending unless the file format explicitly requires a different line ending.
 - Markdown table rows MAY exceed the line-length limit.
 - Programmatically generated text files, including `uv.lock`, MAY exceed the line-length limit. Hand-maintained source files remain
   subject to the limit except as explicitly allowed above.
-- Docstrings SHOULD accurately describe the behavior of the current implementation of the code.
+- Inline documentation MUST accurately describe the behavior of the current implementation of the code.
 - Supplementary documentation MUST be kept in sync with the state of the current implementation of the code.
+- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets MAY be written
+  as `0`.
+- All code not covered by a more specific subsection below SHOULD follow standard formatting and style rules for that language except where
+  overridden by the above rules.
+
+### Python Code
+
+- All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
+- Imports MUST be sorted in a manner consistent with the isort configuration in `pyproject.toml`. Once a development environment is set up,
+  `uv run isort .` can be run from the root of the repository to ensure all imports conform with this requirement.
 - Single quotes MUST be used instead of double quotes for strings except in cases where using double quotes would avoid the need to escape characters
   in the string.
 - Double-quoted literals MAY be used inside f-string expressions when required by the configured quote linter’s delimiter or
   escape-avoidance rules.
-- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets MAY be written
-  as `0`.
 - Digit grouping with `_` in integer and float literals is OPTIONAL. When used, it MUST follow the group sizes specified below.
 - Grouped decimal integer literals MUST use groups of 3 digits.
 - Float literals MAY group their integral and fractional parts independently. Each grouped part MUST use groups of 3 digits. These rules
@@ -177,6 +180,9 @@ when documenting enforceable rules:
 - Behavior-preserving mechanical edits MAY retain preexisting uncovered branches. The affected scope, justification, and measured coverage
   MUST be documented in the commit description. New or behavior-changing branches SHOULD still have 100% branch coverage.
 - Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a case-by-case basis.
+
+## Tests
+
 - The internal test suite MUST run successfully without any external network access. Tests that require network access SHOULD be avoided when
   possible. If a dependency on external network services cannot be avoided for a test, it MUST be marked with the custom `network` mark for
   pytest, and MUST be automatically skipped if the required external services cannot be accessed for any reason.
