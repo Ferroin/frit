@@ -42,3 +42,35 @@ def test_PokemonMini_file_match(n: str, get_test_data: Callable[[str], Path]) ->
 def test_PokemonMini_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating PokemonMini ROM instances works.'''
     PokemonMini(get_test_data(n))
+
+
+def _write_mini(tmp_path: Path, title: bytes) -> Path:
+    '''Write a minimal Pokemon Mini ROM with the given 12-byte game title field.'''
+    data = bytearray(0x4000)
+    data[0x2100:0x2102] = b'MN'
+    data[0x21a4:0x21ac] = b'NINTENDO'
+    data[0x21ac:0x21b0] = b'TEST'
+    data[0x21b0:0x21bc] = title
+    data[0x21bc:0x21be] = b'2P'
+    path = tmp_path / 'game.min'
+    path.write_bytes(data)
+    return path
+
+
+# Half-width katakana titles are not covered by external header documentation, so these cases follow the implementation.
+@pytest.mark.parametrize('title, expected', (
+    (b'TEST GAME\0\0\0', 'TEST GAME'),
+    (b'\xcb\xdf\xc1\xad\xb0\xd0\xc6\0\0\0\0\0', '\uff8b\uff9f\uff81\uff6d\uff70\uff90\uff86'),
+    (b'MINI \xce\xdf\xb9\xd3\xdd\0\0', 'MINI \uff8e\uff9f\uff79\uff93\uff9d'),
+))
+def test_katakana_titles(title: bytes, expected: str, tmp_path: Path) -> None:
+    '''Game titles MUST accept ASCII and half-width katakana, decoded as Shift-JIS.'''
+    path = _write_mini(tmp_path, title)
+    assert PokemonMini.file_match(path) == FormatMatch.FULL_MATCH
+    assert PokemonMini(path).headers['Pokemon Mini cartridge header']['Game Title'].value == expected
+
+
+@pytest.mark.parametrize('title', (b'\x80TEST\0\0\0\0\0\0\0', b'TEST\xe0\0\0\0\0\0\0\0'))
+def test_invalid_title_bytes(title: bytes, tmp_path: Path) -> None:
+    '''Game titles containing bytes outside ASCII and half-width katakana MUST NOT match.'''
+    assert PokemonMini.file_match(_write_mini(tmp_path, title)) == FormatMatch.BAD_STRUCTURE

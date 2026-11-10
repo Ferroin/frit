@@ -24,7 +24,7 @@ from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
+from ...rom.header.data import HeaderDataMeta, parse_ascii, parse_decode, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ MN                  # Header start marker
 .{162}              # Interrupt table
 NINTENDO            # Copyright logo
 [ -~]{4}            # Game ID
-[ -~]{1,12}\0{0,11} # Game title
+[ -~\xa1-\xdf]{1,12}\0{0,11} # Game title (ASCII or half-width katakana)
 2P                  # Header end marker
 [\0\xff]{18}        # Padding
 ''', re.VERBOSE | re.DOTALL)
@@ -103,7 +103,7 @@ class MiniHeader(
         ),
         HeaderDataMeta(
             name='Game Title',
-            parser=parse_ascii('Game Title'),
+            parser=parse_decode('shift_jis', 'Game Title'),
         ),
         HeaderDataMeta(
             name='2P Marker',
@@ -129,7 +129,9 @@ class MiniHeader(
        - 8 ASCII bytes spelling 'NINTENDO', which appears to be checked
          by the system boot ROM.
        - 4 ASCII bytes which comprise the game ID.
-       - 12 bytes for a zero-padded game title.
+       - 12 bytes for a zero-padded game title. Titles of Japanese
+         releases use single-byte half-width katakana (0xA1-0xDF) in
+         addition to ASCII, so titles are decoded as Shift-JIS.
        - 2 ASCII bytes, always ‘2P’, which also appears to be checked
          by the system boot ROM.
        - 18 bytes of zero padding. Some homebrew images instead use 0xff
