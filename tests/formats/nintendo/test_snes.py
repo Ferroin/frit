@@ -170,6 +170,7 @@ def test_map_modes(code: int, mode: snes.SNESMapMode, offset: int, header_factor
     (2, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY),
     (3, snes.SNESChipset.ROM | snes.SNESChipset.DSP),
     (20, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.SUPERFX),
+    (0x1a, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.SUPERFX),
     (37, snes.SNESChipset.ROM | snes.SNESChipset.RAM | snes.SNESChipset.BATTERY | snes.SNESChipset.OBC1),
     (54, snes.SNESChipset.ROM | snes.SNESChipset.BATTERY | snes.SNESChipset.SA1),
     (67, snes.SNESChipset.ROM | snes.SNESChipset.SDD1),
@@ -188,7 +189,8 @@ def test_chipsets(code: int, flags: snes.SNESChipset, header_factory: HeaderFact
     (0, snes.SNESChipset.SPC7110),
     (1, snes.SNESChipset.ST010),
     (2, snes.SNESChipset.ST018),
-    (3, snes.SNESChipset.CX4),
+    (0x10, snes.SNESChipset.CX4),
+    (3, snes.SNESChipset.UNKNOWN_COPROCESSOR),
     (255, snes.SNESChipset.UNKNOWN_COPROCESSOR),
 ))
 def test_extended_chipsets(subtype: int, flag: snes.SNESChipset, header_factory: HeaderFactory) -> None:

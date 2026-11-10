@@ -454,6 +454,9 @@ def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
             ret = ret | SNESChipset.RAM | SNESChipset.BATTERY
         case 0x6:
             ret = ret | SNESChipset.BATTERY
+        case 0xa:
+            # Used only by Stunt Race FX, with a GSU-1 that may run in a faster mode.
+            ret = ret | SNESChipset.RAM | SNESChipset.BATTERY
         case _:
             return SNESChipset.UNKNOWN
 
@@ -482,7 +485,7 @@ def _parse_snes_chipset(header: BaseHeader) -> SNESChipset:
                     ret |= SNESChipset.ST010
                 case 0x02:
                     ret |= SNESChipset.ST018
-                case 0x03:
+                case 0x10:
                     ret |= SNESChipset.CX4
                 case _:
                     ret |= SNESChipset.UNKNOWN_COPROCESSOR
