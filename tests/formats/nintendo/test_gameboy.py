@@ -252,3 +252,17 @@ def test_cartridge_flag_labels() -> None:
 def test_color_format_rejects_original_cartridge(get_test_data: Callable[[str], Path]) -> None:
     '''A valid original-only cartridge MUST NOT match the color-only format.'''
     assert GameBoyColor.file_match(get_test_data('clk.gb')) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('size, expected', (
+    (32 * 1024, True),
+    (1024 * 1024, True),
+    (2 * 1024 * 1024, True),
+    (4 * 1024 * 1024, True),
+    (8 * 1024 * 1024, True),
+    (8 * 1024 * 1024 + 1, False),
+    (16 * 1024 * 1024, False),
+))
+def test_cartridge_size_limit(size: int, expected: bool) -> None:
+    '''Cartridge dumps up to 8 MiB, the largest commercially released Game Boy or Game Boy Color size, MUST be accepted.'''
+    assert (size in gb.GB_CART_SIZE) is expected

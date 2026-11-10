@@ -59,7 +59,7 @@ GB_HEADER_REGEX: Final = re.compile(rb'''
 
 GB_CART_SIZE: Final = FileSizeConstraint(
     minimum=32 * 1024,
-    maximum=1024 * 1024,
+    maximum=8 * 1024 * 1024,
 )
 
 
