@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',
+    'frit.struct',
     'frit.types.frozen',
     'frit.types.info',
     'json',
@@ -27,6 +28,7 @@ from typing import Final, Self, cast
 import pytest
 import yaml
 
+from frit.struct import CompoundField, CompoundFieldType, Data, Field, FieldType, Structure
 from frit.types.frozen import frozendict
 from frit.types.info import InfoDict, InfoProp, ObjectInfo, SafeInfoProp, _prep_serialize
 
@@ -67,6 +69,17 @@ class _Info(ObjectInfo):
     ({'value': b'a'}, {'value': '0x61'}), (frozendict({'value': b'a'}), {'value': '0x61'}),
     (_Label.SAMPLE, '_Label.SAMPLE'), (_Number.SAMPLE, 3), (_Bits.SAMPLE, 1),
     (_Record(value=b'a'), {'value': '0x61'}),
+    (
+        Data(b'\x07ab\x80', Structure((
+            Field(type=FieldType.INTEGER, size=1, name='count'),
+            Field(type=FieldType.FIXED_STRING, size=2, name='text'),
+            Field(type=FieldType.COMPOUND, extra=(
+                CompoundField(type=CompoundFieldType.BOOLEAN, name='flag'),
+                CompoundField(type=CompoundFieldType.INTEGER, size=7, name='rest'),
+            ), name='bits'),
+        ))),
+        {'count': 7, 'text': '0x6162', 'bits': {'flag': True, 'rest': 0}},
+    ),
 ))
 def test_prepare_serialization(value: InfoProp, expected: SafeInfoProp) -> None:
     '''Serialization MUST recursively produce portable scalar and container values.'''

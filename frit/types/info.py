@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Final, Self, Union, cast, overload
 import yaml
 
 from .frozen import frozendict
-from ..struct import CompoundData
+from ..struct import CompoundData, Data
 
 if TYPE_CHECKING:
     from .dataclass import Dataclass
@@ -54,6 +54,7 @@ type InfoProp = Union[
     IntFlag,
     Enum,
     CompoundData,
+    Data,
     Dataclass,
 ]
 
@@ -90,7 +91,7 @@ def _prep_serialize(value: list[InfoProp] | tuple[InfoProp, ...] | set[InfoProp]
 
 
 @overload
-def _prep_serialize(value: InfoDict | frozendict[str | int, InfoProp] | CompoundData) -> dict[str | int, SafeInfoProp] | str: ...
+def _prep_serialize(value: InfoDict | frozendict[str | int, InfoProp] | CompoundData | Data) -> dict[str | int, SafeInfoProp] | str: ...
 
 
 @overload
@@ -111,7 +112,7 @@ def _prep_serialize(value: InfoProp) -> SafeInfoProp:
             return 'None'
         case list() | tuple() | set() | frozenset():
             return [_prep_serialize(x) for x in value]
-        case dict() | frozendict() | CompoundData():
+        case dict() | frozendict() | CompoundData() | Data():
             return {
                 k: _prep_serialize(v) for k, v in value.items()
             }

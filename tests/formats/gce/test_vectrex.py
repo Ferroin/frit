@@ -14,17 +14,20 @@ __lazy_modules__: Final = (
     'io',
     'pytest',
     'typing',
+    'yaml',
 )
 
 from io import BytesIO
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+import yaml
 
 from frit.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
 from frit.types.frozen import frozendict
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
     from tests.formats.conftest import HeaderFactory
@@ -56,3 +59,18 @@ def test_variable_header() -> None:
 def test_cartridge_size_limit(size: int, expected: bool) -> None:
     '''Vectrex cartridge dumps MUST have no lower size limit and an upper limit of 16 KiB.'''
     assert (size in Vectrex.META.file_size) is expected
+
+
+def test_yaml_title_lines(tmp_path: Path) -> None:
+    '''Serializing a Vectrex ROM MUST include each title line entry of the header.'''
+    raw = b'g GCE 2026\x80\x12\x34\xf8\x50\x00\x00HELLO\x80\xf8\x50\xf0\x00WORLD\x80\0'
+    path = tmp_path / 'game.vec'
+    path.write_bytes(raw.ljust(0x400, b'\0'))
+    rom = Vectrex(path)
+    header = cast(dict[str, Any], yaml.safe_load(rom.yaml))['headers'][VectrexHeader.META.name]
+    title = header['fields']['Title Data']
+    assert title == [
+        {'Line Height': 248, 'Line Width': 80, 'Line Position Y': 0, 'Line Position X': 0, 'Title Line': '0x' + b'HELLO'.hex()},
+        {'Line Height': 248, 'Line Width': 80, 'Line Position Y': -16, 'Line Position X': 0, 'Title Line': '0x' + b'WORLD'.hex()},
+    ]
+    assert header['data']['Game Title']['value'] == 'HELLO WORLD'
