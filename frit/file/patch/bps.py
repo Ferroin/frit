@@ -296,9 +296,7 @@ class BPSPatch(
                 'checksum': self._output_checksum,
             },
             'patch_checksum': self._patch_checksum,
-            'actions': [
-                x.info for x in self._actions
-            ],
+            'actions': len(self._actions),
         }
 
     @property

@@ -270,12 +270,7 @@ def test_parse_actions_and_info(tmp_path: Path) -> None:
             'input': {'size': len(source), 'checksum': zlib.crc32(source)},
             'output': {'size': len(target), 'checksum': zlib.crc32(target)},
             'patch_checksum': zlib.crc32(data[:-4]),
-            'actions': [
-                {'action': 'SOURCE_READ', 'length': 2},
-                {'action': 'TARGET_READ', 'length': 2},
-                {'action': 'SOURCE_COPY', 'length': 2, 'relative_offset': 4},
-                {'action': 'TARGET_COPY', 'length': 2, 'relative_offset': 2},
-            ],
+            'actions': 4,
         }
         assert patch.read() == target
 

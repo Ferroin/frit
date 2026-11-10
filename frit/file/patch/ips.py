@@ -397,9 +397,7 @@ class IPSPatch(
     def info(self: Self) -> InfoDict:
         return super().info | {
             'format': 'IPS Patch' if self._off_sz == 3 else 'IPS32 Patch',
-            'records': [
-                x.info for x in self._records
-            ],
+            'records': len(self._records),
         }
 
     @classmethod

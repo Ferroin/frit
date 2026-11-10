@@ -480,3 +480,15 @@ def test_read_considers_nearby_records(tmp_path: Path, monkeypatch: pytest.Monke
         assert patch.read(0x10) == b'x' + bytes(0xf)
 
     assert 0 < len(checked) <= 0x10000 // 0x100 + 1
+
+
+def test_info_counts_records(tmp_path: Path) -> None:
+    '''Patch information MUST report the number of records instead of listing each record.'''
+    source = b'A' * 64
+    target = b'A' * 8 + b'B' + b'A' * 31 + b'C' + b'A' * 23
+    path = tmp_path / 'patch.ips'
+    path.write_bytes(IPSPatch.generate(BytesIO(source), BytesIO(target)))
+
+    with IPSPatch(path) as patch:
+        assert len(patch.records) == 2
+        assert patch.info['records'] == 2

@@ -336,3 +336,15 @@ def test_generate_across_blocks(kind: str, tmp_path: Path) -> None:
         patch.apply(BytesIO(_BOUNDARY_SOURCE), cast('RWBinaryFile', destination))
 
     assert output.read_bytes() == target
+
+
+def test_info_counts_records(tmp_path: Path) -> None:
+    '''Patch information MUST report the number of records instead of listing each record.'''
+    source = b'A' * 64
+    target = b'A' * 8 + b'B' + b'A' * 31 + b'C' + b'A' * 23
+    path = tmp_path / 'patch.ups'
+    path.write_bytes(UPSPatch.generate(BytesIO(source), BytesIO(target)))
+
+    with UPSPatch(path) as patch:
+        assert len(patch.records) == 2
+        assert patch.info['records'] == 2

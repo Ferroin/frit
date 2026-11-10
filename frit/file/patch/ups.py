@@ -260,9 +260,7 @@ class UPSPatch(
                 'checksum': self._output_checksum,
             },
             'patch_checksum': self._patch_checksum,
-            'records': [
-                x.info for x in self._records
-            ],
+            'records': len(self._records),
         }
 
     @classmethod
