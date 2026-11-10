@@ -43,7 +43,7 @@ build.verbose = true
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
 wheel.packages = ["frit"]
 # The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
-# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in CMakeLists.txt.
+# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
 wheel.py-api = "cp314"
 # Cython sources are compiled into the extension module and are not needed at runtime.
 wheel.exclude = ["**.pyx", "**.pxd"]

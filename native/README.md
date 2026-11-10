@@ -6,6 +6,7 @@ not a package and is never installed.
 | Path | Contents |
 |------|----------|
 | `cmake/FritNativeDependencies.cmake` | CMake module that builds the vendored libraries statically and exposes them to a package |
+| `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against the stable ABI |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
 | `vendor/` | Git submodules pinning the releases of the third-party libraries shared between packages |
 
@@ -14,7 +15,9 @@ shared files inside the project so that they are included in its source distribu
 
 ```cmake
 include("${CMAKE_CURRENT_SOURCE_DIR}/native/cmake/FritNativeDependencies.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/native/cmake/FritNativeModule.cmake")
 frit_native_require(zlib zstd)
+frit_native_add_module(_module PACKAGE frit.native.example)
 target_link_libraries(_module PRIVATE FritNative::zlib FritNative::zstd)
 ```
 

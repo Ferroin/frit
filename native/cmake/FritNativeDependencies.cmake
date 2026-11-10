@@ -177,6 +177,8 @@ function(_frit_native_provide_zstd)
         -DZSTD_MULTITHREAD_SUPPORT=OFF
     )
     _frit_native_import(zstd NAMES zstd zstd_static INCLUDE_VARIABLE ZSTD_INCLUDE_DIR LIBRARY_VARIABLE ZSTD_LIBRARY LICENSE_FILES LICENSE)
+    # For code that locates zstd through its CMake package configuration instead of a find module.
+    set(zstd_DIR "${FRIT_NATIVE_PREFIX}/lib/cmake/zstd" CACHE PATH "Vendored zstd package configuration" FORCE)
 endfunction()
 
 function(frit_native_require)
