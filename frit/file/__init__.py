@@ -34,7 +34,7 @@ import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import frit.file.tempfile as tempfile
 
@@ -288,11 +288,29 @@ def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
     )
 
 
+@runtime_checkable
+class SourcedFile(Protocol):
+    '''Protocol for file-like wrappers that present the same data as a file with a known FileSource.'''
+    __slots__ = ()
+
+    @property
+    def data_source(self: Self) -> FileSource | None:
+        '''The FileSource of the wrapped data, or None if it is not known.'''
+
+
 def file_source(file: object) -> FileSource | None:
     '''Get the FileSource identifying the data of a file object, if known.
 
-       Returns None for file objects not created by open_file().'''
-    return file.source if isinstance(file, SharedFileView) else None
+       This supports file objects created by open_file(), and wrappers
+       implementing SourcedFile that present the same data. Returns None
+       for any other file object.'''
+    match file:
+        case SharedFileView():
+            return file.source
+        case SourcedFile():
+            return file.data_source
+        case _:
+            return None
 
 
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
@@ -405,5 +423,6 @@ __all__: Final = (
     'open_file',
     'patch',
     'SharedFileView',
+    'SourcedFile',
     'tempfile',
 )

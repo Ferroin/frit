@@ -555,3 +555,15 @@ def test_checksum_cached_by_source(tmp_path: Path) -> None:
     size = len(md._MD_CHECKSUM_CACHE)
     assert md._md_checksum(BytesIO(path.read_bytes())) == 0
     assert len(md._MD_CHECKSUM_CACHE) == size
+
+
+def test_checksum_cache_used_when_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Opening a ROM after detection MUST reuse the cached checksum instead of computing it again.'''
+    path = _write_md(tmp_path)
+    assert MegaDrive.file_match(path) == FormatMatch.FULL_MATCH
+
+    def fail(*args: object, **kwargs: object) -> int:
+        raise AssertionError('checksum recomputed')
+
+    monkeypatch.setattr(md, 'sum', fail, raising=False)
+    MegaDrive(path).headers[md.MDHeader.META.name]['ROM Checksum']

@@ -34,7 +34,7 @@ import pytest
 
 import frit.file as export_module
 
-from frit.file import FileObjectInfo, SharedFileView, file_source, open_file
+from frit.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file
 from frit.file.patch import load_patch
 from frit.file.patch.bps import BPSPatch
 from frit.file.patch.ips import IPSPatch
@@ -428,3 +428,22 @@ def test_file_source_tracks_disk_state(tmp_path: Path) -> None:
 
     with open_file(path) as after:
         assert file_source(after.file) != first
+
+
+def test_sourced_file_wrapper(tmp_path: Path) -> None:
+    '''Wrappers implementing SourcedFile MUST report the source they declare.'''
+    path = tmp_path / 'source.bin'
+    path.write_bytes(b'abcd')
+
+    with open_file(path) as info:
+        source = file_source(info.file)
+
+        class Wrapper:
+            __slots__ = ()
+
+            @property
+            def data_source(self: Wrapper) -> FileSource | None:
+                return source
+
+        assert isinstance(Wrapper(), SourcedFile)
+        assert file_source(Wrapper()) == source

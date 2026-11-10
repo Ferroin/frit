@@ -30,7 +30,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from frit.file import open_file
+from frit.file import file_source, open_file
 from frit.file.node import Archive
 from frit.file.patch.ips import IPSPatch
 from frit.formats.atari.a2600 import Atari2600
@@ -301,3 +301,17 @@ def test_extension_checked_from_open_file(tmp_path: Path) -> None:
     with open_file(path) as file:
         assert super(flat.FlatROM, Atari2600)._match_format(file) == FormatMatch.EXTENSION_MATCH
         assert super(flat.FlatROM, SMSModern)._match_format(file) == FormatMatch.NO_MATCH
+
+
+def test_rom_file_data_source(tmp_path: Path) -> None:
+    '''A ROMFile MUST share the source of an open_file() result, and regions and other files MUST have no source.'''
+    path = tmp_path / 'game.bin'
+    path.write_bytes(b'abcdefgh')
+
+    with open_file(path) as info:
+        rom_file = ROMFile(file=info.file, name='game')
+        assert rom_file.data_source == file_source(info.file)
+        assert file_source(rom_file) == file_source(info.file)
+        assert file_source(ROMFileRegion(file=info.file, name='part', start=2, size=4)) is None
+
+    assert ROMFile(file=BytesIO(b'abcd'), name='plain').data_source is None

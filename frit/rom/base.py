@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'abc',
     'collections.abc',
     'dataclasses',
+    'frit.file',
     'frit.file.naming',
     'frit.file.node',
     'frit.registry',
@@ -36,6 +37,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
 from .hash import DeferredHash, FullHash, Hashes
+from ..file import FileObjectInfo, FileSource, file_source
 from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
@@ -43,7 +45,6 @@ from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
-    from ..file import FileObjectInfo
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -263,6 +264,14 @@ class ROMFile(ROMPart):
     @property
     def name(self: Self) -> str:
         return self.__name
+
+    @property
+    def data_source(self: Self) -> FileSource | None:
+        '''The FileSource of the wrapped file, as described for frit.file.SourcedFile.
+
+           A ROMFile presents all of the data of the wrapped file, so it
+           shares the source of that file.'''
+        return file_source(self.__file)
 
 
 class ROMFileRegion(ROMPart):
