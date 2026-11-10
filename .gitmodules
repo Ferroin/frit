@@ -1,0 +1,3 @@
+[submodule "packages/frit-native-archive/vendor/libarchive"]
+	path = packages/frit-native-archive/vendor/libarchive
+	url = https://github.com/libarchive/libarchive

@@ -50,7 +50,8 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as verification of older supported
   Python versions.
 - In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label, and a new sub-package under
-  `frit.core` SHOULD get a `component/` label.
+  `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and MUST NOT get a label of its own; instead, each new
+  package under it MUST get a `package/native/` label, such as `package/native/archive` for `frit.native.archive`.
 
 ## Repository structure
 
@@ -69,6 +70,11 @@ The repository is a uv workspace containing two independently publishable distri
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
 - Code in `frit.core` MUST NOT import from `frit.cli`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by both distributions.
+- `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native extensions, written in
+  C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own independently publishable distribution, and
+  `frit.native` itself MUST NOT contain an `__init__.py` or any other files directly.
+- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced performance or reduced
+  functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - Both distributions MUST use the same version, which MUST match `frit.core.version.VERSION`, and `frit-cli` MUST depend on exactly
   that version of `frit-core`.
