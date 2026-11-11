@@ -150,6 +150,13 @@ component/formats/magnavox:
               - packages/frit-core/frit/core/formats/magnavox/**
               - tests/core/formats/magnavox/**
 
+component/formats/mattel:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/mattel/**
+              - tests/core/formats/mattel/**
+
 component/formats/nec:
   - any:
       - changed-files:
