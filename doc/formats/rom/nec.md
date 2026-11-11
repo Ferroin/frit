@@ -48,12 +48,24 @@ to be meaningful.
 
 ## NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.cue`
+- **Format ID**: `nec-pc-engine-cd-cue`
+
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
+`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
+discs are not recognized. Filename structure and IPL information data block fields are parsed.
 
 ## NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.chd`
+- **Format ID**: `nec-pc-engine-cd-chd`
+
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
+`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
+discs are not recognized. Filename structure and IPL information data block fields are parsed.

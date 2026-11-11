@@ -49,8 +49,8 @@ can be found by following the link for that format in the table below. Formats t
 | [NEC PC Engine / TurboGrafx-16 card dump with copier header](./rom/nec.md#nec-pc-engine--turbografx-16-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✔ | ✔ |
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ❌ | — |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ❌ | — |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
