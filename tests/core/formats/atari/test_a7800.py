@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.formats.atari',
     'frit.core.formats.atari.a7800',
+    'frit.core.registry',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'io',
@@ -21,6 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.atari import a7800 as a78
+from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 
@@ -156,3 +158,71 @@ def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
     assert rom.copier_header['Cart Title'].value == 'SYNTHETIC A78'
     assert rom.copier_header['ROM Size'].value == 0x1000
     assert rom['data'].size == 0x1000
+
+
+# Synthetic headerless ROMs below follow the 7800 memory map from the
+# Atari 7800 ProSystem Software Guide: the 6502 reset vector at $FFFC,
+# cartridge ROM ending at $FFFF, and MARIA CTRL, DPPH, and DPPL at $3C,
+# $2C, and $30.
+_A78_INIT: Final = b'\x78\xd8\x85\x3c\x8d\x2c\x00'
+
+
+def _a78_rom(size: int, *, vector: int = 0xc000, entry: int = 0x78, code: bytes = _A78_INIT[1:]) -> bytes:
+    '''Build a synthetic headerless ROM with `entry` and `code` at the reset vector.'''
+    data = bytearray(b'\xea') * size
+    offset = size - (0x10000 - vector) if vector >= 0x10000 - size else 0
+    body = bytes([entry]) + code
+    data[offset:offset + len(body)] = body
+    data[-4:-2] = vector.to_bytes(2, 'little')
+    return bytes(data)
+
+
+@pytest.mark.parametrize('size, vector', (
+    (8 * 1024, 0xe000),
+    (16 * 1024, 0xc000),
+    (32 * 1024, 0x8000),
+    (48 * 1024, 0x4000),
+    (128 * 1024, 0xc000),
+    (128 * 1024, 0xfff0),
+))
+@pytest.mark.parametrize('name', ('game.a78', 'game.bin'))
+def test_headerless_heuristic(size: int, vector: int, name: str, tmp_path: Path) -> None:
+    '''Headerless ROMs that start properly and set up MARIA MUST be heuristic matches.'''
+    path = tmp_path / name
+    path.write_bytes(_a78_rom(size, vector=vector))
+    assert a78.Atari7800Headerless.file_match(path) == FormatMatch.HEURISTIC_MATCH
+
+
+@pytest.mark.parametrize('vector, entry, code', (
+    (0xbfff, 0x78, _A78_INIT[1:]),           # banked ROM, vector outside the fixed bank
+    (0xc000, 0xea, _A78_INIT[1:]),           # implausible first instruction
+    (0xc000, 0x78, b'\xd8\x85\x3c'),         # a single MARIA store
+    (0xc000, 0x78, b'\xd8\xa5\x3c\xad\x2c\x00'),  # reads, not stores
+))
+def test_headerless_heuristic_rejected(vector: int, entry: int, code: bytes, tmp_path: Path) -> None:
+    '''Headerless ROMs failing any heuristic check MUST NOT be heuristic matches.'''
+    path = tmp_path / 'game.a78'
+    path.write_bytes(_a78_rom(128 * 1024, vector=vector, entry=entry, code=code))
+    assert a78.Atari7800Headerless.file_match(path) == FormatMatch.EXTENSION_MATCH
+
+
+def test_headerless_vector_below_rom(tmp_path: Path) -> None:
+    '''A reset vector below the start of a linear ROM MUST NOT be a heuristic match.'''
+    path = tmp_path / 'game.a78'
+    path.write_bytes(_a78_rom(16 * 1024, vector=0xbfff))
+    assert a78.Atari7800Headerless.file_match(path) == FormatMatch.EXTENSION_MATCH
+
+
+def test_headered_beats_heuristic(tmp_path: Path) -> None:
+    '''A headered ROM MUST still be detected as headered, even when its data looks headerless.'''
+    raw = bytearray(128) + _a78_rom(16 * 1024)
+    raw[0] = 4
+    raw[0x1:0x11] = b'ATARI7800'.ljust(16, b'\0')
+    raw[0x11:0x31] = b'SYNTHETIC A78'.ljust(32, b'\0')
+    raw[0x31:0x35] = (16 * 1024).to_bytes(4, 'big')
+    raw[0x64:0x80] = b'ACTUAL CART DATA STARTS HERE'
+    path = tmp_path / 'game.a78'
+    path.write_bytes(raw)
+    assert a78.Atari7800Headerless.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
+    assert detected == (a78.Atari7800Headered,)

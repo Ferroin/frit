@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.core.formats.atari._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -24,6 +25,7 @@ import re
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from ._heuristics import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -48,6 +50,40 @@ ATARI7800[ \0]{7}                # Atari 7800 magic text
 \0{30}                           # Reserved area
 ACTUAL\ CART\ DATA\ STARTS\ HERE # Header end magic text
 ''', re.VERBOSE | re.DOTALL)
+
+# Stores to the MARIA CTRL ($3C), DPPH ($2C), and DPPL ($30)
+# registers, which every 7800 program uses to set up the display.
+_MARIA_STORE: Final = re.compile(
+    ZP_STORE + rb'[\x2c\x30\x3c]|' + ABS_STORE + rb'[\x2c\x30\x3c]\x00'
+)
+
+# Minimum number of MARIA register stores needed for a match.
+_MIN_MARIA_HITS: Final = 2
+
+# Largest ROM that maps linearly to the end of the address space. Larger
+# ROMs are bank switched, with only the last 16 KiB fixed at $C000.
+_LINEAR_MAX: Final = 48 * 1024
+_FIXED_BANK: Final = 16 * 1024
+
+
+def _looks_like_7800(data: bytes) -> bool:
+    '''Heuristically check whether data looks like an Atari 7800 ROM without a header.
+
+       This checks that the reset vector at $FFFC points into the part
+       of the ROM that is mapped at power on and holds a plausible
+       first instruction, and that the code stores to the MARIA display
+       registers.'''
+    size = len(data)
+    window = size if size <= _LINEAR_MAX else _FIXED_BANK
+    vector = read_vector(data, 4)
+
+    if vector < 0x10000 - window:
+        return False
+
+    if data[size - (0x10000 - vector)] not in ENTRY_OPCODES:
+        return False
+
+    return has_matches(_MARIA_STORE, data, _MIN_MARIA_HITS)
 
 
 class A78Mapper(Enum):
@@ -475,8 +511,17 @@ class Atari7800Headerless(
     '''Class for Atari 7800 format ROMs without A78 headers.
 
        These are functionally just raw code dumps with little to no
-       recognizable structure.'''
+       recognizable structure.
+
+       Files with a matching extension are additionally checked
+       heuristically for linearly mapped ROMs of up to 48 KiB and for
+       larger bank switched ROMs with a fixed last bank, reporting
+       FormatMatch.HEURISTIC_MATCH if the check passes.'''
     __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[Atari7800Headerless], file: ROBinary, size: int) -> bool:
+        return _looks_like_7800(file.read(size))
 
 
 ATARI_7800: Final = CompoundROMFormat(
