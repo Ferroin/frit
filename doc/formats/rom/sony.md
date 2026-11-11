@@ -1,0 +1,67 @@
+# Sony ROM Formats
+
+## Sony PlayStation disc image in BIN/CUE format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `sony-playstation-cue`
+
+Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
+pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
+boot executable are parsed.
+
+## Sony PlayStation disc image in CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `sony-playstation-cue`
+
+Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
+pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
+boot executable are parsed.
+
+## Sony PlayStation disc image in PBP format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.pbp`
+
+## Sony PlayStation 2 disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`
+
+## Sony PlayStation 2 disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+## Sony PlayStation 2 disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+## Sony PlayStation Portable disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`
+
+## Sony PlayStation Portable disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+## Sony PlayStation Portable disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`

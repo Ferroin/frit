@@ -1,0 +1,12 @@
+# GCE ROM Formats
+
+## GCE Vectrex raw cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.vec`
+- **Format ID**: `gce-vectrex`
+
+Header detection requires the header to be no more than 512 bytes in length, and requires that the copyright string at the start of the header
+is correct. ROMs must be no more than 16 kiB in size. Filename structure and internal header fields are parsed.

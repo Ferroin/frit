@@ -1,0 +1,212 @@
+# SEGA ROM Formats
+
+## Sega 32X cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.32x`
+- **Format ID**: `sega-32x`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
+size. Filename structure and most header fields that look correct are parsed.
+
+## Sega CD / Mega CD disk images in BIN/CUE format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disk structure
+- **File Extensions**: `.cue`
+- **Format ID**: `sega-mega-cd-cue`
+
+Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
+well as basic systemd ID and disc ID structure, is parsed.
+
+## Sega CD / Mega CD disk images in CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disk structure
+- **File Extensions**: `.chd`
+- **Format ID**: `sega-mega-cd-chd`
+
+Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
+well as basic systemd ID and disc ID structure, is parsed.
+
+## Sega CD / Mega CD boot firmware image
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.bin`
+- **Format ID**: `sega-mcd-boot`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 128 kiB in
+size. Filename structure and most header fields that look correct are parsed.
+
+## Sega Dreamcast disc image in GDI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.gdi`
+
+## Sega Dreamcast disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`
+
+## Sega Dreamcast disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+## Sega Game Gear cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal header
+- **File Extensions**: `.gg`, `.rom`, `.bin`
+- **Format ID**: `sega-game-gear`
+
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC aand Codemasters headers are also supported. ROMs
+must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed.
+
+## Sega Genesis / Mega Drive / Pico cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
+- **Format ID**: `sega-mega-drive`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
+size. Filename structure and most header fields that look correct are parsed.
+
+## Sega Master System / Mark III raw cartridge dump with internal header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
+- **Format ID**: `sega-master-system-modern`
+
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC aand Codemasters headers are also supported. ROMs
+must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed. This format almost exclusively
+covers ‘export’ games. Japanese Master System and Mark III games almost exclusively lacked the internal header, and are instead covered
+by the `sega-master-system-legacy` format. Many commercial releases have bad data in multiple header fields.
+
+## Sega Master System / Mark III raw cartridge dump without internal header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Heuristic
+- **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
+- **Format ID**: `sega-master-system-legacy`
+
+Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it does shows traits
+common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is parsed. This format covers both Japanese
+Master System / Mark III dumps that lack the internal header, and Master System BIOS images with embedded games.
+
+## Sega Saturn disc image in BIN/CUE format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `sega-saturn-cue`
+
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an an IPL block including a system ID starting with
+`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+## Sega Saturn disc image in CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `sega-saturn-cue`
+
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an an IPL block including a system ID starting with
+`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+## Sega SG-1000 / SC-3000 raw cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Heuristic
+- **File Extensions**: `.sg`, `.sgd`, `.bin`
+- **Format ID**: `sega-sg-1000`
+
+Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it does not show any
+traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in size. Only filename structure is parsed.
+
+## Sega Tera Drive cartridge dump, 68k side
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.68k`
+- **Format ID**: `sega-tera-drive-68k`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
+size. Filename structure and most header fields that look correct are parsed.
+
+## Sega Tera Drive cartridge dump, x86 side
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.bin`
+- **Format ID**: `sega-tera-drive-x86`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
+size. Filename structure and most header fields that look correct are parsed.
+
+## Sega TMSS boot firmware image
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.bin`
+- **Format ID**: `sega-tmss`
+
+Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
+commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
+insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
+frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
+to fix their ROM header.
+
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 2 kiB in
+size. Filename structure and most header fields that look correct are parsed.

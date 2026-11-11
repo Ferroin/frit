@@ -1,0 +1,284 @@
+# Nintendo ROM Formats
+
+## Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.3ds`, `.cci`
+
+## Nintendo 3DS decrypted cartridge dump in ZCCI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.zcci`
+
+## Nintendo 3DS encrypted distribution archive in CIA format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cia`
+
+Basic identification only, Frit _WILL NOT_ implement support for decrypting encrypted 3DS ROMs.
+
+## Nintendo 3DS encrypted cartridge dump
+
+- **Supported**: No
+- **Support Planned**: No
+- **File Extensions**: Various
+
+Frit _WILL NOT_ implement support for decrypting encrypted 3DS ROMs.
+
+## Nintendo 64 cartridge dump in Big Endian format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.z64`, `.n64`
+- **Format ID**: `nintendo-64-native`
+
+Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most header fields to have
+recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge, and requires the media type
+to not indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename
+structure and most header fields are parsed.
+
+## Nintendo 64 cartridge dump in Little Endian format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.n64`
+- **Format ID**: `nintendo-64-little-endian`
+
+Internal header parsing requires the first 32-bit word to have the exact value 0x40123780, requires most header fields to have recognized
+values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge, and requires the media type to not
+indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure
+and most header fields are parsed.
+
+## Nintendo 64 cartridge dump in Byte Swapped format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.v64`, `.n64`
+- **Format ID**: `nintendo-64-byte-swapped`
+
+Internal header parsing requires the first 32-bit word to have the exact value 0x37804012, requires most header fields to have recognized
+values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge, and requires the media type to not
+indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure
+and most header fields are parsed.
+
+## Nintendo 64 64DD disk image
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.ndd`
+- **Format ID**: `nintendo-64-64dd`
+
+Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most header fields to have
+recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge, and requires the media type to
+indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four bytes between 1 MiB and 64 MiB in size. Filename structure
+and most header fields are parsed.
+
+## Nintendo DS decrypted cartridge dump in NDS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nds`
+
+## Nintendo DSi decrypted cartridge dump in NDS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nds`, `.ndsi`
+
+## Nintendo DSi digital distribution archives
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: Various
+
+## Nintendo Entertainment System / Family Computer raw cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Heuristic
+- **File Extensions**: `.nes`
+- **Format ID**: `nintendo-entertainment-system-raw`
+
+Heuristics detect dumps whose PRG ROM has a size of a power of two of at least 16 KiB, that the reset vector points at a valid initial
+instruction within the last 32 kiB of the PRG ROM, and that the PRG ROM code access the PPU registers. ROMs must be between 1 kiB and 1 MiB
+in size. Only filename structure is parsed.
+
+## Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: iNES emulator header
+- **File Extensions**: `.nes`
+- **Format ID**: `nintendo-entertainment-system-ines`
+
+iNES header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1 kiB and 1 MiB in size. Filename
+structure and most iNES header fields are parsed. NES 2.0 header matching takes precedence over iNES header matching.
+
+## Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: NES 2.0 emulator header
+- **File Extensions**: `.nes`
+- **Format ID**: `nintendo-entertainment-system-nes2.0`
+
+NES 2.0 header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1 kiB and 1 MiB in
+size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 header matching takes precedence over iNES header matching.
+
+## Nintendo Entertainment System / Family Computer cartridge dump in TNES format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nes`
+
+## Nintendo Entertainment System / Family Computer cartridge dump in UNIF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nes`
+
+## Nintendo Famicom Disk System disk image in plain QD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.qd`
+
+## Nintendo Famicom Disk System disk image in QD format encapsulated in TNES
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.qd`
+
+## Nintendo Famicom Disk System disk image in FDS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.fds`
+
+## Nintendo GameBoy cartridge dump (CGB unsupported)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.gb`, `.sgb`
+- **Format ID**: `nintendo-gameboy-cgb-unsupported`
+
+Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated from other GameBoy /
+GameBoy Color ROMs by the value of the CGB flag in the header not indicating that the game only supports GameBoy Color hardware or supports
+enhancements on a GameBoy Color. ROMs must be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+
+## Nintendo GameBoy cartridge dump (CGB supported)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.gb`, `.sgb`
+- **Format ID**: `nintendo-gameboy-cgb-supported`
+
+Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated from other GameBoy /
+GameBoy Color ROMs by the value of the CGB flag in the header indicating that the game supports enhancements on a GameBoy Color. ROMs must
+be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+
+## Nintendo GameBoy Color cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.gbc`
+- **Format ID**: `nintendo-gameboy-color`
+
+Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, and the CGB flag to mark the ROM as
+only supporting GameBoy Color hardware.  ROMs must be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+
+## Nintendo GameBoy Advance cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.gba`, `.agb`
+- **Format ID**: `nintendo-gameoby-advance`
+
+Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, as well as requiring that byte
+0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs must be between 1 kiB and 64 MiB in
+size. Filename structure and all internal header fields are parsed.
+
+## Nintendo GameCube Game Disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+## Nintendo GameCube Game Disc image in RVZ format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.rvz`
+
+## Nintendo Pokémon Mini cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.mini`, `.min`
+- **Format ID**: `nintendo-pokemon-mini`
+
+Internal header detection requires the MN, NINTENDO, and 2P magic numbers to show up in the right locations. ROMs must be between 8655 bytes
+and 2 MiB in size. Filename structure and most header fields are parsed.
+
+## Nintendo Virtual Boy cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.vb`
+
+## Nintendo Wii Optical Disk image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+## Nintendo Wii Optical Disk image in RVZ format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.rvz`
+
+## Nintendo Wii digital distribution archive in WAD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wad`
+
+## Super Nintendo Entertainment System / Super Famicom raw cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
+- **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
+- **Format ID**: `super-nintendo-entertainment-system-raw`
+
+Internal header detection requires the map mode in the header to match the location of the header within the file, requires the reset vector
+to point to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to be greater than or equal to the actual file
+size, and requires the specifeied ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename
+structure and most header fields are parsed.
+
+## Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header and SWC/SMC copier header.
+- **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
+- **Format ID**: `super-nintendo-entertainment-system-swc`
+
+Copier header detection requires the reported ROM size to be correct, and requires all padding bytes and magic numbers to be correct. Internal
+header detection requires the map mode in the header to match the location of the header within the file, requires the reset vector to point
+to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to be greater than or equal to the actual file size minus
+the copier header, and requires the specifeied ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be exactly 512 bytes larger than
+an exact multiple of 8 kiB between 32 kiB and 16 MiB in size. Filename structure and most header fields are parsed.

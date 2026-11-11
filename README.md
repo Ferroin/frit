@@ -19,7 +19,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
   extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
 
-Information about supported file formats can be found [here](./doc/formats.md).
+Information about supported file formats can be found [here](./doc/formats/README.md).
 
 ## Features
 
