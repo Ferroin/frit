@@ -171,6 +171,13 @@ component/formats/nintendo:
               - packages/frit-core/frit/core/formats/nintendo/**
               - tests/core/formats/nintendo/**
 
+component/formats/pico8:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/pico8/**
+              - tests/core/formats/pico8/**
+
 component/formats/sega:
   - any:
       - changed-files:

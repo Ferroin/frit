@@ -120,6 +120,9 @@
 - name: component/formats/nintendo
   description: Issues and PRs involving support for Nintendo ROM formats.
   color: *component
+- name: component/formats/pico8
+  description: Issues and PRs involving support for PICO-8 ROM formats.
+  color: *component
 - name: component/formats/sega
   description: Issues and PRs involving support for Sega ROM formats.
   color: *component
