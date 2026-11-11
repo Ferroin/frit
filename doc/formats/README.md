@@ -23,8 +23,11 @@ can be found by following the link for that format in the table below. Formats t
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
-| [Arduboy game dump](./rom/arduboy.md#arduboy-game-dump) | ❌ | — |
-| [Arduboy FX game dump](./rom/arduboy.md#arduboy-fx-game-dump) | ❌ | — |
+| [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ |
+| [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ❌ |
+| [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✔ | ✔ |
+| [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✔ | ✔ |
+| [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✔ | ❌ |
 | [Atari VCS/2600 raw cartridge dumps](./rom/atari.md#atari-vcs2600-raw-cartridge-dumps) | ✔ | ✔ |
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✔ | ❌ |
 | [Atari 7800 raw cartridge dumps](./rom/atari.md#atari-7800-raw-cartridge-dumps) | ✔ | ✔ |
@@ -77,10 +80,13 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ❌ | — |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ❌ | — |
 | [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✔ | ✔ |
-| [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ❌ | — |
+| [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✔ | ✔ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ❌ | — |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ❌ | — |
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
+| [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
+| [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
+| [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ |
 | [Sega 32X cartridge dump](./rom/sega.md#sega-32x-cartridge-dump) | ✔ | ✔ |
@@ -104,8 +110,8 @@ can be found by following the link for that format in the table below. Formats t
 | [SNK Neo Geo CD disc image in ISO format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-iso-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ❌ | — |
-| [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ❌ | — |
-| [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ❌ | — |
+| [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |
+| [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ❌ | — |
@@ -115,6 +121,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Sony PlayStation Portable disc image in BIN/CUE format](./rom/sony.md#sony-playstation-portable-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ❌ | — |
+| [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
