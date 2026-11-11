@@ -225,6 +225,60 @@ class RAHeaderlessMD5(
         return state.hexdigest()
 
 
+class RATextMD5(
+    FullHash,
+    name='Custom (MD5 of text with normalized line endings)',
+):
+    '''Full hash for using the MD5 of a text file with normalized line endings.
+
+       This is how RetroAchievements identifies ROMs in text formats.
+       Every line ending, whether it is a carriage return, a line feed,
+       or a carriage return followed by a line feed, is hashed as a
+       single line feed, and a line feed is hashed at the end of data
+       that does not end with a line ending, including empty data.
+
+       Reading value hashes a pending line ending without consuming it,
+       so subsequent updates remain valid.'''
+    __slots__ = (
+        '__pending_cr',
+        '__state',
+        '__terminated',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__state = hashlib.md5(usedforsecurity=False)
+
+        # Whether the data so far ends with a carriage return, which is
+        # not hashed until it is known whether a line feed follows it.
+        self.__pending_cr = False
+
+        # Whether the data hashed so far ends with a line ending.
+        self.__terminated = False
+
+    def update(self: Self, data: bytes) -> None:
+        if self.__pending_cr:
+            data = b'\r' + data
+
+        self.__pending_cr = data.endswith(b'\r')
+
+        if self.__pending_cr:
+            data = data[:-1]
+
+        if data:
+            data = data.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+            self.__terminated = data.endswith(b'\n')
+            self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        state = self.__state.copy()
+
+        if self.__pending_cr or not self.__terminated:
+            state.update(b'\n')
+
+        return state.hexdigest()
+
+
 class RANotSupported(
     DeferredHash,
     name='Not Supported',

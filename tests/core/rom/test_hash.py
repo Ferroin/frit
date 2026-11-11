@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for conditional header stripping in streaming MD5 hashes.
+'''Tests for conditional header stripping and line ending normalization in streaming MD5 hashes.
 
    A toy header isolates the hashing contract without parsing a ROM format.
    Expected digests are computed independently with the standard library.
@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 import pytest
 
-from frit.core.rom.hash import DeferredHash, Hashes, LibRetroCRC, RAHeaderlessMD5
+from frit.core.rom.hash import DeferredHash, Hashes, LibRetroCRC, RAHeaderlessMD5, RATextMD5
 
 if TYPE_CHECKING:
     from frit.core.rom.base import ROM
@@ -66,6 +66,57 @@ def test_digest_during_updates(data: bytes) -> None:
         expected = hashlib.md5(expected_data, usedforsecurity=False).hexdigest()
         assert state.value == expected
         assert state.value == expected
+
+
+@pytest.mark.parametrize('data, normalized', (
+    (b'', b'\n'),
+    (b'abc', b'abc\n'),
+    (b'abc\n', b'abc\n'),
+    (b'abc\r\n', b'abc\n'),
+    (b'abc\r', b'abc\n'),
+    (b'\n', b'\n'),
+    (b'\r', b'\n'),
+    (b'\r\n', b'\n'),
+    (b'a\nb', b'a\nb\n'),
+    (b'a\r\nb\r\n', b'a\nb\n'),
+    (b'a\rb\rc', b'a\nb\nc\n'),
+    (b'a\n\nb\n', b'a\n\nb\n'),
+    (b'a\r\n\r\nb', b'a\n\nb\n'),
+    (b'a\r\rb', b'a\n\nb\n'),
+    (b'a\n\rb', b'a\n\nb\n'),
+    (b'a\r\r\nb', b'a\n\nb\n'),
+    (b':00000001FF\r\n', b':00000001FF\n'),
+))
+@pytest.mark.parametrize('chunk_size', (1, 2, 3, 64))
+def test_text_md5(data: bytes, normalized: bytes, chunk_size: int) -> None:
+    '''Every line ending MUST be hashed as a line feed, and one MUST be added to data without a final line ending.
+
+       The expected data follows rc_hash_text() of rcheevos, which ends
+       a line at a carriage return or a line feed, hashes a line feed
+       after every line, and skips one carriage return followed by one
+       line feed:
+       https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash_rom.c'''
+    state = RATextMD5()
+    state.update(b'')
+
+    for offset in range(0, len(data), chunk_size):
+        state.update(data[offset:offset + chunk_size])
+
+    state.update(b'')
+    expected = hashlib.md5(normalized, usedforsecurity=False).hexdigest()
+    assert state.value == expected
+    assert state.value == expected
+
+
+def test_text_md5_digest_during_updates() -> None:
+    '''Reading a digest MUST NOT consume a pending carriage return or add a line ending to later data.'''
+    state = RATextMD5()
+    state.update(b'a\r')
+    assert state.value == hashlib.md5(b'a\n', usedforsecurity=False).hexdigest()
+    state.update(b'\nb')
+    assert state.value == hashlib.md5(b'a\nb\n', usedforsecurity=False).hexdigest()
+    state.update(b'c\n')
+    assert state.value == hashlib.md5(b'a\nbc\n', usedforsecurity=False).hexdigest()
 
 
 class _FakeROM:
