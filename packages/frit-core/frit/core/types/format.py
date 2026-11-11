@@ -86,6 +86,11 @@ class FormatMatch(IntEnum):
        EXTENSION_MATCH means that the file extension matches, but no
        other checks can be done to further clarify the match.
 
+       HEURISTIC_MATCH means that the file has no internal structure that
+       can be checked strictly, but heuristic inspection of its contents
+       indicates that it is likely to be of the format. Both false
+       positives and false negatives are possible.
+
        PARTIAL_STRUCTURE_MATCH means that the file structure matches,
        but some parts appear to be incorrect. For example, the file has
        a header that matches the expected format, but the checksum in
@@ -109,6 +114,7 @@ class FormatMatch(IntEnum):
     NO_MATCH = auto()
     POSSIBLE_MATCH = auto()
     EXTENSION_MATCH = auto()
+    HEURISTIC_MATCH = auto()
     PARTIAL_STRUCTURE_MATCH = auto()
     SIZE_MISMATCH = auto()
     STRUCTURE_MATCH = auto()
