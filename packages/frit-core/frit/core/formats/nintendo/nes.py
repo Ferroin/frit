@@ -35,6 +35,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.core.formats._mos6502',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -56,6 +57,7 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
+from .._mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -80,6 +82,65 @@ INES_HEADER_REGEX: Final = re.compile(rb'''
 NES\x1a # Header magic number
 .{12}   # Header fields
 ''', re.VERBOSE | re.DOTALL)
+
+# Sizes of the units that PRG ROM and CHR ROM are dumped in.
+_PRG_UNIT: Final = 16 * 1024
+_CHR_UNIT: Final = 8 * 1024
+
+# Size of the part of the address space that cartridge PRG ROM is mapped
+# to, which ends at $FFFF.
+_PRG_WINDOW: Final = 32 * 1024
+
+# Opcodes plausible as the first instruction at the reset vector. Beyond
+# the common ones, many programs start with LDA from PPUSTATUS, or with
+# INC of a ROM address to reset an MMC1 mapper.
+_NES_ENTRY_OPCODES: Final = ENTRY_OPCODES | {0xad, 0xee}
+
+# Reads of the PPUSTATUS ($2002) register with BIT, LDY, LDA, and LDX,
+# which programs use to wait for the PPU to warm up and for vertical
+# blanking.
+_PPU_STATUS_READ: Final = re.compile(rb'[\x2c\xac\xad\xae]\x02\x20')
+
+# Stores to the PPUCTRL ($2000), PPUMASK ($2001), PPUSCROLL ($2005),
+# PPUADDR ($2006), and PPUDATA ($2007) registers, which every program
+# uses to set up the display.
+_PPU_STORE: Final = re.compile(ABS_STORE + rb'[\x00\x01\x05\x06\x07]\x20')
+
+# Minimum number of PPU register stores needed for a match.
+_MIN_PPU_STORES: Final = 2
+
+
+def _looks_like_nes(data: bytes) -> bool:
+    '''Heuristically check whether data looks like an NES ROM without a header.
+
+       The data is expected to consist of the PRG ROM followed by any
+       CHR ROM, but nothing in it records where the PRG ROM ends. Each
+       power of two multiple of 16 KiB that leaves a whole number of
+       8 KiB CHR ROM units is therefore tried as the PRG ROM size.
+
+       A size is accepted if the reset vector at $FFFC of a PRG ROM of
+       that size points into the last 32 KiB of it and at a plausible
+       first instruction, and if the PRG ROM reads the PPU status
+       register and stores to the other PPU registers.'''
+    size = len(data)
+
+    if size % _CHR_UNIT:
+        return False
+
+    prg_size = _PRG_UNIT
+
+    while prg_size <= size:
+        vector = int.from_bytes(data[prg_size - 4:prg_size - 2], 'little')
+
+        if vector >= 0x1_0000 - min(prg_size, _PRG_WINDOW) and data[prg_size - (0x1_0000 - vector)] in _NES_ENTRY_OPCODES:
+            prg = data[:prg_size]
+
+            if _PPU_STATUS_READ.search(prg) and has_matches(_PPU_STORE, prg, _MIN_PPU_STORES):
+                return True
+
+        prg_size *= 2
+
+    return False
 
 
 class NESConsoleType(Flag, boundary=FlagBoundary.STRICT):
@@ -1060,8 +1121,20 @@ class NESRaw(
         'nintendo-entertainment-system-nes2.0': convert_strip_header,
     }),
 ):
-    '''Class for NES ROMs without headers.'''
+    '''Class for NES ROMs without headers.
+
+       These are the PRG ROM followed by any CHR ROM, with no
+       recognizable structure and no record of the size of either.
+
+       Files with a matching extension are additionally checked
+       heuristically for a PRG ROM with a size of a power of two of at
+       least 16 KiB that starts properly and accesses the PPU, reporting
+       FormatMatch.HEURISTIC_MATCH if the check passes.'''
     __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[NESRaw], file: ROBinary, size: int) -> bool:
+        return _looks_like_nes(file.read(size))
 
 
 NES: Final = CompoundROMFormat(

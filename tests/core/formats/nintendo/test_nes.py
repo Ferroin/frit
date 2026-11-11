@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.formats.nintendo',
     'frit.core.formats.nintendo.nes',
+    'frit.core.registry',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'io',
@@ -22,6 +23,7 @@ import pytest
 
 from frit.core.formats.nintendo import nes
 from frit.core.formats.nintendo.nes import NES, NES2, NESRaw, iNES
+from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 
@@ -338,3 +340,72 @@ def test_raw_conversion(n: str, get_test_data: Callable[[str], Path], tmp_path: 
     target = tmp_path / 'raw.nes'
     NESRaw.convert(rom, target)
     assert target.read_bytes() == source.read_bytes()[0x10:]
+
+
+# Synthetic headerless ROMs below follow the NESdev wiki: PRG ROM in 16 KiB
+# units followed by CHR ROM in 8 KiB units (https://www.nesdev.org/wiki/INES),
+# PRG ROM mapped to end at $FFFF with the 6502 reset vector at $FFFC
+# (https://www.nesdev.org/wiki/CPU_memory_map), and PPUCTRL, PPUMASK, and
+# PPUSTATUS at $2000, $2001, and $2002 (https://www.nesdev.org/wiki/PPU_registers).
+# The code is CLD, BIT $2002, STA $2000, STA $2001, after an initial SEI.
+_NES_INIT: Final = b'\xd8\x2c\x02\x20\x8d\x00\x20\x8d\x01\x20'
+
+
+def _nes_rom(prg_size: int, chr_size: int = 0, *, vector: int = 0xc000, entry: int = 0x78, code: bytes = _NES_INIT) -> bytes:
+    '''Build a synthetic headerless ROM with `entry` and `code` at the reset vector.'''
+    prg = bytearray(b'\xea') * prg_size
+    offset = prg_size - (0x10000 - vector) if vector >= 0x10000 - prg_size else 0
+    body = bytes([entry]) + code
+    prg[offset:offset + len(body)] = body
+    prg[-4:-2] = vector.to_bytes(2, 'little')
+    return bytes(prg) + b'\0' * chr_size
+
+
+@pytest.mark.parametrize('prg_size, chr_size, vector', (
+    (0x4000, 0, 0xc000),
+    (0x4000, 0x2000, 0xc000),
+    (0x4000, 0x4000, 0xfff0),
+    (0x8000, 0x2000, 0x8000),
+    (0x8000, 0x6000, 0xc000),
+    (0x2_0000, 0, 0x8000),
+    (0x2_0000, 0x2_0000, 0xfff0),
+))
+@pytest.mark.parametrize('entry', (0x78, 0xad, 0xee))
+def test_headerless_heuristic(prg_size: int, chr_size: int, vector: int, entry: int, tmp_path: Path) -> None:
+    '''Headerless ROMs that start properly and access the PPU MUST be heuristic matches.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_nes_rom(prg_size, chr_size, vector=vector, entry=entry))
+    assert NESRaw.file_match(path) == FormatMatch.HEURISTIC_MATCH
+
+
+@pytest.mark.parametrize('prg_size, chr_size, vector, entry, code', (
+    (0x4000, 0x1000, 0xc000, 0x78, _NES_INIT),                   # CHR ROM not in 8 KiB units
+    (0x4000, 0, 0xbfff, 0x78, _NES_INIT),                        # vector below a 16 KiB PRG ROM
+    (0x2_0000, 0, 0x7fff, 0x78, _NES_INIT),                      # vector below the mapped PRG ROM
+    (0x6000, 0, 0xc000, 0x78, _NES_INIT),                        # PRG ROM size not a power of two
+    (0x4000, 0, 0xc000, 0xea, _NES_INIT),                        # implausible first instruction
+    (0x4000, 0, 0xc000, 0x78, b'\xd8\x8d\x00\x20\x8d\x01\x20'),  # no PPUSTATUS read
+    (0x4000, 0, 0xc000, 0x78, b'\xd8\x2c\x02\x20\x8d\x00\x20'),  # a single PPU store
+    (0x4000, 0, 0xc000, 0x78, b'\xd8\x2c\x02\x20\xad\x00\x20\xad\x01\x20'),  # reads, not stores
+))
+def test_headerless_heuristic_rejected(prg_size: int, chr_size: int, vector: int, entry: int, code: bytes, tmp_path: Path) -> None:
+    '''Headerless ROMs failing any heuristic check MUST NOT be heuristic matches.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_nes_rom(prg_size, chr_size, vector=vector, entry=entry, code=code))
+    assert NESRaw.file_match(path) == FormatMatch.EXTENSION_MATCH
+
+
+def test_headerless_accesses_outside_prg(tmp_path: Path) -> None:
+    '''PPU accesses that only appear after the PRG ROM MUST NOT count towards a heuristic match.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_nes_rom(0x4000, vector=0xc000, code=b'\xd8') + _NES_INIT.ljust(0x2000, b'\0'))
+    assert NESRaw.file_match(path) == FormatMatch.EXTENSION_MATCH
+
+
+def test_headered_beats_heuristic(tmp_path: Path) -> None:
+    '''A headered ROM MUST still be detected as headered, even when its data looks headerless.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(b'NES\x1a' + bytes((1, 1, 0, 0)) + b'\0' * 8 + _nes_rom(0x4000, 0x2000))
+    assert NESRaw.file_match(path) == FormatMatch.EXTENSION_MATCH
+    detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
+    assert detected == (iNES,)
