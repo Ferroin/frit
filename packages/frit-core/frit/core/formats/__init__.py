@@ -15,7 +15,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from . import atari, bandai, coleco, fairchild, gce, magnavox, mattel, nec, nintendo, sega, sony, threedo, uzebox, wasm4
+from . import atari, bandai, coleco, fairchild, gce, magnavox, mattel, nec, nintendo, sega, sony, threedo, uzebox, wasm4, watara
 from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
@@ -37,4 +37,5 @@ __all__: Final = (
     'threedo',
     'uzebox',
     'wasm4',
+    'watara',
 )

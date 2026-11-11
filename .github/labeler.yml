@@ -199,6 +199,13 @@ component/formats/wasm4:
               - packages/frit-core/frit/core/formats/wasm4/**
               - tests/core/formats/wasm4/**
 
+component/formats/watara:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/watara/**
+              - tests/core/formats/watara/**
+
 documentation:
   - any:
       - changed-files:
