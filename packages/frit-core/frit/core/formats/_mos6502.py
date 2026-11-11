@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Shared helpers for heuristic detection of 6502-based Atari cartridge dumps.'''
+'''Shared helpers for heuristic detection of cartridge dumps for 6502-based platforms.'''
 
 from __future__ import annotations
 

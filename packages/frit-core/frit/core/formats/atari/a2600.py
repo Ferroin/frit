@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.formats.atari._heuristics',
+    'frit.core.formats._mos6502',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -21,7 +21,7 @@ import re
 from functools import cache
 from typing import TYPE_CHECKING
 
-from ._heuristics import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
+from .._mos6502 import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
