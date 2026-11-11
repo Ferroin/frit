@@ -99,6 +99,9 @@
 - name: component/formats/gce
   description: Issues and PRs involving support for GCE ROM formats.
   color: *component
+- name: component/formats/nec
+  description: Issues and PRs involving support for NEC ROM formats.
+  color: *component
 - name: component/formats/nintendo
   description: Issues and PRs involving support for Nintendo ROM formats.
   color: *component

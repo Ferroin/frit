@@ -122,6 +122,13 @@ component/formats/gce:
               - packages/frit-core/frit/core/formats/gce/**
               - tests/core/formats/gce/**
 
+component/formats/nec:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/nec/**
+              - tests/core/formats/nec/**
+
 component/formats/nintendo:
   - any:
       - changed-files:

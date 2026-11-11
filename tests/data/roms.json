@@ -28,6 +28,13 @@
         "license": "GPL-2.0-or-later"
     },
     {
+        "path": "240pSuite.pce.zst",
+        "format": "pce",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later"
+    },
+    {
         "path": "240pSuite.sfc.zst",
         "format": "snes",
         "source": "https://github.com/ArtemioUrbina/240pTestSuite",

@@ -84,7 +84,7 @@ SPDX-FileCopyrightText = "pinobatch"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
-path = ["tests/data/240pSuite.sfc.zst", "tests/data/240pSuite_emu.md.zst"]
+path = ["tests/data/240pSuite.pce.zst", "tests/data/240pSuite.sfc.zst", "tests/data/240pSuite_emu.md.zst"]
 SPDX-FileCopyrightText = "Artemio Urbina"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
