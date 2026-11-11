@@ -11,6 +11,7 @@ frit-core = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
 frit-native-archive = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
+frit-native-zip = { workspace = true, editable = false }
 
 [tool.uv]
 # The workspace root is not a package, so the members are installed through the `packages` group.
@@ -19,7 +20,7 @@ default-groups = ["dev", "packages"]
 [dependency-groups]
 packages = [
     "frit-cli",
-    "frit-core[chd,libarchive,libchdr]",
+    "frit-core[chd,libarchive,libchdr,zip]",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
@@ -72,6 +73,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-zip",
 ]
 sqlite_cache = true
 warn_redundant_casts = true
@@ -149,4 +151,6 @@ exclude_dirs = [
     './packages/frit-native-archive/vendor',
     './packages/frit-native-chd/native',
     './packages/frit-native-chd/vendor',
+    './packages/frit-native-zip/native',
+    './packages/frit-native-zip/vendor',
 ]

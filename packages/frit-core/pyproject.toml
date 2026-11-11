@@ -37,6 +37,9 @@ libarchive = [
 libchdr = [
     "frit-native-chd==0.0.1"
 ]
+zip = [
+    "frit-native-zip==0.0.1"
+]
 chd = [
     "av~=19.0.2"
 ]

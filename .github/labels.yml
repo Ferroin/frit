@@ -62,6 +62,9 @@
 - name: package/native/chd
   description: Issues and PRs involving the frit-native-chd package.
   color: *package
+- name: package/native/zip
+  description: Issues and PRs involving the frit-native-zip package.
+  color: *package
 
 # Area labels
 #

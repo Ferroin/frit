@@ -67,6 +67,8 @@ The repository is a uv workspace containing independently publishable distributi
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
 | `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Cython libchdr bindings |
 | `packages/frit-native-chd/vendor/libchdr/` | Git submodule pinning the libchdr release that is linked into `frit.native.chd` |
+| `packages/frit-native-zip/` | `frit-native-zip` distribution, with `frit.native.zip` under `frit/native/zip/`; Cython zlib and zstd compressors for deterministic ZIP archives |
+| `packages/frit-native-zip/vendor/zlib/`, `packages/frit-native-zip/vendor/zstd/` | Git submodules pinning the zlib and zstd releases that TorrentZip and RVZSTD archives require, which are linked into `frit.native.zip` |
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
@@ -95,6 +97,9 @@ The repository is a uv workspace containing independently publishable distributi
 - A vendored library that only one distribution can reasonably use belongs under the `vendor/` directory of that distribution. General
   purpose libraries, such as compression libraries, MUST instead be vendored under `native/vendor/` and built through
   `native/cmake/FritNativeDependencies.cmake`, so that every `frit.native` distribution uses the same copy and build configuration.
+  The only exceptions are the copies of zlib and zstd under `packages/frit-native-zip/vendor/`, which MUST remain pinned to the
+  releases required by the TorrentZip and RVZSTD formats, and MUST NOT be used by any other distribution. Only the deflate code of that
+  zlib, built through `native/cmake/zlib-1.1.3/`, MAY be linked.
 - Extension modules MUST be added with `frit_native_add_module()` from `native/cmake/FritNativeModule.cmake`, which applies the build
   requirements below to all of them.
 - Code in `frit.core` that uses a `frit.native` package as an accelerator MUST produce the same results and errors whether or not the

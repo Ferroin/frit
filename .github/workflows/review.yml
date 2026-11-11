@@ -321,3 +321,5 @@ jobs:
         run: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
       - name: Build frit-native-chd with warnings treated as errors
         run: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
+      - name: Build frit-native-zip with warnings treated as errors
+        run: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON

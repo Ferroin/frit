@@ -14,6 +14,8 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
   depends on `frit-core`.
 - [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an optional
   native extension with libarchive bindings that `frit-core` uses for additional archive format support.
+- [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native
+  extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD archives.
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
   extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
 

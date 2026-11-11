@@ -32,6 +32,13 @@ package/native/chd:
               - packages/frit-native-chd/**
               - tests/native/chd/**
 
+package/native/zip:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-zip/**
+              - tests/native/zip/**
+
 component/common:
   - any:
       - changed-files:

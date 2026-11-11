@@ -1,0 +1,96 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-zip"
+# The version MUST match the version of frit-core, including in the `zip` extra of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Inspection Tool (native compressors for deterministic ZIP archives)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+# The bindings use the license of zstd, the main library they bind, under the BSD-3-Clause option of its dual license. The remaining
+# terms are those of zlib 1.1.3 (Zlib), which is also linked into the extension, and which has its license in its README.
+license = "BSD-3-Clause AND Zlib"
+license-files = [
+    "LICENSE.md",
+    "vendor/zstd/LICENSE",
+    "vendor/zlib/README",
+]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: C",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+build.verbose = true
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+wheel.packages = ["frit"]
+# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
+# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
+wheel.py-api = "cp314"
+# Cython sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd"]
+# The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
+sdist.include = ["vendor/zlib/**", "vendor/zstd/**", "native/**"]
+
+[tool.uv]
+# Rebuild the extension when its sources, build configuration, or the pinned revisions of the vendored libraries change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**/*.py" },
+    { file = "frit/**/*.pyi" },
+    { file = "frit/**/*.pyx" },
+    { file = "frit/**/*.pxd" },
+    { file = "vendor/zstd/build/cmake/**" },
+    { file = "vendor/zstd/lib/**/*.[chS]" },
+    { file = "vendor/zlib/*.[ch]" },
+    { file = "native/cmake/**" },
+]
+
+[tool.cibuildwheel]
+# cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
+# tests use files from outside of it.
+#
+# The wheel targets the stable ABI, so it is built once, with the oldest supported version, and then reused and tested
+# for each of the others. Free-threaded builds are not selected, as the extension is not compatible with them.
+build = ["cp314-*", "cp315-*"]
+build-frontend = "build"
+test-requires = ["pytest"]
+# Exactly the files listed in the docstring of tests/native/zip/conftest.py.
+test-sources = [
+    "tests/native/zip",
+]
+test-command = "pytest -W error tests/native/zip"
+
+[tool.cibuildwheel.linux]
+# All of the libraries are linked statically, so there is nothing for the repair step to bundle. It still verifies that
+# the wheel satisfies the platform tag it is given.
+#
+# armv7l is built on ARM runners, which the CI configuration has to request, as it is not part of `auto` everywhere.
+archs = ["auto"]
+
+[tool.cibuildwheel.macos]
+archs = ["native"]
+
+[tool.cibuildwheel.windows]
+archs = ["auto"]
+
+[build-system]
+requires = [
+    "cython>=3.3.1,<4.0.0",
+    "scikit-build-core>=0.12.2,<0.13.0",
+]
+build-backend = "scikit_build_core.build"
