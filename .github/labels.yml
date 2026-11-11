@@ -96,6 +96,9 @@
 - name: component/formats/atari
   description: Issues and PRs involving support for Atari ROM formats.
   color: *component
+- name: component/formats/bandai
+  description: Issues and PRs involving support for Bandai ROM formats.
+  color: *component
 - name: component/formats/gce
   description: Issues and PRs involving support for GCE ROM formats.
   color: *component

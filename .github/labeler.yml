@@ -115,6 +115,13 @@ component/formats/atari:
               - packages/frit-core/frit/core/formats/atari/**
               - tests/core/formats/atari/**
 
+component/formats/bandai:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/bandai/**
+              - tests/core/formats/bandai/**
+
 component/formats/gce:
   - any:
       - changed-files:
