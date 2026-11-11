@@ -185,6 +185,13 @@ component/formats/sony:
               - packages/frit-core/frit/core/formats/sony/**
               - tests/core/formats/sony/**
 
+component/formats/uzebox:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/uzebox/**
+              - tests/core/formats/uzebox/**
+
 documentation:
   - any:
       - changed-files:

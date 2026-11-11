@@ -126,6 +126,9 @@
 - name: component/formats/sony
   description: Issues and PRs involving support for Sony ROM formats.
   color: *component
+- name: component/formats/uzebox
+  description: Issues and PRs involving support for Uzebox ROM formats.
+  color: *component
 - name: component/formats/new
   description: Issues and PRs involving support for new formats.
   color: *component
