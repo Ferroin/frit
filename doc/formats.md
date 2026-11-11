@@ -21,6 +21,8 @@ matches none of these conventions.
 | Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | ❌ | Filename only |
 | Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | ✔ | Filename only |
 | Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | ❌ | Filename, all A78 header fields |
+| Atari Lynx cartridge dump without header | File extension | `.lyx` | ✔ | Filename only |
+| Atari Lynx cartridge dump with LNX header | LNX header | `.lnx` | ✔ | Filename, all LNX header fields |
 | GCE Vectrex cartridge dump | Internal ROM header | `.vec` | ✔ | Filename, all internal ROM header fields |
 | GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | ✔ | Filename, most internal ROM header fields |
 | GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | ✔ | Filename, most internal ROM header fields |
@@ -59,7 +61,6 @@ The following ROM formats are planned to be supported in the future:
 - 3DO disc images in ISO format
 - Arduboy / Arduboy FX game dumps
 - Atari Jaguar cartridge dumps and Jaguar Server executables
-- Atari Lynx cartridge dumps, with or without headers
 - Bandai WonderSwan and WonderSwan Color cartridge dumps
 - Coleco ColecoVision cartridge dumps
 - Fairchild Channel F cartridge dumps
