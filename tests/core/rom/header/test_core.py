@@ -100,3 +100,60 @@ def test_offset_retry_all_failed() -> None:
     '''A header whose every offset fails validation MUST be rejected.'''
     with pytest.raises(BadHeader):
         _RetryHeader(BytesIO(b'\x01\x00\x02\x00\x03\x00'))
+
+
+class _EndHeader(
+    FixedHeader,
+    name='Test fixed header at the end of the file',
+    regex=re.compile(rb'..', re.DOTALL),
+    offset=-2,
+    fields=(HeaderFieldMeta(name='Value', type=FieldType.INTEGER, size=2),),
+    data=(HeaderDataMeta(name='Value', parser=parse_direct(int, 'Value')),),
+):
+    '''Fixed header located relative to the end of the file.'''
+    __slots__ = ()
+
+
+class _EndRetryHeader(
+    FixedHeader,
+    name='Test retried fixed header at the end of the file',
+    regex=re.compile(rb'..', re.DOTALL),
+    offset=(-4, -2, 0),
+    fields=(
+        HeaderFieldMeta(name='Value', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=1),
+    ),
+    data=(
+        HeaderDataMeta(name='Value', parser=parse_direct(int, 'Value')),
+        HeaderDataMeta(name='Magic', parser=parse_direct(int, 'Magic'), validator=validate_magic_number(0x5a, int), must_validate=True),
+    ),
+):
+    '''Fixed header tried at several offsets, some of them relative to the end of the file.'''
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('data', (b'\x12\x34', b'\xff\xff\xff\x12\x34'))
+def test_negative_offset(data: bytes) -> None:
+    '''A negative offset MUST be taken relative to the end of the file.'''
+    header = _EndHeader(BytesIO(data))
+    assert header.offset == len(data) - 2
+    assert header.fields['Value'] == 0x1234
+
+
+def test_negative_offset_before_start() -> None:
+    '''A negative offset that reaches past the start of the file MUST be rejected.'''
+    with pytest.raises(BadHeader):
+        _EndHeader(BytesIO(b'\x12'))
+
+
+@pytest.mark.parametrize('data, offset, value', (
+    (b'\x00\x00\x01\x5a\x02\x5a\x03\x00', 0x4, 2),  # 4 bytes before the end
+    (b'\x00\x00\x01\x5a\x02\x00\x03\x5a', 0x6, 3),  # 2 bytes before the end
+    (b'\x01\x5a', 0, 1),  # too small for the first offset, and the second and third coincide
+    (b'\x01\x5a\x00', 0, 1),  # only the absolute offset fits a header that validates
+))
+def test_negative_offset_retry(data: bytes, offset: int, value: int) -> None:
+    '''Negative offsets in a sequence MUST be resolved against the end of the file, skipping those that do not fit.'''
+    header = _EndRetryHeader(BytesIO(data))
+    assert header.offset == offset
+    assert header['Value'].value == value

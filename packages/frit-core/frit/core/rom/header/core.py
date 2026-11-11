@@ -275,8 +275,9 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
        object.
 
        `offset` is the offset within the file where the header is
-       found. If specified as a sequence of integers, each of those
-       locations will be tried in turn, and the first one that validates
+       found. A negative offset is relative to the end of the file. If
+       specified as a sequence of integers, each of those locations
+       will be tried in turn, and the first one that validates
        successfully will be used.
 
        `size` is the size of the header data.
@@ -363,13 +364,23 @@ class FixedHeader(
         )
 
     def _init_header(self: Self, file: ROBinary) -> None:
+        size = file_size(file)
+
         if isinstance(self.META.offset, int):
-            file.seek(self.META.offset, os.SEEK_SET)
+            offset = self.META.offset + size if self.META.offset < 0 else self.META.offset
+
+            if offset < 0:
+                raise BadHeader('File is too small to hold the header')
+
+            file.seek(offset, os.SEEK_SET)
             self.__init_fixed_header_from_data(file.read(self.META.size))
-            self._offset = self.META.offset
+            self._offset = offset
         else:
             for offset in self.META.offset:
-                if offset + self.META.size > file_size(file):
+                if offset < 0:
+                    offset += size
+
+                if offset < 0 or offset + self.META.size > size:
                     continue
 
                 file.seek(offset, os.SEEK_SET)
