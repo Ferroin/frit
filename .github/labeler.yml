@@ -122,6 +122,13 @@ component/formats/bandai:
               - packages/frit-core/frit/core/formats/bandai/**
               - tests/core/formats/bandai/**
 
+component/formats/coleco:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/coleco/**
+              - tests/core/formats/coleco/**
+
 component/formats/gce:
   - any:
       - changed-files:
