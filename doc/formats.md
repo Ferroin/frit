@@ -23,7 +23,7 @@ matches none of these conventions.
 | Atari 5200 cartridge dump | File extension, heuristics | `.a52`, `.bin` | ❌ | Filename only | Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching |
 | Atari 7800 cartridge dump without header | File extension, heuristics | `.a78`, `.bin` | ✔ | Filename only | Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank |
 | Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | ❌ | Filename, all A78 header fields |  |
-| Atari Lynx cartridge dump without header | File extension | `.lyx` | ✔ | Filename only |  |
+| Atari Lynx cartridge dump without header | File extension, heuristics | `.lyx` | ✔ | Filename only | Heuristics detect 64, 128, 256, and 512 KiB dumps that start with an encrypted boot loader |
 | Atari Lynx cartridge dump with LNX header | LNX header | `.lnx` | ✔ | Filename, all LNX header fields |  |
 | GCE Vectrex cartridge dump | Internal ROM header | `.vec` | ✔ | Filename, all internal ROM header fields |  |
 | GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | ✔ | Filename, most internal ROM header fields |  |
