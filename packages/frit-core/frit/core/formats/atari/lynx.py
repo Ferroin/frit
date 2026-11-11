@@ -55,6 +55,22 @@ _PAGES_PER_BANK: Final = 0x100
 _MAX_ROM_SIZE: Final = 4 * 0x800 * _PAGES_PER_BANK
 
 _PAGE_SIZES: Final = frozenset({0x000, 0x100, 0x200, 0x400, 0x800})
+
+# Sizes of dumps holding exactly one full bank, which is the only layout an
+# emulator can infer for a dump without a header.
+_FULL_BANK_SIZES: Final = frozenset({0x1_0000, 0x2_0000, 0x4_0000, 0x8_0000})
+
+# The size in bytes of each RSA encrypted block of the boot loader.
+_LOADER_BLOCK_SIZE: Final = 0x33
+
+# The largest number of blocks accepted in the first stage of the boot
+# loader. The two stages of the loader of a commercial cartridge take up
+# 410 bytes together, which leaves at most seven blocks for either one.
+_MAX_LOADER_BLOCKS: Final = 8
+
+# Minimum number of distinct byte values in the first encrypted block for
+# it to be considered encrypted data instead of padding or plain data.
+_MIN_DISTINCT_BYTES: Final = 32
 _ROTATIONS: Final = ('None', 'Left', 'Right')
 _EEPROM_CHIPS: Final = frozendict({
     0x01: '93C46',
@@ -63,6 +79,30 @@ _EEPROM_CHIPS: Final = frozendict({
     0x04: '93C76',
     0x05: '93C86',
 })
+
+
+def _looks_like_lynx(start: bytes, size: int) -> bool:
+    '''Heuristically check whether data looks like an Atari Lynx ROM without a header.
+
+       Cartridges start with a boot loader that the boot ROM of the
+       console decrypts and runs. Its first byte is the negated number
+       of 51 byte RSA encrypted blocks that follow it. This checks that
+       a dump of `size` bytes holds exactly one full bank, and that
+       `start`, the first 52 bytes of it, holds a plausible block count
+       followed by a block that is varied enough to be encrypted data.
+
+       The limits on the block count and on the variation of the block
+       are arbitrary choices, not documented properties of the format.
+
+       Unencrypted homebrew dumps, which start with zeros instead of a
+       boot loader, are not detected.'''
+    if size not in _FULL_BANK_SIZES:
+        return False
+
+    if not 1 <= 0x100 - start[0] <= _MAX_LOADER_BLOCKS:
+        return False
+
+    return len(set(start[1:1 + _LOADER_BLOCK_SIZE])) >= _MIN_DISTINCT_BYTES
 
 
 def _validate_page_size(size: int) -> ValidationStatus:
@@ -358,8 +398,27 @@ class AtariLynxHeaderless(
     '''Class for Atari Lynx format ROMs without LNX headers.
 
        These are functionally just raw dumps of the cartridge with no
-       structure that can be reliably recognized.'''
+       structure that can be reliably recognized.
+
+       Files with a matching extension are additionally checked
+       heuristically for dumps of a single full bank that start with
+       an encrypted boot loader, reporting FormatMatch.HEURISTIC_MATCH
+       if the check passes.
+
+       The limits used by that check, of at most eight blocks in the
+       first stage of the boot loader and of at least 32 distinct byte
+       values in its first block, are arbitrary choices instead of
+       documented properties of the format, so unusual dumps may not
+       be detected.
+
+       Unencrypted homebrew dumps, which start with zeros instead of
+       an encrypted boot loader, cannot be detected heuristically and
+       are only identified by their extension.'''
     __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[AtariLynxHeaderless], file: ROBinary, size: int) -> bool:
+        return _looks_like_lynx(file.read(1 + _LOADER_BLOCK_SIZE), size)
 
 
 ATARI_LYNX: Final = CompoundROMFormat(

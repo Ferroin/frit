@@ -12,6 +12,10 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash_rom.c
 
    The libretro database identifies both kinds of dump by the CRC32 of the whole file.
+
+   Encrypted boot loader layout (block count byte followed by 51-byte blocks), and layout guessed for dumps without a header:
+   https://github.com/cc65/cc65/blob/master/libsrc/lynx/bootldr.s
+   https://github.com/libretro/libretro-handy/blob/master/lynx/cart.cpp
 '''
 
 from __future__ import annotations
@@ -258,6 +262,52 @@ def test_headerless_cartridge(tmp_path: Path) -> None:
     assert rom['data'].size == 0x2_0000
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08x}|crc'
+
+
+def _build_raw(size: int, *, count: int = 0xff, block: bytes | None = None) -> bytes:
+    '''Build a headerless dump starting with a block count byte and a loader block.'''
+    block = _build_data(0x33) if block is None else block
+
+    return bytes((count,)) + block + _build_data(size - 1 - len(block))
+
+
+@pytest.mark.parametrize('size', (0x1_0000, 0x2_0000, 0x4_0000, 0x8_0000))
+@pytest.mark.parametrize('count', (0xff, 0xf8))
+def test_headerless_heuristic(size: int, count: int, tmp_path: Path) -> None:
+    '''Full bank dumps that start with an encrypted boot loader MUST be heuristic matches.'''
+    path = tmp_path / 'game.lyx'
+    path.write_bytes(_build_raw(size, count=count))
+    assert AtariLynxHeaderless.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert ATARI_LYNX.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert type(ATARI_LYNX(path)) is AtariLynxHeaderless
+
+
+@pytest.mark.parametrize('size, count, block', (
+    (0x1_8000, 0xff, None),            # not a full bank
+    (0x1_0000, 0x00, None),            # no blocks, as in an unencrypted dump
+    (0x1_0000, 0xf7, None),            # implausibly many blocks
+    (0x1_0000, 0xff, b'\xff' * 0x33),  # padding instead of encrypted data
+    (0x1_0000, 0xff, bytes(range(31)) + b'\0' * 20),  # too little variation
+))
+def test_headerless_heuristic_rejected(size: int, count: int, block: bytes | None, tmp_path: Path) -> None:
+    '''Headerless dumps failing any heuristic check MUST NOT be heuristic matches.'''
+    path = tmp_path / 'game.lyx'
+    path.write_bytes(_build_raw(size, count=count, block=block))
+    assert AtariLynxHeaderless.file_match(path) is FormatMatch.EXTENSION_MATCH
+
+
+def test_headerless_heuristic_minimum_variation(tmp_path: Path) -> None:
+    '''A loader block with just enough distinct byte values MUST be a heuristic match.'''
+    path = tmp_path / 'game.lyx'
+    path.write_bytes(_build_raw(0x1_0000, block=bytes(range(32)) + b'\0' * 19))
+    assert AtariLynxHeaderless.file_match(path) is FormatMatch.HEURISTIC_MATCH
+
+
+def test_headerless_heuristic_tiny_file(tmp_path: Path) -> None:
+    '''A dump shorter than the boot loader MUST NOT be a heuristic match.'''
+    path = tmp_path / 'game.lyx'
+    path.write_bytes(b'\xff')
+    assert AtariLynxHeaderless.file_match(path) is FormatMatch.EXTENSION_MATCH
 
 
 def test_retroachievements_hash_requires_null_after_magic(tmp_path: Path) -> None:
