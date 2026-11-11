@@ -143,6 +143,13 @@ component/formats/gce:
               - packages/frit-core/frit/core/formats/gce/**
               - tests/core/formats/gce/**
 
+component/formats/magnavox:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/magnavox/**
+              - tests/core/formats/magnavox/**
+
 component/formats/nec:
   - any:
       - changed-files:
