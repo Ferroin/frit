@@ -50,17 +50,27 @@ can be found by following the link for that format in the table below. Formats t
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
 | [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ❌ | — |
+| [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
+| [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
 | [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ❌ | — |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ❌ | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
+| [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
+| [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
+| [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ❌ | — |
+| [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ❌ | — |
+| [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ❌ | — |
 | [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
 | [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
+| [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
+| [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
+| [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
 | [MSX cartridge dump](./rom/msx.md#msx-cartridge-dump) | ❌ | — |
 | [MSX disk image](./rom/msx.md#msx-disk-image) | ❌ | — |
 | [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ❌ | — |
@@ -104,6 +114,8 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ❌ | — |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ❌ | — |
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
+| [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ❌ | — |
+| [Philips CD-i disc image in CHD format](./rom/philips.md#philips-cd-i-disc-image-in-chd-format) | ❌ | — |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
@@ -141,6 +153,9 @@ can be found by following the link for that format in the table below. Formats t
 | [Sony PlayStation Portable disc image in BIN/CUE format](./rom/sony.md#sony-playstation-portable-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ❌ | — |
+| [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |
+| [Sony PlayStation Vita game dump in NoNpDrm format](./rom/sony.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | — |
+| [Sony PlayStation Vita package in VPK format](./rom/sony.md#sony-playstation-vita-package-in-vpk-format) | ❌ | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ |

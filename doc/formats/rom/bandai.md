@@ -31,3 +31,15 @@ Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#b
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.st`
+
+## Bandai Playdia disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`
+
+## Bandai Playdia disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
