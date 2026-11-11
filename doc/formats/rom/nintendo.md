@@ -234,9 +234,15 @@ and 2 MiB in size. Filename structure and most header fields are parsed.
 
 ## Nintendo Virtual Boy cartridge dump
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal ROM header
 - **File Extensions**: `.vb`
+- **Format ID**: `nintendo-virtual-boy`
+
+Header detection requires the reserved bytes of the header, which is found 544 bytes before the end of the ROM, to be zero, and requires
+its maker and game codes to consist of printable ASCII characters. ROMs must be no more than 16 MiB in size, and are expected to be a
+power of two in size. Filename structure and all internal header fields are parsed.
 
 ## Nintendo Wii Optical Disk image in ISO format
 
