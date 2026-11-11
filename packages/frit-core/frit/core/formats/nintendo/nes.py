@@ -35,7 +35,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
-    'frit.core.formats._mos6502',
+    'frit.core.formats._helpers.mos6502',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -57,7 +57,7 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
-from .._mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
+from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
