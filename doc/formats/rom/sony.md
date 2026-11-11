@@ -65,3 +65,23 @@ boot executable are parsed.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
+
+## Sony PlayStation Vita game card image in PSV format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.psv`
+
+## Sony PlayStation Vita game dump in NoNpDrm format
+
+- **Supported**: No
+- **Support Planned**: Yes
+
+NoNpDrm dumps are a directory tree named after the title ID rather than a single file, and are usually distributed inside an
+archive.
+
+## Sony PlayStation Vita package in VPK format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.vpk`
