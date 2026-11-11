@@ -18,6 +18,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.hash',
     'frit.core.types.format',
     'frit.core.types.info',
+    'frit.core.util',
     'pathlib',
     'sys',
     'types',
@@ -43,6 +44,7 @@ from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
+from ..util import has_extension
 
 if TYPE_CHECKING:
     from ..file.patch import Patch
@@ -392,6 +394,9 @@ class ROM(
        then only the extensions for the primary file should be listed
        (for example, for optical media formats that support bin/cue,
        only 'cue' should be listed).
+       An extension may consist of more than one part, such as
+       '.p8.png', in which case it only matches file names that end
+       with all of its parts.
 
        - `platform` is a string describing the platform the ROM is for.
 
@@ -520,15 +525,12 @@ class ROM(
             node = file.node
             path = file.path
 
-        if hasattr(node, 'default_member'):
-            suffix = Path(node.default_member).suffix.lower()
-        else:
-            suffix = path.suffix.lower()
+        name = Path(node.default_member).name if hasattr(node, 'default_member') else path.name
 
-        if suffix == '.bin' and '.bin' in cls.META.file_extensions:
+        if '.bin' in cls.META.file_extensions and has_extension(name, ('.bin',)):
             return FormatMatch.POSSIBLE_MATCH
 
-        if suffix in cls.META.file_extensions:
+        if has_extension(name, cls.META.file_extensions):
             return FormatMatch.EXTENSION_MATCH
 
         return FormatMatch.NO_MATCH

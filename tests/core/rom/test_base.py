@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'dataclasses',
     'frit.core.file',
     'frit.core.file.node',
     'frit.core.file.patch.ips',
@@ -24,6 +25,7 @@ __lazy_modules__: Final = (
     'zipfile',
 )
 
+from dataclasses import replace
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
 from zipfile import ZipFile
@@ -288,6 +290,46 @@ def test_extension_checked_without_opening(
         raise AssertionError('file opened during extension check')
 
     monkeypatch.setattr(flat, 'open_file', fail)
+    assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
+
+
+@pytest.mark.parametrize('name, member, expected', (
+    ('game.zzq.zzx', None, FormatMatch.EXTENSION_MATCH),
+    ('GAME.ZZQ.ZZX', None, FormatMatch.EXTENSION_MATCH),
+    ('game.zzx', None, FormatMatch.NO_MATCH),
+    ('game.zzq', None, FormatMatch.NO_MATCH),
+    ('.zzq.zzx', None, FormatMatch.NO_MATCH),
+    ('game.zip', 'game.zzq.zzx', FormatMatch.EXTENSION_MATCH),
+    ('game.zip', 'game.zzx', FormatMatch.NO_MATCH),
+))
+def test_match_multiple_part_extension(
+    name: str, member: str | None, expected: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Extensions of more than one part MUST only match names that end with all of their parts.'''
+    monkeypatch.setattr(Atari2600, 'META', replace(Atari2600.META, file_extensions=frozenset({'.zzq.zzx'})))
+    path = tmp_path / name
+
+    if member is None:
+        path.write_bytes(b'\0' * 4096)
+    else:
+        with ZipFile(path, 'w') as archive:
+            archive.writestr(member, b'\0' * 4096)
+
+    assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
+    assert FORMAT_REGISTRY.extension_match(name if member is None else member) is (expected == FormatMatch.EXTENSION_MATCH)
+
+
+@pytest.mark.parametrize('extensions, expected', (
+    (frozenset({'.bin'}), FormatMatch.POSSIBLE_MATCH),
+    (frozenset({'.bin', '.a26'}), FormatMatch.POSSIBLE_MATCH),
+    (frozenset({'.rom.bin'}), FormatMatch.EXTENSION_MATCH),
+    (frozenset({'.a26'}), FormatMatch.NO_MATCH),
+))
+def test_match_bin_extension(extensions: frozenset[str], expected: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only the bare `.bin` extension MUST be reduced to a possible match.'''
+    monkeypatch.setattr(Atari2600, 'META', replace(Atari2600.META, file_extensions=extensions))
+    path = tmp_path / 'game.rom.bin'
+    path.write_bytes(b'\0' * 4096)
     assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
 
 

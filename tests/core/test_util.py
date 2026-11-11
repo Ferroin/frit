@@ -29,7 +29,7 @@ import pytest
 
 import frit.core.util as export_module
 
-from frit.core.util import (bytes_to_iec, copy_file_data, file_size, get_sig, is_1_adic, is_2_adic,
+from frit.core.util import (bytes_to_iec, copy_file_data, file_size, get_sig, has_extension, is_1_adic, is_2_adic,
                             is_3_adic, is_n_adic, is_power_of_two, path_fingerprint, read_exact, write_all)
 
 from ..helpers import ShortStream
@@ -294,6 +294,29 @@ def test_power_of_two(value: int, expected: bool) -> None:
 def test_large_iec_values(value: int, expected: str) -> None:
     '''IEC formatting MUST retain the largest supported unit for larger values.'''
     assert bytes_to_iec(value) == expected
+
+
+@pytest.mark.parametrize('name, extensions, expected', (
+    ('game.nes', ('.nes',), True),
+    ('GAME.NES', ('.nes',), True),
+    ('game.nes', ('.NES',), True),
+    ('game.nes', ('.sfc', '.nes'), True),
+    ('game.nes', ('.sfc',), False),
+    ('game.nes', (), False),
+    ('game.p8.png', ('.p8.png',), True),
+    ('Game.P8.PNG', ('.p8.png',), True),
+    ('game.p8.png', ('.png',), True),
+    ('game.png', ('.p8.png',), False),
+    ('gamep8.png', ('.p8.png',), False),
+    ('.nes', ('.nes',), False),
+    ('.p8.png', ('.p8.png',), False),
+    ('nes', ('.nes',), False),
+    ('game.nes.txt', ('.nes',), False),
+))
+def test_has_extension(name: str, extensions: tuple[str, ...], expected: bool) -> None:
+    '''Extensions MUST match whole trailing parts of a name without regard to case, and never a name that is only an extension.'''
+    assert has_extension(name, extensions) is expected
+    assert has_extension(name, frozenset(extensions)) is expected
 
 
 def test_file_size_restores_position() -> None:

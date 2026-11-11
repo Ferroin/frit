@@ -32,7 +32,7 @@ from weakref import WeakKeyDictionary
 from .types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from .types.file import ROBinary, WRBinary, WRBinaryFile
@@ -77,6 +77,17 @@ def bytes_to_iec(b: int) -> str:
         factor = f
 
     return f'{b / factor:.3f} {factors[factor]}'
+
+
+def has_extension(name: str, extensions: Iterable[str]) -> bool:
+    '''Check whether a file name ends with one of the given extensions, without regard to case.
+
+       Each extension includes its leading dot and may consist of more
+       than one part, such as '.p8.png'. A name that consists of nothing
+       but an extension, such as '.nes', does not have that extension.'''
+    lowered = name.lower()
+
+    return any(tuple(map(lambda x: len(lowered) > len(x) and lowered.endswith(x.lower()), extensions)))
 
 
 def file_size(file: ROBinary) -> int:
@@ -293,6 +304,7 @@ __all__: Final = (
     'copy_file_data',
     'file_size',
     'get_sig',
+    'has_extension',
     'is_1_adic',
     'is_2_adic',
     'is_3_adic',

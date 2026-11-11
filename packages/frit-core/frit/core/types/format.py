@@ -39,7 +39,7 @@ from .exceptions import FRITException
 from .frozen import frozendict
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
-from ..util import PathFingerprint, path_fingerprint
+from ..util import PathFingerprint, has_extension, path_fingerprint
 
 if TYPE_CHECKING:
     from ..file import FileObjectInfo
@@ -462,9 +462,8 @@ class _RegistryBase(Generic[T, M]):
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
         extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
-        ext = Path(name).suffix.lower()
 
-        return ext in extensions
+        return has_extension(Path(name).name, extensions)
 
     def detect_format(
         self: Self,
