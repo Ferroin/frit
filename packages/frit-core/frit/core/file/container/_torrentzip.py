@@ -1,0 +1,473 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Writer for deterministic TorrentZip and RVZSTD ZIP archives.
+
+   Both formats are defined so that the same set of files always produces
+   a byte-identical archive. This implementation follows the TorrentZip
+   specification as documented by Igir (https://igir.io/misc/torrentzip/),
+   which also covers RVZSTD, and the RVZSTD specification of RomVault
+   (https://wiki.romvault.com/doku.php?id=rvzstd):
+
+   - Members are sorted by their lowercase names, comparing UTF-16 code
+     units, with `\\` replaced by `/`. Names that differ only in case are
+     further ordered by their original names, so that the order never
+     depends on the order in which members were added.
+   - Names are encoded in code page 437 when possible, and in UTF-8 with
+     general purpose bit 11 set otherwise. Code page 437 is used with the
+     mapping of Python’s cp437 codec, which matches that of .NET, used by
+     RomVault, in mapping bytes below 0x20 to control characters.
+   - Directory entries are only kept for directories that no other member
+     implies. They are stored as empty members.
+   - All timestamps, attributes, and other metadata are fixed, and Zip64
+     records are only used where the sizes or offsets require them.
+   - TorrentZip members are compressed as raw deflate streams by zlib
+     1.1.3 at level 9, which the specification requires.
+   - RVZSTD members are compressed by zstd 1.5.5 at level 19 in its
+     multithreaded mode, flushing the input before ending each frame,
+     except that empty members are stored.
+   - The archive comment holds the CRC-32 of the central directory.
+
+   Other releases of zlib and zstd do not necessarily produce the same
+   output, so both formats are only supported when the optional
+   frit.native.zip package, which links the required releases, is
+   installed. available() reports whether it is, and creating a writer
+   without it raises RuntimeError before the target file is created.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.core.file.tempfile',
+    'functools',
+    'logging',
+    'os',
+    'struct',
+    'typing',
+    'zlib',
+)
+
+import logging
+import os
+import struct
+import zlib
+
+from dataclasses import dataclass
+from functools import cache
+from typing import TYPE_CHECKING, Final, Protocol, Self
+
+from ..tempfile import SpooledCompressedTempFile
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from ...types.file import ROBinary, WRBinary
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+# The values that mark fields as stored in Zip64 records, which are also the limits at or above which values are stored there.
+_MASK_16: Final = 0xFFFF
+_MASK_32: Final = 0xFFFF_FFFF
+_LIMIT_16: Final = _MASK_16
+_LIMIT_32: Final = _MASK_32
+
+_LOCAL_HEADER: Final = struct.Struct('<IHHHHHIIIHH')
+_CENTRAL_HEADER: Final = struct.Struct('<IHHHHHHIIIHHHHHII')
+_ZIP64_END: Final = struct.Struct('<IQHHIIQQQQ')
+_ZIP64_LOCATOR: Final = struct.Struct('<IIQI')
+_END: Final = struct.Struct('<IHHHHIIH')
+
+_LOCAL_SIGNATURE: Final = 0x0403_4B50
+_CENTRAL_SIGNATURE: Final = 0x0201_4B50
+_ZIP64_END_SIGNATURE: Final = 0x0606_4B50
+_ZIP64_LOCATOR_SIGNATURE: Final = 0x0706_4B50
+_END_SIGNATURE: Final = 0x0605_4B50
+_ZIP64_EXTRA_ID: Final = 0x0001
+
+_FLAG_MAX_COMPRESSION: Final = 0x0002
+_FLAG_UTF8: Final = 0x0800
+_METHOD_STORE: Final = 0
+_METHOD_DEFLATE: Final = 8
+_METHOD_ZSTD: Final = 93
+_VERSION_DEFAULT: Final = 20
+_VERSION_ZIP64: Final = 45
+_VERSION_ZSTD: Final = 63
+
+_DEFLATE_LEVEL: Final = 9
+_ZSTD_LEVEL: Final = 19
+# The output of zstd in its multithreaded mode does not depend on the number of workers, which only bounds the memory and processor time used.
+_ZSTD_MAX_WORKERS: Final = 4
+_CHUNK_SIZE: Final = 0x10_0000
+
+
+class Compressor(Protocol):
+    '''A streaming compressor for the data of one archive member.'''
+
+    def compress(self: Self, data: bytes, /) -> bytes:
+        '''Compress data, returning whatever output is ready.'''
+
+    def finish(self: Self) -> bytes:
+        '''Complete the compressed stream, returning the remaining output.'''
+
+    def close(self: Self) -> None:
+        '''Release the resources of the compressor.'''
+
+
+@cache
+def _native() -> tuple[Callable[[], Compressor], Callable[[int], Compressor]] | None:
+    '''Return factories for the compressors of frit.native.zip, or None if it is not installed.'''
+    try:
+        from frit.native.zip import DeflateCompressor, ZstdCompressor
+    except ImportError as exc:
+        _LOGGER.debug('Native ZIP compressors unavailable: %s', exc)
+        return None
+
+    return lambda: DeflateCompressor(_DEFLATE_LEVEL), lambda workers: ZstdCompressor(_ZSTD_LEVEL, workers=workers)
+
+
+def available() -> bool:
+    '''Return whether TorrentZip and RVZSTD archives can be written, which requires frit.native.zip.'''
+    return _native() is not None
+
+
+def _require_native() -> tuple[Callable[[], Compressor], Callable[[int], Compressor]]:
+    native = _native()
+
+    if native is None:
+        raise RuntimeError('Writing TorrentZip and RVZSTD archives requires the frit-native-zip package; install frit-core[zip]')
+
+    return native
+
+
+def _zstd_workers() -> int:
+    '''Return the number of workers to compress zstd frames with.'''
+    return max(1, min(os.process_cpu_count() or 1, _ZSTD_MAX_WORKERS))
+
+
+def deflate_compressor() -> Callable[[], Compressor]:
+    '''Return a factory for compressors producing TorrentZip deflate streams.
+
+       Raises RuntimeError if frit.native.zip is not installed.'''
+    return _require_native()[0]
+
+
+def zstd_compressor() -> Callable[[], Compressor]:
+    '''Return a factory for compressors producing RVZSTD zstd frames.
+
+       Raises RuntimeError if frit.native.zip is not installed.'''
+    factory = _require_native()[1]
+    workers = _zstd_workers()
+    return lambda: factory(workers)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Variant:
+    '''The parameters that distinguish TorrentZip from RVZSTD archives.'''
+    name: str
+    comment_prefix: bytes
+    time: int
+    date: int
+    compressor: Callable[[], Callable[[], Compressor]]
+    zstd: bool
+
+
+TORRENTZIP: Final = Variant(
+    name='TorrentZip',
+    comment_prefix=b'TORRENTZIPPED-',
+    time=0xBC00,  # 23:32:00
+    date=0x2198,  # 1996-12-24
+    compressor=deflate_compressor,
+    zstd=False,
+)
+RVZSTD: Final = Variant(
+    name='RVZSTD',
+    comment_prefix=b'RVZSTD-',
+    time=0,
+    date=0,
+    compressor=zstd_compressor,
+    zstd=True,
+)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Entry:
+    '''A member whose compressed data has been stored in the spool file.'''
+    name: str
+    encoded: bytes
+    utf8: bool
+    crc: int
+    size: int
+    compressed_size: int
+    spool_offset: int
+
+
+def _mask_32(value: int) -> int:
+    '''Return the value to store in a 32-bit field whose value is stored in a Zip64 record if it reaches the limit.'''
+    return _MASK_32 if value >= _LIMIT_32 else value
+
+
+def _sort_key(entry: _Entry) -> tuple[bytes, bytes]:
+    '''Order members by lowercase name, comparing UTF-16 code units, and then by name.'''
+    return entry.name.lower().encode('utf-16-be'), entry.name.encode('utf-16-be')
+
+
+def _encode_name(name: str) -> tuple[bytes, bool]:
+    '''Encode a member name, returning the encoded name and whether it is UTF-8.'''
+    try:
+        return name.encode('cp437'), False
+    except UnicodeEncodeError:
+        return name.encode('utf-8'), True
+
+
+def _implied_directories(names: set[str]) -> set[str]:
+    '''Return the directories that are implied by the given member names.'''
+    ret = set()
+
+    for name in names:
+        index = name.find('/')
+
+        while 0 <= index < len(name) - 1:
+            ret.add(name[:index + 1])
+            index = name.find('/', index + 1)
+
+    return ret
+
+
+class TorrentZipWriter:
+    '''Writes a TorrentZip or RVZSTD archive to a new file.
+
+       The target file is created exclusively when the writer is created,
+       after confirming that a suitable compressor is available. Members
+       are compressed as they are added and kept in a spool file, as their
+       order in the archive depends on all of their names. The archive is
+       written out by close().
+
+       If adding a member fails, the writer is marked as failed, and close()
+       only closes the target file, which the caller is expected to remove.'''
+    __slots__ = (
+        '__closed',
+        '__compressor',
+        '__entries',
+        '__failed',
+        '__file',
+        '__spool',
+        '__variant',
+    )
+
+    def __init__(self: Self, path: Path, variant: Variant) -> None:
+        self.__variant = variant
+        self.__compressor = variant.compressor()
+        self.__entries: dict[str, _Entry] = {}
+        self.__closed = False
+        self.__failed = False
+        self.__file = path.open('xb')
+        self.__spool = SpooledCompressedTempFile()
+
+    def add(self: Self, name: str, source: ROBinary) -> None:
+        '''Compress the data of a member from a binary stream into the spool file.
+
+           Raises ValueError for empty or duplicate names and for directory
+           members with contents.'''
+        if self.__closed:
+            raise ValueError('Cannot add members to a closed archive')
+
+        try:
+            self.__add(name.replace('\\', '/'), source)
+        except BaseException:
+            self.__failed = True
+            raise
+
+    def __add(self: Self, name: str, source: ROBinary) -> None:
+        if not name.strip('/'):
+            raise ValueError(f'Invalid archive member name {name!r}')
+
+        if name in self.__entries:
+            raise ValueError(f'Duplicate archive member {name!r}')
+
+        directory = name.endswith('/')
+        offset = self.__spool.seek(0, os.SEEK_END)
+        crc = 0
+        size = 0
+        # Empty RVZSTD members are stored, so their compressor is only created once there is data.
+        compressor = None if self.__variant.zstd else self.__compressor()
+
+        try:
+            while chunk := source.read(_CHUNK_SIZE):
+                if directory:
+                    raise ValueError(f'Directory member {name!r} has contents')
+
+                chunk = bytes(chunk)
+                crc = zlib.crc32(chunk, crc)
+                size += len(chunk)
+
+                if compressor is None:
+                    compressor = self.__compressor()
+
+                self.__spool.write(compressor.compress(chunk))
+
+            if compressor is not None:
+                self.__spool.write(compressor.finish())
+        finally:
+            if compressor is not None:
+                compressor.close()
+
+        encoded, utf8 = _encode_name(name)
+        self.__entries[name] = _Entry(
+            name=name,
+            encoded=encoded,
+            utf8=utf8,
+            crc=crc,
+            size=size,
+            compressed_size=self.__spool.tell() - offset,
+            spool_offset=offset,
+        )
+
+    def close(self: Self) -> None:
+        '''Write out the archive, unless adding a member failed, and close the target file.'''
+        if self.__closed:
+            return
+
+        self.__closed = True
+
+        try:
+            if not self.__failed:
+                self.__write()
+        finally:
+            try:
+                self.__spool.close()
+            finally:
+                self.__file.close()
+
+    def __write(self: Self) -> None:
+        implied = _implied_directories(set(self.__entries))
+        entries = sorted(
+            filter(lambda x: x.name not in implied, self.__entries.values()),
+            key=_sort_key,
+        )
+        central = bytearray()
+        position = 0
+
+        for entry in entries:
+            local = self.__local_header(entry, position)
+            self.__file.write(local)
+            self.__copy_data(entry, self.__file)
+            central += self.__central_header(entry, position)
+            position += len(local) + entry.compressed_size
+
+        self.__file.write(central)
+        self.__file.write(self.__end(central, position, len(entries)))
+
+    def __copy_data(self: Self, entry: _Entry, target: WRBinary) -> None:
+        self.__spool.seek(entry.spool_offset)
+        remaining = entry.compressed_size
+
+        while remaining:
+            chunk = self.__spool.read(min(remaining, _CHUNK_SIZE))
+
+            if not chunk:
+                raise OSError('Spooled archive member data is truncated')
+
+            target.write(chunk)
+            remaining -= len(chunk)
+
+    def __version_method(self: Self, entry: _Entry) -> tuple[int, int]:
+        '''Return the version needed to extract a member, without regard for Zip64, and its compression method.'''
+        if not self.__variant.zstd:
+            return _VERSION_DEFAULT, _METHOD_DEFLATE
+
+        if not entry.size:
+            return _VERSION_DEFAULT, _METHOD_STORE
+
+        return _VERSION_ZSTD, _METHOD_ZSTD
+
+    def __flags(self: Self, entry: _Entry) -> int:
+        return _FLAG_MAX_COMPRESSION | (_FLAG_UTF8 if entry.utf8 else 0)
+
+    def __local_header(self: Self, entry: _Entry, position: int) -> bytes:
+        version, method = self.__version_method(entry)
+        extra = b''
+
+        # The local header only has a Zip64 record when the uncompressed size requires one.
+        if entry.size >= _LIMIT_32:
+            version = max(version, _VERSION_ZIP64)
+            fields = [entry.size, entry.compressed_size] + ([position] if position >= _LIMIT_32 else [])
+            extra = struct.pack(f'<HH{len(fields)}Q', _ZIP64_EXTRA_ID, 8 * len(fields), *fields)
+
+        if entry.size >= _LIMIT_32 or entry.compressed_size >= _LIMIT_32:
+            sizes = (_MASK_32, _MASK_32)
+        else:
+            sizes = (entry.compressed_size, entry.size)
+
+        return _LOCAL_HEADER.pack(
+            _LOCAL_SIGNATURE,
+            version,
+            self.__flags(entry),
+            method,
+            self.__variant.time,
+            self.__variant.date,
+            entry.crc,
+            *sizes,
+            len(entry.encoded),
+            len(extra),
+        ) + entry.encoded + extra
+
+    def __central_header(self: Self, entry: _Entry, position: int) -> bytes:
+        version, method = self.__version_method(entry)
+        fields = [x for x in (entry.size, entry.compressed_size, position) if x >= _LIMIT_32]
+        extra = b''
+
+        # Unlike the local header, each value that requires it has its own field in the Zip64 record.
+        if fields:
+            version = max(version, _VERSION_ZIP64)
+            extra = struct.pack(f'<HH{len(fields)}Q', _ZIP64_EXTRA_ID, 8 * len(fields), *fields)
+
+        return _CENTRAL_HEADER.pack(
+            _CENTRAL_SIGNATURE,
+            0,
+            version,
+            self.__flags(entry),
+            method,
+            self.__variant.time,
+            self.__variant.date,
+            entry.crc,
+            _mask_32(entry.compressed_size),
+            _mask_32(entry.size),
+            len(entry.encoded),
+            len(extra),
+            0,
+            0,
+            0,
+            0,
+            _mask_32(position),
+        ) + entry.encoded + extra
+
+    def __end(self: Self, central: bytes | bytearray, start: int, count: int) -> bytes:
+        ret = b''
+        comment = self.__variant.comment_prefix + f'{zlib.crc32(central):08X}'.encode('ascii')
+
+        if len(central) >= _LIMIT_32 or start >= _LIMIT_32 or count >= _LIMIT_16:
+            ret += _ZIP64_END.pack(
+                _ZIP64_END_SIGNATURE,
+                _ZIP64_END.size - 12,
+                _VERSION_ZIP64,
+                _VERSION_ZIP64,
+                0,
+                0,
+                count,
+                count,
+                len(central),
+                start,
+            )
+            ret += _ZIP64_LOCATOR.pack(_ZIP64_LOCATOR_SIGNATURE, 0, start + len(central), 1)
+
+        return ret + _END.pack(
+            _END_SIGNATURE,
+            0,
+            0,
+            _MASK_16 if count >= _LIMIT_16 else count,
+            _MASK_16 if count >= _LIMIT_16 else count,
+            _mask_32(len(central)),
+            _mask_32(start),
+            len(comment),
+        ) + comment

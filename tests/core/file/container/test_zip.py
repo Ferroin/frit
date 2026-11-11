@@ -47,7 +47,8 @@ def test_copy_archive(members: tuple[tuple[str, bytes], ...], tmp_path: Path) ->
     assert result.path == target_path
 
     with ZipFile(target_path) as target:
-        assert target.namelist() == [name for name, _ in members]
+        # TorrentZip archives, which are written by default, are sorted by lowercase member name.
+        assert target.namelist() == sorted((name for name, _ in members), key=str.lower)
 
         for name, data in members:
             assert target.read(name) == data
@@ -123,7 +124,7 @@ def test_create_close_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
             super().close()
 
-    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path: FailingZipFile(path, mode='x')))
+    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path, flags: FailingZipFile(path, mode='x')))
 
     with pytest.raises(OSError, match='simulated close failure'):
         Zip.create(source, target)
@@ -151,7 +152,7 @@ def test_create_cleanup_close_failure(tmp_path: Path, monkeypatch: pytest.Monkey
     def fail_member(archive: ZipFile, name: str, data: ROBinary) -> None:
         raise ValueError('simulated member failure')
 
-    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path: BrokenZipFile(path, mode='x')))
+    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path, flags: BrokenZipFile(path, mode='x')))
     monkeypatch.setattr(Zip, '_new_member', fail_member)
 
     with pytest.raises(ValueError, match='simulated member failure'):

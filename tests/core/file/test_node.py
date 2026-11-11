@@ -9,8 +9,10 @@ __lazy_modules__: Final = (
     'concurrent.futures',
     'frit.core.file.container.seven_zip',
     'frit.core.file.container.zip',
+    'frit.core.file.container.zstd',
     'frit.core.file.node',
     'frit.core.types.format',
+    'frit.core.types.frozen',
     'frit.native.archive',
     'io',
     'os',
@@ -40,14 +42,19 @@ import frit.core.file.node as node_module
 
 from frit.core.file.container.seven_zip import SevenZip
 from frit.core.file.container.zip import LibArchiveZip, Zip
-from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, Directory, File, Node, _node_lock, get_node
+from frit.core.file.container.zstd import Zstd
+from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
+                                 CreateFlag, Directory, File, Node, _node_lock, get_node)
 from frit.core.types.format import FormatMatch
+from frit.core.types.frozen import frozendict
 from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from frit.core.file.node import CreateFlagValue
 
 
 def test_node_lock_exception(tmp_path: Path) -> None:
@@ -574,3 +581,91 @@ def test_default_member_rom_extension_ignores_filtered(tmp_path: Path, monkeypat
         for member in ('game.nes', 'other.zzz', 'readme.txt'):
             archive.writestr(member, b'')
     assert Zip(path).default_member == 'game.nes'
+
+
+def test_check_flags_defaults() -> None:
+    '''Flags that are not given MUST take their declared defaults.'''
+    assert Zip.check_flags({}) == {'type': 'torrentzip'}
+    assert Zip.check_flags({'type': 'zip'}) == {'type': 'zip'}
+    assert Zstd.check_flags({}) == {}
+
+
+@pytest.mark.parametrize('flags, message', (
+    ({'level': 1}, "Unknown flag 'level'"),
+    ({'type': 1}, 'must be of type str'),
+    ({'type': True}, 'must be of type str'),
+    ({'type': 'rar'}, 'must be one of: torrentzip, rvzstd, zip'),
+))
+def test_check_flags_invalid(flags: dict[str, CreateFlagValue], message: str) -> None:
+    '''Unknown flags, values of the wrong type, and values outside of the choices MUST raise ValueError.'''
+    with pytest.raises(ValueError, match=message):
+        Zip.check_flags(flags)
+
+
+@pytest.mark.parametrize('container', (Zip, Zstd))
+def test_create_invalid_flags(container: type[Zip] | type[Zstd], tmp_path: Path) -> None:
+    '''Invalid creation flags MUST raise ValueError before the target is created.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    target = tmp_path / 'target'
+
+    with pytest.raises(ValueError, match='Unknown flag'):
+        container.create(source, target, {'unknown': True})
+
+    assert not target.exists()
+
+
+def test_container_info_flags() -> None:
+    '''Container format information MUST describe the creation flags of the format.'''
+    assert Zip.META.info['writable'] is True
+    assert Zip.META.info['create_flags'] == {
+        'type': {
+            'type': 'str',
+            'default': 'torrentzip',
+            'description': Zip.META.create_flags['type'].doc,
+            'choices': ('torrentzip', 'rvzstd', 'zip'),
+        },
+    }
+    assert Zstd.META.info['create_flags'] == {}
+
+
+def test_container_info_flags_without_choices(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Flags without choices MUST NOT list any.'''
+    flag = CreateFlag(type=bool, default=False, doc='A flag.')
+    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
+        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
+    } | {'create_flags': frozendict({'flag': flag})}))
+
+    assert Zstd.META.info['create_flags'] == {'flag': {'type': 'bool', 'default': False, 'description': 'A flag.'}}
+
+
+def test_read_only_container_flags() -> None:
+    '''Container formats that cannot be written MUST NOT declare creation flags.'''
+    with pytest.raises(TypeError, match='Only writable container formats'):
+        class ReadOnly(  # noqa: F841
+            CompressedFile,
+            name='Read-only test container',
+            id='read-only-test',
+            create_flags=frozendict({'flag': CreateFlag(type=bool, default=False, doc='A flag.')}),
+        ):
+            __slots__ = ()
+
+            @classmethod
+            def _structure_match(cls: type[ReadOnly], path: Path) -> bool:
+                return False
+
+
+def test_convert_flags(tmp_path: Path) -> None:
+    '''Converting a container MUST pass the creation flags to the target format.'''
+    source_path = tmp_path / 'source.zip'
+    target_path = tmp_path / 'target.zip'
+
+    with ZipFile(source_path, 'w') as source:
+        source.writestr('b.bin', b'second')
+        source.writestr('a.bin', b'first')
+
+    Zip(source_path).convert(Zip, target_path, {'type': 'zip'})
+
+    with ZipFile(target_path) as target:
+        assert target.namelist() == ['b.bin', 'a.bin']
+        assert target.comment == b''

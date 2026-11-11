@@ -52,7 +52,7 @@ from ..types.info import InfoDict, ObjectInfo
 from ..util import PathFingerprint, copy_file_data, path_fingerprint
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import Callable, Generator, Mapping, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
@@ -259,9 +259,44 @@ class File(FileBase):
         return self.path.open(f'{mode}b')
 
 
+type CreateFlagValue = bool | int | str
+'''The type of the value of a flag accepted by WritableContainer.create().'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CreateFlag:
+    '''Describes a flag accepted by the create() method of a writable container format.
+
+       If `choices` is not empty, the flag MUST be a string flag, and its
+       value MUST be one of the strings in `choices`.'''
+    type: type[bool] | type[int] | type[str]
+    default: CreateFlagValue
+    doc: str
+    choices: tuple[str, ...] = ()
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _ContainerMeta(_FormatMeta):
     writable: bool
+    create_flags: frozendict[str, CreateFlag] = frozendict()
+
+    @property
+    def info(self: Self) -> InfoDict:
+        # The annotations are required for the nested dictionaries to be checked as InfoDict values.
+        flags: InfoDict = {}
+
+        for name, flag in self.create_flags.items():
+            entry: InfoDict = {'type': flag.type.__name__, 'default': flag.default, 'description': flag.doc}
+
+            if flag.choices:
+                entry['choices'] = flag.choices
+
+            flags[name] = entry
+
+        return super().info | {
+            'writable': self.writable,
+            'create_flags': flags,
+        }
 
 
 class Container(
@@ -293,8 +328,14 @@ class Container(
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
         priority: int = -1,
+        create_flags: frozendict[str, CreateFlag] = frozendict(),
         **kwargs: Any,
     ) -> None:
+        writable = issubclass(cls, WritableContainer)
+
+        if create_flags and not writable:
+            raise TypeError('Only writable container formats can declare creation flags')
+
         super().__init_subclass__(
             meta=meta,
             base=base,
@@ -303,7 +344,8 @@ class Container(
             aliases=aliases,
             file_extensions=file_extensions,
             priority=priority,
-            writable=issubclass(cls, WritableContainer),
+            writable=writable,
+            create_flags=create_flags,
             **kwargs,
         )
 
@@ -330,9 +372,11 @@ class Container(
            For containers that contain multiple files, this should
            extract each individual member within the container.'''
 
-    def convert(self: Self, container: type[WritableContainer], target: Path) -> None:
-        '''Convert the container into another container format.'''
-        container.create(self, target)
+    def convert(self: Self, container: type[WritableContainer], target: Path, flags: Mapping[str, CreateFlagValue] = frozendict()) -> None:
+        '''Convert the container into another container format.
+
+           The `flags` are passed on to the create() method of the target format.'''
+        container.create(self, target, flags)
 
     @classmethod
     @abstractmethod
@@ -361,9 +405,47 @@ class WritableContainer(ABC):
     __slots__ = ()
 
     @classmethod
+    def check_flags(cls: type[WritableContainer], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:
+        '''Validate creation flags against those declared by the format.
+
+           Returns the flags with defaults filled in for those not given.
+           Raises ValueError for flags the format does not declare, values
+           that are not exactly of the declared type, and string values
+           that are not among the declared choices.'''
+        meta = cast('type[Container]', cls).META
+        declared = meta.create_flags
+        ret = {name: flag.default for name, flag in declared.items()}
+
+        for name, value in flags.items():
+            if name not in declared:
+                raise ValueError(f'Unknown flag {name!r} for {meta.id} containers')
+
+            flag = declared[name]
+
+            if type(value) is not flag.type:
+                raise ValueError(f'Flag {name!r} for {meta.id} containers must be of type {flag.type.__name__}')
+
+            if flag.choices and value not in flag.choices:
+                raise ValueError(f'Flag {name!r} for {meta.id} containers must be one of: {", ".join(flag.choices)}')
+
+            ret[name] = value
+
+        return frozendict(ret)
+
+    @classmethod
     @abstractmethod
-    def create(cls: type[WritableContainer], source: Container | Path | Node, target: Path) -> Container:
-        '''Create a new Container from a specified source.'''
+    def create(
+        cls: type[WritableContainer],
+        source: Container | Path | Node,
+        target: Path,
+        flags: Mapping[str, CreateFlagValue] = frozendict(),
+    ) -> Container:
+        '''Create a new Container from a specified source.
+
+           The `flags` select format-specific options for creating the
+           container, as declared by the `create_flags` of the format.
+           They are validated with check_flags() before the target is
+           created.'''
 
 
 class CompressedFile(
@@ -417,7 +499,12 @@ class WritableCompressedFile(
     __slots__ = ()
 
     @classmethod
-    def create(cls: type[WritableCompressedFile], source: Container | Path | Node, target: Path) -> CompressedFile:
+    def create(
+        cls: type[WritableCompressedFile],
+        source: Container | Path | Node,
+        target: Path,
+        flags: Mapping[str, CreateFlagValue] = frozendict(),
+    ) -> CompressedFile:
         '''Create a new compressed file from the source.
 
            If the source is a CompressedFile, then the contents of that
@@ -433,7 +520,12 @@ class WritableCompressedFile(
 
            The target MUST NOT exist. If it does, including as a dangling
            symbolic link, FileExistsError is raised and the target is left
-           unchanged.'''
+           unchanged.
+
+           Creation flags are validated with check_flags() before the
+           target is created.'''
+        cls.check_flags(flags)
+
         match source:
             case Archive():
                 if len(source.members) != 1:
@@ -798,7 +890,12 @@ class WritableArchive[AT](
     __slots__ = ()
 
     @classmethod
-    def create(cls: type[WritableArchive], source: Container | Path | Node, target: Path) -> Archive:
+    def create(
+        cls: type[WritableArchive],
+        source: Container | Path | Node,
+        target: Path,
+        flags: Mapping[str, CreateFlagValue] = frozendict(),
+    ) -> Archive:
         '''Create a new archive from the source.
 
            If the source is a Container object, then an archive containing
@@ -812,8 +909,12 @@ class WritableArchive[AT](
            created, the partially written target is removed before the
            original exception is re-raised.
 
+           The creation flags are validated with check_flags() before the
+           target is created, and passed to _new_archive() with defaults
+           filled in.
+
            Internally this uses the _new_archive() and _new_member() methods.'''
-        archive = cls._new_archive(target)
+        archive = cls._new_archive(target, cls.check_flags(flags))
         completed = False
 
         try:
@@ -875,12 +976,14 @@ class WritableArchive[AT](
 
     @classmethod
     @abstractmethod
-    def _new_archive(cls: type[WritableArchive], path: Path) -> AT:
+    def _new_archive(cls: type[WritableArchive], path: Path, flags: frozendict[str, CreateFlagValue]) -> AT:
         '''Create a new archive file at the given path of the associated type.
 
            The create() method will call this once each time it is
            invoked to get a reference to the archive being created,
-           passing in the path to the archive file to create.
+           passing in the path to the archive file to create and the
+           validated creation flags, including defaults for those that
+           were not given.
 
            The file at the specified path MUST be created exclusively.
            If a file already exists at the specified path, this MUST
