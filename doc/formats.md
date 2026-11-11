@@ -43,12 +43,12 @@ matches none of these conventions.
 | Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | ❌ | Filename, most internal ROM header fields |  |
 | Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | ✔ | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |  |
 | Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | ✔ | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |  |
-| Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension | `.sms`, `.bms`, `.rom`, `.bin` | ✔ | Filename only |  |
+| Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension, heuristics | `.sms`, `.bms`, `.rom`, `.bin` | ✔ | Filename only | Heuristics detect programs that show at least two traits specific to the Master System in their first 48 KiB |
 | Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | ✔ | Filename, most internal ROM header fields |  |
 | Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | ❌ | Filename, most internal ROM header fields |  |
 | Sega Saturn disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGA SEGASATURN` system ID) | `.cue` | ❌ | Filename, disc serial number, system ID fields |  |
 | Sega Saturn disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | ✔ | Filename, disc serial number, system ID fields |  |
-| Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | ✔ | Filename only |  |
+| Sega SG-1000 / SC-3000 cartridge dump | File extension, heuristics | `.sg`, `.sgd`, `.bin` | ✔ | Filename only | Heuristics detect dumps of up to 48 KiB that show no traits specific to the Master System |
 | Sega TMSS boot ROM dump | Internal ROM header | `.bin` | ❌ | Filename, most internal ROM header fields |  |
 | Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | ❌ | Filename, most internal ROM header fields |  |
 | Sony PlayStation disc image in BIN/CUE format | Disc boot structure (Mode 2 data track 1 with an ISO 9660 filesystem and a PS-X EXE boot executable named by `SYSTEM.CNF` or `PSX.EXE`) | `.cue` | ❌ | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |  |
