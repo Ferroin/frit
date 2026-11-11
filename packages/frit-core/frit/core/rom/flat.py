@@ -325,6 +325,26 @@ class FlatROM(
         return result
 
     @classmethod
+    def _heuristic_match(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        '''Hook for heuristic matching of formats without headers.
+
+           This is called only for formats without headers, on files
+           whose extension matches the format and whose size is within
+           the size constraints of the format. `file` is positioned at
+           the start of the data and `size` is its size. Implementations
+           need not restore the file position.
+
+           It should return True if the contents of the file indicate
+           that it is likely to be of the format, in which case the file
+           is reported as a FormatMatch.HEURISTIC_MATCH. Implementations
+           should keep their overhead low, and both false positives and
+           false negatives are acceptable.
+
+           The default implementation does not check anything and always
+           returns False.'''
+        return False
+
+    @classmethod
     def _match_format(
         cls: type[FlatROM],
         file: Path | FileObjectInfo,
@@ -370,8 +390,12 @@ class FlatROM(
                 return FormatMatch.INVALID
 
             # Without headers there is no internal structure to confirm, so
-            # the result MUST NOT exceed what the extension check established.
+            # the result MUST NOT exceed what the extension check established,
+            # except through the heuristic check of the contents.
             if not cls.META.headers:
+                if cls._heuristic_match(file.file, size):
+                    return FormatMatch.HEURISTIC_MATCH
+
                 return base_match
 
             for hdr in cls.META.headers:

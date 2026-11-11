@@ -6,37 +6,31 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.file',
+    'frit.core.formats.atari._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
-    'frit.core.types.format',
     'frit.core.types.frozen',
     'functools',
-    'os',
     're',
     'typing',
 )
 
-import os
 import re
 
 from functools import cache
 from typing import TYPE_CHECKING
 
-from ...file import FileObjectInfo, open_file
+from ._heuristics import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from pathlib import Path
-    from typing import Any, Final
+    from typing import Final
 
-    from ...file.patch import Patch
+    from ...types.file import ROBinary
 
 # 6502 opcodes for instructions with absolute addressing that read or
 # write their operand address, and so trigger a bank switching hotspot:
@@ -69,17 +63,13 @@ _HOTSPOT_RANGES: Final = frozendict({
 })
 
 # Tigervision (3F) carts switch banks by writing to $3F with a zero
-# page store (STY, STA, or STX), which is otherwise an unused TIA
-# register, and come in any multiple of 2 KiB.
-_TIGERVISION: Final = rb'[\x84\x85\x86]\x3f'
+# page store, which is otherwise an unused TIA register, and come in
+# any multiple of 2 KiB.
+_TIGERVISION: Final = ZP_STORE + rb'\x3f'
 
-# A zero page store (STY, STA, or STX) to WSYNC ($02), which nearly
-# every 2600 program uses to synchronize with the display.
-_WSYNC: Final = re.compile(rb'[\x84\x85\x86]\x02')
-
-# Opcodes plausible as the first instruction at the reset vector: SEI,
-# CLD, LDX #, LDY #, LDA #, JMP, and JSR.
-_ENTRY_OPCODES: Final = frozenset({0x78, 0xd8, 0xa2, 0xa0, 0xa9, 0x4c, 0x20})
+# A zero page store to WSYNC ($02), which nearly every 2600 program
+# uses to synchronize with the display.
+_WSYNC: Final = re.compile(ZP_STORE + rb'\x02')
 
 # Minimum number of hotspot accesses needed to consider a ROM banked.
 _MIN_HOTSPOT_HITS: Final = 2
@@ -115,7 +105,7 @@ def _looks_like_2600(data: bytes) -> bool:
     # The reset vector is at $FFFC, which is the last 4 bytes of the
     # bank that is visible at power on, and must point into the
     # cartridge address space ($1000-$1FFF and its mirrors).
-    vector = data[-4] | (data[-3] << 8)
+    vector = read_vector(data, 4)
 
     if not vector & 0x1000:
         return False
@@ -124,22 +114,11 @@ def _looks_like_2600(data: bytes) -> bool:
         return False
 
     if size in (2 * 1024, 4 * 1024):
-        return data[vector & (size - 1)] in _ENTRY_OPCODES
+        return data[vector & (size - 1)] in ENTRY_OPCODES
 
     pattern = _bank_pattern(size)
 
-    if pattern is None:
-        return False
-
-    hits = 0
-
-    for _ in pattern.finditer(data):
-        hits += 1
-
-        if hits >= _MIN_HOTSPOT_HITS:
-            return True
-
-    return False
+    return pattern is not None and has_matches(pattern, data, _MIN_HOTSPOT_HITS)
 
 
 class Atari2600(
@@ -178,36 +157,5 @@ class Atari2600(
     __slots__ = ()
 
     @classmethod
-    def _match_format(
-        cls: type[Atari2600],
-        file: Path | FileObjectInfo,
-        *args: Any,
-        patches: Sequence[str | Path | Patch] = (),
-        autopatch: bool = False,
-        **kwargs: Any,
-    ) -> FormatMatch:
-        ret = super()._match_format(
-            file,
-            patches=patches,
-            autopatch=autopatch,
-        )
-
-        if ret not in (FormatMatch.POSSIBLE_MATCH, FormatMatch.EXTENSION_MATCH):
-            return ret
-
-        if not isinstance(file, FileObjectInfo):
-            file = open_file(
-                file,
-                patches=patches,
-                autopatch=autopatch,
-            )
-
-        cur = file.file.tell()
-
-        try:
-            file.file.seek(0, os.SEEK_SET)
-            data = file.file.read()
-        finally:
-            file.file.seek(cur, os.SEEK_SET)
-
-        return FormatMatch.HEURISTIC_MATCH if _looks_like_2600(data) else ret
+    def _heuristic_match(cls: type[Atari2600], file: ROBinary, size: int) -> bool:
+        return _looks_like_2600(file.read(size))
