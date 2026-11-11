@@ -178,6 +178,13 @@ component/formats/sega:
               - packages/frit-core/frit/core/formats/sega/**
               - tests/core/formats/sega/**
 
+component/formats/snk:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/snk/**
+              - tests/core/formats/snk/**
+
 component/formats/sony:
   - any:
       - changed-files:
