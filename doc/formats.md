@@ -29,6 +29,10 @@ matches none of these conventions.
 | GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | ✔ | Filename, most internal ROM header fields |  |
 | GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | ✔ | Filename, most internal ROM header fields |  |
 | GameBoy Color cartridge dump | Internal ROM header | `.gbc` | ✔ | Filename, most internal ROM header fields |  |
+| NEC PC Engine / TurboGrafx-16 cartridge dump without header | File extension, heuristics | `.pce` | ✔ | Filename only | Heuristics detect dumps whose reset vector points into their first 8 KiB, and whose first 8 KiB holds at least six memory mapping instructions; dumps in the reversed bit order of TurboGrafx-16 cards are not detected |
+| NEC PC Engine / TurboGrafx-16 cartridge dump with copier header | File size | `.pce` | ❌ | Filename, copier header fields | The copier header has no required contents, so it is assumed to be present when the file is 512 bytes larger than a whole number of kibibytes |
+| NEC PC Engine SuperGrafx cartridge dump without header | File extension, heuristics | `.sgx` | ❌ | Filename only | Heuristics are the same as for PC Engine dumps |
+| NEC PC Engine SuperGrafx cartridge dump with copier header | File size | `.sgx` | ❌ | Filename, copier header fields | Identified in the same way as PC Engine dumps with copier headers |
 | Nintendo 64 big endian cartridge dump | Internal ROM header | `.z64`, `.n64` | ✔ | Filename, most internal ROM header fields |  |
 | Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | ❌ | Filename, most internal ROM header fields |  |
 | Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64`, `.n64` | ❌ | Filename, most internal ROM header fields |  |
@@ -70,7 +74,6 @@ The following ROM formats are planned to be supported in the future:
 - Magnavox Odyssey² cartridge dumps
 - Mattel Intellivision cartridge dumps
 - NEC CD-ROM² / TurboGrafx-CD disc images in ISO, BIN/CUE, or CHD format
-- NEC PC Engine / TurboGrafx-16 cartridge dumps
 - Nintendo 3DS cartridge dumps in decrypted 3DS and CCI formats
 - Nintendo Entertainment System cartridge dumps in UNIF and TNES formats
 - Nintendo Famicom Disk System disk images in FDS and QD formats
