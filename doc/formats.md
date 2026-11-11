@@ -20,8 +20,8 @@ matches none of these conventions.
 | 3DO Interactive Multiplayer disc image in BIN/CUE format | Opera filesystem volume header in Mode 1 data track 1 | `.cue` | ❌ | Filename, volume header fields |  |
 | 3DO Interactive Multiplayer disc image in CHD format | Opera filesystem volume header (as for BIN/CUE) | `.chd` | ✔ | Filename, volume header fields |  |
 | Atari VCS/2600 cartridge dump | File extension, heuristics | `.a26`, `.bin` | ✔ | Filename only | Heuristics detect unbanked 2 KiB and 4 KiB dumps, and F8, E0, FA, F6, E7, F4, EF, and 3F bank switching (including SuperChip) |
-| Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | ❌ | Filename only |  |
-| Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | ✔ | Filename only |  |
+| Atari 5200 cartridge dump | File extension, heuristics | `.a52`, `.bin` | ❌ | Filename only | Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching |
+| Atari 7800 cartridge dump without header | File extension, heuristics | `.a78`, `.bin` | ✔ | Filename only | Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank |
 | Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | ❌ | Filename, all A78 header fields |  |
 | Atari Lynx cartridge dump without header | File extension | `.lyx` | ✔ | Filename only |  |
 | Atari Lynx cartridge dump with LNX header | LNX header | `.lnx` | ✔ | Filename, all LNX header fields |  |
