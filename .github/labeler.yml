@@ -192,6 +192,13 @@ component/formats/sony:
               - packages/frit-core/frit/core/formats/sony/**
               - tests/core/formats/sony/**
 
+component/formats/tic80:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/tic80/**
+              - tests/core/formats/tic80/**
+
 component/formats/uzebox:
   - any:
       - changed-files:
