@@ -12,11 +12,14 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.core.types.frozen',
     'io',
+    'itertools',
     'pytest',
+    'tests.core.formats.sega',
     'typing',
 )
 
 from io import BytesIO
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 import pytest
@@ -26,6 +29,7 @@ from frit.core.formats.sega.sms import SMS, GameGear, SMSLegacy, SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
+from tests.core.formats.sega import z80
 
 if TYPE_CHECKING:
     import re
@@ -415,3 +419,50 @@ def test_codemasters_checksum_tail(tail: bytes, expected: int) -> None:
     '''Codemasters checksums MUST sum little-endian words outside the header, adding a trailing odd byte as its value.'''
     data = b'\0' * 0x7ff0 + b'\xff' * 0x10 + tail
     assert sms._compute_cm_checksum(data) == expected
+
+
+# The synthetic dumps without headers below are described in tests/core/formats/sega/z80.py.
+_SMS_CODE: Final = z80.VDP_CODE + b''.join(z80.SMS_TRAITS[:2])
+
+
+@pytest.mark.parametrize('traits', tuple(combinations(z80.SMS_TRAITS, 2)) + (z80.SMS_TRAITS,))
+def test_legacy_heuristic_traits(traits: tuple[bytes, ...], tmp_path: Path) -> None:
+    '''Dumps that start properly, access the VDP, and have two or more Master System traits MUST be heuristic matches.'''
+    path = tmp_path / 'game.sms'
+    path.write_bytes(z80.build_rom(0x8000, code=z80.VDP_CODE + b''.join(traits)))
+    assert SMSLegacy.file_match(path) is FormatMatch.HEURISTIC_MATCH
+
+
+@pytest.mark.parametrize('size', (0x2000, 0x8000, 0x2_0000))
+@pytest.mark.parametrize('name', ('game.sms', 'game.bms', 'game.rom', 'game.bin'))
+def test_legacy_heuristic(size: int, name: str, tmp_path: Path) -> None:
+    '''Dumps of any size with any of the extensions of the format MUST be checked heuristically.'''
+    path = tmp_path / name
+    path.write_bytes(z80.build_rom(size, code=_SMS_CODE))
+    assert SMSLegacy.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (SMSLegacy,)
+
+
+@pytest.mark.parametrize('startup, code, offset', (
+    (b'\x00', _SMS_CODE, 0x100),                             # implausible first instruction
+    (z80.STARTUP, z80.SHORT_VDP_CODE + b''.join(z80.SMS_TRAITS[:2]), 0x100),  # too few VDP accesses
+    (z80.STARTUP, z80.VDP_CODE, 0x100),                      # no Master System traits
+    (z80.STARTUP, _SMS_CODE, 0xc000),                        # code outside of the inspected part
+    (z80.STARTUP, _SMS_CODE, 0xc000 - len(z80.VDP_CODE)),    # traits outside of the inspected part
+) + tuple(map(lambda x: (z80.STARTUP, z80.VDP_CODE + x, 0x100), z80.SMS_TRAITS)))
+def test_legacy_heuristic_rejected(startup: bytes, code: bytes, offset: int, tmp_path: Path) -> None:
+    '''Dumps failing any heuristic check, or with fewer than two Master System traits, MUST NOT be heuristic matches.'''
+    path = tmp_path / 'game.sms'
+    path.write_bytes(z80.build_rom(0x2_0000, startup=startup, code=code, offset=offset))
+    assert SMSLegacy.file_match(path) is FormatMatch.EXTENSION_MATCH
+
+
+def test_header_beats_legacy_heuristic(tmp_path: Path) -> None:
+    '''A dump with a TMR SEGA header MUST still be detected as such, even when its code looks like a headerless dump.'''
+    data = bytearray(z80.build_rom(0x8000, code=_SMS_CODE))
+    data[0x7ff0:0x7ff8] = b'TMR SEGA'
+    data[0x7fff] = 0x4c  # Region 4 (export Master System) and size code 0xc (32 KiB).
+    path = tmp_path / 'game.sms'
+    path.write_bytes(data)
+    assert SMSLegacy.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))[0] is SMSModern

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats.sega._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -14,12 +15,15 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
+from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 from ...rom.base import FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from ...types.file import ROBinary
 
 
 class SG1000(
@@ -54,5 +58,29 @@ class SG1000(
        to no recognizable structure.
 
        Most ROMs will be an exact power of two multiple of 1024 bytes,
-       but this is not a hard requirement.'''
+       but this is not a hard requirement.
+
+       Files with a matching extension are additionally checked
+       heuristically for dumps of up to 48 KiB, reporting
+       FormatMatch.HEURISTIC_MATCH if the check passes. The check
+       requires a plausible first instruction and accesses to the VDP
+       ports, and rejects dumps with any trait of a Master System
+       program, since the Master System runs the same kind of code.
+
+       The opcodes, patterns, and limits used by that check were chosen
+       by examining dumps of commercial cartridges instead of being
+       documented properties of the format. Dumps that reach the VDP
+       in unusual ways, larger dumps, and dumps that by chance show a
+       trait of a Master System program are not detected, and early
+       Master System programs that show none of those traits may be
+       detected as this format.'''
     __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[SG1000], file: ROBinary, size: int) -> bool:
+        if size > SCAN_SIZE:
+            return False
+
+        data = file.read(size)
+
+        return looks_like_sega_z80(data) and count_sms_traits(data) == 0

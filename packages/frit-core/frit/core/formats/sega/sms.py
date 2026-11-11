@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'datetime',
     'enum',
+    'frit.core.formats.sega._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -30,6 +31,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
+from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 from ...rom.base import CompoundROMFormat, FileSizeConstraint
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -813,8 +815,31 @@ class SMSLegacy(
        images and early Japanese releases, neither of which use the
        standard TMR SEGA ROM header. Japanese consoles do not check for
        the header, and the BIOS is not loaded as a cartridge, so these
-       images can only be identified by file extension.'''
+       images cannot be identified by their structure.
+
+       Files with a matching extension are additionally checked
+       heuristically, reporting FormatMatch.HEURISTIC_MATCH if the
+       check passes. The check inspects the first 48 KiB of the file,
+       and requires a plausible first instruction, accesses to the VDP
+       ports, and at least two traits of a Master System program, since
+       the SG-1000 and SC-3000 run the same kind of code. The traits
+       are use of the paging registers, of the memory and I/O control
+       ports, of VDP registers and of VDP register tables specific to
+       mode 4, and of a stack at the top of the 8 KiB of RAM.
+
+       The opcodes, patterns, and limits used by that check were chosen
+       by examining dumps of commercial cartridges instead of being
+       documented properties of the format. Programs that show fewer
+       than two of the traits or that reach the VDP in unusual ways
+       are not detected, and the check does not consider whether the
+       file has a TMR SEGA header.'''
     __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[SMSLegacy], file: ROBinary, size: int) -> bool:
+        data = file.read(SCAN_SIZE)
+
+        return looks_like_sega_z80(data) and count_sms_traits(data) >= MIN_SMS_TRAITS
 
 
 SMS: Final = CompoundROMFormat(
