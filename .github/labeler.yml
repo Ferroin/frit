@@ -101,6 +101,13 @@ component/formats:
               - packages/frit-core/frit/core/formats/**
               - tests/core/formats/**
 
+component/formats/3do:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/threedo/**
+              - tests/core/formats/threedo/**
+
 component/formats/atari:
   - any:
       - changed-files:

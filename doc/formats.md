@@ -19,6 +19,8 @@ matches none of these conventions.
 
 | Format | Identification | Extensions | Parsed Data |
 |:--- |:---:|:---:|:--- |
+| 3DO Interactive Multiplayer disc image in BIN/CUE format | Opera filesystem volume header in Mode 1 data track 1 | `.cue` | Filename, volume header fields |
+| 3DO Interactive Multiplayer disc image in CHD format | Opera filesystem volume header (as for BIN/CUE) | `.chd` | Filename, volume header fields |
 | Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | Filename only |
 | Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | Filename only |
 | Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | Filename only |
@@ -58,7 +60,7 @@ matches none of these conventions.
 
 The following ROM formats are planned to be supported in the future:
 
-- 3DO disc images in ISO, BIN/CUE, or CHD format
+- 3DO disc images in ISO format
 - Arduboy / Arduboy FX game dumps
 - Atari Jaguar cartridge dumps and Jaguar Server executables
 - Atari Lynx cartridge dumps, with or without headers

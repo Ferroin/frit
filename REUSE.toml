@@ -70,6 +70,7 @@ path = [
     "tests/data/iso9660-*.iso.zst",
     "tests/data/mcd-*.chd",
     "tests/data/saturn-*.chd",
+    "tests/data/3do-*.chd",
     "tests/data/udf-*.img.zst",
 ]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
