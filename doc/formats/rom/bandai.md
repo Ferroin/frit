@@ -25,3 +25,9 @@ support flag in the header.
 - **Format ID**: `bandai-wonderswan-color`
 
 Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#bandai-wonderswan-cartridge-dump).
+
+## Bandai Sufami Turbo cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.st`

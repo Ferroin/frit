@@ -69,3 +69,21 @@ discs are not recognized. Filename structure and IPL information data block fiel
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
 `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
 discs are not recognized. Filename structure and IPL information data block fields are parsed.
+
+## NEC PC-8000 / PC-8800 disk image in D88 format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.d88`
+
+## NEC PC-FX disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`
+
+## NEC PC-FX disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`

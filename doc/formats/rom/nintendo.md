@@ -232,6 +232,12 @@ size. Filename structure and all internal header fields are parsed.
 Internal header detection requires the MN, NINTENDO, and 2P magic numbers to show up in the right locations. ROMs must be between 8655 bytes
 and 2 MiB in size. Filename structure and most header fields are parsed.
 
+## Nintendo Satellaview memory pack dump
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.bs`
+
 ## Nintendo Virtual Boy cartridge dump
 
 - **Supported**: Yes
