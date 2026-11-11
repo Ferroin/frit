@@ -6,55 +6,51 @@ ROM formats supported by FRIT may be identified either by file extension or by t
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
 identification mechanism. File extensions are matched without regard to case for ROMs, containers, archive members, and patches.
 Formats identified only by file extension never take precedence over formats whose headers match the file, even partially.
-When a ROM matches both the iNES and NES 2.0 formats equally well, NES 2.0 is selected. Game Boy Color ROMs that also support the
-original Game Boy are identified as `nintendo-gameboy-cgb-supported` rather than `nintendo-gameboy-color`.
-Sega Master System ROMs are handled by two formats. `sega-master-system-modern` covers ROMs with the standard `TMR SEGA` ROM header.
-`sega-master-system-legacy` exists specifically to support Master System BIOS images and early Japanese releases, neither of which use
-the standard ROM header, and identifies them by file extension only. The `sega-master-system` format ID selects whichever of the two
-matches a ROM best, preferring the header-based format.
+If multiple formats match a given ROM, then the most specific format is automatically preferred (for example, NES 2.0 will always take
+precedence over iNES even though all NES 2.0 ROMs can also be parsed as iNES ROMs).
 
 ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
 No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name
 matches none of these conventions.
 
-| Format | Identification | Extensions | Parsed Data |
-|:--- |:---:|:---:|:--- |
-| 3DO Interactive Multiplayer disc image in BIN/CUE format | Opera filesystem volume header in Mode 1 data track 1 | `.cue` | Filename, volume header fields |
-| 3DO Interactive Multiplayer disc image in CHD format | Opera filesystem volume header (as for BIN/CUE) | `.chd` | Filename, volume header fields |
-| Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | Filename only |
-| Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | Filename only |
-| Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | Filename only |
-| Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | Filename, all A78 header fields |
-| GCE Vectrex cartridge dump | Internal ROM header | `.vec` | Filename, all internal ROM header fields |
-| GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | Filename, most internal ROM header fields |
-| GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | Filename, most internal ROM header fields |
-| GameBoy Color cartridge dump | Internal ROM header | `.gbc` | Filename, most internal ROM header fields |
-| Nintendo 64 big endian cartridge dump | Internal ROM header | `.z64`, `.n64` | Filename, most internal ROM header fields |
-| Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | Filename, most internal ROM header fields |
-| Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64`, `.n64` | Filename, most internal ROM header fields |
-| Nintendo 64 64DD disk image | Internal ROM header | `.ndd` | Filename, most internal ROM header fields |
-| Nintendo Entertainment System / Famicom cartridge dump | File extension | `.nes` | Filename only |
-| Nintendo Entertainment System / Famicom cartridge dump with iNES header | iNES header | `.nes` | Filename, most iNES header fields |
-| Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | Filename, most NES 2.0 header fields |
-| Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | Filename, most internal ROM header fields |
-| Sega 32X cartridge dump | Internal ROM header | `.32x` | Filename, most internal ROM header fields |
-| Sega CD / Mega CD disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGADISCSYSTEM` system ID) | `.cue` | Filename, disc serial number, system ID and disc ID fields |
-| Sega CD / Mega CD disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, system ID and disc ID fields |
-| Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
-| Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
-| Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
-| Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension | `.sms`, `.bms`, `.rom`, `.bin` | Filename only |
-| Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
-| Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
-| Sega Saturn disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGA SEGASATURN` system ID) | `.cue` | Filename, disc serial number, system ID fields |
-| Sega Saturn disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, system ID fields |
-| Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
-| Sega TMSS boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
-| Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | Filename, most internal ROM header fields |
-| Sony PlayStation disc image in BIN/CUE format | Disc boot structure (Mode 2 data track 1 with an ISO 9660 filesystem and a PS-X EXE boot executable named by `SYSTEM.CNF` or `PSX.EXE`) | `.cue` | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
-| Sony PlayStation disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
-| Super Nintendo Entertainment System / Super Famicom cartridge dump | Internal ROM header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields |
-| Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header | Internal ROM header and SWC/SMC header | `.sfc`, `.smc`, `.swc`, `.fig` | Filename, most internal ROM header fields, most SWC/SMC header fields |
+| Format | Identification | Extensions | Tested Against Real Dumps | Parsed Data |
+|:--- |:---:|:---:|:---:|:--- |
+| 3DO Interactive Multiplayer disc image in BIN/CUE format | Opera filesystem volume header in Mode 1 data track 1 | `.cue` | ❌ | Filename, volume header fields |
+| 3DO Interactive Multiplayer disc image in CHD format | Opera filesystem volume header (as for BIN/CUE) | `.chd` | ✔ | Filename, volume header fields |
+| Atari VCS/2600 cartridge dump | File extension | `.a26`, `.bin` | ✔ | Filename only |
+| Atari 5200 cartridge dump | File extension | `.a52`, `.bin` | ❌ | Filename only |
+| Atari 7800 cartridge dump without header | File extension | `.a78`, `.bin` | ✔ | Filename only |
+| Atari 7800 cartridge dump with A78 header | A78 header | `.a78`, `.bin` | ❌ | Filename, all A78 header fields |
+| GCE Vectrex cartridge dump | Internal ROM header | `.vec` | ✔ | Filename, all internal ROM header fields |
+| GameBoy cartridge dump | Internal ROM header | `.gb`, `.gbc`, `.sgb` | ✔ | Filename, most internal ROM header fields |
+| GameBoy Advance cartridge dump | Internal ROM header | `.gba`, `.agb` | ✔ | Filename, most internal ROM header fields |
+| GameBoy Color cartridge dump | Internal ROM header | `.gbc` | ✔ | Filename, most internal ROM header fields |
+| Nintendo 64 big endian cartridge dump | Internal ROM header | `.z64`, `.n64` | ✔ | Filename, most internal ROM header fields |
+| Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | ❌ | Filename, most internal ROM header fields |
+| Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64`, `.n64` | ❌ | Filename, most internal ROM header fields |
+| Nintendo 64 64DD disk image | Internal ROM header | `.ndd` | ❌ | Filename, most internal ROM header fields |
+| Nintendo Entertainment System / Famicom cartridge dump | File extension | `.nes` | ❌ | Filename only |
+| Nintendo Entertainment System / Famicom cartridge dump with iNES header | iNES header | `.nes` | ❌ | Filename, most iNES header fields |
+| Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | ✔ | Filename, most NES 2.0 header fields |
+| Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | ✔ | Filename, most internal ROM header fields |
+| Sega 32X cartridge dump | Internal ROM header | `.32x` | ✔ | Filename, most internal ROM header fields |
+| Sega CD / Mega CD disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGADISCSYSTEM` system ID) | `.cue` | ❌ | Filename, disc serial number, system ID and disc ID fields |
+| Sega CD / Mega CD disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | ✔ | Filename, disc serial number, system ID and disc ID fields |
+| Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | ❌ | Filename, most internal ROM header fields |
+| Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | ✔ | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
+| Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | ✔ | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
+| Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension | `.sms`, `.bms`, `.rom`, `.bin` | ✔ | Filename only |
+| Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | ✔ | Filename, most internal ROM header fields |
+| Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | ❌ | Filename, most internal ROM header fields |
+| Sega Saturn disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGA SEGASATURN` system ID) | `.cue` | ❌ | Filename, disc serial number, system ID fields |
+| Sega Saturn disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | ✔ | Filename, disc serial number, system ID fields |
+| Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | ✔ | Filename only |
+| Sega TMSS boot ROM dump | Internal ROM header | `.bin` | ❌ | Filename, most internal ROM header fields |
+| Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | ❌ | Filename, most internal ROM header fields |
+| Sony PlayStation disc image in BIN/CUE format | Disc boot structure (Mode 2 data track 1 with an ISO 9660 filesystem and a PS-X EXE boot executable named by `SYSTEM.CNF` or `PSX.EXE`) | `.cue` | ❌ | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
+| Sony PlayStation disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | ✔ | Filename, disc serial number, `SYSTEM.CNF` entries, boot executable header |
+| Super Nintendo Entertainment System / Super Famicom cartridge dump | Internal ROM header | `.sfc`, `.smc`, `.swc`, `.fig` | ✔ | Filename, most internal ROM header fields |
+| Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header | Internal ROM header and SWC/SMC header | `.sfc`, `.smc`, `.swc`, `.fig` | ❌ | Filename, most internal ROM header fields, most SWC/SMC header fields |
 
 ### Planned ROM Formats
 
@@ -100,20 +96,20 @@ The following ROM formats are planned to be supported in the future:
 |:--- |:---:|:---:|:---:|:--- |
 | Bzip2 | `.bz2` | ✔ | ✔ | — |
 | GZip | `.gz` | ✔ | ✔ | — |
-| RAR | `.rar` | ✔ | ❌ | Requires either libarchive (limited support for only some RAR variants), unrar, or some other tool supported by the Python rarfile package. Does not support encrypted RAR files. |
-| 7-Zip | `.7z` | ✔ | ❌ | Requires libarchive for full feature support. |
+| RAR | `.rar` | ✔ | ❌ | Requires either frit.native.archive (limited support for only some RAR variants), unrar, or some other tool supported by the Python rarfile package. Does not support encrypted RAR files. |
+| 7-Zip | `.7z` | ✔ | ❌ | Requires frit.native.archive for full feature support. |
 | XZ / LZMA | `.xz`, `.lzma` | ✔ | ✔ | Only XZ format is supported for creation. |
-| ZIP / ZIP64 | `.zip` | ✔ | ✔ | Does not currently support creating TORRENTZIP or RVZSTD compliant archives. |
+| ZIP / ZIP64 | `.zip` | ✔ | ✔ | Supports writing TorrentZip and RVZSTD if frit.native.zip is installed, otherwise only supports writing regular ZIP archives. |
 | Zstd | `.zst`, `.zstd` | ✔ | ✔ | — |
 
 ## Patch Formats
 
 | Format | File Extensions | Read | Write | Generation flags | Notes |
 |:--- |:---:|:---:|:---:|:---:|:--- |
-| BSDiff | `.bsdiff`, `.bdf` | ✔ | ✘ | — | BSDIFF40, including signed source seeks and all three bzip2 streams. No source checksum. |
+| BSDiff | `.bsdiff`, `.bdf` | ✔ | ❌ | — | BSDIFF40, including signed source seeks and all three bzip2 streams. No source checksum. |
 | BPS | `.bps` | ✔ | ✔ | — | Generated patches contain no metadata. |
 | IPS / IPS32 | `.ips` | ✔ | ✔ | `ips32` | Patch generation automatically selects IPS32 when required, or always with `ips32`. Shrinking targets are rejected; truncation extensions are not supported. |
-| RUP / NINJA 2.0 | `.rup` | ✔ | ✘ | — | Reversible XOR, size changes, MD5 validation, metadata, multi-file entries, and ROM normalization. |
+| RUP / NINJA 2.0 | `.rup` | ✔ | ❌ | — | Reversible XOR, size changes, MD5 validation, metadata, multi-file entries, and ROM normalization. |
 | UPS | `.ups` | ✔ | ✔ | — | — |
 | VCDIFF / xdelta3 | `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3` | ✔ | ✔ | `xdelta3` | Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window Adler-32 checksums when `xdelta3` is set. `frit patch check` cannot confirm source contents; checksummed patches validate output when applied. |
 
