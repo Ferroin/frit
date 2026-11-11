@@ -38,13 +38,13 @@ can be found by following the link for that format in the table below. Formats t
 | [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
-| [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ❌ | — |
-| [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ❌ | — |
-| [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ❌ | — |
-| [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ❌ | — |
+| [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
+| [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
+| [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
+| [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
-| [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ❌ | — |
-| [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ❌ | — |
+| [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
+| [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
 | [NEC PC Engine / TurboGrafx-16 raw card dump](./rom/nec.md#nec-pc-engine--turbografx-16-raw-card-dump) | ✔ | ✔ |
 | [NEC PC Engine / TurboGrafx-16 card dump with copier header](./rom/nec.md#nec-pc-engine--turbografx-16-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✔ | ✔ |
@@ -115,9 +115,9 @@ can be found by following the link for that format in the table below. Formats t
 | [Sony PlayStation Portable disc image in BIN/CUE format](./rom/sony.md#sony-playstation-portable-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ❌ | — |
-| [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ❌ | — |
-| [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ❌ | — |
-| [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ❌ | — |
+| [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
+| [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ |
+| [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
 
 ## Container Formats
 
