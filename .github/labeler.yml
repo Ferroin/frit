@@ -192,6 +192,13 @@ component/formats/uzebox:
               - packages/frit-core/frit/core/formats/uzebox/**
               - tests/core/formats/uzebox/**
 
+component/formats/wasm4:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/wasm4/**
+              - tests/core/formats/wasm4/**
+
 documentation:
   - any:
       - changed-files:
