@@ -33,7 +33,7 @@ matches none of these conventions.
 | Nintendo 64 little endian cartridge dump | Internal ROM header | `.n64` | ❌ | Filename, most internal ROM header fields |  |
 | Nintendo 64 byte swapped cartridge dump | Internal ROM header | `.v64`, `.n64` | ❌ | Filename, most internal ROM header fields |  |
 | Nintendo 64 64DD disk image | Internal ROM header | `.ndd` | ❌ | Filename, most internal ROM header fields |  |
-| Nintendo Entertainment System / Famicom cartridge dump | File extension | `.nes` | ❌ | Filename only |  |
+| Nintendo Entertainment System / Famicom cartridge dump | File extension, heuristics | `.nes` | ❌ | Filename only | Heuristics detect dumps whose PRG ROM has a size of a power of two of at least 16 KiB |
 | Nintendo Entertainment System / Famicom cartridge dump with iNES header | iNES header | `.nes` | ❌ | Filename, most iNES header fields |  |
 | Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | ✔ | Filename, most NES 2.0 header fields |  |
 | Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | ✔ | Filename, most internal ROM header fields |  |
