@@ -22,6 +22,12 @@ can be found by following the link for that format in the table below. Formats t
 |:--- |:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
+| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ❌ | — |
+| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ❌ | — |
+| [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ❌ | — |
+| [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ❌ | — |
+| [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ❌ | — |
+| [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ❌ | — |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ❌ |
@@ -43,17 +49,30 @@ can be found by following the link for that format in the table below. Formats t
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
+| [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ❌ | — |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
+| [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
+| [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ❌ | — |
+| [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ❌ | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
+| [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ❌ | — |
+| [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
+| [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
+| [MSX cartridge dump](./rom/msx.md#msx-cartridge-dump) | ❌ | — |
+| [MSX disk image](./rom/msx.md#msx-disk-image) | ❌ | — |
+| [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ❌ | — |
 | [NEC PC Engine / TurboGrafx-16 raw card dump](./rom/nec.md#nec-pc-engine--turbografx-16-raw-card-dump) | ✔ | ✔ |
 | [NEC PC Engine / TurboGrafx-16 card dump with copier header](./rom/nec.md#nec-pc-engine--turbografx-16-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✔ | ✔ |
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ❌ | — |
+| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
+| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
@@ -80,6 +99,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ❌ | — |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ❌ | — |
 | [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✔ | ✔ |
+| [Nintendo Satellaview memory pack dump](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump) | ❌ | — |
 | [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✔ | ✔ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ❌ | — |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ❌ | — |
@@ -125,6 +145,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
+| [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ❌ | — |
 
 ## Container Formats
 
