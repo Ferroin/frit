@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from .mcd import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
+from .saturn import SATURN, SaturnCHD, SaturnCUE, SaturnDisc
 from .sg1k import SG1000
 from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
@@ -30,10 +31,14 @@ __all__: Final = (
     'MegaCDDisc',
     'MegaDrive',
     'Pico',
+    'SATURN',
     'SDSCHeader',
     'SMS',
     'Sega32X',
     'SG1000',
+    'SaturnCHD',
+    'SaturnCUE',
+    'SaturnDisc',
     'SMSHeader',
     'SMSLegacy',
     'SMSModern',

@@ -44,6 +44,8 @@ matches none of these conventions.
 | Sega Master System BIOS image or early Japanese cartridge dump without a ROM header | File extension | `.sms`, `.bms`, `.rom`, `.bin` | Filename only |
 | Sega Mega Drive / Genesis cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
 | Sega Pico cartridge dump | Internal ROM header | `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k` | Filename, most internal ROM header fields |
+| Sega Saturn disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGA SEGASATURN` system ID) | `.cue` | Filename, disc serial number, system ID fields |
+| Sega Saturn disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, system ID fields |
 | Sega SG-1000 / SC-3000 cartridge dump | File extension | `.sg`, `.sgd`, `.bin` | Filename only |
 | Sega TMSS boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
 | Sega TeraDrive cartridge dump | Internal ROM header | `.68k`, `.bin` | Filename, most internal ROM header fields |
@@ -79,7 +81,7 @@ The following ROM formats are planned to be supported in the future:
 - Nintendo Wii WAD digital distribution archives
 - Sega CD/Mega CD disc images in ISO format
 - Sega Dreamcast disc images in GDI, ISO, BIN/CUE, or CHD format
-- Sega Saturn disc images in ISO, BIN/CUE, or CHD format
+- Sega Saturn disc images in ISO format
 - SNK Neo Geo AES cartridge dumps in NeoSD format
 - SNK Neo Geo CD disc images in ISO, BIN/CUE, or CHD format
 - SNK Neo Geo Pocket and Pocket Color cartridge dumps

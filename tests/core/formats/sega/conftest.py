@@ -1,16 +1,20 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Builders for synthetic Sega Mega CD disc images.
+'''Builders for synthetic Sega Mega CD and Saturn disc images.
 
-   The boot sector follows the Sega `Mega-CD Disc Format Specifications` (version 2.00, February 1992): the system
+   The Mega CD boot sector follows the Sega `Mega-CD Disc Format Specifications` (version 2.00, February 1992): the system
    ID layout of figure A-2 and appendix 2, and the disc ID layout of figure A-3 and appendix 3, in sector 0 of a
    Mode 1 track 1 (sections 3-1 and 3-2). The filesystem follows ECMA-119 (ISO 9660), starting at sector 16 as in
-   figure 3-1. Raw sectors follow ECMA-130 section 14 for the sync pattern and Mode 1 header. EDC and ECC bytes
-   are left zeroed, since nothing under test reads them.
+   figure 3-1. The Saturn system ID follows table 4.2 of the Sega Saturn `DISC format standard specifications`
+   (`Boot system` chapter), at the start of a Mode 1 track 1 (`DISC physical format` chapter). Raw sectors follow
+   ECMA-130 section 14 for the sync pattern and Mode 1 header. EDC and ECC bytes are left zeroed, since nothing
+   under test reads them.
 
    build_track() with its default arguments, written by the `write_disc` fixture with one audio track of
-   `AUDIO_SECTORS` sectors of the byte 0x5a, is the source of tests/data/mcd-synthetic.chd (see tests/data/mcd.md).
+   `AUDIO_SECTORS` sectors of the byte 0x5a, is the source of tests/data/mcd-synthetic.chd, and the same with
+   `saturn_boot_sector()` as the boot sector is the source of tests/data/saturn-synthetic.chd (see tests/data/mcd.md
+   and tests/data/saturn.md).
 '''
 
 from __future__ import annotations
@@ -84,6 +88,39 @@ def boot_sector(fields: BootSector = BootSector()) -> bytes:
     return bytes(data)
 
 
+@dataclass(kw_only=True, frozen=True)
+class SaturnSystemID:
+    '''The fields of a Saturn system ID, with the values described for table 4.2.'''
+    hardware_identifier: bytes = b'SEGA SEGASATURN '
+    maker_id: bytes = b'SEGA TP T-999'
+    product_number: bytes = b'T-99901G'
+    version: bytes = b'V1.000'
+    release_date: bytes = b'19940912'
+    device_information: bytes = b'CD-1/1'
+    area_symbols: bytes = b'JTUE'
+    peripherals: bytes = b'JM'
+    game_name: bytes = b'TITLE1/TITLE2'
+
+
+def saturn_boot_sector(fields: SaturnSystemID = SaturnSystemID()) -> bytes:
+    '''Build sector 0 of track 1: the system ID, followed by security code filler of 0x5e.'''
+    data = bytearray(b'\x5e' * BLOCK)
+    data[0:0x10] = _field(fields.hardware_identifier, 0x10)
+    data[0x10:0x20] = _field(fields.maker_id, 0x10)
+    data[0x20:0x2a] = _field(fields.product_number, 0xa)
+    data[0x2a:0x30] = _field(fields.version, 0x6)
+    data[0x30:0x38] = _field(fields.release_date, 0x8)
+    data[0x38:0x40] = _field(fields.device_information, 0x8)
+    data[0x40:0x50] = _field(fields.area_symbols, 0x10)
+    data[0x50:0x60] = _field(fields.peripherals, 0x10)
+    data[0x60:0xd0] = _field(fields.game_name, 0x70)
+    data[0xd0:0x100] = bytes(0x30)
+    # IP size of $1000, default stacks, and a first read of $8000 bytes to $6010000.
+    for offset, value in ((0xe0, 0x1000), (0xf0, 0x0601_0000), (0xf4, 0x8000)):
+        data[offset:offset + 4] = value.to_bytes(4, 'big')
+    return bytes(data)
+
+
 def _both(value: int, width: int = 4) -> bytes:
     '''ECMA-119 7.2.3 and 7.3.3: both-byte-order integers.'''
     return value.to_bytes(width, 'little') + value.to_bytes(width, 'big')
@@ -106,12 +143,13 @@ def _record(name: bytes, sector: int, size: int, *, directory: bool = False) -> 
     return bytes(data)
 
 
-def user_data(fields: BootSector = BootSector(), *, filesystem: bool = True) -> list[bytes]:
+def user_data(fields: BootSector = BootSector(), *, filesystem: bool = True, sector0: bytes | None = None) -> list[bytes]:
     '''The 2048-byte user data of each sector of track 1.
 
+       Sector 0 is the Mega CD boot sector for `fields`, or `sector0` when given.
        Sectors 1 to 15 hold system program data. With `filesystem`, sector 16 holds an ISO 9660 primary volume
        descriptor, sector 17 the set terminator, sector 18 the root directory, and sector 19 the file `FILE.TXT`.'''
-    sectors = [boot_sector(fields)] + [bytes((index,)) * BLOCK for index in range(1, 16)]
+    sectors = [boot_sector(fields) if sector0 is None else sector0] + [bytes((index,)) * BLOCK for index in range(1, 16)]
 
     if not filesystem:
         return sectors + [bytes(BLOCK) for _ in range(4)]
@@ -140,9 +178,17 @@ def raw_sector(lba: int, data: bytes) -> bytes:
     return SYNC + header + data + bytes(288)
 
 
-def build_track(fields: BootSector = BootSector(), *, filesystem: bool = True, raw: bool = True) -> bytes:
-    '''Build the image of track 1, with raw 2352-byte sectors, or with 2048-byte sectors if not `raw`.'''
-    sectors = user_data(fields, filesystem=filesystem)
+def build_track(
+    fields: BootSector = BootSector(),
+    *,
+    filesystem: bool = True,
+    raw: bool = True,
+    sector0: bytes | None = None,
+) -> bytes:
+    '''Build the image of track 1, with raw 2352-byte sectors, or with 2048-byte sectors if not `raw`.
+
+       Sector 0 is as described for user_data().'''
+    sectors = user_data(fields, filesystem=filesystem, sector0=sector0)
 
     if not raw:
         return b''.join(sectors)
