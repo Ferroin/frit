@@ -93,6 +93,9 @@
 - name: component/formats/3do
   description: Issues and PRs involving support for 3DO ROM formats.
   color: *component
+- name: component/formats/arduboy
+  description: Issues and PRs involving support for Arduboy ROM formats.
+  color: *component
 - name: component/formats/atari
   description: Issues and PRs involving support for Atari ROM formats.
   color: *component

@@ -108,6 +108,13 @@ component/formats/3do:
               - packages/frit-core/frit/core/formats/threedo/**
               - tests/core/formats/threedo/**
 
+component/formats/arduboy:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/arduboy/**
+              - tests/core/formats/arduboy/**
+
 component/formats/atari:
   - any:
       - changed-files:
