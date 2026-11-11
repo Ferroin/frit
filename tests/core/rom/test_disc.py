@@ -1,0 +1,125 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.rom.disc
+
+   The CUE sheets used here follow the CUE sheet syntax described by the CDRWIN user guide, as for
+   tests/core/rom/test_cue.py. The CHD cases reuse the CHD test data described in tests/data/chd.md.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.rom.disc',
+    'pytest',
+    'shutil',
+    'typing',
+    'zipfile',
+)
+
+import shutil
+
+from typing import TYPE_CHECKING
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+_SECTOR: Final = 2352
+_CUE: Final = 'FILE "{name}" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+
+
+def test_sibling_files(tmp_path: Path) -> None:
+    '''Files next to a CUE sheet are opened on first use, and kept in that order.'''
+    (tmp_path / 'b.bin').write_bytes(b'b')
+    (tmp_path / 'a.bin').write_bytes(b'a')
+    files = SiblingFiles(tmp_path)
+
+    assert len(files) == 0
+    assert files['b.bin'].read() == b'b'
+    assert files['a.bin'] is files['a.bin']
+    assert list(files) == ['b.bin', 'a.bin']
+    assert len(files) == 2
+    assert files.path('a.bin') == tmp_path / 'a.bin'
+
+    with pytest.raises(KeyError):
+        files['missing.bin']
+
+
+def test_load_cue(tmp_path: Path) -> None:
+    (tmp_path / 'disc.bin').write_bytes(b'\x01' * _SECTOR)
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(_CUE.format(name='disc.bin'))
+
+    with open_file(cue) as opened:
+        source = load_cue(opened)
+
+        assert source.raw.read() == cue.read_bytes()
+        assert list(source.files) == ['disc.bin']
+        assert source.separate_files
+        assert [track.number for track in source.tracks] == [1]
+        assert source.libretro_source == str(tmp_path / 'disc.bin')
+
+
+def test_load_cue_latin1(tmp_path: Path) -> None:
+    (tmp_path / 'd\xe9j\xe0.bin').write_bytes(bytes(_SECTOR))
+    cue = tmp_path / 'latin1.cue'
+    cue.write_bytes(_CUE.format(name='d\xe9j\xe0.bin').encode('latin-1'))
+
+    with open_file(cue) as opened:
+        assert list(load_cue(opened).files) == ['d\xe9j\xe0.bin']
+
+
+def test_load_cue_in_archive(tmp_path: Path) -> None:
+    '''BIN files are found next to the CUE sheet within an archive.'''
+    archive = tmp_path / 'disc.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.writestr('dir/disc.cue', _CUE.format(name='disc.bin'))
+        zf.writestr('dir/disc.bin', b'\x02' * _SECTOR)
+
+    with open_file(archive) as opened:
+        data = load_cue(opened).files['disc.bin']
+        data.seek(0)
+        assert data.read() == b'\x02' * _SECTOR
+
+
+def test_load_cue_too_large(tmp_path: Path) -> None:
+    cue = tmp_path / 'large.cue'
+    cue.write_bytes(_CUE.format(name='disc.bin').encode().ljust(MAX_CUE_SIZE + 1, b'\n'))
+
+    with open_file(cue) as opened, pytest.raises(ValueError, match='too large'):
+        load_cue(opened)
+
+
+def test_load_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    path = tmp_path / 'cd.chd'
+    shutil.copyfile(get_test_data('chd-cd.chd'), path)
+
+    with open_file(path) as opened:
+        source = load_chd(opened)
+
+        assert source.raw.read() == path.read_bytes()
+        assert not source.separate_files
+        assert len(source.files) == len(source.tracks)
+        assert source.libretro_source == str(path)
+
+
+def test_load_chd_rejects_other_files(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    dvd = tmp_path / 'dvd.chd'
+    shutil.copyfile(get_test_data('chd-dvd-zlib.chd'), dvd)
+    other = tmp_path / 'other.chd'
+    other.write_bytes(b'not a CHD file')
+
+    with open_file(dvd) as opened, pytest.raises(ValueError, match='does not contain a CD'):
+        load_chd(opened)
+
+    with open_file(other) as opened, pytest.raises(ValueError, match='not a CHD file'):
+        load_chd(opened)

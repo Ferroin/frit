@@ -19,14 +19,11 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'collections.abc',
     'dataclasses',
     'frit.core.file',
-    'frit.core.file.node',
     'frit.core.rom.base',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.content',
     'frit.core.rom.cue',
+    'frit.core.rom.disc',
     'frit.core.rom.hash',
     'frit.core.rom.iso9660',
     'frit.core.rom.optical',
@@ -44,17 +41,14 @@ import hashlib
 import re
 import struct
 
-from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from ...file import open_file
-from ...file.node import Archive
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
-from ...rom.chd.cd import CHDCD
-from ...rom.chd.content import open_chd
-from ...rom.cue import CUESheet, CUETrackType
+from ...rom.cue import CUETrackType
+from ...rom.disc import DiscSource, load_chd, load_cue
 from ...rom.hash import DeferredHash
 from ...rom.iso9660 import ISO9660File, ISO9660Image
 from ...rom.optical import CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta
@@ -70,7 +64,6 @@ if TYPE_CHECKING:
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
     from ...rom.cue import CUETrack
-    from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = 'Sony PlayStation'
@@ -99,10 +92,6 @@ _DATA_TRACK_TYPES: Final = frozenset((CUETrackType.MODE2_2048, CUETrackType.MODE
 
 _BOOT_DEVICE: Final = re.compile(r'cdrom0?:', re.IGNORECASE)
 _SERIAL_NAME: Final = re.compile(r'([A-Z]{4}).([0-9]{3})\.([0-9]{2})', re.IGNORECASE)
-
-# CUE sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
-_MAX_CUE_SIZE: Final = 0x10_0000
-_CHD_MAGIC: Final = b'MComprHD'
 
 # Constants from rc_hash_psx() and rc_hash_cd_file() in rcheevos (src/hash/rc_hash_disc.c and rc_hash_internal.h).
 _RA_MAX_SIZE: Final = 64 * 1024 * 1024
@@ -135,20 +124,6 @@ class _Disc:
     system_config: frozendict[str, str] | None
     executable_path: tuple[str, ...]
     executable_header: frozendict[str, InfoProp]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Source:
-    '''The files a disc image was loaded from.
-
-       `files` maps the names of the files holding the track data to their data, in the order they are used, and
-       `separate_files` indicates whether those are files separate from the one the image was loaded from.
-       `libretro_source` is the name of the file RetroArch reads track 1 from.'''
-    raw: ROMPart
-    files: frozendict[str, ROBinary]
-    separate_files: bool
-    tracks: tuple[CUETrack, ...]
-    libretro_source: str
 
 
 def parse_system_config(data: bytes) -> frozendict[str, str]:
@@ -505,35 +480,6 @@ class RAPlayStationHash(
         return self.__value
 
 
-class _SiblingFiles(Mapping[str, 'ROBinary']):
-    '''Lazily opened files next to a CUE sheet, keyed by the names used in the sheet.
-
-       Files are kept in the order they are first opened.'''
-    __slots__ = ('__directory', '__files')
-
-    def __init__(self: Self, directory: Path) -> None:
-        self.__directory = directory
-        self.__files: dict[str, ROBinary] = {}
-
-    def __getitem__(self: Self, key: str) -> ROBinary:
-        if key not in self.__files:
-            try:
-                self.__files[key] = open_file(self.__directory / key).file
-            except (FRITException, OSError, ValueError) as exc:
-                raise KeyError(key) from exc
-
-        return self.__files[key]
-
-    def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__files)
-
-    def __len__(self: Self) -> int:
-        return len(self.__files)
-
-    def path(self: Self, name: str) -> Path:
-        return self.__directory / name
-
-
 class PlayStationDisc(
     OpticalROM,
     meta=_OpticalROMMeta,
@@ -574,7 +520,7 @@ class PlayStationDisc(
             self._parts[f'track{track.number:02}'] = self.__disc.filesystem if track.number == 1 else track
 
     @classmethod
-    def _load(cls: type[PlayStationDisc], file: FileObjectInfo) -> _Source:
+    def _load(cls: type[PlayStationDisc], file: FileObjectInfo) -> DiscSource:
         '''Load the tracks of a disc image from a file opened by frit.core.file.open_file().
 
            Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a disc
@@ -700,35 +646,8 @@ class PlayStationCUE(
     __slots__ = ()
 
     @classmethod
-    def _load(cls: type[PlayStationCUE], file: FileObjectInfo) -> _Source:
-        size = file.file.seek(0, 2)
-
-        if size > _MAX_CUE_SIZE:
-            raise NotPlayStationDisc('File is too large to be a CUE sheet')
-
-        if isinstance(file.node, Archive) and file.node.default_member is not None:
-            directory = file.node.path / Path(file.node.default_member).parent
-        else:
-            directory = file.path.parent
-
-        files = _SiblingFiles(directory)
-
-        try:
-            file.file.seek(0)
-            sheet = CUESheet(file.file, files=files, name=file.path.name)
-        except UnicodeDecodeError:
-            file.file.seek(0)
-            sheet = CUESheet(file.file, files=files, name=file.path.name, encoding='latin-1')
-
-        file.file.seek(0)
-
-        return _Source(
-            raw=ROMFile(file=file.unpatched_file, name=file.path.name),
-            files=frozendict(files),
-            separate_files=True,
-            tracks=sheet.tracks,
-            libretro_source=str(files.path(sheet.tracks[0].file_name)),
-        )
+    def _load(cls: type[PlayStationCUE], file: FileObjectInfo) -> DiscSource:
+        return load_cue(file)
 
 
 class PlayStationCHD(
@@ -757,25 +676,8 @@ class PlayStationCHD(
     __slots__ = ()
 
     @classmethod
-    def _load(cls: type[PlayStationCHD], file: FileObjectInfo) -> _Source:
-        file.file.seek(0)
-
-        if file.file.read(len(_CHD_MAGIC)) != _CHD_MAGIC:
-            raise NotPlayStationDisc('File is not a CHD file')
-
-        file.file.seek(0)
-        view = open_chd(file.file, name=file.path.name)
-
-        if not isinstance(view, CHDCD):
-            raise NotPlayStationDisc('CHD file does not contain a CD')
-
-        return _Source(
-            raw=ROMFile(file=file.unpatched_file, name=file.path.name),
-            files=frozendict(view.files),
-            separate_files=False,
-            tracks=view.tracks,
-            libretro_source=str(file.path),
-        )
+    def _load(cls: type[PlayStationCHD], file: FileObjectInfo) -> DiscSource:
+        return load_chd(file)
 
 
 PLAYSTATION: Final = CompoundROMFormat(

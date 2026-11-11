@@ -43,7 +43,7 @@ import pytest
 
 from frit.core.file import open_file
 from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc
-from frit.core.formats.sony.ps1 import (RAPlayStationHash, _SiblingFiles, libretro_serial, parse_boot_path,
+from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, parse_boot_path,
                                         parse_executable_header, parse_system_config, serial_from_executable)
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM
@@ -505,20 +505,3 @@ def test_match_opened_file(write_disc: DiscWriter) -> None:
 def test_base_load_not_implemented(write_disc: DiscWriter) -> None:
     with open_file(write_disc(_bootable())) as opened, pytest.raises(NotImplementedError):
         PlayStationDisc._load(opened)
-
-
-def test_sibling_files(tmp_path: Path) -> None:
-    '''Files next to a CUE sheet are opened on first use, and kept in that order.'''
-    (tmp_path / 'b.bin').write_bytes(b'b')
-    (tmp_path / 'a.bin').write_bytes(b'a')
-    files = _SiblingFiles(tmp_path)
-
-    assert len(files) == 0
-    assert files['b.bin'].read() == b'b'
-    assert files['a.bin'] is files['a.bin']
-    assert list(files) == ['b.bin', 'a.bin']
-    assert len(files) == 2
-    assert files.path('a.bin') == tmp_path / 'a.bin'
-
-    with pytest.raises(KeyError):
-        files['missing.bin']
