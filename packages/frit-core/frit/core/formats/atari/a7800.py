@@ -454,7 +454,7 @@ class Atari7800Headered(
 
 class Atari7800Headerless(
     FlatROM,
-    name='Atari 7800 Catridge Dump without headers',
+    name='Atari 7800 Cartridge Dump without headers',
     id='atari-7800-raw',
     aliases=frozenset({
         'a7800-raw',
