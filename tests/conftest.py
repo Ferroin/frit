@@ -52,6 +52,7 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
 
         if (TESTDATA / f'{name}.zst').exists():
             target = tmp_path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
 
             with open(target, 'wb') as t:
                 with zstd.open(TESTDATA / f'{name}.zst', 'rb') as z:

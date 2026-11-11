@@ -95,5 +95,77 @@
         "author": "Artemio Urbina, Filip Aláč",
         "license": "GPL-2.0-or-later",
         "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1-EMU.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite.cue",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite.iso.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-00.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-02.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-03.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-04.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-05.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-SCD/240pSuite-06.wav.zst",
+        "format": "nec-pc-engine-cd-cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
+    },
+    {
+        "path": "240pSuite-PCE-CD.chd.zst",
+        "format": "nec-pc-engine-cd-chd",
+        "source": "https://artemiourbina.itch.io/240p-test-suite",
+        "author": "Artemio Urbina",
+        "license": "GPL-2.0-or-later",
+        "notes": "chdman 0.284 createcd conversion of the image in 240pTestSuite-PCE_TG16-CDROM-1.15.zip, compressed with zstd --ultra --long -22."
     }
 ]
