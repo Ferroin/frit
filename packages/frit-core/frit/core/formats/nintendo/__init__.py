@@ -17,6 +17,7 @@ from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64Li
 from .nes import iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
 from .snes import SNES
+from .virtual_boy import VirtualBoy, VirtualBoyHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -40,4 +41,6 @@ __all__: Final = (
     'N64NativeHeader',
     'PokemonMini',
     'SNES',
+    'VirtualBoy',
+    'VirtualBoyHeader',
 )
