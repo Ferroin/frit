@@ -129,6 +129,13 @@ component/formats/coleco:
               - packages/frit-core/frit/core/formats/coleco/**
               - tests/core/formats/coleco/**
 
+component/formats/fairchild:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/fairchild/**
+              - tests/core/formats/fairchild/**
+
 component/formats/gce:
   - any:
       - changed-files:

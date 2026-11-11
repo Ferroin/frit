@@ -102,6 +102,9 @@
 - name: component/formats/coleco
   description: Issues and PRs involving support for Coleco ROM formats.
   color: *component
+- name: component/formats/fairchild
+  description: Issues and PRs involving support for Fairchild ROM formats.
+  color: *component
 - name: component/formats/gce
   description: Issues and PRs involving support for GCE ROM formats.
   color: *component
