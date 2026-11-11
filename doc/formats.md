@@ -36,6 +36,8 @@ matches none of these conventions.
 | Nintendo Entertainment System / Famicom cartridge dump with NES 2.0 header | NES 2.0 header | `.nes` | Filename, most NES 2.0 header fields |
 | Pokémon Mini cartridge dump | Internal ROM header | `.mini`, `.min` | Filename, most internal ROM header fields |
 | Sega 32X cartridge dump | Internal ROM header | `.32x` | Filename, most internal ROM header fields |
+| Sega CD / Mega CD disc image in BIN/CUE format | Disc boot structure (Mode 1 data track 1 starting with a `SEGADISCSYSTEM` system ID) | `.cue` | Filename, disc serial number, system ID and disc ID fields |
+| Sega CD / Mega CD disc image in CHD format | Disc boot structure (as for BIN/CUE) | `.chd` | Filename, disc serial number, system ID and disc ID fields |
 | Sega CD / Mega CD boot ROM dump | Internal ROM header | `.bin` | Filename, most internal ROM header fields |
 | Sega Game Gear cartridge dump | Internal ROM header | `.gg`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
 | Sega Master System cartridge dump | Internal ROM header | `.sms`, `.bms`, `.rom`, `.bin` | Filename, most internal ROM header fields, most fields from optional SDSC and/or CodeMasters supplemental headers |
@@ -75,7 +77,7 @@ The following ROM formats are planned to be supported in the future:
 - Nintendo Virtual Boy cartridge dumps
 - Nintendo Wii disc images in ISO or RVZ format
 - Nintendo Wii WAD digital distribution archives
-- Sega CD/Mega CD disc images in ISO, BIN/CUE, or CHD format
+- Sega CD/Mega CD disc images in ISO format
 - Sega Dreamcast disc images in GDI, ISO, BIN/CUE, or CHD format
 - Sega Saturn disc images in ISO, BIN/CUE, or CHD format
 - SNK Neo Geo AES cartridge dumps in NeoSD format
