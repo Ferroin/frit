@@ -316,3 +316,62 @@ FILE audio.bin BINARY
 ''', {'Disc (Track 1).bin': BytesIO(b'A' * 2352), 'audio.bin': BytesIO(b'B' * 2352)})
     assert tuple(track.file_name for track in image.tracks) == ('Disc (Track 1).bin', 'audio.bin')
     assert CUETrack(BytesIO(b'A'), start=0, size=1, number=1, track_type=CUETrackType.AUDIO).file_name == ''
+
+
+def test_lbas() -> None:
+    '''Tracks are addressed by the position of INDEX 01, counting files in order and gaps that are not stored.'''
+    files = {'a.bin': BytesIO(bytes(6 * 2352)), 'b.bin': BytesIO(bytes(2 * 2048 + 2352))}
+    image = sheet('''FILE a.bin BINARY
+TRACK 01 AUDIO
+  INDEX 00 00:00:00
+  INDEX 01 00:00:01
+  POSTGAP 00:02:00
+TRACK 02 AUDIO
+  PREGAP 00:02:00
+  INDEX 00 00:00:03
+  INDEX 01 00:00:04
+FILE b.bin BINARY
+TRACK 04 AUDIO
+  INDEX 01 00:00:02
+TRACK 03 MODE1/2048
+  INDEX 01 00:00:00
+''', files)
+    assert tuple(track.number for track in image.tracks) == (1, 2, 3, 4)
+    assert image.lbas == (1, 304, 306, 308)
+
+
+def test_high_density_area() -> None:
+    '''Tracks after a `REM HIGH-DENSITY AREA` remark are addressed from LBA 45000, starting with INDEX 00 if present.'''
+    files = {name: BytesIO(bytes(4 * 2352)) for name in ('a.bin', 'b.bin', 'c.bin')}
+    image = sheet('''REM SINGLE-DENSITY AREA
+FILE a.bin BINARY
+TRACK 01 AUDIO
+  INDEX 01 00:00:00
+REM  high-density   area
+FILE b.bin BINARY
+TRACK 02 AUDIO
+  INDEX 00 00:00:00
+  INDEX 01 00:00:02
+REM HIGH-DENSITY AREA
+FILE c.bin BINARY
+TRACK 03 AUDIO
+  INDEX 01 00:00:01
+''', files)
+    assert image.lbas == (0, 45002, 45005)
+
+    image = sheet('''FILE a.bin BINARY
+TRACK 01 AUDIO
+  INDEX 01 00:00:00
+REM HIGH-DENSITY
+REM HIGH-DENSITY AREA
+TRACK 02 AUDIO
+  INDEX 01 00:00:02
+FILE b.bin BINARY
+TRACK 03 AUDIO
+  INDEX 01 00:00:00
+''', files)
+    assert image.lbas == (0, 45000, 45002)
+
+    with pytest.raises(ValueError, match='overlaps the high-density area'):
+        sheet('FILE a.bin BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nREM HIGH-DENSITY AREA\nTRACK 02 AUDIO\nPREGAP 10:00:00\nINDEX 01 00:00:02',
+              files)

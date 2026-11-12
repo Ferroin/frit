@@ -15,7 +15,19 @@
    AIFF, WAVE, and MP3 FILE contents are also exposed verbatim, including headers,
    and may end with a partial sector. Their timestamps use the same raw sector
    arithmetic, not decoded audio time. CD-Text, flags, catalog numbers, ISRC, and
-   remarks are ignored. Unknown commands and FILE types are rejected.
+   remarks are ignored, except for the remarks marking the areas of a GD-ROM.
+   Unknown commands and FILE types are rejected.
+
+   Each track also has a logical block address (LBA), which is the position of
+   its INDEX 01 on the disc, in sectors. LBA 0 is the start of the first FILE,
+   each FILE follows the one before it, and PREGAP and POSTGAP add sectors that
+   are not stored. Tracks following a `REM HIGH-DENSITY AREA` remark, as written
+   by Redump and chdman for GD-ROM images, are placed in the high-density area,
+   which starts at LBA 45000 with INDEX 00 of its first track, or INDEX 01 if
+   that track has no INDEX 00. `REM SINGLE-DENSITY AREA` remarks are accepted
+   and have no effect, since that area starts at LBA 0. Sessions are not
+   recognized, so the addresses of tracks after the first session of a
+   multi-session disc do not include the gaps between sessions.
 '''
 
 from __future__ import annotations
@@ -46,6 +58,10 @@ _FILE: Final = re.compile(r'(?:"([^"]+)"|([^\s"]+))\s+(\S+)')
 _TIME: Final = re.compile(r'[0-9]{2}:[0-9]{2}:[0-9]{2}')
 _NUMBER: Final = re.compile(r'[0-9]{1,2}')
 _METADATA: Final = frozenset(('CATALOG', 'CDTEXTFILE', 'FLAGS', 'ISRC', 'PERFORMER', 'REM', 'SONGWRITER', 'TITLE'))
+_HIGH_DENSITY_REMARK: Final = ('HIGH-DENSITY', 'AREA')
+
+# LBA of the start of the high-density area of a GD-ROM.
+HIGH_DENSITY_LBA: Final = 45000
 
 
 class CUETrackType(StrEnum):
@@ -160,8 +176,10 @@ class CUETrack(_Region):
 class _Track:
     number: int
     track_type: CUETrackType
+    high_density: bool = False
     # The parser populates these containers while processing subsequent commands.
     indexes: dict[int, int] = field(default_factory=dict)
+    gaps: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -190,14 +208,17 @@ def _parse(text: str) -> tuple[_File, ...]:
     groups: list[_File] = []
     current = None
     numbers: set[int] = set()
+    high_density = False
     for line_number, line in enumerate(text.splitlines(), 1):
         words = line.strip().split(None, 1)
         if not words or words[0].startswith((';', '//')):
             continue
         command = words[0].upper()
-        if command in _METADATA:
-            continue
         argument = words[1] if len(words) == 2 else ''
+        if command in _METADATA:
+            if command == 'REM' and tuple(argument.upper().split()) == _HIGH_DENSITY_REMARK:
+                high_density = True
+            continue
         try:
             if command == 'FILE':
                 match = _FILE.fullmatch(argument)
@@ -212,7 +233,7 @@ def _parse(text: str) -> tuple[_File, ...]:
                 number = _number(number_text, 1)
                 if not groups or number in numbers:
                     raise ValueError('TRACK requires FILE and a unique number')
-                current = _Track(number=number, track_type=CUETrackType(type_text.upper()))
+                current = _Track(number=number, track_type=CUETrackType(type_text.upper()), high_density=high_density)
                 groups[-1].tracks.append(current)
                 numbers.add(number)
             elif command == 'INDEX':
@@ -226,7 +247,7 @@ def _parse(text: str) -> tuple[_File, ...]:
             elif command in ('PREGAP', 'POSTGAP'):
                 if current is None:
                     raise ValueError('Gap requires TRACK')
-                _frames(argument)
+                current.gaps[command] = _frames(argument)
             else:
                 raise ValueError(f'Unsupported CUE command: {command}')
         except ValueError as exc:
@@ -236,7 +257,11 @@ def _parse(text: str) -> tuple[_File, ...]:
     return tuple(groups)
 
 
-def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
+def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -> tuple[tuple[CUETrack, ...], tuple[int, ...], int]:
+    '''Locate the tracks of a FILE.
+
+       `position` is the LBA of the start of the file, and `high_density` whether an earlier track is in the
+       high-density area. Returns the tracks, their LBAs, and the LBA of the end of the file.'''
     specs = sorted(group.tracks, key=lambda track: track.number)
     if any(1 not in spec.indexes for spec in specs):
         raise ValueError('Every CUE track requires INDEX 01')
@@ -244,6 +269,7 @@ def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
     # Convert frame positions piecewise, since a single FILE may change sector size.
     boundaries = []
     starts = []
+    lbas = []
     frame = 0
     offset = 0
     sector_size = specs[0].track_type.sector_size
@@ -256,6 +282,15 @@ def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
         sector_size = spec.track_type.sector_size
         starts.append(offset + (spec.indexes[1] - boundary) * sector_size)
         frame = boundary
+        # `position` remains the LBA of the start of the file, as moved by gaps that are not stored.
+        position += spec.gaps.get('PREGAP', 0)
+        if spec.high_density and not high_density:
+            if position + boundary > HIGH_DENSITY_LBA:
+                raise ValueError('CUE single-density area overlaps the high-density area')
+            position = HIGH_DENSITY_LBA - boundary
+            high_density = True
+        lbas.append(position + spec.indexes[1])
+        position += spec.gaps.get('POSTGAP', 0)
     tracks = []
     for spec, start, boundary, end in zip(specs, starts, boundaries, (*boundaries[1:], total), strict=True):
         if start >= end or end > total:
@@ -268,7 +303,7 @@ def _tracks(group: _File, source: ROBinary) -> tuple[CUETrack, ...]:
         tracks.append(CUETrack(
             source, start=start, size=end - start, number=spec.number, track_type=spec.track_type, file_name=group.name,
         ))
-    return tuple(tracks)
+    return tuple(tracks), tuple(lbas), position + frame + (total - boundaries[-1]) // sector_size
 
 
 class CUESheet(_Region):
@@ -277,21 +312,32 @@ class CUESheet(_Region):
        Example: CUESheet(cue_stream, files={'disc.bin': data_stream}, name='disc.cue').
        FILE names are case-sensitive mapping keys. Out-of-order TRACK declarations
        are accepted and sorted numerically; duplicate track numbers are rejected.
+       `lbas` holds the LBA of each track, in the same order as `tracks`.
        Invalid sheets or source boundaries raise ValueError, missing sources raise
        KeyError, and unsupported FILE types raise NotImplementedError.
     '''
-    __slots__ = ('_tracks',)
+    __slots__ = ('_tracks', '_lbas')
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'CUE sheet', encoding: str = 'utf-8-sig') -> None:
         super().__init__(file, start=0, size=file.seek(0, 2), name=name)
         text = self.read().decode(encoding)
         self.seek(0)
         groups = _parse(text)
-        tracks: list[CUETrack] = []
+        located: list[tuple[CUETrack, int]] = []
+        position = 0
+        high_density = False
         for group in groups:
-            tracks.extend(_tracks(group, files[group.name]))
-        self._tracks = tuple(sorted(tracks, key=lambda track: track.number))
+            tracks, lbas, position = _tracks(group, files[group.name], position, high_density)
+            high_density = high_density or any(track.high_density for track in group.tracks)
+            located.extend(zip(tracks, lbas, strict=True))
+        located.sort(key=lambda item: item[0].number)
+        self._tracks = tuple(track for track, _ in located)
+        self._lbas = tuple(lba for _, lba in located)
 
     @property
     def tracks(self: Self) -> tuple[CUETrack, ...]:
         return self._tracks
+
+    @property
+    def lbas(self: Self) -> tuple[int, ...]:
+        return self._lbas
