@@ -67,6 +67,7 @@ path = [
     "tests/core/file/patch/*_vectors.json",
     "tests/data/chd-*.chd",
     "tests/data/chd-*.chd.zst",
+    "tests/data/dreamcast-*.chd",
     "tests/data/iso9660-*.iso.zst",
     "tests/data/mcd-*.chd",
     "tests/data/saturn-*.chd",
