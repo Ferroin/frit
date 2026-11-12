@@ -43,6 +43,19 @@ def test_auto_list_paths(source_file: Path, ips_file: Path) -> None:
     assert result.output.strip() == f'- {ips_file}'
 
 
+def test_auto_list_long_paths(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
+    '''Listing MUST print long patch paths on a single line.'''
+    directory = tmp_path / ' '.join(('long directory name',) * 8)
+    directory.mkdir()
+    source = directory / source_file.name
+    patch = directory / ips_file.name
+    source.write_bytes(source_file.read_bytes())
+    patch.write_bytes(ips_file.read_bytes())
+    result = CliRunner().invoke(auto_list, (str(source),))
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f'- {patch}'
+
+
 def test_auto_no_patches(tmp_path: Path) -> None:
     '''Inputs without patches MUST exit with the no-patches status.'''
     source = tmp_path / 'lonely.bin'

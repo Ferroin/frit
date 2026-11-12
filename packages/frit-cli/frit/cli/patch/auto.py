@@ -15,7 +15,6 @@ __lazy_modules__: Final = (
     'logging',
     'pathlib',
     'typing',
-    'yaml',
 )
 
 import logging
@@ -24,14 +23,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
 import click
-import yaml
 
 from frit.core.file.patch import apply_autopatches, get_autopatches
 from frit.core.file.tempfile import SpooledCompressedTempFile
 from frit.core.util import copy_file_data
 
 from .._group import Group
-from ..util import ExitStatus, log_message, new_output
+from ..util import ExitStatus, dump_yaml, log_message, new_output
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
@@ -59,11 +57,7 @@ def auto_list(
        softpatching of INPUTFILE and prints a list of those patches in
        the order they would be applied.'''
     autopatches = get_autopatches(inputfile)
-    click.echo(yaml.dump(
-        [str(x) for x in autopatches],
-        default_flow_style=False,
-        sort_keys=False,
-    ))
+    click.echo(dump_yaml([str(x) for x in autopatches]))
 
 
 @click.command('apply')
