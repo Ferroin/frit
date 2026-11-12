@@ -84,19 +84,19 @@ and most header fields are parsed.
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.nds`
+- **File Extensions**: `.nds`, `.srl`
 
 ## Nintendo DSi decrypted cartridge dump in NDS format
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.nds`, `.ndsi`
+- **File Extensions**: `.nds`, `.srl`, `.ndsi`
 
 ## Nintendo DSi digital distribution archives
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: Various
+- **File Extensions**: `.tad`
 
 ## Nintendo Entertainment System / Family Computer raw cartridge dump
 
