@@ -73,6 +73,30 @@ def test_detection_uses_patches(
     assert (rom.META.id == NES2) is patched
 
 
+def test_format_prompt_uses_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    '''When several ROM formats are detected, the message and prompt MUST be written only to stderr.'''
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    first = SimpleNamespace(META=SimpleNamespace(id='first-format'))
+    chosen = SimpleNamespace(META=SimpleNamespace(id='second-format'))
+    detected = [(first, FormatMatch.FULL_MATCH), (chosen, FormatMatch.FULL_MATCH)]
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', lambda self, *args, **kwargs: detected)
+    monkeypatch.setattr(type(FORMAT_REGISTRY), '__getitem__', lambda self, key: lambda *args, **kwargs: key)
+
+    def prompt(text: str, *, type: click.Choice, **kwargs: object) -> str:
+        assert kwargs.get('err') is True
+        return 'second-format'
+
+    monkeypatch.setattr(click, 'prompt', prompt)
+
+    with click.Context(click.Command('test')) as ctx:
+        assert get_rom(ctx, path, patches=(), autopatch=False) == 'second-format'
+
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert captured.err == 'Multiple ROM formats detected: first-format second-format\n'
+
+
 def test_undetectable_archive(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Archives without a default member MUST fail autodetection with an explanation, without prompting for a format.'''
     path = ambiguous_archive(get_test_data, tmp_path)

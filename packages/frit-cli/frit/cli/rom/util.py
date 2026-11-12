@@ -102,11 +102,12 @@ def get_rom(
             case [(Format, _)]:
                 f = Format
             case formats:
-                click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}', err=True)
                 f = FORMAT_REGISTRY[click.prompt(
                     'Select format to use',
                     type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
                     show_choices=True,
+                    err=True,
                 )]
 
         try:
