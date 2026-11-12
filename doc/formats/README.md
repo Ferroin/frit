@@ -48,13 +48,11 @@ can be found by following the link for that format in the table below. Formats t
 | [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
-| [Atari Jaguar CD disc image in ISO format](./rom/atari.md#atari-jaguar-cd-disc-image-in-iso-format) | ❌ | — |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
 | [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ❌ | — |
 | [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
 | [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
-| [Bandai Playdia disc image in ISO format](./rom/bandai.md#bandai-playdia-disc-image-in-iso-format) | ❌ | — |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
 | [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ❌ | — |
@@ -87,11 +85,9 @@ can be found by following the link for that format in the table below. Formats t
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in ISO format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-iso-format) | ❌ | — |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ❌ | — |
 | [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
 | [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
-| [NEC PC-FX disc image in ISO format](./rom/nec.md#nec-pc-fx-disc-image-in-iso-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
@@ -102,7 +98,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ❌ |
 | [Nintendo DS decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format) | ❌ | — |
 | [Nintendo DSi decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format) | ❌ | — |
-| [Nintendo DSi digital distribution archives](./rom/nintendo.md#nintendo-dsi-digital-distribution-archives) | ❌ | — |
+| [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-nes-20-emulator-header) | ✔ | ✔ |
@@ -150,7 +146,6 @@ can be found by following the link for that format in the table below. Formats t
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ❌ |
 | [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ❌ | — |
-| [SNK Neo Geo CD disc image in ISO format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-iso-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ❌ | — |
 | [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |

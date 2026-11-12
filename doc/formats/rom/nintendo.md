@@ -92,7 +92,7 @@ and most header fields are parsed.
 - **Support Planned**: Yes
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`
 
-## Nintendo DSi digital distribution archives
+## Nintendo DSi digital distribution archive in TAD format
 
 - **Supported**: No
 - **Support Planned**: Yes
