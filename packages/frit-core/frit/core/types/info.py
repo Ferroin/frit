@@ -144,10 +144,15 @@ class ObjectInfo(ABC):
         '''Return a dictionary representation of the object metadata.'''
 
     @property
+    def serializable_info(self: Self) -> SafeInfoProp:
+        '''Return the info converted to values that can be serialized as YAML or JSON.'''
+        return _prep_serialize(self.info)
+
+    @property
     def yaml(self: Self) -> str:
         '''Return a YAML dump of the info.'''
         return yaml.dump(
-            _prep_serialize(self.info),
+            self.serializable_info,
             default_flow_style=False,
             sort_keys=False,
             width=float('inf'),
@@ -168,7 +173,7 @@ class ObjectInfo(ABC):
     ) -> str:
         '''Return a JSON string of the info, formatted as for json.dumps().'''
         return json.dumps(
-            _prep_serialize(self.info),
+            self.serializable_info,
             indent=indent,
             separators=separators,
             sort_keys=False,
