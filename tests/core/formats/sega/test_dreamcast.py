@@ -1,0 +1,561 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.formats.sega.dreamcast
+
+   Disc structure expectations follow the description of IP0000.BIN in Marcus Comstedt's Dreamcast programming notes
+   (https://mc.pp.se/dc/ip0000.bin.html): the system ID layout, and its presence at the start of the first track of
+   the high-density area, which starts at logical block address 45000. RetroAchievements hash expectations follow
+   rc_hash_dreamcast(), rc_cd_find_file_sector(), and rc_hash_cd_file() in rcheevos (src/hash/rc_hash_disc.c), with
+   the default CD reader in src/hash/rc_cdreader.c. libretro ID expectations follow detect_system() and
+   detect_dc_game() in RetroArch (tasks/task_database_cue.c), the whitespace handling of libretro-common
+   (string/stdstring.c), and the ID formats written by tasks/task_database.c.
+
+   Dreamcast homebrew is distributed as MIL-CD images rather than as GD-ROM images, so all disc images are
+   synthetic (see tests/core/formats/sega/conftest.py and tests/data/dreamcast.md). Expected hash values are
+   computed in the tests from the synthetic system ID and boot file, following the algorithms above.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.core.file',
+    'frit.core.formats.sega',
+    'frit.core.formats.sega.dreamcast',
+    'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.cue',
+    'frit.core.rom.iso9660',
+    'frit.core.rom.optical',
+    'frit.core.types.format',
+    'hashlib',
+    'io',
+    'pytest',
+    'shutil',
+    'tests.core.formats.sega.conftest',
+    'typing',
+    'zipfile',
+    'zlib',
+)
+
+import hashlib
+import shutil
+import zlib
+
+from dataclasses import replace
+from io import BytesIO
+from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats.sega import DREAMCAST, SATURN, DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI
+from frit.core.formats.sega.dreamcast import (LibRetroDreamcastSerial, RADreamcastHash, libretro_serial,
+                                              parse_device_information, parse_system_id, retroachievements_hash)
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROM, ROMFSFile, ROMPart
+from frit.core.rom.cue import CUETrack, CUETrackType
+from frit.core.rom.iso9660 import ISO9660Image
+from frit.core.rom.optical import CDUserData, OpticalMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
+from tests.core.formats.sega.conftest import (AUDIO_SECTORS, BLOCK, BOOT_DATA, HIGH_DENSITY_LBA, RAW_SECTOR, WARNING_DATA, DreamcastSystemID,
+                                              GDTrack, SaturnSystemID, build_track, directory_records, dreamcast_boot_sector,
+                                              dreamcast_checksum, dreamcast_tracks, raw_sector, saturn_boot_sector, volume_sectors)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from pathlib import Path
+    from typing import Final
+
+    from tests.core.formats.sega.conftest import DiscWriter, GDWriter
+
+AUDIO: Final = b'\x5a' * RAW_SECTOR * AUDIO_SECTORS
+NO_BOOT_FILE: Final = 'Hashing failed: Boot executable not specified on IP.BIN'
+NOT_FOUND: Final = 'Hashing failed: Could not locate boot executable'
+UNREADABLE: Final = 'Hashing failed: Could not read boot executable'
+
+SYSTEM_ID: Final = {
+    'hardware_identifier': 'SEGA SEGAKATANA',
+    'maker_id': 'SEGA ENTERPRISES',
+    'device_information': f'{dreamcast_checksum(b"T12345N   V1.000"):04X} GD-ROM1/1',
+    'area_symbols': 'JUE',
+    'peripherals': 'E000F10',
+    'product_number': 'T12345N',
+    'version': 'V1.000',
+    'release_date': '19990909',
+    'boot_file': '1ST_READ.BIN',
+    'producer': 'SYNTHETIC',
+    'title': 'SYNTHETIC DISC',
+}
+
+
+def _ra_hash(fields: DreamcastSystemID = DreamcastSystemID(), data: bytes = BOOT_DATA) -> str:
+    '''rc_hash_dreamcast(): the MD5 of the 256-byte system ID followed by the contents of the boot file.'''
+    return hashlib.md5(dreamcast_boot_sector(fields)[:0x100] + data).hexdigest()
+
+
+def _scan(fields: DreamcastSystemID) -> bytes:
+    '''The start of a raw track 1 with the given system ID, as RetroArch reads it.'''
+    return raw_sector(0, dreamcast_boot_sector(fields))
+
+
+def _read(part: ROMPart) -> bytes:
+    part.seek(0)
+    return part.read()
+
+
+def _joined(tracks: Sequence[GDTrack]) -> bytes:
+    return b''.join(track.data for track in tracks)
+
+
+def _located(lba: int, sectors: Sequence[bytes]) -> tuple[int, CDUserData]:
+    '''A data track with 2048-byte sectors at the given LBA, as retroachievements_hash() takes it.'''
+    data = b''.join(sectors)
+    return lba, CDUserData(CUETrack(BytesIO(data), start=0, size=len(data), number=3, track_type=CUETrackType.MODE1_2048))
+
+
+def _check_disc(rom: DreamcastDisc) -> None:
+    '''Check the values all images of the default synthetic disc share.'''
+    assert rom.media is OpticalMedia.GD_ROM
+    assert rom.serial == 'T12345N'
+    assert rom.version == 'V1.000'
+    assert rom.area_symbols == 'JUE'
+    assert rom.boot_file == '1ST_READ.BIN'
+    assert rom.disc_number == (1, 1)
+    assert rom.system_id == SYSTEM_ID
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    assert rom.hashes['libretro_crc'] == 'T-12345N|serial'
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert isinstance(rom['track03'], ISO9660Image)
+    assert rom.filesystem is rom['track03']
+    assert rom.disc_regions == {
+        'single_density': (rom['track01'], rom['track02']),
+        'high_density': (rom['track03'], rom['track04'], rom['track05']),
+    }
+    assert _read(rom['track04']) == AUDIO
+
+    for filesystem, name, data in ((rom['track01'], 'WARNING.TXT', WARNING_DATA), (rom.filesystem, '1ST_READ.BIN', BOOT_DATA)):
+        file = filesystem.children[name]
+        assert isinstance(file, ROMFSFile)
+        file.seek(0)
+        assert file.read() == data
+
+    info = rom.info
+    assert info['serial'] == 'T12345N'
+    assert info['version'] == 'V1.000'
+    assert info['area_symbols'] == 'JUE'
+    assert info['disc_number'] == 1
+    assert info['disc_count'] == 1
+    assert info['boot_file'] == '1ST_READ.BIN'
+    assert info['system_id'] == SYSTEM_ID
+    assert info['tracks'] == 5
+
+
+@pytest.mark.romtest
+def test_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    path = tmp_path / 'dreamcast-synthetic.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), path)
+
+    assert DreamcastCHD.file_match(path) is FormatMatch.FULL_MATCH
+    assert DREAMCAST.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = DREAMCAST(path)
+    assert type(rom) is DreamcastCHD
+    _check_disc(rom)
+    assert sorted(rom) == ['data', 'raw', 'track01', 'track02', 'track03', 'track04', 'track05']
+    assert _read(rom['raw']) == path.read_bytes()
+    assert _read(rom['data']) == _joined(dreamcast_tracks())
+    assert rom.hashes['sha1'] == hashlib.sha1(_joined(dreamcast_tracks())).hexdigest()
+
+
+def test_gdi(write_gdi: GDWriter) -> None:
+    gdi = write_gdi(dreamcast_tracks())
+
+    assert DreamcastGDI.file_match(gdi) is FormatMatch.FULL_MATCH
+    assert DREAMCAST.file_match(gdi) is FormatMatch.FULL_MATCH
+
+    rom = DREAMCAST(gdi)
+    assert type(rom) is DreamcastGDI
+    _check_disc(rom)
+    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'raw', *(f'track{n:02}' for n in range(1, 6))]
+    assert _read(rom['raw']) == gdi.read_bytes()
+    assert rom['file02'].name == 'disc02.raw'
+    assert _read(rom['data']) == _joined(dreamcast_tracks())
+
+
+def test_cue(write_gd_cue: GDWriter) -> None:
+    cue = write_gd_cue(dreamcast_tracks())
+
+    assert DreamcastCUE.file_match(cue) is FormatMatch.FULL_MATCH
+    assert DREAMCAST.file_match(cue) is FormatMatch.FULL_MATCH
+
+    rom = DREAMCAST(cue)
+    assert type(rom) is DreamcastCUE
+    _check_disc(rom)
+    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'raw', *(f'track{n:02}' for n in range(1, 6))]
+    assert _read(rom['raw']) == cue.read_bytes()
+    assert rom['file03'].name == 'disc (Track 3).bin'
+    assert _read(rom['data']) == _joined(dreamcast_tracks())
+
+
+def test_registry_ids() -> None:
+    for kind, rom_format in (('gdi', DreamcastGDI), ('cue', DreamcastCUE), ('chd', DreamcastCHD)):
+        for alias in (f'sega-dreamcast-{kind}', f'dreamcast-{kind}', f'dc-{kind}'):
+            assert FORMAT_REGISTRY[alias] is rom_format
+
+    for alias in ('sega-dreamcast', 'dreamcast', 'dc'):
+        assert FORMAT_REGISTRY[alias] is DREAMCAST
+
+    assert DREAMCAST.META.file_extensions == frozenset({'.gdi', '.cue', '.chd'})
+
+
+def test_pregaps(write_gdi: GDWriter, write_gd_cue: GDWriter) -> None:
+    '''Extents are located by the addresses of the tracks, which include the pregaps of the high-density area.'''
+    tracks = dreamcast_tracks(pregap=3)
+    assert tracks[4].lba == HIGH_DENSITY_LBA + 30
+
+    for rom in (DreamcastGDI(write_gdi(tracks)), DreamcastCUE(write_gd_cue(tracks))):
+        _check_disc(rom)
+
+
+def test_single_track_high_density_area(write_gdi: GDWriter, write_gd_cue: GDWriter) -> None:
+    '''The boot file is read from track 3 when it is stored there, and RetroArch derives the disc suffix from track 1.'''
+    fields = DreamcastSystemID(discs=b'GD-ROM2/3')
+    tracks = dreamcast_tracks(fields, split=False)
+
+    for rom in (DreamcastGDI(write_gdi(tracks, name='Game (Disc 2)')), DreamcastCUE(write_gd_cue(tracks, name='Game (Disc 2)'))):
+        assert rom.disc_number == (2, 3)
+        assert rom.info['tracks'] == 3
+        assert rom.disc_regions['high_density'] == (rom['track03'],)
+        assert rom.hashes['retroachievements_hash'] == _ra_hash(fields)
+        assert rom.hashes['libretro_crc'] == 'T-12345N-1|serial'
+
+
+def test_cooked_tracks(write_gdi: GDWriter) -> None:
+    '''Tracks with 2048-byte sectors boot, but RetroArch only finds the hardware identifier in raw sectors.'''
+    tracks = dreamcast_tracks(raw=False)
+    rom = DreamcastGDI(write_gdi(tracks))
+
+    assert rom.serial == 'T12345N'
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    # Tracks 1 and 3 are the largest data tracks, and the earliest of them is used.
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(tracks[0].data):08X}|crc'
+
+
+def test_without_filesystems(write_gdi: GDWriter) -> None:
+    '''The filesystems are not needed to load the bootstrap, so tracks without one are exposed as raw track data.'''
+    tracks = list(dreamcast_tracks(filesystem=False))
+    tracks[0] = replace(tracks[0], data=tracks[0].data[:16 * RAW_SECTOR] + bytes(4 * RAW_SECTOR))
+    rom = DreamcastGDI(write_gdi(tracks))
+
+    assert rom.filesystem is None
+    assert isinstance(rom['track01'], CUETrack)
+    assert isinstance(rom['track03'], CUETrack)
+    assert _read(rom['track03']) == tracks[2].data
+    assert rom.hashes['retroachievements_hash'] == NOT_FOUND
+
+
+def test_audio_single_density_area(write_gdi: GDWriter) -> None:
+    '''Without a data track in the single-density area, RetroArch reads the serial number from track 3.'''
+    tracks = list(dreamcast_tracks())
+    tracks[0] = GDTrack(mode='AUDIO', lba=0, data=AUDIO)
+    rom = DreamcastGDI(write_gdi(tracks, name='Game (Disc 3)'))
+
+    assert isinstance(rom['track01'], CUETrack)
+    assert rom.hashes['libretro_crc'] == 'T-12345N-2|serial'
+
+
+def test_last_track_audio(write_gdi: GDWriter) -> None:
+    '''rcheevos reads a boot file that is not in track 3 from the last track, which cannot be read as data here.'''
+    tracks = dreamcast_tracks()
+    rom = DreamcastGDI(write_gdi((*tracks, GDTrack(mode='AUDIO', lba=tracks[4].lba + 2, data=AUDIO))))
+
+    assert rom.hashes['retroachievements_hash'] == UNREADABLE
+
+
+def test_empty_fields(write_gdi: GDWriter) -> None:
+    '''Discs with empty or nonstandard identification fields are still recognized.'''
+    fields = DreamcastSystemID(product_number=b'', version=b'', discs=b'GD-ROM', boot_file=b'', area_symbols=b'  E')
+    tracks = dreamcast_tracks(fields)
+    rom = DreamcastGDI(write_gdi(tracks))
+
+    assert rom.serial is None
+    assert rom.version is None
+    assert rom.boot_file is None
+    assert rom.area_symbols == 'E'
+    assert rom.disc_number is None
+    assert rom.info['disc_number'] is None
+    assert rom.info['disc_count'] is None
+    assert rom.hashes['retroachievements_hash'] == NO_BOOT_FILE
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(tracks[0].data):08X}|crc'
+
+
+def _other_hardware() -> tuple[GDTrack, ...]:
+    tracks = dreamcast_tracks(DreamcastSystemID(hardware_identifier=b'SEGA SEGASATURN '))
+    return tracks
+
+
+def _moved(lba: int) -> tuple[GDTrack, ...]:
+    tracks = dreamcast_tracks(split=False)
+    return (*tracks[:2], replace(tracks[2], lba=lba))
+
+
+@pytest.mark.parametrize('tracks', (
+    pytest.param(_other_hardware(), id='other-hardware'),
+    pytest.param(dreamcast_tracks()[:2], id='two-tracks'),
+    pytest.param(_moved(HIGH_DENSITY_LBA - 1), id='before-high-density-area'),
+    pytest.param(_moved(HIGH_DENSITY_LBA + 1), id='after-high-density-area-start'),
+    pytest.param((*dreamcast_tracks()[:2], GDTrack(mode='AUDIO', lba=HIGH_DENSITY_LBA, data=AUDIO)), id='audio-track-3'),
+))
+def test_not_bootable(tracks: tuple[GDTrack, ...], write_gdi: GDWriter) -> None:
+    gdi = write_gdi(tracks)
+
+    assert DreamcastGDI.file_match(gdi) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.raises(InvalidFormat, match='not a Dreamcast disc image'):
+        DreamcastGDI(gdi)
+
+
+def test_cue_without_high_density_area(write_disc: DiscWriter, write_gd_cue: GDWriter) -> None:
+    '''CUE sheets that do not mark the high-density area describe CDs, including those of other Sega consoles.'''
+    tracks = dreamcast_tracks(split=False)
+    plain = write_disc(tuple((track.mode, track.data) for track in tracks), name='plain', separate=True)
+    saturn = write_disc((('MODE1/2352', build_track(sector0=saturn_boot_sector(SaturnSystemID()))),), name='saturn')
+
+    assert DreamcastCUE.file_match(plain) is FormatMatch.BAD_STRUCTURE
+    assert DreamcastCUE.file_match(saturn) is FormatMatch.BAD_STRUCTURE
+    assert SATURN.file_match(write_gd_cue(tracks)) is FormatMatch.BAD_STRUCTURE
+
+
+def test_not_sheets(write_gdi: GDWriter, tmp_path: Path) -> None:
+    gdi = write_gdi(dreamcast_tracks())
+    missing = tmp_path / 'missing.gdi'
+    missing.write_text(gdi.read_text().replace('disc03.bin', 'missing.bin'))
+    garbage = tmp_path / 'garbage.gdi'
+    garbage.write_bytes(b'\xff\xfe not a GDI sheet')
+
+    for path in (missing, garbage, tmp_path / 'disc03.bin'):
+        assert DreamcastGDI.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('name', ('chd-cd', 'chd-dvd-zlib', 'saturn-synthetic'))
+def test_not_dreamcast_chd(name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CHD files holding a CD or a DVD rather than a GD-ROM are rejected.'''
+    path = tmp_path / f'{name}.chd'
+    shutil.copyfile(get_test_data(f'{name}.chd'), path)
+
+    assert DreamcastCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.romtest
+def test_not_saturn_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CHD files holding a GD-ROM are not loaded as CDs.'''
+    path = tmp_path / 'dreamcast-synthetic.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), path)
+
+    assert SATURN.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_gdi_in_archive(write_gdi: GDWriter, tmp_path: Path) -> None:
+    '''Track files are found next to the GDI sheet within an archive, and archives with several GDI sheets are ambiguous.
+
+       The GDI sheet is only found in archives whose other members all have the extension `.bin`.'''
+    gdi = write_gdi(dreamcast_tracks(split=False))
+    archive = tmp_path / 'disc.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.writestr('disc.gdi', gdi.read_text().replace('disc02.raw', 'disc02.bin'))
+
+        for name in ('disc01.bin', 'disc02.raw', 'disc03.bin'):
+            zf.write(tmp_path / name, name.replace('.raw', '.bin'))
+
+    assert DreamcastGDI.file_match(archive) is FormatMatch.FULL_MATCH
+    assert DreamcastGDI(archive).serial == 'T12345N'
+
+    ambiguous = tmp_path / 'ambiguous.zip'
+
+    with ZipFile(ambiguous, 'w') as zf:
+        zf.write(gdi, 'a.gdi')
+        zf.write(gdi, 'b.gdi')
+
+    assert DreamcastGDI.file_match(ambiguous) is FormatMatch.UNDETECTABLE
+
+
+def test_structure_match_without_extension(write_gdi: GDWriter, tmp_path: Path) -> None:
+    gdi = write_gdi(dreamcast_tracks()).rename(tmp_path / 'disc.txt')
+
+    assert DreamcastGDI.file_match(gdi) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_match_opened_file(write_gdi: GDWriter) -> None:
+    with open_file(write_gdi(dreamcast_tracks())) as opened:
+        assert DreamcastGDI.file_match(opened) is FormatMatch.FULL_MATCH
+
+
+def test_base_load_not_implemented(write_gdi: GDWriter) -> None:
+    with open_file(write_gdi(dreamcast_tracks())) as opened, pytest.raises(NotImplementedError):
+        DreamcastDisc._load(opened)
+
+
+@pytest.mark.parametrize('hash_type', (RADreamcastHash, LibRetroDreamcastSerial))
+def test_hashes_require_dreamcast_disc(hash_type: type[RADreamcastHash | LibRetroDreamcastSerial]) -> None:
+    with pytest.raises(TypeError, match='Dreamcast'):
+        hash_type().update(cast(ROM, object()))
+
+
+def _boot_track(volume: Sequence[bytes], *following: bytes, fields: DreamcastSystemID = DreamcastSystemID()) -> tuple[int, CDUserData]:
+    '''Track 3 holding the system ID, the given sectors 16 to 18, and the sectors following them.'''
+    return _located(HIGH_DENSITY_LBA, [dreamcast_boot_sector(fields), *([bytes(BLOCK)] * 15), *volume, *following])
+
+
+@pytest.mark.parametrize('boot_file, recorded', (
+    (b'1ST_READ.BIN', b'1ST_READ.BIN;1'),
+    (b'1ST_READ.BIN', b'1ST_READ.BIN'),
+    (b'1st_read.bin', b'1ST_READ.BIN;1'),
+    (b'\\1ST_READ.BIN', b'1ST_READ.BIN;1'),
+    (b'BOOT.BIN\tX', b'BOOT.BIN;1'),
+    (b'BOOT.BIN\0X', b'BOOT.BIN;1'),
+))
+def test_retroachievements_hash_names(boot_file: bytes, recorded: bytes) -> None:
+    '''The boot file name ends at the first whitespace or NUL byte, and is matched without regard to case or version.'''
+    fields = DreamcastSystemID(boot_file=boot_file)
+    header = dreamcast_boot_sector(fields)[:0x100]
+    files = ((b'1ST_READ.BINX', HIGH_DENSITY_LBA + 18, 1), (recorded, HIGH_DENSITY_LBA + 19, BLOCK + 1))
+    track = _boot_track(volume_sectors(HIGH_DENSITY_LBA + 18, files), b'\x01' * BLOCK, b'\x02' * BLOCK, fields=fields)
+
+    assert retroachievements_hash(header, track, None) == hashlib.md5(header + b'\x01' * BLOCK + b'\x02').hexdigest()
+
+
+def test_retroachievements_hash_last_track() -> None:
+    '''A boot file outside of track 3 is read from the last track, up to the end of that track.'''
+    header = dreamcast_boot_sector()[:0x100]
+    track = _boot_track(volume_sectors(HIGH_DENSITY_LBA + 18, ((b'1ST_READ.BIN;1', HIGH_DENSITY_LBA + 101, 3 * BLOCK),)))
+    last = _located(HIGH_DENSITY_LBA + 100, (b'\x01' * BLOCK, b'\x02' * BLOCK, b'\x03' * BLOCK))
+
+    assert retroachievements_hash(header, track, last) == hashlib.md5(header + b'\x02' * BLOCK + b'\x03' * BLOCK).hexdigest()
+    assert retroachievements_hash(header, track, None) == UNREADABLE
+    assert retroachievements_hash(header, track, _located(HIGH_DENSITY_LBA + 102, (bytes(BLOCK),))) == UNREADABLE
+    assert retroachievements_hash(header, track, _located(HIGH_DENSITY_LBA + 101, (bytes(BLOCK - 1),))) == UNREADABLE
+
+
+def test_retroachievements_hash_directories() -> None:
+    '''Directories are followed, and directories larger than a sector are read as long as the root directory is.'''
+    fields = DreamcastSystemID(boot_file=b'DIR\\BOOT.BIN')
+    header = dreamcast_boot_sector(fields)[:0x100]
+    root = HIGH_DENSITY_LBA + 18
+    # These records end within 34 bytes of the end of the sector, where rcheevos stops reading records.
+    filler = tuple((f'FILE{index:03}.DAT;1'.encode(), root, 1) for index in range(44))
+    volume = volume_sectors(root, (), ((b'DIR', root + 1, BLOCK),), root_size=2 * BLOCK)
+    first = directory_records(filler).ljust(BLOCK, b'\0')
+    second = directory_records(((b'BOOT.BIN;1', root + 3, 5),))
+    track = _boot_track(volume, first, second.ljust(BLOCK, b'\0'), b'\x07' * BLOCK, fields=fields)
+
+    assert BLOCK - 34 <= len(directory_records(filler)) <= BLOCK
+    assert retroachievements_hash(header, track, None) == hashlib.md5(header + b'\x07' * 5).hexdigest()
+
+    for name in (b'DIR\\MISSING.BIN', b'NONE\\BOOT.BIN'):
+        other = dreamcast_boot_sector(DreamcastSystemID(boot_file=name))[:0x100]
+        assert retroachievements_hash(other, track, None) == NOT_FOUND
+
+    single = _boot_track(volume_sectors(root, (), ((b'DIR', root + 1, BLOCK),)), first, second.ljust(BLOCK, b'\0'), fields=fields)
+    assert retroachievements_hash(header, single, None) == NOT_FOUND
+
+
+def test_retroachievements_hash_failures() -> None:
+    header = dreamcast_boot_sector()[:0x100]
+    root = HIGH_DENSITY_LBA + 18
+    # A record whose length extends past the end of the sector is ignored, as is a file recorded at sector 0.
+    crossing = volume_sectors(root, ())
+    records = directory_records(tuple((f'FILE{index:03}.DAT;1'.encode(), root, 1) for index in range(43)))
+    crossing[2] = (records + bytes((100,)) + bytes(33) + b'1ST_READ.BIN;1').ljust(BLOCK, b'\0')
+    assert BLOCK - 100 < len(records) < BLOCK - 34
+
+    for volume in (
+        volume_sectors(root, ((b'OTHER.BIN;1', root + 1, 1),)),
+        volume_sectors(root, ((b'1ST_READ.BIN;1', 0, 1),)),
+        [bytes(BLOCK)] * 3,
+        crossing,
+    ):
+        assert retroachievements_hash(header, _boot_track(volume, bytes(BLOCK)), None) == NOT_FOUND
+
+    assert retroachievements_hash(header, _located(HIGH_DENSITY_LBA, [bytes(BLOCK)] * 16), None) == NOT_FOUND
+    assert retroachievements_hash(header, _boot_track(volume_sectors(HIGH_DENSITY_LBA + 30, ())), None) == NOT_FOUND
+    assert retroachievements_hash(dreamcast_boot_sector(DreamcastSystemID(boot_file=b' X'))[:0x100], _boot_track(crossing), None) == NO_BOOT_FILE
+
+    empty = _boot_track(volume_sectors(root, ((b'1ST_READ.BIN;1', root + 1, 0),)), bytes(BLOCK))
+    assert retroachievements_hash(header, empty, None) == hashlib.md5(header).hexdigest()
+
+    before = _boot_track(volume_sectors(root, ((b'1ST_READ.BIN;1', 5, 1),)))
+    assert retroachievements_hash(header, before, _located(10, (bytes(BLOCK),))) == UNREADABLE
+
+
+@pytest.mark.parametrize('product_number, areas, name, expected', (
+    (b'T12345N', b'U', 'Game', 'T-12345N'),
+    (b'T12345N', b'J', 'Game (Disc 2)', 'T-12345N-1'),
+    (b'T1234567', b'U', 'Game', 'T-123456'),
+    (b'T12345678', b'U', 'Game', 'T-12345-678'),
+    (b'T1234M-50', b'E', 'Game', 'T-1234M-50'),
+    (b'T40301N 00', b'U', 'Game', 'T-40301N-00'),
+    (b'T-1234N', b'U', 'Game (Disc 3)', 'T-1234N-2'),
+    (b'T-12345N', b'U', 'Game', 'T-12345-5N'),
+    (b'T-1234-50', b'E', 'Game', 'T-1234-50'),
+    (b'HDR-0001', b'J', 'Game (Disc 2)', 'HDR-0001-1'),
+    (b'HDR-00-123', b'J', 'Game', 'HDR-0--123'),
+    (b'MK-51000', b'U', 'Game (Disc 2)', '51000-1'),
+    (b'MK-51000', b'JUE', 'Game', 'MK-51000-50'),
+    (b'MK-5100', b'JUE', 'Game', 'MK-5100'),
+    (b'MK-51053', b'JUE', 'Game', 'MK-51053'),
+    (b'MK-5100050', b'JUE', 'Game', 'MK-51000-50'),
+    (b'610-7029', b'J', 'Game (Disc 2)', '610-7029'),
+    (b'A  B \t C', b'J', 'Game', 'A-B-C'),
+))
+def test_libretro_serial(product_number: bytes, areas: bytes, name: str, expected: str) -> None:
+    '''detect_dc_game() reads the 10 bytes of the product number from offset 0x50 and the third area symbol from 0x42.'''
+    data = _scan(DreamcastSystemID(product_number=product_number, area_symbols=areas))
+
+    assert libretro_serial(data, name) == expected
+
+
+def test_libretro_serial_raw_bytes() -> None:
+    '''The product number is read as a C string, discs whose product number starts with a space or NUL byte are not
+       identified by serial number, and only space, tab, and line breaks count as trailing whitespace.'''
+    data = bytearray(_scan(DreamcastSystemID()))
+    data[0x50:0x5a] = b'610-\0XXXXX'
+    assert libretro_serial(bytes(data), 'Game') == '610-'
+    data[0x50:0x5a] = b'\f610-7\v\t\r '
+    assert libretro_serial(bytes(data), 'Game') == '610-7\v'
+
+    for start in (b' ', b'\0'):
+        data[0x50:0x5a] = start + b'610-70290'
+        assert libretro_serial(bytes(data), 'Game') is None
+
+
+def test_libretro_serial_requires_magic() -> None:
+    data = _scan(DreamcastSystemID())
+
+    assert libretro_serial(dreamcast_boot_sector(), 'Game') is None
+    assert libretro_serial(data[:0x59], 'Game') is None
+    assert libretro_serial(b'', 'Game') is None
+
+
+@pytest.mark.parametrize('value, expected', (
+    ('D018 GD-ROM1/1', (1, 1)),
+    ('8B40 GD-ROM2/3', (2, 3)),
+    ('GD-ROM10/12', (10, 12)),
+    ('8B40 GD-ROM2/', None),
+    ('8B40 CD-ROM1/1', None),
+    ('', None),
+))
+def test_parse_device_information(value: str, expected: tuple[int, int] | None) -> None:
+    assert parse_device_information(value) == expected
+
+
+def test_parse_system_id() -> None:
+    assert parse_system_id(dreamcast_boot_sector()) == SYSTEM_ID
+    assert parse_system_id(dreamcast_boot_sector(DreamcastSystemID(area_symbols=b'J E')))['area_symbols'] == 'JE'
+
+    for data in (dreamcast_boot_sector()[:0xff], dreamcast_boot_sector(DreamcastSystemID(hardware_identifier=b'SEGA SEGASATURN '))):
+        with pytest.raises(ValueError, match='SEGA SEGAKATANA'):
+            parse_system_id(data)
