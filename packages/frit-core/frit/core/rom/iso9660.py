@@ -19,6 +19,14 @@
    stream are rejected when the directory is listed, but file extents outside it are
    accepted, and reading data from them raises ValueError.
 
+   A filesystem may be recorded in a session or area that does not start at the
+   beginning of the disc, such as the high-density area of a GD-ROM. Its volume
+   descriptors are then located relative to the start of that session, while the
+   locations of its extents remain relative to the start of the disc, as ECMA-119
+   section 6.1.2 numbers logical sectors from the start of the volume. Such a
+   filesystem is read by providing a stream covering the disc from its start, and
+   the offset of the session within it.
+
    This module intentionally does not use libarchive through frit.native.archive,
    even though it can read ISO 9660 images:
 
@@ -97,12 +105,18 @@ class ISO9660Image(_Stream, ROMFSImage):
        SUSP continuation areas followed from one System Use field are limited in
        number and total size, and a RuntimeWarning is issued when a limit is reached.
        Only cooked filesystem sectors are accepted (not raw CD sector framing).
+
+       `session_start` is the byte offset within the stream of the start of the
+       session holding the volume descriptors, as described in the module docstring.
+       It must be a multiple of 2048, or ValueError is raised.
     '''
     FORMAT: ClassVar[str] = 'ISO 9660'
 
     __slots__ = ('_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_volume_sequence', '_primary_root')
 
-    def __init__(self: Self, file: ROBinary) -> None:
+    def __init__(self: Self, file: ROBinary, *, session_start: int = 0) -> None:
+        if session_start < 0 or session_start % 0x800:
+            raise ValueError('Invalid ISO 9660 session start')
         size = file.seek(0, 2)
         super().__init__(file, (_Extent(start=0, size=size),), '')
         self._warned: set[str] = set()
@@ -111,7 +125,7 @@ class ISO9660Image(_Stream, ROMFSImage):
         joliet = None
         # Volume descriptors always occupy 2048-byte logical sectors, irrespective
         # of the logical block size used for extents.
-        for offset in range(0x8000, size, 0x800):
+        for offset in range(session_start + 0x8000, size, 0x800):
             descriptor = self._at(offset, 0x800)
             identifier = descriptor[1:6]
             if identifier == b'CDW02':
