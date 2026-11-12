@@ -65,7 +65,7 @@ def _looks_like_intellivision(data: bytes) -> bool:
 class Intellivision(
     FlatROM,
     name='Mattel Intellivision Cartridge Dump',
-    id='mattel-intellivision',
+    id='mattel-intellivision-raw',
     aliases=frozenset({
         'intellivision',
         'intv',
