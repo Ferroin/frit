@@ -101,8 +101,9 @@ class Intellivision(
        FormatMatch.HEURISTIC_MATCH if the check passes. Dumps of
        cartridges with 16-bit ROMs are not detected.
 
-       Images in the Intellicart format, which use the `.rom` extension
-       and record where their parts are mapped, are not supported.'''
+       Images in the Intellicart and Cuttle Cart 3 formats, which use
+       the `.rom` extension and record where their parts are mapped,
+       are handled by the Intellicart and CuttleCart3 classes.'''
     __slots__ = ()
 
     @classmethod

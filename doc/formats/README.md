@@ -73,6 +73,8 @@ can be found by following the link for that format in the table below. Formats t
 | [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
+| [Mattel Intellivision Cuttle Cart 3 image](./rom/mattel.md#mattel-intellivision-cuttle-cart-3-image) | ✔ | ❌ |
+| [Mattel Intellivision Intellicart image](./rom/mattel.md#mattel-intellivision-intellicart-image) | ✔ | ❌ |
 | [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
