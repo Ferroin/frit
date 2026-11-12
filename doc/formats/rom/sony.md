@@ -6,7 +6,7 @@
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
-- **Format ID**: `sony-playstation-cue`
+- **Format ID**: `sony-playstation-1-cue`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
@@ -17,8 +17,8 @@ boot executable are parsed.
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
-- **Format ID**: `sony-playstation-cue`
+- **File Extensions**: `.chd`
+- **Format ID**: `sony-playstation-1-chd`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
