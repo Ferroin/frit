@@ -25,8 +25,8 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-mega-cd-cue`
 
-Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
-well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
+not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
 
 ## Sega CD / Mega CD disc images in CHD format
 
@@ -36,8 +36,8 @@ well as basic system ID and disc ID structure, is parsed.
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
 
-Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
-well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
+not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
 
 ## Sega CD / Mega CD disc images in ISO format
 
