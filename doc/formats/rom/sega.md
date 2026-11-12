@@ -58,21 +58,41 @@ size. Filename structure and most header fields that look correct are parsed.
 
 ## Sega Dreamcast disc image in GDI format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.gdi`
+- **Format ID**: `sega-dreamcast-gdi`
+
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
+bootstrap including a system ID starting with `SEGA SEGAKATANA`. Filename structure and the fields in the system ID are parsed. MIL-CD
+images are not GD-ROM images, and are not supported.
 
 ## Sega Dreamcast disc image in BIN/CUE format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.cue`
+- **Format ID**: `sega-dreamcast-cue`
+
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
+bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CUE sheet must mark the start of the high-density area with a remark of
+`REM HIGH-DENSITY AREA`, as Redump and chdman do. Filename structure and the fields in the system ID are parsed. MIL-CD images are not
+GD-ROM images, and are not supported.
 
 ## Sega Dreamcast disc image in CHD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.chd`
+- **Format ID**: `sega-dreamcast-chd`
+
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
+bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as created by `chdman createcd` from a GDI
+or Redump CUE image. Filename structure and the fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not
+supported.
 
 ## Sega Game Gear cartridge dump
 

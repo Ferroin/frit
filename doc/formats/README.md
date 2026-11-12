@@ -125,9 +125,9 @@ can be found by following the link for that format in the table below. Formats t
 | [Sega CD / Mega CD disk images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disk-images-in-bincue-format) | ✔ | ❌ |
 | [Sega CD / Mega CD disk images in CHD format](./rom/sega.md#sega-cd--mega-cd-disk-images-in-chd-format) | ✔ | ✔ |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
-| [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ❌ | — |
-| [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ❌ | — |
-| [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ❌ | — |
+| [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ❌ |
+| [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
+| [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Game Gear cartridge dump](./rom/sega.md#sega-game-gear-cartridge-dump) | ✔ | ✔ |
 | [Sega Genesis / Mega Drive / Pico cartridge dump](./rom/sega.md#sega-genesis--mega-drive--pico-cartridge-dump) | ✔ | ✔ |
 | [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✔ | ✔ |
