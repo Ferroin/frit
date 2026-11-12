@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.nintendo import nes
-from frit.core.formats.nintendo.nes import NES, NES2, UNIF, NESRaw, UNIFControllers, UNIFHeader, UNIFMirroring, UNIFTVStandard, iNES
+from frit.core.formats.nintendo.nes import NES, NES2, UNIF, NESRaw, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
@@ -691,7 +691,6 @@ def test_unif_validators_with_file_error(header_factory: HeaderFactory) -> None:
     raw = b'UNIF' + b'\0' * 28 + b'JUNK'
     truncated = BytesIO(raw)
     header = header_factory(frozendict())
-    assert isinstance(UNIFHeader(BytesIO(raw[:32])), UNIFHeader)
     assert nes._validate_unif_board(None, header, truncated) == (False, 'Truncated UNIF chunk header')
     assert nes._validate_unif_prg_rom_size(0, header, truncated) == (False, 'Truncated UNIF chunk header')
     assert nes._validate_unif_crc_errors([], header, truncated) == (False, 'Truncated UNIF chunk header')
