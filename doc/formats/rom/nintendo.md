@@ -172,7 +172,7 @@ size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 head
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated from other GameBoy /
 GameBoy Color ROMs by the value of the CGB flag in the header not indicating that the game only supports GameBoy Color hardware or supports
-enhancements on a GameBoy Color. ROMs must be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+enhancements on a GameBoy Color. ROMs must be between 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
 
 ## Nintendo GameBoy cartridge dump (CGB supported)
 
@@ -184,7 +184,7 @@ enhancements on a GameBoy Color. ROMs must be betwen 32 kiB and 8 MiB in size. F
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated from other GameBoy /
 GameBoy Color ROMs by the value of the CGB flag in the header indicating that the game supports enhancements on a GameBoy Color. ROMs must
-be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+be between 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
 
 ## Nintendo GameBoy Color cartridge dump
 
@@ -195,7 +195,7 @@ be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header f
 - **Format ID**: `nintendo-gameboy-color`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, and the CGB flag to mark the ROM as
-only supporting GameBoy Color hardware.  ROMs must be betwen 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+only supporting GameBoy Color hardware.  ROMs must be between 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
 
 ## Nintendo GameBoy Advance cartridge dump
 
@@ -278,7 +278,7 @@ power of two in size. Filename structure and all internal header fields are pars
 
 Internal header detection requires the map mode in the header to match the location of the header within the file, requires the reset vector
 to point to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to be greater than or equal to the actual file
-size, and requires the specifeied ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename
+size, and requires the specified ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename
 structure and most header fields are parsed.
 
 ## Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
@@ -292,5 +292,5 @@ structure and most header fields are parsed.
 Copier header detection requires the reported ROM size to be correct, and requires all padding bytes and magic numbers to be correct. Internal
 header detection requires the map mode in the header to match the location of the header within the file, requires the reset vector to point
 to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to be greater than or equal to the actual file size minus
-the copier header, and requires the specifeied ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be exactly 512 bytes larger than
+the copier header, and requires the specified ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be exactly 512 bytes larger than
 an exact multiple of 8 kiB between 32 kiB and 16 MiB in size. Filename structure and most header fields are parsed.
