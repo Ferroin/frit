@@ -6,12 +6,6 @@
 - **Support Planned**: Yes
 - **File Extensions**: `.neo`
 
-## SNK Neo Geo CD disc image in ISO format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
-
 ## SNK Neo Geo CD disc image in BIN/CUE format
 
 - **Supported**: No

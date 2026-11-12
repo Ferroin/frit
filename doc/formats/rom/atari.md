@@ -106,9 +106,3 @@ are parsed.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
-
-## Atari Jaguar CD disc image in ISO format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
