@@ -234,7 +234,7 @@ only supporting GameBoy Color hardware.  ROMs must be between 32 kiB and 8 MiB i
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gba`, `.agb`
-- **Format ID**: `nintendo-gameoby-advance`
+- **Format ID**: `nintendo-gameboy-advance`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, as well as requiring that byte
 0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs must be between 1 kiB and 64 MiB in
