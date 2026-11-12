@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Loading of CD and GD-ROM images in BIN/CUE, CHD, and GDI formats for disc-based ROM formats.
+'''Loading of CD and GD-ROM images in BIN/CUE, CHD, GDI, and ISO formats for disc-based ROM formats.
 
    The loaders in this module only locate and open the tracks of a disc image. Checking that the tracks have the
    structure a particular platform needs is left to the ROM format using them.'''
@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 from .base import ROMFile
 from .chd.cd import CHDCD
 from .chd.content import open_chd
-from .cue import CUESheet, CUETrackType
+from .cue import CUESheet, CUETrack, CUETrackType
 from .gdi import GDISheet
 from ..file import open_file
 from ..file.node import Archive
@@ -44,13 +44,13 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from .base import ROMPart
-    from .cue import CUETrack
     from ..file import FileObjectInfo
     from ..types.file import ROBinary
 
 # CUE and GDI sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
 MAX_CUE_SIZE: Final = 0x10_0000
 CHD_MAGIC: Final = b'MComprHD'
+ISO_SECTOR_SIZE: Final = 0x800
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -185,4 +185,35 @@ def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
         tracks=view.tracks,
         libretro_source=str(file.path),
         lbas=view.lbas,
+    )
+
+
+def load_iso(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
+    '''Load an ISO image of a single data track with 2048-byte sectors, holding only the user data of each sector.
+
+       The image is exposed as track 1 of the given type, which must be one of the types with 2048-byte sectors,
+       starting at logical block address 0. Since an ISO image holds no sector headers, the type of the track is not
+       recorded in the image, and is given by the caller from the type the platform requires. The files of the
+       source are the image itself.
+
+       Raises ValueError, OSError, or a FRITException if the file is empty or not a whole number of sectors.'''
+    if track_type.sector_size != ISO_SECTOR_SIZE:
+        raise ValueError(f'{track_type} tracks cannot be stored in ISO images')
+
+    size = file.file.seek(0, 2)
+    file.file.seek(0)
+
+    if not size or size % ISO_SECTOR_SIZE:
+        raise ValueError('File is not a whole number of 2048-byte sectors')
+
+    name = file.path.name
+    track = CUETrack(file.file, start=0, size=size, number=1, track_type=track_type, file_name=name)
+
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=name),
+        files=frozendict({name: file.file}),
+        separate_files=False,
+        tracks=(track,),
+        libretro_source=str(file.path),
+        lbas=(0,),
     )
