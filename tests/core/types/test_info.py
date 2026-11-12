@@ -98,6 +98,7 @@ def test_info_formats() -> None:
     '''YAML and JSON MUST describe the same recursively normalized metadata.'''
     info = _Info()
     expected = {'label': 'example', 'nested': ['0x616263', 'None']}
+    assert info.serializable_info == expected
     assert json.loads(info.json) == expected
     assert yaml.safe_load(info.yaml) == expected
 
