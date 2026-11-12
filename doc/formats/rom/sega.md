@@ -26,7 +26,7 @@ size. Filename structure and most header fields that look correct are parsed.
 - **Format ID**: `sega-mega-cd-cue`
 
 Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
-well as basic systemd ID and disc ID structure, is parsed.
+well as basic system ID and disc ID structure, is parsed.
 
 ## Sega CD / Mega CD disk images in CHD format
 
@@ -37,7 +37,7 @@ well as basic systemd ID and disc ID structure, is parsed.
 - **Format ID**: `sega-mega-cd-chd`
 
 Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
-well as basic systemd ID and disc ID structure, is parsed.
+well as basic system ID and disc ID structure, is parsed.
 
 ## Sega CD / Mega CD boot firmware image
 
@@ -102,7 +102,7 @@ supported.
 - **File Extensions**: `.gg`, `.rom`, `.bin`
 - **Format ID**: `sega-game-gear`
 
-Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC aand Codemasters headers are also supported. ROMs
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers are also supported. ROMs
 must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed.
 
 ## Sega Genesis / Mega Drive / Pico cartridge dump
@@ -130,7 +130,7 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
 - **Format ID**: `sega-master-system-modern`
 
-Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC aand Codemasters headers are also supported. ROMs
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers are also supported. ROMs
 must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed. This format almost exclusively
 covers ‘export’ games. Japanese Master System and Mark III games almost exclusively lacked the internal header, and are instead covered
 by the `sega-master-system-legacy` format. Many commercial releases have bad data in multiple header fields.
@@ -155,7 +155,7 @@ Master System / Mark III dumps that lack the internal header, and Master System 
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-saturn-cue`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an an IPL block including a system ID starting with
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
 `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
 ## Sega Saturn disc image in CHD format
@@ -163,10 +163,10 @@ Disc structure detection requires that track 1 is a Mode 1 data track starting w
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
-- **Format ID**: `sega-saturn-cue`
+- **File Extensions**: `.chd`
+- **Format ID**: `sega-saturn-chd`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an an IPL block including a system ID starting with
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
 `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
 ## Sega SG-1000 / SC-3000 raw cartridge dump
