@@ -377,3 +377,20 @@ def test_dsi_regions(flags: int, expected: list[str], header_factory: HeaderFact
 def test_device_capacity(value: int, expected: int, header_factory: HeaderFactory) -> None:
     '''The device capacity MUST be 128 KiB shifted left by the field value.'''
     assert ds._parse_device_capacity(header_factory(frozendict({'Device Capacity': value}))) == expected
+
+
+@pytest.mark.parametrize('cls, extensions', (
+    (NintendoDS, {'.nds', '.srl'}),
+    (NintendoDSi, {'.dsi', '.nds', '.ndsi', '.srl'}),
+    (NintendoDSiDigital, {'.dsi', '.nds', '.srl'}),
+))
+def test_file_extensions(cls: type[FlatROM], extensions: set[str]) -> None:
+    '''Each format MUST be matched by its documented file extensions.'''
+    assert cls.META.file_extensions == extensions
+
+
+def test_dsi_extension(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''DSi titles with the .dsi extension MUST fully match.'''
+    for name, cls in (('synthetic-dsi.nds', NintendoDSi), ('synthetic-dsiware.nds', NintendoDSiDigital)):
+        path = _write(tmp_path, get_test_data(name).read_bytes(), 'test.dsi')
+        assert cls.file_match(path) == FormatMatch.FULL_MATCH
