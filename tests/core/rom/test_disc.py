@@ -4,7 +4,8 @@
 '''Tests for frit.core.rom.disc
 
    The CUE sheets used here follow the CUE sheet syntax described by the CDRWIN user guide, as for
-   tests/core/rom/test_cue.py. The CHD cases reuse the CHD test data described in tests/data/chd.md.'''
+   tests/core/rom/test_cue.py, and the GDI sheets the syntax described for tests/core/rom/test_gdi.py. The CHD cases
+   reuse the CHD test data described in tests/data/chd.md and tests/data/dreamcast.md.'''
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue
+from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -66,6 +67,7 @@ def test_load_cue(tmp_path: Path) -> None:
         assert source.separate_files
         assert [track.number for track in source.tracks] == [1]
         assert source.libretro_source == str(tmp_path / 'disc.bin')
+        assert source.lbas == (0,)
 
 
 def test_load_cue_latin1(tmp_path: Path) -> None:
@@ -110,6 +112,53 @@ def test_load_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
         assert not source.separate_files
         assert len(source.files) == len(source.tracks)
         assert source.libretro_source == str(path)
+        assert len(source.lbas) == len(source.tracks)
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a GD-ROM'):
+        load_chd(opened, gd_rom=True)
+
+
+@pytest.mark.romtest
+def test_load_gd_rom_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    path = tmp_path / 'gd.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), path)
+
+    with open_file(path) as opened:
+        source = load_chd(opened, gd_rom=True)
+
+        assert [track.number for track in source.tracks] == [1, 2, 3, 4, 5]
+        assert source.lbas == (0, 20, 45000, 45020, 45024)
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a CD'):
+        load_chd(opened)
+
+
+def test_load_gdi(tmp_path: Path) -> None:
+    '''RetroArch reads the serial number from the first track of a GDI sheet that is not an audio track.'''
+    (tmp_path / 'track01.raw').write_bytes(b'\x01' * _SECTOR)
+    (tmp_path / 'track02.bin').write_bytes(b'\x02' * _SECTOR)
+    gdi = tmp_path / 'disc.gdi'
+    gdi.write_text('2\n1 0 0 2352 track01.raw 0\n2 45000 4 2352 track02.bin 0\n')
+
+    with open_file(gdi) as opened:
+        source = load_gdi(opened)
+
+        assert source.raw.read() == gdi.read_bytes()
+        assert list(source.files) == ['track01.raw', 'track02.bin']
+        assert source.separate_files
+        assert [track.number for track in source.tracks] == [1, 2]
+        assert source.lbas == (0, 45000)
+        assert source.libretro_source == str(tmp_path / 'track02.bin')
+
+    gdi.write_text('1\n1 0 0 2352 track01.raw 0\n')
+
+    with open_file(gdi) as opened:
+        assert load_gdi(opened).libretro_source == str(tmp_path / 'track01.raw')
+
+    gdi.write_bytes(b'1\n1 0 0 2352 track01.raw 0\n'.ljust(MAX_CUE_SIZE + 1, b'\n'))
+
+    with open_file(gdi) as opened, pytest.raises(ValueError, match='too large to be a GDI sheet'):
+        load_gdi(opened)
 
 
 def test_load_chd_rejects_other_files(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

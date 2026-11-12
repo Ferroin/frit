@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Loading of CD images in BIN/CUE and CHD formats for disc-based ROM formats.
+'''Loading of CD and GD-ROM images in BIN/CUE, CHD, and GDI formats for disc-based ROM formats.
 
    The loaders in this module only locate and open the tracks of a disc image. Checking that the tracks have the
    structure a particular platform needs is left to the ROM format using them.'''
@@ -17,6 +17,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',
     'frit.core.rom.cue',
+    'frit.core.rom.gdi',
     'frit.core.types.exceptions',
     'frit.core.types.frozen',
     'pathlib',
@@ -31,13 +32,15 @@ from typing import TYPE_CHECKING
 from .base import ROMFile
 from .chd.cd import CHDCD
 from .chd.content import open_chd
-from .cue import CUESheet
+from .cue import CUESheet, CUETrackType
+from .gdi import GDISheet
 from ..file import open_file
 from ..file.node import Archive
 from ..types.exceptions import FRITException
 from ..types.frozen import frozendict
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Final, Self
 
     from .base import ROMPart
@@ -45,7 +48,7 @@ if TYPE_CHECKING:
     from ..file import FileObjectInfo
     from ..types.file import ROBinary
 
-# CUE sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
+# CUE and GDI sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
 MAX_CUE_SIZE: Final = 0x10_0000
 CHD_MAGIC: Final = b'MComprHD'
 
@@ -57,16 +60,18 @@ class DiscSource:
        `raw` is the unpatched file the image was loaded from. `files` maps the names of the files holding the track
        data to their data, in the order they are used, and `separate_files` indicates whether those are files
        separate from the one the image was loaded from. `libretro_source` is the name of the file RetroArch reads
-       track 1 from.'''
+       the serial number from. `lbas` holds the logical block address of each track, in the same order as
+       `tracks`, as described for the module that read the image.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
     tracks: tuple[CUETrack, ...]
     libretro_source: str
+    lbas: tuple[int, ...]
 
 
 class SiblingFiles(Mapping[str, 'ROBinary']):
-    '''Lazily opened files next to a CUE sheet, keyed by the names used in the sheet.
+    '''Lazily opened files next to a CUE or GDI sheet, keyed by the names used in the sheet.
 
        Files are kept in the order they are first opened. Files that cannot be opened raise KeyError.'''
     __slots__ = ('__directory', '__files')
@@ -103,10 +108,25 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
        not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` are rejected without being parsed.
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet.'''
+    return _load_sheet(file, CUESheet, 'CUE')
+
+
+def load_gdi(file: FileObjectInfo) -> DiscSource:
+    '''Load the tracks of a GD-ROM image from a GDI sheet opened by frit.core.file.open_file().
+
+       The files named by the GDI sheet are found, and the sheet is decoded, as described for load_cue(). GDI
+       sheets larger than `MAX_CUE_SIZE` are rejected without being parsed.
+
+       Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable GDI sheet.'''
+    return _load_sheet(file, GDISheet, 'GDI')
+
+
+def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISheet], description: str) -> DiscSource:
+    '''Load the tracks described by a sheet of the given type, as described for load_cue().'''
     size = file.file.seek(0, 2)
 
     if size > MAX_CUE_SIZE:
-        raise ValueError('File is too large to be a CUE sheet')
+        raise ValueError(f'File is too large to be a {description} sheet')
 
     if isinstance(file.node, Archive) and file.node.default_member is not None:
         directory = file.node.path / Path(file.node.default_member).parent
@@ -117,30 +137,36 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
 
     try:
         file.file.seek(0)
-        sheet = CUESheet(file.file, files=files, name=file.path.name)
+        sheet = sheet_type(file.file, files=files, name=file.path.name)
     except UnicodeDecodeError:
         file.file.seek(0)
-        sheet = CUESheet(file.file, files=files, name=file.path.name, encoding='latin-1')
+        sheet = sheet_type(file.file, files=files, name=file.path.name, encoding='latin-1')
 
     file.file.seek(0)
+    first = sheet.tracks[0]
+
+    if isinstance(sheet, GDISheet):
+        # RetroArch reads the first track of a GDI sheet that is not an audio track.
+        first = next((track for track in sheet.tracks if track.track_type is not CUETrackType.AUDIO), first)
 
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=frozendict(files),
         separate_files=True,
         tracks=sheet.tracks,
-        libretro_source=str(files.path(sheet.tracks[0].file_name)),
+        libretro_source=str(files.path(first.file_name)),
+        lbas=sheet.lbas,
     )
 
 
-def load_chd(file: FileObjectInfo) -> DiscSource:
-    '''Load the tracks of a CD image in MAME CHD format, as created by `chdman createcd`.
+def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
+    '''Load the tracks of a CD image in MAME CHD format, as created by `chdman createcd`, or of a GD-ROM image if `gd_rom`.
 
        CHD files with a parent CHD are not supported. The files of the source are the track data as `chdman
        extractcd` would write it, with one BIN file per track.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a CHD file
-       containing a CD.'''
+       containing a CD, or a GD-ROM if `gd_rom`.'''
     file.file.seek(0)
 
     if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
@@ -149,8 +175,8 @@ def load_chd(file: FileObjectInfo) -> DiscSource:
     file.file.seek(0)
     view = open_chd(file.file, name=file.path.name)
 
-    if not isinstance(view, CHDCD):
-        raise ValueError('CHD file does not contain a CD')
+    if not isinstance(view, CHDCD) or view.gd_rom is not gd_rom:
+        raise ValueError(f'CHD file does not contain a {"GD-ROM" if gd_rom else "CD"}')
 
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
@@ -158,4 +184,5 @@ def load_chd(file: FileObjectInfo) -> DiscSource:
         separate_files=False,
         tracks=view.tracks,
         libretro_source=str(file.path),
+        lbas=view.lbas,
     )
