@@ -17,27 +17,33 @@ to fix their ROM header.
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
 size. Filename structure and most header fields that look correct are parsed.
 
-## Sega CD / Mega CD disk images in BIN/CUE format
+## Sega CD / Mega CD disc images in BIN/CUE format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Disk structure
+- **Detection**: Disc structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-mega-cd-cue`
 
 Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
 well as basic system ID and disc ID structure, is parsed.
 
-## Sega CD / Mega CD disk images in CHD format
+## Sega CD / Mega CD disc images in CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
-- **Detection**: Disk structure
+- **Detection**: Disc structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
 
 Detection requires that track 1 is a Mode 1 data track that starts with either `SEGADISCSYSTEM` or `SEGADATADISC`. Filename structure, as
 well as basic system ID and disc ID structure, is parsed.
+
+## Sega CD / Mega CD disc images in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
 
 ## Sega CD / Mega CD boot firmware image
 
@@ -168,6 +174,12 @@ Disc structure detection requires that track 1 is a Mode 1 data track starting w
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
 `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+## Sega Saturn disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
 
 ## Sega SG-1000 / SC-3000 raw cartridge dump
 

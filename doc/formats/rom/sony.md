@@ -24,6 +24,12 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
 boot executable are parsed.
 
+## Sony PlayStation disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
 ## Sony PlayStation disc image in PBP format
 
 - **Supported**: No

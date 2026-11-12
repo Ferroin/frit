@@ -21,3 +21,9 @@ are parsed.
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
 are parsed.
+
+## 3DO Interactive Multiplayer disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
