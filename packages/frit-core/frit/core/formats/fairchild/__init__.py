@@ -12,10 +12,13 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from .channel_f import ChannelF
+from .videocart import Videocart, VideocartHeader
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
     'ChannelF',
+    'Videocart',
+    'VideocartHeader',
 )
