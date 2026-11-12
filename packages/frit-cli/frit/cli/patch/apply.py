@@ -72,6 +72,8 @@ def apply(
 ) -> None:
     '''Apply a patch to a file.
 
+       On success, this command prints nothing to standard output.
+
        Apply PATCHFILE to INPUTFILE and write the result to OUTPUTFILE.
        OUTPUTFILE must not already exist.
 

@@ -96,6 +96,8 @@ def convert(
 ) -> None:
     '''Convert a ROM file from one format to another.
 
+       On success, this command prints nothing to standard output.
+
        Converts INPUTFILE to the format specified by OUTPUTFORMAT, and writes
        the result to OUTPUTFILE.
 

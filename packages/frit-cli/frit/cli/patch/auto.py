@@ -91,6 +91,8 @@ def auto_apply(
 ) -> None:
     '''Automatically apply patches.
 
+       On success, this command prints nothing to standard output.
+
        Detect patches for INPUTFILE, apply them, and then write the result to OUTPUTFILE.
        OUTPUTFILE must not already exist.
 

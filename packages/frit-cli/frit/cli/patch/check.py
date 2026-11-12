@@ -61,6 +61,8 @@ def check(
 ) -> None:
     '''Check if a patch can be applied to a file.
 
+       On success, this command prints nothing to standard output.
+
        This performs verification of INPUTFILE based on information
        embedded in PATCHFILE (usually this checks the size and checksum
        of the file).
