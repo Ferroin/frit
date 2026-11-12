@@ -26,7 +26,7 @@ import click
 from .util import ROM_ID_TYPE, get_rom
 from .._group import Group
 from ..patch.util import PATCH_ID_TYPE
-from ..util import ExitStatus, log_message
+from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -96,7 +96,7 @@ def dump(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.yaml)
+    emit_output(rom.serializable_info, rom.yaml)
 
 
 @click.command()
@@ -146,8 +146,9 @@ def crc(
 ) -> None:
     '''Print the CRC32 of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -163,7 +164,7 @@ def crc(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['crc32'])
+    emit_output(rom.hashes['crc32'], rom.hashes['crc32'])
 
 
 @click.command()
@@ -213,8 +214,9 @@ def md5(
 ) -> None:
     '''Print the MD5 hash of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -230,7 +232,7 @@ def md5(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['md5'])
+    emit_output(rom.hashes['md5'], rom.hashes['md5'])
 
 
 @click.command()
@@ -280,8 +282,9 @@ def sha1(
 ) -> None:
     '''Print the SHA-1 of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -297,7 +300,7 @@ def sha1(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['sha1'])
+    emit_output(rom.hashes['sha1'], rom.hashes['sha1'])
 
 
 @click.command()
@@ -347,8 +350,9 @@ def sha256(
 ) -> None:
     '''Print the SHA-256 of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -364,7 +368,7 @@ def sha256(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['sha256'])
+    emit_output(rom.hashes['sha256'], rom.hashes['sha256'])
 
 
 @click.command()
@@ -414,8 +418,9 @@ def rahash(
 ) -> None:
     '''Print the RetroAchievements hash of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
 
@@ -438,7 +443,7 @@ def rahash(
         log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    click.echo(rom.hashes['retroachievements_hash'])
+    emit_output(rom.hashes['retroachievements_hash'], rom.hashes['retroachievements_hash'])
 
 
 @click.command()
@@ -488,8 +493,9 @@ def lrid(
 ) -> None:
     '''Print the libretro ID of a ROM.
 
-       The value is printed as a raw, unquoted string on a line by
-       itself, so it is not interpreted as YAML.
+       In the legacy output format, the value is printed as a raw,
+       unquoted string on a line by itself, so it is not interpreted as
+       YAML. Other output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -505,7 +511,7 @@ def lrid(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
-    click.echo(rom.hashes['libretro_crc'])
+    emit_output(rom.hashes['libretro_crc'], rom.hashes['libretro_crc'])
 
 
 def cb(ctx: click.Context) -> None:

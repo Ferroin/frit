@@ -29,7 +29,7 @@ from frit.core.types.format import FormatMatch
 
 from .util import ROM_ID_TYPE
 from .._group import Group
-from ..util import ExitStatus, dump_yaml, log_message
+from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -53,7 +53,8 @@ def format_list(
     if aliases:
         formats |= set(FORMAT_REGISTRY.aliases.keys())
 
-    click.echo(dump_yaml(sorted(tuple(formats))))
+    output = sorted(tuple(formats))
+    emit_output(output, dump_yaml(output))
 
 
 @click.command('info')
@@ -68,7 +69,8 @@ def format_info(
         log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    click.echo(FORMAT_REGISTRY[format_id].META.yaml)
+    meta = FORMAT_REGISTRY[format_id].META
+    emit_output(meta.serializable_info, meta.yaml)
 
 
 @click.command()
@@ -117,9 +119,8 @@ def detect(
 
     if not quiet:
         if detected:
-            click.echo(dump_yaml({
-                x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected
-            }))
+            output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
+            emit_output(output, dump_yaml(output))
         else:
             log_message(_LOGGER, logging.ERROR, f'No known ROM formats detected for {romfile}')
 

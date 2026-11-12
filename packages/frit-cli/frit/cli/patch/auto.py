@@ -29,7 +29,7 @@ from frit.core.file.tempfile import SpooledCompressedTempFile
 from frit.core.util import copy_file_data
 
 from .._group import Group
-from ..util import ExitStatus, dump_yaml, log_message, new_output
+from ..util import ExitStatus, dump_yaml, emit_output, log_message, new_output
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
@@ -57,7 +57,8 @@ def auto_list(
        softpatching of INPUTFILE and prints a list of those patches in
        the order they would be applied.'''
     autopatches = get_autopatches(inputfile)
-    click.echo(dump_yaml([str(x) for x in autopatches]))
+    output = [str(x) for x in autopatches]
+    emit_output(output, dump_yaml(output))
 
 
 @click.command('apply')

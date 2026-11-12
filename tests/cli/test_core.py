@@ -8,17 +8,21 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.core',
+    'json',
     'frit.core.version',
     'logging.config',
     'pytest',
     'typing',
+    'yaml',
 )
 
+import json
 import logging.config
 
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 
 from click.testing import CliRunner
 
@@ -80,3 +84,32 @@ def test_lazy_commands() -> None:
     assert result.exit_code == 0, result.output
     for name in ('help', 'patch', 'rom', 'version'):
         assert f'\n  {name} ' in result.output
+
+
+@pytest.mark.parametrize(('arguments', 'expected'), (
+    ((), f'frit {VERSION}\n'),
+    (('--output-format', 'legacy'), f'frit {VERSION}\n'),
+    (('--output-format', 'YAML'), f"--- 'frit {VERSION}'\n...\n"),
+    (('--output-format', 'json'), json.dumps(f'frit {VERSION}') + '\n'),
+    (('--output-format', 'json-terse'), json.dumps(f'frit {VERSION}') + '\n'),
+))
+def test_output_format(arguments: tuple[str, ...], expected: str) -> None:
+    '''The global output format option MUST default to legacy and apply to subcommand output.'''
+    result = CliRunner().invoke(CLI, (*arguments, 'version'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == expected
+
+
+def test_output_format_structured() -> None:
+    '''Structured output in every format MUST describe the same data as the legacy YAML output.'''
+    legacy = yaml.safe_load(CliRunner().invoke(CLI, ('rom', 'format', 'list')).stdout)
+    for output_format, load in (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)):
+        result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'format', 'list'))
+        assert result.exit_code == 0, result.output
+        assert load(result.stdout) == legacy
+
+
+def test_output_format_invalid() -> None:
+    '''Unsupported output formats MUST be rejected.'''
+    result = CliRunner().invoke(CLI, ('--output-format', 'toml', 'version'))
+    assert result.exit_code == 2

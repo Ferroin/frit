@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
+    'frit.cli.util',
     'frit.core.types.frozen',
     'logging.config',
     'typing',
@@ -22,6 +23,7 @@ import click
 from frit.core.types.frozen import frozendict
 
 from ._group import Group
+from .util import OUTPUT_FORMAT_KEY, OutputFormat
 
 if TYPE_CHECKING:
     from typing import Final
@@ -30,7 +32,10 @@ if TYPE_CHECKING:
 def cb(
     ctx: click.Context,
     log_level: str | int,
+    output_format: str,
 ) -> None:
+    ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
+
     if log_level != 'NONE':
         logging.config.dictConfig({
             'version': 1,
@@ -78,6 +83,20 @@ CLI: Final = Group(
             ),
             default='NONE',
             help='Specify the lowest level of log messages to display.',
+        ),
+        click.Option(
+            param_decls=(
+                '--output-format',
+            ),
+            type=click.Choice(
+                tuple(x.value for x in OutputFormat),
+                case_sensitive=False,
+            ),
+            default=OutputFormat.LEGACY.value,
+            help='Specify the format of output written to stdout. '
+                 '`legacy` is plain text for single values and YAML otherwise; '
+                 '`yaml` is strict YAML with document markers; '
+                 '`json` is pretty-printed JSON; `json-terse` is minified JSON.',
         ),
     ),
 )

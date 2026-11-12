@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'contextlib',
     'enum',
+    'json',
     'logging',
     'os',
     'tempfile',
@@ -16,13 +17,14 @@ __lazy_modules__: Final = (
     'yaml',
 )
 
+import json
 import logging
 import os
 
 from contextlib import contextmanager
-from enum import IntEnum, unique
+from enum import Enum, IntEnum, unique
 from tempfile import NamedTemporaryFile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import click
 import yaml
@@ -97,6 +99,53 @@ class ExitStatus(IntEnum):
     PATCH_FAILED = 8
     NO_PATCHES = 9
     NOT_SUPPORTED = 10
+
+
+@unique
+class OutputFormat(Enum):
+    '''Formats that command output can be written in.'''
+    __slots__ = ()
+    LEGACY = 'legacy'
+    YAML = 'yaml'
+    JSON = 'json'
+    JSON_TERSE = 'json-terse'
+
+
+OUTPUT_FORMAT_KEY: Final = 'frit.cli.output_format'
+
+
+def get_output_format() -> OutputFormat:
+    '''Return the output format selected for the current invocation.
+
+       Commands invoked without the top-level group use the legacy format.'''
+    ctx = click.get_current_context(silent=True)
+    return OutputFormat.LEGACY if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.LEGACY))
+
+
+def emit_output(data: Any, legacy: str) -> None:
+    '''Write command output to stdout in the selected output format.
+
+       `data` is the structured output, which must be serializable as
+       YAML and JSON. `legacy` is the text printed in the legacy
+       format. In the strict YAML format, a top-level string is
+       always quoted.'''
+    match get_output_format():
+        case OutputFormat.LEGACY:
+            click.echo(legacy)
+        case OutputFormat.YAML:
+            click.echo(yaml.dump(
+                data,
+                default_flow_style=False,
+                default_style="'" if isinstance(data, str) else None,
+                explicit_start=True,
+                explicit_end=True,
+                sort_keys=False,
+                width=float('inf'),
+            ), nl=False)
+        case OutputFormat.JSON:
+            click.echo(json.dumps(data, indent=2))
+        case OutputFormat.JSON_TERSE:
+            click.echo(json.dumps(data, separators=(',', ':')))
 
 
 def dump_yaml(data: Any) -> str:
