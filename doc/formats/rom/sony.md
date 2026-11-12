@@ -26,9 +26,16 @@ boot executable are parsed.
 
 ## Sony PlayStation disc image in ISO format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.iso`
+- **Format ID**: `sony-playstation-1-iso`
+
+The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 2 data track.
+Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file pointing at a valid PS-X
+executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are parsed. RetroArch only identifies ISO images by
+serial number, which it does not find in ISO images of PlayStation discs, so the libretro ID is reported as unsupported.
 
 ## Sony PlayStation disc image in PBP format
 

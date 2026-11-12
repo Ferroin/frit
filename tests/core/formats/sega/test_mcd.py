@@ -46,11 +46,11 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc
+from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
 from frit.core.formats.sega.mcd import (LibRetroMegaCDSerial, RAMegaCDHash, libretro_serial, parse_disc_id,
                                         parse_regions, parse_system_id, retroachievements_hash, split_product_code)
 from frit.core.formats.sega.md import MDRegion
-from frit.core.formats.sony import PlayStationCUE
+from frit.core.formats.sony import PlayStationCUE, PlayStationISO
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 from frit.core.rom.cue import CUETrack
@@ -173,6 +173,50 @@ def test_cue(write_disc: DiscWriter) -> None:
     assert _read(rom['track02']) == AUDIO
 
 
+def test_iso(tmp_path: Path) -> None:
+    '''ISO images hold track 1 with 2048-byte sectors, which RetroArch only identifies by serial number.'''
+    track = build_track(raw=False)
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(track)
+
+    assert MegaCDISO.file_match(path) is FormatMatch.FULL_MATCH
+    assert MEGA_CD.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = MEGA_CD(path)
+    assert type(rom) is MegaCDISO
+    assert rom.serial == 'T-12345'
+    assert rom.system_id == SYSTEM_ID
+    assert rom.disc_id == DISC_ID
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert _read(rom['raw']) == track
+    assert _read(rom['data']) == track
+    assert rom.info['tracks'] == 1
+
+
+def test_iso_not_bootable(tmp_path: Path) -> None:
+    '''ISO images of other discs, and raw track data stored as an ISO image, are rejected.'''
+    data_disc = tmp_path / 'data.iso'
+    data_disc.write_bytes(build_track(BootSector(identifier=b'SEGADATADISC'), raw=False))
+    raw = tmp_path / 'raw.iso'
+    raw.write_bytes(build_track() * 0x80)
+
+    for path in (data_disc, raw):
+        assert MegaCDISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_iso_not_playstation_disc(tmp_path: Path) -> None:
+    '''Mega CD ISO images have an ISO 9660 filesystem, but no PlayStation boot executable.'''
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(build_track(raw=False))
+
+    assert PlayStationISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
 def test_registry_ids() -> None:
     for alias in ('sega-mega-cd-cue', 'sega-cd-cue', 'mcd-cue', 'scd-cue'):
         assert FORMAT_REGISTRY[alias] is MegaCDCUE
@@ -183,7 +227,10 @@ def test_registry_ids() -> None:
     for alias in ('sega-mega-cd', 'sega-cd', 'mcd', 'scd'):
         assert FORMAT_REGISTRY[alias] is MEGA_CD
 
-    assert MEGA_CD.META.file_extensions == frozenset({'.cue', '.chd'})
+    for alias in ('sega-mega-cd-iso', 'sega-cd-iso', 'mcd-iso', 'scd-iso'):
+        assert FORMAT_REGISTRY[alias] is MegaCDISO
+
+    assert MEGA_CD.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:

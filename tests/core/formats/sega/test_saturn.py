@@ -46,7 +46,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.formats.sega import MEGA_CD, SATURN, SaturnCHD, SaturnCUE, SaturnDisc
+from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
 from frit.core.formats.sega.saturn import (LibRetroSaturnSerial, RASaturnHash, libretro_serial,
                                            parse_device_information, parse_system_id, retroachievements_hash)
 from frit.core.registry import FORMAT_REGISTRY
@@ -163,6 +163,46 @@ def test_cue(write_disc: DiscWriter) -> None:
     assert _read(rom['track02']) == AUDIO
 
 
+def test_iso(tmp_path: Path) -> None:
+    '''ISO images hold track 1 with 2048-byte sectors, which RetroArch only identifies by serial number.'''
+    track = _track(raw=False)
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(track)
+
+    assert SaturnISO.file_match(path) is FormatMatch.FULL_MATCH
+    assert SATURN.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = SATURN(path)
+    assert type(rom) is SaturnISO
+    assert rom.serial == 'T-99901G'
+    assert rom.system_id == SYSTEM_ID
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert _read(rom['raw']) == track
+    assert _read(rom['data']) == track
+    assert rom.info['tracks'] == 1
+
+
+def test_iso_not_bootable(tmp_path: Path) -> None:
+    '''ISO images of Mega CD discs, and raw track data stored as an ISO image, are rejected, and Saturn ISO images
+       are not mistaken for Mega CD discs.'''
+    mega_cd = tmp_path / 'mega-cd.iso'
+    mega_cd.write_bytes(build_track(raw=False))
+    raw = tmp_path / 'raw.iso'
+    raw.write_bytes(_track() * 0x80)
+    saturn = tmp_path / 'saturn.iso'
+    saturn.write_bytes(_track(raw=False))
+
+    for path in (mega_cd, raw):
+        assert SaturnISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    assert MegaCDISO.file_match(saturn) is FormatMatch.BAD_STRUCTURE
+
+
 def test_registry_ids() -> None:
     for alias in ('sega-saturn-cue', 'saturn-cue', 'ss-cue'):
         assert FORMAT_REGISTRY[alias] is SaturnCUE
@@ -173,7 +213,10 @@ def test_registry_ids() -> None:
     for alias in ('sega-saturn', 'saturn', 'ss'):
         assert FORMAT_REGISTRY[alias] is SATURN
 
-    assert SATURN.META.file_extensions == frozenset({'.cue', '.chd'})
+    for alias in ('sega-saturn-iso', 'saturn-iso', 'ss-iso'):
+        assert FORMAT_REGISTRY[alias] is SaturnISO
+
+    assert SATURN.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:

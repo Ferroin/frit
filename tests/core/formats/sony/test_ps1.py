@@ -10,7 +10,9 @@
 
    The real disc images are the 240p Test Suite for PlayStation (see tests/data/roms.json). Their expected hash
    values were computed independently of frit from the raw sectors of the BIN files, following the algorithms
-   above, and their expected header values were read from the raw sectors.
+   above, and their expected header values were read from the raw sectors. ISO images are made from the BIN files by
+   keeping the 2048 bytes of user data of each Mode 2 Form 1 sector, which follow the 12-byte sync pattern, 4-byte
+   header, and 8-byte subheader (psx-spx `CDROM Disk Format`).
 '''
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc
+from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
 from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, parse_boot_path,
                                         parse_executable_header, parse_system_config, serial_from_executable)
 from frit.core.registry import FORMAT_REGISTRY
@@ -160,6 +162,62 @@ def test_real_disc_parts(name: str, real_disc: Callable[[str, str], Path], get_t
     assert cue.hashes['sha1'] == chd.hashes['sha1'] == hashlib.sha1(bin_data).hexdigest()
 
 
+def _cooked(track: bytes) -> bytes:
+    '''The user data of each sector of a raw Mode 2 Form 1 track, as stored in an ISO image.'''
+    return b''.join(track[offset + 24:offset + 24 + BLOCK] for offset in range(0, len(track), RAW_SECTOR))
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('name', REAL_DISCS)
+def test_real_disc_iso(name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ISO images have the same filesystem as the raw track, but RetroArch only identifies them by serial number.'''
+    data = _cooked(get_test_data(f'{name}.bin').read_bytes())
+    path = tmp_path / f'{name}.iso'
+    path.write_bytes(data)
+
+    assert PlayStationISO.file_match(path) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = PLAYSTATION(path)
+    assert type(rom) is PlayStationISO
+    assert rom.boot_executable == '240P.EXE'
+    assert rom.system_config == SYSTEM_CONFIG
+    assert rom.executable_header == EXECUTABLE_HEADER
+    assert rom.hashes['retroachievements_hash'] == RA_HASHES[name]
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    assert rom.hashes['sha1'] == hashlib.sha1(data).hexdigest()
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert rom['raw'].read() == data
+    assert rom.info['tracks'] == 1
+
+
+def test_iso(tmp_path: Path) -> None:
+    '''RetroArch reads ISO images as stored, so it finds no license string at the offset it has in raw sectors.'''
+    disc = Disc(files={'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_007.12;1\n', 'SLUS_007.12': exe()})
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(_cooked(build_track(disc)))
+
+    rom = PlayStationISO(path)
+    assert rom.serial == 'SLUS-00712'
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_iso_not_bootable(tmp_path: Path) -> None:
+    '''ISO images without a boot executable, and raw track data stored as an ISO image, are rejected.'''
+    missing = tmp_path / 'missing.iso'
+    missing.write_bytes(_cooked(build_track(Disc(files={'OTHER.EXE': exe()}))))
+    raw = tmp_path / 'raw.iso'
+    raw.write_bytes(build_track(_bootable()) * 0x80)
+
+    for path in (missing, raw):
+        assert PlayStationISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.raises(InvalidFormat, match='not a PlayStation disc image'):
+        PlayStationISO(missing)
+
+
 def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-cue', 'sony-psx-cue', 'sony-ps1-cue'):
         assert FORMAT_REGISTRY[alias] is PlayStationCUE
@@ -170,7 +228,10 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1', 'psx', 'ps1', 'sony-psx', 'sony-ps1'):
         assert FORMAT_REGISTRY[alias] is PLAYSTATION
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.chd'})
+    for alias in ('sony-playstation-1-iso', 'sony-psx-iso', 'sony-ps1-iso'):
+        assert FORMAT_REGISTRY[alias] is PlayStationISO
+
+    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:

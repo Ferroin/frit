@@ -11,7 +11,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc
+from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
 
 if TYPE_CHECKING:
     from typing import Final
@@ -21,4 +21,5 @@ __all__: Final = (
     'PlayStationCHD',
     'PlayStationCUE',
     'PlayStationDisc',
+    'PlayStationISO',
 )

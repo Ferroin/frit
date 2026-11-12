@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, cast
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.disc import DiscSource, load_chd, load_cue
+from ...rom.disc import DiscSource, load_chd, load_cue, load_iso
 from ...rom.hash import DeferredHash
 from ...rom.iso9660 import ISO9660Image
 from ...rom.optical import CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
@@ -404,7 +404,7 @@ class SaturnDisc(
         return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), self.__source.libretro_source)
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
         data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
         return max(data, key=lambda track: track.size)
@@ -516,6 +516,42 @@ class SaturnCHD(
         return load_chd(file)
 
 
+class SaturnISO(
+    SaturnDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Saturn Disc Image (ISO)',
+    id='sega-saturn-iso',
+    aliases=frozenset({
+        'saturn-iso',
+        'ss-iso',
+    }),
+    file_extensions=frozenset({
+        '.iso',
+    }),
+    platform=PLATFORM,
+    media_types=frozenset({
+        OpticalMedia.CD,
+    }),
+    ra_hash=RASaturnHash,
+    lr_crc=LibRetroSaturnSerial,
+):
+    '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
+
+       Images are loaded as described for frit.core.rom.disc.load_iso(), with track 1 treated as a Mode 1 data track.
+       Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only by
+       serial number, so the libretro ID is `Not Supported` when it detects none.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[SaturnISO], file: FileObjectInfo) -> DiscSource:
+        return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
+        return None
+
+
 SATURN: Final = CompoundROMFormat(
     name='Sega Saturn Disc Image',
     id='sega-saturn',
@@ -527,5 +563,6 @@ SATURN: Final = CompoundROMFormat(
     formats=(
         SaturnCUE,
         SaturnCHD,
+        SaturnISO,
     ),
 )

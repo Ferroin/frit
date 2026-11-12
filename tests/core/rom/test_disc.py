@@ -5,12 +5,15 @@
 
    The CUE sheets used here follow the CUE sheet syntax described by the CDRWIN user guide, as for
    tests/core/rom/test_cue.py, and the GDI sheets the syntax described for tests/core/rom/test_gdi.py. The CHD cases
-   reuse the CHD test data described in tests/data/chd.md and tests/data/dreamcast.md.'''
+   reuse the CHD test data described in tests/data/chd.md and tests/data/dreamcast.md. ISO images are sequences of
+   2048-byte sectors holding only the user data of each sector of a data track, as written by `chdman extractcd` and
+   other ripping tools for single-track discs.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file',
+    'frit.core.rom.cue',
     'frit.core.rom.disc',
     'pytest',
     'shutil',
@@ -26,7 +29,8 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi
+from frit.core.rom.cue import CUETrackType
+from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -172,3 +176,43 @@ def test_load_chd_rejects_other_files(get_test_data: Callable[[str], Path], tmp_
 
     with open_file(other) as opened, pytest.raises(ValueError, match='not a CHD file'):
         load_chd(opened)
+
+
+def test_load_iso(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    data = bytes(range(256)) * 16
+    path.write_bytes(data)
+
+    with open_file(path) as opened:
+        source = load_iso(opened, track_type=CUETrackType.MODE1_2048)
+
+        assert source.raw.read() == data
+        assert list(source.files) == ['disc.iso']
+        assert not source.separate_files
+        assert source.libretro_source == str(path)
+        assert source.lbas == (0,)
+        assert len(source.tracks) == 1
+
+        track = source.tracks[0]
+        assert track.number == 1
+        assert track.track_type is CUETrackType.MODE1_2048
+        assert track.file_name == 'disc.iso'
+        assert track.read() == data
+
+
+@pytest.mark.parametrize('size', (0, 0x7ff, 0x801, 2352))
+def test_load_iso_partial_sectors(size: int, tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(bytes(size))
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='whole number of 2048-byte sectors'):
+        load_iso(opened, track_type=CUETrackType.MODE2_2048)
+
+
+@pytest.mark.parametrize('track_type', (CUETrackType.MODE1_2352, CUETrackType.MODE2_2336, CUETrackType.AUDIO))
+def test_load_iso_rejects_raw_track_types(track_type: CUETrackType, tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(bytes(0x800))
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='cannot be stored in ISO images'):
+        load_iso(opened, track_type=track_type)

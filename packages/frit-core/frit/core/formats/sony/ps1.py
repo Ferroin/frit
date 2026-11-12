@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, cast
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.cue import CUETrackType
-from ...rom.disc import DiscSource, load_chd, load_cue
+from ...rom.disc import DiscSource, load_chd, load_cue, load_iso
 from ...rom.hash import DeferredHash
 from ...rom.iso9660 import ISO9660File, ISO9660Image
 from ...rom.optical import CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta
@@ -571,7 +571,7 @@ class PlayStationDisc(
         return self.__source.libretro_source
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
         data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
         return max(data, key=lambda track: track.size)
@@ -680,6 +680,42 @@ class PlayStationCHD(
         return load_chd(file)
 
 
+class PlayStationISO(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (ISO)',
+    id='sony-playstation-1-iso',
+    aliases=frozenset({
+        'sony-ps1-iso',
+        'sony-psx-iso',
+    }),
+    file_extensions=frozenset({
+        '.iso',
+    }),
+    platform=PLATFORM,
+    media_types=frozenset({
+        OpticalMedia.CD,
+    }),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroSerial,
+):
+    '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
+
+       Images are loaded as described for frit.core.rom.disc.load_iso(), with track 1 treated as a Mode 2 Form 1 data
+       track. Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only
+       by serial number, so the libretro ID is `Not Supported` when it detects none.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationISO], file: FileObjectInfo) -> DiscSource:
+        return load_iso(file, track_type=CUETrackType.MODE2_2048)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
+        return None
+
+
 PLAYSTATION: Final = CompoundROMFormat(
     name='Sony PlayStation Disc Image',
     id='sony-playstation-1',
@@ -693,5 +729,6 @@ PLAYSTATION: Final = CompoundROMFormat(
     formats=(
         PlayStationCUE,
         PlayStationCHD,
+        PlayStationISO,
     ),
 )
