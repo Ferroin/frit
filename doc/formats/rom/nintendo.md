@@ -96,6 +96,19 @@ given by the header and to be no smaller than the used ROM size given by the hea
 those of the DSi extended header if present, are parsed. The RetroAchievements hash is computed as an MD5 of the first 0x160 bytes of the
 header, the ARM9 and ARM7 binaries, and 0xA00 bytes of icon and title data.
 
+
+## Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header and SuperCard header
+- **File Extensions**: `.nds`, `.srl`
+- **Format ID**: `nintendo-ds-decrypted-supercard`
+
+The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
+0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
+parsed in the same way as for Nintendo DS cartridge dumps without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
+the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
 ## Nintendo DSi decrypted cartridge dump in NDS format
 
 - **Supported**: Yes
@@ -110,6 +123,19 @@ and 512 MiB in size, and are expected to fit in the device capacity given by the
 by the header. Filename structure and most header fields are parsed. The RetroAchievements hash is computed in the same way as for Nintendo
 DS cartridge dumps.
 
+
+## Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header and SuperCard header
+- **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
+- **Format ID**: `nintendo-dsi-decrypted-supercard`
+
+The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
+0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
+parsed in the same way as for Nintendo DSi cartridge dumps without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
+the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
 ## Nintendo DSi decrypted digital title in NDS format
 
 - **Supported**: Yes
@@ -123,6 +149,19 @@ except that any unit code is accepted, and the title ID file type must not mark 
 512 MiB in size. Filename structure and most header fields are parsed. The RetroAchievements hash is computed in the same way as for
 Nintendo DS cartridge dumps.
 
+
+## Nintendo DSi decrypted digital title in NDS format with SuperCard header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header and SuperCard header
+- **File Extensions**: `.nds`, `.srl`, `.dsi`
+- **Format ID**: `nintendo-dsi-digital-decrypted-supercard`
+
+The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
+0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
+parsed in the same way as for Nintendo DSi digital titles without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
+the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
 ## Nintendo DSi digital distribution archive in TAD format
 
 - **Supported**: No

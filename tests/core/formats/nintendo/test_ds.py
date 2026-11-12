@@ -33,12 +33,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.nintendo import ds
-from frit.core.formats.nintendo.ds import NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital
+from frit.core.formats.nintendo.ds import (NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital,
+                                           NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard)
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
-from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9,
-                           SYNTHETIC_NDS_ICON, SYNTHETIC_NDS_SIZE, gbatek_crc16, synthetic_nds_rom)
+from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ICON,
+                           SYNTHETIC_NDS_SIZE, gbatek_crc16, synthetic_nds_rom, synthetic_supercard_header)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,7 +49,9 @@ if TYPE_CHECKING:
     from frit.core.rom.flat import FlatROM
     from tests.core.formats.conftest import HeaderFactory
 
-_CLASSES: Final = (NintendoDS, NintendoDSi, NintendoDSiDigital)
+_CLASSES: Final = (
+    NintendoDS, NintendoDSi, NintendoDSiDigital, NintendoDSSuperCard, NintendoDSiSuperCard, NintendoDSiDigitalSuperCard,
+)
 
 # Expected class for each test ROM; every other class MUST reject it.
 _ROMS: Final = (
@@ -57,6 +60,9 @@ _ROMS: Final = (
     ('synthetic-dsi.nds', NintendoDSi),
     ('synthetic-dsiware.nds', NintendoDSiDigital),
     ('synthetic-dsiware-nds-mode.nds', NintendoDSiDigital),
+    ('synthetic-ds-supercard.nds', NintendoDSSuperCard),
+    ('synthetic-dsi-supercard.nds', NintendoDSiSuperCard),
+    ('synthetic-dsiware-supercard.nds', NintendoDSiDigitalSuperCard),
 )
 
 
@@ -193,6 +199,22 @@ def test_ra_hash_large_binary() -> None:
     ('nintendo-dsiware', NintendoDSiDigital),
     ('dsiware', NintendoDSiDigital),
     ('dsiware-decrypted', NintendoDSiDigital),
+    ('nintendo-ds-decrypted-supercard', NintendoDSSuperCard),
+    ('nintendo-ds-supercard', NintendoDSSuperCard),
+    ('nds-supercard', NintendoDSSuperCard),
+    ('nds-decrypted-supercard', NintendoDSSuperCard),
+    ('nintendo-dsi-decrypted-supercard', NintendoDSiSuperCard),
+    ('nintendo-dsi-supercard', NintendoDSiSuperCard),
+    ('ndsi-supercard', NintendoDSiSuperCard),
+    ('ndsi-decrypted-supercard', NintendoDSiSuperCard),
+    ('nintendo-dsi-digital-decrypted-supercard', NintendoDSiDigitalSuperCard),
+    ('nintendo-dsi-digital-supercard', NintendoDSiDigitalSuperCard),
+    ('dsi-digital-supercard', NintendoDSiDigitalSuperCard),
+    ('dsi-digital-decrypted-supercard', NintendoDSiDigitalSuperCard),
+    ('nintendo-dsiware-decrypted-supercard', NintendoDSiDigitalSuperCard),
+    ('nintendo-dsiware-supercard', NintendoDSiDigitalSuperCard),
+    ('dsiware-supercard', NintendoDSiDigitalSuperCard),
+    ('dsiware-decrypted-supercard', NintendoDSiDigitalSuperCard),
 ))
 def test_format_ids(format_id: str, cls: type[FlatROM]) -> None:
     '''Format IDs and aliases MUST resolve to the expected classes.'''
@@ -383,6 +405,9 @@ def test_device_capacity(value: int, expected: int, header_factory: HeaderFactor
     (NintendoDS, {'.nds', '.srl'}),
     (NintendoDSi, {'.dsi', '.nds', '.ndsi', '.srl'}),
     (NintendoDSiDigital, {'.dsi', '.nds', '.srl'}),
+    (NintendoDSSuperCard, {'.nds', '.srl'}),
+    (NintendoDSiSuperCard, {'.dsi', '.nds', '.ndsi', '.srl'}),
+    (NintendoDSiDigitalSuperCard, {'.dsi', '.nds', '.srl'}),
 ))
 def test_file_extensions(cls: type[FlatROM], extensions: set[str]) -> None:
     '''Each format MUST be matched by its documented file extensions.'''
@@ -394,3 +419,45 @@ def test_dsi_extension(get_test_data: Callable[[str], Path], tmp_path: Path) -> 
     for name, cls in (('synthetic-dsi.nds', NintendoDSi), ('synthetic-dsiware.nds', NintendoDSiDigital)):
         path = _write(tmp_path, get_test_data(name).read_bytes(), 'test.dsi')
         assert cls.file_match(path) == FormatMatch.FULL_MATCH
+
+
+def test_godmode9i_supercard(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A real ROM with a SuperCard header MUST only match the SuperCard variant of its format.'''
+    path = _write(tmp_path, synthetic_supercard_header() + get_test_data('GodMode9i.nds').read_bytes())
+
+    for cls in _CLASSES:
+        assert cls.file_match(path) == (FormatMatch.FULL_MATCH if cls is NintendoDSSuperCard else FormatMatch.BAD_STRUCTURE)
+
+
+@pytest.mark.parametrize('name, plain, supercard', (
+    ('synthetic-ds.nds', NintendoDS, NintendoDSSuperCard),
+    ('synthetic-dsi.nds', NintendoDSi, NintendoDSiSuperCard),
+    ('synthetic-dsiware.nds', NintendoDSiDigital, NintendoDSiDigitalSuperCard),
+))
+def test_supercard_ra_hash_and_conversion(
+    name: str, plain: type[FlatROM], supercard: type[FlatROM], get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''The SuperCard header MUST be excluded from the RetroAchievements hash, and MUST be stripped by conversion.'''
+    data = get_test_data(name).read_bytes()
+    rom = supercard(_write(tmp_path, synthetic_supercard_header() + data, 'supercard.nds'))
+    assert rom.hashes['retroachievements_hash'] == _expected_ra_hash(data)
+    assert rom['data'].read() == data
+
+    target = tmp_path / 'stripped.nds'
+    plain.convert(rom, target)
+    assert target.read_bytes() == data
+    assert plain.file_match(target) == FormatMatch.FULL_MATCH
+
+
+def test_supercard_size_mismatch(tmp_path: Path) -> None:
+    '''ROM size checks MUST exclude the SuperCard header.'''
+    data = synthetic_supercard_header() + synthetic_nds_rom(0x00, b'AFRE')
+    assert NintendoDSSuperCard.file_match(_write(tmp_path, data + bytes(1))) == FormatMatch.SIZE_MISMATCH
+
+
+@pytest.mark.parametrize('offset', (0x00, 0x03, 0xb0, 0xb3))
+def test_bad_supercard_header(offset: int, tmp_path: Path) -> None:
+    '''A SuperCard header without the expected bytes MUST NOT match.'''
+    data = bytearray(synthetic_supercard_header() + synthetic_nds_rom(0x00, b'AFRE'))
+    data[offset] ^= 0x01
+    assert NintendoDSSuperCard.file_match(_write(tmp_path, data)) == FormatMatch.BAD_STRUCTURE

@@ -173,6 +173,17 @@ def synthetic_nds_rom(unit_code: int, game_code: bytes, file_type: int | None = 
     return bytes(data)
 
 
+def synthetic_supercard_header() -> bytes:
+    '''Build a 512-byte SuperCard header.
+
+       Only the values that rcheevos checks to detect the header in rc_hash_nintendo_ds() are set, the rest is filler.
+       https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c'''
+    data = _filler(0x200)
+    data[0x00:0x04] = b'\x2e\x00\x00\xea'
+    data[0xb0:0xb4] = b'\x44\x46\x96\x00'
+    return bytes(data)
+
+
 # Synthetic ROMs available through the `get_test_data` fixture, for formats with no bundled homebrew ROM.
 SYNTHETIC_ROMS: Final = frozendict({
     'synthetic-dmg.gb': lambda: synthetic_gb_rom(0x00),
@@ -182,4 +193,7 @@ SYNTHETIC_ROMS: Final = frozendict({
     'synthetic-dsi.nds': lambda: synthetic_nds_rom(0x03, b'DFRJ', 0x00),
     'synthetic-dsiware.nds': lambda: synthetic_nds_rom(0x03, b'KFRE', 0x04),
     'synthetic-dsiware-nds-mode.nds': lambda: synthetic_nds_rom(0x00, b'HFRE', 0x04),
+    'synthetic-ds-supercard.nds': lambda: synthetic_supercard_header() + synthetic_nds_rom(0x00, b'AFRE'),
+    'synthetic-dsi-supercard.nds': lambda: synthetic_supercard_header() + synthetic_nds_rom(0x03, b'DFRJ', 0x00),
+    'synthetic-dsiware-supercard.nds': lambda: synthetic_supercard_header() + synthetic_nds_rom(0x03, b'KFRE', 0x04),
 })
