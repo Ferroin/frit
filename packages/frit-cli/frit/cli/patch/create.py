@@ -70,6 +70,8 @@ def create(
 ) -> None:
     '''Create a patch.
 
+       On success, this command prints nothing to standard output.
+
        Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
        PATCHFILE must not already exist.
 
@@ -134,6 +136,8 @@ def convert(
     flags: tuple[str, ...] = (),
 ) -> None:
     '''Convert a patch file from one format to another.
+
+       On success, this command prints nothing to standard output.
 
        Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
        OUTPUTFILE must not already exist.

@@ -146,6 +146,9 @@ def crc(
 ) -> None:
     '''Print the CRC32 of a ROM.
 
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
+
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
@@ -209,6 +212,9 @@ def md5(
     autopatch: bool = True,
 ) -> None:
     '''Print the MD5 hash of a ROM.
+
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -274,6 +280,9 @@ def sha1(
 ) -> None:
     '''Print the SHA-1 of a ROM.
 
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
+
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
@@ -338,6 +347,9 @@ def sha256(
 ) -> None:
     '''Print the SHA-256 of a ROM.
 
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
+
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
        ROM that were either manually specified with the --patch option,
@@ -401,6 +413,9 @@ def rahash(
     autopatch: bool = True,
 ) -> None:
     '''Print the RetroAchievements hash of a ROM.
+
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
 
        If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
 
@@ -472,6 +487,9 @@ def lrid(
     autopatch: bool = True,
 ) -> None:
     '''Print the libretro ID of a ROM.
+
+       The value is printed as a raw, unquoted string on a line by
+       itself, so it is not interpreted as YAML.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
