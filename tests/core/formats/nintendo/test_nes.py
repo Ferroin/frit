@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.nintendo import nes
-from frit.core.formats.nintendo.nes import _PRG_UNIT, NES, NES2, UNIF, NESPPUTiming, NESRaw, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES
+from frit.core.formats.nintendo.nes import (_PRG_UNIT, NES, NES2, TNES, UNIF, NESPPUTiming, NESRaw, TNESHeader,
+                                            TNESMirroring, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES)
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFile
 from frit.core.rom.header.exceptions import BadHeader
@@ -952,3 +953,297 @@ def test_unif_conversion_to_nes2_errors(tmp_path: Path) -> None:
     p_huge.write_bytes(_make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', prg_huge))))
     with pytest.raises(ValueError, match='ROM size exceeds iNES 8-bit unit limits'):
         iNES.convert(UNIF(p_huge), tmp_path / 'out_huge.nes')
+
+
+def _make_tnes(
+    mapper: int = 0,
+    prg_8k_units: int = 2,
+    chr_8k_units: int = 1,
+    wram: int = 0,
+    mirroring: int = 1,
+    battery: int = 0,
+    fds_side: int = 0,
+    fds_tot: int = 0,
+    reserved: bytes = b'\0\0\0\0',
+    prg_data: bytes | None = None,
+    chr_data: bytes | None = None,
+) -> bytes:
+    '''Create raw bytes for a synthetic TNES cartridge dump.'''
+    hdr = bytearray(16)
+    hdr[0:4] = b'TNES'
+    hdr[4] = mapper
+    hdr[5] = prg_8k_units
+    hdr[6] = chr_8k_units
+    hdr[7] = wram
+    hdr[8] = mirroring
+    hdr[9] = battery
+    hdr[10] = fds_side
+    hdr[11] = fds_tot
+    hdr[12:16] = reserved
+
+    p_data = prg_data if prg_data is not None else b'P' * (prg_8k_units * 8192)
+    c_data = chr_data if chr_data is not None else b'C' * (chr_8k_units * 8192)
+    return bytes(hdr) + p_data + c_data
+
+
+@pytest.mark.parametrize('mapper_code, expected_name', (
+    (0, 'NROM'),
+    (1, 'SxROM (MMC1)'),
+    (2, 'PNROM (MMC2)'),
+    (3, 'TxROM (MMC3)'),
+    (4, 'FxROM (MMC4)'),
+    (5, 'ExROM (MMC5)'),
+    (6, 'UxROM'),
+    (7, 'CNROM'),
+    (9, 'AxROM'),
+    (31, 'Jaleco JF-13'),
+    (99, 'Unknown (99)'),
+))
+def test_tnes_header_mapper_parsing(mapper_code: int, expected_name: str) -> None:
+    '''TNES mapper codes MUST map to the appropriate hardware board names.'''
+    raw = _make_tnes(mapper=mapper_code)
+    header = TNESHeader(BytesIO(raw))
+    assert header['Mapper'].value == expected_name
+    if mapper_code == 99:
+        assert header['Mapper'].valid is False
+    else:
+        assert header['Mapper'].valid is True
+
+
+@pytest.mark.parametrize('mirror_val, expected_enum, valid', (
+    (0, TNESMirroring.MAPPER_CONTROLLED, True),
+    (1, TNESMirroring.HORIZONTAL, True),
+    (2, TNESMirroring.VERTICAL, True),
+    (3, TNESMirroring.UNKNOWN, False),
+    (99, TNESMirroring.UNKNOWN, False),
+))
+def test_tnes_header_mirroring_parsing(mirror_val: int, expected_enum: TNESMirroring, valid: bool) -> None:
+    '''TNES mirroring codes MUST map to TNESMirroring enum values.'''
+    raw = _make_tnes(mirroring=mirror_val)
+    header = TNESHeader(BytesIO(raw))
+    assert header['Mirroring'].value == expected_enum
+    assert header['Mirroring'].valid is valid
+
+
+def test_tnes_header_and_metadata(tmp_path: Path) -> None:
+    '''TNES header fields and metadata properties MUST be correctly parsed.'''
+    raw = _make_tnes(
+        mapper=1,
+        prg_8k_units=4,  # 32 KiB
+        chr_8k_units=2,  # 16 KiB
+        wram=1,          # 8 KiB
+        mirroring=2,     # Vertical
+        battery=1,
+    )
+    path = tmp_path / 'game.nes'
+    path.write_bytes(raw)
+
+    rom = TNES(path)
+    header = rom.headers['TNES emulator header']
+
+    assert header['TNES magic number'].value == b'TNES'
+    assert header['Mapper ID'].value == 1
+    assert header['Mapper'].value == 'SxROM (MMC1)'
+    assert header['PRG ROM Size'].value == 32768
+    assert header['CHR ROM Size'].value == 16384
+    assert header['WRAM Size'].value == 8192
+    assert header['Mirroring'].value == TNESMirroring.VERTICAL
+    assert header['Battery'].value is True
+    assert header['Expected ROM Size'].value == 16 + 32768 + 16384
+    assert header['Expected ROM Size'].valid is True
+
+
+def test_tnes_file_match_and_compound(tmp_path: Path) -> None:
+    '''TNES matching MUST validate extension, header, size, and structure.'''
+    raw = _make_tnes(prg_8k_units=2, chr_8k_units=1)
+
+    # Valid .nes file
+    p_nes = tmp_path / 'test.nes'
+    p_nes.write_bytes(raw)
+    assert TNES.file_match(p_nes) == FormatMatch.FULL_MATCH
+    assert isinstance(NES(p_nes), TNES)
+
+    # Valid .tnes file
+    p_tnes = tmp_path / 'test.tnes'
+    p_tnes.write_bytes(raw)
+    assert TNES.file_match(p_tnes) == FormatMatch.FULL_MATCH
+    assert isinstance(NES(p_tnes), TNES)
+
+    # Non-matching extension (.bin) with valid structure -> STRUCTURE_MATCH
+    p_bin = tmp_path / 'test.bin'
+    p_bin.write_bytes(raw)
+    assert TNES.file_match(p_bin) == FormatMatch.STRUCTURE_MATCH
+
+    # Bad magic
+    p_bad_magic = tmp_path / 'bad_magic.nes'
+    p_bad_magic.write_bytes(b'XNES' + raw[4:])
+    assert TNES.file_match(p_bad_magic) == FormatMatch.BAD_STRUCTURE
+
+    # Size mismatch
+    p_short = tmp_path / 'short.nes'
+    p_short.write_bytes(raw[:-100])
+    assert TNES.file_match(p_short) == FormatMatch.SIZE_MISMATCH
+
+    # Bad mapper
+    p_bad_mapper = tmp_path / 'bad_mapper.nes'
+    p_bad_mapper.write_bytes(_make_tnes(mapper=99))
+    assert TNES.file_match(p_bad_mapper) == FormatMatch.BAD_STRUCTURE
+
+    # Bad mirroring
+    p_bad_mirror = tmp_path / 'bad_mirror.nes'
+    p_bad_mirror.write_bytes(_make_tnes(mirroring=99))
+    assert TNES.file_match(p_bad_mirror) == FormatMatch.BAD_STRUCTURE
+
+    # Zero PRG ROM size
+    p_zero_prg = tmp_path / 'zero_prg.nes'
+    p_zero_prg.write_bytes(_make_tnes(prg_8k_units=0))
+    assert TNES.file_match(p_zero_prg) == FormatMatch.BAD_STRUCTURE
+
+
+def test_tnes_convert_to_raw(tmp_path: Path) -> None:
+    '''Converting TNES to NESRaw MUST strip the 16-byte header.'''
+    prg = b'P' * 16384
+    chr_rom = b'C' * 8192
+    raw = _make_tnes(prg_8k_units=2, chr_8k_units=1, prg_data=prg, chr_data=chr_rom)
+    src = tmp_path / 'cart.nes'
+    src.write_bytes(raw)
+    rom = TNES(src)
+
+    out = tmp_path / 'cart.raw'
+    NESRaw.convert(rom, out)
+    assert out.read_bytes() == prg + chr_rom
+
+
+def test_tnes_convert_to_ines(tmp_path: Path) -> None:
+    '''Converting TNES to iNES MUST write valid iNES header and payload.'''
+    prg = b'P' * 32768
+    chr_rom = b'C' * 8192
+    raw = _make_tnes(
+        mapper=1,  # SxROM -> mapper 1
+        prg_8k_units=4,
+        chr_8k_units=1,
+        mirroring=2,  # Vertical
+        battery=1,
+        prg_data=prg,
+        chr_data=chr_rom,
+    )
+    src = tmp_path / 'cart.nes'
+    src.write_bytes(raw)
+    rom = TNES(src)
+
+    out = tmp_path / 'out_ines.nes'
+    iNES.convert(rom, out)
+
+    converted = iNES(out)
+    hdr = converted.headers['iNES/NES 2.0 ROM header']
+    assert hdr['NES 2.0'].value is False
+    assert hdr['Mapper ID'].value == 1
+    assert hdr['PRG ROM Size'].value == 32768
+    assert hdr['CHR ROM Size'].value == 8192
+    assert hdr['Nametable Layout'].value == 'Mirrored Vertically'
+    assert hdr['Persistent Memory'].value is True
+    assert converted['data'].read() == prg + chr_rom
+
+    # Also test horizontal mirroring and no battery
+    raw_horiz = _make_tnes(mapper=0, prg_8k_units=2, chr_8k_units=1, mirroring=1, battery=0)
+    src_h = tmp_path / 'cart_h.nes'
+    src_h.write_bytes(raw_horiz)
+    out_h = tmp_path / 'out_h.nes'
+    iNES.convert(TNES(src_h), out_h)
+    hdr_h = iNES(out_h).headers['iNES/NES 2.0 ROM header']
+    assert hdr_h['Nametable Layout'].value == 'Mirrored Horizontally'
+    assert hdr_h['Persistent Memory'].value is False
+
+
+def test_tnes_convert_to_nes2(tmp_path: Path) -> None:
+    '''Converting TNES to NES2 MUST write valid NES 2.0 header and payload.'''
+    prg = b'P' * 16384
+    chr_rom = b''  # CHR RAM
+    raw = _make_tnes(
+        mapper=9,  # AxROM -> mapper 7
+        prg_8k_units=2,
+        chr_8k_units=0,
+        wram=1,
+        mirroring=1,  # Horizontal
+        battery=0,
+        prg_data=prg,
+        chr_data=chr_rom,
+    )
+    src = tmp_path / 'cart.nes'
+    src.write_bytes(raw)
+    rom = TNES(src)
+
+    out = tmp_path / 'out_nes2.nes'
+    NES2.convert(rom, out)
+
+    converted = NES2(out)
+    hdr = converted.headers['iNES/NES 2.0 ROM header']
+    assert hdr['NES 2.0'].value is True
+    assert hdr['Mapper ID'].value == 7
+    assert hdr['PRG ROM Size'].value == 16384
+    assert hdr['CHR ROM Size'].value == 0
+    assert hdr['CHR RAM Size'].value == 8192
+    assert hdr['PRG RAM Size'].value == 8192
+    assert hdr['PRG NVRAM/EEPROM Size'].value == 0
+    assert hdr['Nametable Layout'].value == 'Mirrored Horizontally'
+    assert hdr['Persistent Memory'].value is False
+    assert converted['data'].read() == prg
+
+
+def test_tnes_convert_to_nes2_with_battery_wram(tmp_path: Path) -> None:
+    '''Converting TNES with battery and WRAM to NES2 sets PRG NVRAM size.'''
+    raw = _make_tnes(
+        mapper=1,
+        prg_8k_units=2,
+        chr_8k_units=1,
+        wram=1,
+        mirroring=2,  # Vertical
+        battery=1,
+    )
+    src = tmp_path / 'cart.nes'
+    src.write_bytes(raw)
+    rom = TNES(src)
+
+    out = tmp_path / 'out_nes2.nes'
+    NES2.convert(rom, out)
+
+    converted = NES2(out)
+    hdr = converted.headers['iNES/NES 2.0 ROM header']
+    assert hdr['PRG NVRAM/EEPROM Size'].value == 8192
+    assert hdr['PRG RAM Size'].value == 0
+    assert hdr['Nametable Layout'].value == 'Mirrored Vertically'
+    assert hdr['Persistent Memory'].value is True
+
+
+def test_tnes_conversion_errors(tmp_path: Path) -> None:
+    '''TNES conversions MUST raise ValueError on unmappable or invalid sizes.'''
+    # Unsupported / unmappable mapper
+    unsupported_mapper = _make_tnes(mapper=99)
+    p_unsupported = tmp_path / 'unsupported.nes'
+    p_unsupported.write_bytes(unsupported_mapper)
+    rom_unsupported = TNES(p_unsupported)
+
+    with pytest.raises(ValueError, match='TNES mapper 99 cannot be mapped to iNES'):
+        iNES.convert(rom_unsupported, tmp_path / 'out1.nes')
+
+    with pytest.raises(ValueError, match='TNES mapper 99 cannot be mapped to NES 2.0'):
+        NES2.convert(rom_unsupported, tmp_path / 'out2.nes')
+
+    # Non-multiple of 16 KiB PRG
+    odd_prg = _make_tnes(prg_8k_units=3)  # 24 KiB
+    p_odd = tmp_path / 'odd.nes'
+    p_odd.write_bytes(odd_prg)
+    rom_odd = TNES(p_odd)
+
+    with pytest.raises(ValueError, match='PRG size 24576 is not a multiple of 16384'):
+        iNES.convert(rom_odd, tmp_path / 'out3.nes')
+
+    with pytest.raises(ValueError, match='PRG size 24576 is not a multiple of 16384'):
+        NES2.convert(rom_odd, tmp_path / 'out4.nes')
+
+    # PRG size exceeding 255 * 16 KiB for iNES (unit count exceeds 255)
+    # TNES 1-byte field cannot exceed 255 * 8 KiB, but we can test ValueError by mocking or mutating header
+    rom_oversized = TNES(p_odd)
+    object.__setattr__(rom_oversized.headers['TNES emulator header']['PRG ROM Size'], 'value', 256 * _PRG_UNIT)
+    with pytest.raises(ValueError, match='ROM size exceeds iNES 8-bit unit limits'):
+        iNES.convert(rom_oversized, tmp_path / 'out5.nes')
