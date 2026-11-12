@@ -17,6 +17,17 @@ the other limits apply to the formats that use the corresponding resource. Defau
 Each limit MAY be increased or set to `None` to disable it. Limit violations reject the patch or source before the corresponding
 unbounded allocation or output. For example, `PatchLimits(max_output_size=16 << 30)` permits outputs up to 16 GiB.
 
+## APS
+
+- **Read Support**: No
+- **Write Support**: No
+- **Support Planned**: No
+
+APS patches are not well documented outside of RomPatcher.JS and parsing is dependent on the format of the ROM being patched in a way that
+can't be cleanly inferred from the patch file itself, which makes it almost impossible to cleanly implement with how frit handles patches. If
+you are a patch author, _please_ just create BPS patches instead. If you are dealing with an APS patch, either pester the patch author to
+provide a BPS patch instead, or use RomPatcher.JS to apply it and then generate a BPS patch for long-term usage.
+
 ## BSDiff
 
 - **Read Support**: Yes
@@ -48,6 +59,22 @@ Generated patches contain no metadata.
 
 Patch generation automatically selects IPS32 when required, or always with `ips32`. Shrinking targets are rejected; truncation extensions
 are not supported.
+
+## Paper Mario Star Rod patch
+
+- **Read Support**: No
+- **Write Support**: No
+- **Support Planned**: No
+
+Unlike APS, PMSR patches are very well documented, but they’re dependent not just on the format of the ROM but the actual content, because
+they’re specialized for patching only the original N64 version of Paper Mario. This inherently makes them completely incompatible with how
+frit implements patch support. If you need to apply one of these, either use the official tooling or RomPatcher.JS.
+
+## PPF 1.0, 2.0, and 3.0
+
+- **Read Support**: No
+- **Write Support**: No
+- **Support Planned**: Yes
 
 ## RUP / NINJA 2.0
 
@@ -82,6 +109,12 @@ only within those limits. Record `.data` and file `.overflow` properties materia
 patch MUST remain open. A bound patch reader snapshots its output on the first nonempty read. RUP then reads that snapshot without
 rescanning the source; `verify(file)` and `apply()` always validate the supplied source again.
 
+## SSP
+
+- **Read Support**: No
+- **Write Support**: No
+- **Support Planned**: Yes
+
 ## UPS
 
 - **Read Support**: Yes
@@ -101,18 +134,6 @@ rescanning the source; `verify(file)` and `apply()` always validate the supplied
 Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window Adler-32 checksums
 when `xdelta3` is set. Creating a patch with the `xdelta3` format alias sets the `xdelta3` flag unless it is given explicitly.
 `frit patch check` cannot confirm source contents; checksummed patches validate output when applied.
-
-## PPF 1.0, 2.0, and 3.0
-
-- **Read Support**: No
-- **Write Support**: No
-- **Support Planned**: Yes
-
-## SSP
-
-- **Read Support**: No
-- **Write Support**: No
-- **Support Planned**: Yes
 
 ## xdelta
 

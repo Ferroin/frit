@@ -12,6 +12,12 @@
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
+## Fujitsu FM Towns disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
 ## Fujitsu FM Towns disk image in D88 format
 
 - **Supported**: No

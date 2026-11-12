@@ -22,6 +22,7 @@ can be found by following the link for that format in the table below. Formats t
 |:--- |:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
+| [3DO Interactive Multiplayer disc image in ISO format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ❌ | — |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ❌ | — |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ❌ | — |
@@ -47,11 +48,13 @@ can be found by following the link for that format in the table below. Formats t
 | [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
+| [Atari Jaguar CD disc image in ISO format](./rom/atari.md#atari-jaguar-cd-disc-image-in-iso-format) | ❌ | — |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
 | [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ❌ | — |
 | [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
 | [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
+| [Bandai Playdia disc image in ISO format](./rom/bandai.md#bandai-playdia-disc-image-in-iso-format) | ❌ | — |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
 | [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ❌ | — |
@@ -59,6 +62,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
 | [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
+| [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ❌ | — |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ❌ | — |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
@@ -80,9 +84,11 @@ can be found by following the link for that format in the table below. Formats t
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in ISO format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-iso-format) | ❌ | — |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ❌ | — |
 | [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
 | [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
+| [NEC PC-FX disc image in ISO format](./rom/nec.md#nec-pc-fx-disc-image-in-iso-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
@@ -122,8 +128,9 @@ can be found by following the link for that format in the table below. Formats t
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ |
 | [Sega 32X cartridge dump](./rom/sega.md#sega-32x-cartridge-dump) | ✔ | ✔ |
-| [Sega CD / Mega CD disk images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disk-images-in-bincue-format) | ✔ | ❌ |
-| [Sega CD / Mega CD disk images in CHD format](./rom/sega.md#sega-cd--mega-cd-disk-images-in-chd-format) | ✔ | ✔ |
+| [Sega CD / Mega CD disc image in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disc-image-in-bincue-format) | ✔ | ❌ |
+| [Sega CD / Mega CD disc image in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sega CD / Mega CD disc image in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-image-in-iso-format) | ❌ | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
@@ -134,6 +141,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✔ | ✔ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ❌ | — |
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
 | [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
@@ -146,6 +154,7 @@ can be found by following the link for that format in the table below. Formats t
 | [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ❌ | — |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ❌ | — |
@@ -185,12 +194,14 @@ the link for that format in the table below. Behavior shared by all patch format
 
 | Format | Read | Write |
 |:--- |:---:|:---:|
+| [APS](./patch.md#aps) | ❌ | ❌ |
 | [BSDiff](./patch.md#bsdiff) | ✔ | ❌ |
 | [BPS](./patch.md#bps) | ✔ | ✔ |
 | [IPS / IPS32](./patch.md#ips--ips32) | ✔ | ✔ |
+| [Paper Mario Star Rod](./patch.md#paper-mario-star-rod) | ❌ | ❌ |
+| [PPF 1.0, 2.0, and 3.0](./patch.md#ppf-10-20-and-30) | ❌ | ❌ |
 | [RUP / NINJA 2.0](./patch.md#rup--ninja-20) | ✔ | ❌ |
+| [SSP](./patch.md#ssp) | ❌ | ❌ |
 | [UPS](./patch.md#ups) | ✔ | ✔ |
 | [VCDIFF / xdelta3](./patch.md#vcdiff--xdelta3) | ✔ | ✔ |
-| [PPF 1.0, 2.0, and 3.0](./patch.md#ppf-10-20-and-30) | ❌ | ❌ |
-| [SSP](./patch.md#ssp) | ❌ | ❌ |
 | [xdelta](./patch.md#xdelta) | ❌ | ❌ |
