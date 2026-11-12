@@ -1,0 +1,259 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.formats.nintendo.gamecube
+
+   Disc structure expectations follow the disc header, BI2, apploader, and DOL descriptions in Yet Another GameCube
+   Documentation (https://www.gc-forever.com/yagcd/chap13.html), with BI2 region codes as used by Dolphin
+   (Source/Core/DiscIO/Enums.h). RetroAchievements hash expectations follow rc_hash_gamecube() and
+   rc_hash_nintendo_disc_partition() in rcheevos (src/hash/rc_hash_disc.c), and libretro ID expectations follow
+   detect_gc_game() and cue_append_multi_disc_suffix() in RetroArch (tasks/task_database_cue.c).
+
+   No legally redistributable homebrew GameCube disc image smaller than 8 MiB is available, so all disc images are
+   synthetic. Expected hash values are computed in the tests from the synthetic disc contents, following the
+   algorithms above.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.formats.nintendo',
+    'frit.core.formats.nintendo.gamecube',
+    'frit.core.registry',
+    'frit.core.rom.optical',
+    'frit.core.types.format',
+    'hashlib',
+    'pytest',
+    'struct',
+    'typing',
+    'zipfile',
+)
+
+import hashlib
+import struct
+
+from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats.nintendo import GameCubeISO
+from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
+                                                 RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.optical import OpticalMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+
+IMAGE_SIZE: Final = 0x1_0000
+DOL_OFFSET: Final = 0x8000
+APPLOADER_BODY: Final = 0x100
+APPLOADER_TRAILER: Final = 0x40
+# Text segment 0 and data segment 0, as offsets from the start of the disc, where rcheevos reads them.
+SEGMENTS: Final = ((0x9000, 0x300), (0xa000, 0x120))
+
+
+def build_image(
+    *,
+    game_code: bytes = b'GTSE',
+    region_code: int = 1,
+    name: bytes = b'Test Game',
+    apploader_body: int = APPLOADER_BODY,
+    segments: tuple[tuple[int, int], ...] = SEGMENTS,
+    size: int = IMAGE_SIZE,
+) -> bytes:
+    '''Build a synthetic GameCube disc image whose bytes outside the structures are a counting pattern.'''
+    data = bytearray(bytes(range(256)) * (size // 256))
+    # Disc header: game code, maker code, disc number, version, audio streaming, stream buffer size.
+    data[0:0xa] = game_code + b'01' + bytes((1, 2, 1, 0xa))
+    data[0xa:0x1c] = bytes(0x12)
+    data[0x1c:0x20] = b'\xc2\x33\x9f\x3d'
+    data[0x20:0x400] = name.ljust(0x3e0, b'\0')
+    # Debug monitor offset and load address, reserved, DOL offset, FST offset, FST size, maximum FST size.
+    data[0x400:0x430] = struct.pack('>LL24xLLLL', 0x1234, 0x8040_0000, DOL_OFFSET, 0xc000, 0x40, 0x80)
+    data[0x458:0x45c] = region_code.to_bytes(4, 'big')
+    # Apploader header: date, padding, entry point, size, trailer size, padding.
+    data[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2003/01/01', 0x8120_0000, apploader_body, APPLOADER_TRAILER)
+    offsets = [0] * 18
+    sizes = [0] * 18
+    offsets[0], sizes[0] = segments[0]
+    offsets[7], sizes[7] = segments[1]
+    # DOL header: file offsets, load addresses, and sizes of the 7 text and 11 data segments.
+    data[DOL_OFFSET:DOL_OFFSET + 0xd8] = struct.pack('>54L', *offsets, *([0x8000_3100] * 18), *sizes)
+    return bytes(data)
+
+
+def expected_ra_hash(data: bytes) -> str:
+    '''The RetroAchievements hash of a synthetic image, from the header, apploader, and DOL segments as built.'''
+    header = data[:0x2440 + 0x20 + APPLOADER_BODY + APPLOADER_TRAILER]
+    segments = b''.join(data[offset:offset + length] for offset, length in SEGMENTS)
+    return hashlib.md5(header + segments).hexdigest()
+
+
+@pytest.fixture
+def image(tmp_path: Path) -> Path:
+    path = tmp_path / 'Test Game (USA).iso'
+    path.write_bytes(build_image())
+    return path
+
+
+def test_parse(image: Path) -> None:
+    data = image.read_bytes()
+
+    assert GameCubeISO.file_match(image) is FormatMatch.FULL_MATCH
+
+    rom = GameCubeISO(image)
+    assert rom.serial == 'GTSE'
+    assert rom.game_id == 'GTSE01'
+    assert rom.region is GameCubeRegion.NTSC_U
+    assert rom.media is OpticalMedia.GCGD
+    assert rom.header == {
+        'game_code': 'GTSE',
+        'maker_code': '01',
+        'disc_number': 1,
+        'version': 2,
+        'audio_streaming': True,
+        'stream_buffer_size': 0xa,
+        'game_name': 'Test Game',
+        'debug_monitor_offset': 0x1234,
+        'debug_load_address': 0x8040_0000,
+        'dol_offset': DOL_OFFSET,
+        'fst_offset': 0xc000,
+        'fst_size': 0x40,
+        'max_fst_size': 0x80,
+        'region_code': 1,
+        'apploader_date': '2003/01/01',
+    }
+    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert rom['data'].read() == rom['raw'].read() == rom['track01'].read() == data
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert rom.info['tracks'] == 1
+    assert rom.info['game_id'] == 'GTSE01'
+    assert rom.hashes['sha1'] == hashlib.sha1(data).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == expected_ra_hash(data)
+    assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
+
+
+def test_ra_hash_limits_header(tmp_path: Path) -> None:
+    '''rcheevos hashes at most 1 MiB of header and apploader.'''
+    path = tmp_path / 'big.iso'
+    data = build_image(apploader_body=0x20_0000, size=0x30_0000)
+    path.write_bytes(data)
+    segments = b''.join(data[offset:offset + length] for offset, length in SEGMENTS)
+
+    assert GameCubeISO(path).hashes['retroachievements_hash'] == hashlib.md5(data[:0x10_0000] + segments).hexdigest()
+
+
+def test_japanese_name(tmp_path: Path) -> None:
+    path = tmp_path / 'jp.iso'
+    path.write_bytes(build_image(game_code=b'GTSJ', region_code=0, name='テスト'.encode('shift_jis')))
+
+    rom = GameCubeISO(path)
+    assert rom.region is GameCubeRegion.NTSC_J
+    assert rom.header['game_name'] == 'テスト'
+    assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSJ-JPN|serial'
+
+
+def test_unknown_region_and_serial(tmp_path: Path) -> None:
+    path = tmp_path / 'odd.iso'
+    path.write_bytes(build_image(game_code=b'G\0SZ', region_code=3))
+
+    rom = GameCubeISO(path)
+    assert rom.region is GameCubeRegion.UNKNOWN
+    assert rom.serial is None
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+@pytest.mark.parametrize(('code', 'source', 'expected'), [
+    ('GALE', 'Game (USA).iso', 'DL-DOL-GALE-USA'),
+    ('GALP', 'Game (Europe) (Disc 2).iso', 'DL-DOL-GALP-1-EUR'),
+    ('GALX', 'x.iso', 'DL-DOL-GALX-EUR'),
+    ('GALY', 'x.iso', 'DL-DOL-GALY-FAH'),
+    ('GALD', 'x.iso', 'DL-DOL-GALD-NOE'),
+    ('GALS', 'x.iso', 'DL-DOL-GALS-ESP'),
+    ('GALF', 'x.iso', 'DL-DOL-GALF-FRA'),
+    ('GALI', 'x.iso', 'DL-DOL-GALI-ITA'),
+    ('GALH', 'x.iso', 'DL-DOL-GALH-HOL'),
+    ('GALK', 'x.iso', None),
+    (' ALE', 'x.iso', None),
+    ('\0ALE', 'x.iso', None),
+    ('GA\0E', 'x.iso', None),
+])
+def test_libretro_serial(code: str, source: str, expected: str | None) -> None:
+    assert libretro_serial(code, source) == expected
+
+
+def test_bad_structure(tmp_path: Path) -> None:
+    cases = {
+        'short.iso': build_image()[:0x2000],
+        'magic.iso': build_image()[:0x1c] + bytes(4) + build_image()[0x20:],
+        'apploader.iso': build_image(apploader_body=IMAGE_SIZE),
+        # rcheevos would wrap this apploader size to 0x100 bytes, but it extends far beyond the image.
+        'wrapped.iso': build_image(apploader_body=0xffff_ffff - 0x2440 - 0x20 - APPLOADER_TRAILER + 0x101),
+        'segment.iso': build_image(segments=((0xff00, 0x200), (0, 0))),
+        'nodol.iso': build_image()[:DOL_OFFSET + 0x10],
+    }
+
+    for name, data in cases.items():
+        path = tmp_path / name
+        path.write_bytes(data)
+        assert GameCubeISO.file_match(path) is FormatMatch.BAD_STRUCTURE, name
+
+        with pytest.raises(InvalidFormat, match='not a GameCube disc image'):
+            GameCubeISO(path)
+
+
+def test_structure_match_without_extension(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.img'
+    path.write_bytes(build_image())
+    assert GameCubeISO.file_match(path) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_parse_helpers() -> None:
+    data = build_image()
+
+    with pytest.raises(ValueError, match='GameCube disc header'):
+        parse_header(data[:0x100])
+
+    segments = parse_dol_header(data[DOL_OFFSET:DOL_OFFSET + 0xd8])
+    assert segments[0] == SEGMENTS[0]
+    assert segments[7] == SEGMENTS[1]
+    assert all(segment == (0, 0) for index, segment in enumerate(segments) if index not in (0, 7))
+
+
+def test_hash_type_checks(tmp_path: Path) -> None:
+    for cls in (RAGameCubeHash, LibRetroGameCubeSerial):
+        with pytest.raises(TypeError):
+            cls().update(cast('ROM', object()))
+
+
+def test_registry_ids() -> None:
+    for alias in ('nintendo-gamecube-iso', 'gamecube-iso', 'gc-iso'):
+        assert FORMAT_REGISTRY[alias] is GameCubeISO
+
+
+def test_match_opened_file(image: Path) -> None:
+    with open_file(image) as opened:
+        assert GameCubeISO.file_match(opened) is FormatMatch.FULL_MATCH
+
+
+def test_match_ambiguous_archive(image: Path, tmp_path: Path) -> None:
+    ambiguous = tmp_path / 'ambiguous.zip'
+
+    with ZipFile(ambiguous, 'w') as zf:
+        zf.write(image, 'a.iso')
+        zf.write(image, 'b.iso')
+
+    assert GameCubeISO.file_match(ambiguous) is FormatMatch.UNDETECTABLE
+
+
+def test_base_load_not_implemented(image: Path) -> None:
+    with open_file(image) as opened, pytest.raises(NotImplementedError):
+        GameCubeDisc._load(opened)
