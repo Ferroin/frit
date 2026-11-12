@@ -69,11 +69,11 @@ def _looks_like_channel_f(data: bytes) -> bool:
 class ChannelF(
     FlatROM,
     name='Fairchild Channel F Cartridge Dump',
-    id='fairchild-channel-f',
+    id='fairchild-channel-f-raw',
     aliases=frozenset({
-        'channel-f',
-        'channelf',
-        'chf',
+        'channel-f-raw',
+        'channelf-raw',
+        'chf-raw',
     }),
     file_extensions=frozenset({
         '.chf',
