@@ -516,16 +516,17 @@ class ROM(
         # patching the file contents.
         if isinstance(file, Path):
             node = get_node(file)
-            path = file
-
-            # An archive without a default member has no single file to check.
-            if isinstance(node, Archive) and node.default_member is None:
-                return FormatMatch.UNDETECTABLE
         else:
             node = file.node
-            path = file.path
 
-        name = Path(node.default_member).name if hasattr(node, 'default_member') else path.name
+        if isinstance(node, Archive):
+            # An archive without a default member has no single file to check.
+            if node.default_member is None:
+                return FormatMatch.UNDETECTABLE
+            else:
+                name = Path(node.default_member).name
+        else:
+            name = node.file_name
 
         if '.bin' in cls.META.file_extensions and has_extension(name, ('.bin',)):
             return FormatMatch.POSSIBLE_MATCH

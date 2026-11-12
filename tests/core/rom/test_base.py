@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'bz2',
     'dataclasses',
     'frit.core.file',
     'frit.core.file.node',
@@ -18,12 +19,18 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.exceptions',
+    'gzip',
     'io',
+    'lzma',
     'pytest',
     'tests.helpers',
     'typing',
     'zipfile',
 )
+
+import bz2
+import gzip
+import lzma
 
 from dataclasses import replace
 from io import BytesIO
@@ -33,7 +40,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import file_source, open_file
-from frit.core.file.node import Archive
+from frit.core.file.node import Archive, CompressedFile
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.sega.sms import SMSModern
@@ -357,3 +364,37 @@ def test_rom_file_data_source(tmp_path: Path) -> None:
         assert file_source(ROMFileRegion(file=info.file, name='part', start=2, size=4)) is None
 
     assert ROMFile(file=BytesIO(b'abcd'), name='plain').data_source is None
+
+
+@pytest.mark.parametrize('suffix, compress', (
+    ('.gz', gzip.compress),
+    ('.bz2', bz2.compress),
+    ('.xz', lzma.compress),
+))
+@pytest.mark.parametrize('name, expected', (
+    ('game.a26', FormatMatch.EXTENSION_MATCH),
+    ('GAME.A26', FormatMatch.EXTENSION_MATCH),
+    ('game.bin', FormatMatch.POSSIBLE_MATCH),
+    ('game.sms', FormatMatch.NO_MATCH),
+    ('game', FormatMatch.NO_MATCH),
+))
+def test_match_compressed_file_strips_extension(
+    suffix: str, compress: Callable[[bytes], bytes], name: str, expected: FormatMatch, tmp_path: Path,
+) -> None:
+    '''The extension check MUST be performed on the name of a compressed file with its compression extension removed.'''
+    path = tmp_path / f'{name}{suffix}'
+    path.write_bytes(compress(b'\0' * 4096))
+
+    with open_file(path) as file:
+        assert isinstance(file.node, CompressedFile)
+        assert super(flat.FlatROM, Atari2600)._match_format(file) == expected
+
+    assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
+
+
+def test_match_compressed_file_only_strips_outermost_extension(tmp_path: Path) -> None:
+    '''Only the compression extension MUST be removed, so a ROM extension left in the middle of the name does not match.'''
+    path = tmp_path / 'game.a26.sms.gz'
+    path.write_bytes(gzip.compress(b'\0' * 4096))
+
+    assert super(flat.FlatROM, Atari2600)._match_format(path) == FormatMatch.NO_MATCH
