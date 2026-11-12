@@ -36,9 +36,9 @@ path = "packages/frit-native-zip/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "BSD-3-Clause"
 
-# AGENTS.md discusses copyright notices in its own text, which would otherwise be mistaken for copyright notices.
+# AGENTS.md files discuss copyright notices in their own text, which would otherwise be mistaken for copyright notices.
 [[annotations]]
-path = "AGENTS.md"
+path = "**/AGENTS.md"
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"

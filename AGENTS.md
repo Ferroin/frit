@@ -9,6 +9,23 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - **SHOULD** / **RECOMMENDED**: expected default. Deviation is only acceptable with clearly explained reasoning and documented evidence.
 - **MAY** / **OPTIONAL**: allowed, not required.
 
+## Directory-specific Rules
+
+- Rules that only apply to a specific subset of the repository MUST be placed in an `AGENTS.md` file in the deepest directory that contains
+  everything they apply to, so that they are only loaded when changing files they apply to. Rules that apply throughout the repository, or
+  that must be known before files in the affected directory are touched, MUST remain in this file.
+- Every `AGENTS.md` file MUST be accompanied by a `CLAUDE.md` symbolic link to it in the same directory, and MUST be listed in the index below.
+- When rules apply equally to several directories without a common parent other than one that is too broad, they MUST be kept in one
+  canonical file, and the `AGENTS.md` in each of the other directories MUST be a symbolic link to it.
+- Before changing files under a directory listed below, the listed file MUST be read if it has not already been loaded.
+
+| File | Applies to |
+|------|------------|
+| `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
+| `packages/frit-core/AGENTS.md` | `frit-core`, including format implementations |
+| `tests/AGENTS.md` | The test suite and its data |
+| `tests/native/AGENTS.md` | Tests for `frit.native` packages |
+
 ## Scope of Work
 
 - Individual commits SHOULD be concise logical groups of changes.
@@ -87,35 +104,7 @@ The repository is a uv workspace containing independently publishable distributi
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` MUST depend on exactly that version of
   `frit-core`, and any dependency of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
-- Distributions for `frit.native` packages are built with scikit-build-core and installed into the development environment as built wheels,
-  not as editable installs. uv rebuilds them when the files listed under `tool.uv.cache-keys` in their `pyproject.toml` change; that list MUST
-  cover every file that affects the build.
-- Third-party native code MUST be vendored as a git submodule pinned to a tagged upstream release, and MUST be linked statically into the
-  extension module on every platform rather than loaded from the system. Extension modules MUST NOT link dynamically against anything
-  other than the platform's C runtime and system libraries, so that wheels are self-contained and functionality does not vary between
-  builds. Vendoring a new library counts as adding a new dependency.
-- A vendored library that only one distribution can reasonably use belongs under the `vendor/` directory of that distribution. General
-  purpose libraries, such as compression libraries, MUST instead be vendored under `native/vendor/` and built through
-  `native/cmake/FritNativeDependencies.cmake`, so that every `frit.native` distribution uses the same copy and build configuration.
-  The only exceptions are the copies of zlib and zstd under `packages/frit-native-zip/vendor/`, which MUST remain pinned to the
-  releases required by the TorrentZip and RVZSTD formats, and MUST NOT be used by any other distribution. Only the deflate code of that
-  zlib, built through `native/cmake/zlib-1.1.3/`, MAY be linked.
-- Extension modules MUST be added with `frit_native_add_module()` from `native/cmake/FritNativeModule.cmake`, which applies the build
-  requirements below to all of them.
-- Code in `frit.core` that uses a `frit.native` package as an accelerator MUST produce the same results and errors whether or not the
-  package is installed, and its tests MUST run against both cases.
-- Each `frit.native` distribution MUST reach the shared build support through a `native` symbolic link to `native/` in its project
-  directory, so that the shared files are part of its source distribution, and its build MUST also work when that link is not usable.
-- Vendored sources MUST NOT be modified in place, and MUST be excluded from this project's linters. When a vendored library has no usable
-  build system for CMake, one MUST be added under `native/cmake/` instead. Submodules MUST be initialized
-  (`git submodule update --init --recursive`) before the development environment is created.
-- Extension modules MUST be built against CPython's Limited API for the minimum supported Python version and tagged as `abi3`, so that one
-  wheel per platform serves every supported version. They MUST NOT use any C API outside of it, and their file name MUST use a suffix that
-  every supported version recognizes for the stable ABI.
-- Each `frit.native` distribution MUST carry a `[tool.cibuildwheel]` configuration that builds and tests its wheels. The `test-sources` in
-  it MUST be exactly the test directory of the package and the files listed in the docstring of its `conftest.py`.
-- Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or `frit.core.formats.sony.psx`. A
-  new format manufacturer MUST get a new label in the labeling configuration.
+- Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
 ## Licensing
@@ -137,11 +126,7 @@ The repository is a uv workspace containing independently publishable distributi
   expressed as an SPDX expression of SPDX-listed licenses. If a file's copyright holder or license is unclear, the user MUST be asked about that
   specific file; this information MUST NOT be guessed.
 - `LICENSE.md` at the repository root, and the symbolic links to it from each distribution, MUST contain the text of the license used for the code.
-  A `frit.native` distribution with a different license MUST instead carry its own `LICENSE.md` with the text of that license. It MUST also
-  list the license files of every library linked into its extension modules in `license-files`, and its `license` expression MUST cover the
-  licenses under which those libraries are used.
-- A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its own code, so that
-  `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
+  `frit.native` distributions have additional licensing rules in `native/AGENTS.md`.
 
 ## Coding Style
 
@@ -158,33 +143,6 @@ The repository is a uv workspace containing independently publishable distributi
   as `0`.
 - All code not covered by a more specific subsection below SHOULD follow standard formatting and style rules for that language except where
   overridden by the above rules.
-
-### Native Code
-
-- Cython is the only language currently in use for native extensions. Introducing handwritten C, C++, or Rust sources requires adding
-  style and linting rules for that language to this document in the same change.
-- The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
-  - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public interface MUST instead
-    be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub MUST be kept in sync with the implementation;
-  - `__lazy_modules__`, `Final`, and `__slots__` do not apply to `.pyx` and `.pxd` files; `cdef class` types MUST NOT allow instance
-    dictionaries;
-  - compile-time constants MUST be all-caps, with a leading underscore when nonpublic.
-- Extension modules MUST be private (`_name.pyx`) and re-exported from the `__init__.py` of their package, which is ordinary Python code.
-- The GIL MUST be released around calls into native libraries that can block or run for long, and any callback such a call makes into
-  Python MUST reacquire it, MUST NOT let an exception escape into native code, and MUST preserve the exception so that it is raised to the
-  caller once the native call returns.
-- Native resources MUST be released deterministically through `close()` and context manager support, with `__dealloc__` only as a fallback
-  that MUST NOT call into Python.
-- Misuse from Python, including concurrent or reentrant use of an object and use after it is closed, MUST raise an exception and MUST NOT
-  be able to corrupt memory. Modules that rely on the GIL for this MUST NOT be declared compatible with free-threaded builds.
-- Errors reported by a native library MUST be raised as a dedicated exception type deriving from the closest built-in exception.
-- Only functionality that the linked build actually provides MUST be exposed; features that a native library would implement by running
-  external programs MUST NOT be exposed.
-- Extensions MUST build without warnings from Cython or, for the generated module, from the C compiler at `-Wall` (`/W3` for MSVC), which
-  the `FRIT_NATIVE_WERROR` CMake option enforces. Warnings in vendored code are exempt.
-- CMake files MUST be formatted with gersemi using the configuration in `.gersemirc`.
-- Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public interface SHOULD
-  still be exercised by tests, and those tests MUST go through the public interface of the package.
 
 ### Python Code
 
@@ -244,38 +202,9 @@ The repository is a uv workspace containing independently publishable distributi
 
 ## Tests
 
-- The internal test suite MUST run successfully without any external network access. Tests that require network access SHOULD be avoided when
-  possible. If a dependency on external network services cannot be avoided for a test, it MUST be marked with the custom `network` mark for
-  pytest, and MUST be automatically skipped if the required external services cannot be accessed for any reason.
-- Tests for parsing of externally documented file formats and file name conventions MUST be based on external documentation of the format, not on the
-  implementation of the standard in the project. In cases where the external documentation is ambiguous or incomplete, tests covering those
-  parts that are ambiguous or incomplete MAY be based on the implementation within the project. When sources for this documentation conflict,
-  the user MUST be asked to confirm which sources take precedence.
-- When testing parsing of ROM files and headers, legally redistributable homebrew ROM files of the required type SHOULD be used when available
-  for public download instead of synthetic data, unless the individual required ROM files are larger than 8 MiB in size uncompressed.
-- Third-party ROM files and other third-party test data MUST have their source, authors, and license recorded in `tests/data/roms.json`,
-  and MUST comply with the requirements for third-party files in the Licensing section. When no ROM file of the required type with an
-  acceptable license is available, synthetic data MUST be used instead.
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
-- Tests SHOULD be grouped into modules by the module they test, named `test_<name>.py` after the file containing that module, and the directory
-  structure under `tests/` SHOULD mirror that of the `frit` namespace package.
-- All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`.
-  Smaller binary test data SHOULD be similarly compressed unless the compressed file is larger than the original uncompressed file or the original
-  uncompressed file is less than 16 KiB in size. If the data is already compressed, it should be decompressed or recompressed as required to comply
-  with this requirement. This requirement does not apply to container files such as ZIP or TAR archives.
-- Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for this purpose in
-  `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
-- `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be used for temporary storage in a file-like object, and
-  `frit.core.util.copy_file_data()` SHOULD be used to copy data between file-like objects.
-- The tests of every `frit.native` package MUST be runnable in isolation, in an environment where that package, pytest, and their dependencies
-  are the only distributions installed, so that built wheels can be tested on platforms where the other `frit` packages are not available.
-  Specifically:
-  - they MUST NOT import any other `frit` package, and MUST NOT use fixtures, helpers, plugins, or pytest configuration defined outside of
-    `tests/native/<package>/`; marks they use MUST be registered by the `conftest.py` in that directory;
-  - files they need from outside of that directory MUST be located relative to the repository root and MUST be listed in the docstring of
-    that `conftest.py`, so that copying the directory and the listed files to the same relative paths elsewhere is enough to run the tests;
-  - they MUST pass when run that way with plain `pytest`, and this MUST be verified whenever they or the listed files change.
-- Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a dedicated file for shared helper code.
+
+Further rules for the test suite are in `tests/AGENTS.md`.
 
 ## Handling dependencies and version compatibility
 
@@ -297,8 +226,3 @@ The repository is a uv workspace containing independently publishable distributi
   - `uv run bandit -r .`
   - `uv run yamllint .`
   - `uv run reuse lint`
-- Whenever native code or its build configuration has changed, all of the following MUST also pass:
-  - `uv run cython-lint packages`
-  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run gersemi --check`
-  - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each changed `frit.native` distribution; the output
-    directory MAY be redirected with `-o`, and the built artifacts MUST NOT be committed.
