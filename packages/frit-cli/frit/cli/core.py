@@ -92,11 +92,12 @@ CLI: Final = Group(
                 tuple(x.value for x in OutputFormat),
                 case_sensitive=False,
             ),
-            default=OutputFormat.LEGACY.value,
+            default=OutputFormat.HUMAN.value,
             help='Specify the format of output written to stdout. '
-                 '`legacy` is plain text for single values and YAML otherwise; '
-                 '`yaml` is strict YAML with document markers; '
-                 '`json` is pretty-printed JSON; `json-terse` is minified JSON.',
+                 '`human` (the default) is mostly human-friendly output that is not guaranteed to be stable across '
+                 'versions of frit; scripts and other tools invoking frit should use one of the other formats. '
+                 '`yaml` is strict YAML with document markers; `json` is pretty-printed JSON; `json-terse` is minified '
+                 'JSON. Key ordering is not guaranteed to be stable in the `yaml`, `json`, and `json-terse` formats.',
         ),
     ),
 )
