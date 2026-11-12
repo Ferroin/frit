@@ -24,8 +24,8 @@
      enough data on its own to properly emulate games unless the emulator
      matches the ROM data against a known configuration.
 
-   frit currently supports iNES, NES 2.0, and headerless ROMs. There are
-   plans to eventually support TNES and UNIF, but they are low priority
+   frit currently supports iNES, NES 2.0, UNIF, and headerless ROMs.
+   There are plans to eventually support TNES, but it is low priority
    at the moment.
 
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'dataclasses',
     'enum',
     'frit.core.formats._helpers.mos6502',
     'frit.core.rom.base',
@@ -47,13 +48,18 @@ __lazy_modules__: Final = (
     'frit.core.types.frozen',
     'frit.core.util',
     'logging',
+    'os',
     're',
     'typing',
+    'zlib',
 )
 
 import logging
+import os
 import re
+import zlib
 
+from dataclasses import dataclass
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
@@ -61,7 +67,7 @@ from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.hash import LibRetroCRC, RAHeaderlessMD5
+from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
                                 parse_direct, validate_not_unknown, validate_via_header_regex)
@@ -72,6 +78,7 @@ from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from typing import Self
 
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
@@ -81,6 +88,11 @@ _LOGGER: Final = logging.getLogger(__name__)
 INES_HEADER_REGEX: Final = re.compile(rb'''
 NES\x1a # Header magic number
 .{12}   # Header fields
+''', re.VERBOSE | re.DOTALL)
+
+UNIF_HEADER_REGEX: Final = re.compile(rb'''
+UNIF   # Header magic number
+.{28}  # Header fields (4-byte version and 24 zero bytes)
 ''', re.VERBOSE | re.DOTALL)
 
 # Sizes of the units that PRG ROM and CHR ROM are dumped in.
@@ -303,6 +315,49 @@ class NESPPUTiming(StrEnum):
     MULTI_REGION = 'Multi-Region'
     UA6538 = 'UA6538'
     UNKNOWN = 'Unknown'
+
+
+class UNIFMirroring(StrEnum):
+    '''Enumeration of nametable mirroring types in UNIF format.'''
+    __slots__ = ()
+    HORIZONTAL = 'Horizontal'
+    VERTICAL = 'Vertical'
+    ONE_SCREEN_LOWER = 'One-Screen (Lower Bank)'
+    ONE_SCREEN_UPPER = 'One-Screen (Upper Bank)'
+    FOUR_SCREEN = 'Four-Screen'
+    MAPPER_CONTROLLED = 'Mapper Controlled'
+    UNKNOWN = 'Unknown'
+
+
+class UNIFTVStandard(StrEnum):
+    '''Enumeration of TV compatibility modes in UNIF format.'''
+    __slots__ = ()
+    NTSC = 'NTSC'
+    PAL = 'PAL'
+    DUAL = 'NTSC/PAL'
+    UNKNOWN = 'Unknown'
+
+
+class UNIFControllers(Flag, boundary=FlagBoundary.STRICT):
+    '''Flag enumeration of compatible controller types in UNIF format.'''
+    __slots__ = ()
+    STANDARD = auto()
+    ZAPPER = auto()
+    ROB = auto()
+    ARKANOID = auto()
+    POWER_PAD = auto()
+    FOUR_SCORE = auto()
+
+    def __str__(self: Self) -> str:
+        names: Final[Mapping[UNIFControllers, str]] = frozendict({
+            UNIFControllers.STANDARD: 'Standard Controller',
+            UNIFControllers.ZAPPER: 'NES Zapper',
+            UNIFControllers.ROB: 'R.O.B.',
+            UNIFControllers.ARKANOID: 'Arkanoid Controller',
+            UNIFControllers.POWER_PAD: 'Power Pad',
+            UNIFControllers.FOUR_SCORE: 'Four Score',
+        })
+        return ', '.join(names[flag] for flag in UNIFControllers if flag in self)
 
 
 def __parse_nes2_exp_size(value: int) -> int:
@@ -729,6 +784,503 @@ def _validate_nes_rom_size(value: HeaderDataValue, header: BaseHeader, file: ROB
     return (False, f'Actual size {actual}')
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UNIFChunk:
+    '''A single chunk parsed from a UNIF container.'''
+    tag: bytes
+    data: bytes
+    offset: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UNIFFileInfo:
+    '''Parsed summary of chunks in a UNIF file.'''
+    chunks: tuple[UNIFChunk, ...]
+    board: str | None
+    name: str | None
+    writer: str | None
+    readme: str | None
+    dumper_name: str | None
+    dump_date: str | None
+    dump_tool: str | None
+    mirroring: UNIFMirroring | None
+    tv_standard: UNIFTVStandard | None
+    controllers: UNIFControllers | None
+    battery: bool
+    vror: bool
+    prg_rom_size: int
+    chr_rom_size: int
+    prg_crc_errors: tuple[str, ...]
+    chr_crc_errors: tuple[str, ...]
+    duplicate_banks: tuple[str, ...]
+    unknown_chunks: tuple[str, ...]
+    error: str = ''
+
+
+def _is_unif_rom_chunk(tag: bytes) -> bool:
+    '''Check if a tag identifies a PRG or CHR ROM bank chunk.'''
+    return len(tag) == 4 and tag[:3] in (b'PRG', b'CHR') and tag[3:4] in b'0123456789ABCDEF'
+
+
+def _parse_unif_file(file: ROBinary) -> UNIFFileInfo:
+    '''Read and parse all chunks from a UNIF file.'''
+    cur = file.tell()
+    try:
+        size = file_size(file)
+        if size < 0x20:
+            return UNIFFileInfo(
+                chunks=(),
+                board=None,
+                name=None,
+                writer=None,
+                readme=None,
+                dumper_name=None,
+                dump_date=None,
+                dump_tool=None,
+                mirroring=None,
+                tv_standard=None,
+                controllers=None,
+                battery=False,
+                vror=False,
+                prg_rom_size=0,
+                chr_rom_size=0,
+                prg_crc_errors=(),
+                chr_crc_errors=(),
+                duplicate_banks=(),
+                unknown_chunks=(),
+                error='Truncated UNIF header',
+            )
+
+        file.seek(0x20, os.SEEK_SET)
+        offset = 0x20
+        raw_chunks: list[UNIFChunk] = []
+        error = ''
+
+        while offset < size:
+            header = file.read(8)
+            if len(header) < 8:
+                error = 'Truncated UNIF chunk header'
+                break
+
+            tag = header[:4]
+            chunk_size = int.from_bytes(header[4:8], 'little')
+            offset += 8
+
+            if chunk_size > size - offset:
+                error = 'Truncated UNIF chunk payload'
+                break
+
+            payload = file.read(chunk_size)
+            raw_chunks.append(UNIFChunk(tag=tag, data=payload, offset=offset))
+            offset += chunk_size
+
+        board: str | None = None
+        game_name: str | None = None
+        writer: str | None = None
+        readme: str | None = None
+        dumper_name: str | None = None
+        dump_date: str | None = None
+        dump_tool: str | None = None
+        mirroring: UNIFMirroring | None = None
+        tv_standard: UNIFTVStandard | None = None
+        controllers: UNIFControllers | None = None
+        battery = False
+        vror = False
+
+        prg_banks: dict[bytes, bytes] = {}
+        chr_banks: dict[bytes, bytes] = {}
+        seen_banks: set[bytes] = set()
+        duplicate_banks: list[str] = []
+        unknown_chunks: list[str] = []
+
+        for c in raw_chunks:
+            tag = c.tag
+            data = c.data
+
+            if _is_unif_rom_chunk(tag):
+                if tag in seen_banks:
+                    duplicate_banks.append(tag.decode('ascii', errors='replace'))
+                seen_banks.add(tag)
+                if tag.startswith(b'PRG'):
+                    prg_banks[tag] = data
+                else:
+                    chr_banks[tag] = data
+            elif tag == b'MAPR':
+                board = data.split(b'\0', 1)[0].decode('utf-8', errors='replace')
+            elif tag == b'NAME':
+                game_name = data.split(b'\0', 1)[0].decode('utf-8', errors='replace')
+            elif tag == b'WRTR':
+                writer = data.split(b'\0', 1)[0].decode('utf-8', errors='replace')
+            elif tag == b'READ':
+                readme = data.split(b'\0', 1)[0].decode('utf-8', errors='replace')
+            elif tag == b'DINF':
+                if len(data) >= 204:
+                    dumper_name = data[:100].split(b'\0', 1)[0].decode('utf-8', errors='replace')
+                    day = data[100]
+                    month = data[101]
+                    year = int.from_bytes(data[102:104], 'little')
+                    dump_date = f'{year:04}-{month:02}-{day:02}'
+                    dump_tool = data[104:204].split(b'\0', 1)[0].decode('utf-8', errors='replace')
+            elif tag == b'MIRR':
+                if len(data) >= 1:
+                    match data[0]:
+                        case 0:
+                            mirroring = UNIFMirroring.HORIZONTAL
+                        case 1:
+                            mirroring = UNIFMirroring.VERTICAL
+                        case 2:
+                            mirroring = UNIFMirroring.ONE_SCREEN_LOWER
+                        case 3:
+                            mirroring = UNIFMirroring.ONE_SCREEN_UPPER
+                        case 4:
+                            mirroring = UNIFMirroring.FOUR_SCREEN
+                        case 5:
+                            mirroring = UNIFMirroring.MAPPER_CONTROLLED
+                        case _:
+                            mirroring = UNIFMirroring.UNKNOWN
+            elif tag == b'TVCI':
+                if len(data) >= 1:
+                    match data[0]:
+                        case 0:
+                            tv_standard = UNIFTVStandard.NTSC
+                        case 1:
+                            tv_standard = UNIFTVStandard.PAL
+                        case 2:
+                            tv_standard = UNIFTVStandard.DUAL
+                        case _:
+                            tv_standard = UNIFTVStandard.UNKNOWN
+            elif tag == b'CTRL':
+                if len(data) >= 1:
+                    ctrl_val = UNIFControllers(0)
+                    b = data[0]
+                    if b & 0x01:
+                        ctrl_val |= UNIFControllers.STANDARD
+                    if b & 0x02:
+                        ctrl_val |= UNIFControllers.ZAPPER
+                    if b & 0x04:
+                        ctrl_val |= UNIFControllers.ROB
+                    if b & 0x08:
+                        ctrl_val |= UNIFControllers.ARKANOID
+                    if b & 0x10:
+                        ctrl_val |= UNIFControllers.POWER_PAD
+                    if b & 0x20:
+                        ctrl_val |= UNIFControllers.FOUR_SCORE
+                    controllers = ctrl_val
+            elif tag == b'BATR':
+                battery = True
+            elif tag == b'VROR':
+                vror = True
+            elif tag[:3] in (b'PCK', b'CCK') and len(tag) == 4 and tag[3:4] in b'0123456789ABCDEF':
+                pass
+            else:
+                unknown_chunks.append(tag.decode('ascii', errors='replace'))
+
+        prg_crc_errors: list[str] = []
+        chr_crc_errors: list[str] = []
+        for c in raw_chunks:
+            tag = c.tag
+            data = c.data
+            if len(tag) == 4 and tag[3:4] in b'0123456789ABCDEF' and len(data) == 4:
+                idx = tag[3:4]
+                crc = int.from_bytes(data, 'little')
+                if tag.startswith(b'PCK'):
+                    bank_tag = b'PRG' + idx
+                    if bank_tag in prg_banks and (zlib.crc32(prg_banks[bank_tag]) & 0xffff_ffff) != crc:
+                        prg_crc_errors.append(bank_tag.decode('ascii'))
+                elif tag.startswith(b'CCK'):
+                    bank_tag = b'CHR' + idx
+                    if bank_tag in chr_banks and (zlib.crc32(chr_banks[bank_tag]) & 0xffff_ffff) != crc:
+                        chr_crc_errors.append(bank_tag.decode('ascii'))
+
+        prg_rom_size = sum(len(d) for d in prg_banks.values())
+        chr_rom_size = sum(len(d) for d in chr_banks.values())
+
+        return UNIFFileInfo(
+            chunks=tuple(raw_chunks),
+            board=board,
+            name=game_name,
+            writer=writer,
+            readme=readme,
+            dumper_name=dumper_name,
+            dump_date=dump_date,
+            dump_tool=dump_tool,
+            mirroring=mirroring,
+            tv_standard=tv_standard,
+            controllers=controllers,
+            battery=battery,
+            vror=vror,
+            prg_rom_size=prg_rom_size,
+            chr_rom_size=chr_rom_size,
+            prg_crc_errors=tuple(prg_crc_errors),
+            chr_crc_errors=tuple(chr_crc_errors),
+            duplicate_banks=tuple(duplicate_banks),
+            unknown_chunks=tuple(unknown_chunks),
+            error=error,
+        )
+    finally:
+        file.seek(cur, os.SEEK_SET)
+
+
+def _parse_unif_board(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse the board identifier from the MAPR chunk of a UNIF file.'''
+    return _parse_unif_file(file).board
+
+
+def _validate_unif_board(value: str | None, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the MAPR chunk is present in a UNIF file.'''
+    info = _parse_unif_file(file)
+    if info.error:
+        return (False, info.error)
+    if not value:
+        return (False, 'Missing MAPR chunk')
+    return (True, '')
+
+
+def _parse_unif_prg_rom_size(_header: BaseHeader, file: ROBinary) -> int:
+    '''Parse total PRG ROM size from all PRGn chunks in a UNIF file.'''
+    return _parse_unif_file(file).prg_rom_size
+
+
+def _validate_unif_prg_rom_size(size: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that at least PRG0 is present in a UNIF file.'''
+    info = _parse_unif_file(file)
+    if info.error:
+        return (False, info.error)
+    if size <= 0:
+        return (False, 'UNIF image contains no PRG ROM chunks')
+    return (True, '')
+
+
+def _parse_unif_chr_rom_size(_header: BaseHeader, file: ROBinary) -> int:
+    '''Parse total CHR ROM size from all CHRn chunks in a UNIF file.'''
+    return _parse_unif_file(file).chr_rom_size
+
+
+def _parse_unif_name(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse game name from NAME chunk in a UNIF file.'''
+    return _parse_unif_file(file).name
+
+
+def _parse_unif_writer(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse writer / ripper from WRTR chunk in a UNIF file.'''
+    return _parse_unif_file(file).writer
+
+
+def _parse_unif_readme(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse comments / readme from READ chunk in a UNIF file.'''
+    return _parse_unif_file(file).readme
+
+
+def _parse_unif_dumper_name(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse dumper name from DINF chunk in a UNIF file.'''
+    return _parse_unif_file(file).dumper_name
+
+
+def _parse_unif_dump_date(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse dump date from DINF chunk in a UNIF file.'''
+    return _parse_unif_file(file).dump_date
+
+
+def _parse_unif_dump_tool(_header: BaseHeader, file: ROBinary) -> str | None:
+    '''Parse dump tool from DINF chunk in a UNIF file.'''
+    return _parse_unif_file(file).dump_tool
+
+
+def _parse_unif_mirroring(_header: BaseHeader, file: ROBinary) -> UNIFMirroring | None:
+    '''Parse mirroring mode from MIRR chunk in a UNIF file.'''
+    return _parse_unif_file(file).mirroring
+
+
+def _parse_unif_tv_standard(_header: BaseHeader, file: ROBinary) -> UNIFTVStandard | None:
+    '''Parse TV compatibility mode from TVCI chunk in a UNIF file.'''
+    return _parse_unif_file(file).tv_standard
+
+
+def _parse_unif_controllers(_header: BaseHeader, file: ROBinary) -> UNIFControllers | None:
+    '''Parse compatible controller types from CTRL chunk in a UNIF file.'''
+    return _parse_unif_file(file).controllers
+
+
+def _parse_unif_battery(_header: BaseHeader, file: ROBinary) -> bool:
+    '''Parse battery backup flag from BATR chunk in a UNIF file.'''
+    return _parse_unif_file(file).battery
+
+
+def _parse_unif_vror(_header: BaseHeader, file: ROBinary) -> bool:
+    '''Parse VRAM override flag from VROR chunk in a UNIF file.'''
+    return _parse_unif_file(file).vror
+
+
+def _parse_unif_crc_errors(_header: BaseHeader, file: ROBinary) -> list[str]:
+    '''Parse any failed PCKn or CCKn chunk checksums in a UNIF file.'''
+    info = _parse_unif_file(file)
+    errors: list[str] = []
+    if info.prg_crc_errors:
+        errors.extend(f'{b} CRC mismatch' for b in info.prg_crc_errors)
+    if info.chr_crc_errors:
+        errors.extend(f'{b} CRC mismatch' for b in info.chr_crc_errors)
+    return errors
+
+
+def _validate_unif_crc_errors(errors: list[str], _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that all PCKn / CCKn checksums match their respective banks.'''
+    info = _parse_unif_file(file)
+    if info.error:
+        return (False, info.error)
+    if errors:
+        return (False, ', '.join(errors))
+    return (True, '')
+
+
+def _parse_unif_duplicate_banks(_header: BaseHeader, file: ROBinary) -> list[str]:
+    '''Parse list of duplicate ROM banks in a UNIF file.'''
+    return list(_parse_unif_file(file).duplicate_banks)
+
+
+def _validate_unif_duplicate_banks(banks: list[str], _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that no duplicate ROM banks exist in a UNIF file.'''
+    info = _parse_unif_file(file)
+    if info.error:
+        return (False, info.error)
+    if banks:
+        return (False, f'Duplicate UNIF ROM banks: {", ".join(banks)}')
+    return (True, '')
+
+
+class UNIFHeader(
+    FixedHeader,
+    name='UNIF header',
+    regex=UNIF_HEADER_REGEX,
+    offset=0x0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='UNIF magic number',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Minimum Version',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.FIXED_STRING,
+            size=24,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='UNIF magic number',
+            type=bytes,
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Minimum Version',
+            parser=parse_direct(int, 'Minimum Version'),
+        ),
+        HeaderDataMeta(
+            name='Board Identifier',
+            parser=_parse_unif_board,
+            validator=_validate_unif_board,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='PRG ROM Size',
+            parser=_parse_unif_prg_rom_size,
+            validator=_validate_unif_prg_rom_size,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='CHR ROM Size',
+            parser=_parse_unif_chr_rom_size,
+        ),
+        HeaderDataMeta(
+            name='Game Name',
+            parser=_parse_unif_name,
+        ),
+        HeaderDataMeta(
+            name='Writer',
+            parser=_parse_unif_writer,
+        ),
+        HeaderDataMeta(
+            name='Read Me',
+            parser=_parse_unif_readme,
+        ),
+        HeaderDataMeta(
+            name='Dumper Name',
+            parser=_parse_unif_dumper_name,
+        ),
+        HeaderDataMeta(
+            name='Dump Date',
+            parser=_parse_unif_dump_date,
+        ),
+        HeaderDataMeta(
+            name='Dump Tool',
+            parser=_parse_unif_dump_tool,
+        ),
+        HeaderDataMeta(
+            name='Mirroring',
+            parser=_parse_unif_mirroring,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='TV Standard',
+            parser=_parse_unif_tv_standard,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Controllers',
+            parser=_parse_unif_controllers,
+        ),
+        HeaderDataMeta(
+            name='Battery-Backed RAM',
+            parser=_parse_unif_battery,
+        ),
+        HeaderDataMeta(
+            name='VRAM Override',
+            parser=_parse_unif_vror,
+        ),
+        HeaderDataMeta(
+            name='Bank CRC Errors',
+            parser=_parse_unif_crc_errors,
+            validator=_validate_unif_crc_errors,
+        ),
+        HeaderDataMeta(
+            name='Duplicate ROM Banks',
+            parser=_parse_unif_duplicate_banks,
+            validator=_validate_unif_duplicate_banks,
+        ),
+    ),
+):
+    '''Class for UNIF ROM headers.
+
+       UNIF (Universal NES Image Format) files begin with a 32-byte header
+       consisting of:
+       - The 4-byte ASCII signature b'UNIF'
+       - 4-byte little-endian minimum version number
+       - 24 reserved zero bytes
+
+       This is followed by variable Type-Length-Value chunks including:
+       - MAPR: Null-terminated board identifier (required)
+       - PRGn: Program ROM banks (PRG0 required)
+       - CHRn: Character ROM banks
+       - PCKn / CCKn: CRC-32 checksums of PRG and CHR banks
+       - NAME: Game title
+       - WRTR: Dumper / writer
+       - READ: Comments / readme
+       - DINF: 204-byte dumping information structure
+       - MIRR: Hardware nametable mirroring configuration
+       - TVCI: TV standard compatibility (NTSC, PAL, Dual)
+       - CTRL: Controller bitmask
+       - BATR: Battery-backed RAM present
+       - VROR: Treat CHR-ROM as RAM'''
+    __slots__ = ()
+
+
 class iNESHeader(
     FixedHeader,
     name='iNES/NES 2.0 ROM header',
@@ -1099,6 +1651,48 @@ class NES2(
         return result
 
 
+class UNIF(
+    FlatROM,
+    name='Nintendo Entertainment System / Family Computer Cartridge Dump (UNIF Format)',
+    id='nintendo-entertainment-system-unif',
+    aliases=frozenset({
+        'famicom-unif',
+        'nes-unif',
+        'nintendo-family-computer-unif',
+        'unif',
+    }),
+    file_extensions=frozenset({
+        '.nes',
+        '.unf',
+        '.unif',
+    }),
+    platform='Nintendo Entertainment System / Family Computer',
+    headers=(
+        UNIFHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=0x20 + 8 + 1,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for NES ROMs in UNIF (Universal NES Image Format) format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+    ) -> FormatMatch:
+        info = _parse_unif_file(file.file)
+        if info.error or not info.board or info.prg_rom_size <= 0:
+            return FormatMatch.BAD_STRUCTURE
+
+        return result
+
+
 class NESRaw(
     FlatROM,
     name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
@@ -1149,6 +1743,7 @@ NES: Final = CompoundROMFormat(
     formats=(
         NES2,
         iNES,
+        UNIF,
         NESRaw,
     ),
 )

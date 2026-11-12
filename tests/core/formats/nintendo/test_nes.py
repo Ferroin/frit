@@ -14,7 +14,10 @@ __lazy_modules__: Final = (
     'io',
     'pytest',
     'typing',
+    'zlib',
 )
+
+import zlib
 
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -22,13 +25,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.nintendo import nes
-from frit.core.formats.nintendo.nes import NES, NES2, NESRaw, iNES
+from frit.core.formats.nintendo.nes import NES, NES2, UNIF, NESRaw, UNIFControllers, UNIFHeader, UNIFMirroring, UNIFTVStandard, iNES
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
     from typing import Final
 
@@ -409,3 +412,327 @@ def test_headered_beats_heuristic(tmp_path: Path) -> None:
     assert NESRaw.file_match(path) == FormatMatch.EXTENSION_MATCH
     detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
     assert detected == (iNES,)
+
+
+def _make_unif(chunks: Sequence[tuple[bytes, bytes]], *, version: int = 1) -> bytes:
+    '''Build a synthetic UNIF file from a sequence of (tag, payload) tuples.'''
+    header = b'UNIF' + version.to_bytes(4, 'little') + b'\0' * 24
+    body = bytearray(header)
+    for tag, payload in chunks:
+        body.extend(tag)
+        body.extend(len(payload).to_bytes(4, 'little'))
+        body.extend(payload)
+    return bytes(body)
+
+
+def test_unif_format_registry() -> None:
+    '''UNIF format MUST be registered with expected ID and aliases.'''
+    assert FORMAT_REGISTRY['nintendo-entertainment-system-unif'] is UNIF
+    assert FORMAT_REGISTRY['nintendo-family-computer-unif'] is UNIF
+    assert FORMAT_REGISTRY['nes-unif'] is UNIF
+    assert FORMAT_REGISTRY['famicom-unif'] is UNIF
+    assert FORMAT_REGISTRY['unif'] is UNIF
+    assert UNIF in NES.formats
+
+
+@pytest.mark.parametrize('ext', ('.nes', '.unf', '.unif'))
+def test_unif_file_match_extensions(ext: str, tmp_path: Path) -> None:
+    '''UNIF format MUST match valid files with .nes, .unf, or .unif extension.'''
+    prg0_data = b'TESTPRG0'
+    prg0_crc = zlib.crc32(prg0_data).to_bytes(4, 'little')
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', prg0_data),
+        (b'PCK0', prg0_crc),
+    ))
+    path = tmp_path / f'game{ext}'
+    path.write_bytes(raw)
+    assert UNIF.file_match(path) == FormatMatch.FULL_MATCH
+
+
+def test_unif_compound_format_detection(tmp_path: Path) -> None:
+    '''UNIF format MUST be detected when querying the NES compound format.'''
+    prg0_data = b'TESTPRG0'
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', prg0_data),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
+    assert detected == (UNIF,)
+
+
+def test_unif_header_fields_and_metadata(tmp_path: Path) -> None:
+    '''UNIF headers MUST parse all standard chunks and validate cleanly.'''
+    prg0_data = b'P0' * 16
+    prg1_data = b'P1' * 16
+    chr0_data = b'C0' * 16
+    pck0 = zlib.crc32(prg0_data).to_bytes(4, 'little')
+    pck1 = zlib.crc32(prg1_data).to_bytes(4, 'little')
+    cck0 = zlib.crc32(chr0_data).to_bytes(4, 'little')
+
+    dinf_payload = (
+        b'TestDumper\0'.ljust(100, b'\0') +
+        bytes((15, 8)) +
+        (2003).to_bytes(2, 'little') +
+        b'CopyNES\0'.ljust(100, b'\0')
+    )
+
+    ctrl_byte = (
+        UNIFControllers.STANDARD.value |
+        UNIFControllers.ZAPPER.value |
+        UNIFControllers.ROB.value |
+        UNIFControllers.ARKANOID.value |
+        UNIFControllers.POWER_PAD.value |
+        UNIFControllers.FOUR_SCORE.value
+    )
+
+    raw = _make_unif((
+        (b'MAPR', b'NES-NROM-128\0'),
+        (b'NAME', b'Test NES Game\0'),
+        (b'WRTR', b'Author Person\0'),
+        (b'READ', b'Some comments\0'),
+        (b'DINF', dinf_payload),
+        (b'MIRR', b'\x01'),
+        (b'TVCI', b'\x02'),
+        (b'CTRL', bytes((ctrl_byte,))),
+        (b'BATR', b''),
+        (b'VROR', b''),
+        (b'PRG0', prg0_data),
+        (b'PCK0', pck0),
+        (b'PRG1', prg1_data),
+        (b'PCK1', pck1),
+        (b'CHR0', chr0_data),
+        (b'CCK0', cck0),
+    ), version=7)
+
+    path = tmp_path / 'game.unif'
+    path.write_bytes(raw)
+
+    rom = UNIF(path)
+    header = rom.headers['UNIF header']
+    assert header['UNIF magic number'].value == b'UNIF'
+    assert header['Minimum Version'].value == 7
+    assert header['Board Identifier'].value == 'NES-NROM-128'
+    assert header['PRG ROM Size'].value == len(prg0_data) + len(prg1_data)
+    assert header['CHR ROM Size'].value == len(chr0_data)
+    assert header['Game Name'].value == 'Test NES Game'
+    assert header['Writer'].value == 'Author Person'
+    assert header['Read Me'].value == 'Some comments'
+    assert header['Dumper Name'].value == 'TestDumper'
+    assert header['Dump Date'].value == '2003-08-15'
+    assert header['Dump Tool'].value == 'CopyNES'
+    assert header['Mirroring'].value == UNIFMirroring.VERTICAL
+    assert header['TV Standard'].value == UNIFTVStandard.DUAL
+    assert header['Controllers'].value == UNIFControllers(ctrl_byte)
+    assert str(header['Controllers'].value) == (
+        'Standard Controller, NES Zapper, R.O.B., Arkanoid Controller, Power Pad, Four Score'
+    )
+    assert header['Battery-Backed RAM'].value is True
+    assert header['VRAM Override'].value is True
+    assert header['Bank CRC Errors'].value == []
+    assert header['Duplicate ROM Banks'].value == []
+
+    # Verify validations succeed
+    assert header['Board Identifier'].valid is True
+    assert header['PRG ROM Size'].valid is True
+    assert header['Bank CRC Errors'].valid is True
+    assert header['Duplicate ROM Banks'].valid is True
+
+
+@pytest.mark.parametrize('mirror_byte, expected_mirror', (
+    (0, UNIFMirroring.HORIZONTAL),
+    (1, UNIFMirroring.VERTICAL),
+    (2, UNIFMirroring.ONE_SCREEN_LOWER),
+    (3, UNIFMirroring.ONE_SCREEN_UPPER),
+    (4, UNIFMirroring.FOUR_SCREEN),
+    (5, UNIFMirroring.MAPPER_CONTROLLED),
+    (99, UNIFMirroring.UNKNOWN),
+))
+def test_unif_mirroring_variants(mirror_byte: int, expected_mirror: UNIFMirroring, tmp_path: Path) -> None:
+    '''UNIF MIRR chunks MUST map to corresponding UNIFMirroring enum members.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+        (b'MIRR', bytes((mirror_byte,))),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    rom = UNIF(path)
+    header = rom.headers['UNIF header']
+    assert header['Mirroring'].value == expected_mirror
+    if expected_mirror == UNIFMirroring.UNKNOWN:
+        assert header['Mirroring'].valid is False
+    else:
+        assert header['Mirroring'].valid is True
+
+
+@pytest.mark.parametrize('tv_byte, expected_tv', (
+    (0, UNIFTVStandard.NTSC),
+    (1, UNIFTVStandard.PAL),
+    (2, UNIFTVStandard.DUAL),
+    (99, UNIFTVStandard.UNKNOWN),
+))
+def test_unif_tv_standard_variants(tv_byte: int, expected_tv: UNIFTVStandard, tmp_path: Path) -> None:
+    '''UNIF TVCI chunks MUST map to corresponding UNIFTVStandard enum members.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+        (b'TVCI', bytes((tv_byte,))),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    rom = UNIF(path)
+    header = rom.headers['UNIF header']
+    assert header['TV Standard'].value == expected_tv
+    if expected_tv == UNIFTVStandard.UNKNOWN:
+        assert header['TV Standard'].valid is False
+    else:
+        assert header['TV Standard'].valid is True
+
+
+def test_unif_crc_mismatch(tmp_path: Path) -> None:
+    '''UNIF bank CRC mismatches MUST be detected and reported as invalid.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'CORRECT_DATA'),
+        (b'PCK0', (12345678).to_bytes(4, 'little')),
+        (b'CHR0', b'CHR_DATA'),
+        (b'CCK0', (87654321).to_bytes(4, 'little')),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    rom = UNIF(path)
+    header = rom.headers['UNIF header']
+    assert header['Bank CRC Errors'].value == ['PRG0 CRC mismatch', 'CHR0 CRC mismatch']
+    assert header['Bank CRC Errors'].valid is False
+
+
+def test_unif_duplicate_banks(tmp_path: Path) -> None:
+    '''Duplicate UNIF ROM banks MUST be flagged as invalid.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA1'),
+        (b'PRG0', b'DATA2'),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    rom = UNIF(path)
+    header = rom.headers['UNIF header']
+    assert header['Duplicate ROM Banks'].value == ['PRG0']
+    assert header['Duplicate ROM Banks'].valid is False
+
+
+def test_unif_missing_mapr(tmp_path: Path) -> None:
+    '''UNIF image lacking a MAPR chunk MUST be rejected as BAD_STRUCTURE.'''
+    raw = _make_unif((
+        (b'PRG0', b'DATA'),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    assert UNIF.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_unif_missing_prg(tmp_path: Path) -> None:
+    '''UNIF image lacking PRG ROM chunks MUST be rejected as BAD_STRUCTURE.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    assert UNIF.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_unif_truncated_chunk_header(tmp_path: Path) -> None:
+    '''Truncated UNIF chunk header MUST be rejected as BAD_STRUCTURE.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+    ))
+    # Append incomplete chunk header (e.g. 4 bytes instead of 8)
+    truncated = raw + b'JUNK'
+    path = tmp_path / 'game.unf'
+    path.write_bytes(truncated)
+    assert UNIF.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_unif_truncated_chunk_payload(tmp_path: Path) -> None:
+    '''Truncated UNIF chunk payload MUST be rejected as BAD_STRUCTURE.'''
+    header = b'UNIF' + (1).to_bytes(4, 'little') + b'\0' * 24
+    chunk = b'MAPR' + (100).to_bytes(4, 'little') + b'SHORT'
+    path = tmp_path / 'game.unf'
+    path.write_bytes(header + chunk)
+    assert UNIF.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_unif_unknown_chunks(tmp_path: Path) -> None:
+    '''Unknown UNIF chunks MUST be recognized without breaking parsing.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+        (b'UNKN', b'SOME_DATA'),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    assert UNIF.file_match(path) == FormatMatch.FULL_MATCH
+    info = nes._parse_unif_file(BytesIO(raw))
+    assert 'UNKN' in info.unknown_chunks
+
+
+def test_unif_file_too_small(tmp_path: Path) -> None:
+    '''Files smaller than 32 bytes MUST return error in _parse_unif_file.'''
+    info = nes._parse_unif_file(BytesIO(b'UNIF\x01\x00\x00\x00'))
+    assert info.error == 'Truncated UNIF header'
+
+
+def test_unif_validators_with_file_error(header_factory: HeaderFactory) -> None:
+    '''UNIF validators MUST report false when parsing reports an error.'''
+    raw = b'UNIF' + b'\0' * 28 + b'JUNK'
+    truncated = BytesIO(raw)
+    header = header_factory(frozendict())
+    assert isinstance(UNIFHeader(BytesIO(raw[:32])), UNIFHeader)
+    assert nes._validate_unif_board(None, header, truncated) == (False, 'Truncated UNIF chunk header')
+    assert nes._validate_unif_prg_rom_size(0, header, truncated) == (False, 'Truncated UNIF chunk header')
+    assert nes._validate_unif_crc_errors([], header, truncated) == (False, 'Truncated UNIF chunk header')
+    assert nes._validate_unif_duplicate_banks([], header, truncated) == (False, 'Truncated UNIF chunk header')
+
+
+def test_unif_empty_optional_chunks() -> None:
+    '''Empty optional chunks MUST not crash parser or populate values.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+        (b'DINF', b'SHORT'),
+        (b'MIRR', b''),
+        (b'TVCI', b''),
+        (b'CTRL', b''),
+    ))
+    info = nes._parse_unif_file(BytesIO(raw))
+    assert info.dumper_name is None
+    assert info.mirroring is None
+    assert info.tv_standard is None
+    assert info.controllers is None
+
+
+@pytest.mark.parametrize('ctrl_bit', (1, 2, 4, 8, 16, 32))
+def test_unif_single_controller_flags(ctrl_bit: int) -> None:
+    '''Individual controller flag bits MUST be parsed correctly.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+        (b'CTRL', bytes((ctrl_bit,))),
+    ))
+    info = nes._parse_unif_file(BytesIO(raw))
+    assert info.controllers == UNIFControllers(ctrl_bit)
+
+
+def test_unif_extra_match_checks_success(tmp_path: Path) -> None:
+    '''UNIF extra match checks MUST return original result when valid.'''
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', b'DATA'),
+    ))
+    path = tmp_path / 'game.unf'
+    path.write_bytes(raw)
+    assert UNIF.file_match(path) == FormatMatch.FULL_MATCH
