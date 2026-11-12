@@ -25,8 +25,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.nintendo import nes
-from frit.core.formats.nintendo.nes import NES, NES2, UNIF, NESRaw, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES
+from frit.core.formats.nintendo.nes import _PRG_UNIT, NES, NES2, UNIF, NESPPUTiming, NESRaw, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROMFile
+from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 
@@ -735,3 +737,218 @@ def test_unif_extra_match_checks_success(tmp_path: Path) -> None:
     path = tmp_path / 'game.unf'
     path.write_bytes(raw)
     assert UNIF.file_match(path) == FormatMatch.FULL_MATCH
+
+
+def test_unif_conversion_to_raw(tmp_path: Path) -> None:
+    '''Converting UNIF to NESRaw MUST output raw PRG + CHR concatenated.'''
+    prg0 = b'PRG0' * 4096
+    prg1 = b'PRG1' * 4096
+    chr0 = b'CHR0' * 2048
+    chr1 = b'CHR1' * 2048
+    raw = _make_unif((
+        (b'MAPR', b'NES-NROM-256\0'),
+        (b'PRG1', prg1),
+        (b'PRG0', prg0),
+        (b'CHR1', chr1),
+        (b'CHR0', chr0),
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    NESRaw.convert(rom, target_path)
+
+    expected = prg0 + prg1 + chr0 + chr1
+    assert target_path.read_bytes() == expected
+
+
+def test_unif_conversion_to_ines_success(tmp_path: Path) -> None:
+    '''Converting UNIF to iNES MUST write valid iNES header and payload.'''
+    prg0 = b'P0' * 8192  # 16 KiB
+    chr0 = b'C0' * 4096  # 8 KiB
+    raw = _make_unif((
+        (b'MAPR', b'NES-NROM-128\0'),
+        (b'PRG0', prg0),
+        (b'CHR0', chr0),
+        (b'MIRR', b'\x01'),  # Vertical
+        (b'BATR', b''),
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    iNES.convert(rom, target_path)
+
+    converted = iNES(target_path)
+    header = converted.headers['iNES/NES 2.0 ROM header']
+    assert header['PRG ROM Size'].value == 16 * 1024
+    assert header['CHR ROM Size'].value == 8 * 1024
+    assert header['Mapper ID'].value == 0
+    assert header['Nametable Layout'].value == 'Mirrored Vertically'
+    assert header['Persistent Memory'].value is True
+    assert target_path.read_bytes()[16:] == prg0 + chr0
+
+
+def test_unif_conversion_to_ines_mirroring_four_screen(tmp_path: Path) -> None:
+    '''Converting UNIF with 4-screen mirroring to iNES sets 4-screen flag.'''
+    prg0 = b'P0' * 8192
+    raw = _make_unif((
+        (b'MAPR', b'UNROM\0'),  # mapper 2
+        (b'PRG0', prg0),
+        (b'MIRR', b'\x04'),  # 4-screen
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    iNES.convert(rom, target_path)
+
+    converted = iNES(target_path)
+    header = converted.headers['iNES/NES 2.0 ROM header']
+    assert header['Mapper ID'].value == 2
+    assert header['Alternative Nametable Layout'].value is True
+
+
+def test_unif_conversion_to_ines_errors(tmp_path: Path) -> None:
+    '''Converting UNIF to iNES MUST fail on invalid mapper or size.'''
+    # 1. Unrecognized board
+    bad_board = _make_unif(((b'MAPR', b'UNKNOWN_BOARD\0'), (b'PRG0', b'P' * 16384)))
+    p1 = tmp_path / 'bad_board.unf'
+    p1.write_bytes(bad_board)
+    with pytest.raises(ValueError, match='Unsupported UNIF board'):
+        iNES.convert(UNIF(p1), tmp_path / 'out1.nes')
+
+    # 2. Mapper > 255 (e.g. KS7057 -> 302)
+    high_mapper = _make_unif(((b'MAPR', b'UNL-KS7057\0'), (b'PRG0', b'P' * 16384)))
+    p2 = tmp_path / 'high_mapper.unf'
+    p2.write_bytes(high_mapper)
+    with pytest.raises(ValueError, match='exceeds iNES 8-bit limit'):
+        iNES.convert(UNIF(p2), tmp_path / 'out2.nes')
+
+    # 3. PRG size not multiple of 16K
+    bad_prg = _make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', b'P' * 1000)))
+    p3 = tmp_path / 'bad_prg.unf'
+    p3.write_bytes(bad_prg)
+    with pytest.raises(ValueError, match='PRG size .* is not a multiple of 16384'):
+        iNES.convert(UNIF(p3), tmp_path / 'out3.nes')
+
+    # 4. CHR size not multiple of 8K
+    bad_chr = _make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', b'P' * 16384), (b'CHR0', b'C' * 500)))
+    p4 = tmp_path / 'bad_chr.unf'
+    p4.write_bytes(bad_chr)
+    with pytest.raises(ValueError, match='CHR size .* is not a multiple of 8192'):
+        iNES.convert(UNIF(p4), tmp_path / 'out4.nes')
+
+    # 5. Missing PRG ROM chunks
+    no_prg = _make_unif(((b'MAPR', b'NROM\0'), (b'NAME', b'NoPRG\0')))
+    p5 = tmp_path / 'no_prg.unf'
+    p5.write_bytes(no_prg)
+    with pytest.raises(BadHeader):
+        UNIF(p5)
+
+    # 6. Exceeds 8-bit iNES units
+    huge_rom = UNIF(p1)
+    huge_rom._parts['data'] = ROMFile(file=BytesIO(b'UNIF' + b'\0' * 28), name='ROM data')
+    with pytest.raises(ValueError, match='Invalid UNIF ROM data'):
+        nes._extract_unif_payload(huge_rom)
+
+
+def test_unif_conversion_to_nes2(tmp_path: Path) -> None:
+    '''Converting UNIF to NES2 MUST write valid NES 2.0 header and metadata.'''
+    prg0 = b'P0' * 8192  # 16 KiB
+    raw = _make_unif((
+        (b'MAPR', b'UNL-KS7057\0'),  # Mapper 302
+        (b'PRG0', prg0),
+        (b'MIRR', b'\x01'),  # Vertical
+        (b'TVCI', b'\x01'),  # PAL
+        (b'CTRL', b'\x20'),  # Four Score
+        (b'BATR', b''),      # Battery
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    NES2.convert(rom, target_path)
+
+    converted = NES2(target_path)
+    header = converted.headers['iNES/NES 2.0 ROM header']
+    assert header['NES 2.0'].value is True
+    assert header['Mapper ID'].value == 302
+    assert header['Nametable Layout'].value == 'Mirrored Vertically'
+    assert header['CPU/PPU Timing'].value == NESPPUTiming.RP2C07
+    assert header['PRG NVRAM/EEPROM Size'].value == 8192
+    assert header['CHR RAM Size'].value == 8192
+    assert header['Default Expansion Device'].value == 'NES Four Score/Satellite with two additional standard controllers'
+
+
+def test_unif_conversion_to_nes2_four_screen(tmp_path: Path) -> None:
+    '''Converting UNIF with 4-screen mirroring to NES2 sets 4-screen flag.'''
+    prg0 = b'P0' * 8192
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', prg0),
+        (b'MIRR', b'\x04'),
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    NES2.convert(rom, target_path)
+
+    converted = NES2(target_path)
+    header = converted.headers['iNES/NES 2.0 ROM header']
+    assert header['Alternative Nametable Layout'].value is True
+
+
+@pytest.mark.parametrize('ctrl_byte, expected_exp', (
+    (0x02, 'Zapper (0x4017)'),
+    (0x04, 'R.O.B. Gyro Set'),
+    (0x08, 'Arkanoid Vaus Controller (NES)'),
+    (0x10, 'Power Pad Side A'),
+    (0x01, 'Standard NES/Famicom controllers'),
+))
+def test_unif_conversion_to_nes2_controller_variants(ctrl_byte: int, expected_exp: str, tmp_path: Path) -> None:
+    '''Converting UNIF with different controllers to NES 2.0 maps to correct expansion device.'''
+    prg0 = b'P0' * 8192
+    raw = _make_unif((
+        (b'MAPR', b'NROM\0'),
+        (b'PRG0', prg0),
+        (b'CTRL', bytes((ctrl_byte,))),
+    ))
+    source_path = tmp_path / 'game.unf'
+    source_path.write_bytes(raw)
+    rom = UNIF(source_path)
+
+    target_path = tmp_path / 'out.nes'
+    NES2.convert(rom, target_path)
+
+    converted = NES2(target_path)
+    header = converted.headers['iNES/NES 2.0 ROM header']
+    assert header['Default Expansion Device'].value == expected_exp
+
+
+def test_unif_conversion_to_nes2_errors(tmp_path: Path) -> None:
+    '''NES 2.0 conversion MUST validate PRG/CHR sizing.'''
+    bad_prg = _make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', b'P' * 100)))
+    p1 = tmp_path / 'bad_prg.unf'
+    p1.write_bytes(bad_prg)
+    with pytest.raises(ValueError, match='PRG size .* is not a multiple of 16384'):
+        NES2.convert(UNIF(p1), tmp_path / 'out1.nes')
+
+    bad_chr = _make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', b'P' * 16384), (b'CHR0', b'C' * 50)))
+    p2 = tmp_path / 'bad_chr.unf'
+    p2.write_bytes(bad_chr)
+    with pytest.raises(ValueError, match='CHR size .* is not a multiple of 8192'):
+        NES2.convert(UNIF(p2), tmp_path / 'out2.nes')
+
+    # Exceeds 8-bit units in iNES conversion
+    prg_huge = b'P' * (_PRG_UNIT * 256)
+    p_huge = tmp_path / 'huge_prg.unf'
+    p_huge.write_bytes(_make_unif(((b'MAPR', b'NROM\0'), (b'PRG0', prg_huge))))
+    with pytest.raises(ValueError, match='ROM size exceeds iNES 8-bit unit limits'):
+        iNES.convert(UNIF(p_huge), tmp_path / 'out_huge.nes')

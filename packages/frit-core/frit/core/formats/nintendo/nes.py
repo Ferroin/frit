@@ -78,9 +78,11 @@ from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from pathlib import Path
     from typing import Self
 
     from ...file import FileObjectInfo
+    from ...rom.base import ROM
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -1467,6 +1469,10 @@ class iNESHeader(
             parser=parse_direct(bool, 'Flags 6', 'Alternative Nametable Layout'),
         ),
         HeaderDataMeta(
+            name='Persistent Memory',
+            parser=parse_direct(bool, 'Flags 6', 'Persistent Memory'),
+        ),
+        HeaderDataMeta(
             name='Mapper ID',
             parser=_parse_mapper_id,
         ),
@@ -1577,6 +1583,280 @@ class iNESHeader(
     __slots__ = ()
 
 
+# Mapping of normalized UNIF board names to (mapper, submapper).
+_UNIF_BOARD_MAP: Final = frozendict({
+    # NROM
+    'NROM': (0, 0),
+    'NROM-128': (0, 0),
+    'NROM-256': (0, 0),
+    'RROM': (0, 0),
+    'RROM-128': (0, 0),
+    # MMC1
+    'SAROM': (1, 0),
+    'SBROM': (1, 0),
+    'SCROM': (1, 0),
+    'SC1ROM': (1, 0),
+    'SEROM': (1, 0),
+    'SFROM': (1, 0),
+    'SF1ROM': (1, 0),
+    'SGROM': (1, 0),
+    'SKROM': (1, 0),
+    'SLROM': (1, 0),
+    'SL1ROM': (1, 0),
+    'SL2ROM': (1, 0),
+    'SL3ROM': (1, 0),
+    'SLRROM': (1, 0),
+    'SMROM': (1, 0),
+    'SNROM': (1, 0),
+    'SOROM': (1, 0),
+    'SUROM': (1, 0),
+    'SXROM': (1, 0),
+    # UxROM
+    'UNROM': (2, 0),
+    'UOROM': (2, 0),
+    # CNROM
+    'CNROM': (3, 0),
+    # MMC3 / MMC6
+    'TBROM': (4, 0),
+    'TEROM': (4, 0),
+    'TFROM': (4, 0),
+    'TGROM': (4, 0),
+    'TKROM': (4, 0),
+    'TK1ROM': (4, 0),
+    'TLROM': (4, 0),
+    'TL1ROM': (4, 0),
+    'TL2ROM': (4, 0),
+    'TLSROM': (4, 0),
+    'TNROM': (4, 0),
+    'TQROM': (4, 0),
+    'TRROM': (4, 0),
+    'TSROM': (4, 0),
+    'TVROM': (4, 0),
+    'HKROM': (4, 1),
+    'MC-ACC': (4, 3),
+    # MMC5
+    'EKROM': (5, 0),
+    'ELROM': (5, 0),
+    'ETROM': (5, 0),
+    'EWROM': (5, 0),
+    # AxROM
+    'AMROM': (7, 0),
+    'ANROM': (7, 0),
+    'AOROM': (7, 0),
+    # MMC2
+    'PNROM': (9, 0),
+    'PEEOROM': (9, 0),
+    # MMC4
+    'FJROM': (10, 0),
+    'FKROM': (10, 0),
+    # Color Dreams
+    'COLORDREAMS': (11, 0),
+    # Camerica
+    'CAMERICA': (71, 0),
+    # Sunsoft
+    'SUNSOFT-1': (184, 0),
+    'SUNSOFT-2': (89, 0),
+    'SUNSOFT-3': (67, 0),
+    'SUNSOFT-4': (68, 0),
+    'SUNSOFT-FME7': (69, 0),
+    'FME-7': (69, 0),
+    # Rambo-1
+    'RAMBO-1': (64, 0),
+    # GNROM / MHROM
+    'GNROM': (66, 0),
+    'MHROM': (66, 0),
+    # Bootleg / Unlicensed / Pirate
+    'SL1632': (14, 0),
+    'FCG-1': (16, 4),
+    'FCG-2': (16, 4),
+    'LZ93D50': (16, 5),
+    'AC-08': (42, 0),
+    'LH-09': (42, 0),
+    'SUPERHIK8IN1': (45, 0),
+    'SUPERVISION16IN1': (53, 0),
+    'TEK90': (90, 0),
+    'LZ93D50+24C01': (159, 0),
+    'FS304': (162, 0),
+    'FK23C': (176, 0),
+    '8237': (215, 0),
+    'N625092': (221, 0),
+    '42IN1RESETSWITCH': (226, 0),
+    '603-5052': (238, 0),
+    'SHERO': (262, 0),
+    'PC2-P3127-01': (279, 0),
+    'DRIPGAME': (284, 0),
+    '11160': (299, 0),
+    '190IN1': (300, 0),
+    '8157': (301, 0),
+    'KS7057': (302, 0),
+    'KS7017': (303, 0),
+    'SMB2J': (304, 0),
+    'KS7037': (307, 0),
+    'G-146': (326, 0),
+    'TRANSFORMER': (329, 0),
+    '12-IN-1': (331, 0),
+    'WS': (332, 0),
+    'KS7012': (346, 0),
+    '830118C': (348, 0),
+    '831128C': (528, 0),
+    'QTAI': (547, 0),
+})
+
+_UNIF_PREFIX_RE: Final = re.compile(r'^(?:NES|HVC|UNL|BMC|BTL|IREM|BANDAI|NAMCOT|TAITO|KONAMI|SUNSOFT|ACCLAIM)[-_]', re.IGNORECASE)
+
+
+def _resolve_unif_mapper(board: str) -> tuple[int, int]:
+    '''Resolve a UNIF board identifier to (mapper, submapper).'''
+    clean = board.strip().upper()
+    if clean in _UNIF_BOARD_MAP:
+        return _UNIF_BOARD_MAP[clean]
+    stripped = _UNIF_PREFIX_RE.sub('', clean)
+    if stripped in _UNIF_BOARD_MAP:
+        return _UNIF_BOARD_MAP[stripped]
+    raise ValueError(f'Unsupported UNIF board: {board}')
+
+
+def _extract_unif_payload(source: ROM) -> tuple[UNIFFileInfo, bytes, bytes]:
+    '''Extract UNIFFileInfo along with concatenated PRG and CHR bank data from a UNIF ROM.'''
+    cur = source['data'].tell()
+    source['data'].seek(0, os.SEEK_SET)
+    try:
+        info = _parse_unif_file(source['data'])
+    finally:
+        source['data'].seek(cur, os.SEEK_SET)
+
+    if info.error or not info.board or info.prg_rom_size <= 0:
+        raise ValueError(f'Invalid UNIF ROM data: {info.error or "Missing board or PRG"}')
+
+    prg_chunks: list[tuple[int, bytes]] = []
+    chr_chunks: list[tuple[int, bytes]] = []
+
+    for chunk in info.chunks:
+        if _is_unif_rom_chunk(chunk.tag):
+            idx = int(chunk.tag[3:4], 16)
+            if chunk.tag.startswith(b'PRG'):
+                prg_chunks.append((idx, chunk.data))
+            else:
+                chr_chunks.append((idx, chunk.data))
+
+    prg_data = b''.join(data for _, data in sorted(prg_chunks, key=lambda x: x[0]))
+    chr_data = b''.join(data for _, data in sorted(chr_chunks, key=lambda x: x[0]))
+    return info, prg_data, chr_data
+
+
+def _convert_unif_to_raw(source: ROM, target: Path) -> None:
+    '''Convert UNIF ROM to headerless NESRaw format.'''
+    _, prg, chr_rom = _extract_unif_payload(source)
+    with target.open('xb') as f:
+        f.write(prg)
+        f.write(chr_rom)
+
+
+def _convert_unif_to_ines(source: ROM, target: Path) -> None:
+    '''Convert UNIF ROM to classic iNES format.'''
+    info, prg, chr_rom = _extract_unif_payload(source)
+    mapper, _ = _resolve_unif_mapper(cast(str, info.board))
+
+    if mapper > 255:
+        raise ValueError(f'Mapper {mapper} exceeds iNES 8-bit limit')
+    if len(prg) % _PRG_UNIT != 0:
+        raise ValueError(f'PRG size {len(prg)} is not a multiple of {_PRG_UNIT}')
+    if len(chr_rom) % _CHR_UNIT != 0:
+        raise ValueError(f'CHR size {len(chr_rom)} is not a multiple of {_CHR_UNIT}')
+
+    prg_units = len(prg) // _PRG_UNIT
+    chr_units = len(chr_rom) // _CHR_UNIT
+    if prg_units > 255 or chr_units > 255:
+        raise ValueError('ROM size exceeds iNES 8-bit unit limits')
+
+    flags6 = (mapper & 0x0F) << 4
+    if info.mirroring == UNIFMirroring.VERTICAL:
+        flags6 |= 0x01
+    if info.mirroring == UNIFMirroring.FOUR_SCREEN:
+        flags6 |= 0x08
+    if info.battery:
+        flags6 |= 0x02
+
+    flags7 = mapper & 0xF0
+
+    header = bytearray(16)
+    header[0:4] = b'NES\x1a'
+    header[4] = prg_units
+    header[5] = chr_units
+    header[6] = flags6
+    header[7] = flags7
+
+    with target.open('xb') as f:
+        f.write(header)
+        f.write(prg)
+        f.write(chr_rom)
+
+
+def _convert_unif_to_nes2(source: ROM, target: Path) -> None:
+    '''Convert UNIF ROM to NES 2.0 format.'''
+    info, prg, chr_rom = _extract_unif_payload(source)
+    mapper, submapper = _resolve_unif_mapper(cast(str, info.board))
+
+    if len(prg) % _PRG_UNIT != 0:
+        raise ValueError(f'PRG size {len(prg)} is not a multiple of {_PRG_UNIT}')
+    if len(chr_rom) % _CHR_UNIT != 0:
+        raise ValueError(f'CHR size {len(chr_rom)} is not a multiple of {_CHR_UNIT}')
+
+    prg_units = len(prg) // _PRG_UNIT
+    chr_units = len(chr_rom) // _CHR_UNIT
+
+    flags6 = (mapper & 0x0F) << 4
+    if info.mirroring == UNIFMirroring.VERTICAL:
+        flags6 |= 0x01
+    if info.mirroring == UNIFMirroring.FOUR_SCREEN:
+        flags6 |= 0x08
+    if info.battery:
+        flags6 |= 0x02
+
+    flags7 = (mapper & 0xF0) | 0x08
+    mapper_ext = (submapper << 4) | ((mapper >> 8) & 0x0F)
+    rom_msb = ((chr_units >> 8) << 4) | (prg_units >> 8)
+
+    prg_ram = 0x70 if info.battery else 0x00
+    chr_ram = 0x07 if len(chr_rom) == 0 else 0x00
+
+    timing = 0x01 if info.tv_standard == UNIFTVStandard.PAL else 0x00
+
+    expansion = 0x00
+    if info.controllers:
+        match info.controllers:
+            case c if UNIFControllers.FOUR_SCORE in c:
+                expansion = 0x02
+            case c if UNIFControllers.ZAPPER in c:
+                expansion = 0x08
+            case c if UNIFControllers.ROB in c:
+                expansion = 0x1F
+            case c if UNIFControllers.ARKANOID in c:
+                expansion = 0x0F
+            case c if UNIFControllers.POWER_PAD in c:
+                expansion = 0x0B
+            case _:
+                expansion = 0x01
+
+    header = bytearray(16)
+    header[0:4] = b'NES\x1a'
+    header[4] = prg_units & 0xFF
+    header[5] = chr_units & 0xFF
+    header[6] = flags6
+    header[7] = flags7
+    header[8] = mapper_ext
+    header[9] = rom_msb
+    header[10] = prg_ram
+    header[11] = chr_ram
+    header[12] = timing
+    header[15] = expansion
+
+    with target.open('xb') as f:
+        f.write(header)
+        f.write(prg)
+        f.write(chr_rom)
+
+
 class iNESRAHash(
     RAHeaderlessMD5,
     header_size=iNESHeader.META.size,
@@ -1609,6 +1889,9 @@ class iNES(
     ),
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-entertainment-system-unif': _convert_unif_to_ines,
+    }),
 ):
     '''Class for NES ROMs with classic iNES headers.'''
     __slots__ = ()
@@ -1634,6 +1917,9 @@ class NES2(
     ),
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-entertainment-system-unif': _convert_unif_to_nes2,
+    }),
 ):
     '''Class for NES ROMs with NES 2.0 headers.'''
     __slots__ = ()
@@ -1713,6 +1999,7 @@ class NESRaw(
     converter=ROMConverter({
         'nintendo-entertainment-system-ines': convert_strip_header,
         'nintendo-entertainment-system-nes2.0': convert_strip_header,
+        'nintendo-entertainment-system-unif': _convert_unif_to_raw,
     }),
 ):
     '''Class for NES ROMs without headers.
