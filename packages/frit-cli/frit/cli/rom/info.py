@@ -146,7 +146,7 @@ def crc(
 ) -> None:
     '''Print the CRC32 of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 
@@ -214,7 +214,7 @@ def md5(
 ) -> None:
     '''Print the MD5 hash of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 
@@ -282,7 +282,7 @@ def sha1(
 ) -> None:
     '''Print the SHA-1 of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 
@@ -350,7 +350,7 @@ def sha256(
 ) -> None:
     '''Print the SHA-256 of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 
@@ -418,7 +418,7 @@ def rahash(
 ) -> None:
     '''Print the RetroAchievements hash of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 
@@ -493,7 +493,7 @@ def lrid(
 ) -> None:
     '''Print the libretro ID of a ROM.
 
-       In the legacy output format, the value is printed as a raw,
+       In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
        YAML. Other output formats print it as a quoted string.
 

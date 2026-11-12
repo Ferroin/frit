@@ -103,9 +103,14 @@ class ExitStatus(IntEnum):
 
 @unique
 class OutputFormat(Enum):
-    '''Formats that command output can be written in.'''
+    '''Formats that command output can be written in.
+
+       HUMAN output is intended to be mostly human-friendly, and is not
+       guaranteed to be stable across versions of frit. Scripts and other
+       tools should use one of the other formats. Key ordering is not
+       guaranteed to be stable in any format.'''
     __slots__ = ()
-    LEGACY = 'legacy'
+    HUMAN = 'human'
     YAML = 'yaml'
     JSON = 'json'
     JSON_TERSE = 'json-terse'
@@ -117,21 +122,22 @@ OUTPUT_FORMAT_KEY: Final = 'frit.cli.output_format'
 def get_output_format() -> OutputFormat:
     '''Return the output format selected for the current invocation.
 
-       Commands invoked without the top-level group use the legacy format.'''
+       Commands invoked without the top-level group use the human-friendly format.'''
     ctx = click.get_current_context(silent=True)
-    return OutputFormat.LEGACY if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.LEGACY))
+    return OutputFormat.HUMAN if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.HUMAN))
 
 
-def emit_output(data: Any, legacy: str) -> None:
+def emit_output(data: Any, human: str) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as
-       YAML and JSON. `legacy` is the text printed in the legacy
+       YAML and JSON, with missing values as None so that they are
+       written as null. `human` is the text printed in the human-friendly
        format. In the strict YAML format, a top-level string is
        always quoted.'''
     match get_output_format():
-        case OutputFormat.LEGACY:
-            click.echo(legacy)
+        case OutputFormat.HUMAN:
+            click.echo(human)
         case OutputFormat.YAML:
             click.echo(yaml.dump(
                 data,

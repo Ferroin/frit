@@ -88,25 +88,25 @@ def test_lazy_commands() -> None:
 
 @pytest.mark.parametrize(('arguments', 'expected'), (
     ((), f'frit {VERSION}\n'),
-    (('--output-format', 'legacy'), f'frit {VERSION}\n'),
+    (('--output-format', 'human'), f'frit {VERSION}\n'),
     (('--output-format', 'YAML'), f"--- 'frit {VERSION}'\n...\n"),
     (('--output-format', 'json'), json.dumps(f'frit {VERSION}') + '\n'),
     (('--output-format', 'json-terse'), json.dumps(f'frit {VERSION}') + '\n'),
 ))
 def test_output_format(arguments: tuple[str, ...], expected: str) -> None:
-    '''The global output format option MUST default to legacy and apply to subcommand output.'''
+    '''The global output format option MUST default to human and apply to subcommand output.'''
     result = CliRunner().invoke(CLI, (*arguments, 'version'))
     assert result.exit_code == 0, result.output
     assert result.stdout == expected
 
 
 def test_output_format_structured() -> None:
-    '''Structured output in every format MUST describe the same data as the legacy YAML output.'''
-    legacy = yaml.safe_load(CliRunner().invoke(CLI, ('rom', 'format', 'list')).stdout)
+    '''Structured output in every format MUST describe the same data as the human-friendly YAML output.'''
+    human = yaml.safe_load(CliRunner().invoke(CLI, ('rom', 'format', 'list')).stdout)
     for output_format, load in (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)):
         result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'format', 'list'))
         assert result.exit_code == 0, result.output
-        assert load(result.stdout) == legacy
+        assert load(result.stdout) == human
 
 
 def test_output_format_invalid() -> None:
