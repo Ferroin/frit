@@ -669,3 +669,20 @@ def test_convert_flags(tmp_path: Path) -> None:
     with ZipFile(target_path) as target:
         assert target.namelist() == ['b.bin', 'a.bin']
         assert target.comment == b''
+
+
+def test_compressed_file_file_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''CompressedFile.file_name MUST strip only the outermost matching file extension.'''
+    path = tmp_path / 'Game.TAR.ZST'
+    path.write_bytes(b'')
+    file = Zstd(path)
+
+    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
+        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
+    } | {'file_extensions': frozenset({'.zst', '.tar.zst'})}))
+    assert file.file_name == 'Game.TAR'
+
+    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
+        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
+    } | {'file_extensions': frozenset({'.gz'})}))
+    assert file.file_name == 'Game.TAR.ZST'

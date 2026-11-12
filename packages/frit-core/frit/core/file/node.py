@@ -188,6 +188,11 @@ class Node(ObjectInfo):
         return self.__path.name
 
     @property
+    def file_name(self: Self) -> str:
+        '''The name of the node for the purpose of filename matching/inspection.'''
+        return self.name
+
+    @property
     def parent(self: Self) -> DirectoryBase:
         '''The parent of the current node.'''
         return cast(DirectoryBase, get_node(self.__path.parent))
@@ -249,6 +254,7 @@ def _exists_error(path: Path) -> FileExistsError:
 class File(FileBase):
     '''Node subclass representing a regular file.'''
     __slots__ = ()
+
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 
@@ -454,6 +460,20 @@ class CompressedFile(
 ):
     '''Base class for compressed files.'''
     __slots__ = ()
+
+    @property
+    def file_name(self: Self) -> str:
+        '''The name of the node with the outermost matching file extension removed.
+
+           Matching is case-insensitive. If more than one of the format's file
+           extensions matches, the shortest is removed, so only the outermost
+           layer of a compound extension is stripped. If none match, the name
+           is returned unchanged.'''
+        name = self.name
+        lowered = name.lower()
+        matches = [ext for ext in self.META.file_extensions if lowered.endswith(ext.lower())]
+
+        return name[:-len(min(matches, key=len))] if matches else name
 
     def extract(self: Self, target: Path | Node | WRBinary) -> None:
         '''Extract the uncompressed bytes to a file, directory, or binary stream.
