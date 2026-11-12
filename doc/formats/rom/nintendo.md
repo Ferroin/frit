@@ -101,7 +101,7 @@ header, the ARM9 and ARM7 binaries, and 0xA00 bytes of icon and title data.
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
-- **File Extensions**: `.nds`, `.srl`, `.ndsi`
+- **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
 - **Format ID**: `nintendo-dsi-decrypted`
 
 Internal ROM header parsing has the same requirements as for Nintendo DS cartridge dumps, except that the unit code must be 0x03 (DSi
@@ -115,7 +115,7 @@ DS cartridge dumps.
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
-- **File Extensions**: `.nds`, `.srl`
+- **File Extensions**: `.nds`, `.srl`, `.dsi`
 - **Format ID**: `nintendo-dsi-digital-decrypted`
 
 Covers decrypted DSiWare and DSi system titles. Internal ROM header parsing has the same requirements as for Nintendo DSi cartridge dumps,

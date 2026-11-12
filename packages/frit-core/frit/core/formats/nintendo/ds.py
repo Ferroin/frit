@@ -906,6 +906,7 @@ class NintendoDSi(
         'nintendo-dsi',
     }),
     file_extensions=frozenset({
+        '.dsi',
         '.nds',
         '.ndsi',
         '.srl',
@@ -955,6 +956,7 @@ class NintendoDSiDigital(
         'nintendo-dsiware-decrypted',
     }),
     file_extensions=frozenset({
+        '.dsi',
         '.nds',
         '.srl',
     }),
