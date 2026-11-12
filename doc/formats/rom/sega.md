@@ -49,7 +49,8 @@ not bootable and are not detected. Filename structure, as well as basic system I
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 1 data
 track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed. RetroArch only identifies
-ISO images by serial number, which it does not find in ISO images of Mega CD discs, so the libretro ID is reported as unsupported.
+ISO images by serial number, which it does not find in ISO images of Mega CD discs, so the libretro ID is reported as unsupported. A majority
+of commercial Sega CD / Mega CD game discs utilized additional tracks, and this format cannot represent those discs accurately.
 
 ## Sega CD / Mega CD boot firmware image
 
@@ -192,7 +193,8 @@ Disc structure detection requires that track 1 is a Mode 1 data track starting w
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 1 data
 track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`. The same fields as for
 BIN/CUE images are parsed. RetroArch only identifies ISO images by serial number, which it does not find in ISO images of Saturn discs, so
-the libretro ID is reported as unsupported.
+the libretro ID is reported as unsupported. A majority of commercial Sega Saturn game discs utilized multiple tracks, and this format cannot
+represent those discs accurately.
 
 ## Sega SG-1000 / SC-3000 raw cartridge dump
 
