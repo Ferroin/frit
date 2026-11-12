@@ -19,7 +19,15 @@
    - Nintendo DSi cartridge dumps have a unit code of 0x03 (DSi only)
      and a file type of 0x00 (cartridge).
    - Nintendo DSi digital titles (DSiWare and system titles) have
-     any other file type, regardless of their unit code.'''
+     any other file type, regardless of their unit code.
+
+   Each format also has a variant for ROMs prefixed with the 512-byte
+   header used by the SuperCard flash cartridge. That header is only
+   identified by the values that rcheevos checks to detect it in
+   rc_hash_nintendo_ds()
+   (https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c):
+   the first four bytes are 0x2E, 0x00, 0x00, 0xEA, and the four bytes at
+   offset 0xB0 are 0x44, 0x46, 0x96, 0x00.'''
 
 from __future__ import annotations
 
@@ -47,8 +55,8 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
-from ...rom.flat import FlatROM
+from ...rom.base import FileSizeConstraint, ROMConverter
+from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
@@ -99,6 +107,16 @@ DSI_HEADER_REGEX: Final = re.compile(rb'''
 .{3528}                 # Remaining fields
 ''', re.VERBOSE | re.DOTALL)
 
+SUPERCARD_HEADER_REGEX: Final = re.compile(rb'''
+\x2e\x00\x00\xea        # Branch instruction
+.{172}                  # Loader
+\x44\x46\x96\x00        # Signature
+.{332}                  # Loader
+''', re.VERBOSE | re.DOTALL)
+
+# The size of the SuperCard header.
+SUPERCARD_HEADER_SIZE: Final = 0x200
+
 NDS_FILE_SIZE: Final = FileSizeConstraint(
     minimum=0x200,
     maximum=512 * 1024 * 1024,
@@ -107,6 +125,16 @@ NDS_FILE_SIZE: Final = FileSizeConstraint(
 DSI_FILE_SIZE: Final = FileSizeConstraint(
     minimum=0x1000,
     maximum=512 * 1024 * 1024,
+)
+
+NDS_SUPERCARD_FILE_SIZE: Final = FileSizeConstraint(
+    minimum=NDS_FILE_SIZE.minimum + SUPERCARD_HEADER_SIZE,
+    maximum=NDS_FILE_SIZE.maximum + SUPERCARD_HEADER_SIZE,
+)
+
+DSI_SUPERCARD_FILE_SIZE: Final = FileSizeConstraint(
+    minimum=DSI_FILE_SIZE.minimum + SUPERCARD_HEADER_SIZE,
+    maximum=DSI_FILE_SIZE.maximum + SUPERCARD_HEADER_SIZE,
 )
 
 
@@ -256,6 +284,20 @@ def nds_crc16(data: bytes, crc: int = 0xffff) -> int:
     return crc
 
 
+def _rom_start(header: BaseHeader) -> int:
+    '''Return the offset in the file of the start of the DS ROM that a header belongs to.
+
+       This is nonzero for ROMs with a SuperCard header.'''
+    assert isinstance(header, FixedHeader)
+
+    return header.offset - (0x180 if isinstance(header, DSiHeader) else 0)
+
+
+def _rom_size(header: BaseHeader, file: ROBinary) -> int:
+    '''Return the size of the DS ROM that a header belongs to, excluding any SuperCard header.'''
+    return file_size(file) - _rom_start(header)
+
+
 def _parse_unit_code(header: BaseHeader) -> NDSUnitCode:
     '''Parse the unit code field.'''
     match header.fields.get_value(int, 'Unit Code'):
@@ -288,9 +330,9 @@ def _parse_device_capacity(header: BaseHeader) -> int:
     return 0x2_0000 << header.fields.get_value(int, 'Device Capacity')
 
 
-def _validate_device_capacity(capacity: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_device_capacity(capacity: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that the ROM fits in the device capacity given by the header.'''
-    size = file_size(file)
+    size = _rom_size(header, file)
 
     if size <= capacity:
         return (True, '')
@@ -337,7 +379,7 @@ def _validate_binary_location(name: str) -> Callable[[int, BaseHeader, ROBinary]
     '''Create a validator checking that a binary given by its ROM offset field lies within the ROM.'''
     def f(offset: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
         end = offset + header.fields.get_value(int, f'{name} Size')
-        size = file_size(file)
+        size = _rom_size(header, file)
 
         if end <= size:
             return (True, '')
@@ -347,9 +389,9 @@ def _validate_binary_location(name: str) -> Callable[[int, BaseHeader, ROBinary]
     return f
 
 
-def _validate_used_size(used: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_used_size(used: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that the ROM is at least as large as the used ROM size given by the header.'''
-    size = file_size(file)
+    size = _rom_size(header, file)
 
     if used <= size:
         return (True, '')
@@ -393,9 +435,9 @@ def _parse_dsi_regions(header: BaseHeader) -> list[str]:
     return [r for i, r in enumerate(_DSI_REGIONS) if flags & (1 << i)]
 
 
-def _validate_emagcode(emagcode: bytes, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_emagcode(emagcode: bytes, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that the title ID emagcode is the game code spelled backwards.'''
-    file.seek(0x0c)
+    file.seek(_rom_start(header) + 0x0c)
     gcode = file.read(4)
 
     if emagcode == gcode[::-1]:
@@ -775,6 +817,87 @@ class DSiEnhancedHeader(
     __slots__ = ()
 
 
+class SuperCardHeader(
+    FixedHeader,
+    name='SuperCard header',
+    regex=SUPERCARD_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        _bytes_field('Branch Instruction', 4),
+        _bytes_field('Loader 1', 0xac),
+        _bytes_field('Signature', 4),
+        _bytes_field('Loader 2', 0x14c),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Branch Instruction',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Signature',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+    ),
+):
+    '''Class for the 512-byte header added to DS ROMs by the SuperCard flash cartridge.
+
+       Only the values that rcheevos uses to detect this header are
+       checked: the first four bytes must be 0x2E, 0x00, 0x00, 0xEA, and
+       the four bytes at offset 0xB0 must be 0x44, 0x46, 0x96, 0x00.'''
+    __slots__ = ()
+
+
+class NDSSuperCardHeader(
+    NDSHeader,
+    name='Nintendo DS cartridge header (after SuperCard header)',
+    regex=NDS_HEADER_REGEX,
+    offset=SUPERCARD_HEADER_SIZE,
+    required=True,
+    fields=NDSHeader.META.fields,
+    data=NDSHeader.META.data,
+):
+    '''Class for the Nintendo DS cartridge header of ROMs with a SuperCard header.
+
+       This is identical to NDSHeader, except that it follows the
+       SuperCard header.'''
+    __slots__ = ()
+
+
+class DSiSuperCardHeader(
+    DSiHeader,
+    name='Nintendo DSi extended cartridge header (after SuperCard header)',
+    regex=DSI_HEADER_REGEX,
+    offset=SUPERCARD_HEADER_SIZE + 0x180,
+    required=True,
+    fields=DSiHeader.META.fields,
+    data=DSiHeader.META.data,
+):
+    '''Class for the DSi extended header of ROMs with a SuperCard header.
+
+       This is identical to DSiHeader, except that it follows the
+       SuperCard header.'''
+    __slots__ = ()
+
+
+class DSiEnhancedSuperCardHeader(
+    DSiHeader,
+    name='Nintendo DSi extended cartridge header (optional, after SuperCard header)',
+    regex=DSI_HEADER_REGEX,
+    offset=SUPERCARD_HEADER_SIZE + 0x180,
+    required=False,
+    fields=DSiHeader.META.fields,
+    data=DSiHeader.META.data,
+):
+    '''Class for the optional DSi extended header of Nintendo DS ROMs with a SuperCard header.
+
+       This is identical to DSiEnhancedHeader, except that it follows the
+       SuperCard header.'''
+    __slots__ = ()
+
+
 def ra_nds_hash(file: ROBinary) -> str:
     '''Compute the RetroAchievements hash of a DS or DSi ROM.
 
@@ -788,12 +911,13 @@ def ra_nds_hash(file: ROBinary) -> str:
        - 0xa00 bytes of icon and title data, starting at the icon/title
          offset, padded with zeros if the ROM ends before then.
 
-       Unlike rcheevos, this does not skip SuperCard headers, as the formats
-       using it do not match ROMs that have one. Binaries that extend past
+       The data passed in must not include a SuperCard header, which
+       rcheevos skips when it detects one. Binaries that extend past
        the end of the ROM are also padded with zeros, where rcheevos would
-       use undefined data.'''
+       use undefined data. The position in the file is preserved.'''
     _LOGGER.info('Computing RetroAchievements hash for Nintendo DS ROM')
     state = hashlib.md5(usedforsecurity=False)
+    cur = file.tell()
     file.seek(0)
     header = file.read(0x160)
     state.update(header)
@@ -813,6 +937,8 @@ def ra_nds_hash(file: ROBinary) -> str:
             state.update(data)
             size -= len(data)
 
+    file.seek(cur)
+
     return state.hexdigest()
 
 
@@ -822,7 +948,8 @@ class RANDSHash(
 ):
     '''Deferred hash implementing the RetroAchievements hash for DS and DSi ROMs.
 
-       See ra_nds_hash() for details.'''
+       This hashes the `data` part of the ROM, which excludes any SuperCard
+       header. See ra_nds_hash() for details.'''
     __slots__ = (
         '__value',
     )
@@ -831,18 +958,27 @@ class RANDSHash(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        self.__value = ra_nds_hash(rom['patched'])
+        self.__value = ra_nds_hash(rom['data'])
 
     @property
     def value(self: Self) -> str:
         return self.__value
 
 
+def _unit_code(headers: Mapping[str, FixedHeader | VariableHeader]) -> NDSUnitCode:
+    '''Return the unit code of the parsed headers.'''
+    header = next(h for h in headers.values() if isinstance(h, NDSHeader))
+    value = header['Unit Code'].value
+    assert isinstance(value, NDSUnitCode)
+
+    return value
+
+
 def _file_type(headers: Mapping[str, FixedHeader | VariableHeader]) -> DSiFileType | None:
     '''Return the title ID file type of the parsed headers, or None if there is no DSi extended header.'''
-    for name in (DSiHeader.META.name, DSiEnhancedHeader.META.name):
-        if name in headers:
-            value = headers[name]['Title ID File Type'].value
+    for header in headers.values():
+        if isinstance(header, DSiHeader):
+            value = header['Title ID File Type'].value
             assert isinstance(value, DSiFileType)
 
             return value
@@ -850,19 +986,83 @@ def _file_type(headers: Mapping[str, FixedHeader | VariableHeader]) -> DSiFileTy
     return None
 
 
+def _ds_match_checks(headers: Mapping[str, FixedHeader | VariableHeader], result: FormatMatch) -> FormatMatch:
+    '''Accept only Nintendo DS cartridges, which are NDS-only or DSi-enhanced.'''
+    if _unit_code(headers) == NDSUnitCode.DSI:
+        return FormatMatch.BAD_STRUCTURE
+
+    if _file_type(headers) not in {None, DSiFileType.CARTRIDGE}:
+        return FormatMatch.BAD_STRUCTURE
+
+    return result
+
+
+def _dsi_match_checks(headers: Mapping[str, FixedHeader | VariableHeader], result: FormatMatch) -> FormatMatch:
+    '''Accept only DSi-exclusive cartridges.'''
+    if _unit_code(headers) != NDSUnitCode.DSI:
+        return FormatMatch.BAD_STRUCTURE
+
+    if _file_type(headers) != DSiFileType.CARTRIDGE:
+        return FormatMatch.BAD_STRUCTURE
+
+    return result
+
+
+def _dsi_digital_match_checks(headers: Mapping[str, FixedHeader | VariableHeader], result: FormatMatch) -> FormatMatch:
+    '''Accept only DSi digital titles.'''
+    if _file_type(headers) == DSiFileType.CARTRIDGE:
+        return FormatMatch.BAD_STRUCTURE
+
+    return result
+
+
+_DS_ALIASES: Final = frozenset({
+    'nds',
+    'nds-decrypted',
+    'nintendo-ds',
+})
+
+_DSI_ALIASES: Final = frozenset({
+    'ndsi',
+    'ndsi-decrypted',
+    'nintendo-dsi',
+})
+
+_DSI_DIGITAL_ALIASES: Final = frozenset({
+    'dsi-digital',
+    'dsi-digital-decrypted',
+    'dsiware',
+    'dsiware-decrypted',
+    'nintendo-dsi-digital',
+    'nintendo-dsiware',
+    'nintendo-dsiware-decrypted',
+})
+
+_DS_EXTENSIONS: Final = frozenset({
+    '.nds',
+    '.srl',
+})
+
+_DSI_EXTENSIONS: Final = frozenset({
+    '.dsi',
+    '.nds',
+    '.ndsi',
+    '.srl',
+})
+
+_DSI_DIGITAL_EXTENSIONS: Final = frozenset({
+    '.dsi',
+    '.nds',
+    '.srl',
+})
+
+
 class NintendoDS(
     FlatROM,
     name='Nintendo DS Decrypted Cartridge Dump',
     id='nintendo-ds-decrypted',
-    aliases=frozenset({
-        'nds',
-        'nds-decrypted',
-        'nintendo-ds',
-    }),
-    file_extensions=frozenset({
-        '.nds',
-        '.srl',
-    }),
+    aliases=_DS_ALIASES,
+    file_extensions=_DS_EXTENSIONS,
     platform='Nintendo DS',
     headers=(
         NDSHeader,
@@ -871,6 +1071,9 @@ class NintendoDS(
     file_size=NDS_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-ds-decrypted-supercard': convert_strip_header,
+    }),
 ):
     '''Class for decrypted Nintendo DS cartridge dumps.
 
@@ -887,30 +1090,15 @@ class NintendoDS(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[NDSHeader.META.name]['Unit Code'].value == NDSUnitCode.DSI:
-            return FormatMatch.BAD_STRUCTURE
-
-        if _file_type(headers) not in {None, DSiFileType.CARTRIDGE}:
-            return FormatMatch.BAD_STRUCTURE
-
-        return result
+        return _ds_match_checks(headers, result)
 
 
 class NintendoDSi(
     FlatROM,
     name='Nintendo DSi Decrypted Cartridge Dump',
     id='nintendo-dsi-decrypted',
-    aliases=frozenset({
-        'ndsi',
-        'ndsi-decrypted',
-        'nintendo-dsi',
-    }),
-    file_extensions=frozenset({
-        '.dsi',
-        '.nds',
-        '.ndsi',
-        '.srl',
-    }),
+    aliases=_DSI_ALIASES,
+    file_extensions=_DSI_EXTENSIONS,
     platform='Nintendo DSi',
     headers=(
         NDSHeader,
@@ -919,6 +1107,9 @@ class NintendoDSi(
     file_size=DSI_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-dsi-decrypted-supercard': convert_strip_header,
+    }),
 ):
     '''Class for decrypted Nintendo DSi-exclusive cartridge dumps.
 
@@ -933,33 +1124,15 @@ class NintendoDSi(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[NDSHeader.META.name]['Unit Code'].value != NDSUnitCode.DSI:
-            return FormatMatch.BAD_STRUCTURE
-
-        if _file_type(headers) != DSiFileType.CARTRIDGE:
-            return FormatMatch.BAD_STRUCTURE
-
-        return result
+        return _dsi_match_checks(headers, result)
 
 
 class NintendoDSiDigital(
     FlatROM,
     name='Nintendo DSi Decrypted Digital Title',
     id='nintendo-dsi-digital-decrypted',
-    aliases=frozenset({
-        'dsi-digital',
-        'dsi-digital-decrypted',
-        'dsiware',
-        'dsiware-decrypted',
-        'nintendo-dsi-digital',
-        'nintendo-dsiware',
-        'nintendo-dsiware-decrypted',
-    }),
-    file_extensions=frozenset({
-        '.dsi',
-        '.nds',
-        '.srl',
-    }),
+    aliases=_DSI_DIGITAL_ALIASES,
+    file_extensions=_DSI_DIGITAL_EXTENSIONS,
     platform='Nintendo DSi',
     headers=(
         NDSHeader,
@@ -968,6 +1141,9 @@ class NintendoDSiDigital(
     file_size=DSI_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-dsi-digital-decrypted-supercard': convert_strip_header,
+    }),
 ):
     '''Class for decrypted Nintendo DSi digital titles, such as DSiWare and system titles.
 
@@ -983,7 +1159,97 @@ class NintendoDSiDigital(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if _file_type(headers) == DSiFileType.CARTRIDGE:
-            return FormatMatch.BAD_STRUCTURE
+        return _dsi_digital_match_checks(headers, result)
 
-        return result
+
+class NintendoDSSuperCard(
+    HeaderROM,
+    name='Nintendo DS Decrypted Cartridge Dump (SuperCard Header)',
+    id='nintendo-ds-decrypted-supercard',
+    aliases=frozenset({f'{x}-supercard' for x in _DS_ALIASES}),
+    file_extensions=_DS_EXTENSIONS,
+    platform='Nintendo DS',
+    headers=(
+        NDSSuperCardHeader,
+        DSiEnhancedSuperCardHeader,
+    ),
+    copier_header=SuperCardHeader,
+    file_size=NDS_SUPERCARD_FILE_SIZE,
+    ra_hash=RANDSHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for decrypted Nintendo DS cartridge dumps with a SuperCard header.
+
+       Apart from the SuperCard header, this is identical to NintendoDS.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch
+    ) -> FormatMatch:
+        return _ds_match_checks(headers, result)
+
+
+class NintendoDSiSuperCard(
+    HeaderROM,
+    name='Nintendo DSi Decrypted Cartridge Dump (SuperCard Header)',
+    id='nintendo-dsi-decrypted-supercard',
+    aliases=frozenset({f'{x}-supercard' for x in _DSI_ALIASES}),
+    file_extensions=_DSI_EXTENSIONS,
+    platform='Nintendo DSi',
+    headers=(
+        NDSSuperCardHeader,
+        DSiSuperCardHeader,
+    ),
+    copier_header=SuperCardHeader,
+    file_size=DSI_SUPERCARD_FILE_SIZE,
+    ra_hash=RANDSHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for decrypted Nintendo DSi-exclusive cartridge dumps with a SuperCard header.
+
+       Apart from the SuperCard header, this is identical to NintendoDSi.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch
+    ) -> FormatMatch:
+        return _dsi_match_checks(headers, result)
+
+
+class NintendoDSiDigitalSuperCard(
+    HeaderROM,
+    name='Nintendo DSi Decrypted Digital Title (SuperCard Header)',
+    id='nintendo-dsi-digital-decrypted-supercard',
+    aliases=frozenset({f'{x}-supercard' for x in _DSI_DIGITAL_ALIASES}),
+    file_extensions=_DSI_DIGITAL_EXTENSIONS,
+    platform='Nintendo DSi',
+    headers=(
+        NDSSuperCardHeader,
+        DSiSuperCardHeader,
+    ),
+    copier_header=SuperCardHeader,
+    file_size=DSI_SUPERCARD_FILE_SIZE,
+    ra_hash=RANDSHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for decrypted Nintendo DSi digital titles with a SuperCard header.
+
+       Apart from the SuperCard header, this is identical to NintendoDSiDigital.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch
+    ) -> FormatMatch:
+        return _dsi_digital_match_checks(headers, result)

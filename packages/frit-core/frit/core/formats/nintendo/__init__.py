@@ -11,7 +11,8 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from .ds import DSiEnhancedHeader, DSiHeader, NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital
+from .ds import (DSiEnhancedHeader, DSiEnhancedSuperCardHeader, DSiHeader, DSiSuperCardHeader, NDSHeader, NDSSuperCardHeader, NintendoDS,
+                 NintendoDSi, NintendoDSiDigital, NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard, SuperCardHeader)
 from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gba import GameBoyAdvance, GBAHeader
 from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
@@ -25,7 +26,9 @@ if TYPE_CHECKING:
 
 __all__: Final = (
     'DSiEnhancedHeader',
+    'DSiEnhancedSuperCardHeader',
     'DSiHeader',
+    'DSiSuperCardHeader',
     'GameBoy',
     'GameBoyAdvance',
     'GameBoyColor',
@@ -43,11 +46,16 @@ __all__: Final = (
     'N64Native',
     'N64NativeHeader',
     'NDSHeader',
+    'NDSSuperCardHeader',
     'NintendoDS',
     'NintendoDSi',
     'NintendoDSiDigital',
+    'NintendoDSiDigitalSuperCard',
+    'NintendoDSiSuperCard',
+    'NintendoDSSuperCard',
     'PokemonMini',
     'SNES',
+    'SuperCardHeader',
     'VirtualBoy',
     'VirtualBoyHeader',
 )
