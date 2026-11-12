@@ -241,6 +241,91 @@ class CDUserData(ROMPart):
         return self.__name
 
 
+class LBAUserData(ROMPart):
+    '''Read-only view of the user data of the data tracks of a disc, each placed at its logical block address.
+
+       `tracks` holds pairs of the logical block address (LBA) of a track and its user data, in order of
+       increasing address. The user data of each track starts at 2048 times its LBA within the view, so that
+       positions within the view are the positions filesystems recorded on the disc refer to. The parts of the disc
+       not covered by the tracks, such as audio tracks and the gaps between tracks, read as zero bytes. The view
+       ends at the end of the last track.
+
+       Seeking past the end is allowed, and reads there return no data. Seeking to a negative position raises
+       ValueError, as do tracks that overlap or are not in order.'''
+    __slots__ = (
+        '__name',
+        '__position',
+        '__size',
+        '__tracks',
+    )
+
+    def __init__(self: Self, tracks: Sequence[tuple[int, CDUserData]], /, *, name: str) -> None:
+        self.__tracks = tuple((lba * CD_USER_DATA_SIZE, data) for lba, data in tracks)
+        self.__name = name
+        self.__position = 0
+        self.__size = 0
+
+        for start, data in self.__tracks:
+            if start < self.__size:
+                raise ValueError('Tracks overlap or are not in order')
+
+            self.__size = start + data.size
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.__size - self.__position)
+        count = remaining if size < 0 else min(size, remaining)
+        end = self.__position + count
+        chunks = []
+
+        for start, data in self.__tracks:
+            if self.__position >= end:
+                break
+
+            if start + data.size <= self.__position:
+                continue
+
+            if start > self.__position:
+                gap = min(end, start) - self.__position
+                chunks.append(bytes(gap))
+                self.__position += gap
+
+            if self.__position < end:
+                data.seek(self.__position - start)
+                chunk = data.read(end - self.__position)
+                chunks.append(chunk)
+                self.__position += len(chunk)
+
+        return b''.join(chunks)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self.__position + offset
+            case 2:
+                position = self.__size + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+
+        if position < 0:
+            raise ValueError('Negative seek position')
+
+        self.__position = position
+        return position
+
+    def tell(self: Self) -> int:
+        return self.__position
+
+    @property
+    def size(self: Self) -> int:
+        return self.__size
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+
 class ConcatenatedROMPart(ROMPart):
     '''Read-only view of several binary streams placed one after another.
 

@@ -41,8 +41,8 @@ from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM, ROMFile, ROMPart
 from frit.core.rom.cue import CUETrack, CUETrackType
 from frit.core.rom.hash import LibRetroCRC, RAHeaderlessMD5
-from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LibRetroSerial,
-                                   OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
+from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LBAUserData,
+                                   LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 
@@ -223,6 +223,42 @@ def test_cd_user_data_requires_2048_byte_user_data(mode: CUETrackType) -> None:
 
     with pytest.raises(ValueError, match='do not contain 2048-byte user data'):
         CDUserData(track)
+
+
+def _user_data(fill: bytes, sectors: int) -> CDUserData:
+    data = fill * 0x800 * sectors
+    return CDUserData(CUETrack(BytesIO(data), start=0, size=len(data), number=1, track_type=CUETrackType.MODE1_2048))
+
+
+def test_lba_user_data() -> None:
+    '''Tracks are placed at 2048 times their address, and the rest of the disc reads as zero bytes.'''
+    view = LBAUserData(((2, _user_data(b'a', 1)), (3, _user_data(b'b', 1)), (6, _user_data(b'c', 2))), name='area')
+    expected = bytes(0x1000) + b'a' * 0x800 + b'b' * 0x800 + bytes(0x1000) + b'c' * 0x1000
+
+    assert view.name == 'area'
+    assert view.size == 8 * 0x800
+    assert view.read() == expected
+    assert view.read() == b''
+    assert view.seek(0x17ff) == 0x17ff
+    assert view.read(0x802) == expected[0x17ff:0x2001]
+    assert view.tell() == 0x2001
+    assert view.seek(-1, 1) == 0x2000
+    assert view.read(0x10) == bytes(0x10)
+    assert view.seek(-3, 2) == 8 * 0x800 - 3
+    assert view.read(100) == b'ccc'
+    assert view.seek(0x3000) == 0x3000
+    assert view.read(1) == b'c'
+    assert view.seek(50 * 0x800) == 50 * 0x800
+    assert view.read() == b''
+    assert LBAUserData((), name='empty').read() == b''
+
+    for position, whence in ((-1, 0), (-0x10000, 2), (0, 3)):
+        with pytest.raises(ValueError):
+            view.seek(position, whence)
+
+    for tracks in (((2, _user_data(b'a', 2)), (3, _user_data(b'b', 1))), ((3, _user_data(b'a', 1)), (0, _user_data(b'b', 1)))):
+        with pytest.raises(ValueError, match='overlap'):
+            LBAUserData(tracks, name='area')
 
 
 class _Chunked(BytesIO):

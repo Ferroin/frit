@@ -557,3 +557,25 @@ def test_volume_larger_than_stream() -> None:
     inside = image.children['INSIDE']
     assert isinstance(inside, ISO9660File)
     assert inside.read() == b'hello'
+
+
+def test_session_start() -> None:
+    '''ECMA-119 6.1.2 and 6.2.1: descriptors follow the system area of the session, and extents are located from the start of the volume.'''
+    session = 100 * BLOCK
+    data = bytearray(140 * BLOCK)
+    data[session + 16 * BLOCK:session + 18 * BLOCK] = descriptor(root=120) + descriptor(255)
+    directory = record(b'\x00', 120, BLOCK, 2) + record(b'\x01', 120, BLOCK, 2) + record(b'A.TXT;1', 123, 5)
+    data[120 * BLOCK:120 * BLOCK + len(directory)] = directory
+    data[123 * BLOCK:123 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data), session_start=session)
+    file = image.children['A.TXT']
+    assert isinstance(file, ISO9660File)
+    assert file.extent_offset == 123 * BLOCK
+    assert file.read() == b'hello'
+
+    with pytest.raises(ValueError, match='volume descriptor'):
+        ISO9660Image(BytesIO(data))
+
+    for start in (-BLOCK, 1):
+        with pytest.raises(ValueError, match='session start'):
+            ISO9660Image(BytesIO(data), session_start=start)
