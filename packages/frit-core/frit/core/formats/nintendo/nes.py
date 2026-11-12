@@ -24,9 +24,7 @@
      enough data on its own to properly emulate games unless the emulator
      matches the ROM data against a known configuration.
 
-   frit currently supports iNES, NES 2.0, UNIF, and headerless ROMs.
-   There are plans to eventually support TNES, but it is low priority
-   at the moment.
+   frit currently supports iNES, NES 2.0, TNES, UNIF, and headerless ROMs.
 
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
    a small handful only available in UNIF format.'''
@@ -74,7 +72,7 @@ from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatu
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
-from ...util import file_size
+from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -95,6 +93,11 @@ NES\x1a # Header magic number
 UNIF_HEADER_REGEX: Final = re.compile(rb'''
 UNIF   # Header magic number
 .{28}  # Header fields (4-byte version and 24 zero bytes)
+''', re.VERBOSE | re.DOTALL)
+
+TNES_HEADER_REGEX: Final = re.compile(rb'''
+TNES  # Header magic number
+.{12} # Header fields
 ''', re.VERBOSE | re.DOTALL)
 
 # Sizes of the units that PRG ROM and CHR ROM are dumped in.
@@ -316,6 +319,15 @@ class NESPPUTiming(StrEnum):
     RP2C07 = 'RP2C07'
     MULTI_REGION = 'Multi-Region'
     UA6538 = 'UA6538'
+    UNKNOWN = 'Unknown'
+
+
+class TNESMirroring(StrEnum):
+    '''Enumeration of nametable mirroring types in TNES format.'''
+    __slots__ = ()
+    MAPPER_CONTROLLED = 'Mapper Controlled'
+    HORIZONTAL = 'Horizontal'
+    VERTICAL = 'Vertical'
     UNKNOWN = 'Unknown'
 
 
@@ -765,6 +777,63 @@ def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
             return f'At least {expected_sz}'
 
     return expected_sz
+
+
+def _parse_tnes_mapper_name(header: BaseHeader) -> str:
+    '''Map TNES mapper code to board/hardware name.'''
+    code = cast(FixedHeader, header).fields.get_value(int, 'Mapper ID')
+    match code:
+        case 0:
+            return 'NROM'
+        case 1:
+            return 'SxROM (MMC1)'
+        case 2:
+            return 'PNROM (MMC2)'
+        case 3:
+            return 'TxROM (MMC3)'
+        case 4:
+            return 'FxROM (MMC4)'
+        case 5:
+            return 'ExROM (MMC5)'
+        case 6:
+            return 'UxROM'
+        case 7:
+            return 'CNROM'
+        case 9:
+            return 'AxROM'
+        case 31:
+            return 'Jaleco JF-13'
+        case _:
+            return f'Unknown ({code})'
+
+
+def _parse_tnes_mirroring(header: BaseHeader) -> TNESMirroring:
+    '''Parse nametable mirroring from TNES header.'''
+    mode = cast(FixedHeader, header).fields.get_value(int, 'Mirroring')
+    match mode:
+        case 0:
+            return TNESMirroring.MAPPER_CONTROLLED
+        case 1:
+            return TNESMirroring.HORIZONTAL
+        case 2:
+            return TNESMirroring.VERTICAL
+        case _:
+            return TNESMirroring.UNKNOWN
+
+
+def _parse_tnes_wram_size(header: BaseHeader) -> int:
+    '''Parse WRAM size from TNES header.'''
+    wram = cast(FixedHeader, header).fields.get_value(int, 'WRAM Size')
+    return wram * 8192
+
+
+def _parse_tnes_expected_rom_size(header: BaseHeader, file: ROBinary) -> int:
+    '''Compute expected total file size of TNES cartridge dump.'''
+    return (
+        16 +
+        cast(int, header['PRG ROM Size'].value) +
+        cast(int, header['CHR ROM Size'].value)
+    )
 
 
 def _validate_nes_rom_size(value: HeaderDataValue, header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -1583,6 +1652,124 @@ class iNESHeader(
     __slots__ = ()
 
 
+class TNESHeader(
+    FixedHeader,
+    name='TNES emulator header',
+    regex=TNES_HEADER_REGEX,
+    offset=0x0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='TNES magic number',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Mapper ID',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='PRG ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='CHR ROM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='WRAM Size',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Mirroring',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Battery',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='FDS Info',
+            type=FieldType.INTEGER,
+            size=2,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.INTEGER,
+            size=4,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='TNES magic number',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Mapper ID',
+            parser=parse_direct(int, 'Mapper ID'),
+        ),
+        HeaderDataMeta(
+            name='Mapper',
+            parser=_parse_tnes_mapper_name,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='PRG ROM Size',
+            parser=lambda h, _: cast(FixedHeader, h).fields.get_value(int, 'PRG ROM Size') * 8192,
+        ),
+        HeaderDataMeta(
+            name='CHR ROM Size',
+            parser=lambda h, _: cast(FixedHeader, h).fields.get_value(int, 'CHR ROM Size') * 8192,
+        ),
+        HeaderDataMeta(
+            name='WRAM Size',
+            parser=_parse_tnes_wram_size,
+        ),
+        HeaderDataMeta(
+            name='Mirroring',
+            parser=_parse_tnes_mirroring,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Battery',
+            parser=lambda h, _: bool(cast(FixedHeader, h).fields.get_value(int, 'Battery')),
+        ),
+        HeaderDataMeta(
+            name='Expected ROM Size',
+            parser=_parse_tnes_expected_rom_size,
+            validator=_validate_nes_rom_size,
+            size_check=True,
+        ),
+    ),
+):
+    '''Class for TNES emulator headers.
+
+       The TNES format is a custom ROM header format developed by Nintendo
+       for Virtual Console releases.
+
+       The header is 0x10 bytes long and is located at offset 0x0 within
+       the file.
+
+       This header consists of:
+       - The 4-byte ASCII magic string b'TNES'.
+       - 1 byte for the mapper number.
+       - 1 byte for PRG ROM size in 8192-byte units.
+       - 1 byte for CHR ROM size in 8192-byte units.
+       - 1 byte for WRAM size (0 for none, 1 for 8192 bytes).
+       - 1 byte for mirroring (0 = mapper-controlled, 1 = horizontal, 2 = vertical).
+       - 1 byte for battery-backed persistent memory (0 = none, 1 = present).
+       - 2 bytes used for FDS images.
+       - 4 bytes reserved (zero padding).'''
+    __slots__ = ()
+
+
 # Mapping of normalized UNIF board names to (mapper, submapper).
 _UNIF_BOARD_MAP: Final = frozendict({
     # NROM
@@ -1792,6 +1979,109 @@ def _convert_unif_to_ines(source: ROM, target: Path) -> None:
         f.write(chr_rom)
 
 
+_TNES_MAPPER_MAP: Final = frozendict({
+    0: (0, 0),    # NROM
+    1: (1, 0),    # MMC1
+    2: (9, 0),    # MMC2
+    3: (4, 0),    # MMC3 / MMC6
+    4: (10, 0),   # MMC4
+    5: (5, 0),    # MMC5
+    6: (2, 0),    # UxROM
+    7: (3, 0),    # CNROM
+    9: (7, 0),    # AxROM
+    31: (86, 0),  # Jaleco JF-13
+})
+
+
+def _convert_tnes_to_ines(source: ROM, target: Path) -> None:
+    '''Convert TNES cartridge dump to classic iNES format.'''
+    header = cast(TNESHeader, cast(HeaderROM, source).headers['TNES emulator header'])
+    code = header.fields.get_value(int, 'Mapper ID')
+    if code not in _TNES_MAPPER_MAP:
+        raise ValueError(f'TNES mapper {code} cannot be mapped to iNES')
+
+    mapper, _ = _TNES_MAPPER_MAP[code]
+    prg_bytes = cast(int, header['PRG ROM Size'].value)
+    chr_bytes = cast(int, header['CHR ROM Size'].value)
+
+    if prg_bytes % _PRG_UNIT != 0:
+        raise ValueError(f'PRG size {prg_bytes} is not a multiple of {_PRG_UNIT}')
+
+    prg_units = prg_bytes // _PRG_UNIT
+    chr_units = chr_bytes // _CHR_UNIT
+    if prg_units > 255 or chr_units > 255:
+        raise ValueError('ROM size exceeds iNES 8-bit unit limits')
+
+    flags6 = (mapper & 0x0F) << 4
+    if header['Mirroring'].value == TNESMirroring.VERTICAL:
+        flags6 |= 0x01
+    if header['Battery'].value:
+        flags6 |= 0x02
+
+    flags7 = mapper & 0xF0
+
+    ines_hdr = bytearray(16)
+    ines_hdr[0:4] = b'NES\x1a'
+    ines_hdr[4] = prg_units
+    ines_hdr[5] = chr_units
+    ines_hdr[6] = flags6
+    ines_hdr[7] = flags7
+
+    with target.open('xb') as f:
+        f.write(ines_hdr)
+        copy_file_data(source['data'], f, target_offset=16)
+
+
+def _convert_tnes_to_nes2(source: ROM, target: Path) -> None:
+    '''Convert TNES cartridge dump to NES 2.0 format.'''
+    header = cast(TNESHeader, cast(HeaderROM, source).headers['TNES emulator header'])
+    code = header.fields.get_value(int, 'Mapper ID')
+    if code not in _TNES_MAPPER_MAP:
+        raise ValueError(f'TNES mapper {code} cannot be mapped to NES 2.0')
+
+    mapper, submapper = _TNES_MAPPER_MAP[code]
+    prg_bytes = cast(int, header['PRG ROM Size'].value)
+    chr_bytes = cast(int, header['CHR ROM Size'].value)
+
+    if prg_bytes % _PRG_UNIT != 0:
+        raise ValueError(f'PRG size {prg_bytes} is not a multiple of {_PRG_UNIT}')
+
+    prg_units = prg_bytes // _PRG_UNIT
+    chr_units = chr_bytes // _CHR_UNIT
+
+    battery = bool(header['Battery'].value)
+    wram_size = cast(int, header['WRAM Size'].value)
+
+    flags6 = (mapper & 0x0F) << 4
+    if header['Mirroring'].value == TNESMirroring.VERTICAL:
+        flags6 |= 0x01
+    if battery:
+        flags6 |= 0x02
+
+    flags7 = (mapper & 0xF0) | 0x08
+    mapper_ext = (submapper << 4) | ((mapper >> 8) & 0x0F)
+    rom_msb = ((chr_units >> 8) << 4) | (prg_units >> 8)
+
+    prg_nvram = 0x70 if (battery and wram_size > 0) else 0x00
+    prg_ram = 0x07 if (not battery and wram_size > 0) else 0x00
+    chr_ram = 0x07 if chr_bytes == 0 else 0x00
+
+    nes2_hdr = bytearray(16)
+    nes2_hdr[0:4] = b'NES\x1a'
+    nes2_hdr[4] = prg_units & 0xFF
+    nes2_hdr[5] = chr_units & 0xFF
+    nes2_hdr[6] = flags6
+    nes2_hdr[7] = flags7
+    nes2_hdr[8] = mapper_ext
+    nes2_hdr[9] = rom_msb
+    nes2_hdr[10] = prg_nvram | prg_ram
+    nes2_hdr[11] = chr_ram
+
+    with target.open('xb') as f:
+        f.write(nes2_hdr)
+        copy_file_data(source['data'], f, target_offset=16)
+
+
 def _convert_unif_to_nes2(source: ROM, target: Path) -> None:
     '''Convert UNIF ROM to NES 2.0 format.'''
     info, prg, chr_rom = _extract_unif_payload(source)
@@ -1890,6 +2180,7 @@ class iNES(
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
+        'nintendo-entertainment-system-tnes': _convert_tnes_to_ines,
         'nintendo-entertainment-system-unif': _convert_unif_to_ines,
     }),
 ):
@@ -1918,6 +2209,7 @@ class NES2(
     ra_hash=iNESRAHash,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
+        'nintendo-entertainment-system-tnes': _convert_tnes_to_nes2,
         'nintendo-entertainment-system-unif': _convert_unif_to_nes2,
     }),
 ):
@@ -1932,6 +2224,51 @@ class NES2(
         result: FormatMatch
     ) -> FormatMatch:
         if not headers['iNES/NES 2.0 ROM header']['NES 2.0'].value:
+            return FormatMatch.BAD_STRUCTURE
+
+        return result
+
+
+class TNES(
+    HeaderROM,
+    name='Nintendo Entertainment System / Family Computer Cartridge Dump (TNES format)',
+    id='nintendo-entertainment-system-tnes',
+    aliases=frozenset({
+        'famicom-tnes',
+        'nes-tnes',
+        'nintendo-family-computer-tnes',
+        'tnes',
+    }),
+    file_extensions=frozenset({
+        '.nes',
+        '.tnes',
+    }),
+    platform='Nintendo Entertainment System / Family Computer',
+    copier_header=TNESHeader,
+    file_size=FileSizeConstraint(
+        minimum=1024 + 16,
+        maximum=(1024 * 1024) + 16,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'nintendo-entertainment-system-raw': convert_strip_header,
+    }),
+):
+    '''Class for NES ROMs in TNES format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[HeaderROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+    ) -> FormatMatch:
+        hdr = headers['TNES emulator header']
+        if not hdr['Mapper'].valid or not hdr['Mirroring'].valid:
+            return FormatMatch.BAD_STRUCTURE
+        if cast(int, hdr['PRG ROM Size'].value) <= 0:
             return FormatMatch.BAD_STRUCTURE
 
         return result
@@ -1999,6 +2336,7 @@ class NESRaw(
     converter=ROMConverter({
         'nintendo-entertainment-system-ines': convert_strip_header,
         'nintendo-entertainment-system-nes2.0': convert_strip_header,
+        'nintendo-entertainment-system-tnes': convert_strip_header,
         'nintendo-entertainment-system-unif': _convert_unif_to_raw,
     }),
 ):
@@ -2030,6 +2368,7 @@ NES: Final = CompoundROMFormat(
     formats=(
         NES2,
         iNES,
+        TNES,
         UNIF,
         NESRaw,
     ),

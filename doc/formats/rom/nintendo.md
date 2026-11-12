@@ -204,9 +204,15 @@ size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 head
 
 ## Nintendo Entertainment System / Family Computer cartridge dump in TNES format
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.nes`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: TNES emulator header
+- **File Extensions**: `.nes`, `.tnes`
+- **Format ID**: `nintendo-entertainment-system-tnes`
+
+TNES header detection requires the TNES magic number to be present at the start of the file. ROMs must be between 1 kiB + 16 bytes and
+1 MiB + 16 bytes in size. Filename structure and all TNES header fields are parsed. Conversion is supported to classic iNES, NES 2.0,
+and headerless raw format.
 
 ## Nintendo Entertainment System / Family Computer cartridge dump in UNIF format
 
