@@ -281,9 +281,16 @@ size. Filename structure and all internal header fields are parsed.
 
 ## Nintendo GameCube Game Disc image in ISO format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.iso`
+- **Format ID**: `nintendo-gamecube-iso`
+
+The image must hold the data of the whole disc as a sequence of 2048-byte sectors. Detection requires the GameCube magic word in the disc
+header, and that the image contains the disc header, BI2, apploader, and every segment of the boot DOL. The disc header, BI2 region code,
+and apploader build date are parsed. The libretro ID is the serial number RetroArch derives from the game code, and is reported as
+unsupported when RetroArch detects none, as it does not fall back to a CRC32 for GameCube discs.
 
 ## Nintendo GameCube Game Disc image in RVZ format
 
