@@ -60,6 +60,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ❌ | — |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ❌ | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
+| [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✔ | ❌ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
 | [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
 | [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |

@@ -104,8 +104,8 @@ class ChannelF(
        targets were chosen by examining dumps of commercial cartridges.
 
        Images in the Videocart image format, which also use the `.chf`
-       extension but start with a `CHANNEL F` signature, are not
-       supported.'''
+       extension but start with a `CHANNEL F` signature, are handled by
+       the Videocart class.'''
     __slots__ = ()
 
     @classmethod
