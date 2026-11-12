@@ -21,6 +21,14 @@
         "license": "Apache-2.0 OR MIT OR Zlib"
     },
     {
+        "path": "GodMode9i.nds.zst",
+        "format": "nintendo-ds-decrypted",
+        "source": "https://github.com/DS-Homebrew/GodMode9i/releases/tag/v3.10.0",
+        "author": "RocketRobz and GodMode9i contributors",
+        "license": "GPL-3.0-or-later",
+        "notes": "GodMode9i.nds from the v3.10.0 release, a DSi-enhanced cartridge image, compressed with zstd --ultra --long -22."
+    },
+    {
         "path": "240pee.nes.zst",
         "format": "nes",
         "source": "https://github.com/pinobatch/240p-test-mini",

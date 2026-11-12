@@ -102,9 +102,84 @@ def synthetic_sms_rom() -> bytes:
     return bytes(data)
 
 
+# The Nintendo logo shared by Game Boy Advance and Nintendo DS cartridge headers, from GBATEK, GBA Cartridge Header.
+# https://problemkaputt.de/gbatek-gba-cartridge-header.htm
+NINTENDO_LOGO: Final = bytes.fromhex(
+    '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e833'
+    '82e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56'
+    'bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb'
+    '88113a9465c07c6387f03cafd625e48b380aac7221d4f807'
+)
+
+# Synthetic Nintendo DS ROM layout: binary and icon/title locations and sizes, and the total ROM size.
+SYNTHETIC_NDS_ARM9: Final = (0x4000, 0x1000)
+SYNTHETIC_NDS_ARM7: Final = (0x8000, 0x800)
+SYNTHETIC_NDS_ICON: Final = 0xc000
+SYNTHETIC_NDS_SIZE: Final = 0x2_0000
+
+
+def gbatek_crc16(data: bytes, crc: int = 0xffff) -> int:
+    '''Compute a CRC-16 as given by the pseudo code for the GetCRC16 BIOS function in GBATEK, BIOS Misc Functions.
+
+       https://problemkaputt.de/gbatek-bios-misc-functions.htm'''
+    val = (0xc0c1, 0xc181, 0xc301, 0xc601, 0xcc01, 0xd801, 0xf001, 0xa001)
+
+    for byte in data:
+        crc ^= byte
+
+        for j in range(8):
+            carry = crc & 1
+            crc >>= 1
+
+            if carry:
+                crc ^= val[j] << (7 - j)
+
+    return crc
+
+
+def synthetic_nds_rom(unit_code: int, game_code: bytes, file_type: int | None = None) -> bytes:
+    '''Build a 128 KiB decrypted Nintendo DS or DSi ROM with valid checksums.
+
+       The layout follows GBATEK, DS Cartridge Header and DSi Cartridge Header. When `file_type` is
+       given, a DSi extended header is included with that title ID file type.
+
+       https://problemkaputt.de/gbatek-ds-cartridge-header.htm
+       https://problemkaputt.de/gbatek-dsi-cartridge-header.htm'''
+    data = _filler(SYNTHETIC_NDS_SIZE)
+    data[:0x4000] = bytes(0x4000)
+    data[0x000:0x00c] = b'FRIT TEST'.ljust(12, b'\0')
+    data[0x00c:0x010] = game_code
+    data[0x010:0x012] = b'00'
+    data[0x012] = unit_code
+    data[0x014] = 0  # 128 KiB device capacity.
+
+    for base, (offset, size), ram in ((0x20, SYNTHETIC_NDS_ARM9, 0x0200_0000), (0x30, SYNTHETIC_NDS_ARM7, 0x0238_0000)):
+        data[base:base + 0x10] = b''.join(x.to_bytes(4, 'little') for x in (offset, ram, ram, size))
+
+    data[0x068:0x06c] = SYNTHETIC_NDS_ICON.to_bytes(4, 'little')
+    data[0x080:0x084] = (SYNTHETIC_NDS_ICON + 0xa00).to_bytes(4, 'little')
+    data[0x084:0x088] = (0x4000).to_bytes(4, 'little')
+    data[0x0c0:0x15c] = NINTENDO_LOGO
+    data[0x15c:0x15e] = (0xcf56).to_bytes(2, 'little')
+
+    if file_type is not None:
+        data[0x1b0:0x1b4] = (0xffff_ffff).to_bytes(4, 'little')  # Region free.
+        data[0x1bf] = 0x01
+        data[0x210:0x214] = (SYNTHETIC_NDS_ICON + 0xa00).to_bytes(4, 'little')
+        data[0x230:0x234] = game_code[::-1]
+        data[0x234:0x238] = bytes((file_type, 0x00, 0x03, 0x00))
+
+    data[0x15e:0x160] = gbatek_crc16(bytes(data[:0x15e])).to_bytes(2, 'little')
+    return bytes(data)
+
+
 # Synthetic ROMs available through the `get_test_data` fixture, for formats with no bundled homebrew ROM.
 SYNTHETIC_ROMS: Final = frozendict({
     'synthetic-dmg.gb': lambda: synthetic_gb_rom(0x00),
     'synthetic-cgb.gbc': lambda: synthetic_gb_rom(0xc0),
     'synthetic.sms': synthetic_sms_rom,
+    'synthetic-ds.nds': lambda: synthetic_nds_rom(0x00, b'AFRE'),
+    'synthetic-dsi.nds': lambda: synthetic_nds_rom(0x03, b'DFRJ', 0x00),
+    'synthetic-dsiware.nds': lambda: synthetic_nds_rom(0x03, b'KFRE', 0x04),
+    'synthetic-dsiware-nds-mode.nds': lambda: synthetic_nds_rom(0x00, b'HFRE', 0x04),
 })

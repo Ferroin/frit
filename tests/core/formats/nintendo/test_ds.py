@@ -1,0 +1,379 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.formats.nintendo.ds
+
+   Header layouts and values are taken from GBATEK, DS Cartridge Header and DSi Cartridge Header:
+   https://problemkaputt.de/gbatek-ds-cartridge-header.htm
+   https://problemkaputt.de/gbatek-dsi-cartridge-header.htm
+
+   The RetroAchievements hash follows rc_hash_nintendo_ds() in rcheevos:
+   https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.formats.nintendo',
+    'frit.core.formats.nintendo.ds',
+    'frit.core.registry',
+    'frit.core.types.format',
+    'frit.core.types.frozen',
+    'hashlib',
+    'io',
+    'pytest',
+    'tests.helpers',
+    'typing',
+)
+
+import hashlib
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.formats.nintendo import ds
+from frit.core.formats.nintendo.ds import NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.types.format import FormatMatch
+from frit.core.types.frozen import frozendict
+from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9,
+                           SYNTHETIC_NDS_ICON, SYNTHETIC_NDS_SIZE, gbatek_crc16, synthetic_nds_rom)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.flat import FlatROM
+    from tests.core.formats.conftest import HeaderFactory
+
+_CLASSES: Final = (NintendoDS, NintendoDSi, NintendoDSiDigital)
+
+# Expected class for each test ROM; every other class MUST reject it.
+_ROMS: Final = (
+    ('GodMode9i.nds', NintendoDS),
+    ('synthetic-ds.nds', NintendoDS),
+    ('synthetic-dsi.nds', NintendoDSi),
+    ('synthetic-dsiware.nds', NintendoDSiDigital),
+    ('synthetic-dsiware-nds-mode.nds', NintendoDSiDigital),
+)
+
+
+def _write(tmp_path: Path, data: bytes | bytearray, name: str = 'test.nds') -> Path:
+    path = tmp_path / name
+    path.write_bytes(data)
+    return path
+
+
+def _rehash(data: bytearray) -> bytearray:
+    '''Recompute the header checksum after modifying header data.'''
+    data[0x15e:0x160] = gbatek_crc16(bytes(data[:0x15e])).to_bytes(2, 'little')
+    return data
+
+
+def _expected_ra_hash(data: bytes) -> str:
+    '''Compute the RetroAchievements hash as described by rcheevos for an unpadded synthetic ROM.'''
+    arm9, arm7 = SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ARM7
+    parts = (
+        data[:0x160],
+        data[arm9[0]:arm9[0] + arm9[1]],
+        data[arm7[0]:arm7[0] + arm7[1]],
+        data[SYNTHETIC_NDS_ICON:SYNTHETIC_NDS_ICON + 0xa00],
+    )
+    return hashlib.md5(b''.join(parts), usedforsecurity=False).hexdigest()
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('name, expected', _ROMS)
+@pytest.mark.parametrize('cls', _CLASSES)
+def test_file_match(name: str, expected: type[FlatROM], cls: type[FlatROM], get_test_data: Callable[[str], Path]) -> None:
+    '''Each ROM MUST fully match exactly the class for its unit code and file type.'''
+    result = cls.file_match(get_test_data(name))
+
+    if cls is expected:
+        assert result == FormatMatch.FULL_MATCH
+    else:
+        assert result == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('name, cls', _ROMS)
+def test_instantiate(name: str, cls: type[FlatROM], get_test_data: Callable[[str], Path]) -> None:
+    '''Creating ROM instances MUST work, and the headers MUST validate.'''
+    rom = cls(get_test_data(name))
+    assert rom.headers_ok is True
+
+
+def test_godmode9i_header(get_test_data: Callable[[str], Path]) -> None:
+    '''GodMode9i is a DSi-enhanced homebrew cartridge with a DSi extended header.'''
+    rom = NintendoDS(get_test_data('GodMode9i.nds'))
+    header = rom.headers[NDSHeader.META.name]
+    assert header['Game Title'].value == 'HOMEBREW'
+    assert header['Unit Code'].value == 'Nintendo DS with DSi enhancements'
+    assert header['NDS Region'].value is None
+    assert header['DSi Flags'].value == 0x01
+    assert header['DSi Permit Jump'].value == 0x00
+    assert rom.headers[ds.DSiEnhancedHeader.META.name]['Title ID File Type'].value == 'Cartridge'
+
+
+def test_synthetic_headers(get_test_data: Callable[[str], Path]) -> None:
+    '''Header fields MUST be parsed from their documented locations.'''
+    rom = NintendoDS(get_test_data('synthetic-ds.nds'))
+    assert ds.DSiEnhancedHeader.META.name not in rom.headers
+    header = rom.headers[NDSHeader.META.name]
+    assert header['Game Title'].value == 'FRIT TEST'
+    assert header['Game Code'].value == 'AFRE'
+    assert header['Category'].value == 'NDS game'
+    assert header['Destination / Language'].value == 'English/USA'
+    assert header['Maker Code'].value == '00'
+    assert header['Unit Code'].value == 'Nintendo DS'
+    assert header['Device Capacity'].value == 128 * 1024
+    assert header['NDS Region'].value == 'Normal'
+    assert header['DSi Flags'].value is None
+    assert header['DSi Permit Jump'].value is None
+    assert header['ARM9 ROM Offset'].value == SYNTHETIC_NDS_ARM9[0]
+    assert header['ARM9 Size'].value == SYNTHETIC_NDS_ARM9[1]
+    assert header['ARM7 ROM Offset'].value == SYNTHETIC_NDS_ARM7[0]
+    assert header['ARM7 Size'].value == SYNTHETIC_NDS_ARM7[1]
+    assert header['Icon/Title Offset'].value == SYNTHETIC_NDS_ICON
+    assert header['ROM Header Size'].value == 0x4000
+
+    dsi = NintendoDSi(get_test_data('synthetic-dsi.nds')).headers[ds.DSiHeader.META.name]
+    assert dsi['Region Flags'].value == ['Region Free']
+    assert dsi['Flags'].value == 0x01
+    assert dsi['Title ID Emagcode'].valid is True
+    assert dsi['Title ID File Type'].value == 'Cartridge'
+    assert dsi['Total Used ROM Size'].value == SYNTHETIC_NDS_ICON + 0xa00
+
+    dsiware = NintendoDSiDigital(get_test_data('synthetic-dsiware.nds')).headers[ds.DSiHeader.META.name]
+    assert dsiware['Title ID File Type'].value == 'DSiWare'
+
+
+@pytest.mark.parametrize('name', ('synthetic-ds.nds', 'synthetic-dsi.nds'))
+def test_ra_hash(name: str, get_test_data: Callable[[str], Path]) -> None:
+    '''The RetroAchievements hash MUST cover the header, ARM9 and ARM7 binaries, and icon/title data.'''
+    path = get_test_data(name)
+    rom = NintendoDS(path) if name == 'synthetic-ds.nds' else NintendoDSi(path)
+    assert rom.hashes['retroachievements_hash'] == _expected_ra_hash(path.read_bytes())
+
+
+def test_ra_hash_padding() -> None:
+    '''Icon/title data past the end of the ROM MUST be hashed as zeros.'''
+    data = synthetic_nds_rom(0x00, b'AFRE')[:SYNTHETIC_NDS_ICON + 0x100]
+    expected = _expected_ra_hash(data + bytes(0x900))
+    assert ds.ra_nds_hash(BytesIO(data)) == expected
+
+
+def test_ra_hash_large_binary() -> None:
+    '''Binaries larger than a single read MUST be hashed in full.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE')) + bytes(0x2_0000)
+    data[0x2c:0x30] = (0x1_8000).to_bytes(4, 'little')
+    arm9 = data[0x4000:0x1_c000]
+    arm7 = data[0x8000:0x8800]
+    icon = data[SYNTHETIC_NDS_ICON:SYNTHETIC_NDS_ICON + 0xa00]
+    expected = hashlib.md5(bytes(data[:0x160]) + arm9 + arm7 + icon, usedforsecurity=False).hexdigest()
+    assert ds.ra_nds_hash(BytesIO(bytes(data))) == expected
+
+
+@pytest.mark.parametrize('format_id, cls', (
+    ('nintendo-ds-decrypted', NintendoDS),
+    ('nintendo-ds', NintendoDS),
+    ('nds', NintendoDS),
+    ('nds-decrypted', NintendoDS),
+    ('nintendo-dsi-decrypted', NintendoDSi),
+    ('nintendo-dsi', NintendoDSi),
+    ('ndsi', NintendoDSi),
+    ('ndsi-decrypted', NintendoDSi),
+    ('nintendo-dsi-digital-decrypted', NintendoDSiDigital),
+    ('nintendo-dsi-digital', NintendoDSiDigital),
+    ('dsi-digital', NintendoDSiDigital),
+    ('dsi-digital-decrypted', NintendoDSiDigital),
+    ('nintendo-dsiware-decrypted', NintendoDSiDigital),
+    ('nintendo-dsiware', NintendoDSiDigital),
+    ('dsiware', NintendoDSiDigital),
+    ('dsiware-decrypted', NintendoDSiDigital),
+))
+def test_format_ids(format_id: str, cls: type[FlatROM]) -> None:
+    '''Format IDs and aliases MUST resolve to the expected classes.'''
+    assert FORMAT_REGISTRY[format_id] is cls
+
+
+def test_crc16() -> None:
+    '''The CRC-16 MUST yield the fixed Nintendo logo checksum documented by GBATEK.'''
+    assert ds.nds_crc16(NINTENDO_LOGO) == 0xcf56
+    assert ds.nds_crc16(b'123456789') == gbatek_crc16(b'123456789')
+
+
+def test_bad_header_checksum(tmp_path: Path) -> None:
+    '''A wrong header checksum MUST reject the header.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    data[0x15e] ^= 0x01
+    assert NintendoDS.file_match(_write(tmp_path, data)) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('offset, value', (
+    (0x012, 0x01),  # Unit code
+    (0x013, 0x08),  # Encryption seed select
+    (0x015, 0x01),  # Reserved
+    (0x15c, 0x00),  # Nintendo logo checksum
+))
+def test_bad_header_fields(offset: int, value: int, tmp_path: Path) -> None:
+    '''Invalid values in strictly checked header fields MUST reject the header.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    data[offset] = value
+    assert NintendoDS.file_match(_write(tmp_path, _rehash(data))) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('field', (0x2c, 0x3c))
+def test_oversized_binary(field: int, tmp_path: Path) -> None:
+    '''ARM9 and ARM7 binaries larger than 0x3bfe00 bytes MUST reject the header.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    data[field:field + 4] = (0x3b_fe01).to_bytes(4, 'little')
+    assert NintendoDS.file_match(_write(tmp_path, _rehash(data))) == FormatMatch.BAD_STRUCTURE
+
+
+def test_bad_logo(tmp_path: Path) -> None:
+    '''A wrong logo with the correct logo checksum MUST only fail non-mandatory validation.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    data[0xc0] ^= 0x01
+    path = _write(tmp_path, _rehash(data))
+    assert NintendoDS.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert NintendoDS(path).headers[NDSHeader.META.name]['Nintendo Logo'].valid is False
+
+
+@pytest.mark.parametrize('field', (0x20, 0x30))
+def test_binary_past_end(field: int, tmp_path: Path) -> None:
+    '''A binary extending past the end of the ROM MUST fail non-mandatory validation.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    data[field:field + 4] = (SYNTHETIC_NDS_SIZE - 0x10).to_bytes(4, 'little')
+    assert NintendoDS.file_match(_write(tmp_path, _rehash(data))) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+
+
+def test_size_mismatch(tmp_path: Path) -> None:
+    '''ROMs larger than the device capacity, or smaller than the used ROM size, MUST be size mismatches.'''
+    data = synthetic_nds_rom(0x00, b'AFRE')
+    assert NintendoDS.file_match(_write(tmp_path, data + bytes(1))) == FormatMatch.SIZE_MISMATCH
+    assert NintendoDS.file_match(_write(tmp_path, data[:SYNTHETIC_NDS_ICON])) == FormatMatch.SIZE_MISMATCH
+
+
+def test_dsi_size_mismatch(tmp_path: Path) -> None:
+    '''DSi ROMs smaller than the used ROM size including the DSi area MUST be size mismatches.'''
+    data = bytearray(synthetic_nds_rom(0x03, b'DFRJ', 0x00))
+    data[0x210:0x214] = (SYNTHETIC_NDS_SIZE + 1).to_bytes(4, 'little')
+    assert NintendoDSi.file_match(_write(tmp_path, data)) == FormatMatch.SIZE_MISMATCH
+
+
+def test_bad_emagcode(tmp_path: Path) -> None:
+    '''A title ID that does not match the game code MUST fail non-mandatory validation.'''
+    data = bytearray(synthetic_nds_rom(0x03, b'DFRJ', 0x00))
+    data[0x230] ^= 0x01
+    path = _write(tmp_path, data)
+    assert NintendoDSi.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert NintendoDSi(path).headers[ds.DSiHeader.META.name]['Title ID Emagcode'].valid is False
+
+
+@pytest.mark.parametrize('platform', (b'\x00\x04\x00', b'\x01\x03\x00', b'\x00\x03\x01'))
+def test_bad_title_id_platform(platform: bytes, tmp_path: Path) -> None:
+    '''DSi ROMs MUST have a title ID platform of 0x03 surrounded by zeros.'''
+    data = bytearray(synthetic_nds_rom(0x03, b'DFRJ', 0x00))
+    data[0x235:0x238] = platform
+    assert NintendoDSi.file_match(_write(tmp_path, data)) == FormatMatch.BAD_STRUCTURE
+
+
+def test_dsi_too_small(tmp_path: Path) -> None:
+    '''DSi ROMs MUST be large enough to hold the DSi extended header.'''
+    data = synthetic_nds_rom(0x03, b'DFRJ', 0x00)[:0xfff]
+    assert NintendoDSi.file_match(_write(tmp_path, data)) == FormatMatch.INVALID
+
+
+@pytest.mark.parametrize('value, expected', (
+    (0x00, 'Nintendo DS'),
+    (0x02, 'Nintendo DS with DSi enhancements'),
+    (0x03, 'Nintendo DSi'),
+    (0x01, 'Unknown'),
+))
+def test_unit_codes(value: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Unit codes MUST be parsed as documented.'''
+    assert ds._parse_unit_code(header_factory(frozendict({'Unit Code': value}))) == expected
+
+
+@pytest.mark.parametrize('code, category, destination', (
+    (b'AXXA', 'NDS game', 'Asian'),
+    (b'BXXC', 'NDS game', 'Chinese'),
+    (b'CXXD', 'NDS game', 'German'),
+    (b'DXXE', 'DSi-exclusive game', 'English/USA'),
+    (b'HXXF', 'DSiWare system utility', 'French'),
+    (b'IXXH', 'NDS or DSi-enhanced game with infrared port', 'Dutch'),
+    (b'KXXI', 'DSiWare', 'Italian'),
+    (b'NXXJ', 'NDS Nintendo Channel demo', 'Japanese'),
+    (b'TXXK', 'NDS game', 'Korean'),
+    (b'UXXL', 'NDS or DSi game with extra hardware', 'USA #2'),
+    (b'VXXM', 'DSi-enhanced game', 'Swedish'),
+    (b'YXXN', 'NDS game', 'Norwegian'),
+    (b'ZXXO', 'Unknown', 'International'),
+    (b'AXXP', 'NDS game', 'Europe'),
+    (b'AXXQ', 'NDS game', 'Danish'),
+    (b'AXXR', 'NDS game', 'Russian'),
+    (b'AXXS', 'NDS game', 'Spanish'),
+    (b'AXXT', 'NDS game', 'USA and Australia'),
+    (b'AXXU', 'NDS game', 'Australian'),
+    (b'AXXV', 'NDS game', 'Europe and Australia'),
+    (b'AXXW', 'NDS game', 'Europe (Other)'),
+    (b'AXXX', 'NDS game', 'Europe (Other)'),
+    (b'AXXY', 'NDS game', 'Europe (Other)'),
+    (b'AXXZ', 'NDS game', 'Europe (Other)'),
+    (b'AXXB', 'NDS game', 'Unknown'),
+    (b'####', 'Unknown', 'Unknown'),
+))
+def test_game_codes(code: bytes, category: str, destination: str, header_factory: HeaderFactory) -> None:
+    '''The first and last characters of the game code MUST be parsed as documented.'''
+    header = header_factory(frozendict({'Game Code': code}))
+    assert ds._parse_category(header) == category
+    assert ds._parse_destination(header) == destination
+
+
+@pytest.mark.parametrize('unit, value, expected', (
+    (0x00, 0x00, 'Normal'),
+    (0x00, 0x40, 'Korea'),
+    (0x00, 0x80, 'China'),
+    (0x00, 0x01, 'Unknown'),
+    (0x02, 0x00, None),
+    (0x03, 0x00, None),
+))
+def test_nds_region(unit: int, value: int, expected: str | None, header_factory: HeaderFactory) -> None:
+    '''The NDS region MUST only be parsed for ROMs without DSi support.'''
+    header = header_factory(frozendict({'Unit Code': unit, 'Region / Permit Jump': value}))
+    assert ds._parse_nds_region(header) == expected
+
+
+@pytest.mark.parametrize('value, expected', (
+    (0x00, 'Cartridge'),
+    (0x04, 'DSiWare'),
+    (0x05, 'System Fun Tools'),
+    (0x0f, 'Non-executable data file'),
+    (0x15, 'System Base Tools'),
+    (0x17, 'System Menu'),
+    (0x01, 'Unknown'),
+))
+def test_file_types(value: int, expected: str, header_factory: HeaderFactory) -> None:
+    '''Title ID file types MUST be parsed as documented.'''
+    assert ds._parse_file_type(header_factory(frozendict({'Title ID File Type': value}))) == expected
+
+
+@pytest.mark.parametrize('flags, expected', (
+    (0xffff_ffff, ['Region Free']),
+    (0x0000_0000, []),
+    (0x0000_0001, ['Japan']),
+    (0x0000_003f, ['Japan', 'USA', 'Europe', 'Australia', 'China', 'Korea']),
+    (0x0000_0042, ['USA']),
+))
+def test_dsi_regions(flags: int, expected: list[str], header_factory: HeaderFactory) -> None:
+    '''DSi region flags MUST be parsed as documented, ignoring reserved bits.'''
+    assert ds._parse_dsi_regions(header_factory(frozendict({'Region Flags': flags}))) == expected
+
+
+@pytest.mark.parametrize('value, expected', ((0, 0x2_0000), (7, 16 * 1024 * 1024), (12, 512 * 1024 * 1024)))
+def test_device_capacity(value: int, expected: int, header_factory: HeaderFactory) -> None:
+    '''The device capacity MUST be 128 KiB shifted left by the field value.'''
+    assert ds._parse_device_capacity(header_factory(frozendict({'Device Capacity': value}))) == expected
