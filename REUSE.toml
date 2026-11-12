@@ -101,6 +101,11 @@ SPDX-FileCopyrightText = "Artemio Urbina, Filip Aláč"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
+path = "tests/data/GodMode9i.nds.zst"
+SPDX-FileCopyrightText = "RocketRobz and GodMode9i contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
 path = "tests/data/gba-dvd.gba.zst"
 SPDX-FileCopyrightText = "Hpmason"
 SPDX-License-Identifier = "Apache-2.0 OR MIT OR Zlib"

@@ -96,8 +96,9 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo 64 cartridge dump in Little Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-little-endian-format) | ✔ | ❌ |
 | [Nintendo 64 cartridge dump in Byte Swapped format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-byte-swapped-format) | ✔ | ❌ |
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ❌ |
-| [Nintendo DS decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format) | ❌ | — |
-| [Nintendo DSi decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format) | ❌ | — |
+| [Nintendo DS decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format) | ✔ | ✔ |
+| [Nintendo DSi decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format) | ✔ | ❌ |
+| [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✔ | ✔ |
 | [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✔ | ✔ |
