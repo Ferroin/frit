@@ -137,6 +137,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
                     'Select format to use',
                     type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
                     show_choices=True,
+                    err=True,
                 )]
 
         try:

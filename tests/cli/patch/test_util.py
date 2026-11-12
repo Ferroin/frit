@@ -134,6 +134,7 @@ def test_get_patch_ambiguous(ips_file: Path, caplog: pytest.LogCaptureFixture, m
     offered: list[str] = []
 
     def prompt(text: str, *, type: click.Choice, **kwargs: object) -> str:
+        assert kwargs.get('err') is True
         offered.extend(str(choice) for choice in type.choices)
         return 'ips'
 
