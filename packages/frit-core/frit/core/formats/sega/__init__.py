@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
+from .dreamcast import DREAMCAST, DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI
 from .mcd import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
 from .saturn import SATURN, SaturnCHD, SaturnCUE, SaturnDisc
@@ -22,6 +23,11 @@ if TYPE_CHECKING:
 
 __all__: Final = (
     'CodemastersHeader',
+    'DREAMCAST',
+    'DreamcastCHD',
+    'DreamcastCUE',
+    'DreamcastDisc',
+    'DreamcastGDI',
     'GameGear',
     'MCDBoot',
     'MDHeader',
