@@ -4,7 +4,8 @@
 '''Tests for CD CHD views.
 
    Track metadata follows MAME's src/lib/util/cdrom.h and cdrom.cpp: CHT2 and
-   CHTR text records, binary CHCD records in the writer's byte order, frames
+   CHTR text records, binary CHCD records in the writer's byte order, CHGD
+   and legacy CHGT text records for GD-ROMs with their padding frames, frames
    of 2352 sector bytes plus 96 subcode bytes, big-endian audio, and tracks
    padded to a multiple of four frames. Fixture contents are verified against
    the SHA-1 digests of their sources documented in tests/data/chd.md, and
@@ -39,7 +40,7 @@ from frit.core.rom.chd.content import open_chd
 from frit.core.rom.chd.file import CHDFile
 from frit.core.rom.cue import CUESheet, CUETrackType
 
-from .builder import RAW_SHA1, TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, build_legacy, chcd, cht2, chtr, compressed_hunk
+from .builder import RAW_SHA1, TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, build_legacy, chcd, chgd, cht2, chtr, compressed_hunk
 
 pytestmark = pytest.mark.usefixtures('chd_backend')
 
@@ -142,6 +143,28 @@ def test_gaps() -> None:
     assert not cd.track_info[1].pregap_exposed
     assert cd.track_info[1].exposed_frames == range(2, 6)
     assert cd.tracks[1].read() == swapped(AUDIO_FRAMES[2:])
+    # Track 1 follows its unstored pregap, and INDEX 01 of track 2 follows the postgap of track 1 and its own stored pregap.
+    assert cd.lbas == (150, 164)
+    assert not cd.gd_rom
+
+
+def test_gd_rom() -> None:
+    '''Padding frames are not part of a track, but the following track is addressed after them.'''
+    cd = CHDCD(disc(4, [chgd(1, 'MODE1', 10, pad=4), chgd(2, 'AUDIO', 6, pregap=3)]))
+    assert cd.gd_rom
+    assert cd.track_info[0].pad == 4
+    assert cd.track_info[0].exposed_frames == range(0, 6)
+    assert cd.tracks[0].read() == b''.join(f[:2048] for f in DATA_FRAMES[:6])
+    assert cd.tracks[1].read() == swapped(AUDIO_FRAMES)
+    assert cd.lbas == (0, 13)
+    assert 'REM' not in cd.cue_text
+
+
+def test_legacy_gd_rom_audio() -> None:
+    '''Audio in CHDs with legacy CHGT metadata is little-endian, as noted for CD_FLAG_GDROMLE in MAME.'''
+    cd = CHDCD(disc(4, [chgd(1, 'MODE1', 10, tag=b'CHGT'), chgd(2, 'AUDIO', 6, tag=b'CHGT')]))
+    assert cd.gd_rom
+    assert cd.tracks[1].read() == b''.join(f[:2352] for f in AUDIO_FRAMES)
 
 
 @pytest.mark.parametrize('metadata, message', [
@@ -152,6 +175,10 @@ def test_gaps() -> None:
     ([cht2(1, 'MODE1', 0)], 'length'),
     ([cht2(1, 'MODE1', 4, pregap=4, pgtype='VMODE1')], 'length'),
     ([cht2(1, 'MODE1', 30)], 'exceed'),
+    ([(b'CHGD', cht2(1, 'MODE1', 10)[1])], 'Incomplete'),
+    ([chgd(1, 'MODE1', 10, pad=10)], 'length'),
+    ([chgd(1, 'MODE1', 10, pad=6, pregap=4, pgtype='VMODE1')], 'length'),
+    ([cht2(1, 'MODE1', 10, postgap=-1)], 'length'),
     ([(b'CHCD', bytes(16))], 'Truncated'),
     ([chcd([(8, 2, 2048, 0, 10, 2)])], 'Unknown CHD track type'),
     ([chcd([(0, 3, 2048, 0, 10, 2)])], 'Unknown CHD track type'),

@@ -30,14 +30,12 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
 
 CONTENT_TYPES: Final = (
-    (frozenset((METADATA_CD_TRACK_V2, METADATA_CD_TRACK_V1, METADATA_CD_LEGACY)), CHDCD),
+    (frozenset((METADATA_CD_TRACK_V2, METADATA_CD_TRACK_V1, METADATA_CD_LEGACY, METADATA_GD_TRACK, METADATA_GD_LEGACY)), CHDCD),
     (frozenset((METADATA_DVD,)), CHDDVD),
 )
 
 # Kinds of CHD that are recognized but have no view yet.
 UNSUPPORTED_CONTENT: Final = (
-    (METADATA_GD_TRACK, 'GD-ROM'),
-    (METADATA_GD_LEGACY, 'GD-ROM'),
     (METADATA_HARD_DISK, 'hard disk'),
     (METADATA_AV, 'A/V'),
 )

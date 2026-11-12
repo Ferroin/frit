@@ -29,7 +29,7 @@ from frit.core.rom.chd.cd import CHDCD
 from frit.core.rom.chd.content import open_chd
 from frit.core.rom.chd.dvd import CHDDVD
 
-from .builder import LegacyHunk, build_legacy, cht2
+from .builder import LegacyHunk, build_legacy, chgd, cht2
 
 pytestmark = pytest.mark.usefixtures('chd_backend')
 
@@ -50,8 +50,13 @@ def test_dispatch(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert dvd.name == 'dvd.chd'
     assert isinstance(open_chd(chd_with(*cht2(1, 'MODE1', 1), hunk=0x2640)), CHDCD)
 
+    for tag in (b'CHGD', b'CHGT'):
+        gd_rom = open_chd(chd_with(*chgd(1, 'MODE1', 1, tag=tag), hunk=0x2640))
+        assert isinstance(gd_rom, CHDCD)
+        assert gd_rom.gd_rom
 
-@pytest.mark.parametrize('tag', [b'CHGD', b'CHGT', b'GDDD', b'AVAV'])
+
+@pytest.mark.parametrize('tag', [b'GDDD', b'AVAV'])
 def test_unsupported(tag: bytes) -> None:
     with pytest.raises(NotImplementedError):
         open_chd(chd_with(tag))

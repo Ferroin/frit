@@ -236,6 +236,13 @@ def cht2(number: int, track_type: str, frames: int, *, subtype: str = 'NONE', pr
     return b'CHT2', text.encode() + b'\0'
 
 
+def chgd(number: int, track_type: str, frames: int, *, pad: int = 0, pregap: int = 0, pgtype: str = 'MODE1', postgap: int = 0,
+         tag: bytes = b'CHGD') -> tuple[bytes, bytes]:
+    '''GD-ROM track metadata, which is CHT2 metadata with the number of padding frames added.'''
+    text = f'TRACK:{number} TYPE:{track_type} SUBTYPE:NONE FRAMES:{frames} PAD:{pad} PREGAP:{pregap} PGTYPE:{pgtype} PGSUB:NONE POSTGAP:{postgap}'
+    return tag, text.encode() + b'\0'
+
+
 def chtr(number: int, track_type: str, frames: int, *, subtype: str = 'NONE') -> tuple[bytes, bytes]:
     return b'CHTR', f'TRACK:{number} TYPE:{track_type} SUBTYPE:{subtype} FRAMES:{frames}'.encode() + b'\0'
 

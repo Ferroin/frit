@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''CD-ROM content stored in CHD files, as created by `chdman createcd`.
+'''CD-ROM and GD-ROM content stored in CHD files, as created by `chdman createcd`.
 
-   CHDCD reads the track layout from CHT2, CHTR, or legacy CHCD metadata and
-   presents the disc as a frit.core.rom.cue.CUESheet. A cue sheet is synthesized
+   CHDCD reads the track layout from CHT2, CHTR, or legacy CHCD metadata for
+   CDs, and from CHGD or legacy CHGT metadata for GD-ROMs, and presents the
+   disc as a frit.core.rom.cue.CUESheet. A cue sheet is synthesized
    with one BINARY FILE per track, named `trackNN.bin`, whose contents are the
    track's sector data with subcode removed, so the resulting tracks behave
    exactly like those of an equivalent bin/cue image.
@@ -19,6 +20,19 @@
    not stored, it is described with a PREGAP command and its data is omitted.
    POSTGAP values are carried over as POSTGAP commands. Subcode data is not
    exposed through the cue sheet.
+
+   GD-ROM tracks may end with padding frames, which chdman adds to the last
+   track of the single-density area so that the next track starts at the
+   high-density area. Padding frames are not part of the track, so they are
+   omitted from its data. Audio in CHDs with legacy CHGT metadata is stored as
+   little-endian samples, and is not converted.
+
+   The logical block address (LBA) of each track is the position of its INDEX
+   01 on the disc, in sectors, following MAME: tracks follow each other in the
+   order they are stored, including their padding frames, and pregaps that are
+   not stored and postgaps add sectors between them. The synthesized cue sheet
+   does not describe padding frames, so the addresses frit.core.rom.cue
+   computes from it are not used.
 
    Reads of raw sector data that do not include any part of the P/Q parity of
    a sector, such as reads of only the user data of sectors, read the CHD
@@ -52,7 +66,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 
 from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE
-from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2
+from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
 from ...types.frozen import frozendict
 
@@ -62,8 +76,8 @@ if TYPE_CHECKING:
     from .file import CHDFile
     from ..cue import CUETrack
 
-# Number, type, subcode, frames, padding, pregap, postgap, pregap type, and whether the pregap is stored.
-type _RawTrack = tuple[int, CHDTrackType, str, int, int, int, int, CHDTrackType | None, bool]
+# Number, type, subcode, frames, padding, pregap, postgap, pregap type, whether the pregap is stored, and GD-ROM padding frames.
+type _RawTrack = tuple[int, CHDTrackType, str, int, int, int, int, CHDTrackType | None, bool, int]
 
 _TRACK_PADDING: Final = 4
 # Offsets of the P and Q parity within a raw sector (ECMA-130 section 14).
@@ -71,6 +85,8 @@ _PARITY_START: Final = 0x81c
 _PARITY_END: Final = 0x930
 _MAX_TRACKS: Final = 99
 _FIELD: Final = re.compile(r'([A-Z]+):(\S+)')
+_GD_TAGS: Final = frozenset((METADATA_GD_TRACK, METADATA_GD_LEGACY))
+_V2_FIELDS: Final = ('PREGAP', 'PGTYPE', 'PGSUB', 'POSTGAP')
 
 
 @unique
@@ -132,8 +148,10 @@ def _track_type(name: str) -> CHDTrackType:
 class CHDTrackInfo:
     '''Layout of a single track within a CD CHD.
 
-       `frames` includes stored pregap frames. `first_frame` is the index of
-       the track's first stored frame within the CHD's logical data.'''
+       `frames` includes stored pregap frames and GD-ROM padding frames, of
+       which there are `pad`. `first_frame` is the index of the track's first
+       stored frame within the CHD's logical data, and `lba` is the logical
+       block address of the track's INDEX 01.'''
     number: int
     track_type: CHDTrackType
     subcode: str
@@ -143,6 +161,8 @@ class CHDTrackInfo:
     pregap_type: CHDTrackType | None = None
     pregap_stored: bool = False
     postgap: int = 0
+    pad: int = 0
+    lba: int = 0
 
     @property
     def pregap_exposed(self: Self) -> bool:
@@ -153,21 +173,26 @@ class CHDTrackInfo:
     def exposed_frames(self: Self) -> range:
         '''Frames, relative to the start of the track, included in its data file.'''
         skip = self.pregap if self.pregap_stored and not self.pregap_exposed else 0
-        return range(skip, self.frames)
+        return range(skip, self.frames - self.pad)
 
 
 def _parse_text(entry: bytes, tag: bytes) -> dict[str, str]:
     text = entry.split(b'\0', 1)[0].decode('ascii')
     fields = dict(_FIELD.findall(text))
-    required = ('TRACK', 'TYPE', 'SUBTYPE', 'FRAMES') + (('PREGAP', 'PGTYPE', 'PGSUB', 'POSTGAP') if tag == METADATA_CD_TRACK_V2 else ())
+    required: tuple[str, ...] = ('TRACK', 'TYPE', 'SUBTYPE', 'FRAMES')
+    if tag in _GD_TAGS:
+        required += ('PAD',) + _V2_FIELDS
+    elif tag == METADATA_CD_TRACK_V2:
+        required += _V2_FIELDS
     if any(key not in fields for key in required):
         raise ValueError('Incomplete CHD track metadata')
     return fields
 
 
-def _parse_tracks(chd: CHDFile) -> tuple[CHDTrackInfo, ...]:
+def _parse_tracks(chd: CHDFile) -> tuple[tuple[CHDTrackInfo, ...], bytes]:
+    '''Parse the track metadata of a CHD, returning the tracks and the tag of the metadata describing them.'''
     raw: list[_RawTrack] = []
-    for tag in (METADATA_CD_TRACK_V2, METADATA_CD_TRACK_V1):
+    for tag in (METADATA_CD_TRACK_V2, METADATA_CD_TRACK_V1, METADATA_GD_TRACK, METADATA_GD_LEGACY):
         for entry in chd.find_metadata(tag):
             fields = _parse_text(entry.data, tag)
             frames = int(fields['FRAMES'])
@@ -176,12 +201,13 @@ def _parse_tracks(chd: CHDFile) -> tuple[CHDTrackInfo, ...]:
             pregap_type = _track_type(pregap_name[1:]) if stored else None
             raw.append((
                 int(fields['TRACK']), _track_type(fields['TYPE']), fields['SUBTYPE'], frames, -frames % _TRACK_PADDING,
-                int(fields.get('PREGAP', 0)), int(fields.get('POSTGAP', 0)), pregap_type, stored,
+                int(fields.get('PREGAP', 0)), int(fields.get('POSTGAP', 0)), pregap_type, stored, int(fields.get('PAD', 0)),
             ))
         if raw:
             break
     else:
-        legacy = next(chd.find_metadata(METADATA_CD_LEGACY), None)
+        tag = METADATA_CD_LEGACY
+        legacy = next(chd.find_metadata(tag), None)
         if legacy is None:
             raise ValueError('CHD does not contain CD track metadata')
         raw.extend(_parse_legacy(legacy.data))
@@ -190,17 +216,21 @@ def _parse_tracks(chd: CHDFile) -> tuple[CHDTrackInfo, ...]:
         raise ValueError('CHD track numbers must be consecutive from 1')
     tracks = []
     frame = 0
-    for number, track_type, subcode, frames, padding, pregap, postgap, pregap_type, stored in raw:
-        if frames <= 0 or (stored and not 0 <= pregap < frames):
+    position = 0
+    for number, track_type, subcode, frames, padding, pregap, postgap, pregap_type, stored, pad in raw:
+        if frames <= 0 or min(pregap, postgap, pad) < 0 or (pregap if stored else 0) + pad >= frames:
             raise ValueError('Invalid CHD track length')
+        if not stored:
+            position += pregap
         tracks.append(CHDTrackInfo(
             number=number, track_type=track_type, subcode=subcode, frames=frames, first_frame=frame, pregap=pregap,
-            pregap_type=pregap_type, pregap_stored=stored, postgap=postgap,
+            pregap_type=pregap_type, pregap_stored=stored, postgap=postgap, pad=pad, lba=position + (pregap if stored else 0),
         ))
         frame += frames + padding
+        position += frames + postgap
     if frame - raw[-1][4] > chd.logical_bytes // CD_FRAME_SIZE:
         raise ValueError('CHD tracks exceed the stored data')
-    return tuple(tracks)
+    return tuple(tracks), tag
 
 
 def _parse_legacy(data: bytes) -> list[_RawTrack]:
@@ -218,7 +248,7 @@ def _parse_legacy(data: bytes) -> list[_RawTrack]:
         track_type, subcode, _data_size, _subcode_size, frames, extra = values[1 + (number - 1) * 6:1 + number * 6]
         if track_type >= len(_LEGACY_TYPES) or subcode >= len(_LEGACY_SUBCODES):
             raise ValueError('Unknown CHD track type')
-        raw.append((number, _LEGACY_TYPES[track_type], _LEGACY_SUBCODES[subcode], frames, extra, 0, 0, None, False))
+        raw.append((number, _LEGACY_TYPES[track_type], _LEGACY_SUBCODES[subcode], frames, extra, 0, 0, None, False, 0))
     return raw
 
 
@@ -236,15 +266,18 @@ def _needs_parity(start: int, end: int, data_size: int) -> bool:
 
 
 class _TrackData:
-    '''Sector data of a range of frames, presented as a ROBinary stream.'''
-    __slots__ = ('_chd', '_first', '_frames', '_data_size', '_audio', '_position')
+    '''Sector data of a range of frames, presented as a ROBinary stream.
 
-    def __init__(self: Self, chd: CHDFile, *, first: int, frames: int, data_size: int, audio: bool) -> None:
+       Audio is converted to little-endian samples unless it is stored as such, as indicated by `little_endian`.'''
+    __slots__ = ('_chd', '_first', '_frames', '_data_size', '_audio', '_little_endian', '_position')
+
+    def __init__(self: Self, chd: CHDFile, *, first: int, frames: int, data_size: int, audio: bool, little_endian: bool = False) -> None:
         self._chd = chd
         self._first = first
         self._frames = frames
         self._data_size = data_size
         self._audio = audio
+        self._little_endian = little_endian
         self._position = 0
 
     def read(self: Self, size: int = -1) -> bytes:
@@ -260,7 +293,7 @@ class _TrackData:
             raise ValueError('Truncated CHD track data')
         view = memoryview(raw)
         data = b''.join(view[i:i + self._data_size] for i in range(0, len(raw), CD_FRAME_SIZE))
-        if self._audio:
+        if self._audio and not self._little_endian:
             swapped = bytearray(len(data))
             swapped[0::2] = data[1::2]
             swapped[1::2] = data[0::2]
@@ -293,16 +326,16 @@ def _msf(frames: int) -> str:
 
 
 class CHDCD:
-    '''A CD stored in a CHD, exposed through a synthesized CUESheet.
+    '''A CD or GD-ROM stored in a CHD, exposed through a synthesized CUESheet.
 
        Example: CHDCD(CHDFile(stream)).tracks[0].read(). Raises ValueError if
-       the CHD does not contain valid CD track metadata.'''
-    __slots__ = ('_chd', '_tracks', '_cue_text', '_files', '_name', '_sheet')
+       the CHD does not contain valid CD or GD-ROM track metadata.'''
+    __slots__ = ('_chd', '_tracks', '_cue_text', '_files', '_name', '_sheet', '_tag')
 
     def __init__(self: Self, chd: CHDFile, *, name: str = 'CHD') -> None:
         self._chd = chd
         self._name = name
-        self._tracks = _parse_tracks(chd)
+        self._tracks, self._tag = _parse_tracks(chd)
         lines = []
         files: dict[str, _TrackData] = {}
         for track in self._tracks:
@@ -310,7 +343,7 @@ class CHDCD:
             exposed = track.exposed_frames
             files[file_name] = _TrackData(
                 chd, first=track.first_frame + exposed.start, frames=len(exposed), data_size=track.track_type.data_size,
-                audio=track.track_type is CHDTrackType.AUDIO,
+                audio=track.track_type is CHDTrackType.AUDIO, little_endian=self._tag == METADATA_GD_LEGACY,
             )
             lines += [f'FILE "{file_name}" BINARY', f'  TRACK {track.number:02} {track.track_type.cue_type}']
             if track.pregap and not track.pregap_exposed:
@@ -351,6 +384,16 @@ class CHDCD:
     @property
     def tracks(self: Self) -> tuple[CUETrack, ...]:
         return self._sheet.tracks
+
+    @property
+    def lbas(self: Self) -> tuple[int, ...]:
+        '''The logical block address of each track, in the same order as `tracks`.'''
+        return tuple(track.lba for track in self._tracks)
+
+    @property
+    def gd_rom(self: Self) -> bool:
+        '''Whether the CHD holds a GD-ROM rather than a CD.'''
+        return self._tag in _GD_TAGS
 
     @property
     def name(self: Self) -> str:
