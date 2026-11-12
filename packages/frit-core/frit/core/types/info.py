@@ -59,6 +59,7 @@ type InfoProp = Union[
 ]
 
 type SafeInfoProp = Union[
+    None,
     int,
     bool,
     float,
@@ -71,7 +72,11 @@ type InfoDict = dict[str | int, InfoProp]
 
 
 @overload
-def _prep_serialize(value: None | str | bytes | Path) -> str: ...
+def _prep_serialize(value: None) -> None: ...
+
+
+@overload
+def _prep_serialize(value: str | bytes | Path) -> str: ...
 
 
 @overload
@@ -106,10 +111,11 @@ def _prep_serialize(value: InfoProp) -> SafeInfoProp:
     '''Prepare a value for serialization.
 
        This recurses into dictionaries, lists, tuples, and sets and
-       ensures all values are YAML and JSON safe.'''
+       ensures all values are YAML and JSON safe. Missing values are
+       preserved as None, so that they serialize as null.'''
     match value:
         case None:
-            return 'None'
+            return None
         case list() | tuple() | set() | frozenset():
             return [_prep_serialize(x) for x in value]
         case dict() | frozendict() | CompoundData() | Data():
@@ -133,6 +139,19 @@ def _prep_serialize(value: InfoProp) -> SafeInfoProp:
             raise RuntimeError
 
 
+def _humanize(value: SafeInfoProp) -> SafeInfoProp:
+    '''Replace missing values in serializable data with the string 'None' for human-friendly output.'''
+    match value:
+        case None:
+            return 'None'
+        case list():
+            return [_humanize(x) for x in value]
+        case dict():
+            return {k: _humanize(v) for k, v in value.items()}
+        case _:
+            return value
+
+
 class ObjectInfo(ABC):
     '''Class representing an object with attached metadata.'''
     # Subclasses use cached_property, which requires an instance dictionary.
@@ -145,14 +164,20 @@ class ObjectInfo(ABC):
 
     @property
     def serializable_info(self: Self) -> SafeInfoProp:
-        '''Return the info converted to values that can be serialized as YAML or JSON.'''
+        '''Return the info converted to values that can be serialized as YAML or JSON.
+
+           Missing values are represented as None.'''
         return _prep_serialize(self.info)
 
     @property
     def yaml(self: Self) -> str:
-        '''Return a YAML dump of the info.'''
+        '''Return a human-friendly YAML dump of the info.
+
+           Missing values are shown as the string 'None' rather than
+           as null, so this is not suitable for machine consumption.
+           Use serializable_info or json for that.'''
         return yaml.dump(
-            self.serializable_info,
+            _humanize(self.serializable_info),
             default_flow_style=False,
             sort_keys=False,
             width=float('inf'),
@@ -171,7 +196,9 @@ class ObjectInfo(ABC):
         indent: int | str | None = None,
         separators: tuple[str, str] | None = None,
     ) -> str:
-        '''Return a JSON string of the info, formatted as for json.dumps().'''
+        '''Return a JSON string of the info, formatted as for json.dumps().
+
+           Missing values are represented as null.'''
         return json.dumps(
             self.serializable_info,
             indent=indent,

@@ -7,13 +7,17 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click.testing',
+    'frit.cli.core',
     'frit.cli.patch.info',
     'frit.core.file.patch',
     'frit.core.file.patch.ips',
+    'json',
     'pytest',
     'typing',
     'yaml',
 )
+
+import json
 
 from typing import TYPE_CHECKING
 
@@ -22,11 +26,13 @@ import yaml
 
 from click.testing import CliRunner
 
+from frit.cli.core import CLI
 from frit.cli.patch.info import info
 from frit.core.file.patch import load_patch
 from frit.core.file.patch.ips import IPSPatch
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
 
@@ -37,3 +43,18 @@ def test_info(fmt: tuple[str, ...], ips_file: Path) -> None:
     result = CliRunner().invoke(info, (*fmt, str(ips_file)))
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output) == yaml.safe_load(load_patch(ips_file, IPSPatch).yaml)
+
+
+@pytest.mark.parametrize(('output_format', 'load'), (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)))
+def test_info_missing_values(output_format: str, load: Callable[[str], object], ips_file: Path) -> None:
+    '''Missing values MUST be present as null in structured output, and as the string 'None' in human output.'''
+    result = CliRunner().invoke(CLI, ('--output-format', output_format, 'patch', 'info', str(ips_file)))
+    assert result.exit_code == 0, result.output
+    data = load(result.stdout)
+    assert isinstance(data, dict)
+    assert 'patched_file_size' in data
+    assert data['patched_file_size'] is None
+
+    human = CliRunner().invoke(CLI, ('patch', 'info', str(ips_file)))
+    assert human.exit_code == 0, human.output
+    assert 'patched_file_size: None\n' in human.stdout
