@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli.patch.util',
+    'frit.cli.util',
     'pathlib',
     'typing',
 )
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 import click
 
 from .util import PATCH_ID_TYPE, get_patch
+from ..util import emit_output
 
 
 @click.command()
@@ -47,4 +49,4 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt)
-    click.echo(patch.yaml)
+    emit_output(patch.serializable_info, patch.yaml)

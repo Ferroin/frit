@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click',
+    'frit.cli.util',
     'frit.core.version',
     'typing',
 )
@@ -20,8 +21,10 @@ import click
 
 from frit.core.version import VERSION
 
+from .util import emit_output
+
 
 @click.command()
 def version() -> None:
     '''Print the version of frit and then exit.'''
-    click.echo(f'frit {VERSION}')
+    emit_output(f'frit {VERSION}', f'frit {VERSION}')

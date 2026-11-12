@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'errno',
     'frit.cli.util',
+    'json',
     'logging',
     'os',
     'pathlib',
@@ -16,9 +17,11 @@ __lazy_modules__: Final = (
     'subprocess',
     'sys',
     'typing',
+    'yaml',
 )
 
 import errno
+import json
 import logging
 import os
 import subprocess
@@ -29,8 +32,9 @@ from typing import TYPE_CHECKING
 
 import click
 import pytest
+import yaml
 
-from frit.cli.util import log_message, new_output
+from frit.cli.util import OUTPUT_FORMAT_KEY, OutputFormat, emit_output, get_output_format, log_message, new_output
 
 if TYPE_CHECKING:
     from typing import Final
@@ -185,3 +189,48 @@ def test_log_message_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     monkeypatch.setattr(logging.getLogger(), 'handlers', [])
     log_message(logging.getLogger('frit.test'), logging.WARNING, 'message')
     assert capsys.readouterr().err == 'message\n'
+
+
+def _emit(output_format: OutputFormat | None, data: object, legacy: str, capsys: pytest.CaptureFixture[str]) -> str:
+    '''Run emit_output() in a context selecting the specified output format, and return what it printed.'''
+    with click.Context(click.Command('test')) as ctx:
+        if output_format is not None:
+            ctx.meta[OUTPUT_FORMAT_KEY] = output_format
+        emit_output(data, legacy)
+    return capsys.readouterr().out
+
+
+def test_output_format_default() -> None:
+    '''The legacy output format MUST be used without a context or without a selected format.'''
+    assert get_output_format() is OutputFormat.LEGACY
+    with click.Context(click.Command('test')):
+        assert get_output_format() is OutputFormat.LEGACY
+
+
+@pytest.mark.parametrize('output_format', (None, OutputFormat.LEGACY))
+def test_emit_legacy(output_format: OutputFormat | None, capsys: pytest.CaptureFixture[str]) -> None:
+    '''The legacy output format MUST print the legacy text unchanged.'''
+    assert _emit(output_format, {'a': 1}, 'legacy text', capsys) == 'legacy text\n'
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    ('00001234', "--- '00001234'\n...\n"),
+    ('frit 1.0', "--- 'frit 1.0'\n...\n"),
+    (['b', 'a'], '---\n- b\n- a\n...\n'),
+    ({'z': 1, 'a': {'b': 'x ' * 60}}, f"---\nz: 1\na:\n  b: '{'x ' * 60}'\n...\n"),
+))
+def test_emit_yaml(data: object, expected: str, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Strict YAML output MUST have document markers, quote top-level strings, keep key order, and not wrap lines.'''
+    output = _emit(OutputFormat.YAML, data, 'unused', capsys)
+    assert output == expected
+    assert yaml.safe_load(output) == data
+
+
+@pytest.mark.parametrize('data', ('00001234', ['b', 'a'], {'z': 1, 'a': {'b': [1, 2]}}))
+def test_emit_json(data: object, capsys: pytest.CaptureFixture[str]) -> None:
+    '''JSON output MUST be pretty-printed, and terse JSON output MUST be minified, both on a single document.'''
+    pretty = _emit(OutputFormat.JSON, data, 'unused', capsys)
+    terse = _emit(OutputFormat.JSON_TERSE, data, 'unused', capsys)
+    assert pretty == json.dumps(data, indent=2) + '\n'
+    assert terse == json.dumps(data, separators=(',', ':')) + '\n'
+    assert json.loads(pretty) == json.loads(terse) == data
