@@ -11,11 +11,16 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
+from .intellicart import CuttleCart3, CuttleCart3Header, Intellicart, IntellicartHeader
 from .intellivision import Intellivision
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'CuttleCart3',
+    'CuttleCart3Header',
+    'Intellicart',
+    'IntellicartHeader',
     'Intellivision',
 )
