@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMFileRegion, ROMPart, _ROMMeta
+from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, _ROMMeta
 from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
 from ..types.format import FormatMatch
@@ -516,7 +516,7 @@ class HeaderROM(
         copier_name = self.META.copier_header.META.name
         copier_size = len(self.headers[copier_name].raw)
 
-        self._parts['data'] = ROMFileRegion(
+        self._parts['data'] = ROMFile(
             file=self._parts['patched'],
             name='ROM data',
             start=copier_size,
