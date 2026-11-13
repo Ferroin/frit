@@ -253,7 +253,6 @@ infra:
               - .github/labeler.yml
               - .github/labels.yml
               - '**/AGENTS.md'
-              - '**/CLAUDE.md'
 
 infra/ci:
   - any:
