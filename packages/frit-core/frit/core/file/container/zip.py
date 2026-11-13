@@ -3,16 +3,9 @@
 
 '''Container plugins for ZIP archives.
 
-   frit provides two plugins for handling ZIP archives:
-
-   - Zip: Slower, but always available, uses Python’s zipfile module.
-   - LibArchiveZip: Faster, uses libarchive.
-
-   If the LibArchiveZip class is available and recognizes an archive,
-   it will be used in preference to the Zip class.
-
-   Writing ZIP archives will always use the Zip class, which can write
-   three types of archive, selected by its `type` creation flag:
+   ZIP archives are read and written by the Zip class, which uses
+   Python’s zipfile module. It can write three types of archive,
+   selected by its `type` creation flag:
 
    - `torrentzip` (the default): deterministic TorrentZip archives, which
      are compressed with deflate.
@@ -143,22 +136,3 @@ class Zip(
     @classmethod
     def _structure_match(cls: type[Zip], path: Path) -> bool:
         return zipfile.is_zipfile(path)
-
-
-try:
-    from ._libarchive import LibArchive
-
-    class LibArchiveZip(
-        LibArchive,
-        name='ZIP archive',
-        id='zip-libarchive',
-        file_extensions=frozenset({
-            '.zip',
-        }),
-        libarchive_format='zip',
-        priority=900,
-    ):
-        '''Libarchive-based container class for handling of ZIP archive files.'''
-        __slots__ = ()
-except ImportError:
-    pass

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file.container._libarchive',
-    'frit.core.file.container.zip',
+    'frit.core.file.container.seven_zip',
     'frit.native.archive',
     'pytest',
     'typing',
@@ -21,7 +21,7 @@ import pytest
 
 import frit.core.file.container._libarchive as libarchive_module
 
-from frit.core.file.container.zip import LibArchiveZip
+from frit.core.file.container.seven_zip import LibArchiveSevenZip
 from frit.native.archive import ArchiveError
 
 if TYPE_CHECKING:
@@ -34,26 +34,26 @@ if TYPE_CHECKING:
 
 def test_init_failure(tmp_path: Path) -> None:
     '''A failure while opening the archive MUST propagate.'''
-    path = tmp_path / 'broken.zip'
-    path.write_bytes(b'This is not a ZIP archive.\n' * 0x40)
+    path = tmp_path / 'broken.7z'
+    path.write_bytes(b'This is not a 7-Zip archive.\n' * 0x40)
 
     with pytest.raises(ArchiveError, match='Unrecognized archive format'):
-        LibArchiveZip(path)
+        LibArchiveSevenZip(path)
 
 
 def test_structure_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Structure matching MUST accept only archives of the format of the class.'''
-    other = tmp_path / 'other.zip'
-    other.write_bytes(b'This is not a ZIP archive.\n' * 0x40)
+    other = tmp_path / 'other.7z'
+    other.write_bytes(b'This is not a 7-Zip archive.\n' * 0x40)
 
-    assert LibArchiveZip._structure_match(get_test_data('case1.zip'))
-    assert not LibArchiveZip._structure_match(get_test_data('case1.7z'))
-    assert not LibArchiveZip._structure_match(other)
+    assert LibArchiveSevenZip._structure_match(get_test_data('case1.7z'))
+    assert not LibArchiveSevenZip._structure_match(get_test_data('case1.zip'))
+    assert not LibArchiveSevenZip._structure_match(other)
 
 
 def test_members_and_failed_member(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''Members MUST be listed, and a failure while opening a member MUST discard the temporary file and propagate.'''
-    archive = LibArchiveZip(get_test_data('case1.zip'))
+    archive = LibArchiveSevenZip(get_test_data('case1.7z'))
     assert archive.members == ('test.dat',)
     created: list[SpooledCompressedTempFile] = []
     real = libarchive_module.SpooledCompressedTempFile
@@ -76,15 +76,15 @@ def test_members_and_failed_member(get_test_data: Callable[[str], Path], monkeyp
 
 
 @pytest.mark.parametrize('name, order', (
-    ('case1.zip', ('test.dat', 'test.dat')),
-    ('case2.zip', ('test.dat', 'test.dat', 'test.bps', 'test.dat', 'test.ups', 'test.ups')),
+    ('case1.7z', ('test.dat', 'test.dat')),
+    ('case2.7z', ('test.dat', 'test.dat', 'test.bps', 'test.dat', 'test.ups', 'test.ups')),
 ))
 def test_read_order(name: str, order: tuple[str, ...], get_test_data: Callable[[str], Path]) -> None:
     '''Members MUST read correctly when read again, after later members, and after earlier members.'''
-    path = get_test_data(name)
-    archive = LibArchiveZip(path)
+    archive = LibArchiveSevenZip(get_test_data(name))
 
-    with ZipFile(path) as reference:
+    # The ZIP archives of the same name hold the same members.
+    with ZipFile(get_test_data(name.replace('.7z', '.zip'))) as reference:
         for member in order:
             with archive.open_member(member) as data:
                 assert data.read() == reference.read(member), member
@@ -92,11 +92,10 @@ def test_read_order(name: str, order: tuple[str, ...], get_test_data: Callable[[
 
 def test_missing_member(get_test_data: Callable[[str], Path]) -> None:
     '''Opening a member that does not exist MUST raise instead of reading other data, and MUST leave the archive usable.'''
-    path = get_test_data('case1.zip')
-    archive = LibArchiveZip(path)
+    archive = LibArchiveSevenZip(get_test_data('case1.7z'))
 
     with pytest.raises(KeyError):
         archive.open_member('missing.dat')
 
-    with ZipFile(path) as reference, archive.open_member('test.dat') as data:
+    with ZipFile(get_test_data('case1.zip')) as reference, archive.open_member('test.dat') as data:
         assert data.read() == reference.read('test.dat')

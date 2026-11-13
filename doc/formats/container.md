@@ -50,7 +50,7 @@ Only XZ format is supported for creation.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.zip`
-- **Format IDs**: `zip`, `zip-libarchive`
+- **Format ID**: `zip`
 
 Supports writing TorrentZip and RVZSTD if frit.native.zip is installed, otherwise only supports writing regular ZIP archives.
 
