@@ -65,7 +65,8 @@ class _ROMMeta(_FormatMeta):
         '''User-facing format information.
 
            `convertible_to` holds the IDs of the registered formats that this
-           format can be converted to.'''
+           format can be converted to, and `convertible_from` holds the IDs of
+           the formats that can be converted to this format.'''
         return super().info | {
             'platform': self.platform,
             'multi_file': self.multi_file,
@@ -74,6 +75,7 @@ class _ROMMeta(_FormatMeta):
                 fmt.META.id for fmt in FORMAT_REGISTRY.formats.values()
                 if fmt.META.converter is not None and self.id in fmt.META.converter.formats
             ),
+            'convertible_from': frozenset() if self.converter is None else self.converter.formats,
         }
 
 
