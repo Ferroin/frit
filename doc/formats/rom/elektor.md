@@ -3,11 +3,11 @@
 ## Elektor TV Games Computer program in PGM format
 
 - **Supported**: No
-- **Support Planned**: Yes
+- **Support Planned**: Documentation Required
 - **File Extensions**: `.pgm`
 
 ## Elektor TV Games Computer program in TVC format
 
 - **Supported**: No
-- **Support Planned**: Yes
+- **Support Planned**: Documentation Required
 - **File Extensions**: `.tvc`

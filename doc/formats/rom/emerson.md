@@ -3,5 +3,5 @@
 ## Emerson Arcadia 2001 cartridge dump
 
 - **Supported**: No
-- **Support Planned**: Yes
+- **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
