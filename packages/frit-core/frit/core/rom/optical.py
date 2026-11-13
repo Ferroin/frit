@@ -519,7 +519,7 @@ class _OpticalROMMeta(_ROMMeta):
        supports soft patching.
 
        `converter` is an optional frit.core.rom.convert.ROMConverter instance
-       describing how to convert the format to other formats.
+       describing how to convert other formats to this format.
 
        `multi_file` is a boolean indicating whether a ROM in this format
        may consist of more than one file. It defaults to False.
