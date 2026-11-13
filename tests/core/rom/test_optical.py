@@ -124,9 +124,17 @@ def test_meta_values() -> None:
 
     assert fmt.META.media_types == _CD
     assert fmt.META.supports_softpatching is False
+    assert fmt.META.multi_file is False
     assert fmt.META.platform == 'Test Platform'
     assert fmt.META.info['media_types'] == _CD
     assert fmt.META.info['name'] == 'Test Optical'
+
+
+def test_meta_multi_file() -> None:
+    class Defined(_Concrete, meta=_OpticalROMMeta, media_types=_CD, multi_file=True, **_KWARGS):
+        __slots__ = ()
+
+    assert Defined.META.multi_file is True
 
 
 def test_base_subclass_without_media_types() -> None:

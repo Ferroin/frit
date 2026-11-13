@@ -521,6 +521,9 @@ class _OpticalROMMeta(_ROMMeta):
        `converter` is an optional frit.core.rom.convert.ROMConverter instance
        describing how to convert the format to other formats.
 
+       `multi_file` is a boolean indicating whether a ROM in this format
+       may consist of more than one file. It defaults to False.
+
        `description` is an optional, user-facing description of the ROM
        format. For platforms that include multiple ROM formats, this
        should explain what makes this format different (and possibly
@@ -587,6 +590,7 @@ class OpticalROM(
         lr_crc: type[DeferredHash | FullHash] | None = None,
         converter: ROMConverter | None = None,
         supports_softpatching: bool = False,
+        multi_file: bool = False,
         **kwargs: Any,
     ) -> None:
         if not base:
@@ -610,6 +614,7 @@ class OpticalROM(
             converter=converter,
             media_types=media_types,
             supports_softpatching=supports_softpatching,
+            multi_file=multi_file,
             **kwargs,
         )
 

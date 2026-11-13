@@ -661,6 +661,7 @@ class DreamcastGDI(
     file_extensions=frozenset({
         '.gdi',
     }),
+    multi_file=True,
     platform=PLATFORM,
     media_types=frozenset({
         OpticalMedia.GD_ROM,
@@ -691,6 +692,7 @@ class DreamcastCUE(
     file_extensions=frozenset({
         '.cue',
     }),
+    multi_file=True,
     platform=PLATFORM,
     media_types=frozenset({
         OpticalMedia.GD_ROM,
