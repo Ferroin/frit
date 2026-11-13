@@ -210,7 +210,7 @@ jobs:
       - name: Install python dependencies
         run: uv sync --locked --all-extras
       - name: Run pytest
-        uses: nick-fields/retry@v3
+        uses: nick-fields/retry@v4
         with:
           timeout_seconds: 900
           max_attempts: 3
