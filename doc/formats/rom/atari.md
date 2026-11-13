@@ -74,7 +74,7 @@ are parsed.
 ## Atari Jaguar ROM image in Alpine Board format
 
 - **Supported**: No
-- **Support Planned**: Yes
+- **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
 
 ## Atari Jaguar executable in Jaguar Server format
