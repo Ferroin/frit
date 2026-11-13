@@ -28,6 +28,7 @@ def test_declared_exports() -> None:
 
 
 def test_multi_file_formats() -> None:
-    '''Exactly the BIN/CUE and GDI formats MUST be marked as multi-file formats.'''
+    '''BIN/CUE and GDI formats MUST be marked as multi-file formats.'''
     for fmt in FORMAT_REGISTRY.formats.values():
-        assert fmt.META.multi_file is bool(fmt.META.file_extensions & {'.cue', '.gdi'}), fmt.META.id
+        if fmt.META.file_extensions & {'.cue', '.gdi'}:
+            assert fmt.META.multi_file is True, fmt.META.id

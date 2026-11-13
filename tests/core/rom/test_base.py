@@ -398,3 +398,24 @@ def test_match_compressed_file_only_strips_outermost_extension(tmp_path: Path) -
     path.write_bytes(gzip.compress(b'\0' * 4096))
 
     assert super(flat.FlatROM, Atari2600)._match_format(path) == FormatMatch.NO_MATCH
+
+
+def test_meta_info() -> None:
+    info = FORMAT_REGISTRY.formats['atari-7800-a78'].META.info
+
+    assert info['platform'] == 'Atari 7800'
+    assert info['multi_file'] is False
+    assert info['supports_softpatching'] is True
+    assert info['convertible_to'] == frozenset({'atari-7800-raw'})
+
+
+@pytest.mark.parametrize('fmt, expected', (
+    ('atari-7800-raw', frozenset()),
+    ('nintendo-entertainment-system-tnes', frozenset({
+        'nintendo-entertainment-system-ines',
+        'nintendo-entertainment-system-nes2.0',
+        'nintendo-entertainment-system-raw',
+    })),
+))
+def test_meta_info_convertible_to(fmt: str, expected: frozenset[str]) -> None:
+    assert FORMAT_REGISTRY.formats[fmt].META.info['convertible_to'] == expected
