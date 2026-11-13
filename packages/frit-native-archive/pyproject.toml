@@ -107,6 +107,6 @@ archs = ["auto"]
 [build-system]
 requires = [
     "cython>=3.3.1,<4.0.0",
-    "scikit-build-core>=0.12.2,<0.13.0",
+    "scikit-build-core>=1.1.2,<1.2.0",
 ]
 build-backend = "scikit_build_core.build"
