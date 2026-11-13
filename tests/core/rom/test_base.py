@@ -46,7 +46,7 @@ from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom import flat
-from frit.core.rom.base import FileSizeConstraint, ROMFile, ROMFileRegion
+from frit.core.rom.base import FileSizeConstraint, ROMFile
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.types.format import FormatMatch
 
@@ -86,8 +86,8 @@ def test_file_size_without_offset(value: int, expected: bool) -> None:
 DATA: Final = bytes(range(0x40))
 
 
-def region(start: int = 0x10, size: int = 0x10) -> ROMFileRegion:
-    return ROMFileRegion(file=BytesIO(DATA), name='region', start=start, size=size)
+def region(start: int = 0x10, size: int = 0x10) -> ROMFile:
+    return ROMFile(file=BytesIO(DATA), name='region', start=start, size=size)
 
 
 @pytest.mark.parametrize('size', (-1, None))
@@ -143,18 +143,29 @@ def test_region_seek() -> None:
         part.seek(0, 3)
 
 
-@pytest.mark.parametrize('start, size', ((-1, 4), (0, -1)))
+@pytest.mark.parametrize('start, size', ((-1, 4), (0, -2)))
 def test_region_invalid(start: int, size: int) -> None:
     '''Negative region bounds MUST be rejected.'''
     with pytest.raises(ValueError):
         region(start, size)
 
 
+def test_file_default_size_and_start() -> None:
+    '''Omitted start and size MUST default to 0 and whole file size.'''
+    part = ROMFile(file=BytesIO(DATA), name='file')
+    assert part.size == len(DATA)
+    assert part.read() == DATA
+
+    part_slice = ROMFile(file=BytesIO(DATA), name='file', start=0x10)
+    assert part_slice.size == len(DATA) - 0x10
+    assert part_slice.read() == DATA[0x10:]
+
+
 def test_region_preserves_position() -> None:
     '''Construction MUST NOT move the underlying file.'''
     stream = BytesIO(DATA)
     stream.seek(5)
-    part = ROMFileRegion(file=stream, name='header', start=0, size=0x10)
+    part = ROMFile(file=stream, name='header', start=0, size=0x10)
     assert stream.tell() == 5
     assert part.name == 'header'
     assert part.size == 0x10
@@ -353,7 +364,7 @@ def test_extension_checked_from_open_file(tmp_path: Path) -> None:
 
 
 def test_rom_file_data_source(tmp_path: Path) -> None:
-    '''A ROMFile MUST share the source of an open_file() result, and regions and other files MUST have no source.'''
+    '''A ROMFile MUST share the source of an open_file() result when exposing the full file, and regions and other files MUST have no source.'''
     path = tmp_path / 'game.bin'
     path.write_bytes(b'abcdefgh')
 
@@ -361,7 +372,7 @@ def test_rom_file_data_source(tmp_path: Path) -> None:
         rom_file = ROMFile(file=info.file, name='game')
         assert rom_file.data_source == file_source(info.file)
         assert file_source(rom_file) == file_source(info.file)
-        assert file_source(ROMFileRegion(file=info.file, name='part', start=2, size=4)) is None
+        assert file_source(ROMFile(file=info.file, name='part', start=2, size=4)) is None
 
     assert ROMFile(file=BytesIO(b'abcd'), name='plain').data_source is None
 

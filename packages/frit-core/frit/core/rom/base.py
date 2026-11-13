@@ -227,76 +227,7 @@ class ROMFSImage(ROMPart, ROMFSDir):
 
 
 class ROMFile(ROMPart):
-    '''ROMPart wrapper around a binary file-like object.
-
-       Seeking past the end of the file is allowed, and reads there
-       return no data. Seeking to a negative position raises ValueError.
-
-       The position of the underlying file is preserved by the
-       constructor, but not by reads.'''
-    __slots__ = (
-        '__file',
-        '__name',
-        '__size',
-        '__offset',
-    )
-
-    def __init__(self: Self, /, *, file: ROBinary, name: str) -> None:
-        self.__file = file
-        self.__name = name
-        self.__offset = 0
-        cur = file.tell()
-
-        try:
-            self.__size = file.seek(0, 2)
-        finally:
-            file.seek(cur, 0)
-
-    def read(self: Self, size: int = -1) -> bytes:
-        self.__file.seek(self.__offset, 0)
-        ret = self.__file.read(size)
-        self.__offset += len(ret)
-        return ret
-
-    def seek(self: Self, offset: int, whence: int = 0) -> int:
-        match whence:
-            case 0:
-                new = offset
-            case 1:
-                new = self.__offset + offset
-            case 2:
-                new = self.__size + offset
-            case _:
-                raise ValueError
-
-        if new < 0:
-            raise ValueError('Negative seek position')
-
-        self.__offset = new
-        return self.__offset
-
-    def tell(self: Self) -> int:
-        return self.__offset
-
-    @property
-    def size(self: Self) -> int:
-        return self.__size
-
-    @property
-    def name(self: Self) -> str:
-        return self.__name
-
-    @property
-    def data_source(self: Self) -> FileSource | None:
-        '''The FileSource of the wrapped file, as described for frit.core.file.SourcedFile.
-
-           A ROMFile presents all of the data of the wrapped file, so it
-           shares the source of that file.'''
-        return file_source(self.__file)
-
-
-class ROMFileRegion(ROMPart):
-    '''ROMPart that exposes only a specific region of an underlying file-like object.
+    '''ROMPart wrapper around a binary file-like object or a region of one.
 
        Reads never return data outside the region from `start` to
        `start + size` of the underlying file. If the file ends before the
@@ -314,13 +245,19 @@ class ROMFileRegion(ROMPart):
         '__offset',
     )
 
-    def __init__(self: Self, /, *, file: ROBinary | ROMPart, name: str, start: int, size: int) -> None:
-        if start < 0 or size < 0:
-            raise ValueError('Region start and size must be nonnegative')
+    def __init__(
+        self: Self,
+        /, *,
+        file: ROBinary | ROMPart,
+        name: str,
+        start: int = 0,
+        size: int = -1,
+    ) -> None:
+        if start < 0 or (size < 0 and size != -1):
+            raise ValueError('Start and size must be nonnegative, or size must be -1')
 
         self.__file = file
         self.__name = name
-        self.__size = size
         self.__start = start
         self.__offset = 0
 
@@ -331,11 +268,14 @@ class ROMFileRegion(ROMPart):
         finally:
             file.seek(cur, 0)
 
-        if start >= file_sz:
+        if start > file_sz or (start == file_sz and (size > 0 or file_sz == 0 and size != 0)):
             raise ROMTooSmall
 
-        if file_sz < start + size:
-            self.__size = file_sz - start
+        max_size = file_sz - start
+        if size == -1:
+            self.__size = max_size
+        else:
+            self.__size = min(size, max_size)
 
     def read(self: Self, size: int = -1) -> bytes:
         remaining = max(0, self.__size - self.__offset)
@@ -376,6 +316,25 @@ class ROMFileRegion(ROMPart):
     @property
     def name(self: Self) -> str:
         return self.__name
+
+    @property
+    def data_source(self: Self) -> FileSource | None:
+        '''The FileSource of the wrapped file, as described for frit.core.file.SourcedFile.
+
+           A ROMFile presents all of the data of the wrapped file when
+           exposing the entire file, so it shares the source of that file.
+           Regions that do not cover the whole file have no data source.'''
+        if self.__start == 0 and self.__size == self._file_size():
+            return file_source(self.__file)
+
+        return None
+
+    def _file_size(self: Self) -> int:
+        cur = self.__file.tell()
+        try:
+            return self.__file.seek(0, 2)
+        finally:
+            self.__file.seek(cur, 0)
 
 
 class ROM(
