@@ -60,6 +60,22 @@ class _ROMMeta(_FormatMeta):
     converter: ROMConverter | None = dc_field(default_factory=ROMConverter)
     multi_file: bool = False
 
+    @property
+    def info(self: Self) -> InfoDict:
+        '''User-facing format information.
+
+           `convertible_to` holds the IDs of the registered formats that this
+           format can be converted to.'''
+        return super().info | {
+            'platform': self.platform,
+            'multi_file': self.multi_file,
+            'supports_softpatching': self.supports_softpatching,
+            'convertible_to': frozenset(
+                fmt.META.id for fmt in FORMAT_REGISTRY.formats.values()
+                if fmt.META.converter is not None and self.id in fmt.META.converter.formats
+            ),
+        }
+
 
 class FileSizeConstraint(ObjectInfo, Container, Hashable):
     '''Represents constraints on file size for a ROM file.
