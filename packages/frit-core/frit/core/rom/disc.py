@@ -12,7 +12,6 @@ __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',
     'frit.core.file',
-    'frit.core.file.node',
     'frit.core.rom.base',
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',
@@ -35,7 +34,6 @@ from .chd.content import open_chd
 from .cue import CUESheet, CUETrack, CUETrackType
 from .gdi import GDISheet
 from ..file import open_file
-from ..file.node import Archive
 from ..types.exceptions import FRITException
 from ..types.frozen import frozendict
 
@@ -128,12 +126,7 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
     if size > MAX_CUE_SIZE:
         raise ValueError(f'File is too large to be a {description} sheet')
 
-    if isinstance(file.node, Archive) and file.node.default_member is not None:
-        directory = file.node.path / Path(file.node.default_member).parent
-    else:
-        directory = file.path.parent
-
-    files = SiblingFiles(directory)
+    files = SiblingFiles(file.path.parent)
 
     try:
         file.file.seek(0)

@@ -97,7 +97,7 @@ def get_rom(
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(_, FormatMatch.UNDETECTABLE), *_]:
-                log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {path}: the archive has no default member')
+                log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {path}: the archive holds more than one file that may be the ROM')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format

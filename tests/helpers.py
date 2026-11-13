@@ -35,12 +35,23 @@ class ShortStream(BytesIO):
 
 
 def ambiguous_archive(get_test_data: Callable[[str], Path], directory: Path) -> Path:
-    '''Create a ZIP archive holding two homebrew ROMs, so that it has no default member.'''
+    '''Create a ZIP archive holding two homebrew ROMs, so that its members match different formats.'''
     path = directory / 'roms.zip'
 
     with ZipFile(path, 'w') as archive:
         for name in ('240pee.nes', 'gb240p.gb'):
             archive.write(get_test_data(name), name)
+
+    return path
+
+
+def undetectable_archive(directory: Path) -> Path:
+    '''Create a ZIP archive holding two CUE sheets, so that no multi-file format can tell which one to check.'''
+    path = directory / 'discs.zip'
+
+    with ZipFile(path, 'w') as archive:
+        for name in ('a', 'b'):
+            archive.writestr(f'{name}.cue', f'FILE "{name}.bin" BINARY\n')
 
     return path
 

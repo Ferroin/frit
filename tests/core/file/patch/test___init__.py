@@ -140,16 +140,15 @@ def test_archive_names(tmp_path: Path) -> None:
     (tmp_path / 'game.ips').touch()
     (tmp_path / 'set.ips').touch()
     assert tuple(x.name for x in get_autopatches(archive / 'dir' / 'game.sfc')) == ('game.ips',)
-    assert tuple(x.name for x in get_autopatches(archive)) == ('game.ips',)
 
 
-def test_archive_without_default_member(tmp_path: Path) -> None:
-    '''Archives without an identifiable default member MUST have no softpatches.'''
+def test_archive_has_no_softpatches(tmp_path: Path) -> None:
+    '''Archives as a whole MUST have no softpatches, even if they hold a single member.'''
     archive = tmp_path / 'set.zip'
     with ZipFile(archive, 'w') as file:
         file.writestr('one.bin', b'1')
-        file.writestr('two.bin', b'2')
     (tmp_path / 'one.ips').touch()
+    (tmp_path / 'set.ips').touch()
     assert get_autopatches(archive) == ()
 
 

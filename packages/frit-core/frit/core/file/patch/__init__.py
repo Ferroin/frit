@@ -65,13 +65,11 @@ def _autopatch_base(node: Node) -> Path | None:
     '''Return the path that softpatch names are built from, or None if there is no content.
 
        Archive members use the member name next to the archive, and
-       compressed files use the name of the uncompressed file.'''
+       compressed files use the name of the uncompressed file. Archives
+       as a whole have no content of their own.'''
     match node:
         case Archive():
-            if node.default_member is None:
-                return None
-
-            directory, name = node.path.parent, PurePath(node.default_member).name
+            return None
         case ArchiveMemberBase():
             directory, name = node.archive.path.parent, PurePath(node.member_path).name
         case CompressedFile():

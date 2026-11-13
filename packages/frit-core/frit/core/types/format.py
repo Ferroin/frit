@@ -57,10 +57,10 @@ class FormatMatch(IntEnum):
     '''Indicates the degree to which a file matches a given format.
 
        UNDETECTABLE means that the format of the file cannot be
-       determined from the specified path, independent of any particular
-       format. For example, the path refers to an archive with multiple
-       members and no clear default member, so there is no single file
-       to check.
+       determined from the specified path by the format alone. For
+       example, the path refers to an archive and the format only checks
+       individual files, so a specific member of the archive has to be
+       checked instead.
 
        BAD_STRUCTURE means that the file does not match the format due
        to required internal structures not existing. For example, if a
@@ -298,14 +298,14 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
        of one of the formats that were specified when creating the
        CompoundFormat, selected by determining what format indicates
        the best match. The formats are tried in order, and if multiple
-       formats return the same match level from their file_match()
-       method the first one tested will be used. If no format indicates
+       formats return the same match level from _format_match() the
+       first one tested will be used. If no format indicates
        a better match than FormatMatch.NO_MATCH, then an InvalidFormat
        exception will be raised.
 
        The file_match() method for a CompoundFormat will return the
-       highest FormatMatch value returned by any of the formats specified
-       when creating the CompoundFormat instance.'''
+       highest FormatMatch value returned by _format_match() for any of
+       the formats specified when creating the CompoundFormat instance.'''
     __slots__ = (
         '__aliases',
         '__formats',
@@ -348,7 +348,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         best_match = FormatMatch.NO_MATCH
 
         for fmt in self.__formats:
-            match = fmt.file_match(file)
+            match = self._format_match(fmt, file)
 
             if match > best_match:
                 best_fmt = fmt
@@ -367,8 +367,15 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
     def formats(self: Self) -> Sequence[type[T]]:
         return tuple(self.__formats)
 
+    def _format_match(self: Self, fmt: type[T], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a file against one of the formats.
+
+           The default implementation returns the result of the
+           file_match() method of the format.'''
+        return fmt.file_match(file, *args, **kwargs)
+
     def file_match(self: Self, file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
-        return max([x.file_match(file, *args, **kwargs) for x in self.__formats])
+        return max([self._format_match(x, file, *args, **kwargs) for x in self.__formats])
 
     @property
     def info(self: Self) -> InfoDict:
@@ -465,6 +472,20 @@ class _RegistryBase(Generic[T, M]):
 
         return has_extension(Path(name).name, extensions)
 
+    def _detection_order(self: Self) -> list[type[T]]:
+        '''Return the registered formats in the order they are checked by detect_format().
+
+           Formats are ordered by priority, and formats with the same
+           priority keep the order they were registered in.'''
+        return sorted(self._formats.values(), key=lambda x: x.META.priority)
+
+    def match(self: Self, fmt: type[T], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a file against one format, as done for each format by detect_format().
+
+           The default implementation returns the result of the
+           file_match() method of the format.'''
+        return fmt.file_match(file, *args, **kwargs)
+
     def detect_format(
         self: Self,
         /,
@@ -476,10 +497,10 @@ class _RegistryBase(Generic[T, M]):
     ) -> list[tuple[type[T], FormatMatch]]:
         '''Run autodetection on a given path.
 
-           This will try the file_match() method of every registered
-           format class on it, returning a list of tuples consisting
-           of a format class and the FormatMatch value returned by the
-           file_match method.
+           This will check every registered format class against it
+           with match(), in the order given by _detection_order(),
+           returning a list of tuples consisting of a format class and
+           the FormatMatch value returned by match().
 
            Only formats with their ID listed in `formats` will be
            checked. If `formats` is empty (the default), then all
@@ -509,13 +530,13 @@ class _RegistryBase(Generic[T, M]):
 
         _LOGGER.info(f'Running format autodetection for {path}')
 
-        for f in sorted(tuple(self._formats.values()), key=lambda x: x.META.priority):
+        for f in self._detection_order():
             if match_formats and \
                f.META.id not in match_formats and \
                f.META.aliases.isdisjoint(match_formats):
                 continue
 
-            r = f.file_match(file, *args, **kwargs)
+            r = self.match(f, file, *args, **kwargs)
 
             if return_all:
                 ret.append((f, r))

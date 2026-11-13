@@ -115,7 +115,9 @@ def detect(
     except (OSError, IOError) as e:
         ctx.fail(f'{e.filename}: {e.strerror}')
 
-    undetectable = bool(detected) and all(map(lambda x: x[1] == FormatMatch.UNDETECTABLE, detected))
+    # As in detect_format(), the file is undetectable when some format cannot check it and no format matches it well.
+    undetectable = any(map(lambda x: x[1] == FormatMatch.UNDETECTABLE, detected)) and \
+        all(map(lambda x: x[1] <= FormatMatch.POSSIBLE_MATCH, detected))
 
     if not quiet:
         if detected:
@@ -125,7 +127,7 @@ def detect(
             log_message(_LOGGER, logging.ERROR, f'No known ROM formats detected for {romfile}')
 
         if undetectable:
-            log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {romfile}: the archive has no default member')
+            log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {romfile}: the archive holds more than one file that may be the ROM')
 
     if detected and not undetectable:
         ctx.exit(ExitStatus.SUCCESS)

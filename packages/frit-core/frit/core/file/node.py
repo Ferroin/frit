@@ -24,7 +24,6 @@ __lazy_modules__: Final = (
     'logging',
     'os.path',
     'pathlib',
-    're',
     'threading',
     'typing',
     'weakref',
@@ -35,7 +34,6 @@ import errno
 import itertools
 import logging
 import os.path
-import re
 import weakref
 
 from abc import ABC, abstractmethod
@@ -44,7 +42,7 @@ from pathlib import Path
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
-from ..registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
+from ..registry import CONTAINER_REGISTRY
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.frozen import frozendict
@@ -57,7 +55,6 @@ if TYPE_CHECKING:
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
-IGNORE_ARCHIVE_MEMBERS: Final = re.compile(r'.*\.(txt|nfo|[iub]ps|xdelta3?)$', re.IGNORECASE)
 _LOGGER: Final = logging.getLogger(__name__)
 
 _NODE_CACHE: Final[Cache[Path, tuple[Node, PathFingerprint]]] = Cache(maxsize=4096)
@@ -365,15 +362,11 @@ class Container(
         }
 
     @abstractmethod
-    def extract(self: Self, target: Path | Node | WRBinary) -> None:
-        '''Copy the contents of the container to the specified path or file object.'''
-
-    @abstractmethod
     def extract_all(self: Self, target: Path | Node) -> None:
         '''Extract all parts of the container to the specified path.
 
-           For containers that contain single files, this should be
-           equivalent to extract().
+           For compressed files, this should be equivalent to
+           CompressedFile.extract().
 
            For containers that contain multiple files, this should
            extract each individual member within the container.'''
@@ -652,7 +645,7 @@ _ARCHIVE_HANDLES: Final[Cache[int, _ArchiveHandle]] = Cache(
 
 
 class Archive(
-    DirectoryBase, CompressedFile, Container, ABC,
+    DirectoryBase, Container, ABC,
     base=True
 ):
     '''Base class for archive files.
@@ -738,30 +731,6 @@ class Archive(
         with self.open_member(member) as src:
             copy_file_data(src, target)
 
-    def extract(self: Self, target: Path | Node | WRBinary) -> None:
-        '''Extract the default member to a file, directory, or binary stream.
-
-           Extracting to a path that already exists, including a dangling
-           symbolic link, raises FileExistsError. Links at the destination
-           are never followed.'''
-        if self.default_member is None:
-            raise RuntimeError('Unable to determine default member of archive to open.')
-
-        if isinstance(target, (Path, Node)):
-            if isinstance(target, Node):
-                target = target.path
-
-            if target.is_dir():
-                target = target / Path(self.default_member).name
-            elif target.exists():
-                raise _exists_error(target)
-
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as tgt:
-                self.extract_member(self.default_member, tgt)
-        else:
-            self.extract_member(self.default_member, target)
-
     def extract_all(self: Self, target: Path | Node) -> None:
         '''Extract members without overwriting files or following existing destination links.'''
         if isinstance(target, Node):
@@ -819,68 +788,6 @@ class Archive(
                 fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=parent)
                 with os.fdopen(fd, 'wb') as output:
                     self.extract_member(member, output)
-
-    @property
-    def default_member(self: Self) -> str | None:
-        '''The inferred path to use for the open() and extract() methods.
-
-           The rules used to determine this are a bit complex. Directory
-           entries are never considered.
-
-           1. If there is exactly one member, return that.
-           2. All files that are known to not be ROM files are filtered
-              from the list of members.
-           3. If there is exactly one member left, return that.
-           4. If all but one remaining member has a `.bin` extension,
-              return the member that has a different extension.
-           5. If there is exactly one member left that has an extension
-              supported by a registered ROM format, return that.'''
-        files = [x for x in self.members if not x.endswith('/')]
-
-        if len(files) == 1:
-            return files[0]
-
-        possible = list(filter(
-            lambda x: not IGNORE_ARCHIVE_MEMBERS.match(x),
-            files,
-        ))
-
-        if len(possible) == 1:
-            return possible[0]
-
-        if any(tuple(map(lambda x: x.lower().endswith('.bin'), possible))):
-            nonbin = list(filter(
-                lambda x: not x.lower().endswith('.bin'),
-                possible,
-            ))
-
-            if len(nonbin) == 1:
-                return nonbin[0]
-
-        rom_matches = list(filter(
-            lambda x: FORMAT_REGISTRY.extension_match(x),
-            possible,
-        ))
-
-        if len(rom_matches) == 1:
-            return rom_matches[0]
-
-        return None
-
-    @overload
-    def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
-
-    @overload
-    def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
-
-    def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        if mode == 'w':
-            raise ValueError('Individual archive members may only be opened for reading.')
-
-        if self.default_member is None:
-            raise RuntimeError('Unable to determine default member of archive to open.')
-
-        return self.open_member(self.default_member)
 
     @property
     def children(self: Self) -> Sequence[Node]:
