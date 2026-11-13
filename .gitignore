@@ -156,8 +156,10 @@ cython_debug/
 /tmp
 **/tmp/
 
+# Specific local exclusions
 .*.swp
 *~
+.local/
 
 # AI related bits
 AGENTS.local.md
