@@ -118,7 +118,7 @@ supported.
 Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers are also supported. ROMs
 must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed.
 
-## Sega Genesis / Mega Drive / Pico cartridge dump
+## Sega Genesis / Mega Drive cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -159,6 +159,17 @@ by the `sega-master-system-legacy` format. Many commercial releases have bad dat
 Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it does shows traits
 common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is parsed. This format covers both Japanese
 Master System / Mark III dumps that lack the internal header, and Master System BIOS images with embedded games.
+
+## Sega Pico cartridge dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
+- **Format ID**: `sega-pico`
+
+Sega Pico ROMs use the same internal header as Genesis / Mega Drive ROMs, and are matched only when the system type field in the header
+identifies a Pico ROM. ROMs must be at least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ## Sega Saturn disc image in BIN/CUE format
 
@@ -213,7 +224,7 @@ traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in s
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.68k`
-- **Format ID**: `sega-tera-drive-68k`
+- **Format ID**: `sega-tera-drive-m68k`
 
 Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
 commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other

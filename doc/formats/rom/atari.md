@@ -49,7 +49,7 @@ must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header f
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.lyx`
-- **Format ID**: `atari-lynx-lyx`
+- **Format ID**: `atari-lynx-raw`
 
 Heuristics detect 64, 128, 256, and 512 KiB dumps that appear to start with an encrypted boot loader. ROMs must be no more than 2 MiB in
 size. Only filename structure is parsed.
