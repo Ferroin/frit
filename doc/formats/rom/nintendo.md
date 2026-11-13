@@ -216,9 +216,16 @@ and headerless raw format.
 
 ## Nintendo Entertainment System / Family Computer cartridge dump in UNIF format
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.nes`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: UNIF header and chunk structure
+- **File Extensions**: `.nes`, `.unf`, `.unif`
+- **Format ID**: `nintendo-entertainment-system-unif`
+
+UNIF detection requires the UNIF magic number to be present at the start of the file, the chunk structure to be intact, a board identifier
+(`MAPR` chunk) to be present, and at least one PRG ROM chunk to be present. ROMs must be at least 32 bytes plus one chunk header and one byte
+of chunk data in size. Filename structure and all UNIF chunk data are parsed, and CRC mismatches and duplicate ROM banks are reported as
+validation errors. Conversion is supported to headerless raw format, and to classic iNES and NES 2.0 for boards with a known mapper number.
 
 ## Nintendo Famicom Disk System disk image in plain QD format
 
