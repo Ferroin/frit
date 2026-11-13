@@ -73,7 +73,8 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            registered container or patch format, members with one of the
            IGNORED_MEMBER_EXTENSIONS, and members without an extension
            are left out, unless the format declares support for their
-           extension.
+           extension. Members with an extension that no registered format
+           declares support for are always left out.
 
            Members that would have been left out, but are included
            because the format declares support for them, come first. The
@@ -97,6 +98,10 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
                 continue
 
             supported = sum(1 for f in self._formats.values() if has_extension(path.name, f.META.file_extensions))
+
+            if not supported:
+                continue
+
             candidates.append(((not excluded, supported, len(path.parts)), member))
 
         return tuple(member for _, member in sorted(candidates, key=lambda x: x[0]))
