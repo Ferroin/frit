@@ -139,9 +139,10 @@ can be found by following the link for that format in the table below. Formats t
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Game Gear cartridge dump](./rom/sega.md#sega-game-gear-cartridge-dump) | ✔ | ✔ |
-| [Sega Genesis / Mega Drive / Pico cartridge dump](./rom/sega.md#sega-genesis--mega-drive--pico-cartridge-dump) | ✔ | ✔ |
+| [Sega Genesis / Mega Drive cartridge dump](./rom/sega.md#sega-genesis--mega-drive-cartridge-dump) | ✔ | ✔ |
 | [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✔ | ✔ |
 | [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✔ | ✔ |
+| [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✔ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ❌ | — |
