@@ -157,7 +157,7 @@ def test_open_file_position_preserved(tmp_path: Path) -> None:
     with ZipFile(path, 'w') as archive:
         archive.writestr('game.a26', _rom(4096))
 
-    with open_file(path) as file:
+    with open_file(path / 'game.a26') as file:
         file.file.seek(5)
         assert Atari2600._match_format(file) == FormatMatch.HEURISTIC_MATCH
         assert file.file.tell() == 5

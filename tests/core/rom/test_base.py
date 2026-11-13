@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'bz2',
     'dataclasses',
     'frit.core.file',
+    'frit.core.file.container.zip',
     'frit.core.file.node',
     'frit.core.file.patch.ips',
     'frit.core.formats.atari.a2600',
@@ -40,22 +41,23 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import file_source, open_file
-from frit.core.file.node import Archive, CompressedFile
+from frit.core.file.container.zip import Zip
+from frit.core.file.node import Archive, CompressedFile, get_node
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom import flat
-from frit.core.rom.base import FileSizeConstraint, ROMFile
+from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMPart
 from frit.core.rom.exceptions import ROMTooSmall
-from frit.core.types.format import FormatMatch
+from frit.core.types.format import FormatMatch, InvalidFormat
 
-from ...helpers import ambiguous_archive
+from ...helpers import ambiguous_archive, undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
+    from typing import Final, Self
 
 
 @pytest.mark.parametrize('value, expected', (
@@ -205,29 +207,110 @@ def test_file_preserves_position() -> None:
     assert part.tell() == 0
 
 
-def test_match_archive_without_default_member(
-    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    '''Archives without a default member are UNDETECTABLE for every ROM format, without opening any member.'''
-    path = ambiguous_archive(get_test_data, tmp_path)
-
-    def fail(*args: object, **kwargs: object) -> None:
-        raise AssertionError('Archive opened')
-
-    monkeypatch.setattr(Archive, 'open', fail)
-
-    assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.UNDETECTABLE
-    assert {match for _, match in FORMAT_REGISTRY.detect_format(path, return_all=True)} == {FormatMatch.UNDETECTABLE}
-
-
-def test_match_archive_with_default_member(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
-    '''Archives with a default member are matched against the contents of that member.'''
+def test_single_file_format_rejects_archive(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Single-file formats MUST report archives as UNDETECTABLE without opening any member, even with a single member.'''
     path = tmp_path / 'rom.zip'
 
     with ZipFile(path, 'w') as archive:
         archive.write(get_test_data('240pee.nes'), '240pee.nes')
 
-    assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.FULL_MATCH
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError('Archive member opened')
+
+    monkeypatch.setattr(Zip, 'open_member', fail)
+
+    assert FORMAT_REGISTRY['nintendo-entertainment-system-ines'].file_match(path) == FormatMatch.UNDETECTABLE
+
+
+def test_detect_format_scans_archive(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Detection MUST report the strongest match among the archive members for each single-file format.'''
+    path = ambiguous_archive(get_test_data, tmp_path)
+    members = (path / '240pee.nes', path / 'gb240p.gb')
+    results = dict(FORMAT_REGISTRY.detect_format(path, return_all=True))
+
+    for fmt, match in results.items():
+        if not fmt.META.multi_file:
+            assert match == max(fmt.file_match(member) for member in members), fmt.META.id
+
+    expected = {result for member in members for result in FORMAT_REGISTRY.detect_format(member)}
+    assert set(FORMAT_REGISTRY.detect_format(path)) == expected
+    assert {match for _, match in expected} == {FormatMatch.FULL_MATCH}
+
+
+def test_instantiate_archive(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Single-file formats instantiated with an archive MUST load the member that matches them best.'''
+    path = ambiguous_archive(get_test_data, tmp_path)
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path)
+
+    assert rom.path == path / '240pee.nes'
+    [(gameboy, _)] = FORMAT_REGISTRY.detect_format(path / 'gb240p.gb')
+    assert gameboy(path).path == path / 'gb240p.gb'
+
+
+def test_instantiate_archive_prefers_first_listed(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Members that match equally well MUST be resolved in favor of the one listed first, not the one checked first.'''
+    path = tmp_path / 'roms.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.write(get_test_data('240pee.nes'), 'deep/first.nes')
+        archive.write(get_test_data('240pee.nes'), 'second.nes')
+
+    fmt = cast('type[ROM]', FORMAT_REGISTRY['nintendo-entertainment-system-ines'])
+
+    assert FORMAT_REGISTRY.archive_candidates(fmt, cast(Archive, get_node(path))) == ('second.nes', 'deep/first.nes')
+    assert fmt(path).path == path / 'deep' / 'first.nes'
+
+
+@pytest.mark.parametrize('fmt', ('nintendo-entertainment-system-ines', 'sony-playstation-1-cue'))
+def test_instantiate_archive_without_member(fmt: str, tmp_path: Path) -> None:
+    '''Instantiating a format with an archive that holds no usable member MUST raise InvalidFormat.'''
+    path = undetectable_archive(tmp_path)
+
+    if fmt.endswith('-ines'):
+        path = tmp_path / 'readme.zip'
+
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('readme.txt', b'text')
+
+    with pytest.raises(InvalidFormat):
+        FORMAT_REGISTRY[fmt](path)
+
+
+def test_multi_file_format_checks_primary_member(tmp_path: Path) -> None:
+    '''Multi-file formats MUST check the only member with their extension, and report archives without one as UNDETECTABLE.'''
+    fmt = FORMAT_REGISTRY['sony-playstation-1-cue']
+    path = undetectable_archive(tmp_path)
+
+    assert fmt.file_match(path) == FormatMatch.UNDETECTABLE
+
+    single = tmp_path / 'single.zip'
+
+    with ZipFile(single, 'w') as archive:
+        archive.writestr('dir/', b'')
+        archive.writestr('disc.cue', b'')
+
+    assert fmt.file_match(single) == fmt.file_match(single / 'disc.cue')
+
+
+def test_compound_format_scans_archive(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Compound ROM formats MUST check and load archives as format detection does.'''
+    path = ambiguous_archive(get_test_data, tmp_path)
+    fmt = FORMAT_REGISTRY['nintendo-entertainment-system']
+
+    assert fmt.file_match(path) == FormatMatch.FULL_MATCH
+    assert fmt(path).path == path / '240pee.nes'
+
+
+def test_instantiate_unresolved_path(tmp_path: Path) -> None:
+    '''ROM types instantiated without a Path MUST receive their arguments unchanged.'''
+    class Unregistered(ROM, base=True):
+        __slots__ = ()
+
+        @property
+        def _hash_data(self: Self) -> ROMPart:
+            raise NotImplementedError
+
+    assert Unregistered(cast('Path', 'game.nes')).path == 'game.nes'
 
 
 @pytest.mark.parametrize('name', ('game.nes', 'GAME.NES', 'Game.Nes'))
@@ -243,7 +326,7 @@ def test_match_extension_case_insensitive(name: str, get_test_data: Callable[[st
         zf.writestr(name, data)
 
     assert ines.file_match(path) == FormatMatch.FULL_MATCH
-    assert ines.file_match(archive) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.match(cast('type[ROM]', ines), archive) == FormatMatch.FULL_MATCH
     assert FORMAT_REGISTRY.extension_match(name)
 
 
@@ -289,8 +372,8 @@ def test_info_filename(name: str, expected: dict[str, object] | None, get_test_d
     ('game.a26', None, FormatMatch.EXTENSION_MATCH),
     ('game.bin', None, FormatMatch.POSSIBLE_MATCH),
     ('game.sms', None, FormatMatch.NO_MATCH),
-    ('game.zip', 'game.a26', FormatMatch.EXTENSION_MATCH),
-    ('game.zip', 'game.sms', FormatMatch.NO_MATCH),
+    ('game.zip', 'game.a26', FormatMatch.UNDETECTABLE),
+    ('game.zip', 'game.sms', FormatMatch.UNDETECTABLE),
 ))
 def test_extension_checked_without_opening(
     name: str, member: str | None, expected: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -317,8 +400,8 @@ def test_extension_checked_without_opening(
     ('game.zzx', None, FormatMatch.NO_MATCH),
     ('game.zzq', None, FormatMatch.NO_MATCH),
     ('.zzq.zzx', None, FormatMatch.NO_MATCH),
-    ('game.zip', 'game.zzq.zzx', FormatMatch.EXTENSION_MATCH),
-    ('game.zip', 'game.zzx', FormatMatch.NO_MATCH),
+    ('game.zip', 'game.zzq.zzx', FormatMatch.UNDETECTABLE),
+    ('game.zip', 'game.zzx', FormatMatch.UNDETECTABLE),
 ))
 def test_match_multiple_part_extension(
     name: str, member: str | None, expected: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -334,7 +417,8 @@ def test_match_multiple_part_extension(
             archive.writestr(member, b'\0' * 4096)
 
     assert super(flat.FlatROM, Atari2600)._match_format(path) == expected
-    assert FORMAT_REGISTRY.extension_match(name if member is None else member) is (expected == FormatMatch.EXTENSION_MATCH)
+    extension_match = member == 'game.zzq.zzx' or expected == FormatMatch.EXTENSION_MATCH
+    assert FORMAT_REGISTRY.extension_match(name if member is None else member) is extension_match
 
 
 @pytest.mark.parametrize('extensions, expected', (
@@ -358,7 +442,7 @@ def test_extension_checked_from_open_file(tmp_path: Path) -> None:
     with ZipFile(path, 'w') as archive:
         archive.writestr('game.a26', b'\0' * 4096)
 
-    with open_file(path) as file:
+    with open_file(path / 'game.a26') as file:
         assert super(flat.FlatROM, Atari2600)._match_format(file) == FormatMatch.EXTENSION_MATCH
         assert super(flat.FlatROM, SMSModern)._match_format(file) == FormatMatch.NO_MATCH
 

@@ -30,7 +30,6 @@ import subprocess
 import sys
 
 from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 from shutil import copyfile
 from threading import Event, Thread
 from typing import TYPE_CHECKING
@@ -40,11 +39,13 @@ import pytest
 
 import frit.core.file.node as node_module
 
+from frit.core.file import open_file
 from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
 from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
-                                 CreateFlag, Directory, File, Node, _node_lock, get_node)
+                                 CreateFlag, Directory, File, FileBase, Node, _node_lock, get_node)
+from frit.core.types.exceptions import InvalidPath
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 from frit.native.archive import ArchiveReader
@@ -479,52 +480,6 @@ def _single_member_zip(directory: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize('kind', ('file', 'dangling', 'link', 'member'))
-def test_archive_extract_existing_destination(kind: str, tmp_path: Path) -> None:
-    '''Extracting the default member MUST NOT replace existing paths or follow links at the destination.'''
-    archive = Zip(_single_member_zip(tmp_path))
-    linked = tmp_path / 'linked'
-    match kind:
-        case 'file':
-            target = existing = tmp_path / 'existing'
-            existing.write_bytes(b'existing')
-        case 'dangling':
-            target = tmp_path / 'dangling'
-            target.symlink_to(linked)
-        case 'link':
-            target = tmp_path / 'link'
-            existing = linked
-            existing.write_bytes(b'existing')
-            target.symlink_to(linked)
-        case _:
-            target = tmp_path / 'output'
-            target.mkdir()
-            existing = target / 'member.bin'
-            existing.write_bytes(b'existing')
-    with pytest.raises(FileExistsError) as error:
-        archive.extract(target)
-    if kind == 'dangling':
-        assert error.value.filename == str(target)
-        assert target.is_symlink()
-        assert not linked.exists()
-    else:
-        assert existing.read_bytes() == b'existing'
-
-
-def test_archive_extract_new_destination(tmp_path: Path) -> None:
-    '''Extracting the default member MUST write new paths, directories, and streams.'''
-    archive = Zip(_single_member_zip(tmp_path))
-    archive.extract(tmp_path / 'new' / 'file.bin')
-    assert (tmp_path / 'new' / 'file.bin').read_bytes() == b'member'
-    directory = tmp_path / 'directory'
-    directory.mkdir()
-    archive.extract(Node(directory))
-    assert (directory / 'member.bin').read_bytes() == b'member'
-    stream = BytesIO()
-    archive.extract(stream)
-    assert stream.getvalue() == b'member'
-
-
 def test_node_contains(tmp_path: Path) -> None:
     '''Nodes MUST contain their own path and paths beneath it, given as Paths or Nodes.'''
     node = Node(tmp_path / 'dir')
@@ -538,48 +493,22 @@ def test_node_contains(tmp_path: Path) -> None:
 
 
 def test_extension_case_insensitive(tmp_path: Path) -> None:
-    '''Container extensions and ignored member names MUST match regardless of case.'''
+    '''Container extensions MUST match regardless of case.'''
     path = tmp_path / 'GAME.ZIP'
     with ZipFile(path, 'w') as archive:
         archive.writestr('GAME.NES', b'rom')
-        archive.writestr('README.TXT', b'text')
     assert Zip.file_match(path) == FormatMatch.FULL_MATCH
-    assert Zip(path).default_member == 'GAME.NES'
-    other = tmp_path / 'tracks.zip'
-    with ZipFile(other, 'w') as archive:
-        archive.writestr('TRACK01.BIN', b'data')
-        archive.writestr('GAME.CUE', b'cue')
-    assert Zip(other).default_member == 'GAME.CUE'
 
 
-@pytest.mark.parametrize('members, expected', (
-    (('dir/',), None),
-    (('dir/', 'game.zzz'), 'game.zzz'),
-    (('dir/', 'track01.bin', 'track02.bin'), None),
-    (('dir/', 'game.cue', 'track01.bin'), 'game.cue'),
-))
-def test_default_member_ignores_directories(members: tuple[str, ...], expected: str | None, tmp_path: Path) -> None:
-    '''Directory entries MUST NOT be selected or counted as the default member.'''
-    path = tmp_path / 'dirs.zip'
-    with ZipFile(path, 'w') as archive:
-        for member in members:
-            archive.writestr(member, b'')
-    assert Zip(path).default_member == expected
-
-
-def test_default_member_rom_extension_ignores_filtered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The ROM extension rule MUST only consider members that were not filtered out as non-ROM files.'''
-    registry = node_module.FORMAT_REGISTRY
-    original = type(registry).extension_match
-    monkeypatch.setattr(
-        type(registry), 'extension_match',
-        lambda self, name: name.endswith(('.nes', '.txt')) if self is registry else original(self, name),
-    )
-    path = tmp_path / 'mixed.zip'
-    with ZipFile(path, 'w') as archive:
-        for member in ('game.nes', 'other.zzz', 'readme.txt'):
-            archive.writestr(member, b'')
-    assert Zip(path).default_member == 'game.nes'
+def test_archive_is_not_a_file(tmp_path: Path) -> None:
+    '''Archives MUST NOT be usable as a single file, even if they hold only one member.'''
+    archive = get_node(_single_member_zip(tmp_path))
+    assert isinstance(archive, Archive)
+    assert not isinstance(archive, (CompressedFile, FileBase))
+    for name in ('default_member', 'extract', 'open'):
+        assert not hasattr(archive, name), name
+    with pytest.raises(InvalidPath):
+        open_file(archive.path)
 
 
 def test_check_flags_defaults() -> None:

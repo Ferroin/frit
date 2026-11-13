@@ -91,7 +91,7 @@ def test_load_cue_in_archive(tmp_path: Path) -> None:
         zf.writestr('dir/disc.cue', _CUE.format(name='disc.bin'))
         zf.writestr('dir/disc.bin', b'\x02' * _SECTOR)
 
-    with open_file(archive) as opened:
+    with open_file(archive / 'dir' / 'disc.cue') as opened:
         data = load_cue(opened).files['disc.bin']
         data.seek(0)
         assert data.read() == b'\x02' * _SECTOR

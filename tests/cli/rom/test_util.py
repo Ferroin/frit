@@ -36,7 +36,7 @@ from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.types.format import FormatMatch
 
-from ...helpers import ambiguous_archive
+from ...helpers import undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -97,9 +97,9 @@ def test_format_prompt_uses_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert captured.err == 'Multiple ROM formats detected: first-format second-format\n'
 
 
-def test_undetectable_archive(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Archives without a default member MUST fail autodetection with an explanation, without prompting for a format.'''
-    path = ambiguous_archive(get_test_data, tmp_path)
+def test_undetectable_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Archives with no single file to check MUST fail autodetection with an explanation, without prompting for a format.'''
+    path = undetectable_archive(tmp_path)
     messages: list[str] = []
 
     def prompt(*args: object, **kwargs: object) -> str:
@@ -112,7 +112,7 @@ def test_undetectable_archive(get_test_data: Callable[[str], Path], tmp_path: Pa
         get_rom(ctx, path, patches=(), autopatch=False)
 
     assert exit.value.exit_code == ExitStatus.AUTODETECTION_FAILED
-    assert messages == [f'Cannot determine format of {path}: the archive has no default member']
+    assert messages == [f'Cannot determine format of {path}: the archive holds more than one file that may be the ROM']
 
 
 def test_parse_failure_names_format(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

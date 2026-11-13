@@ -28,12 +28,12 @@ __lazy_modules__: Final = (
 import sys
 import types
 
-from abc import ABC, abstractmethod
+from abc import ABC, ABCMeta, abstractmethod
 from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
 
 from .convert import ROMConverter
 from .exceptions import ROMTooSmall
@@ -42,7 +42,7 @@ from ..file import FileObjectInfo, FileSource, file_source
 from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
-from ..types.format import CompoundFormat, FormatBase, FormatMatch, _FormatMeta
+from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 from ..util import has_extension
 
@@ -337,8 +337,27 @@ class ROMFile(ROMPart):
             self.__file.seek(cur, 0)
 
 
+_R = TypeVar('_R')
+
+
+class _ROMType(ABCMeta):
+    '''Metaclass for ROM types.
+
+       When a ROM type is instantiated with the path of an archive as a
+       whole as its first positional argument, the path is replaced with
+       the path of the member of the archive that holds the ROM, as
+       described for ROM._resolve_path().'''
+
+    def __call__(cls: type[_R], *args: Any, **kwargs: Any) -> _R:
+        if args and isinstance(args[0], Path):
+            args = (cast('type[ROM]', cls)._resolve_path(args[0], **kwargs), *args[1:])
+
+        return cast(_R, type.__call__(cls, *args, **kwargs))
+
+
 class ROM(
     FormatBase, ObjectInfo, Mapping[str, ROMPart], ABC,
+    metaclass=_ROMType,
     meta=_ROMMeta,
     base=True,
 ):
@@ -392,6 +411,16 @@ class ROM(
 
        - `multi_file` is a boolean indicating whether a ROM in this format
        may consist of more than one file. It defaults to False.
+
+       A ROM type may be instantiated with the path of an archive as a
+       whole instead of the path of a member of it, in which case the
+       member holding the ROM is found with _resolve_path() and loaded
+       instead. Format detection for single-file formats checks the
+       members of an archive with the registry, and their
+       _match_format() hooks report FormatMatch.UNDETECTABLE for an
+       archive as a whole. For multi-file formats, file_match() checks
+       the primary file of the ROM within an archive instead, as found by
+       _primary_member().
        '''
     __slots__ = (
         '_parts',
@@ -486,6 +515,71 @@ class ROM(
         }
 
     @classmethod
+    def _primary_member(cls: type[ROM], archive: Archive) -> str | None:
+        '''Return the member of an archive that is the primary file of a ROM in this format.
+
+           This is the only file in the archive with one of the file
+           extensions of the format. If there is no such file, or more
+           than one, None is returned.'''
+        members = tuple(filter(
+            lambda x: not x.endswith('/') and has_extension(Path(x).name, cls.META.file_extensions),
+            archive.members,
+        ))
+
+        return members[0] if len(members) == 1 else None
+
+    @classmethod
+    def _resolve_path(cls: type[ROM], path: Path, /, **kwargs: Any) -> Path:
+        '''Return the path of the file to load a ROM in this format from, given the path it was instantiated with.
+
+           Paths that do not refer to an archive as a whole are returned
+           unchanged.
+
+           For multi-file formats, the path of the member found by
+           _primary_member() is returned. For other formats, the members
+           of the archive are checked with the scan_archive() method of
+           frit.core.registry.FORMAT_REGISTRY, passing `kwargs` on to the
+           checks, and the path of the member with the strongest match is
+           returned, preferring the member listed first in the archive if
+           several match equally well.
+
+           Raises InvalidFormat if no member of the archive can be used.'''
+        node = get_node(path)
+
+        if not isinstance(node, Archive):
+            return path
+
+        if cls.META.multi_file:
+            member = cls._primary_member(node)
+        else:
+            member, _ = FORMAT_REGISTRY.scan_archive(cls, node, first_listed=True, **kwargs)
+
+        if member is None:
+            raise InvalidFormat(f'{path} does not contain a file that may be a {cls.META.name} ROM')
+
+        return path / member
+
+    @classmethod
+    def file_match(cls: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a given file against the format, as described for FormatBase.file_match().
+
+           For multi-file formats, an archive is checked by checking the
+           member found by _primary_member() instead, and is reported as
+           FormatMatch.UNDETECTABLE if there is no such member.'''
+        if cls.META.multi_file and isinstance(file, Path):
+            node = get_node(file)
+
+            if isinstance(node, Archive):
+                member = cls._primary_member(node)
+
+                if member is None:
+                    return FormatMatch.UNDETECTABLE
+
+                file = file / member
+
+        return super().file_match(file, *args, **kwargs)
+
+    @classmethod
     def _match_format(
         cls: type[ROM],
         file: Path | FileObjectInfo,
@@ -503,13 +597,11 @@ class ROM(
             node = file.node
 
         if isinstance(node, Archive):
-            # An archive without a default member has no single file to check.
-            if node.default_member is None:
-                return FormatMatch.UNDETECTABLE
-            else:
-                name = Path(node.default_member).name
-        else:
-            name = node.file_name
+            # Archives hold no single file to check. A specific member
+            # has to be checked instead, as done by the registry.
+            return FormatMatch.UNDETECTABLE
+
+        name = node.file_name
 
         if '.bin' in cls.META.file_extensions and has_extension(name, ('.bin',)):
             return FormatMatch.POSSIBLE_MATCH
@@ -578,6 +670,13 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
         )
 
         FORMAT_REGISTRY.register(self)
+
+    def _format_match(self: Self, fmt: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        '''Check a file against one of the formats with frit.core.registry.FORMAT_REGISTRY.match().
+
+           Archives are checked as they are by format detection, so that
+           the members of an archive are checked for single-file formats.'''
+        return FORMAT_REGISTRY.match(fmt, file, *args, **kwargs)
 
     @property
     def info(self: Self) -> InfoDict:
