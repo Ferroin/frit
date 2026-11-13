@@ -40,8 +40,8 @@ import pytest
 
 import frit.core.file.node as node_module
 
-from frit.core.file.container.seven_zip import SevenZip
-from frit.core.file.container.zip import LibArchiveZip, Zip
+from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
+from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
 from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
                                  CreateFlag, Directory, File, Node, _node_lock, get_node)
@@ -285,7 +285,7 @@ def test_get_node_wrong_type(tmp_path: Path) -> None:
 
 ARCHIVE_BACKENDS: Final = (
     (Zip, 'case1.zip'),
-    (LibArchiveZip, 'case1.zip'),
+    (LibArchiveSevenZip, 'case1.7z'),
     (SevenZip, 'case1.7z'),
 )
 
@@ -387,10 +387,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZipFile
 
-from frit.core.file.container.seven_zip import SevenZip
-from frit.core.file.container.zip import LibArchiveZip
+from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
 
-backend = {'LibArchiveZip': LibArchiveZip, 'SevenZip': SevenZip}[sys.argv[1]]
+backend = {'LibArchiveSevenZip': LibArchiveSevenZip, 'SevenZip': SevenZip}[sys.argv[1]]
 archive = backend(Path(sys.argv[2]))
 
 with ZipFile(sys.argv[3]) as reference:
@@ -407,7 +406,7 @@ with ThreadPoolExecutor(max_workers=8) as executor:
 
 
 @pytest.mark.parametrize('backend, name', (
-    ('LibArchiveZip', 'case2.zip'),
+    ('LibArchiveSevenZip', 'case2.7z'),
     ('SevenZip', 'case2.7z'),
 ))
 def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:
@@ -426,7 +425,7 @@ def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callabl
 
 
 @pytest.mark.parametrize('backend, name, exclusive', (
-    (LibArchiveZip, 'case1.zip', True),
+    (LibArchiveSevenZip, 'case1.7z', True),
     (SevenZip, 'case1.7z', True),
     (Zip, 'case1.zip', False),
 ))
@@ -451,7 +450,7 @@ def test_handle_exclusive(backend: type[Archive], name: str, exclusive: bool, ar
 
 def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> None:
     '''Evicting a handle in use MUST NOT let another thread use it, and it MUST close once released.'''
-    archive = LibArchiveZip(archive_copy('case1.zip'))
+    archive = LibArchiveSevenZip(archive_copy('case1.7z'))
     entered = Event()
     used: list[object] = []
 
