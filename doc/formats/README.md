@@ -107,7 +107,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-nes-20-emulator-header) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer cartridge dump in TNES format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-tnes-format) | ✔ | ❌ |
-| [Nintendo Entertainment System / Family Computer cartridge dump in UNIF format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-unif-format) | ❌ | — |
+| [Nintendo Entertainment System / Family Computer cartridge dump in UNIF format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-unif-format) | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ❌ | — |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ❌ | — |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ❌ | — |
