@@ -49,6 +49,8 @@ wheel.py-api = "cp314"
 wheel.exclude = ["**.pyx", "**.pxd"]
 # The vendored sources are a git submodule, and parts of them match patterns in the `.gitignore` file of this repository.
 sdist.include = ["vendor/libarchive/**", "native/**"]
+# The AGENTS.md symbolic link points outside the project directory, which makes the sdist unextractable, and is not needed to build.
+sdist.exclude = ["AGENTS.md"]
 
 [tool.uv]
 # Rebuild the extension when its sources, build configuration, or the pinned libarchive revision change.
