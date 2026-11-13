@@ -407,6 +407,7 @@ def test_meta_info() -> None:
     assert info['multi_file'] is False
     assert info['supports_softpatching'] is True
     assert info['convertible_to'] == frozenset({'atari-7800-raw'})
+    assert info['convertible_from'] == frozenset()
 
 
 @pytest.mark.parametrize('fmt, expected', (
@@ -419,3 +420,11 @@ def test_meta_info() -> None:
 ))
 def test_meta_info_convertible_to(fmt: str, expected: frozenset[str]) -> None:
     assert FORMAT_REGISTRY.formats[fmt].META.info['convertible_to'] == expected
+
+
+@pytest.mark.parametrize('fmt, expected', (
+    ('atari-7800-raw', frozenset({'atari-7800-a78'})),
+    ('nintendo-entertainment-system-tnes', frozenset({'nintendo-entertainment-system-raw'})),
+))
+def test_meta_info_convertible_from(fmt: str, expected: frozenset[str]) -> None:
+    assert FORMAT_REGISTRY.formats[fmt].META.info['convertible_from'] == expected
