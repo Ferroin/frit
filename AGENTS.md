@@ -19,7 +19,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - Rules that only apply to a specific subset of the repository MUST be placed in an `AGENTS.md` file in the deepest directory that contains
   everything they apply to, so that they are only loaded when changing files they apply to. Rules that apply throughout the repository, or
   that must be known before files in the affected directory are touched, MUST remain in this file.
-- Every `AGENTS.md` file MUST be accompanied by a `CLAUDE.md` symbolic link to it in the same directory, and MUST be listed in the index below.
+- Every `AGENTS.md` file MUST be listed in the index below.
 - When rules apply equally to several directories without a common parent other than one that is too broad, they MUST be kept in one
   canonical file, and the `AGENTS.md` in each of the other directories MUST be a symbolic link to it.
 - Before changing files under a directory listed below, the listed file MUST be read if it has not already been loaded.
