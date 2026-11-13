@@ -15,8 +15,9 @@ When an archive is given as a whole instead of a specific file within it, format
 sheets with their BIN files) are checked first, against the only file in the archive with one of their file extensions. Every other format
 is checked against each file in the archive that may hold a ROM in that format, and the strongest match among them is used. Text files
 (`.txt` and `.nfo`), files without an extension, and files with the extension of a supported container or patch format are skipped unless
-the format itself uses that extension. When an archive is loaded as a specific format, the file that matches that format best is loaded,
-preferring the file listed first in the archive if several match equally well.
+the format itself uses that extension. Files with an extension that no supported ROM format uses are always skipped. When an archive is
+loaded as a specific format, the file that matches that format best is loaded, preferring the file listed first in the archive if several
+match equally well.
 
 ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
 No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name

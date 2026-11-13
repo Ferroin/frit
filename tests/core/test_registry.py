@@ -109,7 +109,7 @@ def test_detection_order() -> None:
 
 
 def test_archive_candidates(tmp_path: Path) -> None:
-    '''Members MUST be filtered and ordered as described for archive_candidates().'''
+    '''Members MUST be filtered and ordered as described for archive_candidates(), skipping extensions no format claims.'''
     registry = ROMAutodetectionRegistry()
     first = _fake('first', frozenset({'.aa', '.txt'}))
     registry.register(first)
@@ -120,7 +120,7 @@ def test_archive_candidates(tmp_path: Path) -> None:
     ))
 
     assert registry.archive_candidates(first, archive) == (
-        'readme.txt', 'game.zz', 'game.bb', 'deep/game.bb', 'game.aa', 'deep/a/game.aa',
+        'readme.txt', 'game.bb', 'deep/game.bb', 'game.aa', 'deep/a/game.aa',
     )
 
 
