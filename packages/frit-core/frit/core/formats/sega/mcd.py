@@ -526,6 +526,7 @@ class MegaCDCUE(
     file_extensions=frozenset({
         '.cue',
     }),
+    multi_file=True,
     platform=PLATFORM,
     media_types=frozenset({
         OpticalMedia.CD,

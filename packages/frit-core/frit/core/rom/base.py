@@ -58,6 +58,7 @@ class _ROMMeta(_FormatMeta):
     lr_crc: type[DeferredHash | FullHash]
     supports_softpatching: bool
     converter: ROMConverter | None = dc_field(default_factory=ROMConverter)
+    multi_file: bool = False
 
 
 class FileSizeConstraint(ObjectInfo, Container, Hashable):
@@ -411,6 +412,9 @@ class ROM(
 
        - `converter` is an optional ROMConverter instance describing conversion from
        other formats to this format.
+
+       - `multi_file` is a boolean indicating whether a ROM in this format
+       may consist of more than one file. It defaults to False.
        '''
     __slots__ = (
         '_parts',
@@ -444,6 +448,7 @@ class ROM(
         lr_crc: type[DeferredHash | FullHash] | None = None,
         supports_softpatching: bool | None = None,
         converter: ROMConverter | None = None,
+        multi_file: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -458,6 +463,7 @@ class ROM(
             lr_crc=lr_crc,
             supports_softpatching=supports_softpatching,
             converter=converter,
+            multi_file=multi_file,
             **kwargs,
         )
 
