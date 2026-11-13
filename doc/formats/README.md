@@ -145,7 +145,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✔ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
-| [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ❌ | — |
+| [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ❌ | — |
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
 | [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
