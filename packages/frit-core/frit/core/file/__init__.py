@@ -46,18 +46,18 @@ from ..types.file import ROBinaryFile, ROFileBase
 from ..util import PathFingerprint, path_fingerprint
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Collection, Generator, Sequence
     from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-type FileSource = tuple[Path, PathFingerprint, tuple[str | Path | patch.Patch, ...], bool]
+type FileSource = tuple[Path, PathFingerprint, tuple[str | Path | patch.Patch, ...], bool, frozenset[str]]
 '''Identifies the data presented by a file object returned by open_file().
 
    This consists of the full path that was opened, the fingerprint of
    its on-disk state when it was opened as described for
-   frit.core.util.path_fingerprint(), the patches requested, and whether
-   autopatching was requested. Two file objects with equal sources
+   frit.core.util.path_fingerprint(), the patches requested, whether
+   autopatching was requested, and the patch formats excluded. Two file objects with equal sources
    present the same data, so a source can be used as a key for caching
    values computed from the data.'''
 
@@ -313,7 +313,7 @@ def file_source(file: object) -> FileSource | None:
             return None
 
 
-type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool]
+type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str]]
 _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
     tuple[_OpenFileState, Node],
@@ -333,6 +333,7 @@ def open_file(
     /, *,
     patches: Sequence[str | Path | patch.Patch] = (),
     autopatch: bool = False,
+    skip_patch_formats: Collection[str] = (),
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
@@ -341,11 +342,19 @@ def open_file(
        frequently opened files. Each call returns a new FileObjectInfo
        with its own SharedFileView objects, so results can be read,
        seeked, and closed independently of each other, including from
-       different threads.'''
+       different threads.
+
+       Patch formats with their ID or an alias listed in
+       `skip_patch_formats` are never used: softpatch files that would
+       be autopatched in such a format are treated as if they did not
+       exist, and patch files given by path are not detected as such a
+       format.'''
+    skip = frozenset(skip_patch_formats)
     key = (
         filename,
         tuple(patches),
         autopatch,
+        skip,
     )
 
     with __of_lock(key):
@@ -372,7 +381,7 @@ def open_file(
         patched = file
 
         if autopatch:
-            autopatches, patched = patch.apply_autopatches(node, file, tempfile.SpooledCompressedTempFile)
+            autopatches, patched = patch.apply_autopatches(node, file, tempfile.SpooledCompressedTempFile, skip)
             applied_patches.extend(autopatches)
 
         if patches:
@@ -384,7 +393,7 @@ def open_file(
 
                         # Patches copy their data, so the patch file is only needed while loading.
                         with open_file(p, autopatch=False) as foi:
-                            match patch.REGISTRY.detect_format(foi):
+                            match patch.REGISTRY.detect_format(foi, skip_formats=skip):
                                 case []:
                                     raise SoftPatchFailed(f'Could not determine format of {p} patch file')
                                 case [(fmt, _)]:
@@ -406,8 +415,8 @@ def open_file(
             file=patched,
             unpatched_file=file,
             patches=applied_patches,
-            source=(filename, fingerprint, tuple(patches), autopatch),
-            unpatched_source=(filename, fingerprint, (), False),
+            source=(filename, fingerprint, tuple(patches), autopatch, skip),
+            unpatched_source=(filename, fingerprint, (), False, frozenset()),
         )
         ret = _new_info(state, filename, node)
         _OPEN_FILE_CACHE[key] = (state, node)

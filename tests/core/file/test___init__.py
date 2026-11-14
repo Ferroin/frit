@@ -60,7 +60,7 @@ def test_declared_exports() -> None:
 
 def test_file_lock_exception(tmp_path: Path) -> None:
     '''Exceptions MUST release file keys so retrying can succeed.'''
-    key = (tmp_path, (), False)
+    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset())
     with pytest.raises(ValueError):
         with export_module.__of_lock(key):
             raise ValueError('failure')
@@ -70,7 +70,7 @@ def test_file_lock_exception(tmp_path: Path) -> None:
 
 def test_file_lock_contention(tmp_path: Path) -> None:
     '''A waiting file opener MUST be released after an exception.'''
-    key = (tmp_path, (), False)
+    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset())
     waiting = Event()
 
     def acquire() -> None:
@@ -84,7 +84,7 @@ def test_file_lock_contention(tmp_path: Path) -> None:
                 future = pool.submit(acquire)
                 assert waiting.wait(5)
                 assert not future.done()
-                with export_module.__of_lock((tmp_path / 'other', (), False)):
+                with export_module.__of_lock((tmp_path / 'other', (), False, frozenset())):
                     pass
                 raise ValueError('failure')
         future.result(timeout=5)
@@ -122,7 +122,7 @@ def data_file(tmp_path: Path) -> Path:
 
 def cached_state(path: Path) -> export_module._OpenFileState:
     '''Return the cached shared state for a plain open_file() of path.'''
-    return export_module._OPEN_FILE_CACHE[(path, (), False)][0]
+    return export_module._OPEN_FILE_CACHE[(path, (), False, frozenset())][0]
 
 
 def test_open_file_independent(data_file: Path) -> None:
@@ -169,7 +169,7 @@ def test_patch_file_released(tmp_path: Path) -> None:
     patch.write_bytes(BPSPatch.generate(BytesIO(source), BytesIO(target)))
     info = open_file(rom, patches=(patch,))
     state = cached_state(patch)
-    del export_module._OPEN_FILE_CACHE[(patch, (), False)]
+    del export_module._OPEN_FILE_CACHE[(patch, (), False, frozenset())]
     assert state.closed
     assert info.file.read() == target
 
@@ -210,7 +210,7 @@ def test_evicted_view_usable(data_file: Path) -> None:
         other.write_bytes(b'x')
         open_file(other).close()
 
-    assert (data_file, (), False) not in export_module._OPEN_FILE_CACHE
+    assert (data_file, (), False, frozenset()) not in export_module._OPEN_FILE_CACHE
     assert not state.closed
     assert info.file.read() == DATA
     info.close()
@@ -222,7 +222,7 @@ def test_deleted_views_close_streams(data_file: Path) -> None:
     info = open_file(data_file)
     state = cached_state(data_file)
     stream = state.unpatched_file
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
     enabled = gc.isenabled()
     gc.disable()
 
@@ -240,7 +240,7 @@ def test_closed_views_close_streams(data_file: Path) -> None:
     first = open_file(data_file)
     second = open_file(data_file)
     state = cached_state(data_file)
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
     first.close()
     first.close()
     first.file.close()
@@ -357,7 +357,9 @@ def test_soft_patch_failure_messages(kind: str, data_file: Path, tmp_path: Path,
             registry = export_module.patch.REGISTRY
             original = type(registry).detect_format
             both = [(IPSPatch, FormatMatch.FULL_MATCH), (UPSPatch, FormatMatch.FULL_MATCH)]
-            monkeypatch.setattr(type(registry), 'detect_format', lambda self, file: both if self is registry else original(self, file))
+            monkeypatch.setattr(
+                type(registry), 'detect_format', lambda self, file, **kwargs: both if self is registry else original(self, file, **kwargs),
+            )
             message = f'Multiple patch formats match {patch}'
         case _:
             spec = 42
@@ -367,6 +369,18 @@ def test_soft_patch_failure_messages(kind: str, data_file: Path, tmp_path: Path,
         open_file(data_file, patches=cast('tuple[Path]', (spec,)))
 
     assert str(error.value) == message
+
+
+def test_soft_patch_skip_formats(data_file: Path, tmp_path: Path) -> None:
+    '''Patch files given by path MUST NOT be detected as an excluded patch format.'''
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(DATA), BytesIO(DATA[::-1])))
+    assert open_file(data_file, patches=(patch,)).file.read() == DATA[::-1]
+
+    with pytest.raises(SoftPatchFailed) as error:
+        open_file(data_file, patches=(patch,), skip_patch_formats=('ips',))
+
+    assert str(error.value) == f'Could not determine format of {patch} patch file'
 
 
 def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -382,7 +396,7 @@ def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyP
         if not evicted:
             # Simulate another thread evicting the entry, which closes its unused streams.
             evicted = True
-            del export_module._OPEN_FILE_CACHE[(data_file, (), False)]
+            del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
 
         return original(*args)
 
@@ -406,8 +420,8 @@ def test_file_source(tmp_path: Path) -> None:
         plain_source = file_source(plain.file)
         assert plain_source is not None
         assert plain_source[0] == path
-        assert plain_source[2:] == ((), False)
-        assert file_source(patched.file) == (path, plain_source[1], (patch,), False)
+        assert plain_source[2:] == ((), False, frozenset())
+        assert file_source(patched.file) == (path, plain_source[1], (patch,), False, frozenset())
         assert file_source(patched.unpatched_file) == plain_source
         assert cast(SharedFileView, patched.file).source == file_source(patched.file)
 

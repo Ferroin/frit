@@ -37,7 +37,7 @@ from ..types.frozen import frozendict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Never, Self
 
     from .hash import DeferredHash, FullHash
@@ -150,6 +150,7 @@ class FlatROM(
         /, *,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> None:
         super().__init__(path)
@@ -158,6 +159,7 @@ class FlatROM(
             path,
             patches=patches,
             autopatch=autopatch,
+            skip_patch_formats=skip_patch_formats,
         )
 
         self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
@@ -357,12 +359,14 @@ class FlatROM(
         *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
         base_match = super()._match_format(
             file,
             patches=patches,
             autopatch=autopatch,
+            skip_patch_formats=skip_patch_formats,
         )
 
         if base_match < FormatMatch.NO_MATCH:
@@ -384,6 +388,7 @@ class FlatROM(
                 file,
                 patches=patches if cls.META.supports_softpatching else (),
                 autopatch=autopatch and cls.META.supports_softpatching,
+                skip_patch_formats=skip_patch_formats,
             )
 
         cur = file.file.tell()
@@ -505,12 +510,14 @@ class HeaderROM(
         /, *,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> None:
         super().__init__(
             path,
             patches=patches,
             autopatch=autopatch,
+            skip_patch_formats=skip_patch_formats,
         )
 
         copier_name = self.META.copier_header.META.name

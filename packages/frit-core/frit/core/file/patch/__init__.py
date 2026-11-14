@@ -27,7 +27,7 @@ from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from typing import Final
 
     from .. import FileObjectInfo
@@ -80,13 +80,24 @@ def _autopatch_base(node: Node) -> Path | None:
     return directory / _strip_extension(name)
 
 
-def autopatch_candidates(path: Path | Node) -> tuple[tuple[tuple[Path, type[Patch]], ...], ...]:
+def _is_skipped(patch_type: type[Patch], skip_formats: Collection[str]) -> bool:
+    '''Check if a patch type is excluded by its ID or one of its aliases being listed in `skip_formats`.'''
+    return patch_type.META.id in skip_formats or not patch_type.META.aliases.isdisjoint(skip_formats)
+
+
+def autopatch_candidates(
+    path: Path | Node,
+    skip_formats: Collection[str] = (),
+) -> tuple[tuple[tuple[Path, type[Patch]], ...], ...]:
     '''Return existing softpatch files for each slot, in lookup order.
 
        Slot 0 uses `<base><extension>`, and slots 1 to 9 append the slot
        number, such as `<base>.ips1`. Each slot lists the existing files in
        extension precedence order with the patch type their extension
-       implies. The result ends at the first slot without any existing file.'''
+       implies. The result ends at the first slot without any existing file.
+
+       Files whose implied patch type has its ID or an alias listed in
+       `skip_formats` are treated as if they did not exist.'''
     node = get_node(path) if isinstance(path, Path) else path
     base = _autopatch_base(node)
 
@@ -99,7 +110,7 @@ def autopatch_candidates(path: Path | Node) -> tuple[tuple[tuple[Path, type[Patc
     for slot in range(_AUTOPATCH_SLOTS):
         suffix = str(slot) if slot else ''
         candidates = tuple(filter(
-            lambda x: x[0].is_file(),
+            lambda x: not _is_skipped(x[1], skip_formats) and x[0].is_file(),
             ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in _AUTOPATCH_FORMATS),
         ))
 
@@ -111,18 +122,20 @@ def autopatch_candidates(path: Path | Node) -> tuple[tuple[tuple[Path, type[Patc
     return tuple(ret)
 
 
-def get_autopatches(path: Path | Node) -> tuple[Path, ...]:
+def get_autopatches(path: Path | Node, skip_formats: Collection[str] = ()) -> tuple[Path, ...]:
     '''Get the preferred softpatch file for each slot, in application order.
 
        A preferred file that fails to load or apply is skipped in favor of
-       the next file in its slot by apply_autopatches().'''
-    return tuple(slot[0][0] for slot in autopatch_candidates(path))
+       the next file in its slot by apply_autopatches(). Files are
+       excluded based on `skip_formats` as for autopatch_candidates().'''
+    return tuple(slot[0][0] for slot in autopatch_candidates(path, skip_formats))
 
 
 def apply_autopatches(
     path: Path | Node,
     source: ROBinaryFile,
     new_target: Callable[[], RWBinaryFile],
+    skip_formats: Collection[str] = (),
 ) -> tuple[tuple[Patch, ...], ROBinaryFile]:
     '''Apply automatically detected softpatches to a source stream.
 
@@ -130,11 +143,13 @@ def apply_autopatches(
        is used, and application stops at the first slot where no file
        applies. Each patch applies to the output of the previous one,
        written to a stream created by `new_target`. Returns the applied
-       patches and the final stream, which is `source` if none applied.'''
+       patches and the final stream, which is `source` if none applied.
+       Files are excluded based on `skip_formats` as for
+       autopatch_candidates().'''
     applied: list[Patch] = []
     current: ROBinaryFile = source
 
-    for slot in autopatch_candidates(path):
+    for slot in autopatch_candidates(path, skip_formats):
         for candidate, patch_type in slot:
             target = new_target()
 

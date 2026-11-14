@@ -69,6 +69,21 @@ def test_get_autopatches(files: tuple[str, ...], expected: tuple[str, ...], tmp_
     assert tuple(x.name for x in get_autopatches(rom)) == expected
 
 
+@pytest.mark.parametrize('files, skip, expected', (
+    (('test.ips', 'test.bps', 'test.ips1'), ('ips',), ('test.bps',)),
+    (('test.ips', 'test.bps', 'test.bps1'), ('ips', 'bps'), ()),
+    (('test.ips', 'test.xdelta', 'test.ips1'), ('xdelta3', 'ips'), ()),
+    (('test.ips', 'test.ips1'), ('ups', 'bogus'), ('test.ips', 'test.ips1')),
+))
+def test_get_autopatches_skip(files: tuple[str, ...], skip: tuple[str, ...], expected: tuple[str, ...], tmp_path: Path) -> None:
+    '''Files of patch formats excluded by ID or alias MUST be treated as if they did not exist.'''
+    rom = tmp_path / 'test.base'
+    rom.touch()
+    for name in files:
+        (tmp_path / name).touch()
+    assert tuple(x.name for x in get_autopatches(rom, skip)) == expected
+
+
 def test_candidate_precedence(tmp_path: Path) -> None:
     '''Each slot MUST list RetroArch formats first, followed by frit's other formats.'''
     rom = tmp_path / 'test.base'
@@ -97,6 +112,19 @@ def test_apply_chain(tmp_path: Path) -> None:
     info = open_file(rom, autopatch=True)
     assert info.file.read() == b'C' * 16
     assert tuple(type(x) for x in info.patches) == (BPSPatch, IPSPatch)
+
+
+def test_apply_skip(tmp_path: Path) -> None:
+    '''Autopatching MUST NOT use excluded patch formats, and MUST keep the results apart from those without exclusions.'''
+    rom = tmp_path / 'game.sfc'
+    rom.write_bytes(b'A' * 16)
+    write_patch(tmp_path / 'game.ips', IPSPatch, b'A' * 16, b'B' * 16)
+    write_patch(tmp_path / 'game.bps', BPSPatch, b'A' * 16, b'C' * 16)
+    default = open_file(rom, autopatch=True)
+    skipped = open_file(rom, autopatch=True, skip_patch_formats=('ips',))
+    assert default.file.read() == b'B' * 16
+    assert skipped.file.read() == b'C' * 16
+    assert tuple(type(x) for x in skipped.patches) == (BPSPatch,)
 
 
 def test_apply_fallback(tmp_path: Path) -> None:
