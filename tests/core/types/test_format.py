@@ -148,6 +148,45 @@ def test_detect_format_priority_tiebreak(
     assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
 
 
+class _FallbackFormat(
+    _FirstFormat, meta=_FormatMeta, name='Fallback', id='compound-test-fallback', file_extensions=frozenset({'.test'}),
+    priority=10, fallback=True,
+):
+    __slots__ = ()
+
+
+def test_fallback_default() -> None:
+    '''Formats MUST default to not being fallbacks and retain an explicitly specified fallback flag.'''
+    assert _FirstFormat.META.fallback is False
+    assert _FallbackFormat.META.fallback is True
+    assert _FallbackFormat.META.info['fallback'] is True
+
+
+@pytest.mark.parametrize('first, fallback, return_all, formats, expected', (
+    (FormatMatch.POSSIBLE_MATCH, FormatMatch.FULL_MATCH, False, (), ((_FirstFormat, FormatMatch.POSSIBLE_MATCH),)),
+    (FormatMatch.NO_MATCH, FormatMatch.POSSIBLE_MATCH, False, (), ((_FallbackFormat, FormatMatch.POSSIBLE_MATCH),)),
+    (FormatMatch.UNDETECTABLE, FormatMatch.EXTENSION_MATCH, False, (), ((_FallbackFormat, FormatMatch.EXTENSION_MATCH),)),
+    (FormatMatch.UNDETECTABLE, FormatMatch.UNDETECTABLE, False, (),
+     ((_FirstFormat, FormatMatch.UNDETECTABLE), (_FallbackFormat, FormatMatch.UNDETECTABLE))),
+    (FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH, True, (),
+     ((_FirstFormat, FormatMatch.FULL_MATCH), (_FallbackFormat, FormatMatch.FULL_MATCH))),
+    (FormatMatch.FULL_MATCH, FormatMatch.POSSIBLE_MATCH, False, ('compound-test-fallback',),
+     ((_FallbackFormat, FormatMatch.POSSIBLE_MATCH),)),
+))
+def test_detect_format_fallback(
+    first: FormatMatch, fallback: FormatMatch, return_all: bool, formats: tuple[str, ...],
+    expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Fallback formats MUST be checked last, and only when return_all is set or nothing else matched better than NO_MATCH.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', first)
+    monkeypatch.setattr(_FallbackFormat, 'MATCH', fallback)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FallbackFormat)
+    registry.register(_FirstFormat)
+
+    assert tuple(registry.detect_format(tmp_path / 'source.test', formats=formats, return_all=return_all)) == expected
+
+
 def test_undetectable_is_worst_match() -> None:
     '''UNDETECTABLE MUST order below every other match status.'''
     assert min(FormatMatch) is FormatMatch.UNDETECTABLE

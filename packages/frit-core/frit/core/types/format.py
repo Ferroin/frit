@@ -128,6 +128,7 @@ class _FormatMeta(_BaseMetaInfo):
     aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
     priority: int = 100
+    fallback: bool = False
 
     @property
     def info(self: Self) -> InfoDict:
@@ -135,7 +136,8 @@ class _FormatMeta(_BaseMetaInfo):
             'id': self.id,
             'aliases': self.aliases,
             'file_extensions': self.file_extensions,
-            'priority': self.priority
+            'priority': self.priority,
+            'fallback': self.fallback,
         }
 
 
@@ -516,9 +518,14 @@ class _RegistryBase(Generic[T, M]):
            and any format reports FormatMatch.UNDETECTABLE, then the
            UNDETECTABLE results are returned instead of an empty list.
 
+           Formats whose metadata has `fallback` set are only checked
+           after all other formats, in the order given by
+           _detection_order(), and only if `return_all` is True or no
+           other format matched better than FormatMatch.NO_MATCH.
+
            Registered CompoundFormat types will be skipped during
            autodetection.'''
-        ret = []
+        ret: list[tuple[type[T], FormatMatch]] = []
         undetectable: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
@@ -530,11 +537,15 @@ class _RegistryBase(Generic[T, M]):
 
         _LOGGER.info(f'Running format autodetection for {path}')
 
-        for f in self._detection_order():
-            if match_formats and \
-               f.META.id not in match_formats and \
-               f.META.aliases.isdisjoint(match_formats):
-                continue
+        candidates = [
+            f for f in self._detection_order()
+            if not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats)
+        ]
+        fallbacks = [f for f in candidates if f.META.fallback]
+
+        for f in chain(filter(lambda x: not x.META.fallback, candidates), fallbacks):
+            if f.META.fallback and ret and not return_all:
+                break
 
             r = self.match(f, file, *args, **kwargs)
 
