@@ -316,9 +316,39 @@ and 2 MiB in size. Filename structure and most header fields are parsed.
 
 ## Nintendo Satellaview memory pack dump
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.bs`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal downloaded-content header, with optional SWC copier header
+- **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
+- **Format ID**: `nintendo-satellaview`
+
+Detects the raw and SWC-headered variants below. Blank packs and packs without a recognizable content header are not identified.
+Only the first valid header at the standard HiROM or LoROM locations is parsed; embedded downloads are not enumerated.
+
+## Nintendo Satellaview raw memory pack dump
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal downloaded-content header
+- **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
+- **Format ID**: `nintendo-satellaview-raw`
+
+Accepts 32 KiB to 4 MiB in 8 KiB increments. Detection checks the header at 0xFFB0 or 0x7FB0, the map mode and its location,
+the 0x33 or 0xFF marker, the execution type, and the broadcast date (including unset or erased dates).
+Shift-JIS title, maker code, program type, allocation flags, raw boot limits, date, speed, map mode, execution type, raw version,
+and stored checksum words are parsed. Unset and erased dates are reported as unspecified; damaged titles use replacement characters.
+Checksum words are reported without validation. Data and bytecode packs do not require valid CPU exception vectors.
+
+## Nintendo Satellaview memory pack dump with SWC copier header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal downloaded-content header and SWC copier header
+- **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
+- **Format ID**: `nintendo-satellaview-swc`
+
+Uses the raw format's detection and parsing rules with offsets and size constraints increased by 512 bytes.
+The SWC header's magic bytes and reserved padding must match the SNES copier-header layout; its fields are also parsed.
 
 ## Nintendo Virtual Boy cartridge dump
 

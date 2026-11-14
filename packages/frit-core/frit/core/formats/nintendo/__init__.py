@@ -19,6 +19,7 @@ from .gba import GameBoyAdvance, GBAHeader
 from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
 from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
 from .pokemon_mini import MiniHeader, PokemonMini
+from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
 from .snes import SNES
 from .virtual_boy import VirtualBoy, VirtualBoyHeader
 
@@ -56,6 +57,10 @@ __all__: Final = (
     'NintendoDSiSuperCard',
     'NintendoDSSuperCard',
     'PokemonMini',
+    'Satellaview',
+    'SatellaviewHeader',
+    'SatellaviewRaw',
+    'SatellaviewSWC',
     'SNES',
     'SuperCardHeader',
     'TNES',
