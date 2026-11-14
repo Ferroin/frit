@@ -11,12 +11,18 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
+from .sufami_turbo import SUFAMI_TURBO, SufamiTurboCopierHeader, SufamiTurboHeader, SufamiTurboHeadered, SufamiTurboRaw
 from .wonderswan import WonderSwan, WonderSwanColor, WonderSwanHeader
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'SUFAMI_TURBO',
+    'SufamiTurboCopierHeader',
+    'SufamiTurboHeader',
+    'SufamiTurboHeadered',
+    'SufamiTurboRaw',
     'WonderSwan',
     'WonderSwanColor',
     'WonderSwanHeader',

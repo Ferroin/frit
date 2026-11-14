@@ -28,9 +28,30 @@ Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#b
 
 ## Bandai Sufami Turbo cartridge dump
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.st`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal cartridge signature and header location
+- **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
+- **Format ID**: `bandai-sufami-turbo`
+- **Format Aliases**: `sufami-turbo`
+
+The compound format detects raw mini-cartridge dumps (`bandai-sufami-turbo-raw`, alias `sufami-turbo-raw`) and dumps preceded by a
+512-byte copier header (`bandai-sufami-turbo-copier`, alias `sufami-turbo-copier`). Cartridge data must be a multiple of 128 KiB between
+128 KiB and 1 MiB; copier dumps add exactly 512 bytes. Copier data is retained as opaque metadata and need not have a particular signature.
+
+Detection requires the 14-byte `BANDAI SFC-ADX` signature at cartridge offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at
+cartridge offset 0x10. The internal header must occur at file offset zero for raw dumps or 0x200 for copier dumps. The signature also
+enables detection with other file extensions. BIOS dumps and combined BIOS/game images are not supported by these cartridge formats.
+
+Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title, entry point and five interrupt vectors, little-endian
+24-bit game/series ID, series index, numeric speed and feature bytes, ROM size in 128 KiB units, and SRAM size in 2 KiB units. A declared
+ROM size that differs from the payload size produces a size mismatch match and invalid ROM size metadata, without preventing parsing.
+Reserved bytes are retained without validation. No SNES cartridge header or checksum is required.
+
+Conversion from the copier format to raw strips exactly the 512-byte prefix. RetroAchievements uses the existing SNES hash, which
+omits a copier header; the libretro CRC covers the complete file, including a copier header when present.
+
+Header layout and memory limits follow the [no$sns hardware reference](https://problemkaputt.de/fullsnes.htm#snescartsufamiturboromramheaders).
 
 ## Bandai Playdia disc image in BIN/CUE format
 
