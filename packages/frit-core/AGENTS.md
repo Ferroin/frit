@@ -7,5 +7,16 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 - Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or `frit.core.formats.sony.psx`. A
   new format manufacturer MUST get a new label in the labeling configuration.
 - `doc/formats/` MUST be kept in sync with the formats implemented in `frit.core`. Any commit that adds, removes, or changes a format's
-  support, detection, file extensions, format ID, size constraints, parsed data, or conversions MUST update both the format's entry in
+  support, detection, file extensions, format ID, size constraints, or parsed data MUST update both the format's entry in
   `doc/formats/` and its row in the summary table in `doc/formats/README.md` to match.
+- Each section of `doc/formats/README.md` MUST contain exactly one summary table with one row per documented format. The first column MUST
+  be headed `Format`, left-aligned, and each cell MUST be a link to that format's heading in its detail file. The remaining columns MUST be
+  centered, and each cell MUST be `✔`, `❌`, or `—`. The columns MUST be:
+  - ROM formats: `Format`, `Supported`, `Verified Against Real Dumps`. `Verified Against Real Dumps` MUST be `—` for unsupported formats.
+  - Container formats: `Format`, `Read`, `Write`.
+  - Patch formats: `Format`, `Read`, `Write`.
+- Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format` column.
+- Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given.
+  A specific alias MAY be given its own separate entry in the format details only with explicit authorization from the user for that alias.
+- Notes in format details MUST be terse but descriptive, covering only identification, constraints, parsed data, and limitations. They MUST NOT
+  describe conversions, RetroAchievements hashing, or libretro ID calculation.
