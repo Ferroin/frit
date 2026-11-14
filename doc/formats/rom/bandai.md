@@ -26,28 +26,32 @@ support flag in the header.
 
 Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#bandai-wonderswan-cartridge-dump).
 
-## Bandai Sufami Turbo cartridge dump
+## Bandai Sufami Turbo raw cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
-- **Format ID**: `bandai-sufami-turbo`
+- **Format ID**: `bandai-sufami-turbo-raw`
 
-The compound format detects raw mini-cartridge dumps (`bandai-sufami-turbo-raw`) and dumps preceded by a
-512-byte copier header (`bandai-sufami-turbo-copier`). Cartridge data must be a multiple of 128 KiB between
-128 KiB and 1 MiB; copier dumps add exactly 512 bytes. Copier data is retained as opaque metadata and need not have a particular signature.
+Cartridge data must be a multiple of 128 KiB between 128 KiB and 1 MiB. Detection requires the 14-byte `BANDAI SFC-ADX` signature at
+file offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at offset 0x10. The signature also enables detection with other file
+extensions. BIOS dumps and combined BIOS/game images are not supported. No SNES cartridge header or checksum is required.
 
-Detection requires the 14-byte `BANDAI SFC-ADX` signature at cartridge offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at
-cartridge offset 0x10. The internal header must occur at file offset zero for raw dumps or 0x200 for copier dumps. The signature also
-enables detection with other file extensions. BIOS dumps and combined BIOS/game images are not supported by these cartridge formats.
+Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title, entry point and interrupt vectors, game/series ID,
+series index, speed and feature bytes, ROM size, and SRAM size. A declared ROM size that differs from the payload size is reported as
+invalid without preventing parsing. Reserved bytes are retained without validation.
 
-Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title, entry point and five interrupt vectors, little-endian
-24-bit game/series ID, series index, numeric speed and feature bytes, ROM size in 128 KiB units, and SRAM size in 2 KiB units. A declared
-ROM size that differs from the payload size produces a size mismatch match and invalid ROM size metadata, without preventing parsing.
-Reserved bytes are retained without validation. No SNES cartridge header or checksum is required.
+## Bandai Sufami Turbo cartridge dump with copier header
 
-Header layout and memory limits follow the [no$sns hardware reference](https://problemkaputt.de/fullsnes.htm#snescartsufamiturboromramheaders).
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal cartridge signature and header location
+- **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
+- **Format ID**: `bandai-sufami-turbo-copier`
+
+Detected, limited, and parsed as [raw cartridge dumps](#bandai-sufami-turbo-raw-cartridge-dump), with a 512-byte copier header added to
+all sizes and offsets. Copier data is retained as opaque metadata and need not have a particular signature.
 
 ## Bandai Playdia disc image in BIN/CUE format
 

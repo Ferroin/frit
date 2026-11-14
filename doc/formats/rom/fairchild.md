@@ -1,8 +1,5 @@
 # Fairchild ROM Formats
 
-The format ID `fairchild-channel-f` automatically selects between the two Channel F formats below,
-preferring the Videocart image format when its file header is present.
-
 ## Fairchild Channel F cartridge dump
 
 - **Supported**: Yes
@@ -27,5 +24,5 @@ Images in the Videocart image format, which also use the `.chf` extension, are d
 
 Header detection requires the `CHANNEL F` signature at the start of the file header. The header length, the major version of the format,
 the hardware type, the name of the Videocart, and the structure of the packets that follow the header are validated. RAM packets are also
-accepted when their length includes the size of their memory region, as written by the `bin2chf` converter. Filename structure, header
+accepted when their length includes the size of their memory region. Filename structure, header
 fields, and descriptions of the packets are parsed.

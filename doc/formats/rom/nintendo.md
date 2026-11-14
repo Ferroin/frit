@@ -271,7 +271,8 @@ be between 32 kiB and 8 MiB in size. Filename structure and all internal header 
 - **Format ID**: `nintendo-gameboy-color`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, and the CGB flag to mark the ROM as
-only supporting GameBoy Color hardware.  ROMs must be between 32 kiB and 8 MiB in size. Filename structure and all internal header fields are parsed.
+only supporting GameBoy Color hardware. ROMs must be between 32 kiB and 8 MiB in size. Filename structure and all internal header fields
+are parsed.
 
 ## Nintendo GameBoy Advance cartridge dump
 
@@ -314,17 +315,6 @@ and apploader build date are parsed.
 Internal header detection requires the MN, NINTENDO, and 2P magic numbers to show up in the right locations. ROMs must be between 8655 bytes
 and 2 MiB in size. Filename structure and most header fields are parsed.
 
-## Nintendo Satellaview memory pack dump
-
-- **Supported**: Yes
-- **Verified Against Real Dumps**: No
-- **Detection**: Internal downloaded-content header, with optional SWC copier header
-- **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
-- **Format ID**: `nintendo-satellaview`
-
-Detects the raw and SWC-headered variants below. Blank packs and packs without a recognizable content header are not identified.
-Only the first valid header at the standard HiROM or LoROM locations is parsed; embedded downloads are not enumerated.
-
 ## Nintendo Satellaview raw memory pack dump
 
 - **Supported**: Yes
@@ -333,7 +323,9 @@ Only the first valid header at the standard HiROM or LoROM locations is parsed; 
 - **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
 - **Format ID**: `nintendo-satellaview-raw`
 
-Accepts 32 KiB to 4 MiB in 8 KiB increments. Detection checks the header at 0xFFB0 or 0x7FB0, the map mode and its location,
+Blank packs and packs without a recognizable content header are not identified. Only the first valid header is parsed; embedded
+downloads are not enumerated. Accepts 32 KiB to 4 MiB in 8 KiB increments. Detection checks the header at 0xFFB0 or 0x7FB0, the map mode and its
+location,
 the 0x33 or 0xFF marker, the execution type, and the broadcast date (including unset or erased dates).
 Shift-JIS title, maker code, program type, allocation flags, raw boot limits, date, speed, map mode, execution type, raw version,
 and stored checksum words are parsed. Unset and erased dates are reported as unspecified; damaged titles use replacement characters.

@@ -41,7 +41,7 @@ MiB in size. Only filename structure is parsed.
 - **Format ID**: `atari-7800-a78`
 
 Version 1, 3, and 4 headers are supported. Header magic numbers must be present, and the header version must match a supported version. ROMs
-must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header fields are are parsed.
+must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header fields are parsed.
 
 ## Atari Lynx raw cartridge dumps
 

@@ -1,8 +1,5 @@
 # Arduboy ROM Formats
 
-Games for the Arduboy and for the Arduboy FX, which adds a flash memory chip that games can keep their data in, are distributed in the
-same formats. The formats of each console can be selected together with the format IDs `arduboy-arduboy` and `arduboy-arduboy-fx`.
-
 ## Arduboy program in Intel HEX format
 
 - **Supported**: Yes

@@ -8,11 +8,7 @@
 - **File Extensions**: `.32x`
 - **Format ID**: `sega-32x`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
 size. Filename structure and most header fields that look correct are parsed.
@@ -59,11 +55,7 @@ of commercial Sega CD / Mega CD game discs utilized additional tracks, and this 
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-mcd-boot`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 128 kiB in
 size. Filename structure and most header fields that look correct are parsed.
@@ -125,11 +117,7 @@ must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly va
 - **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
 - **Format ID**: `sega-mega-drive`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
 size. Filename structure and most header fields that look correct are parsed.
@@ -155,7 +143,7 @@ by the `sega-master-system-legacy` format. Many commercial releases have bad dat
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
 - **Format ID**: `sega-master-system-legacy`
 
-Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it does shows traits
+Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it shows traits
 common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is parsed. This format covers both Japanese
 Master System / Mark III dumps that lack the internal header, and Master System BIOS images with embedded games.
 
@@ -224,11 +212,7 @@ traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in s
 - **File Extensions**: `.68k`
 - **Format ID**: `sega-tera-drive-m68k`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
 size. Filename structure and most header fields that look correct are parsed.
@@ -241,11 +225,7 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-tera-drive-x86`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
 size. Filename structure and most header fields that look correct are parsed.
@@ -258,11 +238,7 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-tmss`
 
-Internal header detection is ridiculously complicated because even the commercial releases didn’t reliably adhere to it. If you have a
-commercial dump of a game that frit does not detect, it’s equally likely that it’s either a bad dump or that you’ve found some other
-insane violation of the header structure that I was not previously aware of, so please feel free to open a bug about it. Homebrew ROMs that
-frit fails to detect are NOT a bug, and should prompt you to point the developer of the ROM at https://plutiedev.com/rom-header with a request
-to fix their ROM header.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
 
 ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 2 kiB in
 size. Filename structure and most header fields that look correct are parsed.
