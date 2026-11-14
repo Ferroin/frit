@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
     'frit.cli.util',
+    'frit.config',
     'frit.core.types.frozen',
     'logging.config',
     'pathlib',
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 
 import click
 
+from frit.config import ConfigError, load_config
 from frit.core.types.frozen import frozendict
 
 from ._group import Group
@@ -29,6 +31,24 @@ from .util import OUTPUT_FORMAT_KEY, OutputFormat
 
 if TYPE_CHECKING:
     from typing import Final
+
+
+def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) -> None:
+    '''Load the configuration file and use it to supply the default values of the other global options.
+
+    The `--config-file` option is eager, so this runs before the other options are processed. Options given on the
+    command line still take precedence over the defaults supplied here.
+    '''
+    try:
+        config = load_config(value)
+    except ConfigError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from e
+
+    ctx.default_map = {
+        **(ctx.default_map or {}),
+        'log_file': config.logging.file,
+        'log_level': config.logging.level,
+    }
 
 
 def cb(
@@ -88,6 +108,22 @@ CLI: Final = Group(
         'version': 'frit.cli.version.version',
     }),
     params=(
+        click.Option(
+            param_decls=(
+                '--config-file',
+                '-c',
+            ),
+            type=click.Path(
+                exists=True,
+                dir_okay=False,
+                path_type=Path,
+            ),
+            default=None,
+            is_eager=True,
+            expose_value=False,
+            callback=config_cb,
+            help='Specify a configuration file to use instead of searching the user configuration directory for one.',
+        ),
         click.Option(
             param_decls=(
                 '--log-file',

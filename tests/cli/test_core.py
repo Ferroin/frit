@@ -21,7 +21,7 @@ import json
 import logging.config
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -41,6 +41,13 @@ def configs(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     recorded: list[object] = []
     monkeypatch.setattr(logging.config, 'dictConfig', recorded.append)
     return recorded
+
+
+def _get(value: object, *keys: str) -> object:
+    '''Return the value at the path given by `keys` in nested dictionaries.'''
+    for key in keys:
+        value = cast(dict[str, object], value)[key]
+    return value
 
 
 @pytest.mark.parametrize('arguments', (
@@ -161,3 +168,67 @@ def test_output_format_invalid() -> None:
     '''Unsupported output formats MUST be rejected.'''
     result = CliRunner().invoke(CLI, ('--output-format', 'toml', 'version'))
     assert result.exit_code == 2
+
+
+def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
+    '''Logging settings from a configuration file given with `--config-file` MUST be used as defaults.'''
+    config = tmp_path / 'frit.toml'
+    config.write_text('version = 0\n[logging]\nlevel = "info"\nfile = "frit.log"\n')
+    result = CliRunner().invoke(CLI, ('--config-file', str(config), 'version'))
+    assert result.exit_code == 0, result.output
+    assert len(configs) == 1
+    assert _get(configs[0], 'root', 'level') == 'INFO'
+    assert _get(configs[0], 'handlers', 'file', 'filename') == tmp_path / 'frit.log'
+
+
+def test_config_file_search(configs: list[object], config_home: Path) -> None:
+    '''A configuration file in the user configuration directory MUST be used when `--config-file` is not given.'''
+    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: warning\n')
+    result = CliRunner().invoke(CLI, ('version',))
+    assert result.exit_code == 0, result.output
+    assert len(configs) == 1
+    assert _get(configs[0], 'root', 'level') == 'WARNING'
+
+
+def test_config_file_override(configs: list[object], config_home: Path, tmp_path: Path) -> None:
+    '''`-c` MUST replace the search, and command line options MUST take precedence over the configuration file.'''
+    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: warning\n')
+    config = tmp_path / 'frit.json'
+    config.write_text(json.dumps({'version': 0, 'logging': {'level': 'debug', 'file': str(tmp_path / 'a.log')}}))
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    assert result.exit_code == 0, result.output
+    assert _get(configs[0], 'root', 'level') == 'DEBUG'
+
+    configs.clear()
+    log_file = tmp_path / 'b.log'
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'error', '--log-file', str(log_file), 'version'))
+    assert result.exit_code == 0, result.output
+    assert _get(configs[0], 'root', 'level') == 'ERROR'
+    assert _get(configs[0], 'handlers', 'file', 'filename') == log_file
+
+    configs.clear()
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'none', 'version'))
+    assert result.exit_code == 0, result.output
+    assert configs == []
+
+
+@pytest.mark.parametrize('content', ('version: 1\n', 'version: [0\n', 'logging: {}\n'))
+def test_config_file_invalid(content: str, config_home: Path, tmp_path: Path) -> None:
+    '''Invalid configuration files MUST be rejected, whether given explicitly or found by searching.'''
+    config = tmp_path / 'frit.yaml'
+    config.write_text(content)
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    assert result.exit_code == 2
+    assert str(config) in result.output
+
+    (config_home / 'config.yaml').write_text(content)
+    result = CliRunner().invoke(CLI, ('version',))
+    assert result.exit_code == 2
+
+
+def test_config_file_missing(tmp_path: Path) -> None:
+    '''Nonexistent configuration files and directories given with `--config-file` MUST be rejected.'''
+    for path in (tmp_path / 'missing.yaml', tmp_path):
+        result = CliRunner().invoke(CLI, ('--config-file', str(path), 'version'))
+        assert result.exit_code == 2
