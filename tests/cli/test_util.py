@@ -40,7 +40,8 @@ from click.testing import CliRunner
 
 import frit.cli.util
 
-from frit.cli.util import OUTPUT_FORMAT_KEY, OutputFormat, emit_output, exclude_formats_option, get_output_format, log_message, new_output
+from frit.cli.util import (OUTPUT_FORMAT_KEY, OutputFormat, autopatch_option, emit_output,
+                           exclude_formats_option, get_output_format, log_message, new_output)
 from frit.config import Config
 
 if TYPE_CHECKING:
@@ -308,3 +309,30 @@ def test_exclude_formats_no_short_option() -> None:
     (param,) = _exclude_command.params
     assert param.opts == ['--exclude-test-formats']
     assert param.secondary_opts == []
+
+
+@click.command()
+@autopatch_option()
+def _autopatch_command(autopatch: bool) -> None:
+    '''Echo the parsed autopatch setting.'''
+    click.echo(repr(autopatch))
+
+
+@pytest.mark.parametrize(('configured', 'arguments', 'expected'), (
+    (None, (), True),
+    (True, (), True),
+    (False, (), False),
+    (True, ('--no-autopatch',), False),
+    (False, ('--autopatch',), True),
+    (None, ('--no-autopatch',), False),
+))
+def test_autopatch_option(
+    configured: bool | None, arguments: tuple[str, ...], expected: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''`--autopatch/--no-autopatch` MUST default to the `cli.autopatch` configuration key, and MUST override it when given.'''
+    if configured is not None:
+        config = Config.model_validate({'version': 0, 'cli': {'autopatch': configured}})
+        monkeypatch.setattr(frit.cli.util, 'get_config', lambda: config)
+    result = CliRunner().invoke(_autopatch_command, arguments)
+    assert result.exit_code == 0, result.output
+    assert result.output == f'{expected!r}\n'

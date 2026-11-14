@@ -20,7 +20,7 @@ __lazy_modules__: Final = (
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, field_validator
 
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
@@ -120,16 +120,22 @@ class MCPConfig(_Model):
     port: int = 8000
 
 
+class CliConfig(_Model):
+    '''Configuration specific to the `frit.cli` frontend.'''
+
+    #: Whether to automatically softpatch ROMs with discovered patches by default, corresponding to the
+    #: `--autopatch/--no-autopatch` CLI options. Only boolean values are accepted.
+    autopatch: StrictBool = True
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
-    #: Version of the configuration format. Only version 0 currently exists.
     version: Literal[0]
     logging: LoggingConfig = LoggingConfig()
-    #: Formats to never use. Written as `exclude-formats` in configuration files.
     exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
-    #: MCP frontend configuration.
     mcp: MCPConfig | None = None
+    cli: CliConfig = CliConfig()
 
     @field_validator('version', mode='before')
     @classmethod

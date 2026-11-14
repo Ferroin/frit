@@ -20,7 +20,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from frit.config.model import BASE_DIR_KEY, Config, ExcludeFormatsConfig, LoggingConfig, MCPConfig
+from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, LoggingConfig, MCPConfig
 
 if TYPE_CHECKING:
     from typing import Final
@@ -32,6 +32,7 @@ def test_defaults() -> None:
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=())
     assert config.mcp is None
+    assert config.cli == CliConfig(autopatch=True)
 
 
 @pytest.mark.parametrize('data', (
@@ -62,6 +63,10 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'exclude-formats': {'patch': ['bogus']}},
     {'version': 0, 'exclude-formats': {'container': ['bogus']}},
     {'version': 0, 'exclude-formats': {'rom': ['none']}},
+    {'version': 0, 'cli': {'unknown': 1}},
+    {'version': 0, 'cli': {'autopatch': 'false'}},
+    {'version': 0, 'cli': {'autopatch': 0}},
+    {'version': 0, 'cli': []},
 ))
 def test_invalid(data: dict[str, object]) -> None:
     '''Unknown keys and invalid values MUST be rejected.'''
@@ -164,3 +169,13 @@ def test_invalid_mcp_config(data: dict[str, object]) -> None:
     '''Invalid MCP configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate(data)
+
+
+@pytest.mark.parametrize('value', (True, False))
+def test_cli_autopatch(value: bool) -> None:
+    '''The `cli.autopatch` key MUST accept boolean values and round-trip through a dump.'''
+    config = Config.model_validate({'version': 0, 'cli': {'autopatch': value}})
+    assert config.cli.autopatch is value
+    data = config.model_dump(mode='json')
+    assert data['cli'] == {'autopatch': value}
+    assert Config.model_validate(data) == config

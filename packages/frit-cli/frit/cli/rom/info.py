@@ -28,7 +28,7 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, emit_output, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -61,10 +61,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -131,10 +128,7 @@ def dump(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -205,10 +199,7 @@ def crc(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -279,10 +270,7 @@ def md5(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -353,10 +341,7 @@ def sha1(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -427,10 +412,7 @@ def sha256(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -508,10 +490,7 @@ def rahash(
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
-@click.option(
-    '--autopatch/--no-autopatch', default=True,
-    help='Automatically softpatch the ROM with discovered patches.',
-)
+@autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS

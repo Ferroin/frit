@@ -241,3 +241,18 @@ def exclude_formats_option(
             f'or {NO_FORMATS!r} to exclude no formats. Defaults to the exclude-formats.{name} configuration key.'
         ),
     )
+
+
+def autopatch_option() -> Callable[[_F], _F]:
+    '''Return a decorator adding the `--autopatch/--no-autopatch` option to a command.
+
+       The value is passed to the command as the `autopatch` parameter.
+       When neither option is given, the `cli.autopatch` key of the
+       effective configuration is used.'''
+    def parse(ctx: click.Context, param: click.Parameter, value: bool | None) -> bool:
+        return get_config().cli.autopatch if value is None else value
+
+    return click.option(
+        '--autopatch/--no-autopatch', 'autopatch', default=None, callback=parse,
+        help='Automatically softpatch the ROM with discovered patches. Defaults to the cli.autopatch configuration key.',
+    )
