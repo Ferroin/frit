@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''frit: Ferroin's ROM Inspection Tool
+'''frit: Ferroin's ROM Indexing Tool
 
    A package to supplement existing ROM managers.
 

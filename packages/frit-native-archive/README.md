@@ -1,7 +1,7 @@
 # frit-native-archive: Native libarchive bindings for FRIT
 
 `frit-native-archive` provides the `frit.native.archive` Python package, a Cython extension that gives FRIT (Ferroin’s
-ROM Inspection Tool) read-only access to archives through [libarchive](https://www.libarchive.org/).
+ROM Indexing Tool) read-only access to archives through [libarchive](https://www.libarchive.org/).
 
 It is an optional accelerator for [`frit-core`](https://pypi.org/project/frit-core/), installed through the
 `frit-core[libarchive]` extra. The API is tailored to FRIT and is not a general purpose libarchive binding.

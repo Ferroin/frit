@@ -1,4 +1,4 @@
-# FRIT: Ferroin’s ROM Inspection Tool
+# FRIT: Ferroin’s ROM Indexing Tool
 
 FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation tooling. It was originally intended
 to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of

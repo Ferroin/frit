@@ -5,7 +5,7 @@
 name = "frit-config"
 # The version MUST match the version of frit-core.
 version = "0.0.1"
-description = "Ferroin's ROM Inspection Tool (configuration handling)"
+description = "Ferroin's ROM Indexing Tool (configuration handling)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]

@@ -1,7 +1,7 @@
 # frit-native-chd: Native libchdr bindings for FRIT
 
 `frit-native-chd` provides the `frit.native.chd` Python package, a Cython extension that gives FRIT (Ferroin’s ROM
-Inspection Tool) fast decompression of MAME CHD (Compressed Hunks of Data) files through
+Indexing Tool) fast decompression of MAME CHD (Compressed Hunks of Data) files through
 [libchdr](https://github.com/rtissera/libchdr).
 
 It is an optional accelerator for [`frit-core`](https://pypi.org/project/frit-core/), installed through the

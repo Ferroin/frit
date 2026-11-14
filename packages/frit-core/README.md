@@ -1,6 +1,6 @@
 # frit-core: Core library for FRIT
 
-`frit-core` provides the `frit.core` Python package, the library behind FRIT (Ferroin’s ROM Inspection Tool). It
+`frit-core` provides the `frit.core` Python package, the library behind FRIT (Ferroin’s ROM Indexing Tool). It
 covers ROM format detection, header parsing, file name parsing, hashing, archive handling, and patch handling.
 
 It requires Python 3.14 or newer.

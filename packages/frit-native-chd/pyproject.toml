@@ -5,7 +5,7 @@
 name = "frit-native-chd"
 # The version MUST match the version of frit-core, including in the `libchdr` extra of frit-core.
 version = "0.0.1"
-description = "Ferroin's ROM Inspection Tool (native libchdr bindings)"
+description = "Ferroin's ROM Indexing Tool (native libchdr bindings)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]

@@ -64,7 +64,7 @@ def cb(
 
 CLI: Final = Group(
     name='frit',
-    help="Ferroin's ROM Inspection Tool CLI",
+    help="Ferroin's ROM Indexing Tool CLI",
     callback=cb,
     lazy_commands=frozendict({
         'patch': 'frit.cli.patch.PATCH',

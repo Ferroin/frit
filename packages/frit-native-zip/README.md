@@ -1,7 +1,7 @@
 # frit-native-zip: Native compressors for deterministic ZIP archives in FRIT
 
 `frit-native-zip` provides the `frit.native.zip` Python package, a Cython extension with the streaming compressors
-that FRIT (Ferroin’s ROM Inspection Tool) needs to write reproducible
+that FRIT (Ferroin’s ROM Indexing Tool) needs to write reproducible
 [TorrentZip](https://igir.io/misc/torrentzip/) and [RVZSTD](https://wiki.romvault.com/doku.php?id=rvzstd) archives:
 raw deflate streams compressed by [zlib](https://zlib.net/) 1.1.3, and frames compressed by
 [zstd](https://github.com/facebook/zstd) 1.5.5 in its multithreaded mode.

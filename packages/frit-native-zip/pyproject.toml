@@ -5,7 +5,7 @@
 name = "frit-native-zip"
 # The version MUST match the version of frit-core, including in the `zip` extra of frit-core.
 version = "0.0.1"
-description = "Ferroin's ROM Inspection Tool (native compressors for deterministic ZIP archives)"
+description = "Ferroin's ROM Indexing Tool (native compressors for deterministic ZIP archives)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
