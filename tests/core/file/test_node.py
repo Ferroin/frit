@@ -663,3 +663,17 @@ def test_get_node_skip_container_propagates(tmp_path: Path) -> None:
     member, = cast(Archive, get_node(path, skip_container_formats=('gzip',))).children
     assert member.skip_container_formats == frozenset({'gzip'})
     assert cast(ArchiveMemberFile, member).archive.skip_container_formats == frozenset({'gzip'})
+
+
+def test_check_structure(tmp_path: Path) -> None:
+    '''Structure checks MUST ignore the file name, and MUST fail for paths that are not files.'''
+    path = tmp_path / 'set.bin'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.bin', b'data')
+
+    assert Zip.check_structure(path)
+    assert not Zip.check_structure(tmp_path)
+    assert not Zip.check_structure(tmp_path / 'missing.zip')
+    (tmp_path / 'bad.zip').write_bytes(b'not a ZIP archive')
+    assert not Zip.check_structure(tmp_path / 'bad.zip')

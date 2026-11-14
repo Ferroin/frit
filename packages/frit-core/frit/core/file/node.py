@@ -397,6 +397,13 @@ class Container(
         '''Indicate whether the structure of the specified file is valid for this container format.'''
 
     @classmethod
+    def check_structure(cls: type[Container], path: Path) -> bool:
+        '''Indicate whether the specified path is a file with a valid structure for this container format.
+
+           Unlike format detection, this ignores the name of the file.'''
+        return path.is_file() and cls._structure_match(path)
+
+    @classmethod
     def _match_format(cls: type[Container], file: Path | FileObjectInfo) -> FormatMatch:
         if not isinstance(file, Path):
             file = file.path
