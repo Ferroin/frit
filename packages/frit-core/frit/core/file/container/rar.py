@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 import rarfile
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from ...types.file import ROBinaryFile
 
@@ -50,8 +50,8 @@ try:
             '__rar_ref',
         )
 
-        def __init__(self: Self, path: Path) -> None:
-            super().__init__(path)
+        def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
+            super().__init__(path, skip_container_formats=skip_container_formats)
 
             self.__rar_ref = rarfile.RarFile(self.path, mode='r')
 

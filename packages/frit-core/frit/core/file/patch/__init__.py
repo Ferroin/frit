@@ -88,6 +88,8 @@ def _is_skipped(patch_type: type[Patch], skip_formats: Collection[str]) -> bool:
 def autopatch_candidates(
     path: Path | Node,
     skip_formats: Collection[str] = (),
+    *,
+    skip_container_formats: Collection[str] = (),
 ) -> tuple[tuple[tuple[Path, type[Patch]], ...], ...]:
     '''Return existing softpatch files for each slot, in lookup order.
 
@@ -97,8 +99,12 @@ def autopatch_candidates(
        implies. The result ends at the first slot without any existing file.
 
        Files whose implied patch type has its ID or an alias listed in
-       `skip_formats` are treated as if they did not exist.'''
-    node = get_node(path) if isinstance(path, Path) else path
+       `skip_formats` are treated as if they did not exist.
+
+       When `path` is a Path, its node is looked up with the container
+       formats listed in `skip_container_formats` excluded, as described
+       for frit.core.file.node.get_node(). A Node is used as is.'''
+    node = get_node(path, skip_container_formats=skip_container_formats) if isinstance(path, Path) else path
     base = _autopatch_base(node)
 
     if base is None:
@@ -122,13 +128,19 @@ def autopatch_candidates(
     return tuple(ret)
 
 
-def get_autopatches(path: Path | Node, skip_formats: Collection[str] = ()) -> tuple[Path, ...]:
+def get_autopatches(
+    path: Path | Node,
+    skip_formats: Collection[str] = (),
+    *,
+    skip_container_formats: Collection[str] = (),
+) -> tuple[Path, ...]:
     '''Get the preferred softpatch file for each slot, in application order.
 
        A preferred file that fails to load or apply is skipped in favor of
-       the next file in its slot by apply_autopatches(). Files are
-       excluded based on `skip_formats` as for autopatch_candidates().'''
-    return tuple(slot[0][0] for slot in autopatch_candidates(path, skip_formats))
+       the next file in its slot by apply_autopatches(). Files and
+       container formats are excluded based on `skip_formats` and
+       `skip_container_formats` as for autopatch_candidates().'''
+    return tuple(slot[0][0] for slot in autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats))
 
 
 def apply_autopatches(
@@ -136,6 +148,8 @@ def apply_autopatches(
     source: ROBinaryFile,
     new_target: Callable[[], RWBinaryFile],
     skip_formats: Collection[str] = (),
+    *,
+    skip_container_formats: Collection[str] = (),
 ) -> tuple[tuple[Patch, ...], ROBinaryFile]:
     '''Apply automatically detected softpatches to a source stream.
 
@@ -144,12 +158,12 @@ def apply_autopatches(
        applies. Each patch applies to the output of the previous one,
        written to a stream created by `new_target`. Returns the applied
        patches and the final stream, which is `source` if none applied.
-       Files are excluded based on `skip_formats` as for
-       autopatch_candidates().'''
+       Files and container formats are excluded based on `skip_formats`
+       and `skip_container_formats` as for autopatch_candidates().'''
     applied: list[Patch] = []
     current: ROBinaryFile = source
 
-    for slot in autopatch_candidates(path, skip_formats):
+    for slot in autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats):
         for candidate, patch_type in slot:
             target = new_target()
 

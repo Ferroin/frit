@@ -151,15 +151,17 @@ class FlatROM(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> None:
-        super().__init__(path)
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         self.__foi = open_file(
             path,
             patches=patches,
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats,
         )
 
         self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
@@ -360,6 +362,7 @@ class FlatROM(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
         base_match = super()._match_format(
@@ -367,6 +370,7 @@ class FlatROM(
             patches=patches,
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats,
         )
 
         if base_match < FormatMatch.NO_MATCH:
@@ -389,6 +393,7 @@ class FlatROM(
                 patches=patches if cls.META.supports_softpatching else (),
                 autopatch=autopatch and cls.META.supports_softpatching,
                 skip_patch_formats=skip_patch_formats,
+                skip_container_formats=skip_container_formats,
             )
 
         cur = file.file.tell()
@@ -511,6 +516,7 @@ class HeaderROM(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> None:
         super().__init__(
@@ -518,6 +524,7 @@ class HeaderROM(
             patches=patches,
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats,
         )
 
         copier_name = self.META.copier_header.META.name

@@ -46,7 +46,7 @@ from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
@@ -186,12 +186,12 @@ class GenericCUE(
         '__source',
     )
 
-    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__source = load_cue(open_file(path))
+            self.__source = load_cue(open_file(path, skip_container_formats=skip_container_formats))
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a BIN/CUE disc image: {exc}') from exc
 
@@ -216,16 +216,17 @@ class GenericCUE(
         *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file)
+        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
 
         try:
             if isinstance(file, Path):
-                with open_file(file) as opened:
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
                     load_cue(opened)
             else:
                 load_cue(file)
@@ -287,12 +288,12 @@ class GenericCHD(
         '__view',
     )
 
-    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
-            opened = open_file(path)
+            opened = open_file(path, skip_container_formats=skip_container_formats)
             self.__view = _open_chd(opened)
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a CHD disc image: {exc}') from exc
@@ -314,16 +315,17 @@ class GenericCHD(
         *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file)
+        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
 
         try:
             if isinstance(file, Path):
-                with open_file(file) as opened:
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
                     _open_chd(opened)
             else:
                 _open_chd(file)
@@ -380,12 +382,12 @@ class _GenericFilesystemImage(
 
     _PARSER: ClassVar[type[ISO9660Image] | type[UDFImage]]
 
-    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
-            opened = open_file(path)
+            opened = open_file(path, skip_container_formats=skip_container_formats)
             self.__filesystem = type(self)._PARSER(opened.file)
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
@@ -401,16 +403,17 @@ class _GenericFilesystemImage(
         *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file)
+        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
 
         try:
             if isinstance(file, Path):
-                with open_file(file) as opened:
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
                     cls._PARSER(opened.file)
             else:
                 cls._PARSER(file.file)

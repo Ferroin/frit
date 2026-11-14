@@ -23,7 +23,7 @@ __lazy_modules__: Final = (
     'typing',
 )
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -71,17 +71,20 @@ class DiscSource:
 class SiblingFiles(Mapping[str, 'ROBinary']):
     '''Lazily opened files next to a CUE or GDI sheet, keyed by the names used in the sheet.
 
-       Files are kept in the order they are first opened. Files that cannot be opened raise KeyError.'''
-    __slots__ = ('__directory', '__files')
+       Files are kept in the order they are first opened. Files that cannot be opened raise KeyError. Files are
+       opened with the container formats listed in `skip_container_formats` excluded, as described for
+       frit.core.file.node.get_node().'''
+    __slots__ = ('__directory', '__files', '__skip_container_formats')
 
-    def __init__(self: Self, directory: Path) -> None:
+    def __init__(self: Self, directory: Path, skip_container_formats: Collection[str] = ()) -> None:
         self.__directory = directory
         self.__files: dict[str, ROBinary] = {}
+        self.__skip_container_formats = frozenset(skip_container_formats)
 
     def __getitem__(self: Self, key: str) -> ROBinary:
         if key not in self.__files:
             try:
-                self.__files[key] = open_file(self.__directory / key).file
+                self.__files[key] = open_file(self.__directory / key, skip_container_formats=self.__skip_container_formats).file
             except (FRITException, OSError, ValueError) as exc:
                 raise KeyError(key) from exc
 
@@ -102,7 +105,8 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
     '''Load the tracks of a BIN/CUE disc image from a CUE sheet opened by frit.core.file.open_file().
 
        The files named by the CUE sheet are found relative to the directory containing it, including within the
-       same archive when the CUE sheet is an archive member. The CUE sheet is read as UTF-8, or as Latin-1 if it is
+       same archive when the CUE sheet is an archive member, with the container formats excluded when the CUE
+       sheet was opened also excluded. The CUE sheet is read as UTF-8, or as Latin-1 if it is
        not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` are rejected without being parsed.
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet.'''
@@ -126,7 +130,7 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
     if size > MAX_CUE_SIZE:
         raise ValueError(f'File is too large to be a {description} sheet')
 
-    files = SiblingFiles(file.path.parent)
+    files = SiblingFiles(file.path.parent, file.node.skip_container_formats)
 
     try:
         file.file.seek(0)

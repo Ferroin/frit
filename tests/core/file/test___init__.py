@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.core.types.exceptions',
     'frit.core.types.format',
     'gc',
+    'gzip',
     'io',
     'os',
     'pytest',
@@ -23,6 +24,7 @@ __lazy_modules__: Final = (
 )
 
 import gc
+import gzip
 import os
 
 from concurrent.futures import ThreadPoolExecutor
@@ -60,7 +62,7 @@ def test_declared_exports() -> None:
 
 def test_file_lock_exception(tmp_path: Path) -> None:
     '''Exceptions MUST release file keys so retrying can succeed.'''
-    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset())
+    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset(), frozenset())
     with pytest.raises(ValueError):
         with export_module.__of_lock(key):
             raise ValueError('failure')
@@ -70,7 +72,7 @@ def test_file_lock_exception(tmp_path: Path) -> None:
 
 def test_file_lock_contention(tmp_path: Path) -> None:
     '''A waiting file opener MUST be released after an exception.'''
-    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset())
+    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset(), frozenset())
     waiting = Event()
 
     def acquire() -> None:
@@ -84,7 +86,7 @@ def test_file_lock_contention(tmp_path: Path) -> None:
                 future = pool.submit(acquire)
                 assert waiting.wait(5)
                 assert not future.done()
-                with export_module.__of_lock((tmp_path / 'other', (), False, frozenset())):
+                with export_module.__of_lock((tmp_path / 'other', (), False, frozenset(), frozenset())):
                     pass
                 raise ValueError('failure')
         future.result(timeout=5)
@@ -122,7 +124,7 @@ def data_file(tmp_path: Path) -> Path:
 
 def cached_state(path: Path) -> export_module._OpenFileState:
     '''Return the cached shared state for a plain open_file() of path.'''
-    return export_module._OPEN_FILE_CACHE[(path, (), False, frozenset())][0]
+    return export_module._OPEN_FILE_CACHE[(path, (), False, frozenset(), frozenset())][0]
 
 
 def test_open_file_independent(data_file: Path) -> None:
@@ -169,7 +171,7 @@ def test_patch_file_released(tmp_path: Path) -> None:
     patch.write_bytes(BPSPatch.generate(BytesIO(source), BytesIO(target)))
     info = open_file(rom, patches=(patch,))
     state = cached_state(patch)
-    del export_module._OPEN_FILE_CACHE[(patch, (), False, frozenset())]
+    del export_module._OPEN_FILE_CACHE[(patch, (), False, frozenset(), frozenset())]
     assert state.closed
     assert info.file.read() == target
 
@@ -210,7 +212,7 @@ def test_evicted_view_usable(data_file: Path) -> None:
         other.write_bytes(b'x')
         open_file(other).close()
 
-    assert (data_file, (), False, frozenset()) not in export_module._OPEN_FILE_CACHE
+    assert (data_file, (), False, frozenset(), frozenset()) not in export_module._OPEN_FILE_CACHE
     assert not state.closed
     assert info.file.read() == DATA
     info.close()
@@ -222,7 +224,7 @@ def test_deleted_views_close_streams(data_file: Path) -> None:
     info = open_file(data_file)
     state = cached_state(data_file)
     stream = state.unpatched_file
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
     enabled = gc.isenabled()
     gc.disable()
 
@@ -240,7 +242,7 @@ def test_closed_views_close_streams(data_file: Path) -> None:
     first = open_file(data_file)
     second = open_file(data_file)
     state = cached_state(data_file)
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
+    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
     first.close()
     first.close()
     first.file.close()
@@ -326,12 +328,12 @@ def test_open_file_reentrant(data_file: Path, monkeypatch: pytest.MonkeyPatch) -
     entered = Event()
     nested: list[FileObjectInfo] = []
 
-    def get_node(path: Path) -> Node:
+    def get_node(path: Path, skip_container_formats: frozenset[str] = frozenset()) -> Node:
         if not entered.is_set():
             entered.set()
             nested.append(open_file(path))
 
-        return real_get_node(path)
+        return real_get_node(path, skip_container_formats=skip_container_formats)
 
     monkeypatch.setattr(export_module, 'get_node', get_node)
     result: list[FileObjectInfo] = []
@@ -396,7 +398,7 @@ def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyP
         if not evicted:
             # Simulate another thread evicting the entry, which closes its unused streams.
             evicted = True
-            del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset())]
+            del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
 
         return original(*args)
 
@@ -420,8 +422,8 @@ def test_file_source(tmp_path: Path) -> None:
         plain_source = file_source(plain.file)
         assert plain_source is not None
         assert plain_source[0] == path
-        assert plain_source[2:] == ((), False, frozenset())
-        assert file_source(patched.file) == (path, plain_source[1], (patch,), False, frozenset())
+        assert plain_source[2:] == ((), False, frozenset(), frozenset())
+        assert file_source(patched.file) == (path, plain_source[1], (patch,), False, frozenset(), frozenset())
         assert file_source(patched.unpatched_file) == plain_source
         assert cast(SharedFileView, patched.file).source == file_source(patched.file)
 
@@ -461,3 +463,30 @@ def test_sourced_file_wrapper(tmp_path: Path) -> None:
 
         assert isinstance(Wrapper(), SourcedFile)
         assert file_source(Wrapper()) == source
+
+
+def test_open_file_skip_container_formats(tmp_path: Path) -> None:
+    '''Excluded container formats MUST NOT be decompressed, including for patch files, and MUST be part of the source.'''
+    path = tmp_path / 'game.bin.gz'
+    compressed = gzip.compress(DATA)
+    path.write_bytes(compressed)
+
+    assert open_file(path).file.read() == DATA
+
+    with open_file(path, skip_container_formats=('gzip',)) as info:
+        assert info.file.read() == compressed
+        source = file_source(info.file)
+        assert source is not None
+        assert source[0] == path
+        assert source[2:] == ((), False, frozenset(), frozenset({'gzip'}))
+        assert info.node.skip_container_formats == frozenset({'gzip'})
+
+    patch = tmp_path / 'game.ips.gz'
+    patch.write_bytes(gzip.compress(b'PATCH\x00\x00\x00\x00\x01XEOF'))
+    plain = tmp_path / 'game.bin'
+    plain.write_bytes(DATA)
+
+    assert open_file(plain, patches=(patch,)).file.read(2) == b'X' + DATA[1:2]
+
+    with pytest.raises(SoftPatchFailed):
+        open_file(plain, patches=(patch,), skip_container_formats=('gzip',))

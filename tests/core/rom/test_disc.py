@@ -15,12 +15,14 @@ __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.cue',
     'frit.core.rom.disc',
+    'gzip',
     'pytest',
     'shutil',
     'typing',
     'zipfile',
 )
 
+import gzip
 import shutil
 
 from typing import TYPE_CHECKING
@@ -56,6 +58,28 @@ def test_sibling_files(tmp_path: Path) -> None:
 
     with pytest.raises(KeyError):
         files['missing.bin']
+
+
+def test_sibling_files_skip_container_formats(tmp_path: Path) -> None:
+    '''Sibling files MUST be opened with the excluded container formats, which MUST be inherited by sheets.'''
+    compressed = gzip.compress(b'b')
+    (tmp_path / 'b.bin.gz').write_bytes(compressed)
+
+    assert SiblingFiles(tmp_path)['b.bin.gz'].read() == b'b'
+    assert SiblingFiles(tmp_path, ('gzip',))['b.bin.gz'].read() == compressed
+
+    (tmp_path / 'disc.bin.gz').write_bytes(gzip.compress(b'\x01' * _SECTOR))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(_CUE.format(name='disc.bin.gz'))
+
+    with open_file(cue) as opened:
+        track = load_cue(opened).files['disc.bin.gz']
+        track.seek(0)
+        assert track.read() == b'\x01' * _SECTOR
+
+    # Read without decompression, the track is no longer a whole number of sectors.
+    with open_file(cue, skip_container_formats=('gzip',)) as opened, pytest.raises(ValueError, match='not aligned'):
+        load_cue(opened)
 
 
 def test_load_cue(tmp_path: Path) -> None:

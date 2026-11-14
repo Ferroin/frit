@@ -28,7 +28,7 @@ from ..tempfile import SpooledCompressedTempFile
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from pathlib import Path
 
     from ...types.file import ROBinary, ROBinaryFile, WRBinary
@@ -49,8 +49,8 @@ class LibArchive(
     )
     META: ClassVar[_LibArchiveMeta]
 
-    def __init__(self: Self, path: Path, *args: Any) -> None:
-        super().__init__(path, *args)
+    def __init__(self: Self, path: Path, *args: Any, skip_container_formats: Collection[str] = frozenset()) -> None:
+        super().__init__(path, *args, skip_container_formats=skip_container_formats)
 
         with self._handle() as handle:
             self.__members = tuple(x.pathname for x in cast(ArchiveReader, handle))

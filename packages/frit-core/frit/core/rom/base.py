@@ -29,7 +29,7 @@ import sys
 import types
 
 from abc import ABC, ABCMeta, abstractmethod
-from collections.abc import Container, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 from types import TracebackType
@@ -426,6 +426,7 @@ class ROM(
         '_parts',
         '__path',
         '__hashes',
+        '__skip_container_formats',
     )
 
     META: ClassVar[_ROMMeta]
@@ -433,11 +434,14 @@ class ROM(
     def __init__(
         self: Self,
         path: Path,
+        *,
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> None:
         self._parts: dict[str, ROMPart] = dict()
         self.__path = path
         self.__hashes: Hashes | None = None
+        self.__skip_container_formats = frozenset(skip_container_formats)
 
     @classmethod
     def __init_subclass__(
@@ -499,6 +503,14 @@ class ROM(
         return self.__path
 
     @property
+    def skip_container_formats(self: Self) -> frozenset[str]:
+        '''The IDs and aliases of the container formats excluded when loading the ROM.
+
+           Files are opened with these container formats excluded, as
+           described for frit.core.file.node.get_node().'''
+        return self.__skip_container_formats
+
+    @property
     def info(self: Self) -> InfoDict:
         '''User-facing ROM information.
 
@@ -543,8 +555,12 @@ class ROM(
            returned, preferring the member listed first in the archive if
            several match equally well.
 
+           Container formats listed in the `skip_container_formats`
+           keyword argument are excluded when looking up the path, as
+           described for frit.core.file.node.get_node().
+
            Raises InvalidFormat if no member of the archive can be used.'''
-        node = get_node(path)
+        node = get_node(path, skip_container_formats=kwargs.get('skip_container_formats', ()))
 
         if not isinstance(node, Archive):
             return path
@@ -565,9 +581,12 @@ class ROM(
 
            For multi-file formats, an archive is checked by checking the
            member found by _primary_member() instead, and is reported as
-           FormatMatch.UNDETECTABLE if there is no such member.'''
+           FormatMatch.UNDETECTABLE if there is no such member. Container
+           formats listed in the `skip_container_formats` keyword argument
+           are excluded when looking up the file, as described for
+           frit.core.file.node.get_node().'''
         if cls.META.multi_file and isinstance(file, Path):
-            node = get_node(file)
+            node = get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
 
             if isinstance(node, Archive):
                 member = cls._primary_member(node)
@@ -586,13 +605,14 @@ class ROM(
         *args: Any,
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
         **kwargs: Any,
     ) -> FormatMatch:
         # The extension is determined from the file's node without opening
         # the file, so that checking it never requires decompressing or
         # patching the file contents.
         if isinstance(file, Path):
-            node = get_node(file)
+            node = get_node(file, skip_container_formats=skip_container_formats)
         else:
             node = file.node
 

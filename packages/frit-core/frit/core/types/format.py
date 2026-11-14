@@ -270,7 +270,7 @@ def _match_state(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> t
         from ..file.node import ArchiveMemberBase, get_node
         from ..file.patch import autopatch_candidates
 
-        node = get_node(file)
+        node = get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
 
         # Softpatch files are found next to the file, or next to the
         # archive for archive members, so creating or removing one

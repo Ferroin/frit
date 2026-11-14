@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.core.types.frozen',
     'frit.native.archive',
+    'gzip',
     'io',
     'os',
     'pytest',
@@ -25,6 +26,7 @@ __lazy_modules__: Final = (
     'zipfile',
 )
 
+import gzip
 import os
 import subprocess
 import sys
@@ -32,7 +34,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from shutil import copyfile
 from threading import Event, Thread
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from zipfile import ZipFile
 
 import pytest
@@ -201,7 +203,7 @@ def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         __slots__ = ()
 
         @staticmethod
-        def detect_format(target: Path) -> tuple[()]:
+        def detect_format(target: Path, skip_formats: frozenset[str] = frozenset()) -> tuple[()]:
             if not entered.is_set():
                 entered.set()
                 nested.append(get_node(target))
@@ -614,3 +616,50 @@ def test_compressed_file_file_name(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
     } | {'file_extensions': frozenset({'.gz'})}))
     assert file.file_name == 'Game.TAR.ZST'
+
+
+def test_get_node_skip_container_formats(tmp_path: Path) -> None:
+    '''Files in excluded container formats MUST be plain files, and paths within them MUST NOT exist.'''
+    path = tmp_path / 'set.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('dir/game.bin', b'data')
+
+    skipped = get_node(path, skip_container_formats=('zip',))
+    assert type(skipped) is File
+    assert skipped.skip_container_formats == frozenset({'zip'})
+    assert isinstance(get_node(path), Archive)
+    assert get_node(path).skip_container_formats == frozenset()
+
+    member = get_node(path / 'dir' / 'game.bin', skip_container_formats=('zip',))
+    assert type(member) is Node
+    assert type(get_node(path / 'dir' / 'game.bin')) is ArchiveMemberFile
+
+    with pytest.raises(InvalidPath):
+        open_file(path / 'dir' / 'game.bin', skip_container_formats=('zip',))
+
+
+def test_get_node_skip_container_alias(tmp_path: Path) -> None:
+    '''Container formats MUST also be excluded by their aliases.'''
+    path = tmp_path / 'game.bin.gz'
+    path.write_bytes(gzip.compress(b'data'))
+
+    assert isinstance(get_node(path), CompressedFile)
+    assert type(get_node(path, skip_container_formats=('gz',))) is File
+
+
+def test_get_node_skip_container_propagates(tmp_path: Path) -> None:
+    '''Nodes returned by a node MUST be looked up with the container formats it was looked up with excluded.'''
+    path = tmp_path / 'set.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('inner.zip', b'')
+
+    directory = get_node(tmp_path, skip_container_formats=('zip',))
+    assert isinstance(directory, Directory)
+    assert tuple(map(type, directory.children)) == (File,)
+    assert get_node(path, skip_container_formats=('zip',)).parent is directory
+
+    member, = cast(Archive, get_node(path, skip_container_formats=('gzip',))).children
+    assert member.skip_container_formats == frozenset({'gzip'})
+    assert cast(ArchiveMemberFile, member).archive.skip_container_formats == frozenset({'gzip'})

@@ -39,7 +39,7 @@ from ...types.frozen import frozendict
 from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from pathlib import Path
 
     from ..node import CreateFlagValue
@@ -73,8 +73,8 @@ class Zip(
     # ZipFile serializes access to the shared archive file internally.
     _HANDLE_THREAD_SAFE: ClassVar[bool] = True
 
-    def __init__(self: Self, path: Path) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         with self._handle() as handle:
             self.__members = tuple(cast(zipfile.ZipFile, handle).namelist())

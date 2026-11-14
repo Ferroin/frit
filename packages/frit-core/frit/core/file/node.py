@@ -50,14 +50,14 @@ from ..types.info import InfoDict, ObjectInfo
 from ..util import PathFingerprint, copy_file_data, path_fingerprint
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping, Sequence
+    from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-_NODE_CACHE: Final[Cache[Path, tuple[Node, PathFingerprint]]] = Cache(maxsize=4096)
+_NODE_CACHE: Final[Cache[tuple[Path, frozenset[str]], tuple[Node, PathFingerprint]]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
 
 
@@ -84,9 +84,15 @@ class Node(ObjectInfo):
        methods and properties that return Node objects. Smaller numbers
        for the priority indicate the subclass being placed earlier in
        the search order. Subclasses with the same priority are searched
-       in the order they were defined.'''
+       in the order they were defined.
+
+       Each node records the container formats that were excluded when it
+       was looked up, as described for get_node(), and the nodes it
+       returns, such as its parent or children, are looked up with the
+       same exclusions.'''
     __slots__ = (
         '__path',
+        '__skip_container_formats',
     )
     __match_args__ = (
         'path',
@@ -95,12 +101,15 @@ class Node(ObjectInfo):
     def __init__(
         self: Self,
         path: Path | str,
-        /,
+        /, *,
+        skip_container_formats: Collection[str] = frozenset(),
     ) -> None:
         if isinstance(path, str):
             self.__path = Path(path)
         else:
             self.__path = path
+
+        self.__skip_container_formats = frozenset(skip_container_formats)
 
     def __repr__(self: Self) -> str:
         return f'{__name__}.Node(path={self.__path})'
@@ -190,9 +199,14 @@ class Node(ObjectInfo):
         return self.name
 
     @property
+    def skip_container_formats(self: Self) -> frozenset[str]:
+        '''The IDs and aliases of the container formats excluded when looking up this node and the nodes it returns.'''
+        return self.__skip_container_formats
+
+    @property
     def parent(self: Self) -> DirectoryBase:
         '''The parent of the current node.'''
-        return cast(DirectoryBase, get_node(self.__path.parent))
+        return cast(DirectoryBase, get_node(self.__path.parent, skip_container_formats=self.__skip_container_formats))
 
 
 class DirectoryBase(Node, ABC):
@@ -212,7 +226,7 @@ class Directory(DirectoryBase):
     @property
     def children(self: Self) -> Sequence[Node]:
         return tuple([
-            get_node(x) for x in self.path.iterdir()
+            get_node(x, skip_container_formats=self.skip_container_formats) for x in self.path.iterdir()
         ])
 
 
@@ -314,11 +328,11 @@ class Container(
     __slots__ = ()
     META: ClassVar[_ContainerMeta]
 
-    def __init__(self: Self, path: Path | str) -> None:
+    def __init__(self: Self, path: Path | str, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
         if not issubclass(self.__class__, (Archive, CompressedFile)):
             raise RuntimeError('Container cannot be subclassed directly')
 
-        super().__init__(path)
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
     @classmethod
     def __init_subclass__(
@@ -666,10 +680,10 @@ class Archive(
     )
     _HANDLE_THREAD_SAFE: ClassVar[bool] = False
 
-    def __init__(self: Self, path: Path | str, *args: Any) -> None:
+    def __init__(self: Self, path: Path | str, *args: Any, skip_container_formats: Collection[str] = frozenset()) -> None:
         self.__handle: _ArchiveHandle | None = None
         self.__handle_lock = Lock()
-        super().__init__(path, *args)
+        super().__init__(path, *args, skip_container_formats=skip_container_formats)
 
     def _open_handle(self: Self) -> object:
         '''Open a new backend handle for the archive.
@@ -806,7 +820,7 @@ class Archive(
             if parts:
                 paths[directory / parts[0]] = None
 
-        return tuple(map(get_node, paths))
+        return tuple(get_node(x, skip_container_formats=self.skip_container_formats) for x in paths)
 
 
 class WritableArchive[AT](
@@ -943,11 +957,12 @@ class ArchiveMemberBase(Node, ABC):
     def __init__(
         self: Self,
         path: Path,
-        /,
+        /, *,
+        skip_container_formats: Collection[str] = frozenset(),
     ) -> None:
-        super().__init__(path)
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
-        archive = self._get_archive(path)
+        archive = self._get_archive(path, skip_container_formats)
 
         if archive is None:
             raise ValueError('Path is not within a parent archive.')
@@ -960,12 +975,16 @@ class ArchiveMemberBase(Node, ABC):
         return str(path.relative_to(archive.path))
 
     @classmethod
-    def _get_archive(cls: type[ArchiveMemberBase], path: Path) -> Archive | None:
-        '''Get the archive the specified path is part of.'''
+    def _get_archive(cls: type[ArchiveMemberBase], path: Path, skip_container_formats: Collection[str] = frozenset()) -> Archive | None:
+        '''Get the archive the specified path is part of.
+
+           Files in container formats with their ID or an alias listed in
+           `skip_container_formats` are not treated as archives, so a
+           path within one is not part of any archive.'''
         if path.exists():
             return None
 
-        parent = get_node(path.parent)
+        parent = get_node(path.parent, skip_container_formats=skip_container_formats)
         last_parent = None
 
         while parent is not last_parent:
@@ -1025,60 +1044,71 @@ N = TypeVar('N', bound=Node)
 
 
 @overload
-def get_node(path: Path, node_type: None = None) -> Node: ...
+def get_node(path: Path, node_type: None = None, *, skip_container_formats: Collection[str] = frozenset()) -> Node: ...
 
 
 @overload
-def get_node(path: Path, node_type: type[N]) -> N: ...
+def get_node(path: Path, node_type: type[N], *, skip_container_formats: Collection[str] = frozenset()) -> N: ...
 
 
-def get_node(path: Path, node_type: type[N] | None = None) -> N | Node:
+def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_formats: Collection[str] = frozenset()) -> N | Node:
     '''Get the Node object representing the given path.
 
-       Nodes are cached, and a cached Node is reused only while the
-       on-disk state it was created from appears unchanged, as described
-       for frit.core.util.path_fingerprint().'''
+       Container formats with their ID or an alias listed in
+       `skip_container_formats` are never used: a file in such a format
+       is represented as a plain File, and a path within one does not
+       exist, just like a path within any other regular file. The
+       returned Node records these exclusions, and applies them to the
+       nodes it looks up in turn.
+
+       Nodes are cached separately for each set of excluded formats, and
+       a cached Node is reused only while the on-disk state it was
+       created from appears unchanged, as described for
+       frit.core.util.path_fingerprint().'''
+    skip = frozenset(skip_container_formats)
+    key = (path, skip)
+
     with _node_lock(path):
         fingerprint = path_fingerprint(path)
-        cached = _NODE_CACHE.get(path, None)
+        cached = _NODE_CACHE.get(key, None)
         ret = cached[0] if cached is not None and cached[1] == fingerprint else None
 
         if ret is not None:
             if node_type is not None and not isinstance(ret, node_type):
                 raise ValueError(f'Invalid node type for path {path}')
         elif node_type is not None:
-            ret = node_type(path)
+            ret = node_type(path, skip_container_formats=skip)
         elif path.is_dir():
-            ret = Directory(path)
+            ret = Directory(path, skip_container_formats=skip)
         elif path.is_file():
-            fmts = CONTAINER_REGISTRY.detect_format(path)
+            fmts = CONTAINER_REGISTRY.detect_format(path, skip_formats=skip)
 
             if fmts:
                 fmt, match = fmts[0]
 
                 if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH:
-                    ret = fmt(path)
+                    ret = fmt(path, skip_container_formats=skip)
 
             if ret is None:
-                ret = File(path)
+                ret = File(path, skip_container_formats=skip)
         elif not path.exists():
-            archive = ArchiveMemberBase._get_archive(path)
+            archive = ArchiveMemberBase._get_archive(path, skip)
 
             if archive is not None:
                 members = archive.members
                 member_path = ArchiveMemberBase._member_path(path, archive)
 
                 if member_path in members:
-                    ret = ArchiveMemberFile(path)
+                    ret = ArchiveMemberFile(path, skip_container_formats=skip)
                 elif any(Path(member_path) == Path(x) or Path(member_path) in Path(x).parents for x in members):
-                    ret = ArchiveMemberDirectory(path)
+                    ret = ArchiveMemberDirectory(path, skip_container_formats=skip)
                 else:
                     raise ValueError('Path does not exist within archive.')
 
         if ret is None:
-            ret = Node(path)
+            ret = Node(path, skip_container_formats=skip)
 
-        _NODE_CACHE[path] = (ret, fingerprint)
+        _NODE_CACHE[key] = (ret, fingerprint)
 
         return ret
 

@@ -23,6 +23,7 @@ from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionR
 from .util import has_extension
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from typing import Any, Final, Self
 
     from .file import FileObjectInfo
@@ -58,8 +59,12 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
         return sorted(self._formats.values(), key=lambda x: (not x.META.multi_file, x.META.priority))
 
     def match(self: Self, fmt: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
-        '''Check a file against one format, scanning the members of archives for single-file formats.'''
-        archive = _archive(file)
+        '''Check a file against one format, scanning the members of archives for single-file formats.
+
+           Container formats listed in the `skip_container_formats`
+           keyword argument are excluded when checking whether the file
+           is an archive, as described for frit.core.file.node.get_node().'''
+        archive = _archive(file, kwargs.get('skip_container_formats', ()))
 
         if archive is None or fmt.META.multi_file:
             return fmt.file_match(file, *args, **kwargs)
@@ -145,12 +150,12 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
         return best
 
 
-def _archive(file: Path | FileObjectInfo) -> Archive | None:
+def _archive(file: Path | FileObjectInfo, skip_container_formats: Collection[str] = ()) -> Archive | None:
     '''Return the archive a path refers to as a whole, or None if it does not refer to one.'''
     # Imported here because frit.core.file depends on this module.
     from .file.node import Archive, get_node
 
-    node = get_node(file) if isinstance(file, Path) else file.node
+    node = get_node(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file.node
 
     return node if isinstance(node, Archive) else None
 

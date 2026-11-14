@@ -51,13 +51,14 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-type FileSource = tuple[Path, PathFingerprint, tuple[str | Path | patch.Patch, ...], bool, frozenset[str]]
+type FileSource = tuple[Path, PathFingerprint, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str]]
 '''Identifies the data presented by a file object returned by open_file().
 
    This consists of the full path that was opened, the fingerprint of
    its on-disk state when it was opened as described for
    frit.core.util.path_fingerprint(), the patches requested, whether
-   autopatching was requested, and the patch formats excluded. Two file objects with equal sources
+   autopatching was requested, the patch formats excluded, and the
+   container formats excluded. Two file objects with equal sources
    present the same data, so a source can be used as a key for caching
    values computed from the data.'''
 
@@ -313,7 +314,7 @@ def file_source(file: object) -> FileSource | None:
             return None
 
 
-type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str]]
+type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str]]
 _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
     tuple[_OpenFileState, Node],
@@ -334,6 +335,7 @@ def open_file(
     patches: Sequence[str | Path | patch.Patch] = (),
     autopatch: bool = False,
     skip_patch_formats: Collection[str] = (),
+    skip_container_formats: Collection[str] = (),
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
@@ -348,13 +350,20 @@ def open_file(
        `skip_patch_formats` are never used: softpatch files that would
        be autopatched in such a format are treated as if they did not
        exist, and patch files given by path are not detected as such a
-       format.'''
+       format.
+
+       Container formats with their ID or an alias listed in
+       `skip_container_formats` are never used, as described for
+       frit.core.file.node.get_node(), both for the file itself and for
+       patch files given by path.'''
     skip = frozenset(skip_patch_formats)
+    skip_containers = frozenset(skip_container_formats)
     key = (
         filename,
         tuple(patches),
         autopatch,
         skip,
+        skip_containers,
     )
 
     with __of_lock(key):
@@ -369,7 +378,7 @@ def open_file(
                 with contextlib.suppress(KeyError):
                     del _OPEN_FILE_CACHE[key]
 
-        node = get_node(filename)
+        node = get_node(filename, skip_container_formats=skip_containers)
         fingerprint = path_fingerprint(filename)
 
         if isinstance(node, FileBase):
@@ -392,7 +401,7 @@ def open_file(
                             p = Path(p)
 
                         # Patches copy their data, so the patch file is only needed while loading.
-                        with open_file(p, autopatch=False) as foi:
+                        with open_file(p, autopatch=False, skip_container_formats=skip_containers) as foi:
                             match patch.REGISTRY.detect_format(foi, skip_formats=skip):
                                 case []:
                                     raise SoftPatchFailed(f'Could not determine format of {p} patch file')
@@ -415,8 +424,8 @@ def open_file(
             file=patched,
             unpatched_file=file,
             patches=applied_patches,
-            source=(filename, fingerprint, tuple(patches), autopatch, skip),
-            unpatched_source=(filename, fingerprint, (), False, frozenset()),
+            source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
+            unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),
         )
         ret = _new_info(state, filename, node)
         _OPEN_FILE_CACHE[key] = (state, node)

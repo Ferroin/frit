@@ -209,3 +209,15 @@ def test_load_patch_fresh(tmp_path: Path) -> None:
             second.apply(cast('RWBinaryFile', data))
 
     assert target.read_bytes() == b'XYZ'
+
+
+def test_candidates_skip_container_formats(tmp_path: Path) -> None:
+    '''Excluded container formats MUST NOT be used to find the name softpatch files are found by.'''
+    rom = tmp_path / 'game.sfc.gz'
+    rom.write_bytes(gzip.compress(b'data'))
+    (tmp_path / 'game.ips').touch()
+    (tmp_path / 'game.sfc.ips').touch()
+
+    assert get_autopatches(rom) == (tmp_path / 'game.ips',)
+    assert get_autopatches(rom, skip_container_formats=('gzip',)) == (tmp_path / 'game.sfc.ips',)
+    assert autopatch_candidates(rom, skip_container_formats=('gz',)) == (((tmp_path / 'game.sfc.ips', IPSPatch),),)

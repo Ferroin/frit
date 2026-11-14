@@ -187,3 +187,14 @@ def test_match(multi_file: bool, tmp_path: Path) -> None:
         assert registry.match(fmt, opened) == FormatMatch.POSSIBLE_MATCH
 
     assert _checked(fmt)[:2] == [plain, archive.path if multi_file else archive.path / 'a.aa']
+
+
+def test_match_skip_container_formats(tmp_path: Path) -> None:
+    '''Files in excluded container formats MUST be checked directly instead of being scanned as archives.'''
+    registry = ROMAutodetectionRegistry()
+    fmt = _fake('fmt', frozenset({'.aa'}), matches={'a.aa': FormatMatch.FULL_MATCH})
+    registry.register(fmt)
+    archive = _archive(tmp_path / 'set.zip', ('a.aa',))
+
+    assert registry.match(fmt, archive.path, skip_container_formats=('zip',)) == FormatMatch.NO_MATCH
+    assert _checked(fmt) == [archive.path]

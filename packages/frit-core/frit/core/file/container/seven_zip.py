@@ -32,7 +32,7 @@ from ..tempfile import SpooledCompressedTempFile
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from pathlib import Path
 
 
@@ -102,8 +102,8 @@ class SevenZip(
         '__names',
     )
 
-    def __init__(self: Self, path: Path) -> None:
-        super().__init__(path)
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
 
         with self._handle() as handle:
             # py7zr lists directories without the trailing slash used by other

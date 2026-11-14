@@ -14,13 +14,18 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom',
     'frit.core.types.format',
+    'gzip',
     'pytest',
     'shutil',
     'typing',
+    'zipfile',
 )
+
+import gzip
 
 from shutil import copyfile
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 import pytest
 
@@ -130,3 +135,24 @@ def test_size_mismatch_match(size: int, product: bytes, expected: FormatMatch, t
 def test_size_mismatch_ranking() -> None:
     '''SIZE_MISMATCH MUST rank above partial structure matches and below full structure matches.'''
     assert FormatMatch.PARTIAL_STRUCTURE_MATCH < FormatMatch.SIZE_MISMATCH < FormatMatch.STRUCTURE_MATCH < FormatMatch.FULL_MATCH
+
+
+def test_skip_container_formats(tmp_path: Path) -> None:
+    '''Excluded container formats MUST NOT be used when detecting or loading a ROM.'''
+    compressed = tmp_path / 'game.a26.gz'
+    compressed.write_bytes(gzip.compress(bytes(4096)))
+    archive = tmp_path / 'set.zip'
+
+    with ZipFile(archive, 'w') as output:
+        output.writestr('game.a26', bytes(4096))
+
+    assert Atari2600.file_match(compressed) == FormatMatch.EXTENSION_MATCH
+    assert Atari2600.file_match(compressed, skip_container_formats=('gz',)) == FormatMatch.NO_MATCH
+    assert FORMAT_REGISTRY.detect_format(archive, formats=('atari-2600',)) == [(Atari2600, FormatMatch.EXTENSION_MATCH)]
+    assert FORMAT_REGISTRY.detect_format(archive, formats=('atari-2600',), skip_container_formats=('zip',)) == []
+
+    rom = Atari2600(compressed, skip_container_formats=('gzip',))
+    assert rom.skip_container_formats == frozenset({'gzip'})
+    assert rom['raw'].read() == compressed.read_bytes()
+    assert Atari2600(archive).path == archive / 'game.a26'
+    assert Atari2600(archive, skip_container_formats=('zip',)).path == archive
