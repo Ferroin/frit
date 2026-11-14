@@ -102,6 +102,8 @@ The repository is a uv workspace containing independently publishable distributi
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
 - Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or `frit.cli`.
 - Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than `frit.core`.
+- Configuration that is specific to a particular frontend MUST be placed in a section of the `frit.config` configuration named after that
+  frontend, such as `cli` for `frit.cli`.
 - Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a dependency on
   `frit-config`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all distributions.
