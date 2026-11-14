@@ -34,7 +34,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-cli`](./packages/frit-cli/) provides the `frit.cli` Python package and the `frit` command-line tool, and
   depends on `frit-core` and `frit-config`.
 - [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
-  parsing for the command-line tool and future frontends.
+  parsing for the command-line tool and future frontends, and depends on `frit-core`.
 - [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an optional
   native extension with libarchive bindings that `frit-core` uses for additional archive format support.
 - [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native

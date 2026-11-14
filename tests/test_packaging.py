@@ -42,3 +42,8 @@ def test_shared_version() -> None:
 def test_cli_requires_matching_core() -> None:
     '''The CLI distribution MUST depend on the release of the core distribution with the same version.'''
     assert f'frit-core=={VERSION}' in project_metadata('frit-cli')['dependencies']
+
+
+def test_config_requires_matching_core() -> None:
+    '''The configuration distribution MUST depend on the release of the core distribution with the same version.'''
+    assert f'frit-core=={VERSION}' in project_metadata('frit-config')['dependencies']

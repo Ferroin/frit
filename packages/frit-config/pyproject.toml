@@ -3,7 +3,7 @@
 
 [project]
 name = "frit-config"
-# The version MUST match the version of frit-core.
+# The version MUST match the version of frit-core, including in the frit-core dependency below.
 version = "0.0.1"
 description = "Ferroin's ROM Indexing Tool (configuration handling)"
 authors = [
@@ -19,6 +19,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
+    "frit-core==0.0.1",
     "platformdirs ~=4.14.5",
     "pydantic ~=2.14.3",
     "pyyaml ~=6.0.3",
@@ -26,6 +27,9 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/Ferroin/frit/"
+
+[tool.uv.sources]
+frit-core = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
