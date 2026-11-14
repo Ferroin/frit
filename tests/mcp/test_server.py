@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.mcp server creation and tool registration.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'anyio',
+    'frit.config',
+    'frit.mcp.server',
+    'mcp.server.mcpserver.exceptions',
+    'mcp.types',
+    'pytest',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
+import anyio
+import pytest
+
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+
+from frit.config import Config
+from frit.mcp.server import create_server
+
+if TYPE_CHECKING:
+    from typing import Final
+
+_ALL_TOOL_NAMES: Final = frozenset({
+    'rom_format_list',
+    'rom_format_info',
+    'rom_format_detect',
+    'rom_info_dump',
+    'patch_format_list',
+    'patch_format_info',
+    'patch_format_detect',
+    'patch_info',
+    'container_format_list',
+    'container_format_info',
+    'container_format_detect',
+    'container_info',
+})
+
+
+def test_create_server_defaults() -> None:
+    '''create_server MUST register all 12 default tools when none are disabled.'''
+    server = create_server()
+    registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    assert registered_tools == _ALL_TOOL_NAMES
+
+
+def test_create_server_disabled_tools() -> None:
+    '''create_server MUST NOT register tools listed in disabled_tools.'''
+    disabled = ('rom_info_dump', 'patch_info', 'container_info')
+    config = Config.model_validate({
+        'version': 0,
+        'mcp': {
+            'disabled-tools': list(disabled),
+        },
+    })
+    server = create_server(config)
+    registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    assert registered_tools == _ALL_TOOL_NAMES - frozenset(disabled)
+
+
+def test_server_call_tool() -> None:
+    '''server.call_tool MUST execute registered tools and raise ToolError for unknown ones.'''
+    server = create_server()
+
+    async def _test() -> None:
+        result = await server.call_tool('rom_format_list', {'aliases': False})
+        assert isinstance(result, CallToolResult)
+        assert not result.is_error
+        assert result.structured_content is not None
+        assert 'result' in result.structured_content
+
+        with pytest.raises(ToolError):
+            await server.call_tool('unknown_tool', {})
+
+    anyio.run(_test)

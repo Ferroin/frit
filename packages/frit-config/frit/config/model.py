@@ -105,6 +105,21 @@ class ExcludeFormatsConfig(_Model):
         return _canonical_ids(value, (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases), 'container')
 
 
+class MCPConfig(_Model):
+    '''Configuration specific to the frit MCP server frontend.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    #: Tools to disable, by name. Written as `disabled-tools` in configuration files.
+    disabled_tools: tuple[str, ...] = Field(default=(), alias='disabled-tools')
+    #: Default transport: 'stdio' or 'http'.
+    transport: Literal['stdio', 'http'] = 'stdio'
+    #: Host for HTTP transport.
+    host: str = '127.0.0.1'
+    #: Port for HTTP transport.
+    port: int = 8000
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
@@ -113,6 +128,8 @@ class Config(_Model):
     logging: LoggingConfig = LoggingConfig()
     #: Formats to never use. Written as `exclude-formats` in configuration files.
     exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
+    #: MCP frontend configuration.
+    mcp: MCPConfig | None = None
 
     @field_validator('version', mode='before')
     @classmethod

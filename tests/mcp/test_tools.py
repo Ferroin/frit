@@ -1,0 +1,390 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.mcp tool implementations.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'base64',
+    'frit.config',
+    'frit.mcp.tools',
+    'io',
+    'mcp.server.mcpserver.exceptions',
+    'pytest',
+    'typing',
+    'zipfile',
+)
+
+import base64
+import io
+import zipfile
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from mcp.server.mcpserver.exceptions import ToolError
+
+from frit.config import Config
+from frit.mcp.tools import _decode_data, _safe_filename, _sanitize_paths, create_tools
+
+if TYPE_CHECKING:
+    from typing import Final
+
+
+def _lynx_rom_bytes() -> bytes:
+    '''Create minimal synthetic Atari Lynx LNX ROM bytes.'''
+    raw = bytearray(0x40)
+    raw[0:0x4] = b'LYNX'
+    raw[0x4:0x6] = (0x100).to_bytes(2, 'little')
+    raw[0x6:0x8] = (0).to_bytes(2, 'little')
+    raw[0x8:0xa] = (1).to_bytes(2, 'little')
+    return bytes(raw) + bytes(0x100 * 256)
+
+
+def _ips_patch_bytes() -> bytes:
+    '''Create minimal synthetic IPS patch bytes.'''
+    return b'PATCH\x00\x00\x02\x00\x02XYEOF'
+
+
+def _zip_container_bytes() -> bytes:
+    '''Create minimal synthetic ZIP archive bytes.'''
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as zf:
+        zf.writestr('test.txt', b'test data')
+    return buf.getvalue()
+
+
+def test_decode_data() -> None:
+    '''_decode_data MUST decode valid base64 and reject invalid base64.'''
+    raw = b'hello world'
+    encoded = base64.b64encode(raw).decode('ascii')
+    assert _decode_data(encoded) == raw
+
+    with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
+        _decode_data('invalid!base64!!')
+
+
+def test_safe_filename() -> None:
+    '''_safe_filename MUST extract basename and reject empty names.'''
+    assert _safe_filename('test.bin') == 'test.bin'
+    assert _safe_filename('/path/to/game.nes') == 'game.nes'
+    assert _safe_filename('../../secret.rom') == 'secret.rom'
+
+    with pytest.raises(ToolError, match='A valid, non-empty filename must be specified'):
+        _safe_filename('')
+
+    with pytest.raises(ToolError, match='A valid, non-empty filename must be specified'):
+        _safe_filename('   ')
+
+
+def test_sanitize_paths() -> None:
+    '''_sanitize_paths MUST replace path strings with the client filename.'''
+    data = {
+        'path': '/tmp/temporary/file.rom',
+        'sub': [{'path': '/tmp/temporary/file.rom', 'other': 123}],
+        'name': 'file.rom',
+    }
+    sanitized = _sanitize_paths(data, 'client.rom')
+    assert sanitized['path'] == 'client.rom'
+    assert sanitized['sub'][0]['path'] == 'client.rom'
+    assert sanitized['name'] == 'file.rom'
+
+
+def test_rom_format_list() -> None:
+    '''rom_format_list MUST return supported ROM formats, including aliases if requested.'''
+    tools = create_tools(Config(version=0))
+    res_no_aliases = tools['rom_format_list'](aliases=False)['result']
+    assert isinstance(res_no_aliases, list)
+    assert 'atari-lynx-lnx' in res_no_aliases
+
+    res_aliases = tools['rom_format_list'](aliases=True)['result']
+    assert isinstance(res_aliases, list)
+    assert len(res_aliases) >= len(res_no_aliases)
+
+
+def test_rom_format_info() -> None:
+    '''rom_format_info MUST return metadata for valid format IDs and raise ToolError for invalid ones.'''
+    tools = create_tools(Config(version=0))
+    info = tools['rom_format_info'](format_id='atari-lynx-lnx')['result']
+    assert isinstance(info, dict)
+    assert info['id'] == 'atari-lynx-lnx'
+
+    with pytest.raises(ToolError, match='is not a recognized ROM format ID'):
+        tools['rom_format_info'](format_id='nonexistent_rom_format')
+
+
+def test_rom_format_detect() -> None:
+    '''rom_format_detect MUST detect valid ROM formats and honor exclusion filters.'''
+    tools = create_tools(Config(version=0))
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+
+    res = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
+    assert 'atari-lynx-lnx' in res
+    assert res['atari-lynx-lnx']['match'] == 'FULL_MATCH'
+
+    res_filtered = tools['rom_format_detect'](
+        data=rom_data,
+        filename='game.lnx',
+        exclude_rom_formats=['atari-lynx-lnx'],
+    )['result']
+    assert 'atari-lynx-lnx' not in res_filtered
+
+    res_unknown = tools['rom_format_detect'](
+        data=base64.b64encode(b'not a rom file').decode('ascii'),
+        filename='unknown.bin',
+    )['result']
+    assert res_unknown == {}
+
+
+def test_rom_info_dump() -> None:
+    '''rom_info_dump MUST dump metadata with sanitized paths and reject invalid requests.'''
+    tools = create_tools(Config(version=0))
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+
+    res = tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']
+    assert isinstance(res, dict)
+    assert res['path'] == 'game.lnx'
+
+    res_explicit = tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')['result']
+    assert res_explicit['path'] == 'game.lnx'
+
+    with pytest.raises(ToolError, match='is not a recognized ROM format ID'):
+        tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='bogus_format')
+
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['rom_info_dump'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
+
+
+def test_patch_format_list() -> None:
+    '''patch_format_list MUST return supported patch formats.'''
+    tools = create_tools(Config(version=0))
+    res = tools['patch_format_list'](aliases=False)['result']
+    assert 'ips' in res
+
+    res_aliases = tools['patch_format_list'](aliases=True)['result']
+    assert 'ips' in res_aliases
+
+
+def test_patch_format_info() -> None:
+    '''patch_format_info MUST return patch format metadata or raise ToolError.'''
+    tools = create_tools(Config(version=0))
+    info = tools['patch_format_info'](format_id='ips')['result']
+    assert info['id'] == 'ips'
+
+    with pytest.raises(ToolError, match='is not a recognized patch format ID'):
+        tools['patch_format_info'](format_id='bogus_patch_format')
+
+
+def test_patch_format_detect() -> None:
+    '''patch_format_detect MUST detect patch formats and honor exclusion filters.'''
+    tools = create_tools(Config(version=0))
+    patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
+
+    res = tools['patch_format_detect'](data=patch_data, filename='patch.ips')['result']
+    assert 'ips' in res
+
+    res_excluded = tools['patch_format_detect'](
+        data=patch_data,
+        filename='patch.ips',
+        exclude_patch_formats=['ips'],
+    )['result']
+    assert 'ips' not in res_excluded
+
+
+def test_patch_info() -> None:
+    '''patch_info MUST dump patch metadata and reject invalid formats.'''
+    tools = create_tools(Config(version=0))
+    patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
+
+    res = tools['patch_info'](data=patch_data, filename='patch.ips')['result']
+    assert isinstance(res, dict)
+    assert res['name'] == 'patch.ips'
+    assert res['format'] == 'IPS Patch'
+
+    res_explicit = tools['patch_info'](data=patch_data, filename='patch.ips', format='ips')['result']
+    assert res_explicit['name'] == 'patch.ips'
+    assert res_explicit['format'] == 'IPS Patch'
+
+    with pytest.raises(ToolError, match='is not a recognized patch format ID'):
+        tools['patch_info'](data=patch_data, filename='patch.ips', format='bogus')
+
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['patch_info'](data=base64.b64encode(b'not a patch').decode('ascii'), filename='bad.ips')
+
+
+def test_container_format_list() -> None:
+    '''container_format_list MUST return supported container formats.'''
+    tools = create_tools(Config(version=0))
+    res = tools['container_format_list'](aliases=False)['result']
+    assert 'zip' in res
+
+    res_aliases = tools['container_format_list'](aliases=True)['result']
+    assert 'zip' in res_aliases
+
+
+def test_container_format_info() -> None:
+    '''container_format_info MUST return container format metadata or raise ToolError.'''
+    tools = create_tools(Config(version=0))
+    info = tools['container_format_info'](format_id='zip')['result']
+    assert info['id'] == 'zip'
+
+    with pytest.raises(ToolError, match='is not a recognized container format ID'):
+        tools['container_format_info'](format_id='bogus_container_format')
+
+
+def test_container_format_detect() -> None:
+    '''container_format_detect MUST detect container formats and honor exclusion filters.'''
+    tools = create_tools(Config(version=0))
+    container_data = base64.b64encode(_zip_container_bytes()).decode('ascii')
+
+    res = tools['container_format_detect'](data=container_data, filename='test.zip')['result']
+    assert 'zip' in res
+
+    res_excluded = tools['container_format_detect'](
+        data=container_data,
+        filename='test.zip',
+        exclude_container_formats=['zip'],
+    )['result']
+    assert 'zip' not in res_excluded
+
+
+def test_container_info() -> None:
+    '''container_info MUST dump container metadata and reject invalid formats.'''
+    tools = create_tools(Config(version=0))
+    container_data = base64.b64encode(_zip_container_bytes()).decode('ascii')
+
+    res = tools['container_info'](data=container_data, filename='test.zip')['result']
+    assert isinstance(res, dict)
+    assert res['path'] == 'test.zip'
+    assert res['format'] == 'zip'
+
+    res_explicit = tools['container_info'](data=container_data, filename='test.zip', format='zip')['result']
+    assert res_explicit['path'] == 'test.zip'
+    assert res_explicit['format'] == 'zip'
+
+    with pytest.raises(ToolError, match='is not a recognized container format ID'):
+        tools['container_info'](data=container_data, filename='test.zip', format='bogus')
+
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['container_info'](data=base64.b64encode(b'not a container').decode('ascii'), filename='bad.unknown')
+
+    with pytest.raises(ToolError, match='Parsing bad.zip as zip container failed'):
+        tools['container_info'](data=base64.b64encode(b'not a container').decode('ascii'), filename='bad.zip')
+
+
+def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tools MUST handle OSError, FRITException, and ambiguous detection results gracefully.'''
+    from frit.core.file.container import REGISTRY as C_REG
+    from frit.core.file.patch import REGISTRY as P_REG
+    from frit.core.registry import FORMAT_REGISTRY as R_REG
+    from frit.core.types.exceptions import FRITException
+    from frit.core.types.format import FormatMatch
+
+    tools = create_tools(Config(version=0))
+    dummy_b64 = base64.b64encode(b'dummy data').decode('ascii')
+
+    # rom_format_detect OSError
+    monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('disk read error')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['rom_format_detect'](data=dummy_b64, filename='game.rom')
+
+    # rom_info_dump explicit format errors
+    fmt_mock = R_REG['atari-lynx-lnx']
+    monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(FRITException('parse error')))
+    with pytest.raises(ToolError, match='Parsing game.lnx as atari-lynx-lnx ROM failed'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
+
+    monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('read error')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
+
+    # rom_info_dump autodetection errors
+    monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('io error')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+
+    monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: [(fmt_mock, FormatMatch.FULL_MATCH)])
+    monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(FRITException('parse err')))
+    with pytest.raises(ToolError, match='Parsing game.rom as atari-lynx-lnx ROM failed'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+
+    monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('io err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+
+    monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: [
+        (fmt_mock, FormatMatch.FULL_MATCH),
+        (fmt_mock, FormatMatch.FULL_MATCH),
+    ])
+    with pytest.raises(ToolError, match='Multiple ROM formats detected'):
+        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+
+    # patch_format_detect OSError
+    monkeypatch.setattr(type(P_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('patch io err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['patch_format_detect'](data=dummy_b64, filename='patch.ips')
+
+    # patch_info explicit errors
+    p_mock = P_REG['ips']
+    monkeypatch.setattr(p_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('p io')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips', format='ips')
+
+    monkeypatch.setattr(p_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(ValueError('bad patch')))
+    with pytest.raises(ToolError, match='Parsing patch.ips as ips patch failed'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips', format='ips')
+
+    # patch_info autodetect errors
+    monkeypatch.setattr(type(P_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('autodetect err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips')
+
+    monkeypatch.setattr(type(P_REG), 'detect_format', lambda *args, **kwargs: [(p_mock, FormatMatch.FULL_MATCH)])
+    monkeypatch.setattr(p_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('p io 2')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips')
+
+    monkeypatch.setattr(p_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(ValueError('p val 2')))
+    with pytest.raises(ToolError, match='Parsing patch.ips as ips patch failed'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips')
+
+    monkeypatch.setattr(type(P_REG), 'detect_format', lambda *args, **kwargs: [
+        (p_mock, FormatMatch.FULL_MATCH),
+        (p_mock, FormatMatch.FULL_MATCH),
+    ])
+    with pytest.raises(ToolError, match='Multiple patch formats detected'):
+        tools['patch_info'](data=dummy_b64, filename='patch.ips')
+
+    # container_format_detect OSError
+    monkeypatch.setattr(type(C_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('c detect err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['container_format_detect'](data=dummy_b64, filename='cont.zip')
+
+    # container_info explicit errors
+    c_mock = C_REG['zip']
+    monkeypatch.setattr(c_mock, 'check_structure', lambda path: False)
+    with pytest.raises(ToolError, match='Parsing cont.zip as zip container failed'):
+        tools['container_info'](data=dummy_b64, filename='cont.zip', format='zip')
+
+    monkeypatch.setattr(c_mock, 'check_structure', lambda path: (_ for _ in ()).throw(RuntimeError('struct crash')))
+    with pytest.raises(ToolError, match='Parsing cont.zip as zip container failed'):
+        tools['container_info'](data=dummy_b64, filename='cont.zip', format='zip')
+
+    # container_info autodetect errors
+    monkeypatch.setattr(type(C_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('c auto err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['container_info'](data=dummy_b64, filename='cont.zip')
+
+    monkeypatch.setattr(type(C_REG), 'detect_format', lambda *args, **kwargs: [(c_mock, FormatMatch.FULL_MATCH)])
+    monkeypatch.setattr(c_mock, 'check_structure', lambda path: (_ for _ in ()).throw(RuntimeError('crash')))
+    with pytest.raises(ToolError, match='Parsing cont.zip as zip container failed'):
+        tools['container_info'](data=dummy_b64, filename='cont.zip')
+
+    monkeypatch.setattr(type(C_REG), 'detect_format', lambda *args, **kwargs: [
+        (c_mock, FormatMatch.FULL_MATCH),
+        (c_mock, FormatMatch.FULL_MATCH),
+    ])
+    with pytest.raises(ToolError, match='Multiple container formats detected'):
+        tools['container_info'](data=dummy_b64, filename='cont.zip')

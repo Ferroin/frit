@@ -25,6 +25,13 @@ package/config:
               - packages/frit-config/**
               - tests/config/**
 
+package/mcp:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-mcp/**
+              - tests/mcp/**
+
 package/native/archive:
   - any:
       - changed-files:

@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-mcp"
+# The version MUST match the version of frit-core, including in the frit-core and frit-config dependencies below.
+version = "0.0.1"
+description = "Ferroin's ROM Indexing Tool (MCP server interface)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md"]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+    "click~=8.5.1",
+    "frit-config==0.0.1",
+    "frit-core==0.0.1",
+    "mcp (>=1.0.0)",
+    "starlette",
+    "uvicorn",
+]
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[project.scripts]
+frit-mcp = "frit.mcp.__main__:main"
+
+[tool.uv.sources]
+frit-config = { workspace = true }
+frit-core = { workspace = true }
+
+[tool.uv.build-backend]
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+module-name = "frit.mcp"
+module-root = ""
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

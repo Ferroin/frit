@@ -34,9 +34,11 @@ def project_metadata(name: str) -> dict[str, Any]:
 
 
 def test_shared_version() -> None:
-    '''Both distributions MUST use the version reported by frit.core.version.'''
+    '''All distributions MUST use the version reported by frit.core.version.'''
     assert project_metadata('frit-core')['version'] == VERSION
     assert project_metadata('frit-cli')['version'] == VERSION
+    assert project_metadata('frit-config')['version'] == VERSION
+    assert project_metadata('frit-mcp')['version'] == VERSION
 
 
 def test_cli_requires_matching_core() -> None:
@@ -47,3 +49,10 @@ def test_cli_requires_matching_core() -> None:
 def test_config_requires_matching_core() -> None:
     '''The configuration distribution MUST depend on the release of the core distribution with the same version.'''
     assert f'frit-core=={VERSION}' in project_metadata('frit-config')['dependencies']
+
+
+def test_mcp_requires_matching_core_and_config() -> None:
+    '''The MCP distribution MUST depend on the release of the core and config distributions with the same version.'''
+    dependencies = project_metadata('frit-mcp')['dependencies']
+    assert f'frit-core=={VERSION}' in dependencies
+    assert f'frit-config=={VERSION}' in dependencies

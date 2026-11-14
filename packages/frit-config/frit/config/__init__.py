@@ -21,7 +21,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-from .model import Config, ExcludeFormatsConfig, LoggingConfig, LogLevel
+from .model import Config, ExcludeFormatsConfig, LoggingConfig, LogLevel, MCPConfig
 
 if TYPE_CHECKING:
     from typing import Final
@@ -33,6 +33,7 @@ __all__: Final = (
     'ExcludeFormatsConfig',
     'LogLevel',
     'LoggingConfig',
+    'MCPConfig',
     'config_dir',
     'find_config_file',
     'load_config',

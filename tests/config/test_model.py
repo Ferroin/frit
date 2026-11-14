@@ -20,7 +20,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from frit.config.model import BASE_DIR_KEY, Config, ExcludeFormatsConfig, LoggingConfig
+from frit.config.model import BASE_DIR_KEY, Config, ExcludeFormatsConfig, LoggingConfig, MCPConfig
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +31,7 @@ def test_defaults() -> None:
     config = Config.model_validate({'version': 0})
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=())
+    assert config.mcp is None
 
 
 @pytest.mark.parametrize('data', (
@@ -125,3 +126,41 @@ def test_exclude_formats_dump() -> None:
     data = config.model_dump(mode='json')
     assert data['exclude-formats'] == {'rom': [], 'patch': ['ips'], 'container': []}
     assert Config.model_validate(data) == config
+
+
+def test_mcp_config() -> None:
+    '''The `mcp` section MUST accept `disabled-tools`, `transport`, `host`, and `port`.'''
+    config = Config.model_validate({
+        'version': 0,
+        'mcp': {
+            'disabled-tools': ['rom_info_dump', 'patch_info'],
+            'transport': 'http',
+            'host': '0.0.0.0',
+            'port': 9000,
+        },
+    })
+    assert config.mcp == MCPConfig.model_validate({
+        'disabled-tools': ['rom_info_dump', 'patch_info'],
+        'transport': 'http',
+        'host': '0.0.0.0',
+        'port': 9000,
+    })
+    data = config.model_dump(mode='json')
+    assert data['mcp'] == {
+        'disabled-tools': ['rom_info_dump', 'patch_info'],
+        'transport': 'http',
+        'host': '0.0.0.0',
+        'port': 9000,
+    }
+    assert Config.model_validate(data) == config
+
+
+@pytest.mark.parametrize('data', (
+    {'version': 0, 'mcp': {'unknown': 1}},
+    {'version': 0, 'mcp': {'transport': 'grpc'}},
+    {'version': 0, 'mcp': {'port': 'not_an_int'}},
+))
+def test_invalid_mcp_config(data: dict[str, object]) -> None:
+    '''Invalid MCP configurations MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate(data)
