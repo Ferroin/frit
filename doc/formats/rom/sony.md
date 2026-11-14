@@ -34,8 +34,7 @@ boot executable are parsed.
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 2 data track.
 Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file pointing at a valid PS-X
-executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are parsed. RetroArch only identifies ISO images by
-serial number, which it does not find in ISO images of PlayStation discs, so the libretro ID is reported as unsupported. A majority of
+executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are parsed. A majority of
 commercial Sony PlayStation game discs utilized more than one track, and this format cannot represent them accurately.
 
 ## Sony PlayStation disc image in PBP format

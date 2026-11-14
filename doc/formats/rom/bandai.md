@@ -34,8 +34,8 @@ Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#b
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo`
 
-The compound format detects raw mini-cartridge dumps (`bandai-sufami-turbo-raw`, alias `sufami-turbo-raw`) and dumps preceded by a
-512-byte copier header (`bandai-sufami-turbo-copier`, alias `sufami-turbo-copier`). Cartridge data must be a multiple of 128 KiB between
+The compound format detects raw mini-cartridge dumps (`bandai-sufami-turbo-raw`) and dumps preceded by a
+512-byte copier header (`bandai-sufami-turbo-copier`). Cartridge data must be a multiple of 128 KiB between
 128 KiB and 1 MiB; copier dumps add exactly 512 bytes. Copier data is retained as opaque metadata and need not have a particular signature.
 
 Detection requires the 14-byte `BANDAI SFC-ADX` signature at cartridge offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at

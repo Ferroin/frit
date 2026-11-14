@@ -132,7 +132,7 @@ rescanning the source; `verify(file)` and `apply()` always validate the supplied
 - **Format ID**: `vcdiff`
 
 Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window Adler-32 checksums
-when `xdelta3` is set. Creating a patch with the `xdelta3` format alias sets the `xdelta3` flag unless it is given explicitly.
+when `xdelta3` is set.
 `frit patch check` cannot confirm source contents; checksummed patches validate output when applied.
 
 ## xdelta

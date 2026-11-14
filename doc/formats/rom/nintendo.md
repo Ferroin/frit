@@ -93,9 +93,7 @@ and 0x07, the reserved bytes at offset 0x15 to be zero, the Nintendo logo checks
 ARM9 and ARM7 binaries to be no larger than 0x3BFE00 bytes each. If a DSi extended header is present, its title ID must mark the ROM as a
 cartridge rather than a digital title. ROMs must be between 512 bytes and 512 MiB in size, and are expected to fit in the device capacity
 given by the header and to be no smaller than the used ROM size given by the header. Filename structure and most header fields, including
-those of the DSi extended header if present, are parsed. The RetroAchievements hash is computed as an MD5 of the first 0x160 bytes of the
-header, the ARM9 and ARM7 binaries, and 0xA00 bytes of icon and title data.
-
+those of the DSi extended header if present, are parsed.
 
 ## Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
 
@@ -107,8 +105,8 @@ header, the ARM9 and ARM7 binaries, and 0xA00 bytes of icon and title data.
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
-parsed in the same way as for Nintendo DS cartridge dumps without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
-the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
+parsed in the same way as for Nintendo DS cartridge dumps without it, with all size requirements increased by 512 bytes.
+
 ## Nintendo DSi decrypted cartridge dump in NDS format
 
 - **Supported**: Yes
@@ -120,9 +118,7 @@ the RetroAchievements hash. The SuperCard header can be removed by converting th
 Internal ROM header parsing has the same requirements as for Nintendo DS cartridge dumps, except that the unit code must be 0x03 (DSi
 exclusive), and the DSi extended header must be present, with a title ID that marks the ROM as a DSi cartridge. ROMs must be between 4 kiB
 and 512 MiB in size, and are expected to fit in the device capacity given by the header and to be no smaller than the used ROM sizes given
-by the header. Filename structure and most header fields are parsed. The RetroAchievements hash is computed in the same way as for Nintendo
-DS cartridge dumps.
-
+by the header. Filename structure and most header fields are parsed.
 
 ## Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
 
@@ -134,8 +130,7 @@ DS cartridge dumps.
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
-parsed in the same way as for Nintendo DSi cartridge dumps without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
-the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
+parsed in the same way as for Nintendo DSi cartridge dumps without it, with all size requirements increased by 512 bytes.
 
 ## Nintendo DSi decrypted digital title in NDS format
 
@@ -147,8 +142,7 @@ the RetroAchievements hash. The SuperCard header can be removed by converting th
 
 Covers decrypted DSiWare and DSi system titles. Internal ROM header parsing has the same requirements as for Nintendo DSi cartridge dumps,
 except that any unit code is accepted, and the title ID file type must not mark the ROM as a cartridge. ROMs must be between 4 kiB and
-512 MiB in size. Filename structure and most header fields are parsed. The RetroAchievements hash is computed in the same way as for
-Nintendo DS cartridge dumps.
+512 MiB in size. Filename structure and most header fields are parsed.
 
 ## Nintendo DSi decrypted digital title in NDS format with SuperCard header
 
@@ -160,8 +154,7 @@ Nintendo DS cartridge dumps.
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four bytes to be 0x2E,
 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
-parsed in the same way as for Nintendo DSi digital titles without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
-the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
+parsed in the same way as for Nintendo DSi digital titles without it, with all size requirements increased by 512 bytes.
 
 ## Nintendo DSi digital distribution archive in TAD format
 
@@ -212,8 +205,7 @@ size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 head
 - **Format ID**: `nintendo-entertainment-system-tnes`
 
 TNES header detection requires the TNES magic number to be present at the start of the file. ROMs must be between 1 kiB + 16 bytes and
-1 MiB + 16 bytes in size. Filename structure and all TNES header fields are parsed. Conversion is supported to classic iNES, NES 2.0,
-and headerless raw format.
+1 MiB + 16 bytes in size. Filename structure and all TNES header fields are parsed.
 
 ## Nintendo Entertainment System / Family Computer cartridge dump in UNIF format
 
@@ -226,7 +218,7 @@ and headerless raw format.
 UNIF detection requires the UNIF magic number to be present at the start of the file, the chunk structure to be intact, a board identifier
 (`MAPR` chunk) to be present, and at least one PRG ROM chunk to be present. ROMs must be at least 32 bytes plus one chunk header and one byte
 of chunk data in size. Filename structure and all UNIF chunk data are parsed, and CRC mismatches and duplicate ROM banks are reported as
-validation errors. Conversion is supported to headerless raw format, and to classic iNES and NES 2.0 for boards with a known mapper number.
+validation errors.
 
 ## Nintendo Famicom Disk System disk image in plain QD format
 
@@ -303,8 +295,7 @@ size. Filename structure and all internal header fields are parsed.
 
 The image must hold the data of the whole disc as a sequence of 2048-byte sectors. Detection requires the GameCube magic word in the disc
 header, and that the image contains the disc header, BI2, apploader, and every segment of the boot DOL. The disc header, BI2 region code,
-and apploader build date are parsed. The libretro ID is the serial number RetroArch derives from the game code, and is reported as
-unsupported when RetroArch detects none, as it does not fall back to a CRC32 for GameCube discs.
+and apploader build date are parsed.
 
 ## Nintendo GameCube Game Disc image in RVZ format
 

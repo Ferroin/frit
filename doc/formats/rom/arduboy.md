@@ -64,4 +64,4 @@ programs must name data or saved data for the flash memory chip.
 A flash cart image holds the contents of the flash memory chip, which is a whole collection of games and not a single one. Header
 detection requires the `ARDUBOY` marker at the start of the header of the first slot. Images must be an exact multiple of 256 bytes
 no more than 16 MiB in size. Filename structure, the number of games and categories, and the titles of the games are parsed, and the
-chain of slots is validated to be intact. RetroAchievements does not support flash cart images.
+chain of slots is validated to be intact.

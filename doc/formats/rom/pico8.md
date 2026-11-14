@@ -1,6 +1,6 @@
 # PICO-8 ROM Formats
 
-All PICO-8 formats can be selected together with the format ID `pico8-pico8`. RetroAchievements does not support PICO-8.
+All PICO-8 formats can be selected together with the format ID `pico8-pico8`.
 
 ## PICO-8 cartridge in text format
 

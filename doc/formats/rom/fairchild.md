@@ -1,6 +1,6 @@
 # Fairchild ROM Formats
 
-The format ID `fairchild-channel-f` (aliases `channel-f` and `chf`) automatically selects between the two Channel F formats below,
+The format ID `fairchild-channel-f` automatically selects between the two Channel F formats below,
 preferring the Videocart image format when its file header is present.
 
 ## Fairchild Channel F cartridge dump

@@ -2,8 +2,8 @@
 
 These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match any more specific
 format. They are only checked when no other format matches the file better than not matching it at all, and they are not specific to any
-platform, so their platform is reported as `Unknown`. Neither RetroAchievements hashes nor libretro IDs are supported for them, and no serial
-number is detected.
+platform, so their platform is reported as `Unknown`. No serial number is
+detected.
 
 ## Generic BIN/CUE disc images
 
