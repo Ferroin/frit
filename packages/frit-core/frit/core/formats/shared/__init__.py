@@ -11,12 +11,13 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from .disc import GenericCUE, GenericISO9660, GenericUDF
+from .disc import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'GenericCHD',
     'GenericCUE',
     'GenericISO9660',
     'GenericUDF',

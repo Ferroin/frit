@@ -6,7 +6,7 @@
    CUE sheets follow the CDRWIN CUE sheet syntax as documented by the Hydrogenaudio wiki
    (https://wiki.hydrogenaud.io/index.php?title=Cue_sheet), with the `REM HIGH-DENSITY AREA` remark used by Redump
    for GD-ROM images. ISO 9660 and UDF images are the independently generated fixtures described in
-   `tests/data/iso9660.md` and `tests/data/udf.md`.
+   `tests/data/iso9660.md` and `tests/data/udf.md`, and CHD files are the fixtures described in `tests/data/chd.md`.
 '''
 
 from __future__ import annotations
@@ -16,12 +16,15 @@ __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.shared',
     'frit.core.formats.shared.disc',
+    'frit.core.formats.sega',
+    'frit.core.formats.sony',
     'frit.core.rom.base',
     'frit.core.rom.cue',
     'frit.core.rom.iso9660',
     'frit.core.rom.optical',
     'frit.core.rom.udf',
     'frit.core.types.format',
+    'io',
     'pytest',
     'shutil',
     'typing',
@@ -29,15 +32,17 @@ __lazy_modules__: Final = (
 
 import shutil
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.core.file import open_file
 from frit.core.formats import REGISTRY
-from frit.core.formats.shared import GenericCUE, GenericISO9660, GenericUDF
-from frit.core.formats.shared.disc import image_media
-from frit.core.formats.sony import PlayStationCUE
+from frit.core.formats.sega import DreamcastCHD
+from frit.core.formats.shared import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
+from frit.core.formats.shared.disc import _image_filesystem, image_media
+from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 from frit.core.rom.base import ROMFSDir
 from frit.core.rom.cue import CUETrack
 from frit.core.rom.iso9660 import ISO9660Image
@@ -73,6 +78,7 @@ def test_metadata() -> None:
         (GenericCUE, 'unknown-cue', 'cue', {'.cue'}),
         (GenericISO9660, 'unknown-iso9660', 'iso9660', {'.iso'}),
         (GenericUDF, 'unknown-udf', 'udf', {'.iso', '.img'}),
+        (GenericCHD, 'unknown-chd', 'chd', {'.chd'}),
     )
 
     for fmt, format_id, alias, extensions in expected:
@@ -241,3 +247,105 @@ def test_undetectable_archive(tmp_path: Path) -> None:
 def test_image_media(size: int, expected: OpticalMedia) -> None:
     '''Filesystem images MUST report the smallest DVD-ROM or BD-ROM they fit on, and UNKNOWN when ambiguous or too large.'''
     assert image_media(size) is expected
+
+
+def _copy(get_test_data: Callable[[str], Path], tmp_path: Path, fixture: str, name: str) -> Path:
+    path = tmp_path / name
+    shutil.copyfile(get_test_data(fixture), path)
+    return path
+
+
+def test_chd_cd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CD CHD files matching no other format MUST be detected and expose their tracks.'''
+    path = _copy(get_test_data, tmp_path, 'chd-cd.chd', 'disc.chd')
+
+    assert REGISTRY.detect_format(path) == [(GenericCHD, FormatMatch.FULL_MATCH)]
+
+    rom = GenericCHD(path)
+
+    assert rom.media is OpticalMedia.CD
+    assert rom.serial is None
+    assert rom.info['tracks'] == 3
+    assert all(isinstance(rom[f'track{n:02}'], CUETrack) for n in (2, 3))
+    assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'], rom['track03'])}
+    assert 'file01' not in rom
+    rom['raw'].seek(0)
+    assert rom['raw'].read() == path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_chd_gd_rom(get_test_data: Callable[[str], Path]) -> None:
+    '''GD-ROM CHD files MUST be reported as GD-ROMs with separate regions, and a specific format MUST be preferred.'''
+    path = get_test_data('dreamcast-synthetic.chd')
+
+    assert REGISTRY.detect_format(path) == [(DreamcastCHD, FormatMatch.FULL_MATCH)]
+
+    rom = GenericCHD(path)
+
+    assert rom.media is OpticalMedia.GD_ROM
+    assert set(rom.disc_regions) == {'single_density', 'high_density'}
+    assert rom.disc_regions['high_density']
+
+
+def test_chd_specific_format_preferred(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A CHD file matching a platform-specific format MUST NOT be detected as a generic one.'''
+    path = _copy(get_test_data, tmp_path, '240pTestSuitePS1.chd', 'disc.chd')
+
+    assert REGISTRY.detect_format(path) == [(PlayStationCHD, FormatMatch.FULL_MATCH)]
+    assert isinstance(GenericCHD(path)['track01'], ISO9660Image)
+
+
+def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''DVD CHD files MUST be detected, exposing their data as track 1 when it holds no filesystem.'''
+    path = _copy(get_test_data, tmp_path, 'chd-dvd-zlib.chd', 'disc.chd')
+
+    assert REGISTRY.detect_format(path) == [(GenericCHD, FormatMatch.FULL_MATCH)]
+
+    rom = GenericCHD(path)
+
+    assert rom.media is OpticalMedia.UNKNOWN
+    assert rom.info['tracks'] == 1
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    rom['track01'].seek(0)
+    rom['data'].seek(0)
+    assert rom['track01'].read() == rom['data'].read()
+    assert rom['data'].size % 0x800 == 0
+
+
+@pytest.mark.parametrize('fixture, expected', (
+    ('iso9660-plain.iso', ISO9660Image),
+    ('udf-102.img', UDFImage),
+    (None, None),
+))
+def test_image_filesystem(fixture: str | None, expected: type | None, get_test_data: Callable[[str], Path]) -> None:
+    '''Images of 2048-byte sectors MUST be exposed as their UDF or ISO 9660 filesystem, if any.'''
+    data = BytesIO(bytes(0x800 * 32) if fixture is None else get_test_data(fixture).read_bytes())
+    result = _image_filesystem(data)
+
+    assert (result is None) if expected is None else isinstance(result, expected)
+
+
+@pytest.mark.parametrize('fixture, name', (
+    ('chd-dvd-child.chd', 'child.chd'),
+    ('iso9660-plain.iso', 'image.chd'),
+))
+def test_chd_invalid(fixture: str, name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Files that are not CHD files, or that need a parent CHD, MUST be rejected.'''
+    path = _copy(get_test_data, tmp_path, fixture, name)
+
+    assert GenericCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        GenericCHD(path)
+
+
+def test_chd_structure_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CHD files MUST match on structure alone without the extension, including opened files, and archives MUST be undetectable.'''
+    path = _copy(get_test_data, tmp_path, 'chd-cd.chd', 'disc.bin')
+
+    assert GenericCHD.file_match(path) is FormatMatch.STRUCTURE_MATCH
+    with open_file(path) as opened:
+        assert GenericCHD.file_match(opened) is FormatMatch.STRUCTURE_MATCH
+
+    shutil.make_archive(str(tmp_path / 'disc'), 'zip', tmp_path, 'disc.bin')
+    assert GenericCHD._match_format(tmp_path / 'disc.zip') is FormatMatch.UNDETECTABLE

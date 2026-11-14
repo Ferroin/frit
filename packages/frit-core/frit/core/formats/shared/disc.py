@@ -13,6 +13,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.base',
+    'frit.core.rom.chd.cd',
+    'frit.core.rom.chd.content',
     'frit.core.rom.cue',
     'frit.core.rom.disc',
     'frit.core.rom.hash',
@@ -31,8 +33,10 @@ from typing import TYPE_CHECKING
 
 from ...file import open_file
 from ...rom.base import ROMFile
+from ...rom.chd.cd import CHDCD
+from ...rom.chd.content import open_chd
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
-from ...rom.disc import load_cue
+from ...rom.disc import CHD_MAGIC, load_cue
 from ...rom.hash import RANotSupported
 from ...rom.iso9660 import ISO9660Image
 from ...rom.optical import OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta
@@ -42,13 +46,15 @@ from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMFSImage, ROMPart
+    from ...rom.chd.dvd import CHDDVD
     from ...rom.cue import CUETrack
+    from ...types.file import ROBinary
     from ...types.info import InfoDict
 
 PLATFORM: Final = 'Unknown'
@@ -81,6 +87,56 @@ def _track_filesystem(track: CUETrack) -> ROMFSImage | None:
             pass
 
     return None
+
+
+def _image_filesystem(data: ROBinary) -> ROMFSImage | None:
+    '''The UDF or ISO 9660 filesystem in an image of 2048-byte sectors, preferring UDF, or None if it holds neither.'''
+    for parser in (UDFImage, ISO9660Image):
+        try:
+            return parser(data)
+        except _ERRORS:
+            pass
+
+    return None
+
+
+def _track_parts(tracks: Sequence[CUETrack]) -> dict[str, ROMPart]:
+    '''The `track01` and onwards parts for the tracks of a disc, as described for GenericCUE.'''
+    parts: dict[str, ROMPart] = {}
+
+    for track in tracks:
+        filesystem = _track_filesystem(track)
+        parts[f'track{track.number:02}'] = track if filesystem is None else filesystem
+
+    return parts
+
+
+def _regions(
+    parts: Mapping[str, ROMPart], tracks: Sequence[CUETrack], lbas: Sequence[int], gd_rom: bool,
+) -> frozendict[str, tuple[ROMPart, ...]]:
+    '''All tracks as `whole_disc`, or as `single_density` and `high_density` if `gd_rom`, using the track parts in `parts`.'''
+    located = tuple(zip(tracks, lbas, strict=True))
+
+    if not gd_rom:
+        return frozendict({'whole_disc': tuple(parts[f'track{t.number:02}'] for t, _ in located)})
+
+    return frozendict({
+        'single_density': tuple(parts[f'track{t.number:02}'] for t, lba in located if lba < HIGH_DENSITY_LBA),
+        'high_density': tuple(parts[f'track{t.number:02}'] for t, lba in located if lba >= HIGH_DENSITY_LBA),
+    })
+
+
+def _open_chd(file: FileObjectInfo) -> CHDCD | CHDDVD:
+    '''Open the CD, GD-ROM, or DVD in a CHD file opened by frit.core.file.open_file().
+
+       Raises ValueError, NotImplementedError, OSError, or a FRITException if it is not a CHD file holding one.'''
+    file.file.seek(0)
+
+    if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
+        raise ValueError('File is not a CHD file')
+
+    file.file.seek(0)
+    return open_chd(file.file, name=file.path.name)
 
 
 def image_media(size: int) -> OpticalMedia:
@@ -151,9 +207,7 @@ class GenericCUE(
 
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
 
-        for track in self.__source.tracks:
-            filesystem = _track_filesystem(track)
-            self._parts[f'track{track.number:02}'] = track if filesystem is None else filesystem
+        self._parts |= _track_parts(self.__source.tracks)
 
     @classmethod
     def _match_format(
@@ -197,15 +251,114 @@ class GenericCUE(
     @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         '''All tracks as `whole_disc` for CD-ROMs, or as `single_density` and `high_density` for GD-ROMs.'''
-        tracks = tuple(zip(self.__source.tracks, self.__source.lbas, strict=True))
+        return _regions(self._parts, self.__source.tracks, self.__source.lbas, self.__gd_rom)
 
-        if not self.__gd_rom:
-            return frozendict({'whole_disc': tuple(self._parts[f'track{t.number:02}'] for t, _ in tracks)})
 
-        return frozendict({
-            'single_density': tuple(self._parts[f'track{t.number:02}'] for t, lba in tracks if lba < HIGH_DENSITY_LBA),
-            'high_density': tuple(self._parts[f'track{t.number:02}'] for t, lba in tracks if lba >= HIGH_DENSITY_LBA),
-        })
+class GenericCHD(
+    OpticalROM,
+    meta=_OpticalROMMeta,
+    name='Generic CHD disc image',
+    id='unknown-chd',
+    aliases=frozenset({
+        'chd',
+    }),
+    file_extensions=frozenset({
+        '.chd',
+    }),
+    fallback=True,
+    platform=PLATFORM,
+    media_types=frozenset({
+        OpticalMedia.GD_ROM,
+        *_IMAGE_MEDIA,
+    }),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''Disc images in MAME CHD format that do not match any more specific format.
+
+       CHD files holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by `chdman createdvd`,
+       match. CHD files with a parent CHD are not supported. For CDs and GD-ROMs, the `data` part is the track data
+       as `chdman extractcd` would write it, and tracks are exposed as described for GenericCUE. For DVDs, the `data`
+       part is the disc data, and `track01` is the UDF or ISO 9660 filesystem it holds, checked in that order, or
+       the disc data if it holds neither. The `data` part is also the data hashed by the standard hashes.
+
+       Raises frit.core.types.format.InvalidFormat if the file is not a CHD file holding one of these.'''
+    __slots__ = (
+        '__view',
+    )
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path)
+
+        try:
+            # The opened file backs the parts of the ROM, so it is not closed here.
+            opened = open_file(path)
+            self.__view = _open_chd(opened)
+        except _ERRORS as exc:
+            raise InvalidFormat(f'{path} is not a CHD disc image: {exc}') from exc
+
+        self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
+
+        if isinstance(self.__view, CHDCD):
+            self._parts['data'] = ConcatenatedROMPart(tuple(self.__view.files.values()), name='ROM data')
+            self._parts |= _track_parts(self.__view.tracks)
+        else:
+            self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
+            filesystem = _image_filesystem(self.__view)
+            self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
+
+    @classmethod
+    def _match_format(
+        cls: type[GenericCHD],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        base_match = super()._match_format(file)
+
+        if base_match is FormatMatch.UNDETECTABLE:
+            return base_match
+
+        try:
+            if isinstance(file, Path):
+                with open_file(file) as opened:
+                    _open_chd(opened)
+            else:
+                _open_chd(file)
+        except _ERRORS:
+            return FormatMatch.BAD_STRUCTURE
+
+        return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['data']
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        '''GD-ROM or CD-ROM for CHD files holding a CD or GD-ROM, otherwise as described for image_media().
+
+           `chdman createdvd` is used for images of any 2048-byte sector media, so DVD CHD files are not assumed to
+           hold DVDs.'''
+        if isinstance(self.__view, CHDCD):
+            return OpticalMedia.GD_ROM if self.__view.gd_rom else OpticalMedia.CD
+
+        return image_media(self._parts['data'].size)
+
+    @property
+    def serial(self: Self) -> None:
+        '''Always None, as serial numbers are specific to each platform.'''
+        return None
+
+    @property
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+        '''The tracks as described for GenericCUE for CDs and GD-ROMs, or `track01` as `whole_disc` for DVDs.'''
+        if isinstance(self.__view, CHDCD):
+            return _regions(self._parts, self.__view.tracks, self.__view.lbas, self.__view.gd_rom)
+
+        return frozendict({'whole_disc': (self._parts['track01'],)})
 
 
 class _GenericFilesystemImage(

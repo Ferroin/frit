@@ -17,6 +17,20 @@ Detection requires a valid CUE sheet whose referenced files all exist and match 
 ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the CUE sheet places tracks in the
 high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise. Filename structure is parsed.
 
+## Generic CHD disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.chd`
+- **Format ID**: `unknown-chd`
+
+Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by `chdman createdvd`.
+CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic BIN/CUE disc images, and are reported as
+GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or ISO 9660 filesystem, checked in that order, and its media
+type is reported as for generic ISO 9660 filesystem images, since `chdman createdvd` is also used for other media. Filename structure is
+parsed.
+
 ## Generic ISO 9660 filesystem images
 
 - **Supported**: Yes
