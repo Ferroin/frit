@@ -62,6 +62,7 @@ def get_rom(
     autopatch: bool = True,
     skip_formats: Sequence[str] = (),
     skip_patch_formats: Sequence[str] = (),
+    skip_container_formats: Sequence[str] = (),
 ) -> ROM:
     '''Get a ROM instance for the given path.
 
@@ -73,7 +74,9 @@ def get_rom(
        not checked during autodetection of the ROM format, and formats
        listed in skip_patch_formats are not checked during autodetection
        of the formats of the patches given in patches, and softpatch
-       files in those formats are not used for autopatching.
+       files in those formats are not used for autopatching. Container
+       formats listed in skip_container_formats are never used when
+       detecting or loading the ROM.
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
@@ -90,6 +93,7 @@ def get_rom(
                     patches=apply_patches,
                     autopatch=autopatch,
                     skip_patch_formats=skip_patch_formats,
+                    skip_container_formats=skip_container_formats,
                 )
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
@@ -107,6 +111,7 @@ def get_rom(
             patches=apply_patches,
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats,
             skip_formats=skip_formats,
         ):
             case []:
@@ -132,6 +137,7 @@ def get_rom(
                 patches=apply_patches,
                 autopatch=autopatch,
                 skip_patch_formats=skip_patch_formats,
+                skip_container_formats=skip_container_formats,
             )
         except FRITException:
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')

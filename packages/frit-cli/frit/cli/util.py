@@ -104,6 +104,7 @@ class ExitStatus(IntEnum):
     PATCH_FAILED = 8
     NO_PATCHES = 9
     NOT_SUPPORTED = 10
+    BAD_CONTAINER = 11
 
 
 @unique

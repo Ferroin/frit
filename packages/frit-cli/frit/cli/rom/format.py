@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
+    'frit.cli.container.util',
     'frit.cli.rom.util',
     'frit.cli.util',
     'frit.core.registry',
@@ -29,6 +30,7 @@ from frit.core.types.format import FormatMatch
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
+from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:
@@ -88,6 +90,7 @@ def format_info(
     help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
 )
 @EXCLUDE_ROM_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -104,6 +107,7 @@ def detect(
     include_all: bool = False,
     quiet: bool = False,
     exclude_rom_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
 ) -> None:
     '''Run format autodetection.
 
@@ -113,6 +117,7 @@ def detect(
             file=romfile,
             formats=fmt,
             skip_formats=exclude_rom_formats,
+            skip_container_formats=exclude_container_formats,
             return_all=include_all,
         )
     except (OSError, IOError) as e:

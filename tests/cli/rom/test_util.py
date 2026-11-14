@@ -18,11 +18,13 @@ __lazy_modules__: Final = (
     'tests.helpers',
     'types',
     'typing',
+    'zipfile',
 )
 
 from io import BytesIO
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 import click
 import pytest
@@ -110,6 +112,32 @@ def test_detection_skips_formats(get_test_data: Callable[[str], Path]) -> None:
         rom = get_rom(ctx, get_test_data('240pee.nes'), autopatch=False, skip_formats=(NES2,))
 
     assert rom.META.id == INES
+
+
+def test_detection_skips_container_formats(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Container formats listed in skip_container_formats MUST NOT be used when detecting or loading the ROM.'''
+    path = tmp_path / 'set.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.write(get_test_data('240pee.nes'), '240pee.nes')
+
+    with click.Context(click.Command('test')) as ctx:
+        assert get_rom(ctx, path, autopatch=False, skip_formats=(NES2,)).path == path / '240pee.nes'
+        assert get_rom(ctx, path, INES, autopatch=False).path == path / '240pee.nes'
+
+    messages: list[str] = []
+    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit_info:
+        get_rom(ctx, path, autopatch=False, skip_container_formats=('zip',))
+
+    assert exit_info.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert messages == [f'Could not determine format of {path}']
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit_info:
+        get_rom(ctx, path, INES, autopatch=False, skip_container_formats=('zip',))
+
+    assert exit_info.value.exit_code == ExitStatus.BAD_ROM
 
 
 def test_format_prompt_uses_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

@@ -138,10 +138,10 @@ def test_log_file_directory(tmp_path: Path) -> None:
 
 
 def test_lazy_commands() -> None:
-    '''The top-level group MUST provide the config, patch, rom, and version commands.'''
+    '''The top-level group MUST provide the config, container, patch, rom, and version commands.'''
     result = CliRunner().invoke(CLI, ('help',))
     assert result.exit_code == 0, result.output
-    for name in ('config', 'help', 'patch', 'rom', 'version'):
+    for name in ('config', 'container', 'help', 'patch', 'rom', 'version'):
         assert f'\n  {name} ' in result.output
 
 
@@ -271,4 +271,19 @@ def test_exclude_patch_formats_option(path: tuple[str, ...]) -> None:
     '''Every command that uses patch formats MUST accept `--exclude-patch-formats`, without a short form.'''
     (param,) = (x for x in _get_command(path).params if x.name == 'exclude_patch_formats')
     assert param.opts == ['--exclude-patch-formats']
+    assert param.secondary_opts == []
+
+
+@pytest.mark.parametrize('path', (
+    *_ROM_PATCHING_COMMANDS,
+    ('rom', 'format', 'detect'),
+    ('patch', 'auto', 'list'),
+    ('patch', 'auto', 'apply'),
+    ('container', 'format', 'detect'),
+    ('container', 'info'),
+))
+def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
+    '''Every command that detects containers MUST accept `--exclude-container-formats`, without a short form.'''
+    (param,) = (x for x in _get_command(path).params if x.name == 'exclude_container_formats')
+    assert param.opts == ['--exclude-container-formats']
     assert param.secondary_opts == []

@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('click.testing', 'frit.cli.patch.auto', 'typing')
+__lazy_modules__: Final = ('click.testing', 'frit.cli.patch.auto', 'gzip', 'typing')
+
+import gzip
 
 from typing import TYPE_CHECKING
 
@@ -91,3 +93,24 @@ def test_auto_apply_exclude(source_file: Path, ips_file: Path, tmp_path: Path) -
     '''Automatic patching MUST treat patches in formats listed in --exclude-patch-formats as if they did not exist.'''
     result = CliRunner().invoke(auto_apply, ('--exclude-patch-formats', 'ips', str(source_file), str(tmp_path / 'output')))
     assert result.exit_code == 9
+
+
+def test_auto_exclude_container_formats(tmp_path: Path) -> None:
+    '''Files in container formats listed in --exclude-container-formats MUST be named as plain files when finding patches.'''
+    source = tmp_path / 'game.bin.gz'
+    source.write_bytes(gzip.compress(b'abcdef'))
+    (tmp_path / 'game.ips').write_bytes(b'PATCH\x00\x00\x00\x00\x01XEOF')
+    (tmp_path / 'game.bin.ips').write_bytes(b'PATCH\x00\x00\x00\x00\x01YEOF')
+
+    result = CliRunner().invoke(auto_list, (str(source),))
+    assert result.exit_code == 0, result.output
+    assert result.output == f'- {tmp_path / "game.ips"}\n\n'
+
+    result = CliRunner().invoke(auto_list, ('--exclude-container-formats', 'gz', str(source)))
+    assert result.exit_code == 0, result.output
+    assert result.output == f'- {tmp_path / "game.bin.ips"}\n\n'
+
+    output = tmp_path / 'output'
+    result = CliRunner().invoke(auto_apply, ('--exclude-container-formats', 'gzip', str(source), str(output)))
+    assert result.exit_code == 0, result.output
+    assert output.read_bytes() == b'Y' + source.read_bytes()[1:]

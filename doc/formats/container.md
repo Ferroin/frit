@@ -3,6 +3,11 @@
 File extensions are matched without regard to case. Some container formats are provided by more than one implementation, each with its own
 format ID; the implementation that is used depends on which optional packages are installed.
 
+`frit container format detect` reports the container formats a file is detected as, and `frit container info` describes a container.
+Commands that detect containers accept `--exclude-container-formats`, which takes a comma-separated list of container format IDs or
+aliases that are never used. A file in an excluded format is handled as a plain file, and a path to a file inside an archive in an excluded
+format is handled as a path inside a regular file, which does not exist.
+
 ## Bzip2
 
 - **Read Support**: Yes

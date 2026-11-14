@@ -113,6 +113,7 @@ CLI: Final = Group(
     callback=cb,
     lazy_commands=frozendict({
         'config': 'frit.cli.config.CONFIG',
+        'container': 'frit.cli.container.CONTAINER',
         'patch': 'frit.cli.patch.PATCH',
         'rom': 'frit.cli.rom.ROM',
         'version': 'frit.cli.version.version',
