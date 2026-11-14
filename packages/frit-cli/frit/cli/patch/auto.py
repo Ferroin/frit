@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',
+    'frit.cli.patch.util',
     'frit.cli.util',
     'frit.core.file.patch',
     'frit.core.file.tempfile',
@@ -28,6 +29,7 @@ from frit.core.file.patch import apply_autopatches, get_autopatches
 from frit.core.file.tempfile import SpooledCompressedTempFile
 from frit.core.util import copy_file_data
 
+from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, emit_output, log_message, new_output
 
@@ -38,6 +40,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command('list')
+@EXCLUDE_PATCH_FORMATS
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -50,18 +53,20 @@ _LOGGER: Final = logging.getLogger(__name__)
 def auto_list(
     ctx: click.Context,
     inputfile: Path,
+    exclude_patch_formats: tuple[str, ...] = (),
 ) -> None:
     '''List patches that would be used for automatic softpatching.
 
        This searches for patches that would be used for automatic
        softpatching of INPUTFILE and prints a list of those patches in
        the order they would be applied.'''
-    autopatches = get_autopatches(inputfile)
+    autopatches = get_autopatches(inputfile, exclude_patch_formats)
     output = [str(x) for x in autopatches]
     emit_output(output, dump_yaml(output))
 
 
 @click.command('apply')
+@EXCLUDE_PATCH_FORMATS
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -83,6 +88,7 @@ def auto_apply(
     ctx: click.Context,
     inputfile: Path,
     outputfile: Path,
+    exclude_patch_formats: tuple[str, ...] = (),
 ) -> None:
     '''Automatically apply patches.
 
@@ -96,12 +102,12 @@ def auto_apply(
        This uses the same logic as frit's automatic softpatching. You
        can list the patches that would be applied using the `patch auto
        list` command.'''
-    if not get_autopatches(inputfile):
+    if not get_autopatches(inputfile, exclude_patch_formats):
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
     with inputfile.open('rb') as infile:
-        applied, result = apply_autopatches(inputfile, cast('ROBinaryFile', infile), SpooledCompressedTempFile)
+        applied, result = apply_autopatches(inputfile, cast('ROBinaryFile', infile), SpooledCompressedTempFile, exclude_patch_formats)
 
     if not applied:
         log_message(_LOGGER, logging.ERROR, f'None of the patches found for {inputfile} could be applied')

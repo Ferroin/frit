@@ -47,6 +47,37 @@ INES: Final = 'nintendo-entertainment-system-ines'
 NES2: Final = 'nintendo-entertainment-system-nes2.0'
 
 
+def test_patch_detection_skips_formats(tmp_path: Path) -> None:
+    '''Formats listed in skip_patch_formats MUST NOT be considered during autodetection of patches.'''
+    path = tmp_path / 'game.bin'
+    path.write_bytes(b'rom')
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(b'rom'), BytesIO(b'ROM')))
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_rom(ctx, path, patches=(patch,), autopatch=False, skip_patch_formats=('ips',))
+
+    assert exit.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+
+
+@pytest.mark.parametrize('skip', (False, True))
+def test_autopatch_skips_formats(
+    skip: bool, get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Softpatch files in formats listed in skip_patch_formats MUST be ignored by detection and loading.'''
+    data = get_test_data('240pee.nes').read_bytes()
+    damaged = b'XXXX' + data[0x4:]
+    path = tmp_path / 'game.nes'
+    path.write_bytes(damaged)
+    (tmp_path / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(damaged), BytesIO(data)))
+    monkeypatch.setattr(click, 'prompt', lambda text, *, type, **kwargs: 'nintendo-entertainment-system-raw')
+
+    with click.Context(click.Command('test')) as ctx:
+        rom = get_rom(ctx, path, autopatch=True, skip_patch_formats=('ips',) if skip else ())
+
+    assert rom.META.id == ('nintendo-entertainment-system-raw' if skip else NES2)
+
+
 @pytest.mark.parametrize('patched', (False, True))
 def test_detection_uses_patches(
     patched: bool, get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -71,6 +102,14 @@ def test_detection_uses_patches(
 
     assert 'nintendo-entertainment-system-raw' not in offered
     assert (rom.META.id == NES2) is patched
+
+
+def test_detection_skips_formats(get_test_data: Callable[[str], Path]) -> None:
+    '''Formats listed in skip_formats MUST NOT be considered during autodetection.'''
+    with click.Context(click.Command('test')) as ctx:
+        rom = get_rom(ctx, get_test_data('240pee.nes'), autopatch=False, skip_formats=(NES2,))
+
+    assert rom.META.id == INES
 
 
 def test_format_prompt_uses_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

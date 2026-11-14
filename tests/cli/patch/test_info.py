@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.core',
     'frit.cli.patch.info',
+    'frit.cli.util',
     'frit.core.file.patch',
     'frit.core.file.patch.ips',
     'json',
@@ -28,6 +29,7 @@ from click.testing import CliRunner
 
 from frit.cli.core import CLI
 from frit.cli.patch.info import info
+from frit.cli.util import ExitStatus
 from frit.core.file.patch import load_patch
 from frit.core.file.patch.ips import IPSPatch
 
@@ -58,3 +60,9 @@ def test_info_missing_values(output_format: str, load: Callable[[str], object], 
     human = CliRunner().invoke(CLI, ('patch', 'info', str(ips_file)))
     assert human.exit_code == 0, human.output
     assert 'patched_file_size: None\n' in human.stdout
+
+
+def test_info_exclude_formats(ips_file: Path) -> None:
+    '''The info command MUST NOT detect patches as a format listed in --exclude-patch-formats.'''
+    result = CliRunner().invoke(info, ('--exclude-patch-formats', 'ips', str(ips_file)))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED

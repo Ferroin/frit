@@ -33,9 +33,11 @@ import yaml
 from frit.config import Config
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Collection, Generator
     from pathlib import Path
-    from typing import IO, Any, Final
+    from typing import IO, Any, Final, TypeVar
+
+    _F = TypeVar('_F', bound=Callable[..., Any])
 
 
 @contextmanager
@@ -187,3 +189,30 @@ def log_message(log: logging.Logger, level: int, msg: str) -> None:
         log.log(level, msg)
     else:
         click.echo(msg, err=True)
+
+
+def exclude_formats_option(choices: Collection[str], kind: str) -> Callable[[_F], _F]:
+    '''Return a decorator adding an option to exclude formats of a given kind from use to a command.
+
+       The option is named `--exclude-<kind>-formats`, and takes a
+       comma-separated list of format IDs, which is passed to the
+       command as the `exclude_<kind>_formats` parameter as a tuple of
+       IDs, with `kind` in lower case. Empty items are ignored, and each
+       ID is matched against `choices` ignoring case. `kind` also names
+       the type of format, such as ROM or patch, in messages.'''
+    lookup = {x.lower(): x for x in choices}
+    name = kind.lower()
+
+    def parse(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
+        ids = tuple(x.strip() for x in (value or '').split(',') if x.strip())
+
+        if unknown := [x for x in ids if x.lower() not in lookup]:
+            raise click.BadParameter(f'Unknown {kind} format IDs: {", ".join(unknown)}')
+
+        return tuple(lookup[x.lower()] for x in ids)
+
+    return click.option(
+        f'--exclude-{name}-formats', f'exclude_{name}_formats', default=None,
+        metavar='FORMAT[,FORMAT...]', callback=parse,
+        help=f'Comma-separated list of {kind} format IDs to never use, including during format autodetection.',
+    )

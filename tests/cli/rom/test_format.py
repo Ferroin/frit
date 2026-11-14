@@ -118,3 +118,15 @@ def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     result = CliRunner().invoke(format_module.FORMAT_CMD, ('detect', str(path)))
     assert result.exit_code == 2
     assert f'{path}: Permission denied' in result.output
+
+
+def test_detect_exclude_formats(get_test_data: Callable[[str], Path]) -> None:
+    '''Formats listed in --exclude-rom-formats MUST NOT be checked during detection.'''
+    nes2 = 'nintendo-entertainment-system-nes2.0'
+    path = str(get_test_data('240pee.nes'))
+    result = CliRunner().invoke(format_module.detect, ('--all', '--exclude-rom-formats', nes2, path))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    detected = yaml.safe_load(result.output)
+    assert nes2 not in detected
+    assert 'nintendo-entertainment-system-ines' in detected

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 import click
 
-from .util import PATCH_ID_TYPE, get_patch
+from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
 from ..util import emit_output
 
 
@@ -31,6 +31,7 @@ from ..util import emit_output
     type=PATCH_ID_TYPE,
     help='Assume the patch is the specified format instead of attempting to auto-detect.',
 )
+@EXCLUDE_PATCH_FORMATS
 @click.argument('PATCHFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -44,9 +45,10 @@ def info(
     ctx: click.Context,
     patchfile: Path,
     fmt: str | None = None,
+    exclude_patch_formats: tuple[str, ...] = (),
 ) -> None:
     '''Dump information about a patch.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    patch = get_patch(ctx, patchfile, fmt)
+    patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
     emit_output(patch.serializable_info, patch.yaml)

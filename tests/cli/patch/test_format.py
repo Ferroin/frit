@@ -96,3 +96,10 @@ def test_detect_open_failure(ips_file: Path, monkeypatch: pytest.MonkeyPatch) ->
     result = CliRunner().invoke(detect, (str(ips_file),))
     assert result.exit_code == 2
     assert f'{ips_file}: Permission denied' in result.output
+
+
+def test_detect_exclude_formats(ips_file: Path) -> None:
+    '''Formats listed in --exclude-patch-formats MUST NOT be checked during detection.'''
+    result = CliRunner().invoke(detect, ('--all', '--exclude-patch-formats', 'ips', str(ips_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert 'ips' not in yaml.safe_load(result.output)

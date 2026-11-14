@@ -27,8 +27,8 @@ import click
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import CompoundFormat
 
-from .util import ROM_ID_TYPE, get_rom
-from ..patch.util import PATCH_ID_TYPE
+from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..util import ExitStatus, log_message
 
 if TYPE_CHECKING:
@@ -66,6 +66,8 @@ _LOGGER: Final = logging.getLogger(__name__)
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -93,6 +95,8 @@ def convert(
     ifmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Convert a ROM file from one format to another.
 
@@ -119,7 +123,7 @@ def convert(
        output format, see the output of `frit rom format info` for
        the output format.'''
     R = FORMAT_REGISTRY[outputformat]
-    rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
 
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
         log_message(_LOGGER, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')

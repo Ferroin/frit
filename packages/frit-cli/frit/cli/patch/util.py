@@ -23,7 +23,7 @@ import click
 from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 from frit.core.types.exceptions import FRITException
 
-from ..util import ExitStatus, log_message
+from ..util import ExitStatus, exclude_formats_option, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,6 +36,9 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 # Aliases are accepted as for ROM format IDs, so that alias-specific defaults such as xdelta3 can be selected.
 PATCH_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
+
+#: Decorator adding the `--exclude-patch-formats` option to a command.
+EXCLUDE_PATCH_FORMATS: Final = exclude_formats_option(PATCH_ID_TYPE.choices, 'patch')
 
 
 def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
@@ -98,14 +101,15 @@ def parse_generate_flags(cls: type[CreatablePatch], fmt: str, values: Sequence[s
     return cls.check_flags(flags)
 
 
-def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
+def get_patch(ctx: click.Context, path: Path, fmt: str | None = None, skip_formats: Sequence[str] = ()) -> Patch:
     '''Get a Patch instance for the given path.
 
        fmt should be a format ID for the format to try to use for the
        patch. If fmt is None (the default) then format autodetection will
        be done. If autodetection returns exactly _one_ format, then that
        format will be used, otherwise the user will be prompted to choose
-       from the detected formats.
+       from the detected formats. Formats listed in skip_formats are
+       not checked during autodetection.
 
        If autodetection fails or the patch can't be parsed as a given
        format, exit.'''
@@ -125,7 +129,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None) -> Patch:
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match REGISTRY.detect_format(path):
+        match REGISTRY.detect_format(path, skip_formats=skip_formats):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)

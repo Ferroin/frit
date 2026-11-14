@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'click',
     'click.testing',
     'frit.cli.core',
     'frit.core.version',
@@ -23,6 +24,7 @@ import logging.config
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import click
 import pytest
 import yaml
 
@@ -33,6 +35,8 @@ from frit.core.version import VERSION
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from click import Command, Group
 
 
 @pytest.fixture
@@ -232,3 +236,39 @@ def test_config_file_missing(tmp_path: Path) -> None:
     for path in (tmp_path / 'missing.yaml', tmp_path):
         result = CliRunner().invoke(CLI, ('--config-file', str(path), 'version'))
         assert result.exit_code == 2
+
+
+_ROM_PATCHING_COMMANDS: Final = (('rom', 'convert'), *(('rom', 'info', x) for x in ('dump', 'crc', 'md5', 'sha1', 'sha256', 'rahash', 'lrid')))
+
+
+def _get_command(path: tuple[str, ...]) -> Command:
+    '''Look up a CLI command by its path of command names.'''
+    command: Command = CLI
+    for name in path:
+        command = cast('Command', cast('Group', command).get_command(click.Context(command), name))
+    return command
+
+
+@pytest.mark.parametrize('path', (('rom', 'format', 'detect'), *_ROM_PATCHING_COMMANDS))
+def test_exclude_rom_formats_option(path: tuple[str, ...]) -> None:
+    '''Every command that uses ROM formats MUST accept `--exclude-rom-formats`, without a short form.'''
+    (param,) = (x for x in _get_command(path).params if x.name == 'exclude_rom_formats')
+    assert param.opts == ['--exclude-rom-formats']
+    assert param.secondary_opts == []
+
+
+@pytest.mark.parametrize('path', (
+    *_ROM_PATCHING_COMMANDS,
+    ('patch', 'format', 'detect'),
+    ('patch', 'info'),
+    ('patch', 'check'),
+    ('patch', 'apply'),
+    ('patch', 'convert'),
+    ('patch', 'auto', 'list'),
+    ('patch', 'auto', 'apply'),
+))
+def test_exclude_patch_formats_option(path: tuple[str, ...]) -> None:
+    '''Every command that uses patch formats MUST accept `--exclude-patch-formats`, without a short form.'''
+    (param,) = (x for x in _get_command(path).params if x.name == 'exclude_patch_formats')
+    assert param.opts == ['--exclude-patch-formats']
+    assert param.secondary_opts == []

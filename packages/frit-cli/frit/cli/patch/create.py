@@ -24,7 +24,7 @@ import click
 
 from frit.core.util import write_all
 
-from .util import PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
+from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
 from ..util import new_output
 
 
@@ -100,6 +100,7 @@ def create(
     type=PATCH_ID_TYPE,
     help='Assume the source patch is the specified format instead of attempting to auto-detect.',
 )
+@EXCLUDE_PATCH_FORMATS
 @click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
@@ -134,6 +135,7 @@ def convert(
     patchfile: Path,
     outputfile: Path,
     flags: tuple[str, ...] = (),
+    exclude_patch_formats: tuple[str, ...] = (),
 ) -> None:
     '''Convert a patch file from one format to another.
 
@@ -147,7 +149,7 @@ def convert(
        For a list of supported patch formats, run `frit patch format list`.'''
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
-    patch = get_patch(ctx, patchfile, sfmt)
+    patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
     with inputfile.open('rb') as f:
         patch = patch.with_source(f)

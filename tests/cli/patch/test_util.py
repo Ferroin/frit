@@ -97,6 +97,14 @@ def test_get_patch(fmt: str | None, ips_file: Path) -> None:
     assert isinstance(patch, IPSPatch)
 
 
+def test_get_patch_exclude_formats(ips_file: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Formats listed in skip_formats MUST NOT be considered during autodetection.'''
+    with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
+        get_patch(ctx, ips_file, skip_formats=('ips',))
+    assert exit.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+    assert f'Could not determine format of {ips_file}' in caplog.text
+
+
 def test_get_patch_unknown_format(ips_file: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''Unrecognized patch formats MUST exit with the invalid-format status.'''
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
@@ -139,7 +147,7 @@ def test_get_patch_ambiguous(ips_file: Path, caplog: pytest.LogCaptureFixture, m
         return 'ips'
 
     detected = [(UPSPatch, FormatMatch.FULL_MATCH), (IPSPatch, FormatMatch.FULL_MATCH)]
-    monkeypatch.setattr(type(REGISTRY), 'detect_format', lambda self, path: detected)
+    monkeypatch.setattr(type(REGISTRY), 'detect_format', lambda self, path, **kwargs: detected)
     monkeypatch.setattr(click, 'prompt', prompt)
     with click.Context(click.Command('test')) as ctx:
         patch = get_patch(ctx, ips_file)

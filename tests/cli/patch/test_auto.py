@@ -78,3 +78,16 @@ def test_auto_group(source_file: Path, ips_file: Path) -> None:
     result = CliRunner().invoke(AUTO_CMD, ('list', str(source_file)))
     assert result.exit_code == 0, result.output
     assert result.output == f'- {ips_file}\n\n'
+
+
+def test_auto_list_exclude(source_file: Path, ips_file: Path) -> None:
+    '''Listing MUST treat patches in formats listed in --exclude-patch-formats as if they did not exist.'''
+    result = CliRunner().invoke(auto_list, ('--exclude-patch-formats', 'ips', str(source_file)))
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == '[]'
+
+
+def test_auto_apply_exclude(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
+    '''Automatic patching MUST treat patches in formats listed in --exclude-patch-formats as if they did not exist.'''
+    result = CliRunner().invoke(auto_apply, ('--exclude-patch-formats', 'ips', str(source_file), str(tmp_path / 'output')))
+    assert result.exit_code == 9

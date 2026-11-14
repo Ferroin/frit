@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click',
+    'click.testing',
     'errno',
     'frit.cli.util',
     'json',
@@ -34,7 +35,9 @@ import click
 import pytest
 import yaml
 
-from frit.cli.util import OUTPUT_FORMAT_KEY, OutputFormat, emit_output, get_output_format, log_message, new_output
+from click.testing import CliRunner
+
+from frit.cli.util import OUTPUT_FORMAT_KEY, OutputFormat, emit_output, exclude_formats_option, get_output_format, log_message, new_output
 
 if TYPE_CHECKING:
     from typing import Final
@@ -235,3 +238,37 @@ def test_emit_json(data: object, capsys: pytest.CaptureFixture[str]) -> None:
     assert pretty == json.dumps(data, indent=2) + '\n'
     assert terse == json.dumps(data, separators=(',', ':')) + '\n'
     assert json.loads(pretty) == json.loads(terse) == data
+
+
+@click.command()
+@exclude_formats_option(('alpha', 'Beta'), 'Test')
+def _exclude_command(exclude_test_formats: tuple[str, ...]) -> None:
+    '''Echo the parsed excluded format IDs.'''
+    click.echo(repr(exclude_test_formats))
+
+
+@pytest.mark.parametrize(('arguments', 'expected'), (
+    ((), ()),
+    (('--exclude-test-formats', ''), ()),
+    (('--exclude-test-formats', 'alpha'), ('alpha',)),
+    (('--exclude-test-formats', 'ALPHA, beta,,'), ('alpha', 'Beta')),
+))
+def test_exclude_formats(arguments: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    '''`--exclude-test-formats` MUST parse a comma-separated list of known IDs, ignoring case and empty items.'''
+    result = CliRunner().invoke(_exclude_command, arguments)
+    assert result.exit_code == 0, result.output
+    assert result.output == f'{expected!r}\n'
+
+
+def test_exclude_formats_unknown() -> None:
+    '''`--exclude-test-formats` MUST reject unknown format IDs as a usage error.'''
+    result = CliRunner().invoke(_exclude_command, ('--exclude-test-formats', 'alpha,bogus,other'))
+    assert result.exit_code == 2
+    assert 'Unknown Test format IDs: bogus, other' in result.output
+
+
+def test_exclude_formats_no_short_option() -> None:
+    '''The option MUST be named after the kind of format in lower case, without a short option form.'''
+    (param,) = _exclude_command.params
+    assert param.opts == ['--exclude-test-formats']
+    assert param.secondary_opts == []

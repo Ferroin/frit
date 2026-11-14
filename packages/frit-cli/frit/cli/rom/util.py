@@ -27,7 +27,7 @@ from frit.core.types.exceptions import FRITException
 from frit.core.types.format import FormatMatch
 
 from ..patch.util import get_patch
-from ..util import ExitStatus, log_message
+from ..util import ExitStatus, exclude_formats_option, log_message
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -49,6 +49,9 @@ ROM_ID_TYPE: Final = click.Choice(
     case_sensitive=False,
 )
 
+#: Decorator adding the `--exclude-rom-formats` option to a command.
+EXCLUDE_ROM_FORMATS: Final = exclude_formats_option(ROM_ID_TYPE.choices, 'ROM')
+
 
 def get_rom(
     ctx: click.Context,
@@ -57,6 +60,8 @@ def get_rom(
     pfmt: str | None = None,
     patches: Sequence[Path] = (),
     autopatch: bool = True,
+    skip_formats: Sequence[str] = (),
+    skip_patch_formats: Sequence[str] = (),
 ) -> ROM:
     '''Get a ROM instance for the given path.
 
@@ -64,12 +69,16 @@ def get_rom(
        ROM. If fmt is None (the default) then format autodetection will
        be done. If autodetection returns exactly _one_ format, then that
        format will be used, otherwise the user will be prompted to choose
-       from the detected formats.
+       from the detected formats. Formats listed in skip_formats are
+       not checked during autodetection of the ROM format, and formats
+       listed in skip_patch_formats are not checked during autodetection
+       of the formats of the patches given in patches, and softpatch
+       files in those formats are not used for autopatching.
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
     if patches:
-        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt), patches))
+        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt, skip_patch_formats), patches))
     else:
         apply_patches = ()
 
@@ -80,6 +89,7 @@ def get_rom(
                     path,
                     patches=apply_patches,
                     autopatch=autopatch,
+                    skip_patch_formats=skip_patch_formats,
                 )
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
@@ -92,7 +102,13 @@ def get_rom(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match FORMAT_REGISTRY.detect_format(path, patches=apply_patches, autopatch=autopatch):
+        match FORMAT_REGISTRY.detect_format(
+            path,
+            patches=apply_patches,
+            autopatch=autopatch,
+            skip_patch_formats=skip_patch_formats,
+            skip_formats=skip_formats,
+        ):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
@@ -115,6 +131,7 @@ def get_rom(
                 path,
                 patches=apply_patches,
                 autopatch=autopatch,
+                skip_patch_formats=skip_patch_formats,
             )
         except FRITException:
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')

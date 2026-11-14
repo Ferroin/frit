@@ -23,9 +23,9 @@ from typing import TYPE_CHECKING
 
 import click
 
-from .util import ROM_ID_TYPE, get_rom
+from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._group import Group
-from ..patch.util import PATCH_ID_TYPE
+from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
@@ -63,6 +63,8 @@ _LOGGER: Final = logging.getLogger(__name__)
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -79,6 +81,8 @@ def dump(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Dump all information about a ROM.
 
@@ -95,7 +99,7 @@ def dump(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.serializable_info, rom.yaml)
 
 
@@ -127,6 +131,8 @@ def dump(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -143,6 +149,8 @@ def crc(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the CRC32 of a ROM.
 
@@ -163,7 +171,7 @@ def crc(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.hashes['crc32'], rom.hashes['crc32'])
 
 
@@ -195,6 +203,8 @@ def crc(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -211,6 +221,8 @@ def md5(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the MD5 hash of a ROM.
 
@@ -231,7 +243,7 @@ def md5(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.hashes['md5'], rom.hashes['md5'])
 
 
@@ -263,6 +275,8 @@ def md5(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -279,6 +293,8 @@ def sha1(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the SHA-1 of a ROM.
 
@@ -299,7 +315,7 @@ def sha1(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.hashes['sha1'], rom.hashes['sha1'])
 
 
@@ -331,6 +347,8 @@ def sha1(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -347,6 +365,8 @@ def sha256(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the SHA-256 of a ROM.
 
@@ -367,7 +387,7 @@ def sha256(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.hashes['sha256'], rom.hashes['sha256'])
 
 
@@ -399,6 +419,8 @@ def sha256(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -415,6 +437,8 @@ def rahash(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the RetroAchievements hash of a ROM.
 
@@ -437,7 +461,7 @@ def rahash(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
 
     if rom.META.ra_hash.NAME == 'Not Supported':
         log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
@@ -474,6 +498,8 @@ def rahash(
     '--autopatch/--no-autopatch', default=True,
     help='Automatically softpatch the ROM with discovered patches.',
 )
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -490,6 +516,8 @@ def lrid(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Print the libretro ID of a ROM.
 
@@ -510,7 +538,7 @@ def lrid(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch)
+    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats)
     emit_output(rom.hashes['libretro_crc'], rom.hashes['libretro_crc'])
 
 

@@ -27,7 +27,7 @@ import click
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 
-from .util import ROM_ID_TYPE
+from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
 from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
@@ -87,6 +87,7 @@ def format_info(
     '--quiet', is_flag=True, default=False,
     help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
 )
+@EXCLUDE_ROM_FORMATS
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -102,6 +103,7 @@ def detect(
     fmt: Sequence[str] = (),
     include_all: bool = False,
     quiet: bool = False,
+    exclude_rom_formats: Sequence[str] = (),
 ) -> None:
     '''Run format autodetection.
 
@@ -110,6 +112,7 @@ def detect(
         detected = FORMAT_REGISTRY.detect_format(
             file=romfile,
             formats=fmt,
+            skip_formats=exclude_rom_formats,
             return_all=include_all,
         )
     except (OSError, IOError) as e:
