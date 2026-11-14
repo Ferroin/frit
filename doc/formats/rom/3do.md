@@ -28,4 +28,7 @@ are parsed.
 - **Support Planned**: No
 - **File Extensions**: `.iso`
 
-Single-track images cannot represent multi-track 3DO discs. The data track uses the Opera filesystem rather than ISO 9660.
+While a number of 3DO emulators technically support loading ROMs that claim to be ‘ISO’ images, this naming is deceptive, as the 3DO
+did not actually use the ISO 9660 filesystem format for the data track on it’s game discs. Such dumps also cannot accurately represent
+multi-track discs (which account for a vast majority of commercial games for the 3DO), and thus this format is not recommended for general
+usage and Frit will specifically _NOT_ support it.

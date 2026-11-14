@@ -19,5 +19,5 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 - Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format` column.
 - Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given.
   A specific alias MAY be given its own separate entry in the format details only with explicit authorization from the user for that alias.
-- Notes in format details MUST be terse but descriptive, covering only identification, constraints, parsed data, and limitations. They MUST NOT
-  describe conversions, RetroAchievements hashing, or libretro ID calculation.
+- Notes in format details for supported formats MUST be terse but descriptive, covering only identification, constraints, parsed data, and
+  limitations. They MUST NOT describe conversions, RetroAchievements hashing, or libretro ID calculation.
