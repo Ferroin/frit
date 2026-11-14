@@ -11,11 +11,13 @@ __lazy_modules__: Final = (
     'frit.cli.util',
     'frit.core.types.frozen',
     'logging.config',
+    'pathlib',
     'typing',
 )
 
 import logging.config
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import click
@@ -31,12 +33,34 @@ if TYPE_CHECKING:
 
 def cb(
     ctx: click.Context,
+    log_file: Path | None,
     log_level: str | int,
     output_format: str,
 ) -> None:
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
 
     if log_level != 'NONE':
+        handlers: dict[str, dict[str, object]] = {
+            'console': {
+                'class': 'logging.StreamHandler',
+                'formatter': 'basic',
+                'level': 'ERROR' if log_file is not None else log_level,
+            },
+        }
+        root_handlers = ['console']
+        root_level = log_level
+
+        if log_file is not None:
+            handlers['file'] = {
+                'class': 'logging.FileHandler',
+                'filename': log_file,
+                'formatter': 'basic',
+                'level': log_level,
+            }
+            root_handlers.append('file')
+            if str(log_level).upper() == 'CRITICAL' or log_level == 50:
+                root_level = 'ERROR'
+
         logging.config.dictConfig({
             'version': 1,
             'formatters': {
@@ -45,18 +69,10 @@ def cb(
                     'datefmt': '%Y-%m-%d %H:%M:%S',
                 },
             },
-            'handlers': {
-                'console': {
-                    'class': 'logging.StreamHandler',
-                    'formatter': 'basic',
-                    'level': log_level,
-                },
-            },
+            'handlers': handlers,
             'root': {
-                'handlers': [
-                    'console'
-                ],
-                'level': log_level,
+                'handlers': root_handlers,
+                'level': root_level,
             },
             'disable_existing_loggers': False,
         })
@@ -72,6 +88,18 @@ CLI: Final = Group(
         'version': 'frit.cli.version.version',
     }),
     params=(
+        click.Option(
+            param_decls=(
+                '--log-file',
+            ),
+            type=click.Path(
+                dir_okay=False,
+                writable=True,
+                path_type=Path,
+            ),
+            default=None,
+            help='Specify a file to write log messages to.',
+        ),
         click.Option(
             param_decls=(
                 '--log-level',

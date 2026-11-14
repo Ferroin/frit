@@ -8,9 +8,10 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.core',
-    'json',
     'frit.core.version',
+    'json',
     'logging.config',
+    'pathlib',
     'pytest',
     'typing',
     'yaml',
@@ -19,6 +20,7 @@ __lazy_modules__: Final = (
 import json
 import logging.config
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,7 +43,12 @@ def configs(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     return recorded
 
 
-@pytest.mark.parametrize('arguments', ((), ('--log-level', 'none')))
+@pytest.mark.parametrize('arguments', (
+    (),
+    ('--log-level', 'none'),
+    ('--log-file', 'frit.log'),
+    ('--log-file', 'frit.log', '--log-level', 'none'),
+))
 def test_no_logging(arguments: tuple[str, ...], configs: list[object]) -> None:
     '''Logging MUST NOT be configured by default or when the log level is NONE.'''
     result = CliRunner().invoke(CLI, (*arguments, 'version'))
@@ -76,6 +83,47 @@ def test_logging(level: str, configs: list[object]) -> None:
         },
         'disable_existing_loggers': False,
     }]
+
+
+@pytest.mark.parametrize('level', ('debug', 'INFO', 'Warning', 'ERROR', 'critical'))
+def test_logging_file(level: str, configs: list[object], tmp_path: Path) -> None:
+    '''Specifying a log file and level MUST configure file logging at that level and console logging for errors.'''
+    log_file = tmp_path / 'frit.log'
+    result = CliRunner().invoke(CLI, ('-l', level, '--log-file', str(log_file), 'version'))
+    assert result.exit_code == 0, result.output
+    assert configs == [{
+        'version': 1,
+        'formatters': {
+            'basic': {
+                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
+                'datefmt': '%Y-%m-%d %H:%M:%S',
+            },
+        },
+        'handlers': {
+            'console': {
+                'class': 'logging.StreamHandler',
+                'formatter': 'basic',
+                'level': 'ERROR',
+            },
+            'file': {
+                'class': 'logging.FileHandler',
+                'filename': log_file,
+                'formatter': 'basic',
+                'level': level.upper(),
+            },
+        },
+        'root': {
+            'handlers': ['console', 'file'],
+            'level': 'ERROR' if level.upper() == 'CRITICAL' else level.upper(),
+        },
+        'disable_existing_loggers': False,
+    }]
+
+
+def test_log_file_directory(tmp_path: Path) -> None:
+    '''Specifying a directory as a log file MUST be rejected.'''
+    result = CliRunner().invoke(CLI, ('--log-file', str(tmp_path), 'version'))
+    assert result.exit_code == 2
 
 
 def test_lazy_commands() -> None:
