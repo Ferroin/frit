@@ -26,6 +26,7 @@ from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, Forma
                                     InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence, Set
     from pathlib import Path
     from typing import Any, ClassVar, Final, Self
 
@@ -321,3 +322,46 @@ def test_match_cache_nested_argument_paths(tmp_path: Path) -> None:
     assert _calls(path, options) == 0
     other.write_bytes(b'ab')
     assert _calls(path, options) == 1
+
+
+@pytest.mark.parametrize('lite', (False, True))
+@pytest.mark.parametrize('return_all', (False, True))
+@pytest.mark.parametrize('formats', ((), ('compound-test-first', 'compound-test-fallback')))
+@pytest.mark.parametrize('skip_formats, expected', (
+    ((), (_FirstFormat, _FallbackFormat)),
+    ([], (_FirstFormat, _FallbackFormat)),
+    (set(), (_FirstFormat, _FallbackFormat)),
+    (('compound-test-first',), (_FallbackFormat,)),
+    (['first-alias'], (_FallbackFormat,)),
+    ({'compound-test-fallback'}, (_FirstFormat,)),
+    (frozenset({'fallback-alias'}), (_FirstFormat,)),
+    (('compound-test-first', 'fallback-alias'), ()),
+    (('unknown-format',), (_FirstFormat, _FallbackFormat)),
+))
+def test_detect_format_skip_formats(
+    lite: bool, return_all: bool, formats: tuple[str, ...], skip_formats: Sequence[str] | Set[str],
+    expected: tuple[type[_FirstFormat], ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Skipped IDs and aliases MUST prevent matching, including for fallbacks and explicitly included formats.'''
+    monkeypatch.setattr(_FirstFormat, 'META', _FormatMeta(
+        name='First', id='compound-test-first', aliases=frozenset({'first-alias'}), file_extensions=frozenset({'.test'}),
+    ))
+    monkeypatch.setattr(_FallbackFormat, 'META', _FormatMeta(
+        name='Fallback', id='compound-test-fallback', aliases=frozenset({'fallback-alias'}),
+        file_extensions=frozenset({'.test'}), fallback=True,
+    ))
+    checked = []
+
+    def match(cls: type[_FirstFormat], file: Path | FileObjectInfo) -> FormatMatch:
+        checked.append(cls)
+        return FormatMatch.UNDETECTABLE
+
+    monkeypatch.setattr(_FirstFormat, '_match_format', classmethod(match))
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+    registry.register(_FirstFormat)
+    registry.register(_FallbackFormat)
+
+    results = registry.detect_format(tmp_path / 'source.test', formats=formats, skip_formats=skip_formats, return_all=return_all)
+
+    assert tuple(checked) == expected
+    assert tuple(results) == tuple((fmt, FormatMatch.UNDETECTABLE) for fmt in expected)

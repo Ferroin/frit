@@ -27,7 +27,7 @@ import logging
 import warnings
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from itertools import chain
@@ -494,6 +494,7 @@ class _RegistryBase(Generic[T, M]):
         file: Path | FileObjectInfo,
         *args: Any,
         formats: Sequence[str] = (),
+        skip_formats: Sequence[str] | Set[str] = (),
         return_all: bool = False,
         **kwargs: Any,
     ) -> list[tuple[type[T], FormatMatch]]:
@@ -507,6 +508,10 @@ class _RegistryBase(Generic[T, M]):
            Only formats with their ID listed in `formats` will be
            checked. If `formats` is empty (the default), then all
            registered formats will be checked.
+
+           Formats whose ID or an alias is listed in `skip_formats`
+           will not be checked, even if also listed in `formats`.
+           Unknown IDs in `skip_formats` are ignored.
 
            If `return_all` is False (the default), then only the
            best matches will be returned. When several formats share the
@@ -529,6 +534,7 @@ class _RegistryBase(Generic[T, M]):
         undetectable: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
         match_formats = {x for x in formats}
+        skipped_formats = {x for x in skip_formats}
 
         if isinstance(file, Path):
             path = file
@@ -539,7 +545,8 @@ class _RegistryBase(Generic[T, M]):
 
         candidates = [
             f for f in self._detection_order()
-            if not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats)
+            if (not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats))
+            and f.META.id not in skipped_formats and f.META.aliases.isdisjoint(skipped_formats)
         ]
         fallbacks = [f for f in candidates if f.META.fallback]
 
