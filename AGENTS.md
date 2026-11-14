@@ -83,7 +83,8 @@ The repository is a uv workspace containing independently publishable distributi
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
-| `packages/frit-cli/` | `frit-cli` distribution, with `frit.cli` under `frit/cli/`; the CLI code; depends on `frit-core` |
+| `packages/frit-cli/` | `frit-cli` distribution, with `frit.cli` under `frit/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
+| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.cli` and future frontends |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
@@ -100,6 +101,9 @@ The repository is a uv workspace containing independently publishable distributi
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
 - Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or `frit.cli`.
+- Code in `frit.config` MUST NOT import from, or declare a dependency on, any other package in the `frit` namespace.
+- Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a dependency on
+  `frit-config`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all distributions.
 - `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native extensions, written in
   C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own independently publishable distribution, and
@@ -108,7 +112,8 @@ The repository is a uv workspace containing independently publishable distributi
   functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` MUST depend on exactly that version of
-  `frit-core`, and any dependency of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+  `frit-core` and `frit-config`, and any dependency of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST
+  be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 

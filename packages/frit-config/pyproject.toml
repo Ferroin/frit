@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-config"
+# The version MUST match the version of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Inspection Tool (configuration handling)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md"]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+    "pydantic ~=2.14.3",
+    "pyyaml ~=6.0.3",
+]
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.uv.build-backend]
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+module-name = "frit.config"
+module-root = ""
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

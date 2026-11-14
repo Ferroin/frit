@@ -9,6 +9,7 @@ resolution-markers = [
 [manifest]
 members = [
     "frit-cli",
+    "frit-config",
     "frit-core",
     "frit-native-archive",
     "frit-native-chd",
@@ -498,6 +499,7 @@ version = "0.0.1"
 source = { editable = "packages/frit-cli" }
 dependencies = [
     { name = "click" },
+    { name = "frit-config" },
     { name = "frit-core" },
     { name = "pyyaml" },
 ]
@@ -505,7 +507,23 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = "~=8.5.1" },
+    { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "pyyaml", specifier = "~=6.0.3" },
+]
+
+[[package]]
+name = "frit-config"
+version = "0.0.1"
+source = { editable = "packages/frit-config" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = "~=2.14.3" },
     { name = "pyyaml", specifier = "~=6.0.3" },
 ]
 

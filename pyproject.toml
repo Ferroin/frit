@@ -7,6 +7,7 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 frit-cli = { workspace = true }
+frit-config = { workspace = true }
 frit-core = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
 frit-native-archive = { workspace = true, editable = false }
@@ -70,6 +71,7 @@ files = [".github/scripts/*.py", "packages", "tests"]
 # Each workspace member contributes one portion of the `frit` namespace package.
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-cli",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-config",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",

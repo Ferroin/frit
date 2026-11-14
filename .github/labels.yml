@@ -56,6 +56,9 @@
 - name: package/cli
   description: Issues and PRs involving the frit-cli package.
   color: *package
+- name: package/config
+  description: Issues and PRs involving the frit-config package.
+  color: *package
 - name: package/native/archive
   description: Issues and PRs involving the frit-native-archive package.
   color: *package

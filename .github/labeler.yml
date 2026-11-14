@@ -18,6 +18,13 @@ package/cli:
               - packages/frit-cli/**
               - tests/cli/**
 
+package/config:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-config/**
+              - tests/config/**
+
 package/native/archive:
   - any:
       - changed-files:
