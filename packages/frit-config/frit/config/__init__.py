@@ -5,4 +5,35 @@
 
 This package parses and validates configuration for `frit.cli` and future frontends. It is independent of every
 other `frit` package, so that `frit.core` and the `frit.native` packages remain usable without it.
+
+The configuration is described by the Pydantic models in `frit.config.model`, and configuration files are located and
+loaded by the functions in `frit.config.loader`. The public names from both are re-exported here.
 '''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.config.loader',
+    'frit.config.model',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
+from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
+from .model import Config, LoggingConfig, LogLevel
+
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
+    'CONFIG_FILE_NAMES',
+    'Config',
+    'ConfigError',
+    'LogLevel',
+    'LoggingConfig',
+    'config_dir',
+    'find_config_file',
+    'load_config',
+    'load_config_file',
+)

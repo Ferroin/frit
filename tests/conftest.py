@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'compression',
     'pathlib',
+    'platformdirs',
     'pytest',
     'shutil',
     'tests.helpers',
@@ -19,6 +20,7 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING
 
+import platformdirs
 import pytest
 
 from .helpers import SYNTHETIC_ROMS
@@ -65,3 +67,14 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
         raise RuntimeError(f'Requested test data {name} does not exist')
 
     return f
+
+
+@pytest.fixture(autouse=True)
+def config_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    '''Point the user configuration directory at an empty temporary directory.
+
+    This keeps configuration files belonging to the user running the tests from affecting them.
+    '''
+    path = tmp_path_factory.mktemp('config-home')
+    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: path)
+    return path
