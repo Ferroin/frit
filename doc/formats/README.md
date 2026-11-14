@@ -58,7 +58,7 @@ can be found by following the link for that format in the table below. Formats t
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
-| [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ✅ | Internal signature; raw and copier headers, 128 KiB–1 MiB; metadata and header stripping |
+| [Bandai Sufami Turbo cartridge dump](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump) | ✔ | ❌ |
 | [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
 | [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |

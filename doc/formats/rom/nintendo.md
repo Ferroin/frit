@@ -136,6 +136,7 @@ The SuperCard header is a 512-byte header added by the SuperCard flash cartridge
 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
 parsed in the same way as for Nintendo DSi cartridge dumps without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
 the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
+
 ## Nintendo DSi decrypted digital title in NDS format
 
 - **Supported**: Yes
@@ -149,7 +150,6 @@ except that any unit code is accepted, and the title ID file type must not mark 
 512 MiB in size. Filename structure and most header fields are parsed. The RetroAchievements hash is computed in the same way as for
 Nintendo DS cartridge dumps.
 
-
 ## Nintendo DSi decrypted digital title in NDS format with SuperCard header
 
 - **Supported**: Yes
@@ -162,6 +162,7 @@ The SuperCard header is a 512-byte header added by the SuperCard flash cartridge
 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the SuperCard header, the ROM is matched and
 parsed in the same way as for Nintendo DSi digital titles without it, with all size requirements increased by 512 bytes. The SuperCard header is excluded from
 the RetroAchievements hash. The SuperCard header can be removed by converting the ROM to the format without it.
+
 ## Nintendo DSi digital distribution archive in TAD format
 
 - **Supported**: No

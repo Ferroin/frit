@@ -33,7 +33,6 @@ Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#b
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo`
-- **Format Aliases**: `sufami-turbo`
 
 The compound format detects raw mini-cartridge dumps (`bandai-sufami-turbo-raw`, alias `sufami-turbo-raw`) and dumps preceded by a
 512-byte copier header (`bandai-sufami-turbo-copier`, alias `sufami-turbo-copier`). Cartridge data must be a multiple of 128 KiB between
@@ -47,9 +46,6 @@ Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title,
 24-bit game/series ID, series index, numeric speed and feature bytes, ROM size in 128 KiB units, and SRAM size in 2 KiB units. A declared
 ROM size that differs from the payload size produces a size mismatch match and invalid ROM size metadata, without preventing parsing.
 Reserved bytes are retained without validation. No SNES cartridge header or checksum is required.
-
-Conversion from the copier format to raw strips exactly the 512-byte prefix. RetroAchievements uses the existing SNES hash, which
-omits a copier header; the libretro CRC covers the complete file, including a copier header when present.
 
 Header layout and memory limits follow the [no$sns hardware reference](https://problemkaputt.de/fullsnes.htm#snescartsufamiturboromramheaders).
 
