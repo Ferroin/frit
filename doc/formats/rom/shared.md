@@ -8,7 +8,7 @@ number is detected.
 ## Generic BIN/CUE disc images
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: No
+- **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `unknown-cue`
@@ -20,7 +20,7 @@ high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwis
 ## Generic CHD disc images
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: No
+- **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
@@ -34,7 +34,7 @@ parsed.
 ## Generic ISO 9660 filesystem images
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: No
+- **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
@@ -46,7 +46,7 @@ label are parsed.
 ## Generic UDF filesystem images
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: No
+- **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`

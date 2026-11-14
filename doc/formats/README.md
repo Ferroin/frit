@@ -74,10 +74,10 @@ can be found by following the link for that format in the table below. Formats t
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ❌ | — |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
-| [Generic BIN/CUE disc images](./rom/shared.md#generic-bincue-disc-images) | ✔ | ❌ |
-| [Generic CHD disc images](./rom/shared.md#generic-chd-disc-images) | ✔ | ❌ |
-| [Generic ISO 9660 filesystem images](./rom/shared.md#generic-iso-9660-filesystem-images) | ✔ | ❌ |
-| [Generic UDF filesystem images](./rom/shared.md#generic-udf-filesystem-images) | ✔ | ❌ |
+| [Generic BIN/CUE disc images](./rom/shared.md#generic-bincue-disc-images) | ✔ | ✔ |
+| [Generic CHD disc images](./rom/shared.md#generic-chd-disc-images) | ✔ | ✔ |
+| [Generic ISO 9660 filesystem images](./rom/shared.md#generic-iso-9660-filesystem-images) | ✔ | ✔ |
+| [Generic UDF filesystem images](./rom/shared.md#generic-udf-filesystem-images) | ✔ | ✔ |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ❌ | — |
 | [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
 | [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
