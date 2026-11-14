@@ -1,0 +1,41 @@
+# Generic ROM Formats
+
+These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match any more specific
+format. They are only checked when no other format matches the file better than not matching it at all, and they are not specific to any
+platform, so their platform is reported as `Unknown`. Neither RetroAchievements hashes nor libretro IDs are supported for them, and no serial
+number is detected.
+
+## Generic BIN/CUE disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `unknown-cue`
+
+Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes. Data tracks holding an
+ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the CUE sheet places tracks in the
+high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise. Filename structure is parsed.
+
+## Generic ISO 9660 filesystem images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.iso`
+- **Format ID**: `unknown-iso9660`
+
+Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported as the smallest single
+or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a CD-ROM. Filename structure and the volume
+label are parsed.
+
+## Generic UDF filesystem images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.iso`, `.img`
+- **Format ID**: `unknown-udf`
+
+Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge images, are detected as
+this format. The media type and parsed data are as for generic ISO 9660 filesystem images.

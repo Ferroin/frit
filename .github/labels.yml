@@ -129,6 +129,9 @@
 - name: component/formats/sega
   description: Issues and PRs involving support for Sega ROM formats.
   color: *component
+- name: component/formats/shared
+  description: Issues and PRs involving support for generic ROM formats shared by multiple platforms.
+  color: *component
 - name: component/formats/snk
   description: Issues and PRs involving support for SNK ROM formats.
   color: *component

@@ -192,6 +192,13 @@ component/formats/sega:
               - packages/frit-core/frit/core/formats/sega/**
               - tests/core/formats/sega/**
 
+component/formats/shared:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/shared/**
+              - tests/core/formats/shared/**
+
 component/formats/snk:
   - any:
       - changed-files:

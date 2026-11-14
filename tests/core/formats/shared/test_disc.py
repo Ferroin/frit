@@ -1,0 +1,243 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the fallback disc image formats.
+
+   CUE sheets follow the CDRWIN CUE sheet syntax as documented by the Hydrogenaudio wiki
+   (https://wiki.hydrogenaud.io/index.php?title=Cue_sheet), with the `REM HIGH-DENSITY AREA` remark used by Redump
+   for GD-ROM images. ISO 9660 and UDF images are the independently generated fixtures described in
+   `tests/data/iso9660.md` and `tests/data/udf.md`.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.formats',
+    'frit.core.formats.shared',
+    'frit.core.formats.shared.disc',
+    'frit.core.rom.base',
+    'frit.core.rom.cue',
+    'frit.core.rom.iso9660',
+    'frit.core.rom.optical',
+    'frit.core.rom.udf',
+    'frit.core.types.format',
+    'pytest',
+    'shutil',
+    'typing',
+)
+
+import shutil
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats import REGISTRY
+from frit.core.formats.shared import GenericCUE, GenericISO9660, GenericUDF
+from frit.core.formats.shared.disc import image_media
+from frit.core.formats.sony import PlayStationCUE
+from frit.core.rom.base import ROMFSDir
+from frit.core.rom.cue import CUETrack
+from frit.core.rom.iso9660 import ISO9660Image
+from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+from frit.core.rom.udf import UDFImage
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+AUDIO_SECTOR: Final = 2352
+
+
+def _write_cue(tmp_path: Path, iso: bytes, *, high_density: bool = False, pregap: str = '', name: str = 'disc.cue') -> Path:
+    '''Write a CUE sheet with a cooked Mode 1 data track holding `iso`, followed by an audio track.'''
+    (tmp_path / 'data.bin').write_bytes(iso)
+    (tmp_path / 'audio.bin').write_bytes(bytes(AUDIO_SECTOR * 4))
+    remark = 'REM HIGH-DENSITY AREA\n' if high_density else ''
+    gap = f'    PREGAP {pregap}\n' if pregap else ''
+    path = tmp_path / name
+    path.write_text(
+        'FILE "data.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n'
+        f'{remark}FILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n{gap}    INDEX 01 00:00:00\n'
+    )
+    return path
+
+
+def test_metadata() -> None:
+    '''The formats MUST be fallbacks with the specified IDs, aliases, and file extensions.'''
+    expected = (
+        (GenericCUE, 'unknown-cue', 'cue', {'.cue'}),
+        (GenericISO9660, 'unknown-iso9660', 'iso9660', {'.iso'}),
+        (GenericUDF, 'unknown-udf', 'udf', {'.iso', '.img'}),
+    )
+
+    for fmt, format_id, alias, extensions in expected:
+        assert fmt.META.fallback is True
+        assert fmt.META.id == format_id
+        assert fmt.META.aliases == frozenset({alias})
+        assert fmt.META.file_extensions == extensions
+        assert REGISTRY[format_id] is fmt
+        assert REGISTRY[alias] is fmt
+
+
+def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CUE sheets matching no other format MUST be detected and expose data track filesystems and raw audio tracks.'''
+    iso = get_test_data('iso9660-plain.iso').read_bytes()
+    path = _write_cue(tmp_path, iso)
+
+    assert REGISTRY.detect_format(path) == [(GenericCUE, FormatMatch.FULL_MATCH)]
+
+    rom = GenericCUE(path)
+
+    assert rom.media is OpticalMedia.CD
+    assert rom.serial is None
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert rom['track01'].name == 'FRIT_ISO_TEST'
+    assert isinstance(rom['track02'], CUETrack)
+    assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
+    assert rom['raw'].read() == path.read_bytes()
+    assert rom['file01'].read() == iso
+    assert rom['data'].read() == iso + bytes(AUDIO_SECTOR * 4)
+    assert rom.info['tracks'] == 2
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_cue_udf_and_unknown_tracks(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Data tracks MUST be exposed as UDF filesystems when they hold no ISO 9660 filesystem, and raw otherwise.'''
+    udf = get_test_data('udf-102.img').read_bytes()
+    path = _write_cue(tmp_path, udf)
+
+    assert isinstance(GenericCUE(path)['track01'], UDFImage)
+
+    _write_cue(tmp_path, bytes(0x800 * 4))
+
+    assert isinstance(GenericCUE(path)['track01'], CUETrack)
+
+
+def test_cue_gd_rom(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CUE sheets with a high-density area MUST be detected as GD-ROMs with separate regions.'''
+    path = _write_cue(tmp_path, get_test_data('iso9660-plain.iso').read_bytes(), high_density=True)
+    rom = GenericCUE(path)
+
+    assert rom.media is OpticalMedia.GD_ROM
+    assert rom.disc_regions == {'single_density': (rom['track01'],), 'high_density': (rom['track02'],)}
+
+
+def test_cue_long_cd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CUE sheets placing tracks past the start of the GD-ROM high-density area without marking it MUST be CD-ROMs.'''
+    path = _write_cue(tmp_path, get_test_data('iso9660-plain.iso').read_bytes(), pregap='11:00:00')
+    rom = GenericCUE(path)
+
+    assert rom.media is OpticalMedia.CD
+    assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
+
+
+def test_cue_specific_format_preferred(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A CUE sheet matching a platform-specific format MUST NOT be detected as a generic one unless all results are requested.'''
+    for suffix in ('.cue', '.bin'):
+        shutil.copyfile(get_test_data(f'240pTestSuitePS1{suffix}'), tmp_path / f'240pTestSuitePS1{suffix}')
+
+    path = tmp_path / '240pTestSuitePS1.cue'
+
+    assert REGISTRY.detect_format(path) == [(PlayStationCUE, FormatMatch.FULL_MATCH)]
+    assert (GenericCUE, FormatMatch.FULL_MATCH) in REGISTRY.detect_format(path, return_all=True)
+
+
+def test_cue_invalid(tmp_path: Path) -> None:
+    '''Files that are not usable CUE sheets MUST be rejected.'''
+    path = tmp_path / 'broken.cue'
+    path.write_text('FILE "missing.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n')
+
+    assert GenericCUE.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        GenericCUE(path)
+
+
+@pytest.mark.parametrize('fixture, name, fmt, parser, label', (
+    ('iso9660-plain.iso', 'image.iso', GenericISO9660, ISO9660Image, 'FRIT_ISO_TEST'),
+    ('udf-102.img', 'image.img', GenericUDF, UDFImage, 'FRIT_UDF'),
+    ('udf-102.img', 'image.iso', GenericUDF, UDFImage, 'FRIT_UDF'),
+))
+def test_filesystem_image(
+    fixture: str, name: str, fmt: type[GenericISO9660 | GenericUDF], parser: type[ISO9660Image | UDFImage], label: str,
+    get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''Filesystem images matching no other format MUST be detected and expose their filesystem as track 1.'''
+    path = tmp_path / name
+    shutil.copyfile(get_test_data(fixture), path)
+
+    assert REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+    rom = fmt(path)
+
+    assert isinstance(rom['track01'], parser)
+    assert isinstance(rom.filesystem, ROMFSDir)
+    assert rom.filesystem is rom['track01']
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert rom.serial is None
+    assert rom.media is OpticalMedia.UNKNOWN
+    assert rom.info['volume_label'] == label
+    rom['raw'].seek(0)
+    assert rom['raw'].read() == path.read_bytes()
+    rom['data'].seek(0)
+    assert rom['data'].read() == path.read_bytes()
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_filesystem_image_structure_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Filesystem images MUST match on structure alone when their extension is not one of the format's, including opened files.'''
+    path = tmp_path / 'image.bin'
+    shutil.copyfile(get_test_data('iso9660-plain.iso'), path)
+
+    assert GenericISO9660.file_match(path) is FormatMatch.STRUCTURE_MATCH
+    with open_file(path) as opened:
+        assert GenericISO9660.file_match(opened) is FormatMatch.STRUCTURE_MATCH
+    with open_file(tmp_path / 'image.bin') as opened:
+        assert GenericCUE.file_match(opened) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('fmt', (GenericISO9660, GenericUDF))
+def test_filesystem_image_invalid(fmt: type[GenericISO9660 | GenericUDF], tmp_path: Path) -> None:
+    '''Images without the format's filesystem MUST be rejected.'''
+    path = tmp_path / 'image.iso'
+    path.write_bytes(bytes(0x800 * 32))
+
+    assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        fmt(path)
+
+
+def test_no_filesystem_detected(tmp_path: Path) -> None:
+    '''Files matching no format, including the fallbacks, MUST NOT be detected.'''
+    path = tmp_path / 'image.iso'
+    path.write_bytes(bytes(0x800 * 32))
+
+    assert REGISTRY.detect_format(path) == []
+
+
+def test_undetectable_archive(tmp_path: Path) -> None:
+    '''Archives MUST be reported as undetectable rather than checked as a whole.'''
+    archive = tmp_path / 'image.zip'
+    shutil.make_archive(str(tmp_path / 'image'), 'zip', tmp_path, '.')
+
+    assert GenericISO9660.file_match(archive) is FormatMatch.UNDETECTABLE
+    assert GenericCUE.file_match(archive) is FormatMatch.UNDETECTABLE
+    assert GenericCUE._match_format(archive) is FormatMatch.UNDETECTABLE
+
+
+@pytest.mark.parametrize('size, expected', (
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size, OpticalMedia.UNKNOWN),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size + 1, OpticalMedia.DVD_5),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size + 1, OpticalMedia.DVD_9),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size + 1, OpticalMedia.BD_SL),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.BD_SL].max_size + 1, OpticalMedia.BD_DL),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.BD_DL].max_size + 1, OpticalMedia.UNKNOWN),
+))
+def test_image_media(size: int, expected: OpticalMedia) -> None:
+    '''Filesystem images MUST report the smallest DVD-ROM or BD-ROM they fit on, and UNKNOWN when ambiguous or too large.'''
+    assert image_media(size) is expected
