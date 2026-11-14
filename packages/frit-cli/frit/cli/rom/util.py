@@ -50,7 +50,9 @@ ROM_ID_TYPE: Final = click.Choice(
 )
 
 #: Decorator adding the `--exclude-rom-formats` option to a command.
-EXCLUDE_ROM_FORMATS: Final = exclude_formats_option(ROM_ID_TYPE.choices, 'ROM')
+EXCLUDE_ROM_FORMATS: Final = exclude_formats_option(
+    ROM_ID_TYPE.choices, 'ROM', lambda config: config.exclude_formats.rom,
+)
 
 
 def get_rom(

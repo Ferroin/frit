@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'click.testing', 'errno', 'frit.cli.patch.format', 'frit.cli.util', 'frit.core.file.patch', 'pytest', 'typing', 'yaml',
+    'click.testing', 'errno', 'frit.cli.core', 'frit.cli.patch.format', 'frit.cli.util', 'frit.core.file.patch', 'pytest', 'typing', 'yaml',
 )
 
 import errno
@@ -20,6 +20,7 @@ from click.testing import CliRunner
 
 import frit.cli.patch.format as format_module
 
+from frit.cli.core import CLI
 from frit.cli.patch.format import FORMAT_CMD, detect, format_info
 from frit.cli.util import ExitStatus
 from frit.core.file.patch import REGISTRY
@@ -103,3 +104,27 @@ def test_detect_exclude_formats(ips_file: Path) -> None:
     result = CliRunner().invoke(detect, ('--all', '--exclude-patch-formats', 'ips', str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'ips' not in yaml.safe_load(result.output)
+
+
+@pytest.mark.parametrize(('arguments', 'excluded'), (
+    ((), True),
+    (('--exclude-patch-formats', 'NONE'), False),
+    (('--exclude-patch-formats', ''), False),
+    (('--exclude-patch-formats', 'ups'), False),
+))
+def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: bool, ips_file: Path, tmp_path: Path) -> None:
+    '''The `exclude-formats.patch` configuration key MUST be used unless --exclude-patch-formats is given.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 0\nexclude-formats:\n  patch: [IPS]\n')
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'patch', 'format', 'detect', '--all', *arguments, str(ips_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert ('ips' not in yaml.safe_load(result.output)) == excluded
+
+
+def test_exclude_formats_config_unknown(tmp_path: Path) -> None:
+    '''Unknown format IDs in the `exclude-formats` configuration key MUST be rejected for every command.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 0\nexclude-formats:\n  container: [bogus]\n')
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    assert result.exit_code == 2
+    assert 'Unknown container format IDs: bogus' in result.output

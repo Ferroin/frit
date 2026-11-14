@@ -35,7 +35,9 @@ _LOGGER: Final = logging.getLogger(__name__)
 CONTAINER_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
 
 #: Decorator adding the `--exclude-container-formats` option to a command.
-EXCLUDE_CONTAINER_FORMATS: Final = exclude_formats_option(CONTAINER_ID_TYPE.choices, 'container')
+EXCLUDE_CONTAINER_FORMATS: Final = exclude_formats_option(
+    CONTAINER_ID_TYPE.choices, 'container', lambda config: config.exclude_formats.container,
+)
 
 
 def _load_container(ctx: click.Context, path: Path, fmt: type[Container]) -> Container:

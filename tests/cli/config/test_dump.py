@@ -46,6 +46,9 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
     ('json', json.loads),
 )
 
+#: Dumped value of the `exclude-formats` key when no formats are excluded.
+NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': []}
+
 
 @pytest.fixture(autouse=True)
 def no_logging(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,16 +61,22 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     '''The default configuration MUST be dumped without unset values.'''
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}}
+    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}, 'exclude-formats': NO_EXCLUDES}
 
 
 @pytest.mark.parametrize(('name', 'load'), LOADERS)
 def test_dump_config_file(name: str, load: Callable[[str], object], config_home: Path) -> None:
     '''Values from the configuration file MUST be dumped.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n  file: frit.log\n')
+    (config_home / 'config.yaml').write_text(
+        'version: 0\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n',
+    )
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')}}
+    assert load(result.stdout) == {
+        'version': 0,
+        'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
+        'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': []},
+    }
 
 
 @pytest.mark.parametrize(('name', 'load'), LOADERS)
@@ -76,14 +85,22 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
     (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n')
     result = CliRunner().invoke(CLI, ('-l', 'debug', '--log-file', 'frit.log', 'config', 'dump', name))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())}}
+    assert load(result.stdout) == {
+        'version': 0,
+        'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
+        'exclude-formats': NO_EXCLUDES,
+    }
 
 
 @pytest.mark.parametrize('name', ('yaml', 'toml', 'json'))
 def test_dump_round_trip(name: str, tmp_path: Path) -> None:
     '''Dumped configurations MUST load as the same configuration.'''
     source = tmp_path / 'source.json'
-    source.write_text(json.dumps({'version': 0, 'logging': {'level': 'error', 'file': 'logs/frit.log'}}))
+    source.write_text(json.dumps({
+        'version': 0,
+        'logging': {'level': 'error', 'file': 'logs/frit.log'},
+        'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
+    }))
     result = CliRunner().invoke(CLI, ('-c', str(source), 'config', 'dump', name))
     assert result.exit_code == 0, result.output
     dumped = tmp_path / 'dumped' / f'config.{name}'
@@ -111,7 +128,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     '''Dump commands invoked without the top-level group MUST dump the default configuration.'''
     result = CliRunner().invoke(DUMP, (name,))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}}
+    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}, 'exclude-formats': NO_EXCLUDES}
 
 
 def test_groups() -> None:

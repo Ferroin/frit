@@ -20,7 +20,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from frit.config.model import BASE_DIR_KEY, Config, LoggingConfig
+from frit.config.model import BASE_DIR_KEY, Config, ExcludeFormatsConfig, LoggingConfig
 
 if TYPE_CHECKING:
     from typing import Final
@@ -30,6 +30,7 @@ def test_defaults() -> None:
     '''Only the version MUST be required, and logging MUST be disabled by default.'''
     config = Config.model_validate({'version': 0})
     assert config.logging == LoggingConfig(file=None, level='NONE')
+    assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=())
 
 
 @pytest.mark.parametrize('data', (
@@ -52,6 +53,14 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'logging': {'level': 'VERBOSE'}},
     {'version': 0, 'logging': {'level': 10}},
     {'version': 0, 'logging': []},
+    {'version': 0, 'exclude_formats': {}},
+    {'version': 0, 'exclude-formats': {'unknown': []}},
+    {'version': 0, 'exclude-formats': {'rom': 'gba'}},
+    {'version': 0, 'exclude-formats': {'rom': [1]}},
+    {'version': 0, 'exclude-formats': {'rom': ['bogus']}},
+    {'version': 0, 'exclude-formats': {'patch': ['bogus']}},
+    {'version': 0, 'exclude-formats': {'container': ['bogus']}},
+    {'version': 0, 'exclude-formats': {'rom': ['none']}},
 ))
 def test_invalid(data: dict[str, object]) -> None:
     '''Unknown keys and invalid values MUST be rejected.'''
@@ -96,3 +105,23 @@ def test_frozen() -> None:
     config = Config(version=0)
     with pytest.raises(ValidationError):
         setattr(config, 'version', 0)
+
+
+def test_exclude_formats() -> None:
+    '''Excluded format IDs MUST be matched case-insensitively, including aliases, and normalized to their canonical form.'''
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['GBA', 'nds'], 'patch': ['IPS'], 'container': ['Zip']}})
+    assert config.exclude_formats == ExcludeFormatsConfig(rom=('gba', 'nds'), patch=('ips',), container=('zip',))
+
+
+def test_exclude_formats_unknown_message() -> None:
+    '''Unknown excluded format IDs MUST be named in the validation error.'''
+    with pytest.raises(ValidationError, match='Unknown ROM format IDs: bogus, other'):
+        Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['gba', 'bogus', 'other']}})
+
+
+def test_exclude_formats_dump() -> None:
+    '''Excluded formats MUST be serialized under the `exclude-formats` key, so that dumps can be loaded again.'''
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'patch': ['ips']}})
+    data = config.model_dump(mode='json')
+    assert data['exclude-formats'] == {'rom': [], 'patch': ['ips'], 'container': []}
+    assert Config.model_validate(data) == config

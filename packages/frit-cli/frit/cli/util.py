@@ -124,6 +124,9 @@ class OutputFormat(Enum):
 
 OUTPUT_FORMAT_KEY: Final = 'frit.cli.output_format'
 
+#: Value of the `--exclude-*-formats` options that excludes no formats.
+NO_FORMATS: Final = 'none'
+
 #: Key in `click.Context.meta` holding the effective `frit.config.Config` for the current invocation.
 CONFIG_KEY: Final = 'frit.cli.config'
 
@@ -192,20 +195,38 @@ def log_message(log: logging.Logger, level: int, msg: str) -> None:
         click.echo(msg, err=True)
 
 
-def exclude_formats_option(choices: Collection[str], kind: str) -> Callable[[_F], _F]:
+def exclude_formats_option(
+    choices: Collection[str],
+    kind: str,
+    config_default: Callable[[Config], tuple[str, ...]] | None = None,
+) -> Callable[[_F], _F]:
     '''Return a decorator adding an option to exclude formats of a given kind from use to a command.
 
        The option is named `--exclude-<kind>-formats`, and takes a
        comma-separated list of format IDs, which is passed to the
        command as the `exclude_<kind>_formats` parameter as a tuple of
        IDs, with `kind` in lower case. Empty items are ignored, and each
-       ID is matched against `choices` ignoring case. `kind` also names
-       the type of format, such as ROM or patch, in messages.'''
+       ID is matched against `choices` ignoring case. The value `none`,
+       matched ignoring case, or an empty value excludes no formats, and
+       `none` cannot be combined with format IDs. `kind` also names the
+       type of format, such as ROM or patch, in messages.
+
+       When the option is not given, the IDs returned by `config_default`
+       for the effective configuration are used, or no formats are
+       excluded if `config_default` is `None`.'''
     lookup = {x.lower(): x for x in choices}
     name = kind.lower()
 
     def parse(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
-        ids = tuple(x.strip() for x in (value or '').split(',') if x.strip())
+        if value is None:
+            return () if config_default is None else config_default(get_config())
+
+        ids = tuple(x.strip() for x in value.split(',') if x.strip())
+
+        if any(x.lower() == 'none' for x in ids):
+            if len(ids) > 1:
+                raise click.BadParameter(f'{NO_FORMATS!r} cannot be combined with {kind} format IDs')
+            return ()
 
         if unknown := [x for x in ids if x.lower() not in lookup]:
             raise click.BadParameter(f'Unknown {kind} format IDs: {", ".join(unknown)}')
@@ -214,6 +235,9 @@ def exclude_formats_option(choices: Collection[str], kind: str) -> Callable[[_F]
 
     return click.option(
         f'--exclude-{name}-formats', f'exclude_{name}_formats', default=None,
-        metavar='FORMAT[,FORMAT...]', callback=parse,
-        help=f'Comma-separated list of {kind} format IDs to never use, including during format autodetection.',
+        metavar='FORMAT[,FORMAT...]|none', callback=parse,
+        help=(
+            f'Comma-separated list of {kind} format IDs to never use, including during format autodetection, '
+            f'or {NO_FORMATS!r} to exclude no formats. Defaults to the exclude-formats.{name} configuration key.'
+        ),
     )

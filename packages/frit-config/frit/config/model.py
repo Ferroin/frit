@@ -9,6 +9,9 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.file.container',
+    'frit.core.file.patch',
+    'frit.core.registry',
     'pathlib',
     'pydantic',
     'typing',
@@ -17,9 +20,14 @@ __lazy_modules__: Final = (
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+
+from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
+from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from typing import Final
 
 type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
@@ -31,7 +39,7 @@ BASE_DIR_KEY: Final = 'base_dir'
 class _Model(BaseModel):
     '''Base class for configuration models, which are immutable and reject unknown keys.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True)
+    model_config = ConfigDict(extra='forbid', frozen=True, serialize_by_alias=True)
 
 
 class LoggingConfig(_Model):
@@ -57,12 +65,54 @@ class LoggingConfig(_Model):
         return value.upper() if isinstance(value, str) else value
 
 
+def _canonical_ids(value: tuple[str, ...], choices: Iterable[str], kind: str) -> tuple[str, ...]:
+    '''Return `value` with each format ID matched against `choices` ignoring case and replaced by its canonical form.'''
+    lookup = {x.lower(): x for x in choices}
+
+    if unknown := [x for x in value if x.lower() not in lookup]:
+        raise ValueError(f'Unknown {kind} format IDs: {", ".join(unknown)}')
+
+    return tuple(lookup[x.lower()] for x in value)
+
+
+class ExcludeFormatsConfig(_Model):
+    '''Formats to never use, corresponding to the `--exclude-*-formats` CLI options.
+
+    Each list holds format IDs, which are matched case-insensitively against the known IDs of that kind of format,
+    including aliases, and normalized to their canonical form. An empty list excludes no formats.
+    '''
+
+    #: ROM format IDs to exclude, corresponding to the `--exclude-rom-formats` CLI option.
+    rom: tuple[str, ...] = ()
+    #: Patch format IDs to exclude, corresponding to the `--exclude-patch-formats` CLI option.
+    patch: tuple[str, ...] = ()
+    #: Container format IDs to exclude, corresponding to the `--exclude-container-formats` CLI option.
+    container: tuple[str, ...] = ()
+
+    @field_validator('rom', mode='after')
+    @classmethod
+    def _check_rom(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
+        return _canonical_ids(value, (*FORMAT_REGISTRY.formats, *FORMAT_REGISTRY.compound, *FORMAT_REGISTRY.aliases), 'ROM')
+
+    @field_validator('patch', mode='after')
+    @classmethod
+    def _check_patch(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
+        return _canonical_ids(value, (*PATCH_REGISTRY, *PATCH_REGISTRY.aliases), 'patch')
+
+    @field_validator('container', mode='after')
+    @classmethod
+    def _check_container(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
+        return _canonical_ids(value, (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases), 'container')
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
     #: Version of the configuration format. Only version 0 currently exists.
     version: Literal[0]
     logging: LoggingConfig = LoggingConfig()
+    #: Formats to never use. Written as `exclude-formats` in configuration files.
+    exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
 
     @field_validator('version', mode='before')
     @classmethod

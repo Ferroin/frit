@@ -38,7 +38,9 @@ _LOGGER: Final = logging.getLogger(__name__)
 PATCH_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
 
 #: Decorator adding the `--exclude-patch-formats` option to a command.
-EXCLUDE_PATCH_FORMATS: Final = exclude_formats_option(PATCH_ID_TYPE.choices, 'patch')
+EXCLUDE_PATCH_FORMATS: Final = exclude_formats_option(
+    PATCH_ID_TYPE.choices, 'patch', lambda config: config.exclude_formats.patch,
+)
 
 
 def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:

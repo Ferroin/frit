@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'click.testing',
     'errno',
     'frit.cli.util',
+    'frit.config',
     'json',
     'logging',
     'os',
@@ -37,7 +38,10 @@ import yaml
 
 from click.testing import CliRunner
 
+import frit.cli.util
+
 from frit.cli.util import OUTPUT_FORMAT_KEY, OutputFormat, emit_output, exclude_formats_option, get_output_format, log_message, new_output
+from frit.config import Config
 
 if TYPE_CHECKING:
     from typing import Final
@@ -252,6 +256,8 @@ def _exclude_command(exclude_test_formats: tuple[str, ...]) -> None:
     (('--exclude-test-formats', ''), ()),
     (('--exclude-test-formats', 'alpha'), ('alpha',)),
     (('--exclude-test-formats', 'ALPHA, beta,,'), ('alpha', 'Beta')),
+    (('--exclude-test-formats', 'none'), ()),
+    (('--exclude-test-formats', ' NoNe ,'), ()),
 ))
 def test_exclude_formats(arguments: tuple[str, ...], expected: tuple[str, ...]) -> None:
     '''`--exclude-test-formats` MUST parse a comma-separated list of known IDs, ignoring case and empty items.'''
@@ -265,6 +271,36 @@ def test_exclude_formats_unknown() -> None:
     result = CliRunner().invoke(_exclude_command, ('--exclude-test-formats', 'alpha,bogus,other'))
     assert result.exit_code == 2
     assert 'Unknown Test format IDs: bogus, other' in result.output
+
+
+@pytest.mark.parametrize('value', ('none,alpha', 'alpha,NONE', 'none,none'))
+def test_exclude_formats_none_combined(value: str) -> None:
+    '''`none` MUST NOT be combined with other items.'''
+    result = CliRunner().invoke(_exclude_command, ('--exclude-test-formats', value))
+    assert result.exit_code == 2
+    assert "'none' cannot be combined with Test format IDs" in result.output
+
+
+@click.command()
+@exclude_formats_option(('alpha', 'Beta'), 'Test', lambda config: config.exclude_formats.rom)
+def _exclude_config_command(exclude_test_formats: tuple[str, ...]) -> None:
+    '''Echo the parsed excluded format IDs, defaulting to the configured ROM exclusions.'''
+    click.echo(repr(exclude_test_formats))
+
+
+@pytest.mark.parametrize(('arguments', 'expected'), (
+    ((), ('gba',)),
+    (('--exclude-test-formats', 'beta'), ('Beta',)),
+    (('--exclude-test-formats', 'none'), ()),
+    (('--exclude-test-formats', ''), ()),
+))
+def test_exclude_formats_config(arguments: tuple[str, ...], expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The configured exclusions MUST be used only when the option is not given, and `none` or empty MUST override them.'''
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['GBA']}})
+    monkeypatch.setattr(frit.cli.util, 'get_config', lambda: config)
+    result = CliRunner().invoke(_exclude_config_command, arguments)
+    assert result.exit_code == 0, result.output
+    assert result.output == f'{expected!r}\n'
 
 
 def test_exclude_formats_no_short_option() -> None:
