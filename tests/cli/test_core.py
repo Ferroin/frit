@@ -134,10 +134,10 @@ def test_log_file_directory(tmp_path: Path) -> None:
 
 
 def test_lazy_commands() -> None:
-    '''The top-level group MUST provide the patch, rom, and version commands.'''
+    '''The top-level group MUST provide the config, patch, rom, and version commands.'''
     result = CliRunner().invoke(CLI, ('help',))
     assert result.exit_code == 0, result.output
-    for name in ('help', 'patch', 'rom', 'version'):
+    for name in ('config', 'help', 'patch', 'rom', 'version'):
         assert f'\n  {name} ' in result.output
 
 

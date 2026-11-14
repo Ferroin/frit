@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'contextlib',
     'enum',
+    'frit.config',
     'json',
     'logging',
     'os',
@@ -28,6 +29,8 @@ from typing import TYPE_CHECKING, cast
 
 import click
 import yaml
+
+from frit.config import Config
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -118,6 +121,9 @@ class OutputFormat(Enum):
 
 OUTPUT_FORMAT_KEY: Final = 'frit.cli.output_format'
 
+#: Key in `click.Context.meta` holding the effective `frit.config.Config` for the current invocation.
+CONFIG_KEY: Final = 'frit.cli.config'
+
 
 def get_output_format() -> OutputFormat:
     '''Return the output format selected for the current invocation.
@@ -125,6 +131,17 @@ def get_output_format() -> OutputFormat:
        Commands invoked without the top-level group use the human-friendly format.'''
     ctx = click.get_current_context(silent=True)
     return OutputFormat.HUMAN if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.HUMAN))
+
+
+def get_config() -> Config:
+    '''Return the effective configuration for the current invocation.
+
+       This is the loaded configuration with the global options given on
+       the command line applied on top. Commands invoked without the
+       top-level group use the default configuration.'''
+    ctx = click.get_current_context(silent=True)
+    config = None if ctx is None else ctx.meta.get(CONFIG_KEY)
+    return Config(version=0) if config is None else cast(Config, config)
 
 
 def emit_output(data: Any, human: str) -> None:

@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.config import ConfigError, load_config
+from frit.config import ConfigError, LoggingConfig, load_config
 from frit.core.types.frozen import frozendict
 
 from ._group import Group
-from .util import OUTPUT_FORMAT_KEY, OutputFormat
+from .util import CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat
 
 if TYPE_CHECKING:
     from typing import Final
@@ -44,6 +44,7 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
     except ConfigError as e:
         raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
+    ctx.meta[CONFIG_KEY] = config
     ctx.default_map = {
         **(ctx.default_map or {}),
         'log_file': config.logging.file,
@@ -58,6 +59,14 @@ def cb(
     output_format: str,
 ) -> None:
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
+    # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
+    # against the directory containing the configuration file when they are loaded.
+    ctx.meta[CONFIG_KEY] = ctx.meta[CONFIG_KEY].model_copy(update={
+        'logging': LoggingConfig.model_validate({
+            'file': None if log_file is None else log_file.absolute(),
+            'level': log_level,
+        }),
+    })
 
     if log_level != 'NONE':
         handlers: dict[str, dict[str, object]] = {
@@ -103,6 +112,7 @@ CLI: Final = Group(
     help="Ferroin's ROM Indexing Tool CLI",
     callback=cb,
     lazy_commands=frozendict({
+        'config': 'frit.cli.config.CONFIG',
         'patch': 'frit.cli.patch.PATCH',
         'rom': 'frit.cli.rom.ROM',
         'version': 'frit.cli.version.version',
