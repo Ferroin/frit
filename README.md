@@ -1,10 +1,31 @@
 # FRIT: Ferroin’s ROM Inspection Tool
 
-FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation
-tooling. It is intended to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or
-[ROMVault](https://www.romvault.com/), covering a number of functions not commonly found in ROM managers.
+FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation tooling. It was originally intended
+to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of
+functionality not commonly found in ROM managers, but has since grown beyond that original purpose and has some overlap with functionality
+commonly found in ROM managers.
 
-FRIT requires Python 3.14 or newer.
+FRIT’s ‘core’ feature is that it can determine what type of ROM a file is without needing a collection of DAT files or a database to tell
+it. It does this by actually parsing the structure of the ROM files, falling back to heuristic analysis of the file when internal structures
+aren’t available. This works pretty reliably for a majority of supported file formats, and the required parsing allows for some interesting
+functionality such as identifying what the ROM itself thinks it is.
+
+## Features
+
+- Parsing of information from filenames based on No-Intro, Redump, and TOSEC naming conventions.
+- Parsing of internal ROM headers and external copier/emulator headers, including extraction of most of the embedded data.
+- Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
+- Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
+  playlists).
+- Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as `archive.zip#rom.bin` to indicate
+  `rom.bin` within `archive.zip`).
+- Support for applying a number of common patch formats to ROM files.
+- Support for creation, conversion, and verification of some common patch formats.
+- Support for softpatching of ROM files, including libretro-style automatic softpatching.
+
+Information about supported ROM, patch, and container formats can be found [here](./doc/formats/README.md).
+
+## Structure
 
 FRIT is split into multiple packages that share the `frit` namespace and a single version number:
 
@@ -19,27 +40,4 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
   extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
 
-Information about supported file formats can be found [here](./doc/formats/README.md).
-
-## Features
-
-- Minimal dependencies on external tooling. FRIT tries to avoid needing external tools when possible.
-- ROM format detection based on file contents.
-- Extraction of information encoded in No-Intro, Redump, and TOSEC file names for ROMs.
-- Extraction of information in ROM, copier, and emulator headers.
-- Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
-- Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
-  playlists).
-- Transparent handling of archive files containing a single ROM file.
-- Libretro-style archive path handling (such as `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
-- Support for applying patches to ROM files.
-- YAML output from CLI information commands and JSON/YAML metadata serialization in the Python API.
-- Support for creation, conversion, and verification of some common patch formats.
-- Support for softpatching of ROM files, including libretro-style automatic softpatching.
-
-## Planned Features
-
-- Tools for working with libretro playlists.
-- JSON output from the CLI tool.
-- Linux OCI image and AppImage for easy usage of the CLI tool on any Linux system (including WSL2).
-- Command to perform ROM lookups in various databases (libretro, No-Intro, etc.).
+FRIT requires Python 3.14 or newer.
