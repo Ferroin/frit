@@ -23,3 +23,6 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   A specific alias MAY be given its own separate entry in the format details only with explicit authorization from the user for that alias.
 - Notes in format details for supported formats MUST be terse but descriptive, covering only identification, constraints, parsed data, and
   limitations. They MUST NOT describe conversions, RetroAchievements hashing, or libretro ID calculation.
+- RetroAchievements hashing MUST follow the behavior established by RetroAchievements itself (such as `rcheevos`) or by emulators that are
+  officially supported by RetroAchievements and approved for hardcore mode.
+- `lr_crc` calculation MUST follow the behavior established by the latest version of libretro/RetroArch.
