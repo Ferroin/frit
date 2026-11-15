@@ -13,7 +13,7 @@ __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.microsoft.msx',
     'frit.core.rom.base',
-    'frit.core.rom.fat',
+    'frit.core.rom.fs.fat',
     'frit.core.rom.magnetic',
     'frit.core.types.format',
     'frit.core.types.frozen',
@@ -30,7 +30,7 @@ import pytest
 from frit.core.formats import REGISTRY
 from frit.core.formats.microsoft.msx import MSXCartridge, MSXCassette, MSXDisk, MSXHardDisk, guess_mapper, partitions
 from frit.core.rom.base import ROMFile, ROMMedia
-from frit.core.rom.fat import FATImage
+from frit.core.rom.fs.fat import FATImage
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict

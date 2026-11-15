@@ -11,7 +11,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
     'frit.core.rom.base',
-    'frit.core.rom.fat',
+    'frit.core.rom.fs.fat',
     'frit.core.rom.hash',
     'frit.core.rom.magnetic',
     'frit.core.types.frozen',
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD
 from ...rom.base import FileSizeConstraint
-from ...rom.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
+from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.frozen import frozendict

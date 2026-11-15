@@ -39,7 +39,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.rom.nitro',
+    'frit.core.rom.fs.nitro',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'frit.core.util',
@@ -58,11 +58,11 @@ from typing import TYPE_CHECKING
 
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
+from ...rom.fs.nitro import NitroROMImage
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.nitro import NitroROMImage
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 from ...util import file_size

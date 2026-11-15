@@ -17,7 +17,7 @@ __lazy_modules__: Final = (
     'frit.core.formats.nintendo.ds',
     'frit.core.registry',
     'frit.core.rom.base',
-    'frit.core.rom.nitro',
+    'frit.core.rom.fs.nitro',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'hashlib',
@@ -39,7 +39,7 @@ from frit.core.formats.nintendo.ds import (NDSHeader, NintendoDS, NintendoDSi, N
                                            NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard)
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
-from frit.core.rom.nitro import NitroARCFile, NitroROMImage
+from frit.core.rom.fs.nitro import NitroARCFile, NitroROMImage
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ICON,

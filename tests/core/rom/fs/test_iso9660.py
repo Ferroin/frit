@@ -17,7 +17,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.rom.base',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'io',
     'pytest',
     'typing',
@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image
+from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
@@ -41,8 +41,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.base import FileSizeConstraint, ROMFSImage
+from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex

@@ -19,7 +19,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'frit.core.rom.magnetic',
     'frit.core.types.frozen',
@@ -30,8 +30,8 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom._filesystem import _Extent, _Stream
 from ...rom.base import ROMFile
+from ...rom.fs._filesystem import _Extent, _Stream
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
 from ...types.frozen import frozendict
 

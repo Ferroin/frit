@@ -15,9 +15,9 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'binascii',
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
-    'frit.core.rom.udf',
+    'frit.core.rom.fs.udf',
     'io',
     'pytest',
     'typing',
@@ -29,9 +29,9 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from frit.core.rom._filesystem import _Extent
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.udf import UDFDirectory, UDFFile, UDFImage, _slice
+from frit.core.rom.fs._filesystem import _Extent
+from frit.core.rom.fs.udf import UDFDirectory, UDFFile, UDFImage, _slice
 
 if TYPE_CHECKING:
     from collections.abc import Callable

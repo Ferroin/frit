@@ -17,9 +17,9 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.content',
     'frit.core.rom.cue',
     'frit.core.rom.hash',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.rom.optical',
-    'frit.core.rom.udf',
+    'frit.core.rom.fs.udf',
     'frit.core.types.exceptions',
     'frit.core.types.format',
     'frit.core.types.frozen',
@@ -35,11 +35,11 @@ from ...rom.base import ROMFile, ROMMedia
 from ...rom.chd.cd import CHDCD
 from ...rom.chd.content import open_chd
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
+from ...rom.fs.iso9660 import ISO9660Image
+from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
-from ...rom.iso9660 import ISO9660Image
 from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
-from ...rom.udf import UDFImage
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict

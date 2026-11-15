@@ -26,7 +26,7 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.rom.optical',
     'frit.core.types.format',
     'hashlib',
@@ -57,7 +57,7 @@ from frit.core.formats.sega.dreamcast import (LibRetroDreamcastSerial, RADreamca
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 from frit.core.rom.cue import CUETrack, CUETrackType
-from frit.core.rom.iso9660 import ISO9660Image
+from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.optical import CDUserData, OpticalMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sega.conftest import (AUDIO_SECTORS, BLOCK, BOOT_DATA, HIGH_DENSITY_LBA, RAW_SECTOR, WARNING_DATA, DreamcastSystemID,

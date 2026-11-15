@@ -21,7 +21,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.types.frozen',
     'typing',
 )
@@ -29,7 +29,7 @@ __lazy_modules__: Final = (
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom._filesystem import _Extent, _Stream
+from ...rom.fs._filesystem import _Extent, _Stream
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:

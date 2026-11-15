@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'typing',
 )
@@ -26,13 +26,13 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from .base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
+from ..base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from typing import ClassVar, Final, Self
 
-    from ..types.file import ROBinary
+    from ...types.file import ROBinary
 
 _FNT_ROOT_ID: Final = 0xf000
 _FNT_MAX_DIRS: Final = 0x1000

@@ -23,7 +23,7 @@ __lazy_modules__: Final = (
     'frit.core.formats.sony.ps1',
     'frit.core.registry',
     'frit.core.rom.base',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.types.format',
     'hashlib',
     'pytest',
@@ -49,7 +49,7 @@ from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, pars
                                         parse_executable_header, parse_system_config, serial_from_executable)
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM
-from frit.core.rom.iso9660 import ISO9660Image
+from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 

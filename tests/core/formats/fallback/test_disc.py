@@ -20,9 +20,9 @@ __lazy_modules__: Final = (
     'frit.core.formats.sony',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.rom.optical',
-    'frit.core.rom.udf',
+    'frit.core.rom.fs.udf',
     'frit.core.types.format',
     'io',
     'pytest',
@@ -45,9 +45,9 @@ from frit.core.formats.sega import DreamcastCHD
 from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 from frit.core.rom.base import ROMFSDir, ROMMedia
 from frit.core.rom.cue import CUETrack
-from frit.core.rom.iso9660 import ISO9660Image
+from frit.core.rom.fs.iso9660 import ISO9660Image
+from frit.core.rom.fs.udf import UDFImage
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
-from frit.core.rom.udf import UDFImage
 from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:

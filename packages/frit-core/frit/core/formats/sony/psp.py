@@ -17,7 +17,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.dvd',
     'frit.core.rom.cue',
     'frit.core.rom.hash',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
@@ -41,8 +41,8 @@ from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.chd.content import open_chd
 from ...rom.chd.dvd import CHDDVD
 from ...rom.cue import CUETrack, CUETrackType
+from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.hash import DeferredHash
-from ...rom.iso9660 import ISO9660Image
 from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_iso)
 from ...types.exceptions import FRITException

@@ -14,7 +14,7 @@ __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.sony',
     'frit.core.formats.sony.psp',
-    'frit.core.rom.iso9660',
+    'frit.core.rom.fs.iso9660',
     'frit.core.registry',
     'frit.core.rom.base',
     'frit.core.rom.chd._native',
@@ -42,7 +42,7 @@ from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROM
 from frit.core.rom.chd._native import NativeHunks
-from frit.core.rom.iso9660 import ISO9660File
+from frit.core.rom.fs.iso9660 import ISO9660File
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 

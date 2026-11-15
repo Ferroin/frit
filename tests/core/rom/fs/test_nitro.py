@@ -11,7 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.rom.base',
-    'frit.core.rom.nitro',
+    'frit.core.rom.fs.nitro',
     'io',
     'pytest',
     'typing',
@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.nitro import NitroARCFile, NitroARCImage, NitroDirectory, NitroFile, NitroROMImage
+from frit.core.rom.fs.nitro import NitroARCFile, NitroARCImage, NitroDirectory, NitroFile, NitroROMImage
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

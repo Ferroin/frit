@@ -7,7 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.rom.base',
-    'frit.core.rom.fat',
+    'frit.core.rom.fs.fat',
     'io',
     'pytest',
     'tests.core.formats.microsoft.helpers',
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.rom.base import ROMFSImage
-from frit.core.rom.fat import MEDIA_GEOMETRY, FATDirectory, FATFile, FATImage
+from frit.core.rom.fs.fat import MEDIA_GEOMETRY, FATDirectory, FATFile, FATImage
 from tests.core.formats.microsoft.helpers import SECTOR, Volume, dir_entry, floppy
 
 if TYPE_CHECKING:

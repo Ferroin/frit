@@ -46,7 +46,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.rom._filesystem',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'typing',
     'warnings',
@@ -57,13 +57,13 @@ import warnings
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from .base import ROMFSDir, ROMFSFile, ROMFSImage
+from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from typing import ClassVar, Final, Self
 
-    from ..types.file import ROBinary
+    from ...types.file import ROBinary
 
 # Bounds on the SUSP continuation areas followed from a single System Use field.
 _MAX_CONTINUATION_AREAS: Final = 64
