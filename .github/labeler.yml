@@ -122,6 +122,13 @@ component/formats/3do:
               - packages/frit-core/frit/core/formats/threedo/**
               - tests/core/formats/threedo/**
 
+component/formats/apple:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/apple/**
+              - tests/core/formats/apple/**
+
 component/formats/arduboy:
   - any:
       - changed-files:

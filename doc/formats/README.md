@@ -33,10 +33,10 @@ can be found by following the link for that format in the table below. Formats t
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ❌ | — |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ❌ | — |
-| [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ❌ | — |
-| [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ❌ | — |
-| [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ❌ | — |
-| [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ❌ | — |
+| [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✔ | ❌ |
+| [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ❌ |
+| [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ❌ |
+| [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ❌ |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
 | [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✔ | ❌ |
 | [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✔ | ✔ |
