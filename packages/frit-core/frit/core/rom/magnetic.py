@@ -37,6 +37,7 @@ class MagneticMedia(StrEnum):
     FLOPPY_8 = '8-Inch Floppy Disk'
     FLOPPY_525 = '5.25-Inch Floppy Disk'
     FLOPPY_35 = '3.5-Inch Floppy Disk'
+    FLOPPY_3 = '3-Inch Floppy Disk'
     QUICK_DISK = 'Mitsumi QuickDisk'
     FILE_WARE = 'Apple FileWare Disk'
     COMPACT_CASSETTE = 'Compact Cassette Tape'

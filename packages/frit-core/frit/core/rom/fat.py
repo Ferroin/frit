@@ -8,7 +8,8 @@
    sector. Volumes whose boot sector holds no valid BIOS parameter block, as written
    by some early MSX-DOS and PC DOS versions, may instead be read using the standard
    geometry for the media descriptor found in the first byte of the FAT, when
-   `media_fallback` is set.
+   `media_fallback` is set. MEDIA_GEOMETRY holds the standard geometries of these
+   formats, and others, such as PC98_2HD_GEOMETRY, may be given as `geometries`.
 
    Names are short (8.3) names decoded as Latin-1, so that every byte is preserved,
    with an empty extension and its period removed. Long file name entries, the volume
@@ -49,18 +50,26 @@ _ATTR_VOLUME: Final = 0x08
 _ATTR_DIRECTORY: Final = 0x10
 _ATTR_LONG_NAME: Final = 0x0f
 
+type FATGeometry = tuple[int, int, int, int, int]
+
 # Standard geometry for each media descriptor of disks without a BIOS parameter block:
-# (sectors per cluster, sectors per FAT, root directory entries, total sectors), with
-# 512-byte sectors, one reserved sector, and two FATs.
-MEDIA_GEOMETRY: Final = frozendict({
-    0xf8: (2, 2, 112, 720),
-    0xf9: (2, 3, 112, 1440),
-    0xfa: (2, 1, 112, 640),
-    0xfb: (2, 2, 112, 1280),
-    0xfc: (1, 2, 64, 360),
-    0xfd: (2, 2, 112, 720),
-    0xfe: (1, 1, 64, 320),
-    0xff: (2, 1, 112, 640),
+# (bytes per sector, sectors per cluster, sectors per FAT, root directory entries,
+# total sectors), with one reserved sector and two FATs.
+MEDIA_GEOMETRY: Final[frozendict[int, FATGeometry]] = frozendict({
+    0xf8: (0x200, 2, 2, 112, 720),
+    0xf9: (0x200, 2, 3, 112, 1440),
+    0xfa: (0x200, 2, 1, 112, 640),
+    0xfb: (0x200, 2, 2, 112, 1280),
+    0xfc: (0x200, 1, 2, 64, 360),
+    0xfd: (0x200, 2, 2, 112, 720),
+    0xfe: (0x200, 1, 1, 64, 320),
+    0xff: (0x200, 2, 1, 112, 640),
+})
+
+# Geometry of 1.2 MiB 2HD disks with 1024-byte sectors, as used by the NEC PC-98 and
+# Fujitsu FM Towns, which share media descriptor FE with 160 KiB 5.25-inch disks.
+PC98_2HD_GEOMETRY: Final[frozendict[int, FATGeometry]] = frozendict({
+    0xfe: (0x400, 1, 2, 192, 1232),
 })
 
 
@@ -99,7 +108,8 @@ class FATImage(_Stream, ROMFSImage):
 
     FORMAT: ClassVar[str] = 'FAT'
 
-    def __init__(self: Self, source: ROBinary, *, media_fallback: bool = False) -> None:
+    def __init__(self: Self, source: ROBinary, *, media_fallback: bool = False,
+                 geometries: Mapping[int, FATGeometry] = MEDIA_GEOMETRY) -> None:
         size = source.seek(0, 2)
         super().__init__(source, (_Extent(start=0, size=size),), '')
         if size < 0x200:
@@ -108,11 +118,9 @@ class FATImage(_Stream, ROMFSImage):
         geometry = self._bpb(boot)
         self._has_bpb = geometry is not None
         if geometry is None:
-            media = self._at(0x200, 3) if size >= 0x203 else b''
-            if not media_fallback or len(media) < 3 or media[0] not in MEDIA_GEOMETRY or media[1:3] != b'\xff\xff':
+            geometry = self._fallback(size, geometries) if media_fallback else None
+            if geometry is None:
                 raise ValueError('No valid FAT BIOS parameter block')
-            per_cluster, per_fat, root, total = MEDIA_GEOMETRY[media[0]]
-            geometry = (0x200, per_cluster, 1, 2, root, total, media[0], per_fat)
         sector, per_cluster, reserved, fats, root, total, self._media, per_fat = geometry
         if total * sector > size:
             raise ValueError('FAT volume larger than image')
@@ -150,6 +158,13 @@ class FATImage(_Stream, ROMFSImage):
         ):
             return None
         return sector, per_cluster, reserved, fats, root, total, media, per_fat
+
+    def _fallback(self: Self, size: int, geometries: Mapping[int, FATGeometry]) -> tuple[int, int, int, int, int, int, int, int] | None:
+        '''Find the geometry for the media descriptor at the start of the FAT, which follows the single reserved sector.'''
+        for media, (sector, per_cluster, per_fat, root, total) in geometries.items():
+            if size >= sector + 3 and self._at(sector, 3) == bytes((media, 0xff, 0xff)):
+                return sector, per_cluster, 1, 2, root, total, media, per_fat
+        return None
 
     def _label(self: Self, boot: bytes) -> str:
         for offset in range(self._root_offset, self._root_offset + self._root_entries * _ENTRY_SIZE, _ENTRY_SIZE):

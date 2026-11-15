@@ -156,7 +156,7 @@ def test_no_data_area() -> None:
 @pytest.mark.parametrize('media', sorted(MEDIA_GEOMETRY))
 def test_media_fallback(media: int) -> None:
     '''Disks without a BIOS parameter block MUST use the standard geometry of the media descriptor in the FAT.'''
-    per_cluster, per_fat, root, total = MEDIA_GEOMETRY[media]
+    _sector, per_cluster, per_fat, root, total = MEDIA_GEOMETRY[media]
     volume = Volume(total=total, per_cluster=per_cluster, per_fat=per_fat, root=root, media=media, bpb=False)
     volume.add_root(0, dir_entry('FILE', cluster=volume.allocate(b'data'), size=4))
     fs = _fs(bytes(volume.image), media_fallback=True)

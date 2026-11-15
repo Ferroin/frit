@@ -46,21 +46,21 @@ class Volume:
     __slots__ = ('image', 'fat_bits', 'fat_offset', 'fat_size', 'fats', 'root_offset', 'data_offset', 'cluster_size', 'next')
 
     def __init__(self, *, total: int = 1440, per_cluster: int = 2, per_fat: int = 3, root: int = 112, media: int = 0xf9,
-                 fat_bits: int = 12, bpb: bool = True, label: str | None = None, oem: bytes = b'MSX_04  ') -> None:
-        self.image = bytearray(total * SECTOR)
+                 fat_bits: int = 12, bpb: bool = True, label: str | None = None, oem: bytes = b'MSX_04  ', sector: int = SECTOR) -> None:
+        self.image = bytearray(total * sector)
         self.fat_bits = fat_bits
         self.fats = 2
-        self.fat_offset = SECTOR
-        self.fat_size = per_fat * SECTOR
+        self.fat_offset = sector
+        self.fat_size = per_fat * sector
         self.root_offset = self.fat_offset + self.fats * self.fat_size
-        self.data_offset = self.root_offset + root * 0x20
-        self.cluster_size = per_cluster * SECTOR
+        self.data_offset = self.root_offset + -(-root * 0x20 // sector) * sector
+        self.cluster_size = per_cluster * sector
         self.next = 2
         if bpb:
-            boot = bytearray(SECTOR)
+            boot = bytearray(sector)
             boot[0:3] = b'\xeb\xfe\x90'
             boot[3:0xb] = oem
-            boot[0xb:0xd] = SECTOR.to_bytes(2, 'little')
+            boot[0xb:0xd] = sector.to_bytes(2, 'little')
             boot[0xd] = per_cluster
             boot[0xe:0x10] = (1).to_bytes(2, 'little')
             boot[0x10] = self.fats
@@ -74,7 +74,7 @@ class Volume:
             if label is not None:
                 boot[0x26] = 0x29
                 boot[0x2b:0x36] = label.encode('latin-1').ljust(11)
-            self.image[:SECTOR] = boot
+            self.image[:sector] = boot
         self.set_fat(0, 0xf00 | media if fat_bits == 12 else 0xff00 | media)
         self.set_fat(1, 0xfff if fat_bits == 12 else 0xffff)
 
