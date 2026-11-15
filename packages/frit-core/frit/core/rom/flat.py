@@ -4,7 +4,7 @@
 '''Classes for flat ROMs.
 
    A flat ROM is one that consists of a single file which is processed
-   as is instead of being handled as an archive/filesystem.'''
+   as is instead of being handled as an archive.'''
 
 from __future__ import annotations
 
@@ -201,6 +201,7 @@ class FlatROM(
         converter: ROMConverter | None = None,
         file_size: FileSizeConstraint = FileSizeConstraint(),
         headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
+        supports_softpatching: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -213,7 +214,7 @@ class FlatROM(
             platform=platform,
             ra_hash=ra_hash,
             lr_crc=lr_crc,
-            supports_softpatching=True,
+            supports_softpatching=supports_softpatching,
             converter=converter,
             file_size=file_size,
             headers=headers,

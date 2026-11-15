@@ -59,6 +59,7 @@ class _ROMMeta(_FormatMeta):
     supports_softpatching: bool
     converter: ROMConverter | None = dc_field(default_factory=ROMConverter)
     multi_file: bool = False
+    multi_image: bool = False
 
     @property
     def info(self: Self) -> InfoDict:
@@ -70,6 +71,7 @@ class _ROMMeta(_FormatMeta):
         return super().info | {
             'platform': self.platform,
             'multi_file': self.multi_file,
+            'multi_image': self.multi_image,
             'supports_softpatching': self.supports_softpatching,
             'convertible_to': frozenset(
                 fmt.META.id for fmt in FORMAT_REGISTRY.formats.values()

@@ -500,6 +500,7 @@ def test_meta_info() -> None:
 
     assert info['platform'] == 'Atari 7800'
     assert info['multi_file'] is False
+    assert info['multi_image'] is False
     assert info['supports_softpatching'] is True
     assert info['convertible_to'] == frozenset({'atari-7800-raw'})
     assert info['convertible_from'] == frozenset()
