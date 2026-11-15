@@ -93,6 +93,7 @@ class N88File(_FilesystemFile['N88Image']):
     def __init__(self: Self, image: N88Image, extents: tuple[_Extent, ...], name: str, attributes: int) -> None:
         super().__init__(image._source, image, extents, name)
         self._attributes = attributes
+        self._stat_metadata['attributes'] = attributes
 
     @property
     def attributes(self: Self) -> int:

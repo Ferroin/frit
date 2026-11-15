@@ -2,6 +2,7 @@
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+ProDOS file and directory creation/modification timestamps and access flags are parsed; DOS 3.3 file types and lock flags are exposed.
 
 ## Apple II disk image in DOS order
 

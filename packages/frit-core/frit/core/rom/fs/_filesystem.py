@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.base',
     'typing',
+    'frit.core.types.frozen',
 )
 
 from collections.abc import Iterator, Mapping
@@ -17,6 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage, ROMPart
+from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import ClassVar, Final, Self
@@ -34,7 +36,7 @@ class _Extent:
 
 
 class _Stream(ROMPart):
-    __slots__ = ('_source', '_extents', '_size', '_name', '_position')
+    __slots__ = ('_source', '_extents', '_size', '_name', '_position', '_stat_metadata')
 
     FORMAT: ClassVar[str] = 'Filesystem'
 
@@ -44,6 +46,11 @@ class _Stream(ROMPart):
         self._size = sum(e.size for e in extents)
         self._name = name
         self._position = 0
+        self._stat_metadata: dict[str, object] = {}
+
+    @property
+    def metadata(self: Self) -> Mapping[str, object]:
+        return frozendict(self._stat_metadata)
 
     def read(self: Self, size: int = -1) -> bytes:
         remaining = max(0, self.size - self._position)
@@ -170,12 +177,17 @@ class _FilesystemFile[Image: ROMFSImage](_Stream, ROMFSFile):
 
 
 class _Directory[Image: ROMFSImage](ROMFSDir):
-    __slots__ = ('_image', '_name', '_children_map')
+    __slots__ = ('_image', '_name', '_children_map', '_stat_metadata')
 
     def __init__(self: Self, image: Image, records: Iterator[tuple[str, ROMFSDir | ROMFSFile]], name: str) -> None:
         self._image = image
         self._name = name
         self._children_map = _Children(records)
+        self._stat_metadata: dict[str, object] = {}
+
+    @property
+    def metadata(self: Self) -> Mapping[str, object]:
+        return frozendict(self._stat_metadata)
 
     @property
     def name(self: Self) -> str:

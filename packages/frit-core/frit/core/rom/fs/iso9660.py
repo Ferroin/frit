@@ -46,6 +46,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'typing',
@@ -57,6 +58,7 @@ import warnings
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._timestamps import iso_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 
 if TYPE_CHECKING:
@@ -78,6 +80,7 @@ class ISO9660File(_FilesystemFile['ISO9660Image']):
 
     def __init__(self: Self, image: ISO9660Image, extents: tuple[_Extent, ...], name: str) -> None:
         super().__init__(image._source, image, extents, name)
+        self._stat_metadata['extent_offset'] = self.extent_offset
 
     @property
     def extent_offset(self: Self) -> int | None:
@@ -161,6 +164,7 @@ class ISO9660Image(_Stream, ROMFSImage):
         root = selected[0x9c:0xbe]
         self._validate_record(root)
         root_extent = self._extent(root)
+        self._stat_metadata.update(iso_timestamp(root[0x12:0x19]), size=root_extent.size)
         self._children_map = _Children(self._children(root_extent, frozenset({root_extent.start})))
         self._primary_root = self._extent(primary[0x9c:0xbe]) if self._joliet else None
         # ISO 13490 volume recognition descriptors may follow the ISO terminator.
@@ -316,6 +320,8 @@ class ISO9660Image(_Stream, ROMFSImage):
                 if separator and version.isdecimal():
                     name = stem
                 name = name.removesuffix('.')
+            metadata = iso_timestamp(record[0x12:0x19])
+            metadata['flags'] = record[0x19]
             extents = [self._extent(record, check=directory)]
             associated = bool(record[0x19] & 4)
             while record[0x19] & 0x80:
@@ -332,6 +338,11 @@ class ISO9660Image(_Stream, ROMFSImage):
             if directory:
                 if extents[0].start in ancestors:
                     raise ValueError('ISO 9660 directory refers to itself or an ancestor')
-                yield name, ISO9660Directory(self, extents[0], name, ancestors | {extents[0].start})
+                child = ISO9660Directory(self, extents[0], name, ancestors | {extents[0].start})
+                child._stat_metadata.update(metadata)
+                child._stat_metadata['size'] = extents[0].size
+                yield name, child
             else:
-                yield name, ISO9660File(self, tuple(extents), name)
+                file = ISO9660File(self, tuple(extents), name)
+                file._stat_metadata.update(metadata)
+                yield name, file

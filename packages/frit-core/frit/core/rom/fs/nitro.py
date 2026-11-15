@@ -193,6 +193,7 @@ class NitroFile[Image: _NitroImage](_FilesystemFile[Image]):
 
     def __init__(self: Self, image: Image, extents: tuple[_Extent, ...], name: str) -> None:
         super().__init__(image._source, image, extents, name)
+        self._stat_metadata['extent_offset'] = self.extent_offset
 
     @property
     def extent_offset(self: Self) -> int | None:

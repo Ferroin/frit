@@ -62,6 +62,7 @@ class CASFile(_FilesystemFile['CASImage']):
         super().__init__(image._source, image, extents, name)
         self._file_type = file_type
         self._addresses = addresses
+        self._stat_metadata.update(file_type=file_type, addresses=None if addresses is None else list(addresses))
 
     @property
     def file_type(self: Self) -> str:

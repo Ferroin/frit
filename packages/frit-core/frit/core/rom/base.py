@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.hash',
     'frit.core.types.format',
     'frit.core.types.info',
+    'frit.core.types.frozen',
     'frit.core.util',
     'pathlib',
     'sys',
@@ -45,6 +46,7 @@ from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from ..types.frozen import frozendict
 from ..types.info import InfoDict, ObjectInfo
 from ..util import has_extension
 
@@ -218,6 +220,15 @@ class ROMFSFile(ROMPart):
     __slots__ = ()
 
     @property
+    def metadata(self: Self) -> Mapping[str, object]:
+        '''Additional filesystem metadata, with ISO 8601 strings for valid recorded timestamps.
+
+           Missing or invalid timestamps are omitted. Local times have no timezone
+           suffix, and date-only values retain their original precision.
+        '''
+        return frozendict()
+
+    @property
     @abstractmethod
     def fs_image(self: Self) -> ROMFSImage:
         '''The ROMFSImage that contains this file.'''
@@ -226,6 +237,15 @@ class ROMFSFile(ROMPart):
 class ROMFSDir(ABC):
     '''Base class representing a directory within a ROMFSImage.'''
     __slots__ = ()
+
+    @property
+    def metadata(self: Self) -> Mapping[str, object]:
+        '''Additional filesystem metadata, with ISO 8601 strings for valid recorded timestamps.
+
+           Missing or invalid timestamps are omitted. Local times have no timezone
+           suffix, and date-only values retain their original precision.
+        '''
+        return frozendict()
 
     @property
     @abstractmethod

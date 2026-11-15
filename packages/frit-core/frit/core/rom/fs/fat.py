@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'frit.core.types.frozen',
@@ -33,6 +34,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._timestamps import fat_timestamps
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 from ...types.frozen import frozendict
 
@@ -82,6 +84,7 @@ class FATFile(_FilesystemFile['FATImage']):
     def __init__(self: Self, image: FATImage, extents: tuple[_Extent, ...], name: str, attributes: int) -> None:
         super().__init__(image._source, image, extents, name)
         self._attributes = attributes
+        self._stat_metadata['attributes'] = attributes
 
     @property
     def attributes(self: Self) -> int:
@@ -271,6 +274,11 @@ class FATImage(_Stream, ROMFSImage):
             if attributes & _ATTR_DIRECTORY:
                 if cluster in ancestors:
                     raise ValueError('FAT directory refers to itself or an ancestor')
-                yield name, FATDirectory(self, cluster, name, ancestors | {cluster})
+                child = FATDirectory(self, cluster, name, ancestors | {cluster})
+                child._stat_metadata.update(attributes=attributes)
+                child._stat_metadata.update(fat_timestamps(entry))
+                yield name, child
             else:
-                yield name, FATFile(self, self._chain_extents(cluster, int.from_bytes(entry[0x1c:0x20], 'little')), name, attributes)
+                file = FATFile(self, self._chain_extents(cluster, int.from_bytes(entry[0x1c:0x20], 'little')), name, attributes)
+                file._stat_metadata.update(fat_timestamps(entry))
+                yield name, file

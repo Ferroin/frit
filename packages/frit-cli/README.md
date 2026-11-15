@@ -11,3 +11,6 @@ of the library are enabled by installing the matching extras of `frit-core` alon
 `pip install frit-cli 'frit-core[chd]'`.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
+
+Use `frit rom fs ls`, `stat`, `cat`, and `cp` to inspect and extract embedded filesystems.
+See [ROM filesystem commands](../../doc/rom-fs.md) for path rules, output, and copying behavior.

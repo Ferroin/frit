@@ -24,6 +24,7 @@ ROM: Final = Group(
     lazy_commands=frozendict({
         'convert': 'frit.cli.rom.convert.convert',
         'format': 'frit.cli.rom.format.FORMAT_CMD',
+        'fs': 'frit.cli.rom.fs.FS',
         'info': 'frit.cli.rom.info.INFO',
     }),
 )

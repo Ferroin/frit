@@ -24,15 +24,18 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'typing',
+    'frit.core.types.frozen',
 )
 
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ...rom.fs._timestamps import prodos_timestamps
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -129,6 +132,7 @@ class DOS33File(_FilesystemFile['DOS33Image']):
         super().__init__(image._source, image, extents, name)
         self._locked = bool(flags & 0x80)
         self._file_type = next((t for bit, t in _DOS_FILE_TYPES if flags & bit), 'T')
+        self._stat_metadata.update(file_type=self.file_type, locked=self.locked)
 
     @property
     def file_type(self: Self) -> str:
@@ -260,6 +264,8 @@ class ProDOSFile(_FilesystemFile['ProDOSImage']):
         self._file_type = entry[0x10]
         self._access = entry[0x1e]
         self._aux_type = int.from_bytes(entry[0x1f:0x21], 'little')
+        self._stat_metadata.update(file_type=self.file_type, aux_type=self.aux_type, access=self.access)
+        self._stat_metadata.update(prodos_timestamps(entry))
 
     @property
     def file_type(self: Self) -> int:
@@ -307,6 +313,9 @@ class ProDOSImage(_Stream, ROMFSImage):
         ):
             raise ValueError('Invalid ProDOS volume directory header')
         self._name = _prodos_name(header, int.from_bytes(header[0x16:0x18], 'little'))
+        created = prodos_timestamps(header).get('created')
+        if created is not None:
+            self._stat_metadata['created'] = created
         self._children_map = _Children(self._entries(_VOLUME_KEY_BLOCK, _VOLUME_HEADER, frozenset({_VOLUME_KEY_BLOCK})))
 
     @property
@@ -353,7 +362,10 @@ class ProDOSImage(_Stream, ROMFSImage):
                 if storage == _SUBDIRECTORY:
                     if pointer in ancestors:
                         raise ValueError('ProDOS directory refers to itself or an ancestor')
-                    yield name, ProDOSDirectory(self, pointer, name, ancestors | {pointer})
+                    child = ProDOSDirectory(self, pointer, name, ancestors | {pointer})
+                    child._stat_metadata.update(prodos_timestamps(entry))
+                    child._stat_metadata.update(access=entry[0x1e], file_type=entry[0x10])
+                    yield name, child
                     continue
                 yield name, ProDOSFile(self, self._file_extents(storage, entry), name, entry)
             block = int.from_bytes(data[2:4], 'little')

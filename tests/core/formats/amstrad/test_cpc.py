@@ -318,3 +318,21 @@ def test_invalid_containers(mutate: str, tmp_path: Path) -> None:
     if mutate not in ('magic', 'short'):
         rom = CPCDSK(_write(tmp_path, bytes(image)))
         assert (rom.dsk, rom.filesystem) == (None, None)
+
+
+@pytest.mark.parametrize('access', (False, True))
+def test_sfcb_timestamps(access: bool) -> None:
+    '''CP/M Plus Programmer's Guide 2.3.8: SFCBs MUST supply timestamps for each of the preceding three extent-zero entries.'''
+    directory = bytearray(b'\xe5' * (2 * BLOCK))
+    stamp = (1).to_bytes(2, 'little') + bytes((0x12, 0x34))  # 1978-01-01, 12:34 local time.
+    for index in range(3):
+        directory[index * 0x20:(index + 1) * 0x20] = entry(0, f'FILE{index}', '', 0, 0, ())
+    directory[0x60:0x80] = bytes((0x21,)) + b''.join(stamp + stamp + bytes((0x40, 0)) for _ in range(3)) + b'\0'
+    label = bytearray(0x20)
+    label[0] = 0x20
+    label[0xc] = 0x61 if access else 0x31
+    directory[0x80:0xa0] = label
+    fs = CPMImage(BytesIO(directory + bytes(2 * BLOCK)), CPMGeometry(name='', tracks=1, sectors=8))
+    for file in fs.children.values():
+        assert file.metadata['accessed' if access else 'created'] == file.metadata['modified'] == '1978-01-01T12:34:00'
+        assert file.metadata['password_mode'] == 0x40

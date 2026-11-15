@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.rom.fs._timestamps',
     'binascii',
     'dataclasses',
     'frit.core.rom.fs._filesystem',
@@ -26,6 +27,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._timestamps import udf_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 
 if TYPE_CHECKING:
@@ -103,6 +105,7 @@ class _Partition:
 class _Entry:
     file_type: int
     extents: tuple[_Extent, ...]
+    metadata: dict[str, object]
 
 
 class UDFFile(_FilesystemFile['UDFImage']):
@@ -159,6 +162,7 @@ class UDFImage(_Stream, ROMFSImage):
         if entry.file_type != 4:
             raise ValueError('UDF root is not a directory')
         self._children_map = _Children(self._children(entry.extents, frozenset({root})))
+        self._stat_metadata.update(entry.metadata, size=sum(extent.size for extent in entry.extents))
 
     @property
     def fs_image(self: Self) -> Self:
@@ -451,7 +455,19 @@ class UDFImage(_Stream, ROMFSImage):
                 except ValueError:
                     pass  # An unrecorded indirect entry terminates strategy 4096.
             break
-        entry = _Entry(file_type=descriptor[0x1b], extents=self._allocations(descriptor, reference))
+        metadata: dict[str, object] = {
+            'uid': _uint(descriptor, 0x24), 'gid': _uint(descriptor, 0x28), 'permissions': _uint(descriptor, 0x2c),
+            'link_count': _uint(descriptor, 0x30, 2), 'file_type': descriptor[0x1b],
+            'unique_id': _uint(descriptor, 0xa0 if kind == 261 else 0xc8, 8),
+        }
+        offsets = (('accessed', 0x48), ('modified', 0x54), ('changed', 0x60)) if kind == 261 else (
+            ('accessed', 0x50), ('modified', 0x5c), ('created', 0x68), ('changed', 0x74),
+        )
+        for name, offset in offsets:
+            timestamp = udf_timestamp(descriptor[offset:offset + 0xc])
+            if timestamp is not None:
+                metadata[name] = timestamp
+        entry = _Entry(file_type=descriptor[0x1b], extents=self._allocations(descriptor, reference), metadata=metadata)
         self._entry_cache[key] = entry
         return entry
 
@@ -534,6 +550,10 @@ class UDFImage(_Stream, ROMFSImage):
             if entry.file_type == 4:
                 if address in ancestors:
                     raise ValueError('UDF directory refers to itself or an ancestor')
-                yield name, UDFDirectory(self, entry.extents, name, ancestors | {address})
+                child = UDFDirectory(self, entry.extents, name, ancestors | {address})
+                child._stat_metadata.update(entry.metadata, size=sum(extent.size for extent in entry.extents))
+                yield name, child
             else:
-                yield name, UDFFile(self, entry.extents, name)
+                file = UDFFile(self, entry.extents, name)
+                file._stat_metadata.update(entry.metadata)
+                yield name, file

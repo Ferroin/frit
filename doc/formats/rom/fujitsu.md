@@ -2,6 +2,7 @@
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+FAT entry attributes and creation, modification, and access timestamps are parsed.
 
 ## Fujitsu FM Towns disc image in BIN/CUE format
 

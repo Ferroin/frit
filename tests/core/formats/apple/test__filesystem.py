@@ -347,3 +347,16 @@ def test_truncated_reads() -> None:
     fs = _prodos(bytes(image))
     with pytest.raises(ValueError):
         fs._at(len(image), 1)
+
+
+def test_prodos_timestamps() -> None:
+    '''Files and subdirectories MUST retain ProDOS creation and modification timestamps.'''
+    entries = []
+    for storage, key, name in ((1, 7, 'FILE'), (0xd, 8, 'SUB')):
+        entry = bytearray(prodos_entry(storage, name, key=key, eof=1))
+        for offset in (0x18, 0x21):
+            entry[offset:offset + 4] = ((24 << 9) | (2 << 5) | 29).to_bytes(2, 'little') + bytes((34, 12))
+        entries.append(bytes(entry))
+    fs = _prodos(bytes(prodos(entries)))
+    for child in fs.children.values():
+        assert child.metadata['created'] == child.metadata['modified'] == '2024-02-29T12:34:00'

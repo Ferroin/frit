@@ -830,3 +830,21 @@ def test_directory_cycle() -> None:
         sub.children['up']
     with pytest.raises(ValueError, match='refers to itself or an ancestor'):
         image.children['loop']
+
+
+@pytest.mark.parametrize('extended', (False, True))
+def test_entry_timestamps(extended: bool) -> None:
+    '''FE/EFE timestamps and ownership metadata MUST survive on files and directories, including the root.'''
+    volume = Volume(extended=extended)
+    timestamp = uint(0x1fc4, 2) + uint(2024, 2) + bytes((2, 29, 12, 34, 56, 12, 34, 56))
+    offsets = (0x50, 0x5c, 0x68, 0x74) if extended else (0x48, 0x54, 0x60)
+    for block in (volume.base + 1, volume.base + 3):
+        for offset in offsets:
+            volume.replace(block, offset, timestamp)
+        volume.replace(block, 0x24, uint(123) + uint(456) + uint(0x1234))
+    fs = volume.open()
+    for child in (fs, *fs.children.values()):
+        assert child.metadata['accessed'] == '2024-02-29T12:34:56.123456-01:00'
+        assert child.metadata['modified'] == child.metadata['changed'] == child.metadata['accessed']
+        assert ('created' in child.metadata) == extended
+        assert (child.metadata['uid'], child.metadata['gid'], child.metadata['permissions']) == (123, 456, 0x1234)

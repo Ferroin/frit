@@ -1,0 +1,213 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for filesystem commands and safe recursive extraction.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'click.testing', 'frit.cli.core', 'frit.cli.rom', 'frit.cli.rom.fs', 'frit.cli.util',
+    'frit.core.rom.fs.fat', 'io', 'pytest', 'tests.core.formats.microsoft.helpers', 'typing', 'yaml',
+)
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+import yaml
+
+from click.testing import CliRunner
+
+import frit.cli.rom.fs as fs_module
+
+from frit.cli.core import CLI
+from frit.cli.rom import ROM
+from frit.cli.util import OutputFormat
+from frit.core.rom.fs.fat import FATImage
+from tests.core.formats.microsoft.helpers import Volume, dir_entry
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.base import ROMFSImage
+
+
+@pytest.fixture
+def rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, ROMFSImage]]:
+    volume = Volume()
+    data = b'\x00\xffraw\r\n'
+    cluster = volume.allocate(data)
+    child = volume.allocate(dir_entry('INNER', cluster=cluster, size=len(data)))
+    volume.add_root(0, dir_entry('FILE', cluster=cluster, size=len(data)))
+    volume.add_root(1, dir_entry('SUB', attributes=0x10, cluster=child))
+    volume.add_root(2, dir_entry('EMPTY', attributes=0x10, cluster=volume.allocate(bytes(volume.cluster_size))))
+    image = FATImage(BytesIO(bytes(volume.image)))
+    parts: dict[str, ROMFSImage] = {'fs0': image, 'fs1': image}
+    monkeypatch.setattr(fs_module, 'get_rom', lambda *args: {**parts, 'data': object()})
+    path = tmp_path / 'image.rom'
+    path.touch()
+    return path, parts
+
+
+@pytest.mark.parametrize('fmt', tuple(OutputFormat))
+@pytest.mark.parametrize('path, expected', (
+    ('/', [{'name': 'fs0', 'type': 'directory'}, {'name': 'fs1', 'type': 'directory'}]),
+    ('fs0/SUB', [{'name': 'INNER', 'type': 'file'}]),
+    ('fs0/SUB/../FILE', [{'name': 'FILE', 'type': 'file'}]),
+    ('fs0/EMPTY', []),
+))
+def test_ls(rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat, path: str, expected: object) -> None:
+    '''Listings MUST use structured name/type entries in every output format.'''
+    result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', 'fs', 'ls', str(rom[0]), path))
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output) == expected
+
+
+@pytest.mark.parametrize('path, name, kind, size', (
+    ('/', '/', 'directory', None), ('fs0', 'fs0', 'directory', None), ('fs0/SUB', 'SUB', 'directory', None), ('fs0/FILE', 'FILE', 'file', 7),
+))
+def test_stat(rom: tuple[Path, dict[str, ROMFSImage]], path: str, name: str, kind: str, size: int | None) -> None:
+    '''Stat MUST include names, types, sizes, and filesystem-specific metadata.'''
+    result = CliRunner().invoke(fs_module.FS, ('stat', str(rom[0]), path))
+    assert result.exit_code == 0, result.output
+    data = yaml.safe_load(result.output)
+    assert (data['name'], data['type'], data['size']) == (name, kind, size)
+    if path != '/':
+        assert data.get('attributes') == (None if path == 'fs0' else 0x10 if kind == 'directory' else 0x20)
+
+
+@pytest.mark.parametrize('fmt', tuple(OutputFormat))
+def test_cat(rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat) -> None:
+    '''Cat MUST emit byte-exact binary data regardless of the selected output format.'''
+    result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', 'fs', 'cat', str(rom[0]), 'fs0/FILE'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == b'\x00\xffraw\r\n'
+
+
+@pytest.mark.parametrize('command, path, message', (
+    ('ls', 'missing', 'No such ROM path'), ('stat', '../fs0', 'escapes'),
+    ('cat', 'fs0', 'Is a directory'), ('ls', 'fs0/FILE/child', 'Not a directory'),
+    ('stat', 'fs0/FILE/', 'Not a directory'), ('ls', 'fs0/FILE/..', 'Not a directory'),
+))
+def test_invalid_paths(rom: tuple[Path, dict[str, ROMFSImage]], command: str, path: str, message: str) -> None:
+    '''Invalid paths and using files as directories MUST return useful errors.'''
+    result = CliRunner().invoke(fs_module.FS, (command, str(rom[0]), path))
+    assert result.exit_code != 0
+    assert message in result.output
+
+
+@pytest.mark.parametrize('source, existing', (('fs0/FILE', False), ('fs0/FILE', True), ('fs0/SUB', False), ('fs0/SUB', True)))
+def test_cp(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, source: str, existing: bool) -> None:
+    '''Copy MUST use cp -R destination naming for files and directories.'''
+    target = tmp_path / 'output'
+    if existing:
+        target.mkdir()
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), source, str(target)))
+    assert result.exit_code == 0, result.output
+    copied = target / source.split('/')[-1] if existing else target
+    file = copied / 'INNER' if source.endswith('SUB') else copied
+    assert file.read_bytes() == b'\x00\xffraw\r\n'
+
+
+def test_cp_root(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
+    '''Copying the virtual root MUST extract each filesystem under its part name, including empty directories.'''
+    target = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), '/', str(target)))
+    assert result.exit_code == 0, result.output
+    assert (target / 'fs0/SUB/INNER').read_bytes() == b'\x00\xffraw\r\n'
+    assert (target / 'fs1/EMPTY').is_dir()
+
+
+@pytest.mark.parametrize('mode', ('file', 'directory', 'symlink', 'dangling'))
+def test_cp_collision(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, mode: str) -> None:
+    '''Existing files and symbolic links MUST cause errors without changing their contents or targets.'''
+    target = tmp_path / 'output'
+    target.mkdir()
+    existing = target / 'FILE'
+    if mode == 'directory':
+        existing.mkdir()
+    elif mode in ('symlink', 'dangling'):
+        existing.symlink_to(tmp_path / ('image.rom' if mode == 'symlink' else 'absent'))
+    else:
+        existing.write_bytes(b'preserved')
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/FILE', str(target)))
+    assert result.exit_code != 0
+    assert rom[0].read_bytes() == b''
+    if mode == 'file':
+        assert existing.read_bytes() == b'preserved'
+    if mode == 'dangling':
+        assert not (tmp_path / 'absent').exists()
+
+
+def test_cp_merge_and_preflight(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
+    '''Directories MUST merge; an existing nested file MUST be detected before extraction begins.'''
+    target = tmp_path / 'output'
+    (target / 'fs0/SUB').mkdir(parents=True)
+    (target / 'fs0/SUB/INNER').write_bytes(b'preserved')
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), '/', str(target)))
+    assert result.exit_code != 0
+    assert not (target / 'fs0/FILE').exists()
+    (target / 'fs0/SUB/INNER').unlink()
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), '/', str(target)))
+    assert result.exit_code == 0, result.output
+
+
+def test_registration() -> None:
+    '''The ROM group MUST expose all filesystem commands and document raw cat output.'''
+    result = CliRunner().invoke(ROM, ('fs', 'cat', '--help'))
+    assert result.exit_code == 0, result.output
+    assert 'Always ignores the selected output format' in result.output
+
+
+def test_empty_root_and_dot(rom: tuple[Path, dict[str, ROMFSImage]]) -> None:
+    '''The virtual root MUST accept dot paths and remain listable when no filesystem exists.'''
+    rom[1].clear()
+    result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), './'))
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output) == []
+
+
+@pytest.mark.parametrize('name', ('..', '.', 'a/b', '\0', ''))
+def test_cp_unsafe_names(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, name: str) -> None:
+    '''Unsafe part names MUST be rejected before creating any output directories.'''
+    image = rom[1]['fs0']
+    rom[1].clear()
+    rom[1][name] = image
+    destination = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), '/', str(destination)))
+    assert result.exit_code != 0
+    assert 'Unsafe ROM entry name' in result.output
+    assert not destination.exists()
+
+
+def test_cp_directory_to_file(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
+    '''Copying a directory onto an existing file MUST fail without modifying the file.'''
+    destination = tmp_path / 'output'
+    destination.write_bytes(b'preserved')
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/SUB', str(destination)))
+    assert result.exit_code != 0
+    assert 'Not a directory' in result.output
+    assert destination.read_bytes() == b'preserved'
+
+
+def test_filesystem_error(rom: tuple[Path, dict[str, ROMFSImage]], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Malformed filesystem data MUST become a CLI error rather than an uncaught exception.'''
+    def fail(*args: object) -> None:
+        raise ValueError('Malformed filesystem')
+
+    monkeypatch.setattr(fs_module, '_resolve', fail)
+    result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), '/'))
+    assert result.exit_code != 0
+    assert 'Error: Malformed filesystem' in result.output
+
+
+def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
+    '''User-selected parent directories MAY be reached through symlinks, as with cp -R.'''
+    directory = tmp_path / 'real'
+    directory.mkdir()
+    alias = tmp_path / 'alias'
+    alias.symlink_to(directory, target_is_directory=True)
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/FILE', str(alias / 'output')))
+    assert result.exit_code == 0, result.output
+    assert (directory / 'output').read_bytes() == b'\x00\xffraw\r\n'

@@ -219,3 +219,16 @@ def test_chain_longer_than_file() -> None:
     volume = Volume()
     volume.add_root(0, dir_entry('LONG', cluster=volume.allocate(b'y' * 3000), size=10))
     assert _read(_fs(bytes(volume.image)).children['LONG']) == b'y' * 10
+
+
+def test_entry_timestamps() -> None:
+    '''FAT files and directories MUST expose recorded timestamps through common metadata.'''
+    volume = Volume()
+    for index, attributes in enumerate((0x20, 0x10)):
+        entry = bytearray(dir_entry(f'ENTRY{index}', attributes=attributes, cluster=volume.allocate(bytes(volume.cluster_size))))
+        entry[0x16:0x1a] = bytes.fromhex('5c64955d')  # 2026-12-21 12:34:56, fatgen103 packed fields.
+        volume.add_root(index, bytes(entry))
+    fs = _fs(bytes(volume.image))
+    for child in fs.children.values():
+        assert child.metadata['modified'] == '2026-12-21T12:34:56'
+        assert child.metadata['attributes'] in (0x20, 0x10)

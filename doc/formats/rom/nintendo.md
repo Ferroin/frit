@@ -2,6 +2,7 @@
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+Filesystem file metadata includes FDS header fields and Nitro extent offsets where applicable.
 
 ## Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
 

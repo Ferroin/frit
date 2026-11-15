@@ -4,6 +4,7 @@
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+The [ROM filesystem commands](../rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF, ProDOS, and CP/M Plus.
 
 ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers within the file itself. File
 extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the

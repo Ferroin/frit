@@ -13,7 +13,8 @@
    on the extension bytes), the extent number low bits EX, S1, the extent number high bits
    S2, the number of 128-byte records RC in the last logical extent described by the entry,
    and the block numbers. Entries with user numbers above 15, such as disk labels and date
-   stamps, are ignored.
+   stamps, are not exposed as files. CP/M Plus SFCB timestamps are read for extent
+   zero entries; the directory label selects creation or access time.
 
    Files consist of the blocks of their entries in extent order. Their size is that of all
    logical extents before the highest one (16 KiB each) plus the records of the entry with
@@ -25,6 +26,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.fs._filesystem',
+    'frit.core.rom.fs._timestamps',
     'frit.core.rom.base',
     'frit.core.types.frozen',
     'typing',
@@ -35,6 +37,7 @@ from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
+from ...rom.fs._timestamps import cpm_timestamp
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
@@ -76,6 +79,7 @@ class CPMFile(_FilesystemFile['CPMImage']):
         super().__init__(image._source, image, extents, name)
         self._user = user
         self._flags = flags
+        self._stat_metadata.update(user=self.user, read_only=self.read_only, system=self.system, archived=self.archived)
 
     @property
     def user(self: Self) -> int:
@@ -144,11 +148,25 @@ class CPMImage(_Stream, ROMFSImage):
 
     def _scan(self: Self, directory: bytes) -> frozendict[str, ROMFSDir | ROMFSFile]:
         files: dict[tuple[int, bytes], list[bytes]] = {}
+        timestamps: dict[tuple[int, bytes], dict[str, object]] = {}
+        label = next((directory[i:i + _ENTRY_SIZE] for i in range(0, len(directory), _ENTRY_SIZE) if directory[i] == 0x20), None)
+        first_key = 'accessed' if label is not None and label[0xc] & 0x40 else 'created'
         for offset in range(0, len(directory), _ENTRY_SIZE):
             entry = directory[offset:offset + _ENTRY_SIZE]
             if entry[0] > 15:
                 continue
-            files.setdefault((entry[0], bytes(c & 0x7f for c in entry[1:0xc])), []).append(entry)
+            key = entry[0], bytes(c & 0x7f for c in entry[1:0xc])
+            files.setdefault(key, []).append(entry)
+            slot = offset // _ENTRY_SIZE % 4
+            sfcb = directory[(offset // 0x80) * 0x80 + 0x60:(offset // 0x80 + 1) * 0x80]
+            if slot < 3 and len(sfcb) == _ENTRY_SIZE and sfcb[0] == 0x21 and not entry[0xe] and not entry[0xc] & 0x1f:
+                metadata: dict[str, object] = {}
+                for name, start in ((first_key, 1 + slot * 10), ('modified', 5 + slot * 10)):
+                    value = cpm_timestamp(sfcb[start:start + 4])
+                    if value is not None:
+                        metadata[name] = value
+                metadata['password_mode'] = sfcb[9 + slot * 10]
+                timestamps[key] = metadata
         children: dict[str, ROMFSDir | ROMFSFile] = {}
         block_size = self._geometry.block_size
         for (user, raw), entries in files.items():
@@ -174,5 +192,7 @@ class CPMImage(_Stream, ROMFSImage):
                         extents.append(_Extent(start=start, size=count))
                     remaining -= count
             flags = (entries[0][9] >> 7) | ((entries[0][10] >> 7) << 1) | ((entries[0][11] >> 7) << 2)
-            children[name] = CPMFile(self, tuple(extents), name, user, flags)
+            file = CPMFile(self, tuple(extents), name, user, flags)
+            file._stat_metadata.update(timestamps.get((user, raw), {}))
+            children[name] = file
         return frozendict(children)

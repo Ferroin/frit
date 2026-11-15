@@ -579,3 +579,19 @@ def test_session_start() -> None:
     for start in (-BLOCK, 1):
         with pytest.raises(ValueError, match='session start'):
             ISO9660Image(BytesIO(data), session_start=start)
+
+
+def test_recording_timestamps() -> None:
+    '''Files, subdirectories, and the root MUST retain recording time and directory size from their records.'''
+    entries = []
+    for name, flags in ((b'FILE;1', 0), (b'SUB', 2)):
+        entry = bytearray(record(name, 22, BLOCK, flags))
+        entry[0x12:0x19] = bytes((124, 2, 29, 12, 34, 56, 4))
+        entries.append(bytes(entry))
+    header = bytearray(descriptor())
+    header[0xae:0xb5] = bytes((124, 2, 29, 12, 34, 56, 4))
+    fs = ISO9660Image(BytesIO(volume(tuple(entries), descriptors=(bytes(header),))))
+    for child in (fs, *fs.children.values()):
+        assert child.metadata['recorded'] == '2024-02-29T12:34:56+01:00'
+        if isinstance(child, ROMFSDir):
+            assert child.metadata['size'] == BLOCK
