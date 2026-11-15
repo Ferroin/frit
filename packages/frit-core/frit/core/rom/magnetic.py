@@ -41,6 +41,7 @@ class MagneticMedia(StrEnum):
     FILE_WARE = 'Apple FileWare Disk'
     COMPACT_CASSETTE = 'Compact Cassette Tape'
     N64DD = 'Nintendo 64DD Disk'
+    HARD_DISK = 'Hard Disk'
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
