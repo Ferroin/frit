@@ -14,18 +14,31 @@ from typing import TYPE_CHECKING
 from .a2600 import Atari2600
 from .a5200 import Atari5200
 from .a7800 import A78Header, Atari7800
+from .jaguar import ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer, JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader
+from .jaguarcd import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
 from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'ATARI_JAGUAR',
+    'ATARI_JAGUAR_CD',
+    'ATARI_LYNX',
     'Atari2600',
     'Atari5200',
     'Atari7800',
     'A78Header',
-    'ATARI_LYNX',
+    'AtariJaguarCDCHD',
+    'AtariJaguarCDCUE',
+    'AtariJaguarCDDisc',
+    'AtariJaguarDRI',
+    'AtariJaguarJ64',
+    'AtariJaguarServer',
     'AtariLynxHeadered',
     'AtariLynxHeaderless',
+    'JaguarCartHeader',
+    'JaguarDRIHeader',
+    'JaguarServerHeader',
     'LNXHeader',
 )

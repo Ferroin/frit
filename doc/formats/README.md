@@ -37,7 +37,7 @@ can be found by following the link for that format in the tables below. Formats 
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✔ | ❌ |
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✔ | ❌ |
 | [Atari 7800 raw cartridge dumps](./rom/atari.md#atari-7800-raw-cartridge-dumps) | ✔ | ✔ |
-| [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ❌ | — |
+| [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ✔ | ❌ |
 | [Atari Jaguar ROM image in Alpine Board format](./rom/atari.md#atari-jaguar-rom-image-in-alpine-board-format) | ❌ | — |
 | [Atari Lynx cartridge dumps with LYNX emulator header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lynx-emulator-header) | ✔ | ✔ |
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✔ | ✔ |
@@ -107,8 +107,8 @@ can be found by following the link for that format in the tables below. Formats 
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
-| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
-| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
+| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✔ | ❌ |
+| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✔ | ❌ |
 | [Audio CD Disc Image (BIN/CUE)](./rom/media.md#audio-cd-disc-image-bincue) | ✔ | ❌ |
 | [Audio CD Disc Image (CHD)](./rom/media.md#audio-cd-disc-image-chd) | ✔ | ❌ |
 | [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
@@ -238,8 +238,8 @@ can be found by following the link for that format in the tables below. Formats 
 | Format | Supported | Verified Against Real Dumps |
 |:--- |:---:|:---:|
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
-| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ❌ | — |
-| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ❌ | — |
+| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ✔ | ❌ |
+| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ✔ | ❌ |
 | [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
 | [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ |

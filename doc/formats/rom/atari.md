@@ -67,9 +67,13 @@ are parsed.
 
 ## Atari Jaguar cartridge dumps in J64 format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension, file size, and absence of JAGR executable header
 - **File Extensions**: `.j64`, `.jag`
+- **Format ID**: `atari-jaguar-j64`
+
+ROMs must have an even size between 1 MiB and 6 MiB, must not carry a Jaguar Server `JAGR` header, and have their internal boot configuration header at `$800400` parsed.
 
 ## Atari Jaguar ROM image in Alpine Board format
 
@@ -79,15 +83,23 @@ are parsed.
 
 ## Atari Jaguar executable in Jaguar Server format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: GEMDOS `0x601A` stub and `JAGR` magic
 - **File Extensions**: `.jag`
+- **Format ID**: `atari-jaguar-server`
+
+The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length fields are parsed.
 
 ## Atari Jaguar executable in DRI/Alcyon format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: GEMDOS/DRI `0x601A` header without `JAGR` magic
 - **File Extensions**: `.abs`
+- **Format ID**: `atari-jaguar-dri`
+
+The 28-byte GEMDOS/DRI header is parsed and validated against the file size; files containing a `JAGR` header are rejected.
 
 ## Atari Jaguar executable in raw format
 
@@ -97,12 +109,20 @@ are parsed.
 
 ## Atari Jaguar CD disc image in BIN/CUE format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.cue`
+- **Format ID**: `atari-jaguar-cd-cue`
+
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
 ## Atari Jaguar CD disc image in CHD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.chd`
+- **Format ID**: `atari-jaguar-cd-chd`
+
+Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
