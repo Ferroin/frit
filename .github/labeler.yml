@@ -157,6 +157,13 @@ component/formats/fairchild:
               - packages/frit-core/frit/core/formats/fairchild/**
               - tests/core/formats/fairchild/**
 
+component/formats/fallback:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/fallback/**
+              - tests/core/formats/fallback/**
+
 component/formats/gce:
   - any:
       - changed-files:
@@ -205,13 +212,6 @@ component/formats/sega:
           - any-glob-to-any-file:
               - packages/frit-core/frit/core/formats/sega/**
               - tests/core/formats/sega/**
-
-component/formats/shared:
-  - any:
-      - changed-files:
-          - any-glob-to-any-file:
-              - packages/frit-core/frit/core/formats/shared/**
-              - tests/core/formats/shared/**
 
 component/formats/snk:
   - any:

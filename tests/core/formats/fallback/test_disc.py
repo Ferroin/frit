@@ -14,8 +14,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats',
-    'frit.core.formats.shared',
-    'frit.core.formats.shared.disc',
+    'frit.core.formats.fallback',
+    'frit.core.formats.fallback.disc',
     'frit.core.formats.sega',
     'frit.core.formats.sony',
     'frit.core.rom.base',
@@ -39,9 +39,9 @@ import pytest
 
 from frit.core.file import open_file
 from frit.core.formats import REGISTRY
+from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
+from frit.core.formats.fallback.disc import _image_filesystem, image_media
 from frit.core.formats.sega import DreamcastCHD
-from frit.core.formats.shared import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
-from frit.core.formats.shared.disc import _image_filesystem, image_media
 from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 from frit.core.rom.base import ROMFSDir
 from frit.core.rom.cue import CUETrack

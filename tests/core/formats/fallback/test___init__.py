@@ -6,13 +6,13 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.formats.shared',
+    'frit.core.formats.fallback',
     'typing',
 )
 
 from typing import TYPE_CHECKING
 
-import frit.core.formats.shared as export_module
+import frit.core.formats.fallback as export_module
 
 if TYPE_CHECKING:
     from typing import Final
