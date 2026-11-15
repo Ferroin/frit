@@ -161,9 +161,10 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✔ | ❌ |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ❌ | — |
-| [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ❌ | — |
-| [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ❌ | — |
-| [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ❌ | — |
+| [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ❌ |

@@ -49,21 +49,51 @@ commercial Sony PlayStation game discs utilized more than one track, and this fo
 
 ## Sony PlayStation 2 disc image in BIN/CUE format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.cue`
+- **Format ID**: `sony-playstation-2-cue`
+
+Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must contain a SYSTEM.CNF file
+whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed.
 
 ## Sony PlayStation 2 disc image in ISO format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.iso`
+- **Format ID**: `sony-playstation-2-iso`
+
+The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, up to dual-layer DVD-ROM capacity. Detection
+requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable.
+Filename structure and SYSTEM.CNF fields are parsed. Layer count is estimated from size; CD-ROM images in ISO format are reported as
+single-layer DVD-ROMs.
 
 ## Sony PlayStation 2 disc image in CHD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.chd`
+- **Format ID**: `sony-playstation-2-chd`
+
+DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2 entry points at an ELF
+(`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer count is estimated from decoded size.
+Parent CHDs are unsupported.
+
+## Sony PlayStation 2 disc image in CD-style CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.chd`
+- **Format ID**: `sony-playstation-2-chd-cd`
+
+CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2 entry
+points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Parent CHDs and GD-ROMs are
+unsupported.
 
 ## Sony PlayStation Portable disc image in ISO format
 

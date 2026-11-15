@@ -12,6 +12,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
+from .ps2 import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO
 from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPDisc
 
 if TYPE_CHECKING:
@@ -19,11 +20,17 @@ if TYPE_CHECKING:
 
 __all__: Final = (
     'PLAYSTATION',
+    'PLAYSTATION_2',
     'PLAYSTATION_PORTABLE',
     'PSPCHD',
     'PSPCHDCD',
     'PSPDisc',
     'PSPISO',
+    'PlayStation2CHD',
+    'PlayStation2CHDCD',
+    'PlayStation2CUE',
+    'PlayStation2Disc',
+    'PlayStation2ISO',
     'PlayStationCHD',
     'PlayStationCUE',
     'PlayStationDisc',

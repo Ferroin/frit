@@ -1,0 +1,443 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM classes for Sony PlayStation 2 disc images.
+
+   A disc is recognized when it has the structure the PlayStation 2 BIOS needs to boot it:
+
+   - Track 1 is a data track with 2048-byte user data (Mode 1 or Mode 2 for CDs, or 2048-byte sectors for DVDs).
+     Other tracks are not used to boot, and may be of any type.
+   - Track 1 holds an ISO 9660 filesystem.
+   - The root directory holds a SYSTEM.CNF file whose BOOT2 entry names an ELF executable (`\\x7fELF`) present in
+     the filesystem.
+
+   File and directory names are matched without regard to ASCII case.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'dataclasses',
+    'frit.core.file',
+    'frit.core.formats.sony.ps1',
+    'frit.core.rom.base',
+    'frit.core.rom.chd.content',
+    'frit.core.rom.chd.dvd',
+    'frit.core.rom.cue',
+    'frit.core.rom.fs.iso9660',
+    'frit.core.rom.hash',
+    'frit.core.rom.optical',
+    'frit.core.types.exceptions',
+    'frit.core.types.format',
+    'frit.core.types.frozen',
+    'pathlib',
+    'typing',
+)
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
+from ...file import open_file
+from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
+from ...rom.chd.content import open_chd
+from ...rom.chd.dvd import CHDDVD
+from ...rom.cue import CUETrack, CUETrackType
+from ...rom.fs.iso9660 import ISO9660Image
+from ...rom.hash import RANotSupported
+from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
+from ...types.exceptions import FRITException
+from ...types.format import FormatMatch, InvalidFormat
+from ...types.frozen import frozendict
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
+    from typing import Any, Final, Self
+
+    from ...file import FileObjectInfo
+    from ...file.patch import Patch
+    from ...rom.base import ROMPart
+    from ...types.info import InfoDict, InfoProp
+
+PLATFORM: Final = 'Sony PlayStation 2'
+
+_ELF_MAGIC: Final = b'\x7fELF'
+_MAX_SYSTEM_CNF_SIZE: Final = 0x10_0000
+
+# Track types able to hold a 2048-byte-sector ISO 9660 filesystem.
+_DATA_TRACK_TYPES: Final = frozenset((
+    CUETrackType.MODE1_2048,
+    CUETrackType.MODE1_2352,
+    CUETrackType.MODE2_2048,
+    CUETrackType.MODE2_2336,
+    CUETrackType.MODE2_2352,
+))
+
+
+class NotPlayStation2Disc(ValueError):
+    '''Raised when a disc image does not have the structure needed to boot on a PlayStation 2.'''
+    __slots__ = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Disc:
+    '''The boot structure of a PlayStation 2 disc.'''
+    tracks: tuple[CUETrack, ...]
+    filesystem: ISO9660Image
+    user_data: CDUserData
+    system_config: frozendict[str, str]
+    executable_path: tuple[str, ...]
+
+
+def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
+    '''Check that a disc has the structure needed to boot on a PlayStation 2, and parse that structure.
+
+       Raises NotPlayStation2Disc if it does not, or ValueError for malformed filesystems.'''
+    if not tracks or tracks[0].number != 1 or tracks[0].track_type not in _DATA_TRACK_TYPES:
+        raise NotPlayStation2Disc('Track 1 is not a supported data track')
+
+    user_data = CDUserData(tracks[0])
+    filesystem = ISO9660Image(user_data)
+    config_file = _lookup(filesystem, ('SYSTEM.CNF',))
+
+    if not isinstance(config_file, ROMFSFile):
+        raise NotPlayStation2Disc('SYSTEM.CNF not found')
+
+    if config_file.size > _MAX_SYSTEM_CNF_SIZE:
+        raise NotPlayStation2Disc('SYSTEM.CNF is too large')
+
+    config_file.seek(0)
+    system_config = parse_system_config(config_file.read())
+    boot2 = next((value for key, value in system_config.items() if key.upper() == 'BOOT2'), None)
+
+    if boot2 is None:
+        raise NotPlayStation2Disc('SYSTEM.CNF does not name a BOOT2 executable')
+
+    try:
+        path = parse_boot_path(boot2)
+    except ValueError as exc:
+        raise NotPlayStation2Disc(str(exc)) from exc
+
+    executable = _lookup(filesystem, path)
+
+    if not isinstance(executable, ROMFSFile):
+        raise NotPlayStation2Disc(f'Boot executable {"\\".join(path)} not found')
+
+    executable.seek(0)
+
+    if executable.read(len(_ELF_MAGIC)) != _ELF_MAGIC:
+        raise NotPlayStation2Disc('Boot executable is not an ELF executable')
+
+    return _Disc(
+        tracks=tuple(tracks),
+        filesystem=filesystem,
+        user_data=user_data,
+        system_config=system_config,
+        executable_path=path,
+    )
+
+
+class PlayStation2Disc(
+    OpticalROM,
+    meta=_OpticalROMMeta,
+    base=True,
+):
+    '''Base class for PlayStation 2 disc images.
+
+       In addition to the parts required by OpticalROM, `track01` is the ISO 9660 filesystem of track 1, and any
+       other tracks are the raw track data. The `data` part is the data of the files making up the image, joined
+       in the order they are used, and is also the data hashed by the standard hashes.
+
+       Raises frit.core.types.format.InvalidFormat if the image is not a bootable PlayStation 2 disc.'''
+    __slots__ = (
+        '__disc',
+        '__source',
+    )
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
+
+        try:
+            # The opened file backs the parts of the ROM, so it is not closed here.
+            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self.__disc = _analyze(self.__source.tracks)
+        except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
+            raise InvalidFormat(f'{path} is not a PlayStation 2 disc image: {exc}') from exc
+
+        self._parts['raw'] = self.__source.raw
+
+        if self.__source.separate_files:
+            for index, (name, stream) in enumerate(self.__source.files.items(), 1):
+                self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+
+        self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
+        self._parts['fs0'] = self.__disc.filesystem
+
+        for track in self.__disc.tracks:
+            self._parts[f'track{track.number:02}'] = self.__disc.filesystem if track.number == 1 else track
+
+    @classmethod
+    def _load(cls: type[PlayStation2Disc], file: FileObjectInfo) -> DiscSource:
+        '''Load the tracks of a disc image from a file opened by frit.core.file.open_file().
+
+           Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a disc
+           image in the format of the class.'''
+        raise NotImplementedError
+
+    @classmethod
+    def _match_format(
+        cls: type[PlayStation2Disc],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
+
+        if base_match is FormatMatch.UNDETECTABLE:
+            return base_match
+
+        try:
+            if isinstance(file, Path):
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
+                    _analyze(cls._load(opened).tracks)
+            else:
+                _analyze(cls._load(file).tracks)
+        except (FRITException, KeyError, NotImplementedError, OSError, ValueError):
+            return FormatMatch.BAD_STRUCTURE
+
+        return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['data']
+
+    @property
+    def _libretro_source(self: Self) -> str:
+        return self.__source.libretro_source
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
+        return max(data, key=lambda track: track.size)
+
+    @property
+    def filesystem(self: Self) -> ISO9660Image:
+        '''The ISO 9660 filesystem of track 1.'''
+        return self.__disc.filesystem
+
+    @property
+    def serial(self: Self) -> str | None:
+        '''The disc serial number derived from the name of the boot executable, as for serial_from_executable().'''
+        return serial_from_executable(self.__disc.executable_path[-1])
+
+    @property
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+        return frozendict({
+            'whole_disc': tuple(self._parts[f'track{track.number:02}'] for track in self.__disc.tracks),
+        })
+
+    @property
+    def boot_executable(self: Self) -> str:
+        '''The path of the boot executable within the filesystem, as named in SYSTEM.CNF, without a version number.'''
+        return '\\'.join(self.__disc.executable_path)
+
+    @property
+    def system_config(self: Self) -> frozendict[str, str]:
+        '''The entries of the SYSTEM.CNF file, as parsed by parse_system_config().'''
+        return self.__disc.system_config
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'boot_executable': self.boot_executable,
+            'system_config': cast('InfoProp', self.system_config),
+        }
+
+
+class PlayStation2CUE(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (BIN/CUE)',
+    id='sony-playstation-2-cue',
+    aliases=frozenset({
+        'sony-ps2-cue',
+        'ps2-cue',
+    }),
+    file_extensions=frozenset({
+        '.cue',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
+
+       The files named by the CUE sheet are found relative to the directory containing it, including within the
+       same archive when the CUE sheet is an archive member. The CUE sheet is read as UTF-8, or as Latin-1 if it is
+       not valid UTF-8. `file01` and onwards are the files named by the CUE sheet, in the order they appear.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2CUE], file: FileObjectInfo) -> DiscSource:
+        return load_cue(file)
+
+
+class PlayStation2CHD(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (CHD)',
+    id='sony-playstation-2-chd',
+    aliases=frozenset({
+        'sony-ps2-chd',
+        'ps2-chd',
+    }),
+    file_extensions=frozenset({
+        '.chd',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
+
+       Parent CHDs are not supported. Layer count is estimated from decoded size.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2CHD], file: FileObjectInfo) -> DiscSource:
+        file.file.seek(0)
+        view = open_chd(file.file, name=file.path.name)
+
+        if not isinstance(view, CHDDVD):
+            raise ValueError('CHD is not a DVD-style PlayStation 2 image')
+
+        size = view.seek(0, 2)
+
+        if not 0 < size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size:
+            raise ValueError('DVD image exceeds disc capacity or is empty')
+
+        track = CUETrack(view, start=0, size=size, number=1, track_type=CUETrackType.MODE1_2048, file_name=file.path.name)
+        return DiscSource(
+            raw=ROMFile(file=file.unpatched_file, name=file.path.name),
+            files=frozendict({file.path.name: view}),
+            separate_files=False,
+            tracks=(track,),
+            libretro_source=str(file.path),
+            lbas=(0,),
+        )
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        size = self.filesystem.size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
+class PlayStation2CHDCD(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (CD-style CHD)',
+    id='sony-playstation-2-chd-cd',
+    aliases=frozenset({
+        'sony-ps2-chd-cd',
+        'ps2-chd-cd',
+    }),
+    file_extensions=frozenset({
+        '.chd',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
+
+       Parent CHDs are not supported. The `data` part is the track data as `chdman extractcd` would write it, with
+       one BIN file per track.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2CHDCD], file: FileObjectInfo) -> DiscSource:
+        return load_chd(file)
+
+
+class PlayStation2ISO(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (ISO)',
+    id='sony-playstation-2-iso',
+    aliases=frozenset({
+        'sony-ps2-iso',
+        'ps2-iso',
+    }),
+    file_extensions=frozenset({
+        '.iso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
+
+       Images are loaded as described for frit.core.rom.optical.load_iso(). CD-ROM images dumped as 2048-byte
+       sectors are reported as single-layer DVD-ROMs because ISO images carry no media metadata. RetroArch
+       identifies ISO images only by serial number, so the libretro ID is `Not Supported` when it detects none.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2ISO], file: FileObjectInfo) -> DiscSource:
+        source = load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+        if not 0 < source.tracks[0].size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size:
+            raise ValueError('ISO image exceeds DVD-9 disc capacity or is empty')
+
+        return source
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        size = self.filesystem.size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return None
+
+
+PLAYSTATION_2: Final = CompoundROMFormat(
+    name='Sony PlayStation 2 Disc Image',
+    id='sony-playstation-2',
+    aliases=frozenset({
+        'ps2',
+        'sony-ps2',
+    }),
+    platform=PLATFORM,
+    formats=(
+        PlayStation2CUE,
+        PlayStation2CHD,
+        PlayStation2CHDCD,
+        PlayStation2ISO,
+    ),
+)

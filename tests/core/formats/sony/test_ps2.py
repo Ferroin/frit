@@ -1,0 +1,389 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.formats.sony.ps2.
+
+   Disc structure, SYSTEM.CNF, and ELF executable expectations follow PlayStation 2 boot requirements.
+   All ROM bytes are synthetic.
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.formats.sony',
+    'frit.core.formats.sony.ps2',
+    'frit.core.registry',
+    'frit.core.rom.chd._native',
+    'frit.core.rom.fs.iso9660',
+    'frit.core.rom.optical',
+    'frit.core.types.format',
+    'hashlib',
+    'pytest',
+    'struct',
+    'tests.core.formats.sony.conftest',
+    'tests.core.rom.chd.builder',
+    'typing',
+    'zipfile',
+    'zlib',
+)
+
+import hashlib
+import struct
+import zlib
+
+from typing import TYPE_CHECKING
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
+from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.chd._native import NativeHunks
+from frit.core.rom.fs.iso9660 import ISO9660Image
+from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
+from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
+from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+    from typing import Final
+
+    from tests.core.formats.sony.conftest import DiscWriter
+
+ELF_EXECUTABLE: Final = b'\x7fELF' + bytes(BLOCK - 4)
+DEFAULT_CNF: Final = b'BOOT2 = cdrom0:\\SLUS_200.01;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n'
+DEFAULT_FILES: Final = {
+    'SYSTEM.CNF': DEFAULT_CNF,
+    'SLUS_200.01': ELF_EXECUTABLE,
+}
+
+
+@pytest.fixture(params=('python', 'libchdr'))
+def backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    if request.param == 'python':
+        monkeypatch.setattr(NativeHunks, 'open', classmethod(lambda *_args, **_kwargs: None))
+    return str(request.param)
+
+
+def _cooked_iso(files: Mapping[str, bytes] = DEFAULT_FILES, *, mode: int = 1) -> bytes:
+    raw = build_track(Disc(files=files, mode=mode, license=False))
+    offset_in_sector = 0x10 if mode == 1 else 0x18
+    return b''.join(raw[offset + offset_in_sector:offset + offset_in_sector + BLOCK] for offset in range(0, len(raw), RAW_SECTOR))
+
+
+def _chd_dvd(data: bytes, *, compressed: bool = False, parent: bool = False) -> bytes:
+    metadata = [(b'DVD ', b'\0')]
+    hunk = 1 << max(11, (len(data) - 1).bit_length())
+
+    if compressed:
+        padded = data.ljust(hunk, b'\0')
+        return build_v5(
+            hunk_bytes=hunk,
+            unit_bytes=BLOCK,
+            codecs=(b'zlib',),
+            symbols=(0,),
+            hunks=(V5Hunk(code=0, data=deflate(padded), plain=padded),),
+            logical_bytes=len(data),
+            metadata=metadata,
+        )
+
+    result = bytearray(build_v5_uncompressed(
+        hunk_bytes=hunk,
+        blocks=(1,),
+        data=data.ljust(hunk, b'\0'),
+        metadata=metadata,
+        parent_sha1=bytes([1]) * 20 if parent else bytes(20),
+    ))
+    struct.pack_into('>Q', result, 0x20, len(data))
+    struct.pack_into('>I', result, 0x3c, BLOCK)
+    return bytes(result)
+
+
+def _chd_cd(
+    raw_track: bytes,
+    *,
+    track_type: str = 'MODE2_RAW',
+    audio_frames: int = 0,
+    compressed: bool = False,
+    parent: bool = False,
+) -> bytes:
+    frames = len(raw_track) // RAW_SECTOR
+    contents = b''.join(raw_track[offset:offset + RAW_SECTOR] + bytes(96) for offset in range(0, len(raw_track), RAW_SECTOR))
+    contents += bytes(-frames % 4 * 2448)
+    metadata = [cht2(1, track_type, frames)]
+
+    if audio_frames:
+        metadata.append(cht2(2, 'AUDIO', audio_frames))
+        contents += bytes(audio_frames * 2448)
+
+    hunk = len(contents)
+
+    if compressed:
+        return build_v5(
+            hunk_bytes=hunk,
+            unit_bytes=2448,
+            codecs=(b'zlib',),
+            symbols=(0,),
+            hunks=(V5Hunk(code=0, data=deflate(contents), plain=contents),),
+            logical_bytes=len(contents),
+            metadata=metadata,
+        )
+
+    result = bytearray(build_v5_uncompressed(
+        hunk_bytes=hunk,
+        blocks=(1,),
+        data=contents,
+        metadata=metadata,
+        parent_sha1=bytes([1]) * 20 if parent else bytes(20),
+    ))
+    struct.pack_into('>Q', result, 0x20, len(contents))
+    struct.pack_into('>I', result, 0x3c, 2448)
+    return bytes(result)
+
+
+def test_registry() -> None:
+    assert FORMAT_REGISTRY.get('sony-playstation-2') is PLAYSTATION_2
+    assert FORMAT_REGISTRY.get('ps2') is PLAYSTATION_2
+    assert FORMAT_REGISTRY.get('sony-ps2') is PLAYSTATION_2
+    assert FORMAT_REGISTRY.get('sony-playstation-2-cue') is PlayStation2CUE
+    assert FORMAT_REGISTRY.get('sony-ps2-cue') is PlayStation2CUE
+    assert FORMAT_REGISTRY.get('ps2-cue') is PlayStation2CUE
+    assert FORMAT_REGISTRY.get('sony-playstation-2-chd') is PlayStation2CHD
+    assert FORMAT_REGISTRY.get('sony-ps2-chd') is PlayStation2CHD
+    assert FORMAT_REGISTRY.get('ps2-chd') is PlayStation2CHD
+    assert FORMAT_REGISTRY.get('sony-playstation-2-chd-cd') is PlayStation2CHDCD
+    assert FORMAT_REGISTRY.get('sony-ps2-chd-cd') is PlayStation2CHDCD
+    assert FORMAT_REGISTRY.get('ps2-chd-cd') is PlayStation2CHDCD
+    assert FORMAT_REGISTRY.get('sony-playstation-2-iso') is PlayStation2ISO
+    assert FORMAT_REGISTRY.get('sony-ps2-iso') is PlayStation2ISO
+    assert FORMAT_REGISTRY.get('ps2-iso') is PlayStation2ISO
+
+
+@pytest.mark.parametrize('mode', (1, 2))
+def test_cue(write_disc: DiscWriter, mode: int) -> None:
+    audio = bytes(RAW_SECTOR * 2)
+    cue = write_disc(Disc(files=DEFAULT_FILES, mode=mode, audio=(audio,)), name='Synthetic (Disc 2)', separate=True)
+
+    assert PlayStation2CUE.file_match(cue) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION_2.file_match(cue) is FormatMatch.FULL_MATCH
+
+    with open_file(cue) as opened:
+        assert PlayStation2CUE.file_match(opened) is FormatMatch.FULL_MATCH
+
+    rom = PlayStation2CUE(cue)
+    assert isinstance(rom, PlayStation2Disc)
+    assert rom.media is OpticalMedia.CD
+    assert rom.serial == 'SLUS-20001'
+    assert rom.boot_executable == 'SLUS_200.01'
+    assert rom.system_config == {'BOOT2': 'cdrom0:\\SLUS_200.01;1', 'VER': '1.00', 'VMODE': 'NTSC'}
+    assert isinstance(rom.filesystem, ISO9660Image)
+    assert rom['fs0'] is rom.filesystem is rom['track01']
+    assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
+    assert set(rom) == {'raw', 'file01', 'file02', 'data', 'track01', 'track02', 'fs0'}
+    assert rom.info['boot_executable'] == 'SLUS_200.01'
+    assert rom.info['system_config'] == rom.system_config
+    assert rom.info['tracks'] == 2
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
+
+    rom['data'].seek(0)
+    expected_data = build_track(Disc(files=DEFAULT_FILES, mode=mode, audio=(audio,))) + audio
+    assert rom['data'].read() == expected_data
+    assert rom.hashes['md5'] == hashlib.md5(expected_data, usedforsecurity=False).hexdigest()
+
+    renamed = cue.with_suffix('.unknown')
+    cue.rename(renamed)
+    assert PlayStation2CUE.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_cue_in_zip(write_disc: DiscWriter, tmp_path: Path) -> None:
+    cue = write_disc(Disc(files=DEFAULT_FILES), name='game')
+    bin_path = cue.with_suffix('.bin')
+    archive = tmp_path / 'game.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.write(cue, cue.name)
+        zf.write(bin_path, bin_path.name)
+
+    assert PlayStation2CUE.file_match(archive) is FormatMatch.FULL_MATCH
+    rom = PlayStation2CUE(archive)
+    assert rom.serial == 'SLUS-20001'
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+def test_chd_dvd(tmp_path: Path, backend: str, compressed: bool) -> None:
+    iso_data = _cooked_iso()
+    chd_path = tmp_path / 'Synthetic (Disc 2).chd'
+    chd_path.write_bytes(_chd_dvd(iso_data, compressed=compressed))
+
+    assert PlayStation2CHD.file_match(chd_path) is FormatMatch.FULL_MATCH
+    assert PlayStation2CHDCD.file_match(chd_path) is FormatMatch.BAD_STRUCTURE
+    assert PLAYSTATION_2.file_match(chd_path) is FormatMatch.FULL_MATCH
+
+    rom = PlayStation2CHD(chd_path)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial == 'SLUS-20001'
+    assert rom.boot_executable == 'SLUS_200.01'
+    assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
+    assert rom['fs0'] is rom.filesystem is rom['track01']
+    assert rom.disc_regions['whole_disc'] == (rom.filesystem,)
+    assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
+
+    renamed = chd_path.with_suffix('.unknown')
+    chd_path.rename(renamed)
+    assert PlayStation2CHD.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize('mode,track_type', ((2, 'MODE2_RAW'), (1, 'MODE1_RAW')))
+def test_chd_cd(tmp_path: Path, backend: str, compressed: bool, mode: int, track_type: str) -> None:
+    raw_track = build_track(Disc(files=DEFAULT_FILES, mode=mode))
+    chd_path = tmp_path / 'Synthetic.chd'
+    chd_path.write_bytes(_chd_cd(raw_track, track_type=track_type, audio_frames=4, compressed=compressed))
+
+    assert PlayStation2CHDCD.file_match(chd_path) is FormatMatch.FULL_MATCH
+    assert PlayStation2CHD.file_match(chd_path) is FormatMatch.BAD_STRUCTURE
+    assert PLAYSTATION_2.file_match(chd_path) is FormatMatch.FULL_MATCH
+
+    rom = PlayStation2CHDCD(chd_path)
+    assert rom.media is OpticalMedia.CD
+    assert rom.serial == 'SLUS-20001'
+    assert set(rom) == {'raw', 'data', 'track01', 'track02', 'fs0'}
+    assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
+    assert rom.hashes['libretro_crc'] == 'SLUS-20001|serial'
+
+
+def test_iso(tmp_path: Path) -> None:
+    files = {
+        'SYSTEM.CNF': b'BOOT2 = cdrom:\\dir\\homebrew.elf;1\n',
+        'DIR\\HOMEBREW.ELF': ELF_EXECUTABLE,
+    }
+    iso_data = _cooked_iso(files)
+    iso_path = tmp_path / 'homebrew.iso'
+    iso_path.write_bytes(iso_data)
+
+    assert PlayStation2ISO.file_match(iso_path) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION_2.file_match(iso_path) is FormatMatch.FULL_MATCH
+
+    rom = PlayStation2ISO(iso_path)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial is None
+    assert rom.boot_executable == 'dir\\homebrew.elf'
+    assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
+    assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+    renamed = iso_path.with_suffix('.unknown')
+    iso_path.rename(renamed)
+    assert PlayStation2ISO.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_libretro_crc_fallback(write_disc: DiscWriter) -> None:
+    files = {
+        'SYSTEM.CNF': b'BOOT2 = cdrom0:\\HOMEBREW.ELF;1\n',
+        'HOMEBREW.ELF': ELF_EXECUTABLE,
+    }
+    cue = write_disc(Disc(files=files, mode=2))
+    raw_track = build_track(Disc(files=files, mode=2))
+    rom = PlayStation2CUE(cue)
+    assert rom.serial is None
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw_track):08X}|crc'
+
+
+def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    iso_data = _cooked_iso()
+    iso_path = tmp_path / 'disc.iso'
+    iso_path.write_bytes(iso_data)
+    chd_path = tmp_path / 'disc.chd'
+    chd_path.write_bytes(_chd_dvd(iso_data))
+
+    small_dvd5 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5])(max_size=len(iso_data) - 1, sector_size=BLOCK)
+    small_dvd9 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9])(max_size=len(iso_data) + 1024, sector_size=BLOCK)
+    monkeypatch.setattr(ps2, 'OPTICAL_MEDIA_TYPES', OPTICAL_MEDIA_TYPES | {
+        OpticalMedia.DVD_5: small_dvd5,
+        OpticalMedia.DVD_9: small_dvd9,
+    })
+
+    assert PlayStation2ISO(iso_path).media is OpticalMedia.DVD_9
+    assert PlayStation2CHD(chd_path).media is OpticalMedia.DVD_9
+
+    too_small_dvd9 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9])(max_size=len(iso_data) - 1, sector_size=BLOCK)
+    monkeypatch.setattr(ps2, 'OPTICAL_MEDIA_TYPES', OPTICAL_MEDIA_TYPES | {
+        OpticalMedia.DVD_9: too_small_dvd9,
+    })
+
+    with pytest.raises(InvalidFormat):
+        PlayStation2ISO(iso_path)
+    with pytest.raises(InvalidFormat):
+        PlayStation2CHD(chd_path)
+
+
+@pytest.mark.parametrize('files', (
+    # PS1 disc (BOOT instead of BOOT2).
+    {'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_000.01;1\n', 'SLUS_000.01': exe()},
+    # Missing SYSTEM.CNF.
+    {'SLUS_200.01': ELF_EXECUTABLE},
+    # SYSTEM.CNF is a directory.
+    {'SYSTEM.CNF\\CHILD': b'x'},
+    # SYSTEM.CNF without BOOT2.
+    {'SYSTEM.CNF': b'VER = 1.00\n'},
+    # Invalid BOOT2 path.
+    {'SYSTEM.CNF': b'BOOT2 = cdrom0:\\\n'},
+    # Missing ELF executable.
+    {'SYSTEM.CNF': DEFAULT_CNF},
+    # Executable is a directory.
+    {'SYSTEM.CNF': DEFAULT_CNF, 'SLUS_200.01\\CHILD': b'x'},
+    # Executable does not start with ELF magic.
+    {'SYSTEM.CNF': DEFAULT_CNF, 'SLUS_200.01': exe()},
+))
+def test_invalid_discs(tmp_path: Path, write_disc: DiscWriter, files: Mapping[str, bytes]) -> None:
+    cue = write_disc(Disc(files=files))
+    assert PlayStation2CUE.file_match(cue) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        PlayStation2CUE(cue)
+
+    iso_path = tmp_path / 'invalid.iso'
+    iso_path.write_bytes(_cooked_iso(files))
+    assert PlayStation2ISO.file_match(iso_path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        PlayStation2ISO(iso_path)
+
+
+def test_invalid_edge_cases(tmp_path: Path, write_disc: DiscWriter) -> None:
+    # SYSTEM.CNF larger than _MAX_SYSTEM_CNF_SIZE.
+    oversized_cnf = b'BOOT2 = cdrom0:\\SLUS_200.01;1\n' + b' ' * _MAX_SYSTEM_CNF_SIZE
+    iso_path = tmp_path / 'big_cnf.iso'
+    iso_path.write_bytes(_cooked_iso({'SYSTEM.CNF': oversized_cnf, 'SLUS_200.01': ELF_EXECUTABLE}))
+    assert PlayStation2ISO.file_match(iso_path) is FormatMatch.BAD_STRUCTURE
+
+    # Audio-only track 1 in CUE.
+    audio_cue = tmp_path / 'audio.cue'
+    (tmp_path / 'audio.bin').write_bytes(bytes(RAW_SECTOR * 2))
+    audio_cue.write_text('FILE "audio.bin" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n')
+    assert PlayStation2CUE.file_match(audio_cue) is FormatMatch.BAD_STRUCTURE
+
+    # Parent CHD is unsupported.
+    parent_chd = tmp_path / 'parent.chd'
+    parent_chd.write_bytes(_chd_dvd(_cooked_iso(), parent=True))
+    assert PlayStation2CHD.file_match(parent_chd) is FormatMatch.BAD_STRUCTURE
+
+    # Empty ISO is rejected, and _match_format on an archive returns UNDETECTABLE.
+    empty_iso = tmp_path / 'empty.iso'
+    empty_iso.write_bytes(b'')
+    assert PlayStation2ISO.file_match(empty_iso) is FormatMatch.BAD_STRUCTURE
+    archive = tmp_path / 'empty.zip'
+    with ZipFile(archive, 'w'):
+        pass
+    assert PlayStation2ISO._match_format(archive) is FormatMatch.UNDETECTABLE
+
+    # Unimplemented _load on base class.
+    with pytest.raises(NotImplementedError):
+        PlayStation2Disc._load(open_file(empty_iso))
