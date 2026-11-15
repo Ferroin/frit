@@ -13,6 +13,7 @@ __lazy_modules__: Final = (
     'frit.cli.rom.util',
     'frit.cli.util',
     'frit.core.rom.base',
+    'frit.core.rom.fs.access',
     'frit.core.types.exceptions',
     'pathlib',
     'typing',
@@ -23,7 +24,8 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+from frit.core.rom.base import ROMFSDir, ROMFSFile
+from frit.core.rom.fs.access import list_entries, resolve_path as _resolve, stat_entry
 from frit.core.types.exceptions import FRITException
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -35,35 +37,6 @@ from ..util import autopatch_option, dump_yaml, emit_output, new_output
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from typing import Final
-
-    from frit.core.rom.base import ROM
-
-
-def _resolve(rom: ROM, path: str) -> tuple[str, ROMFSDir | ROMFSFile | Mapping[str, ROMFSDir]]:
-    '''Resolve a POSIX path beneath the virtual root, retaining directory lookup semantics.'''
-    root = {name: part for name, part in rom.items() if isinstance(part, ROMFSImage)}
-    stack: list[tuple[str, ROMFSDir | ROMFSFile | Mapping[str, ROMFSDir]]] = [('/', root)]
-    for component in path.split('/'):
-        if not component:
-            continue
-        node = stack[-1][1]
-        if isinstance(node, ROMFSFile):
-            raise click.ClickException(f'Not a directory: {stack[-1][0]}')
-        if component == '.':
-            continue
-        if component == '..':
-            if len(stack) == 1:
-                raise click.ClickException('Path escapes the ROM filesystem root')
-            stack.pop()
-            continue
-        children = node.children if isinstance(node, ROMFSDir) else node
-        try:
-            stack.append((component, children[component]))
-        except KeyError as error:
-            raise click.ClickException(f'No such ROM path: {path}') from error
-    if path.endswith('/') and isinstance(stack[-1][1], ROMFSFile):
-        raise click.ClickException(f'Not a directory: {path}')
-    return stack[-1]
 
 
 def _copy(name: str, node: ROMFSDir | ROMFSFile | Mapping[str, ROMFSDir], destination: Path) -> None:
@@ -123,17 +96,10 @@ def _command(name: str, help_text: str) -> click.Command:
                 while data := entry.read(1024 * 1024):
                     click.echo(data, nl=False)
             elif name == 'ls':
-                if isinstance(entry, ROMFSFile):
-                    entries: Mapping[str, ROMFSDir | ROMFSFile] = {entry_name: entry}
-                else:
-                    entries = dict(entry.children if isinstance(entry, ROMFSDir) else entry)
-                listing = [{'name': key, 'type': 'directory' if isinstance(value, ROMFSDir) else 'file'}
-                           for key, value in entries.items()]
+                listing = list_entries(entry_name, entry)
                 emit_output(listing, dump_yaml(listing))
             else:
-                metadata = dict(entry.metadata) if isinstance(entry, (ROMFSDir, ROMFSFile)) else {}
-                metadata.update(name=entry_name, type='file' if isinstance(entry, ROMFSFile) else 'directory',
-                                size=metadata.get('size', entry.size if isinstance(entry, ROMFSFile) else None))
+                metadata = stat_entry(entry_name, entry)
                 emit_output(metadata, dump_yaml(metadata))
         except (OSError, ValueError, FRITException, NotImplementedError) as error:
             raise click.ClickException(str(error)) from error

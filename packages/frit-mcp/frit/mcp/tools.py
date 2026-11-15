@@ -12,6 +12,8 @@ __lazy_modules__: Final = (
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.fs.access',
     'frit.core.types.exceptions',
     'mcp.server.mcpserver.exceptions',
     'pathlib',
@@ -31,6 +33,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROMFSFile
+from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.exceptions import FRITException
 
 if TYPE_CHECKING:
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.config import Config
+    from frit.core.rom.base import ROM
 
 
 def _decode_data(data: str) -> bytes:
@@ -139,17 +144,12 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
             return {'result': output}
 
-    def rom_info_dump(
-        data: str,
-        filename: str,
-        format: str | None = None,
-        exclude_rom_formats: list[str] | None = None,
-        exclude_container_formats: list[str] | None = None,
-    ) -> dict[str, Any]:
-        '''Dump all information about a ROM from submitted file data.
-
-        data must be a base64-encoded file representation. filename is required.
-        '''
+    @contextlib.contextmanager
+    def load_rom(
+        data: str, filename: str, format: str | None,
+        exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None,
+    ) -> Generator[ROM, None, None]:
+        '''Load submitted ROM bytes without enabling access to adjacent local files.'''
         with _temp_file(data, filename) as path:
             skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
             skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
@@ -188,8 +188,90 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         format_ids = ', '.join(x[0].META.id for x in formats)
                         raise ToolError(f'Multiple ROM formats detected for {filename}: {format_ids}. Please specify a format.')
 
+            yield rom
+
+    def rom_info_dump(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Dump all information about a ROM from submitted file data.
+
+        data must be a base64-encoded file representation. filename is required.
+        '''
+        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
             info = _sanitize_paths(rom.serializable_info, _safe_filename(filename))
             return {'result': info}
+
+    def rom_fs_list(
+        data: str,
+        filename: str,
+        path: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, object]:
+        '''List ROM filesystem entries as name/type mappings (the CLI rom fs ls command).
+
+        data is Base64 ROM content; filename is required and does not identify a local file.
+        path uses POSIX separators beneath a virtual root containing all named filesystem parts.
+        A leading / is accepted; / or . selects the root. Directories list immediate children;
+        file paths list only the file itself. Paths cannot escape the virtual root.
+        '''
+        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+            try:
+                name, entry = resolve_path(rom, path)
+                return {'result': list_entries(name, entry)}
+            except (OSError, ValueError, FRITException, NotImplementedError) as error:
+                raise ToolError(str(error)) from error
+
+    def rom_fs_stat(
+        data: str,
+        filename: str,
+        path: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, object]:
+        '''Return ROM entry metadata, including name, type, size, and recorded timestamps.
+
+        data is Base64 ROM content; filename is required and does not identify a local file.
+        path uses the same virtual root and POSIX path rules as rom_fs_list.
+        Unknown directory sizes are null. Additional metadata depends on the filesystem;
+        valid recorded timestamps use ISO 8601 strings, retaining timezone and date-only precision.
+        '''
+        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+            try:
+                name, entry = resolve_path(rom, path)
+                return {'result': stat_entry(name, entry)}
+            except (OSError, ValueError, FRITException, NotImplementedError) as error:
+                raise ToolError(str(error)) from error
+
+    def rom_fs_cat(
+        data: str,
+        filename: str,
+        path: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, object]:
+        '''Return a ROM file's exact bytes as a Base64 string in result; directories are errors.
+
+        data is Base64 ROM content; filename is required and does not identify a local file.
+        path uses the same virtual root and POSIX path rules as rom_fs_list.
+        The result is always Base64 binary data, without text decoding or an added newline.
+        '''
+        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+            try:
+                _, entry = resolve_path(rom, path)
+                if not isinstance(entry, ROMFSFile):
+                    raise ToolError(f'Is a directory: {path}')
+                entry.seek(0)
+                return {'result': base64.b64encode(entry.read()).decode('ascii')}
+            except (OSError, ValueError, FRITException, NotImplementedError) as error:
+                raise ToolError(str(error)) from error
 
     def patch_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported patch formats.
@@ -382,6 +464,9 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,
         'rom_info_dump': rom_info_dump,
+        'rom_fs_list': rom_fs_list,
+        'rom_fs_stat': rom_fs_stat,
+        'rom_fs_cat': rom_fs_cat,
         'patch_format_list': patch_format_list,
         'patch_format_info': patch_format_info,
         'patch_format_detect': patch_format_detect,

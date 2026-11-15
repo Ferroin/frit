@@ -1,0 +1,185 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for MCP filesystem inspection using submitted synthetic FAT volumes.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'anyio', 'base64', 'frit.config', 'frit.core.registry', 'frit.mcp.server', 'frit.mcp.tools',
+    'mcp.server.mcpserver.exceptions', 'mcp.types', 'pytest', 'tests.core.formats.microsoft.helpers', 'typing',
+)
+
+import base64
+
+from typing import TYPE_CHECKING
+
+import anyio
+import pytest
+
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+
+import frit.mcp.tools as tools_module
+
+from frit.config import Config
+from frit.core.registry import FORMAT_REGISTRY
+from frit.mcp.server import create_server
+from frit.mcp.tools import create_tools
+from tests.core.formats.microsoft.helpers import Volume, dir_entry
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.file import FileObjectInfo
+    from frit.core.registry import ROMAutodetectionRegistry
+    from frit.core.rom.base import ROM
+    from frit.core.types.format import FormatMatch
+
+FORMAT: Final = 'microsoft-msx-disk'
+CONTENTS: Final = b'\x00\xffraw\r\n'
+TOOLS: Final = ('rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
+
+
+@pytest.fixture
+def data() -> str:
+    volume = Volume()
+    cluster = volume.allocate(CONTENTS)
+    child = volume.allocate(dir_entry('INNER', cluster=cluster, size=len(CONTENTS)))
+    entry = bytearray(dir_entry('FILE', cluster=cluster, size=len(CONTENTS)))
+    entry[0x16:0x1a] = bytes.fromhex('5c64955d')  # fatgen103: 2026-12-21 12:34:56.
+    volume.add_root(0, bytes(entry))
+    volume.add_root(1, dir_entry('SUB', attributes=0x10, cluster=child))
+    volume.add_root(2, dir_entry('EMPTY', attributes=0x10, cluster=volume.allocate(bytes(volume.cluster_size))))
+    volume.add_root(3, dir_entry('ZERO'))
+    return base64.b64encode(volume.image).decode('ascii')
+
+
+@pytest.mark.parametrize('path, expected', (
+    ('/', [{'name': 'data', 'type': 'directory'}, {'name': 'fs0', 'type': 'directory'}]),
+    ('fs0/SUB', [{'name': 'INNER', 'type': 'file'}]),
+    ('/fs0/./SUB/../FILE', [{'name': 'FILE', 'type': 'file'}]),
+    ('data/EMPTY', []),
+))
+def test_list(data: str, path: str, expected: object) -> None:
+    '''Listings MUST mirror CLI names, types, alias roots, and file-versus-directory behavior.'''
+    result = create_tools(Config(version=0))['rom_fs_list'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    assert result == {'result': expected}
+
+
+@pytest.mark.parametrize('path, expected', (
+    ('/', {'name': '/', 'type': 'directory', 'size': None}),
+    ('fs0', {'name': 'fs0', 'type': 'directory', 'size': None}),
+    ('fs0/SUB', {'name': 'SUB', 'type': 'directory', 'size': None, 'attributes': 0x10}),
+    ('fs0/FILE', {'name': 'FILE', 'type': 'file', 'size': len(CONTENTS), 'attributes': 0x20, 'modified': '2026-12-21T12:34:56'}),
+))
+def test_stat(data: str, path: str, expected: object) -> None:
+    '''Stat MUST retain filesystem metadata and timestamps without inventing directory sizes.'''
+    result = create_tools(Config(version=0))['rom_fs_stat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    assert result == {'result': expected}
+
+
+@pytest.mark.parametrize('path, expected', (('fs0/FILE', CONTENTS), ('data/SUB/INNER', CONTENTS), ('fs0/ZERO', b'')))
+def test_cat(data: str, path: str, expected: bytes) -> None:
+    '''Cat MUST return exact binary bytes as Base64, including empty files and alias paths.'''
+    result = create_tools(Config(version=0))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    assert result == {'result': base64.b64encode(expected).decode('ascii')}
+
+
+@pytest.mark.parametrize('tool', TOOLS)
+@pytest.mark.parametrize('path, message', (
+    ('missing', 'No such ROM path'), ('../fs0', 'escapes'),
+    ('fs0/FILE/child', 'Not a directory'), ('fs0/FILE/', 'Not a directory'),
+))
+def test_invalid_paths(data: str, tool: str, path: str, message: str) -> None:
+    '''Each tool MUST translate invalid virtual paths into MCP tool errors.'''
+    with pytest.raises(ToolError, match=message):
+        create_tools(Config(version=0))[tool](data=data, filename='game.dsk', path=path, format=FORMAT)
+
+
+@pytest.mark.parametrize('path', ('/', 'fs0', 'fs0/SUB'))
+def test_cat_directory(data: str, path: str) -> None:
+    '''Cat MUST reject both the virtual root and actual directories.'''
+    with pytest.raises(ToolError, match='Is a directory'):
+        create_tools(Config(version=0))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+
+
+@pytest.mark.parametrize('tool', TOOLS)
+def test_input_errors(data: str, tool: str) -> None:
+    '''Tools MUST require submitted Base64 data, filenames, and known explicit formats.'''
+    function = create_tools(Config(version=0))[tool]
+    with pytest.raises(ToolError, match='Invalid base64'):
+        function(data='invalid!', filename='game.dsk', path='fs0/FILE', format=FORMAT)
+    with pytest.raises(ToolError, match='non-empty filename'):
+        function(data=data, filename='', path='fs0/FILE', format=FORMAT)
+    with pytest.raises(ToolError, match='not a recognized ROM format'):
+        function(data=data, filename='game.dsk', path='fs0/FILE', format='unknown')
+
+
+@pytest.mark.parametrize('tool', TOOLS)
+def test_autodetect_and_exclusions(data: str, tool: str) -> None:
+    '''Tools MUST use shared ROM detection and configuration exclusions, with explicit empty overrides.'''
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': sorted(FORMAT_REGISTRY.formats)}})
+    function = create_tools(config)[tool]
+    with pytest.raises(ToolError, match='Could not determine format'):
+        function(data=data, filename='game.dsk', path='fs0/FILE')
+    assert function(data=data, filename='game.dsk', path='fs0/FILE', exclude_rom_formats=[])
+    assert function(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT)
+
+
+@pytest.mark.parametrize('tool', TOOLS)
+def test_filesystem_errors(data: str, tool: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Filesystem parse failures MUST become ToolError for every frontend operation.'''
+    def fail(*args: object) -> None:
+        raise ValueError('Malformed filesystem')
+
+    monkeypatch.setattr(tools_module, 'resolve_path', fail)
+    with pytest.raises(ToolError, match='Malformed filesystem'):
+        create_tools(Config(version=0))[tool](data=data, filename='game.dsk', path='/', format=FORMAT)
+
+
+def test_no_local_access(data: str) -> None:
+    '''A submitted filename MAY contain directories but MUST never select a local ROM file.'''
+    result = create_tools(Config(version=0))['rom_fs_cat'](
+        data=data, filename='/does/not/exist/game.dsk', path='fs0/FILE', format=FORMAT,
+    )
+    assert result['result'] == base64.b64encode(CONTENTS).decode('ascii')
+
+
+def test_container_exclusions(data: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Configuration and explicit container exclusions MUST reach detection and ROM loading.'''
+    original = type(FORMAT_REGISTRY).detect_format
+    calls: list[tuple[str, ...]] = []
+
+    def detect(
+        self: ROMAutodetectionRegistry, file: Path | FileObjectInfo, *,
+        skip_formats: tuple[str, ...], skip_container_formats: tuple[str, ...],
+    ) -> list[tuple[type[ROM], FormatMatch]]:
+        calls.append(skip_container_formats)
+        return original(self, file, skip_formats=skip_formats, skip_container_formats=skip_container_formats)
+
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', detect)
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'container': ['zip']}})
+    function = create_tools(config)['rom_fs_list']
+    function(data=data, filename='game.dsk', path='/')
+    function(data=data, filename='game.dsk', path='/', exclude_container_formats=[])
+    assert calls == [('zip',), ()]
+
+
+def test_server_call(data: str) -> None:
+    '''Registered tools MUST expose required input schemas and return structured MCP responses.'''
+    server = create_server(Config(version=0))
+    for tool in server._tool_manager.list_tools():
+        if tool.name in TOOLS:
+            assert set(tool.parameters['required']) == {'data', 'filename', 'path'}
+
+    async def run() -> None:
+        for tool in TOOLS:
+            response = await server.call_tool(tool, {'data': data, 'filename': 'game.dsk', 'path': 'fs0/FILE', 'format': FORMAT})
+            assert isinstance(response, CallToolResult)
+            assert not response.is_error
+            assert response.structured_content is not None
+            assert 'result' in response.structured_content
+
+    anyio.run(run)

@@ -34,6 +34,9 @@ _ALL_TOOL_NAMES: Final = frozenset({
     'rom_format_info',
     'rom_format_detect',
     'rom_info_dump',
+    'rom_fs_list',
+    'rom_fs_stat',
+    'rom_fs_cat',
     'patch_format_list',
     'patch_format_info',
     'patch_format_detect',
@@ -46,7 +49,7 @@ _ALL_TOOL_NAMES: Final = frozenset({
 
 
 def test_create_server_defaults() -> None:
-    '''create_server MUST register all 12 default tools when none are disabled.'''
+    '''create_server MUST register all default tools when none are disabled.'''
     server = create_server()
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _ALL_TOOL_NAMES
@@ -54,7 +57,7 @@ def test_create_server_defaults() -> None:
 
 def test_create_server_disabled_tools() -> None:
     '''create_server MUST NOT register tools listed in disabled_tools.'''
-    disabled = ('rom_info_dump', 'patch_info', 'container_info')
+    disabled = ('rom_info_dump', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
     config = Config.model_validate({
         'version': 0,
         'mcp': {
