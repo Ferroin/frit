@@ -28,89 +28,42 @@ No-Intro, Redump, or TOSEC naming conventions, along with the matched convention
 matches none of these conventions.
 
 Details of each format, including how it is identified, the file extensions it is matched by, and the data that is parsed from it,
-can be found by following the link for that format in the table below. Formats that are not supported have no verification status.
+can be found by following the link for that format in the tables below. Formats that are not supported have no verification status.
+
+### Cartridge Dump Formats
 
 | Format | Supported | Verified Against Real Dumps |
 |:--- |:---:|:---:|
-| [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
-| [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
-| [3DO Interactive Multiplayer disc image in ISO format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
-| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✔ | ❌ |
-| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✔ | ❌ |
-| [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✔ | ❌ |
-| [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ❌ |
-| [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ❌ |
-| [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ❌ |
-| [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
-| [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✔ | ❌ |
-| [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✔ | ✔ |
-| [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✔ | ✔ |
-| [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ❌ |
-| [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ |
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✔ | ❌ |
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✔ | ❌ |
 | [Atari 7800 raw cartridge dumps](./rom/atari.md#atari-7800-raw-cartridge-dumps) | ✔ | ✔ |
 | [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ❌ | — |
-| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
-| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
-| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ❌ | — |
-| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ❌ | — |
-| [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
 | [Atari Jaguar ROM image in Alpine Board format](./rom/atari.md#atari-jaguar-rom-image-in-alpine-board-format) | ❌ | — |
 | [Atari Lynx cartridge dumps with LYNX emulator header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lynx-emulator-header) | ✔ | ✔ |
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✔ | ✔ |
 | [Atari VCS/2600 raw cartridge dumps](./rom/atari.md#atari-vcs2600-raw-cartridge-dumps) | ✔ | ✔ |
-| [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
-| [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
 | [Bandai Sufami Turbo cartridge dump with copier header](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump-with-copier-header) | ✔ | ❌ |
 | [Bandai Sufami Turbo raw cartridge dump](./rom/bandai.md#bandai-sufami-turbo-raw-cartridge-dump) | ✔ | ❌ |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
-| [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
-| [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ✔ | ✔ |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✔ | ❌ |
-| [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
-| [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
-| [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |
-| [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✔ | ❌ |
-| [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✔ | ❌ |
-| [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
-| [Generic BIN/CUE disc images](./rom/shared.md#generic-bincue-disc-images) | ✔ | ✔ |
-| [Generic CHD disc images](./rom/shared.md#generic-chd-disc-images) | ✔ | ✔ |
-| [Generic ISO 9660 filesystem images](./rom/shared.md#generic-iso-9660-filesystem-images) | ✔ | ✔ |
-| [Generic UDF filesystem images](./rom/shared.md#generic-udf-filesystem-images) | ✔ | ✔ |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ✔ | ✔ |
-| [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
-| [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision Cuttle Cart 3 image](./rom/mattel.md#mattel-intellivision-cuttle-cart-3-image) | ✔ | ❌ |
 | [Mattel Intellivision Intellicart image](./rom/mattel.md#mattel-intellivision-intellicart-image) | ✔ | ❌ |
-| [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
-| [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
-| [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
 | [MSX cartridge dump](./rom/msx.md#msx-cartridge-dump) | ✔ | ❌ |
-| [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ✔ | ❌ |
-| [MSX disk image](./rom/msx.md#msx-disk-image) | ✔ | ❌ |
-| [MSX hard disk image](./rom/msx.md#msx-hard-disk-image) | ✔ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
 | [NEC PC Engine / TurboGrafx-16 card dump with copier header](./rom/nec.md#nec-pc-engine--turbografx-16-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC PC Engine / TurboGrafx-16 raw card dump](./rom/nec.md#nec-pc-engine--turbografx-16-raw-card-dump) | ✔ | ✔ |
-| [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✔ | ❌ |
-| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
-| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✔ | ✔ |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | — |
 | [Nintendo 3DS encrypted cartridge dump](./rom/nintendo.md#nintendo-3ds-encrypted-cartridge-dump) | ❌ | — |
-| [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
-| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ❌ |
 | [Nintendo 64 cartridge dump in Big Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-big-endian-format) | ✔ | ✔ |
 | [Nintendo 64 cartridge dump in Byte Swapped format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-byte-swapped-format) | ✔ | ❌ |
 | [Nintendo 64 cartridge dump in Little Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-little-endian-format) | ✔ | ❌ |
@@ -118,60 +71,75 @@ can be found by following the link for that format in the table below. Formats t
 | [Nintendo DS decrypted cartridge dump in NDS format with SuperCard header](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format-with-supercard-header) | ✔ | ❌ |
 | [Nintendo DSi decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format) | ✔ | ❌ |
 | [Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format-with-supercard-header) | ✔ | ❌ |
-| [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✔ | ✔ |
-| [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✔ | ❌ |
-| [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
 | [Nintendo Entertainment System / Family Computer cartridge dump in TNES format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-tnes-format) | ✔ | ❌ |
 | [Nintendo Entertainment System / Family Computer cartridge dump in UNIF format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-unif-format) | ✔ | ❌ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✔ | ✔ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-nes-20-emulator-header) | ✔ | ✔ |
-| [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✔ | ✔ |
-| [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✔ | ❌ |
-| [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✔ | ❌ |
 | [Nintendo GameBoy Advance cartridge dump](./rom/nintendo.md#nintendo-gameboy-advance-cartridge-dump) | ✔ | ✔ |
 | [Nintendo GameBoy cartridge dump (CGB supported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-supported) | ✔ | ✔ |
 | [Nintendo GameBoy cartridge dump (CGB unsupported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-unsupported) | ✔ | ✔ |
 | [Nintendo GameBoy Color cartridge dump](./rom/nintendo.md#nintendo-gameboy-color-cartridge-dump) | ✔ | ✔ |
+| [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✔ | ✔ |
+| [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✔ | ✔ |
+| [Sega 32X cartridge dump](./rom/sega.md#sega-32x-cartridge-dump) | ✔ | ✔ |
+| [Sega Game Gear cartridge dump](./rom/sega.md#sega-game-gear-cartridge-dump) | ✔ | ✔ |
+| [Sega Genesis / Mega Drive cartridge dump](./rom/sega.md#sega-genesis--mega-drive-cartridge-dump) | ✔ | ✔ |
+| [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✔ | ✔ |
+| [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✔ | ✔ |
+| [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✔ | ❌ |
+| [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
+| [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
+| [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
+| [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ❌ | — |
+| [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |
+| [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
+| [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |
+| [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ |
+| [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ |
+| [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
+| [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ✔ | ✔ |
+
+### Optical Media Formats
+
+| Format | Supported | Verified Against Real Dumps |
+|:--- |:---:|:---:|
+| [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
+| [3DO Interactive Multiplayer disc image in CHD format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
+| [3DO Interactive Multiplayer disc image in ISO format](./rom/3do.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
+| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ❌ | — |
+| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ❌ | — |
+| [Bandai Playdia disc image in BIN/CUE format](./rom/bandai.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
+| [Bandai Playdia disc image in CHD format](./rom/bandai.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
+| [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
+| [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
+| [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |
+| [Generic BIN/CUE disc images](./rom/shared.md#generic-bincue-disc-images) | ✔ | ✔ |
+| [Generic CHD disc images](./rom/shared.md#generic-chd-disc-images) | ✔ | ✔ |
+| [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
+| [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
+| [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
+| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✔ | ✔ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ❌ | — |
-| [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✔ | ✔ |
-| [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✔ | ❌ |
-| [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ❌ |
-| [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✔ | ✔ |
-| [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ❌ | — |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ❌ | — |
 | [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ❌ | — |
 | [Philips CD-i disc image in CHD format](./rom/philips.md#philips-cd-i-disc-image-in-chd-format) | ❌ | — |
-| [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
-| [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
-| [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
-| [Sega 32X cartridge dump](./rom/sega.md#sega-32x-cartridge-dump) | ✔ | ✔ |
-| [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-bincue-format) | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ✔ | ✔ |
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ❌ |
-| [Sega Game Gear cartridge dump](./rom/sega.md#sega-game-gear-cartridge-dump) | ✔ | ✔ |
-| [Sega Genesis / Mega Drive cartridge dump](./rom/sega.md#sega-genesis--mega-drive-cartridge-dump) | ✔ | ✔ |
-| [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✔ | ✔ |
-| [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✔ | ✔ |
-| [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✔ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✔ | ❌ |
-| [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
-| [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
-| [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
-| [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ❌ |
-| [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ❌ | — |
 | [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ❌ | — |
-| [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |
-| [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ❌ | — |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ❌ | — |
@@ -182,16 +150,75 @@ can be found by following the link for that format in the table below. Formats t
 | [Sony PlayStation Portable disc image in CD-style CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✔ | ✔ |
-| [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |
-| [Sony PlayStation Vita game dump in NoNpDrm format](./rom/sony.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | — |
+
+### Magnetic Disk Formats
+
+| Format | Supported | Verified Against Real Dumps |
+|:--- |:---:|:---:|
+| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✔ | ❌ |
+| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✔ | ❌ |
+| [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✔ | ❌ |
+| [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ❌ |
+| [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ❌ |
+| [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ❌ |
+| [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✔ | ❌ |
+| [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✔ | ❌ |
+| [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
+| [MSX disk image](./rom/msx.md#msx-disk-image) | ✔ | ❌ |
+| [MSX hard disk image](./rom/msx.md#msx-hard-disk-image) | ✔ | ❌ |
+| [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✔ | ❌ |
+| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ❌ |
+| [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✔ | ✔ |
+| [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✔ | ❌ |
+| [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✔ | ❌ |
+
+### Tape Formats
+
+| Format | Supported | Verified Against Real Dumps |
+|:--- |:---:|:---:|
+| [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ✔ | ❌ |
+
+### Digital Formats
+
+| Format | Supported | Verified Against Real Dumps |
+|:--- |:---:|:---:|
+| [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✔ | ❌ |
+| [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✔ | ✔ |
+| [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✔ | ✔ |
+| [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ❌ |
+| [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ |
+| [Nintendo 3DS encrypted distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | — |
+| [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✔ | ✔ |
+| [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✔ | ❌ |
+| [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
+| [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
+| [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
+| [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
+| [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
 | [Sony PlayStation Vita package in VPK format](./rom/sony.md#sony-playstation-vita-package-in-vpk-format) | ❌ | — |
-| [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ |
-| [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ |
-| [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
-| [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ✔ | ✔ |
+
+### Other Formats
+
+| Format | Supported | Verified Against Real Dumps |
+|:--- |:---:|:---:|
+| [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ❌ | — |
+| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ❌ | — |
+| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ❌ | — |
+| [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
+| [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
+| [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ |
+| [Generic ISO 9660 filesystem images](./rom/shared.md#generic-iso-9660-filesystem-images) | ✔ | ✔ |
+| [Generic UDF filesystem images](./rom/shared.md#generic-udf-filesystem-images) | ✔ | ✔ |
+| [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
+| [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
+| [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✔ | ❌ |
+| [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ❌ |
+| [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
+| [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ❌ |
+| [Sony PlayStation Vita game dump in NoNpDrm format](./rom/sony.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | — |
 
 ## Container Formats
 
