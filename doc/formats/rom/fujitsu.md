@@ -20,15 +20,25 @@
 
 ## Fujitsu FM Towns disk image in D88 format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
+- **Format ID**: `fujitsu-fm-towns-d88`
+
+D88 images holding several disks are supported. Images are heuristic matches if a disk is 2HD or holds a FAT volume. Disk headers and sectors are
+parsed, and FAT12/FAT16 filesystems are parsed, including disks without a BIOS parameter block.
 
 ## Fujitsu FM Towns disk image in HDM format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.hdm`
+- **Format ID**: `fujitsu-fm-towns-hdm`
+
+Images must be exactly 1,261,568 bytes (77 cylinders, 2 heads, 8 sectors of 1024 bytes). Images are heuristic matches if they hold a FAT volume,
+which is parsed, including disks without a BIOS parameter block.
 
 ## Fujitsu FM Towns hard disk image
 

@@ -120,6 +120,9 @@
 - name: component/formats/fallback
   description: Issues and PRs involving support for generic ROM formats shared by multiple platforms.
   color: *component
+- name: component/formats/fujitsu
+  description: Issues and PRs involving support for Fujitsu ROM formats.
+  color: *component
 - name: component/formats/gce
   description: Issues and PRs involving support for GCE ROM formats.
   color: *component

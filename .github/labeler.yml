@@ -171,6 +171,13 @@ component/formats/fallback:
               - packages/frit-core/frit/core/formats/fallback/**
               - tests/core/formats/fallback/**
 
+component/formats/fujitsu:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/fujitsu/**
+              - tests/core/formats/fujitsu/**
+
 component/formats/gce:
   - any:
       - changed-files:
