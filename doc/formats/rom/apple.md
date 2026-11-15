@@ -33,7 +33,8 @@ size. DOS 3.3 and ProDOS filesystems are parsed; only the data fork of extended 
 - **Format ID**: `apple-ii-nib`
 
 Images must be 35 to 40 tracks of 6,656 nibbles. Images are heuristic matches if the first track holds a 6-and-2 address field prologue.
-16-sector tracks are decoded and DOS 3.3 and ProDOS filesystems are parsed. 13-sector disks are not decoded.
+16-sector tracks are decoded and DOS 3.3 and ProDOS filesystems are parsed. 13-sector (DOS 3.2, 5-and-3 encoded) disks are not decoded, so no
+filesystem is parsed for them.
 
 ## Apple II disk image in WOZ format
 
@@ -44,5 +45,5 @@ Images must be 35 to 40 tracks of 6,656 nibbles. Images are heuristic matches if
 - **Format ID**: `apple-ii-woz`
 
 WOZ 1 and WOZ 2 images are identified by their header, and the CRC-32 is validated when present. The INFO and META chunks are parsed.
-16-sector 5.25-inch disks are decoded from the whole tracks in the TMAP chunk, and DOS 3.3 and ProDOS filesystems are parsed. 13-sector disks,
-3.5-inch disks, and FLUX chunks are not decoded.
+16-sector 5.25-inch disks are decoded from the whole tracks in the TMAP chunk, and DOS 3.3 and ProDOS filesystems are parsed. 13-sector (DOS
+3.2) disks, 3.5-inch disks, and FLUX chunks are not decoded, so no filesystem is parsed for them.
