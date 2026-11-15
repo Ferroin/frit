@@ -165,6 +165,7 @@ class _CPCDisk(
             self._filesystem = None
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @property
     def dsk(self: Self) -> DSKImage | None:

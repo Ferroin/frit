@@ -228,6 +228,7 @@ class MSXCassette(
         super().__init__(path, **kwargs)
         self._filesystem = CASImage(self._parts['patched'])
         self._parts['data'] = self._filesystem
+        self._parts['fs0'] = self._filesystem
 
     @property
     def filesystem(self: Self) -> CASImage:
@@ -295,6 +296,7 @@ class MSXDisk(
         self._filesystem = _fat(self._parts['patched'], media_fallback=True)
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @classmethod
     def _heuristic_match(cls: type[MSXDisk], file: ROBinary, size: int) -> bool:
@@ -404,6 +406,7 @@ class MSXHardDisk(
         for index, ((_kind, start, size), filesystem) in enumerate(zip(self._partitions, self._filesystems), 1):
             self._parts[f'partition{index:02}'] = filesystem or ROMFile(file=self._parts['patched'], name=f'Partition {index}',
                                                                         start=start, size=size)
+        self._parts.update((f'fs{index}', fs) for index, fs in enumerate(fs for fs in self._filesystems if fs is not None))
         first = next((fs for fs in self._filesystems if fs is not None), None)
         if first is not None:
             self._parts['data'] = first

@@ -470,6 +470,7 @@ def test_bad_supercard_header(offset: int, tmp_path: Path) -> None:
 def test_nitrorom_filesystem(tmp_path: Path) -> None:
     '''Nintendo DS ROMs MUST expose NitroROM and embedded NitroARC filesystems when present, and None when absent.'''
     no_fs = NintendoDS(_write(tmp_path, synthetic_nds_rom(0x00, b'AFRE'), 'no_fs.nds'))
+    assert 'fs0' not in no_fs
     assert no_fs.filesystem is None
     assert isinstance(no_fs['data'], ROMFile)
 
@@ -499,10 +500,11 @@ def test_nitrorom_filesystem(tmp_path: Path) -> None:
 
     rom = NintendoDS(_write(tmp_path, full, 'with_fs.nds'))
     assert isinstance(rom.filesystem, NitroROMImage)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert rom['data'].read() == bytes(full)
     narc = rom.filesystem.children['data.narc']
     assert isinstance(narc, NitroARCFile)
+    assert 'fs1' not in rom
     assert isinstance(narc, ROMFSFile)
     assert isinstance(narc, ROMFSImage)
     inner = narc.children['0000']

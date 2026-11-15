@@ -1067,6 +1067,7 @@ class _NitroROMMixin(ROM, base=True):
         super().__init__(path, **kwargs)
         try:
             self._parts['data'] = NitroROMImage(self._parts['data'], name='ROM data')
+            self._parts['fs0'] = self._parts['data']
         except ValueError:
             self._parts['data'].seek(0)
 

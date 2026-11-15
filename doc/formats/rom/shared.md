@@ -5,6 +5,9 @@ format. They are only checked when no other format matches the file better than 
 platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
+Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+
 ## Generic BIN/CUE disc images
 
 - **Supported**: Yes

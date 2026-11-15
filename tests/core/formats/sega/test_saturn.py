@@ -112,7 +112,7 @@ def _check_disc(rom: SaturnDisc) -> None:
     assert rom.hashes['retroachievements_hash'] == _ra_hash()
     assert rom.hashes['libretro_crc'] == 'T-99901G|serial'
     assert isinstance(rom['track01'], ISO9660Image)
-    assert rom.filesystem is rom['track01']
+    assert rom['fs0'] is rom.filesystem is rom['track01']
     assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
 
     file = rom.filesystem.children['FILE.TXT']
@@ -141,7 +141,7 @@ def test_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     rom = SATURN(path)
     assert type(rom) is SaturnCHD
     _check_disc(rom)
-    assert sorted(rom) == ['data', 'raw', 'track01', 'track02']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01', 'track02']
     assert _read(rom['raw']) == path.read_bytes()
     assert _read(rom['data']) == _track() + AUDIO
     assert rom.hashes['sha1'] == hashlib.sha1(_track() + AUDIO).hexdigest()
@@ -156,7 +156,7 @@ def test_cue(write_disc: DiscWriter) -> None:
     rom = SATURN(cue)
     assert type(rom) is SaturnCUE
     _check_disc(rom)
-    assert sorted(rom) == ['data', 'file01', 'raw', 'track01', 'track02']
+    assert sorted(rom) == ['data', 'file01', 'fs0', 'raw', 'track01', 'track02']
     assert _read(rom['raw']) == cue.read_bytes()
     assert rom['file01'].name == 'disc.bin'
     assert _read(rom['data']) == _track() + AUDIO
@@ -181,7 +181,7 @@ def test_iso(tmp_path: Path) -> None:
     assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
     assert isinstance(rom['track01'], ISO9660Image)
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
-    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01']
     assert _read(rom['raw']) == track
     assert _read(rom['data']) == track
     assert rom.info['tracks'] == 1
@@ -225,7 +225,7 @@ def test_separate_files(write_disc: DiscWriter) -> None:
     tracks = (('MODE1/2352', _track(fields)), ('AUDIO', AUDIO), ('AUDIO', b'\x01' * RAW_SECTOR))
     rom = SaturnCUE(write_disc(tracks, name='Game (Disc 2)', separate=True))
 
-    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'raw', 'track01', 'track02', 'track03']
+    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'fs0', 'raw', 'track01', 'track02', 'track03']
     assert rom['file03'].name == 'Game (Disc 2) (Track 3).bin'
     assert _read(rom['track03']) == b'\x01' * RAW_SECTOR
     assert rom.disc_number == (2, 3)
@@ -258,6 +258,7 @@ def test_without_filesystem(write_disc: DiscWriter) -> None:
     rom = SaturnCUE(write_disc((('MODE1/2352', track),)))
 
     assert rom.filesystem is None
+    assert 'fs0' not in rom
     assert isinstance(rom['track01'], CUETrack)
     assert _read(rom['track01']) == track
 

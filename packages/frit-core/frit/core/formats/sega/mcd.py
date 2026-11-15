@@ -402,8 +402,10 @@ class MegaCDDisc(
 
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
 
+        filesystem = self.__disc.filesystem
+        if filesystem is not None:
+            self._parts['fs0'] = filesystem
         for track in self.__disc.tracks:
-            filesystem = self.__disc.filesystem
             self._parts[f'track{track.number:02}'] = filesystem if track.number == 1 and filesystem is not None else track
 
     @classmethod

@@ -206,6 +206,7 @@ class D88ROM(
         self._filesystems = tuple(self._open_filesystem(disk, source) for disk in self._disks)
         for index, (disk, filesystem) in enumerate(zip(self._disks, self._filesystems), 1):
             self._parts[f'disk{index:02}'] = filesystem or ROMFile(file=source, name=disk.name, start=disk.offset, size=disk.size)
+        self._parts.update((f'fs{index}', fs) for index, fs in enumerate(fs for fs in self._filesystems if fs is not None))
         first = next((fs for fs in self._filesystems if fs is not None), None)
         if first is not None:
             self._parts['data'] = first

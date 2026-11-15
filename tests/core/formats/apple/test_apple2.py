@@ -90,7 +90,7 @@ def test_dos_order_rom(tmp_path: Path) -> None:
     '''DOS-order images MUST expose their DOS 3.3 filesystem as the data part.'''
     rom = AppleIIDOSOrder(_write(tmp_path, 'disk.do', _dos_disk()))
     assert isinstance(rom.filesystem, DOS33Image)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert rom.media == MagneticMedia.FLOPPY_525
     assert list(rom.filesystem.children) == ['HELLO']
     assert rom.info['filesystem'] == 'DOS 3.3'
@@ -111,6 +111,7 @@ def test_no_filesystem(tmp_path: Path) -> None:
     '''Images without a recognized filesystem MUST keep the raw data part.'''
     rom = AppleIIDOSOrder(_write(tmp_path, 'disk.dsk', bytes(DISK_525)))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
     assert rom['data'].size == DISK_525
     assert rom.info['filesystem'] is None
 
@@ -139,6 +140,7 @@ def test_prodos_order_large_without_dos(tmp_path: Path) -> None:
     '''Images that are not whole 16-sector tracks MUST NOT be probed for DOS 3.3.'''
     rom = AppleIIProDOSOrder(_write(tmp_path, 'disk.po', bytes(800 * BLOCK + BLOCK)))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 def test_nib(tmp_path: Path) -> None:
@@ -158,6 +160,7 @@ def test_nib_blank(tmp_path: Path) -> None:
     assert AppleIINIB.file_match(path) == FormatMatch.EXTENSION_MATCH
     rom = AppleIINIB(path)
     assert rom.filesystem is None
+    assert 'fs0' not in rom
     assert rom.missing_sectors is None
 
 
@@ -205,6 +208,7 @@ def test_woz_35(tmp_path: Path) -> None:
     rom = AppleIIWOZ(_write(tmp_path, 'disk.woz', woz(None, disk_type=2)))
     assert rom.media == MagneticMedia.FLOPPY_35
     assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 def test_woz_unknown_disk_type_and_missing_chunks(tmp_path: Path) -> None:
@@ -220,6 +224,7 @@ def test_woz_empty_tracks(tmp_path: Path) -> None:
     '''WOZ images without decodable tracks MUST have no filesystem.'''
     rom = AppleIIWOZ(_write(tmp_path, 'disk.woz', woz(None)))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
     assert rom.missing_sectors is None
 
 
@@ -232,6 +237,7 @@ def test_woz_invalid_track_entries(version: int, tmp_path: Path) -> None:
     body = chunk(b'INFO', woz_info(version)) + chunk(b'TMAP', bytes(tmap)) + chunk(b'TRKS', bytes(16))
     rom = AppleIIWOZ(_write(tmp_path, 'disk.woz', b'WOZ' + str(version).encode('ascii') + b'\xff\n\r\n' + bytes(4) + body))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 def test_woz_boot_format_out_of_range(tmp_path: Path) -> None:

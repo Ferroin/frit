@@ -392,6 +392,14 @@ class ROM(
        specific, well-defined, parts of the ROM directly in a typed
        manner.
 
+       Recognized top-level filesystems are also exposed as named parts `fs0`,
+       `fs1`, and so on, numbered consecutively from zero in the order in which
+       they are organized in the ROM. Disks, partitions, or tracks without a
+       recognized filesystem do not consume an index. These parts reference
+       the same filesystem objects exposed by any existing parts or properties.
+       Nested filesystems do not receive their own `fsX` parts, and ROMs with
+       no recognized filesystems have no `fsX` parts.
+
        The following subclass parameters are supported:
 
        - `name` is a user-friendly name for the format. This should include

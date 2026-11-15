@@ -123,7 +123,7 @@ def test_fds(header: bool, tmp_path: Path) -> None:
     assert (info.offset, info['Game Name'].value, info['Side'].value, info['Manufacturing Date'].value) == \
         (16 if header else 0, 'ABC', 'A', '61-07-23')
     assert (rom.media, rom.info['sides'], rom.info['files'], rom.info['bad_block_crcs']) == (MagneticMedia.QUICK_DISK, 2, 3, None)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     main = _file(_side(rom.filesystem), 'MAIN')
     assert main.read() == b'm' * 10
     assert (main.entry.address, main.entry.size, main.entry.hidden, main.fs_image) == (0x6000, 10, False, rom.filesystem)

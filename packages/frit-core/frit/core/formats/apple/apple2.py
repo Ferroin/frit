@@ -112,6 +112,7 @@ class _AppleIIDisk(
         self._filesystem = self._open_filesystem(self._parts['patched'])
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @abstractmethod
     def _open_filesystem(self: Self, file: ROBinary) -> DOS33Image | ProDOSImage | None:

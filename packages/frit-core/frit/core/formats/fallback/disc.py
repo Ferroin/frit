@@ -100,11 +100,15 @@ def _image_filesystem(data: ROBinary) -> ROMFSImage | None:
 
 
 def _track_parts(tracks: Sequence[CUETrack]) -> dict[str, ROMPart]:
-    '''The `track01` and onwards parts for the tracks of a disc, as described for GenericCUE.'''
+    '''The track and filesystem parts of a disc, as described for GenericCUE and ROM.'''
     parts: dict[str, ROMPart] = {}
 
+    fs_index = 0
     for track in tracks:
         filesystem = _track_filesystem(track)
+        if filesystem is not None:
+            parts[f'fs{fs_index}'] = filesystem
+            fs_index += 1
         parts[f'track{track.number:02}'] = track if filesystem is None else filesystem
 
     return parts
@@ -310,6 +314,8 @@ class GenericCHD(
         else:
             self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
             filesystem = _image_filesystem(self.__view)
+            if filesystem is not None:
+                self._parts['fs0'] = filesystem
             self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
 
     @classmethod
@@ -404,6 +410,7 @@ class _GenericFilesystemImage(
         self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
         self._parts['data'] = ROMFile(file=opened.file, name='ROM data')
         self._parts['track01'] = self.__filesystem
+        self._parts['fs0'] = self.__filesystem
 
     @classmethod
     def _match_format(

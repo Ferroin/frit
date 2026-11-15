@@ -123,6 +123,7 @@ class FMTownsHDM(
         self._filesystem = open_fat(self._parts['patched'])
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @classmethod
     def _heuristic_match(cls: type[FMTownsHDM], file: ROBinary, size: int) -> bool:

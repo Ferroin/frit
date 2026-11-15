@@ -515,6 +515,7 @@ class DreamcastDisc(
 
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
         filesystems = {1: self.__disc.single_density_filesystem, _BOOT_TRACK: self.__disc.filesystem}
+        self._parts.update((f'fs{index}', fs) for index, fs in enumerate(fs for fs in filesystems.values() if fs is not None))
 
         for track in self.__disc.tracks:
             filesystem = filesystems.get(track.number)

@@ -129,7 +129,9 @@ def _check_disc(rom: DreamcastDisc) -> None:
     assert rom.hashes['libretro_crc'] == 'T-12345N|serial'
     assert isinstance(rom['track01'], ISO9660Image)
     assert isinstance(rom['track03'], ISO9660Image)
-    assert rom.filesystem is rom['track03']
+    assert rom['fs0'] is rom['track01']
+    assert rom['fs1'] is rom.filesystem is rom['track03']
+    assert 'fs2' not in rom
     assert rom.disc_regions == {
         'single_density': (rom['track01'], rom['track02']),
         'high_density': (rom['track03'], rom['track04'], rom['track05']),
@@ -164,7 +166,7 @@ def test_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     rom = DREAMCAST(path)
     assert type(rom) is DreamcastCHD
     _check_disc(rom)
-    assert sorted(rom) == ['data', 'raw', 'track01', 'track02', 'track03', 'track04', 'track05']
+    assert sorted(rom) == ['data', 'fs0', 'fs1', 'raw', 'track01', 'track02', 'track03', 'track04', 'track05']
     assert _read(rom['raw']) == path.read_bytes()
     assert _read(rom['data']) == _joined(dreamcast_tracks())
     assert rom.hashes['sha1'] == hashlib.sha1(_joined(dreamcast_tracks())).hexdigest()
@@ -179,7 +181,7 @@ def test_gdi(write_gdi: GDWriter) -> None:
     rom = DREAMCAST(gdi)
     assert type(rom) is DreamcastGDI
     _check_disc(rom)
-    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'raw', *(f'track{n:02}' for n in range(1, 6))]
+    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'fs0', 'fs1', 'raw', *(f'track{n:02}' for n in range(1, 6))]
     assert _read(rom['raw']) == gdi.read_bytes()
     assert rom['file02'].name == 'disc02.raw'
     assert _read(rom['data']) == _joined(dreamcast_tracks())
@@ -194,7 +196,7 @@ def test_cue(write_gd_cue: GDWriter) -> None:
     rom = DREAMCAST(cue)
     assert type(rom) is DreamcastCUE
     _check_disc(rom)
-    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'raw', *(f'track{n:02}' for n in range(1, 6))]
+    assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'fs0', 'fs1', 'raw', *(f'track{n:02}' for n in range(1, 6))]
     assert _read(rom['raw']) == cue.read_bytes()
     assert rom['file03'].name == 'disc (Track 3).bin'
     assert _read(rom['data']) == _joined(dreamcast_tracks())
@@ -251,6 +253,7 @@ def test_without_filesystems(write_gdi: GDWriter) -> None:
     rom = DreamcastGDI(write_gdi(tracks))
 
     assert rom.filesystem is None
+    assert 'fs0' not in rom
     assert isinstance(rom['track01'], CUETrack)
     assert isinstance(rom['track03'], CUETrack)
     assert _read(rom['track03']) == tracks[2].data
@@ -559,3 +562,14 @@ def test_parse_system_id() -> None:
     for data in (dreamcast_boot_sector()[:0xff], dreamcast_boot_sector(DreamcastSystemID(hardware_identifier=b'SEGA SEGASATURN '))):
         with pytest.raises(ValueError, match='SEGA SEGAKATANA'):
             parse_system_id(data)
+
+
+@pytest.mark.parametrize('missing_track', (0, 2))
+def test_filesystem_numbering(write_gdi: GDWriter, missing_track: int) -> None:
+    '''A missing filesystem MUST NOT consume an fsX index.'''
+    tracks = list(dreamcast_tracks(filesystem=missing_track != 2))
+    if missing_track == 0:
+        tracks[0] = replace(tracks[0], data=tracks[0].data[:16 * RAW_SECTOR] + bytes(4 * RAW_SECTOR))
+    rom = DreamcastGDI(write_gdi(tracks))
+    assert rom['fs0'] is rom['track03' if missing_track == 0 else 'track01']
+    assert 'fs1' not in rom

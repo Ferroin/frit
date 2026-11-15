@@ -128,7 +128,7 @@ def test_cassette(tmp_path: Path) -> None:
     path = _write(tmp_path, 'game.cas', cas_file(0xd3, 'GAME', b'\x01\x02'))
     assert MSXCassette.file_match(path) == FormatMatch.FULL_MATCH
     rom = MSXCassette(path)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert (rom.media, rom.info['files']) == (MagneticMedia.COMPACT_CASSETTE, ('GAME',))
     assert MSXCassette.file_match(_write(tmp_path, 'bad.cas', bytes(16))) == FormatMatch.BAD_STRUCTURE
 
@@ -140,7 +140,7 @@ def test_floppy(tmp_path: Path) -> None:
     assert _detect(path) == ['microsoft-msx-disk']
     rom = MSXDisk(path)
     assert isinstance(rom.filesystem, FATImage)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert rom.media == MagneticMedia.FLOPPY_35
     assert (rom.info['filesystem'], rom.info['volume_label'], rom.info['oem_name'], rom.info['media_descriptor']) == \
         ('FAT12', 'GAMEDISK', 'MSX_04', 0xf9)
@@ -169,7 +169,7 @@ def test_hdd_unpartitioned(tmp_path: Path) -> None:
     assert _detect(path) == ['microsoft-msx-hdd']
     rom = MSXHardDisk(path)
     assert rom.media == MagneticMedia.HARD_DISK
-    assert rom['data'] is rom['partition01'] is rom.filesystems[0]
+    assert rom['fs0'] is rom['data'] is rom['partition01'] is rom.filesystems[0]
     assert rom.info['partitions'] == ({
         'type': 0, 'offset': 0, 'size': 4096 * SECTOR, 'filesystem': 'FAT12', 'volume_label': '', 'oem_name': 'MSX_04',
         'media_descriptor': 0xf8,
@@ -189,7 +189,7 @@ def test_hdd_partitioned(tmp_path: Path) -> None:
     image[(extended + 51) * SECTOR:(extended + 52) * SECTOR] = mbr(((0x04, 1, 8),))
     rom = MSXHardDisk(_write(tmp_path, 'hdd.dsk', bytes(image)))
     assert [p['type'] for p in _partitions(rom)] == [0x06, 0x83, 0x04]
-    assert rom['data'] is rom['partition01']
+    assert rom['fs0'] is rom['data'] is rom['partition01']
     assert isinstance(rom['partition02'], ROMFile) and rom['partition02'].size == 50 * SECTOR
     assert rom.filesystems[1:] == (None, None)
 
@@ -229,3 +229,17 @@ def test_extended_chain_errors() -> None:
     unsigned[2 * SECTOR - 2:2 * SECTOR] = b'\0\0'
     assert partitions(BytesIO(bytes(unsigned))) == ()
     assert partitions(BytesIO(mbr(((0x05, 100, 10),)))) == ()
+
+
+def test_hdd_filesystem_numbering(tmp_path: Path) -> None:
+    '''Filesystem numbering MUST skip unknown partitions and follow their order.'''
+    volume = bytes(_hdd_volume())
+    sectors = len(volume) // SECTOR
+    image = bytearray((2 * sectors + 2) * SECTOR)
+    image[:SECTOR] = mbr(((0x83, 1, 1), (0x06, 2, sectors), (0x06, 2 + sectors, sectors)))
+    image[2 * SECTOR:(2 + sectors) * SECTOR] = volume
+    image[(2 + sectors) * SECTOR:] = volume
+    rom = MSXHardDisk(_write(tmp_path, 'hdd.dsk', bytes(image)))
+    assert rom['fs0'] is rom['partition02'] is rom['data']
+    assert rom['fs1'] is rom['partition03']
+    assert 'fs2' not in rom

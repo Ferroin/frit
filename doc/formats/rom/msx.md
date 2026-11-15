@@ -1,5 +1,8 @@
 # MSX ROM Formats
 
+Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+
 ## MSX cartridge dump
 
 - **Supported**: Yes

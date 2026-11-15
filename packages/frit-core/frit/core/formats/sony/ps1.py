@@ -515,6 +515,7 @@ class PlayStationDisc(
 
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
 
+        self._parts['fs0'] = self.__disc.filesystem
         for track in self.__disc.tracks:
             self._parts[f'track{track.number:02}'] = self.__disc.filesystem if track.number == 1 else track
 

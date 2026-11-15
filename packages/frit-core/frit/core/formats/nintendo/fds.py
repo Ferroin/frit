@@ -354,6 +354,7 @@ class _FDSDisk(
             pass
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @classmethod
     def _start(cls: type[_FDSDisk], file: ROBinary) -> int:

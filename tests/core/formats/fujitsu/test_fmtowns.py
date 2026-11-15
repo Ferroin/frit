@@ -68,7 +68,7 @@ def test_hdm(bpb: bool, tmp_path: Path) -> None:
     assert FMTownsHDM.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-hdm']
     rom = FMTownsHDM(path)
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert _read(rom.filesystem, 'TOWNS.EXP') == b'towns'
     assert (rom.media, rom.info['filesystem'], rom.info['volume_label']) == (MagneticMedia.FLOPPY_35, 'FAT12', '')
 
@@ -88,6 +88,7 @@ def test_d88(tmp_path: Path) -> None:
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-d88']
     rom = FMTownsD88(path)
     assert isinstance(rom['data'], FATImage)
+    assert rom['fs0'] is rom['data']
     assert _read(rom['data'], 'TOWNS.EXP') == b'towns'
     disks = rom.info['disks']
     assert isinstance(disks, tuple) and isinstance(disks[0], frozendict)

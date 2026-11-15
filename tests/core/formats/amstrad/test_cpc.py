@@ -151,7 +151,7 @@ def test_data_format(cls: type[CPCDSK], extended: bool, tmp_path: Path) -> None:
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == [cls.META.id]
     rom = cls(path)
     assert rom.media == MagneticMedia.FLOPPY_3
-    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom['data'] is rom.filesystem
     assert rom.info['filesystem'] == 'CP/M (Data format)'
     assert rom.info['files'] == ('GAME.BAS', '3:SECRET')
     game = _read(rom.filesystem, 'GAME.BAS')
@@ -284,12 +284,14 @@ def test_pcw_invalid_spec(spec: bytes, sides: int, tmp_path: Path) -> None:
     '''Invalid specifications, and double-sided ones on single-sided images, MUST leave 9-sector disks without a filesystem.'''
     rom = CPCExtendedDSK(_write(tmp_path, _pcw(spec, (), {}, cylinders=40, sides=sides, sidedness=0)))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 def test_no_first_sector(tmp_path: Path) -> None:
     '''Disks without sectors on their first track MUST have no filesystem.'''
     rom = CPCExtendedDSK(_write(tmp_path, dsk([[], [(1, bytes(SECTOR))]], extended=True)))
     assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 @pytest.mark.parametrize('mutate', ('magic', 'geometry', 'track', 'sectors', 'outside', 'sector', 'short'))

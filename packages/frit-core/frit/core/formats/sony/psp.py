@@ -225,6 +225,7 @@ class PSPDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         self._parts['raw'] = self.__source.raw
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
         self._parts['track01'] = self.__filesystem
+        self._parts['fs0'] = self.__filesystem
 
     @classmethod
     def _load(cls: type[PSPDisc], file: FileObjectInfo) -> DiscSource:

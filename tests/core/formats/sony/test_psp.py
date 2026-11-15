@@ -81,9 +81,9 @@ def test_game(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> No
     assert rom.parameters['TITLE'] == 'Synthetic Game 日本語'
     assert rom.parameters['PARENTAL_LEVEL'] == 1
     assert rom.parameters['BINARY'] == b'\0\xff\0'
-    assert rom.filesystem is rom['track01']
+    assert rom['fs0'] is rom.filesystem is rom['track01']
     assert rom.disc_regions['whole_disc'] == (rom.filesystem,)
-    assert set(rom) == {'raw', 'data', 'track01'}
+    assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
     rom['raw'].seek(0)
     assert rom['raw'].read() == path.read_bytes()
     rom['track01'].seek(0)

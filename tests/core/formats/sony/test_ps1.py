@@ -132,7 +132,7 @@ def test_real_disc(name: str, kind: str, fmt: type[PlayStationDisc], real_disc: 
     assert rom.hashes['retroachievements_hash'] == RA_HASHES[name]
     assert rom.hashes['libretro_crc'] == LIBRETRO_IDS[name]
     assert isinstance(rom['track01'], ISO9660Image)
-    assert rom.filesystem is rom['track01']
+    assert rom['fs0'] is rom.filesystem is rom['track01']
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
 
     info = rom.info
@@ -151,8 +151,8 @@ def test_real_disc_parts(name: str, real_disc: Callable[[str, str], Path], get_t
     chd = PlayStationCHD(real_disc(name, 'chd'))
     bin_data = get_test_data(f'{name}.bin').read_bytes()
 
-    assert sorted(cue) == ['data', 'file01', 'raw', 'track01']
-    assert sorted(chd) == ['data', 'raw', 'track01']
+    assert sorted(cue) == ['data', 'file01', 'fs0', 'raw', 'track01']
+    assert sorted(chd) == ['data', 'fs0', 'raw', 'track01']
     assert cue['raw'].read() == get_test_data(f'{name}.cue').read_bytes()
     assert chd['raw'].read() == get_test_data(f'{name}.chd').read_bytes()
     assert cue['file01'].name == f'{name}.bin'
@@ -188,7 +188,7 @@ def test_real_disc_iso(name: str, get_test_data: Callable[[str], Path], tmp_path
     assert rom.hashes['sha1'] == hashlib.sha1(data).hexdigest()
     assert isinstance(rom['track01'], ISO9660Image)
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
-    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01']
     assert rom['raw'].read() == data
     assert rom.info['tracks'] == 1
 
@@ -290,7 +290,7 @@ def test_multiple_files_and_audio_tracks(write_disc: DiscWriter) -> None:
     rom = PlayStationCUE(write_disc(disc, separate=True))
     track = build_track(disc)
 
-    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'raw', 'track01', 'track02', 'track03']
+    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'fs0', 'raw', 'track01', 'track02', 'track03']
     assert rom['file02'].name == 'disc (Track 2).bin'
     assert rom['track03'].read() == b'\x04' * 2 * RAW_SECTOR
     assert rom['data'].read() == track + b'\x03' * RAW_SECTOR + b'\x04' * 2 * RAW_SECTOR

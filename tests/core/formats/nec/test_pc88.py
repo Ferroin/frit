@@ -208,7 +208,7 @@ def test_pc88_d88(tmp_path: Path) -> None:
     rom = PC88D88(path)
     assert rom.media == MagneticMedia.FLOPPY_525
     assert isinstance(rom.filesystems[0], N88Image)
-    assert rom['data'] is rom['disk01'] is rom.filesystems[0]
+    assert rom['fs0'] is rom['data'] is rom['disk01'] is rom.filesystems[0]
     assert isinstance(rom['disk02'], ROMFile) and rom.filesystems[1] is None
     assert rom.info['disks'] == (
         {'name': 'GAME', 'media_type': '2D', 'write_protected': False, 'filesystem': 'N88-BASIC'},
@@ -234,3 +234,15 @@ def test_pc88_blank_2dd(tmp_path: Path) -> None:
     assert PC88D88.file_match(path) == FormatMatch.EXTENSION_MATCH
     assert PC88D88(path).filesystems == (None,)
     assert PC88D88.file_match(_write(tmp_path, b'\xff' * 0x2b0, 'bad.d88')) == FormatMatch.EXTENSION_MATCH
+
+
+def test_filesystem_numbering(tmp_path: Path) -> None:
+    '''D88 filesystem parts MUST follow disk order and skip unrecognized disks.'''
+    disk = Disk()
+    image = d88(regular(disk.build(), sides=2, cylinders=40, sectors=16, size=SECTOR))
+    blank = d88([None], media=0x00)
+    rom = PC88D88(_write(tmp_path, blank + image + blank + image))
+    assert rom['fs0'] is rom['disk02'] is rom['data']
+    assert rom['fs1'] is rom['disk04']
+    assert 'fs2' not in rom
+    assert 'fs0' not in PC88D88(_write(tmp_path, blank))

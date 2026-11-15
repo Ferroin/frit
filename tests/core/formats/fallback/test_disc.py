@@ -27,6 +27,7 @@ __lazy_modules__: Final = (
     'io',
     'pytest',
     'shutil',
+    'tests.core.rom.chd.builder',
     'typing',
 )
 
@@ -49,6 +50,7 @@ from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
+from tests.core.rom.chd.builder import LegacyHunk, build_legacy
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -103,6 +105,8 @@ def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.serial is None
     assert isinstance(rom['track01'], ISO9660Image)
     assert rom['track01'].name == 'FRIT_ISO_TEST'
+    assert rom['fs0'] is rom['track01']
+    assert 'fs1' not in rom
     assert isinstance(rom['track02'], CUETrack)
     assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
     assert rom['raw'].read() == path.read_bytes()
@@ -183,7 +187,7 @@ def test_filesystem_image(
 
     assert isinstance(rom['track01'], parser)
     assert isinstance(rom.filesystem, ROMFSDir)
-    assert rom.filesystem is rom['track01']
+    assert rom['fs0'] is rom.filesystem is rom['track01']
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     assert rom.serial is None
     assert rom.media is ROMMedia.UNKNOWN
@@ -311,6 +315,7 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     rom['data'].seek(0)
     assert rom['track01'].read() == rom['data'].read()
     assert rom['data'].size % 0x800 == 0
+    assert 'fs0' not in rom
 
 
 @pytest.mark.parametrize('fixture, expected', (
@@ -349,3 +354,38 @@ def test_chd_structure_match(get_test_data: Callable[[str], Path], tmp_path: Pat
 
     shutil.make_archive(str(tmp_path / 'disc'), 'zip', tmp_path, 'disc.bin')
     assert GenericCHD._match_format(tmp_path / 'disc.zip') is FormatMatch.UNDETECTABLE
+
+
+def test_cue_filesystem_numbering(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Filesystem parts MUST skip raw tracks and follow the order of recognized data tracks.'''
+    (tmp_path / 'unknown.bin').write_bytes(bytes(4 * 0x800))
+    (tmp_path / 'iso.bin').write_bytes(get_test_data('iso9660-plain.iso').read_bytes())
+    (tmp_path / 'udf.bin').write_bytes(get_test_data('udf-102.img').read_bytes())
+    path = tmp_path / 'disc.cue'
+    path.write_text(
+        'FILE "unknown.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n'
+        'FILE "iso.bin" BINARY\n  TRACK 02 MODE1/2048\n    INDEX 01 00:00:00\n'
+        'FILE "udf.bin" BINARY\n  TRACK 03 MODE1/2048\n    INDEX 01 00:00:00\n'
+    )
+    rom = GenericCUE(path)
+    assert rom['fs0'] is rom['track02']
+    assert rom['fs1'] is rom['track03']
+    assert 'fs2' not in rom
+    (tmp_path / 'iso.bin').write_bytes(bytes(4 * 0x800))
+    (tmp_path / 'udf.bin').write_bytes(bytes(4 * 0x800))
+    assert 'fs0' not in GenericCUE(path)
+
+
+@pytest.mark.parametrize('fixture, parser', (('iso9660-plain.iso', ISO9660Image), ('udf-102.img', UDFImage)))
+def test_chd_dvd_filesystem(get_test_data: Callable[[str], Path], tmp_path: Path, fixture: str, parser: type) -> None:
+    '''DVD CHDs MUST expose recognized filesystems through fs0 and track01.'''
+    data = get_test_data(fixture).read_bytes()
+    path = tmp_path / 'disc.chd'
+    path.write_bytes(build_legacy(
+        4, hunk_bytes=0x800, logical_bytes=len(data), compression=0, metadata=[(b'DVD ', b'\0')],
+        hunks=[LegacyHunk(kind=2, data=data[start:start + 0x800], no_crc=True) for start in range(0, len(data), 0x800)],
+    ))
+    rom = GenericCHD(path)
+    assert isinstance(rom['fs0'], parser)
+    assert rom['fs0'] is rom['track01']
+    assert 'fs1' not in rom
