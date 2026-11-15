@@ -29,7 +29,6 @@ __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.disc',
     'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
@@ -51,9 +50,8 @@ from typing import TYPE_CHECKING, cast
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.disc import DiscSource, load_chd, load_cue
 from ...rom.hash import DeferredHash
-from ...rom.optical import CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta
+from ...rom.optical import CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
@@ -399,7 +397,7 @@ class CDROM2CUE(
 ):
     '''CD-ROM² disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.disc.load_cue(). `file01` and onwards are the files
+       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(). `file01` and onwards are the files
        named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
 
@@ -434,7 +432,7 @@ class CDROM2CHD(
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
 ):
-    '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.disc.load_chd().'''
+    '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.load_chd().'''
     __slots__ = ()
 
     @classmethod

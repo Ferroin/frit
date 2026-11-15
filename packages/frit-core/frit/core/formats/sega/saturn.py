@@ -24,7 +24,6 @@ __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.disc',
     'frit.core.rom.hash',
     'frit.core.rom.iso9660',
     'frit.core.rom.optical',
@@ -49,10 +48,10 @@ from typing import TYPE_CHECKING, cast
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.disc import DiscSource, load_chd, load_cue, load_iso
 from ...rom.hash import DeferredHash
 from ...rom.iso9660 import ISO9660Image
-from ...rom.optical import CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia,
+                            OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_iso)
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
@@ -482,7 +481,7 @@ class SaturnCUE(
 ):
     '''Saturn disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.disc.load_cue(). `file01` and onwards are the files
+       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(). `file01` and onwards are the files
        named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
 
@@ -510,7 +509,7 @@ class SaturnCHD(
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
 ):
-    '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.disc.load_chd().'''
+    '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.optical.load_chd().'''
     __slots__ = ()
 
     @classmethod
@@ -539,7 +538,7 @@ class SaturnISO(
 ):
     '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
-       Images are loaded as described for frit.core.rom.disc.load_iso(), with track 1 treated as a Mode 1 data track.
+       Images are loaded as described for frit.core.rom.optical.load_iso(), with track 1 treated as a Mode 1 data track.
        Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only by
        serial number, so the libretro ID is `Not Supported` when it detects none.'''
     __slots__ = ()

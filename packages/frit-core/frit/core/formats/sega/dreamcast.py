@@ -29,7 +29,6 @@ __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.disc',
     'frit.core.rom.hash',
     'frit.core.rom.iso9660',
     'frit.core.rom.optical',
@@ -52,11 +51,10 @@ from typing import TYPE_CHECKING, cast
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
-from ...rom.disc import DiscSource, load_chd, load_cue, load_gdi
 from ...rom.hash import DeferredHash
 from ...rom.iso9660 import ISO9660Image
-from ...rom.optical import (CD_USER_DATA_SIZE, CDUserData, ConcatenatedROMPart, LBAUserData, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
+from ...rom.optical import (CD_USER_DATA_SIZE, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_gdi)
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
@@ -672,7 +670,7 @@ class DreamcastGDI(
 ):
     '''Dreamcast disc images in GDI format.
 
-       GDI sheets are loaded as described for frit.core.rom.disc.load_gdi(). `file01` and onwards are the files
+       GDI sheets are loaded as described for frit.core.rom.optical.load_gdi(). `file01` and onwards are the files
        named by the GDI sheet, in order of the tracks they hold.'''
     __slots__ = ()
 
@@ -703,7 +701,7 @@ class DreamcastCUE(
 ):
     '''Dreamcast disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.disc.load_cue(), and must mark the start of the
+       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(), and must mark the start of the
        high-density area with a `REM HIGH-DENSITY AREA` remark, as described for frit.core.rom.cue. `file01` and
        onwards are the files named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
@@ -732,7 +730,7 @@ class DreamcastCHD(
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
 ):
-    '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.disc.load_chd().'''
+    '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.load_chd().'''
     __slots__ = ()
 
     @classmethod

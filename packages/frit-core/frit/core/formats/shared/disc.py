@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',
     'frit.core.rom.cue',
-    'frit.core.rom.disc',
     'frit.core.rom.hash',
     'frit.core.rom.iso9660',
     'frit.core.rom.optical',
@@ -36,10 +35,10 @@ from ...rom.base import ROMFile
 from ...rom.chd.cd import CHDCD
 from ...rom.chd.content import open_chd
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
-from ...rom.disc import CHD_MAGIC, load_cue
 from ...rom.hash import RANotSupported
 from ...rom.iso9660 import ISO9660Image
-from ...rom.optical import OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta
+from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart,
+                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
 from ...rom.udf import UDFImage
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
@@ -174,7 +173,7 @@ class GenericCUE(
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
-       Any CUE sheet that frit.core.rom.disc.load_cue() can load matches. In addition to the parts required by
+       Any CUE sheet that frit.core.rom.optical.load_cue() can load matches. In addition to the parts required by
        OpticalROM, `file01` and onwards are the files named by the CUE sheet, in the order they appear, and the
        `data` part is the data of those files joined in that order, which is also the data hashed by the standard
        hashes. Data tracks holding an ISO 9660 or UDF filesystem, checked in that order, are exposed as that

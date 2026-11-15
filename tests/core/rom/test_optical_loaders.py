@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.core.rom.disc
+'''Tests for frit.core.rom.optical
 
    The CUE sheets used here follow the CUE sheet syntax described by the CDRWIN user guide, as for
    tests/core/rom/test_cue.py, and the GDI sheets the syntax described for tests/core/rom/test_gdi.py. The CHD cases
@@ -14,7 +14,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.cue',
-    'frit.core.rom.disc',
+    'frit.core.rom.optical',
     'gzip',
     'pytest',
     'shutil',
@@ -32,7 +32,7 @@ import pytest
 
 from frit.core.file import open_file
 from frit.core.rom.cue import CUETrackType
-from frit.core.rom.disc import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
+from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
 
 if TYPE_CHECKING:
     from collections.abc import Callable
