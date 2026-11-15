@@ -91,7 +91,7 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
 | [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
-| [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ❌ | — |
+| [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ✔ | ❌ |
 | [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |
 | [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
 | [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |

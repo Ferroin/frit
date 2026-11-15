@@ -2,9 +2,15 @@
 
 ## SNK Neo Geo AES cartridge dump in NeoSD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: NeoSD header
 - **File Extensions**: `.neo`
+- **Format ID**: `snk-neo-geo-aes-neosd`
+
+Requires the `NEO` signature and version 1 in a complete 4 KiB header, followed by a nonempty payload. The combined P, S, M, V1, V2, and C
+region sizes must equal the payload size. Parses those sizes, year, numeric genre, screenshot index, NGH number, title, and manufacturer.
+Reserved header bytes are unconstrained. Region contents are not validated, and the format does not distinguish AES from MVS cartridges.
 
 ## SNK Neo Geo CD disc image in BIN/CUE format
 
