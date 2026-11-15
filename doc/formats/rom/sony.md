@@ -63,15 +63,38 @@ commercial Sony PlayStation game discs utilized more than one track, and this fo
 
 ## Sony PlayStation Portable disc image in ISO format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.iso`
+- **Format ID**: `sony-playstation-portable-iso`
+
+Game UMD images with 2048-byte sectors and an ISO 9660 filesystem are supported. Detection requires PSP_GAME/PARAM.SFO with category
+UG and PSP_GAME/SYSDIR/EBOOT.BIN starting with a PSP encrypted executable or ELF signature. Typed PARAM.SFO entries, including title,
+disc ID, and version when present, are parsed. Layer count is estimated from decoded size; trimmed dual-layer discs may appear single-layer.
+Images larger than dual-layer UMD capacity and PARAM.SFO files larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 
 ## Sony PlayStation Portable disc image in CHD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
 - **File Extensions**: `.chd`
+- **Format ID**: `sony-playstation-portable-chd`
+
+DVD-style CHDs containing a game UMD are supported. Detection, parsed fields, size constraints, and layer estimation are the same as for ISO
+images. Parent CHDs are unsupported.
+
+## Sony PlayStation Portable disc image in CD-style CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.chd`
+- **Format ID**: `sony-playstation-portable-chd-cd`
+
+CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed fields, size constraints,
+and layer estimation are the same as for ISO images. Parent CHDs, GD-ROMs, and images with extra tracks are unsupported.
 
 ## Sony PlayStation Vita game card image in PSV format
 

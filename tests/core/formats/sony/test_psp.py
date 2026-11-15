@@ -1,0 +1,266 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''PSP game UMD tests.
+
+   Disc paths and signatures follow PPSSPP Core/Loaders.cpp, and SFO layout follows Core/ELF/ParamSFO.cpp.
+   Hash expectations follow rcheevos rc_hash_psp() / rc_hash_cd_file(), and RetroArch detect_psp_game() /
+   detect_system() in tasks/task_database_cue.c. All ROM bytes are synthetic (see psp_builder.py).
+'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.formats.sony',
+    'frit.core.formats.sony.psp',
+    'frit.core.rom.iso9660',
+    'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.chd._native',
+    'frit.core.rom.optical',
+    'frit.core.types.format',
+    'hashlib',
+    'pytest',
+    'struct',
+    'tests.core.formats.sony.psp_builder',
+    'typing',
+    'zipfile',
+)
+
+import hashlib
+import struct
+
+from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPDisc, psp
+from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROM
+from frit.core.rom.chd._native import NativeHunks
+from frit.core.rom.iso9660 import ISO9660File
+from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+from .psp_builder import EXECUTABLE, SFO_ENTRIES, chd, image, sfo
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+FORMATS: Final = (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD))
+
+
+@pytest.fixture(params=('python', 'libchdr'))
+def backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    if request.param == 'python':
+        monkeypatch.setattr(NativeHunks, 'open', classmethod(lambda *_args, **_kwargs: None))
+    return str(request.param)
+
+
+def write(tmp_path: Path, kind: str, data: bytes | None = None) -> Path:
+    data = image() if data is None else data
+    path = tmp_path / ('Synthetic (Disc 2).iso' if kind == 'iso' else 'Synthetic (Disc 2).chd')
+    path.write_bytes(data if kind == 'iso' else chd(data, cd=kind == 'chd-cd'))
+    return path
+
+
+@pytest.mark.parametrize('kind,fmt', FORMATS)
+def test_game(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> None:
+    path = write(tmp_path, kind)
+    assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+    with open_file(path) as opened:
+        assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
+    rom = fmt(path)
+    assert rom.serial == 'UCUS00001'
+    assert rom.media is OpticalMedia.UMD_SL
+    assert rom.parameters['TITLE'] == 'Synthetic Game 日本語'
+    assert rom.parameters['PARENTAL_LEVEL'] == 1
+    assert rom.parameters['BINARY'] == b'\0\xff\0'
+    assert rom.filesystem is rom['track01']
+    assert rom.disc_regions['whole_disc'] == (rom.filesystem,)
+    assert set(rom) == {'raw', 'data', 'track01'}
+    rom['raw'].seek(0)
+    assert rom['raw'].read() == path.read_bytes()
+    rom['track01'].seek(0)
+    assert rom['track01'].read(len(image())) == image()
+    expected_data = image()
+    assert rom.hashes['md5'] == hashlib.md5(expected_data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == 'UCUS-00001-1|serial'
+    assert rom.info['parameters'] == rom.parameters
+    assert PLAYSTATION_PORTABLE.file_match(path) is FormatMatch.FULL_MATCH
+    path2 = path.with_suffix('.unknown')
+    path.rename(path2)
+    assert fmt.file_match(path2) is FormatMatch.STRUCTURE_MATCH
+
+
+@pytest.mark.parametrize('kind,fmt', FORMATS)
+def test_registry(kind: str, fmt: type[PSPDisc]) -> None:
+    for prefix in ('sony-playstation-portable', 'sony-psp', 'playstation-portable', 'psp'):
+        assert FORMAT_REGISTRY[f'{prefix}-{kind}'] is fmt
+        assert FORMAT_REGISTRY[prefix] is PLAYSTATION_PORTABLE
+
+
+@pytest.mark.parametrize('fmt', (PSPCHD, PSPCHDCD, PSPISO))
+@pytest.mark.parametrize('contents', (b'', b'MComprHD', bytes(2048)))
+def test_invalid(tmp_path: Path, fmt: type[PSPDisc], contents: bytes) -> None:
+    path = tmp_path / 'bad.iso'
+    path.write_bytes(contents)
+    assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        fmt(path)
+
+
+@pytest.mark.parametrize('kind,fmt', FORMATS)
+def test_layouts_distinct(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> None:
+    path = write(tmp_path, kind)
+    for other_kind, other in FORMATS:
+        if other_kind != kind:
+            assert other.file_match(path) is FormatMatch.BAD_STRUCTURE
+            with pytest.raises(InvalidFormat):
+                other(path)
+
+
+@pytest.mark.parametrize('files', (
+    {}, {'UMD_VIDEO\\PARAM.SFO': sfo()}, {'UMD_AUDIO\\PARAM.SFO': sfo()},
+    {'PSP_GAME\\SYSDIR\\UPDATE\\EBOOT.BIN': EXECUTABLE},
+    {'PSP_GAME\\PARAM.SFO': b'bad', 'PSP_GAME\\SYSDIR\\EBOOT.BIN': EXECUTABLE},
+    {'PSP_GAME\\PARAM.SFO': sfo((('CATEGORY', 0x0204, b'UV\0'),)), 'PSP_GAME\\SYSDIR\\EBOOT.BIN': EXECUTABLE},
+    {'PSP_GAME\\PARAM.SFO': sfo()},
+    {'PSP_GAME\\PARAM.SFO': sfo(), 'PSP_GAME\\SYSDIR\\EBOOT.BIN': b'bad!'},
+    {'PSP_GAME\\PARAM.SFO\\CHILD': b'', 'PSP_GAME\\SYSDIR\\EBOOT.BIN': EXECUTABLE},
+    {'PSP_GAME': b'file'},
+))
+def test_non_game(tmp_path: Path, files: dict[str, bytes]) -> None:
+    path = write(tmp_path, 'iso', image(files))
+    assert PSPISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        PSPISO(path)
+
+
+def test_homebrew(tmp_path: Path) -> None:
+    # No UMD_DATA.BIN, retail system identifier, or serial is needed for an unencrypted homebrew game.
+    data = bytearray(image({'PSP_GAME\\PARAM.SFO': sfo((('CATEGORY', 0x0204, b'UG\0'),)),
+                            'PSP_GAME\\SYSDIR\\EBOOT.BIN': b'\x7fELF'}))
+    data[0x8008:0x8028] = b'HOMEBREW'.ljust(32)
+    rom = PSPISO(write(tmp_path, 'iso', bytes(data)))
+    assert rom.serial is None
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_archive(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.iso', image())
+    assert PSPISO._match_format(path) is FormatMatch.UNDETECTABLE
+    assert FORMAT_REGISTRY.match(PSPISO, path) is FormatMatch.FULL_MATCH
+    assert PSPISO(path).serial == 'UCUS00001'
+
+
+def test_chd_track_validation(tmp_path: Path, backend: str) -> None:
+    path = tmp_path / 'disc.chd'
+    for kwargs in ({'track_type': 'AUDIO'}, {'tracks': 2}):
+        path.write_bytes(chd(image(), cd=True, **kwargs))
+        assert PSPCHDCD.file_match(path) is FormatMatch.BAD_STRUCTURE
+    path.write_bytes(chd(image(), parent=True))
+    assert PSPCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_sfo() -> None:
+    values = parse_sfo(sfo())
+    assert values == {key: (int.from_bytes(value, 'little') if kind == 0x0404 else
+                            value[:-1].decode() if kind == 0x0204 else value) for key, kind, value in SFO_ENTRIES}
+    assert parse_sfo(sfo(())) == {}
+
+
+@pytest.mark.parametrize('data', (
+    b'', b'\0PSF' + bytes(16), sfo()[:19],
+    sfo((('KEY', 0x0204, b'no terminator'),)), sfo((('KEY', 0x0404, b'\0'),)),
+    sfo((('KEY', 0x9999, b'\0'),)), sfo((('KEY', 0x0004, b''), ('KEY', 0x0004, b''))),
+    sfo((('KEY', 0x0204, b'\xff\0'),)), sfo((('', 0x0004, b''),)),
+))
+def test_bad_sfo(data: bytes) -> None:
+    with pytest.raises(ValueError):
+        parse_sfo(data)
+
+
+@pytest.mark.parametrize('offset,value', (
+    (8, 0), (12, 0xffff), (16, 0xffff), (0x14, 0xffff), (0x18, 0xffff), (0x1c, 0xffff), (0x20, 0xffff),
+))
+def test_bad_sfo_offsets(offset: int, value: int) -> None:
+    data = bytearray(sfo())
+    struct.pack_into('<I', data, offset, value)
+    with pytest.raises(ValueError):
+        parse_sfo(bytes(data))
+
+
+def test_hash_type() -> None:
+    with pytest.raises(TypeError):
+        RAPSPHash().update(cast(ROM, object()))
+
+
+def test_media_sizes(tmp_path: Path) -> None:
+    # Sparse cooked ISOs exercise capacity checks without allocating full UMDs.
+    path = write(tmp_path, 'iso')
+    with path.open('r+b') as stream:
+        stream.truncate(OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_SL].max_size + 2048)
+    assert PSPISO(path).media is OpticalMedia.UMD_DL
+    with path.open('r+b') as stream:
+        stream.truncate((OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size // 2048 + 1) * 2048)
+    assert PSPISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_large_sfo(tmp_path: Path) -> None:
+    path = write(tmp_path, 'iso', image({'PSP_GAME\\PARAM.SFO': bytes(0x10_0001),
+                                         'PSP_GAME\\SYSDIR\\EBOOT.BIN': EXECUTABLE}))
+    assert PSPISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_hash_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rom = PSPISO(write(tmp_path, 'iso'))
+    digest = RAPSPHash()
+    assert digest.value == ''
+    monkeypatch.setattr(ISO9660File, 'read', lambda self, size=-1: b'')
+    digest.update(rom)
+    assert digest.value == 'Hashing failed: could not read PARAM.SFO or EBOOT.BIN'
+
+
+def test_hash_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rom = PSPISO(write(tmp_path, 'iso'))
+    monkeypatch.setattr(psp, '_RA_MAX_FILE_SIZE', 8)
+    digest = RAPSPHash()
+    digest.update(rom)
+    assert digest.value == hashlib.md5(sfo()[:8] + EXECUTABLE[:8], usedforsecurity=False).hexdigest()
+
+
+def test_abstract_loader(tmp_path: Path) -> None:
+    with open_file(write(tmp_path, 'iso')) as opened:
+        with pytest.raises(NotImplementedError):
+            PSPDisc._load(opened)
+
+
+@pytest.mark.parametrize('cd,track_type,fmt', (
+    (False, 'MODE1', PSPCHD), (True, 'MODE1', PSPCHDCD), (True, 'MODE1_RAW', PSPCHDCD),
+))
+def test_compressed_chd(tmp_path: Path, backend: str, cd: bool, track_type: str, fmt: type[PSPDisc]) -> None:
+    path = tmp_path / 'compressed.chd'
+    path.write_bytes(chd(image(), cd=cd, track_type=track_type, compressed=True))
+    rom = fmt(path)
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
+    rom.filesystem.seek(0)
+    assert rom.filesystem.read() == image()
+    if track_type == 'MODE1_RAW':
+        # Standard hashes include all 2352 bytes of each extracted raw Mode 1 sector.
+        expected = b''.join(
+            b'\0' + b'\xff' * 10 + b'\0' + bytes((0, 2, index % 75, 1)) + image()[offset:offset + 2048] + bytes(288)
+            for index, offset in enumerate(range(0, len(image()), 2048))
+        )
+    else:
+        expected = image()
+    assert rom.hashes['md5'] == hashlib.md5(expected, usedforsecurity=False).hexdigest()
