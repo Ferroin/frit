@@ -235,3 +235,12 @@ def test_user_data_reads_match_raw_reads(chd_fixture: Callable[[str], BinaryIO])
     track.seek(0)
     raw = track.read(8 * 2352)
     assert pieces == [raw[i * 2352 + 0x10:i * 2352 + 0x810] for i in range(8)]
+
+
+def test_subcodes() -> None:
+    '''Subcode streams are exposed for tracks with non-NONE subcode metadata.'''
+    cd = CHDCD(disc(4, [chtr(1, 'AUDIO', 4, subtype='NONE'), chtr(2, 'AUDIO', 4, subtype='RW')]))
+    assert set(cd.subcodes) == {2}
+    sub = cd.subcodes[2].read()
+    assert len(sub) == 4 * 96
+    assert sub == bytes(4 * 96)

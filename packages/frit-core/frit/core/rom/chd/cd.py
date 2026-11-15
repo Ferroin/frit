@@ -65,7 +65,7 @@ from enum import StrEnum, unique
 from io import BytesIO
 from typing import TYPE_CHECKING
 
-from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE
+from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
 from ...types.frozen import frozendict
@@ -266,16 +266,20 @@ def _needs_parity(start: int, end: int, data_size: int) -> bool:
 
 
 class _TrackData:
-    '''Sector data of a range of frames, presented as a ROBinary stream.
+    '''Sector or subcode data of a range of frames, presented as a ROBinary stream.
 
        Audio is converted to little-endian samples unless it is stored as such, as indicated by `little_endian`.'''
-    __slots__ = ('_chd', '_first', '_frames', '_data_size', '_audio', '_little_endian', '_position')
+    __slots__ = ('_chd', '_first', '_frames', '_data_size', '_offset', '_audio', '_little_endian', '_position')
 
-    def __init__(self: Self, chd: CHDFile, *, first: int, frames: int, data_size: int, audio: bool, little_endian: bool = False) -> None:
+    def __init__(
+        self: Self, chd: CHDFile, *, first: int, frames: int, data_size: int,
+        audio: bool, little_endian: bool = False, offset: int = 0,
+    ) -> None:
         self._chd = chd
         self._first = first
         self._frames = frames
         self._data_size = data_size
+        self._offset = offset
         self._audio = audio
         self._little_endian = little_endian
         self._position = 0
@@ -287,12 +291,12 @@ class _TrackData:
             return b''
         first, skip = divmod(self._position, self._data_size)
         last = -(-end // self._data_size)
-        partial = not self._audio and not _needs_parity(self._position, end, self._data_size)
+        partial = self._offset == 0 and not self._audio and not _needs_parity(self._position, end, self._data_size)
         raw = self._chd.read_logical((self._first + first) * CD_FRAME_SIZE, (last - first) * CD_FRAME_SIZE, partial=partial)
         if len(raw) != (last - first) * CD_FRAME_SIZE:
             raise ValueError('Truncated CHD track data')
         view = memoryview(raw)
-        data = b''.join(view[i:i + self._data_size] for i in range(0, len(raw), CD_FRAME_SIZE))
+        data = b''.join(view[i + self._offset:i + self._offset + self._data_size] for i in range(0, len(raw), CD_FRAME_SIZE))
         if self._audio and not self._little_endian:
             swapped = bytearray(len(data))
             swapped[0::2] = data[1::2]
@@ -330,7 +334,7 @@ class CHDCD:
 
        Example: CHDCD(CHDFile(stream)).tracks[0].read(). Raises ValueError if
        the CHD does not contain valid CD or GD-ROM track metadata.'''
-    __slots__ = ('_chd', '_tracks', '_cue_text', '_files', '_name', '_sheet', '_tag')
+    __slots__ = ('_chd', '_tracks', '_cue_text', '_files', '_subcodes', '_name', '_sheet', '_tag')
 
     def __init__(self: Self, chd: CHDFile, *, name: str = 'CHD') -> None:
         self._chd = chd
@@ -338,6 +342,7 @@ class CHDCD:
         self._tracks, self._tag = _parse_tracks(chd)
         lines = []
         files: dict[str, _TrackData] = {}
+        subcodes: dict[int, _TrackData] = {}
         for track in self._tracks:
             file_name = f'track{track.number:02}.bin'
             exposed = track.exposed_frames
@@ -345,6 +350,11 @@ class CHDCD:
                 chd, first=track.first_frame + exposed.start, frames=len(exposed), data_size=track.track_type.data_size,
                 audio=track.track_type is CHDTrackType.AUDIO, little_endian=self._tag == METADATA_GD_LEGACY,
             )
+            if track.subcode != 'NONE':
+                subcodes[track.number] = _TrackData(
+                    chd, first=track.first_frame + exposed.start, frames=len(exposed), data_size=CD_SUBCODE_SIZE,
+                    audio=False, offset=CD_SECTOR_SIZE,
+                )
             lines += [f'FILE "{file_name}" BINARY', f'  TRACK {track.number:02} {track.track_type.cue_type}']
             if track.pregap and not track.pregap_exposed:
                 lines.append(f'    PREGAP {_msf(track.pregap)}')
@@ -356,6 +366,7 @@ class CHDCD:
                 lines.append(f'    POSTGAP {_msf(track.postgap)}')
         self._cue_text = '\n'.join(lines) + '\n'
         self._files = frozendict(files)
+        self._subcodes = frozendict(subcodes)
         self._sheet = CUESheet(BytesIO(self._cue_text.encode('ascii')), files=self._files, name=name)
 
     @property
@@ -376,6 +387,11 @@ class CHDCD:
     def files(self: Self) -> frozendict[str, _TrackData]:
         '''Streams for the FILE names in the synthesized cue sheet.'''
         return self._files
+
+    @property
+    def subcodes(self: Self) -> frozendict[int, _TrackData]:
+        '''Subcode streams for tracks with subcode data, keyed by track number.'''
+        return self._subcodes
 
     @property
     def cue_sheet(self: Self) -> CUESheet:

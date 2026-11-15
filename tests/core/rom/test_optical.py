@@ -114,6 +114,7 @@ def test_optical_media_types_cover_every_media() -> None:
     (OpticalMedia.CD, 2352),
     (OpticalMedia.DVD_5, 2048),
     (OpticalMedia.DVD_9, 2048),
+    (OpticalMedia.SACD_HYBRID, 2048),
 ))
 def test_sector_sizes(media: OpticalMedia, sector_size: int) -> None:
     assert OPTICAL_MEDIA_TYPES[media].sector_size == sector_size
