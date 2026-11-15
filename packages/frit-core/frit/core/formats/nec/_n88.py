@@ -1,17 +1,25 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Read-only N88-BASIC (FAT8) filesystems on 5.25-inch 2D and 1D disks.
+'''Read-only N88-BASIC (FAT8) filesystems on 5.25-inch 2D and 1D disks and 8-inch-format 2HD disks.
 
-   The filesystem is read from a stream of 256-byte sectors, 16 per track, with tracks in
-   logical order (cylinder × sides + head). The directory occupies sectors 1 to 12, and
-   three identical copies of the FAT occupy sectors 14 to 16, of cylinder 18, on head 1 of
-   double-sided disks and head 0 of single-sided ones.
+   The filesystem is read from a stream of 256-byte sectors with tracks in logical order
+   (cylinder × sides + head), laid out as described by an N88Layout:
 
-   Clusters are half tracks of 8 sectors, numbered from the start of the disk. The FAT
-   holds one byte per cluster: the next cluster of a file, C1 to C8 for the last cluster
-   of a file with the low bits giving the number of sectors used, FE for reserved clusters,
-   and FF for free ones.
+   - On 2D and 1D disks (LAYOUT_2D, LAYOUT_1D), tracks have 16 sectors and clusters are
+     half tracks of 8 sectors. The directory occupies sectors 1 to 12, and three identical
+     copies of the FAT occupy sectors 14 to 16, of cylinder 18, on head 1 of double-sided
+     disks and head 0 of single-sided ones.
+   - On 2HD disks (LAYOUT_2HD), tracks have 26 sectors and each cluster is a whole track
+     side. The directory occupies sectors 1 to 22, and the FAT copies sectors 24 to 26, of
+     cylinder 35, head 0.
+
+   Clusters are numbered from the start of the disk. The FAT holds one byte per cluster:
+   the next cluster of a file, C1 up to C0 plus the sectors per cluster for the last
+   cluster of a file with the low bits giving the number of sectors used, FE for reserved
+   clusters, and FF for free ones.
+
+   2DD disks, whose layout is not documented in the sources available, are not supported.
 
    Directory entries are 16 bytes: a 6-byte name, a 3-byte extension, the attribute byte,
    and the first cluster. Entries starting with 00 have been deleted, and an entry starting
@@ -22,11 +30,13 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'dataclasses',
     'frit.core.rom._filesystem',
     'frit.core.rom.base',
     'typing',
 )
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ...rom._filesystem import _Children, _Extent, _FilesystemFile, _Stream
@@ -40,15 +50,38 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
 
 SECTOR_SIZE: Final = 0x100
-SECTORS: Final = 16
-CLUSTER_SECTORS: Final = 8
-CLUSTER_SIZE: Final = CLUSTER_SECTORS * SECTOR_SIZE
-DIRECTORY_CYLINDER: Final = 18
 
 _ENTRY_SIZE: Final = 0x10
-_DIRECTORY_SECTORS: Final = 12
-_FAT_SECTORS: Final = (14, 15, 16)
 _RESERVED: Final = 0xfe
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class N88Layout:
+    '''The layout of an N88-BASIC disk: tracks and their sectors, cluster size, and the position of the directory and FATs.
+
+       `directory_track` is the logical track (cylinder × sides + head) holding the
+       directory, in sectors 1 to `directory_sectors`, and the FAT copies, in the sectors
+       listed in `fat_sectors`. `max_clusters` is the number of clusters a full disk has.'''
+    sides: int
+    sectors: int
+    cluster_sectors: int
+    directory_track: int
+    directory_sectors: int
+    fat_sectors: tuple[int, ...]
+    max_clusters: int
+
+    @property
+    def cluster_size(self) -> int:
+        '''The size of a cluster in bytes.'''
+        return self.cluster_sectors * SECTOR_SIZE
+
+
+LAYOUT_2D: Final = N88Layout(sides=2, sectors=16, cluster_sectors=8, directory_track=37, directory_sectors=12, fat_sectors=(14, 15, 16),
+                             max_clusters=0xa0)
+LAYOUT_1D: Final = N88Layout(sides=1, sectors=16, cluster_sectors=8, directory_track=18, directory_sectors=12, fat_sectors=(14, 15, 16),
+                             max_clusters=0x50)
+LAYOUT_2HD: Final = N88Layout(sides=2, sectors=26, cluster_sectors=26, directory_track=70, directory_sectors=22,
+                              fat_sectors=(24, 25, 26), max_clusters=0x9a)
 
 
 class N88File(_FilesystemFile['N88Image']):
@@ -68,28 +101,29 @@ class N88File(_FilesystemFile['N88Image']):
 
 
 class N88Image(_Stream, ROMFSImage):
-    '''An N88-BASIC filesystem over a stream of 256-byte sectors.
+    '''An N88-BASIC filesystem over a stream of 256-byte sectors laid out as described by `layout`.
 
-       `sides` is 2 for 2D disks and 1 for 1D disks. Raises ValueError if the FAT copies
+       Raises ValueError if the image is too small for its directory, if the FAT copies
        differ, or if the clusters holding the directory are not marked as reserved.'''
-    __slots__ = ('_sides', '_clusters', '_fat', '_directory', '_children_map')
+    __slots__ = ('_layout', '_clusters', '_fat', '_directory', '_children_map')
 
     FORMAT: ClassVar[str] = 'N88-BASIC'
 
-    def __init__(self: Self, source: ROBinary, *, sides: int) -> None:
+    def __init__(self: Self, source: ROBinary, layout: N88Layout) -> None:
         size = source.seek(0, 2)
         super().__init__(source, (_Extent(start=0, size=size),), '')
-        self._sides = sides
-        track = DIRECTORY_CYLINDER * sides + sides - 1
-        self._directory = track * SECTORS * SECTOR_SIZE
-        if self._directory + SECTORS * SECTOR_SIZE > size:
+        self._layout = layout
+        track_size = layout.sectors * SECTOR_SIZE
+        self._directory = layout.directory_track * track_size
+        if self._directory + track_size > size:
             raise ValueError('Image too small for an N88-BASIC directory')
-        self._clusters = min(size // CLUSTER_SIZE, 0xa0)
-        copies = {self._at(self._directory + (sector - 1) * SECTOR_SIZE, SECTOR_SIZE)[:self._clusters] for sector in _FAT_SECTORS}
+        self._clusters = min(size // layout.cluster_size, layout.max_clusters)
+        copies = {self._at(self._directory + (sector - 1) * SECTOR_SIZE, SECTOR_SIZE)[:self._clusters] for sector in layout.fat_sectors}
         if len(copies) != 1:
             raise ValueError('N88-BASIC FAT copies differ')
         self._fat = copies.pop()
-        if self._fat[track * 2] != _RESERVED or self._fat[track * 2 + 1] != _RESERVED:
+        first = self._directory // layout.cluster_size
+        if any(self._fat[c] != _RESERVED for c in range(first, (self._directory + track_size) // layout.cluster_size)):
             raise ValueError('N88-BASIC directory clusters not reserved')
         self._children_map = _Children(self._entries())
 
@@ -102,12 +136,17 @@ class N88Image(_Stream, ROMFSImage):
         return self._children_map
 
     @property
+    def layout(self: Self) -> N88Layout:
+        '''The layout of the disk.'''
+        return self._layout
+
+    @property
     def clusters(self: Self) -> int:
         '''The number of clusters described by the FAT.'''
         return self._clusters
 
     def _entries(self: Self) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
-        directory = self._at(self._directory, _DIRECTORY_SECTORS * SECTOR_SIZE)
+        directory = self._at(self._directory, self._layout.directory_sectors * SECTOR_SIZE)
         for offset in range(0, len(directory), _ENTRY_SIZE):
             entry = directory[offset:offset + _ENTRY_SIZE]
             if entry[0] == 0xff:
@@ -121,6 +160,8 @@ class N88Image(_Stream, ROMFSImage):
     def _chain(self: Self, cluster: int) -> tuple[_Extent, ...]:
         extents: list[_Extent] = []
         seen: set[int] = set()
+        cluster_size = self._layout.cluster_size
+        last = 0xc0 + self._layout.cluster_sectors
         while True:
             if cluster >= self._clusters:
                 raise ValueError('N88-BASIC cluster outside disk')
@@ -128,12 +169,12 @@ class N88Image(_Stream, ROMFSImage):
                 raise ValueError('N88-BASIC cluster chain loops')
             seen.add(cluster)
             value = self._fat[cluster]
-            size = CLUSTER_SIZE
-            if 0xc1 <= value <= 0xc8:
+            size = cluster_size
+            if 0xc1 <= value <= last:
                 size = (value - 0xc0) * SECTOR_SIZE
             elif value >= self._clusters:
                 raise ValueError('Invalid N88-BASIC FAT entry')
-            start = cluster * CLUSTER_SIZE
+            start = cluster * cluster_size
             if extents and extents[-1].start is not None and extents[-1].start + extents[-1].size == start:
                 extents[-1] = _Extent(start=extents[-1].start, size=extents[-1].size + size)
             else:

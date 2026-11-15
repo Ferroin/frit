@@ -11,22 +11,31 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.hash',
     'frit.core.rom.magnetic',
+    'frit.core.types.frozen',
     'typing',
 )
 
 from typing import TYPE_CHECKING
 
-from ._n88 import SECTOR_SIZE, SECTORS, N88Image
-from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
+from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, SECTOR_SIZE, N88Image
+from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D, MEDIA_2HD
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
+from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final
 
     from .._helpers.d88 import D88Disk
     from ...types.file import ROBinary
+
+
+_LAYOUTS: Final = frozendict({
+    MEDIA_2D: LAYOUT_2D,
+    MEDIA_1D: LAYOUT_1D,
+    MEDIA_2HD: LAYOUT_2HD,
+})
 
 
 class PC88D88(
@@ -52,13 +61,17 @@ class PC88D88(
     '''Class for PC-8000 / PC-8800 floppy disk images in D88 format.
 
        Files are reported as heuristic matches if a disk in them is a 2D or 1D disk, or
-       holds an N88-BASIC filesystem, which is read from 16 sectors of 256 bytes per track.'''
+       holds an N88-BASIC filesystem. The filesystem is read from 2D, 1D, and 2HD disks,
+       using the layout for their media type; 2DD disks are not supported.'''
     __slots__ = ()
 
     @classmethod
     def _open_filesystem(cls: type[PC88D88], disk: D88Disk, source: ROBinary) -> N88Image | None:
+        layout = _LAYOUTS.get(disk.media)
+        if layout is None:
+            return None
         try:
-            return N88Image(disk.stream(source, SECTORS, SECTOR_SIZE), sides=disk.sides)
+            return N88Image(disk.stream(source, layout.sectors, SECTOR_SIZE), layout)
         except ValueError:
             return None
 

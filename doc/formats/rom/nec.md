@@ -79,7 +79,7 @@ discs are not recognized. Filename structure and IPL information data block fiel
 - **Format ID**: `nec-pc-88-d88`
 
 D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC filesystem. Disk headers
-and sectors are parsed, and N88-BASIC filesystems on 2D and 1D disks are parsed.
+and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed. N88-BASIC filesystems on 2DD disks are not parsed.
 
 ## NEC PC-FX disc image in BIN/CUE format
 
