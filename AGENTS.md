@@ -116,9 +116,9 @@ The repository is a uv workspace containing independently publishable distributi
 - Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced performance or reduced
   functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
-- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` MUST depend on exactly that version of
-  `frit-core` and `frit-config`, `frit-config` MUST depend on exactly that version of `frit-core`, and any dependency of `frit-core` on a
-  `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` and `frit-mcp` MUST each depend on exactly
+  that version of `frit-core` and `frit-config`, `frit-config` MUST depend on exactly that version of `frit-core`, and any dependency of
+  `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
