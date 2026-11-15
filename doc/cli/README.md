@@ -1,0 +1,101 @@
+# Using the FRIT CLI
+
+Install `frit-cli` in a Python 3.14 or newer environment. Run `frit --help` to see command groups,
+`frit rom --help` for ROM operations, or `frit rom fs ls --help` for a specific command.
+Groups also provide a `help` subcommand, such as `frit rom help info`.
+
+## Inspect a ROM
+
+```sh
+frit version
+frit rom format detect game.nes
+frit --output-format json rom info dump --no-autopatch game.nes
+frit rom info sha256 --no-autopatch game.nes
+```
+
+Format detection returns a mapping keyed by format ID; each value contains `match` (the detection level) and `name`.
+For supported formats and their limitations, see the [format catalog](../formats/README.md).
+`frit rom format info FORMAT_ID` describes one format, including available conversion information.
+When loading a ROM, ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
+
+ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by default.
+Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
+`--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
+
+## Output and configuration
+
+Global options precede the command group, for example `frit --output-format json rom info dump game.nes`.
+`--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
+Human output is intended for interactive use and is not stable across versions; scripts should select another format.
+YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
+Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
+Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
+
+`--config-file FILE` selects a YAML, TOML, or JSON configuration file. Otherwise FRIT searches its platform-specific user configuration
+folder for `config.yaml`, `config.yml`, `config.toml`, then `config.json`, using the first found file; without one it uses defaults.
+Command-line options override configuration values. Relative paths in a configuration resolve against that file's directory.
+`--log-level` and `--log-file` control logging; the default log level is `NONE`.
+
+```yaml
+version: 0
+cli:
+  autopatch: false
+exclude-formats:
+  rom: []
+  patch: []
+  container: []
+```
+
+`frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
+Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` take comma-separated IDs.
+They default to the corresponding configuration lists; `none` clears the list. ROM exclusions filter detection rather than an explicitly
+selected input format. Use each command's help to see which exclusions it accepts.
+
+## Commands
+
+Arguments in capitals are values you supply; options are omitted here for readability.
+
+| Command | Purpose |
+| --- | --- |
+| `version` | Print the installed version. |
+| `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
+| `rom format info FORMAT_ID` | Describe a ROM format. |
+| `rom format detect ROMFILE` | Detect ROM formats. |
+| `rom info dump ROMFILE` | Dump ROM metadata. |
+| `rom info crc ROMFILE` | Print CRC32. |
+| `rom info md5 ROMFILE` | Print MD5. |
+| `rom info sha1 ROMFILE` | Print SHA-1. |
+| `rom info sha256 ROMFILE` | Print SHA-256. |
+| `rom info rahash ROMFILE` | Print the RetroAchievements hash; unsupported formats fail. |
+| `rom info lrid ROMFILE` | Print the libretro ID. |
+| `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. |
+| `rom fs ls ROMFILE PATH` | List a directory or the specified file. |
+| `rom fs stat ROMFILE PATH` | Report entry metadata. |
+| `rom fs cat ROMFILE PATH` | Write raw file bytes to stdout. |
+| `rom fs cp ROMFILE PATH DESTINATION` | Copy files or trees without overwriting existing files. |
+| `patch format list` | List patch format IDs; `--aliases` includes aliases. |
+| `patch format info FORMAT_ID` | Describe a patch format and generation flags. |
+| `patch format detect PATCHFILE` | Detect patch formats. |
+| `patch info PATCHFILE` | Dump patch metadata. |
+| `patch check INPUTFILE PATCHFILE` | Verify the input using information embedded in the patch. |
+| `patch apply INPUTFILE PATCHFILE OUTPUTFILE` | Apply a patch to a new output file. |
+| `patch create FORMAT INPUTFILE OUTPUTFILE PATCHFILE` | Compare original and modified files and create a new patch. |
+| `patch convert FORMAT INPUTFILE PATCHFILE OUTPUTFILE` | Convert a patch for the given input into a new patch file. |
+| `patch auto list INPUTFILE` | List discovered patches in application order. |
+| `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
+| `container format list` | List container format IDs; `--aliases` includes aliases. |
+| `container format info FORMAT_ID` | Describe a container format. |
+| `container format detect CONTAINERFILE` | Detect container formats. |
+| `container info CONTAINERFILE` | Dump container metadata. |
+| `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
+
+Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
+`--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
+Unlike loading commands, detection commands do not select a format interactively.
+Hash commands print raw strings in human mode and strings in structured modes.
+
+Patch apply, create, convert, and auto apply require their destination file not to exist.
+Patch create and convert support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information.
+ROM conversion availability depends on the input and output format pair.
+
+See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.

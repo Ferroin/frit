@@ -1,0 +1,91 @@
+# Using the FRIT MCP server
+
+Install `frit-mcp` in a Python 3.14 or newer environment. Configure your MCP client to start the `frit-mcp` executable
+with no arguments for the default stdio transport. Use `frit-mcp --help` for startup options.
+The server exposes inspection tools; it does not provide patch application, ROM conversion, or local extraction tools.
+
+## Startup and configuration
+
+```sh
+frit-mcp
+frit-mcp --config-file config.yaml
+frit-mcp --transport http --host 127.0.0.1 --port 8000
+```
+
+The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP;
+`sse` selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`.
+`--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings.
+Logging defaults to `NONE` and console logs use stderr so stdio protocol output stays separate.
+
+Configuration discovery and file formats are [shared with the CLI](../cli/README.md#output-and-configuration).
+The configuration `mcp.transport` field accepts only `stdio` or `http`; the extra transport choices are CLI options.
+For example:
+
+```yaml
+version: 0
+mcp:
+  transport: stdio
+  disabled-tools:
+    - rom_fs_cat
+exclude-formats:
+  rom: []
+  patch: []
+  container: []
+```
+
+Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 15 tools below are registered.
+
+## Submitting files and reading results
+
+File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required, nonempty filename).
+The filename supplies identification context, such as an extension; it does not select a local file.
+The server uses its basename for the temporary upload. For example, prepare Base64 locally in Python:
+
+```python
+import base64
+from pathlib import Path
+
+data = base64.b64encode(Path('game.nes').read_bytes()).decode('ascii')
+arguments = {'data': data, 'filename': 'game.nes'}
+```
+
+Send `arguments` to `rom_info_dump` using your MCP client's tool-call interface.
+Successful tool results contain a `result` field in structured content. Invalid Base64, unknown selected formats,
+and failed loading produce tool errors. If loading finds multiple candidate formats, specify `format` and retry;
+the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
+There is no `--output-format` equivalent for MCP tools.
+
+## Tools
+
+| Tool | Required arguments | `result` |
+| --- | --- | --- |
+| `rom_format_list` | None | Sorted ROM format IDs. |
+| `rom_format_info` | `format_id` | ROM format metadata. |
+| `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `rom_info_dump` | `data`, `filename` | ROM metadata. |
+| `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
+| `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
+| `rom_fs_cat` | `data`, `filename`, `path` | Exact file contents as a Base64 string. |
+| `patch_format_list` | None | Sorted patch format IDs. |
+| `patch_format_info` | `format_id` | Patch format metadata. |
+| `patch_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `patch_info` | `data`, `filename` | Patch metadata. |
+| `container_format_list` | None | Sorted container format IDs. |
+| `container_format_info` | `format_id` | Container format metadata. |
+| `container_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `container_info` | `data`, `filename` | Container metadata. |
+
+List tools accept `aliases` (default `false`). Info tools for formats take a single format ID.
+File info and filesystem tools accept optional `format` to select a format directly.
+Detection tools instead take optional `formats` (a list of IDs to check), `include_all` (default `false`),
+and `ignore_extensions` (default `false`). Empty or omitted `formats` checks the normal set.
+`include_all: true` includes detection statuses beyond the best matches; a normal detection with no matches returns an empty mapping.
+
+ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`.
+Patch detection and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`.
+Omit these lists or pass `null` to use configuration defaults; pass `[]` to clear a configured exclusion.
+ROM format exclusions filter autodetection, not the explicit `format` selection.
+Tool argument names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
+
+See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
+and the [format catalog](../formats/README.md) for supported data formats and limitations.

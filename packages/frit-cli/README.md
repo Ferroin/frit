@@ -13,4 +13,6 @@ of the library are enabled by installing the matching extras of `frit-core` alon
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
 
 Use `frit rom fs ls`, `stat`, `cat`, and `cp` to inspect and extract embedded filesystems.
-See [ROM filesystem commands](../../doc/rom-fs.md) for path rules, output, and copying behavior.
+See [ROM filesystem commands](../../doc/cli/rom-fs.md) for path rules, output, and copying behavior.
+
+See the [CLI user guide](../../doc/cli/README.md) for configuration, output formats, and the command reference.

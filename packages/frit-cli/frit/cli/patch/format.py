@@ -108,13 +108,12 @@ def detect(
     ignore_extensions: bool = False,
     exclude_patch_formats: Sequence[str] = (),
 ) -> None:
-    '''Run format patch autodetection.
+    '''Run patch format autodetection.
 
        Scans the contents of PATCHFILE to determine what format it is.
 
-       Individual format detection lines consist of the format ID
-       and detection level separated by a ':', and then the name of
-       the format.'''
+       Output is a mapping keyed by format ID, with match and name
+       fields for each format, in the selected output format.'''
     try:
         detected = REGISTRY.detect_format(
             file=patchfile,
