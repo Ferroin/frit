@@ -16,6 +16,8 @@ __lazy_modules__: Final = (
     'frit.core.formats.nintendo',
     'frit.core.formats.nintendo.ds',
     'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.nitro',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'hashlib',
@@ -36,6 +38,8 @@ from frit.core.formats.nintendo import ds
 from frit.core.formats.nintendo.ds import (NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital,
                                            NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard)
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
+from frit.core.rom.nitro import NitroARCFile, NitroROMImage
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
 from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ICON,
@@ -461,3 +465,53 @@ def test_bad_supercard_header(offset: int, tmp_path: Path) -> None:
     data = bytearray(synthetic_supercard_header() + synthetic_nds_rom(0x00, b'AFRE'))
     data[offset] ^= 0x01
     assert NintendoDSSuperCard.file_match(_write(tmp_path, data)) == FormatMatch.BAD_STRUCTURE
+
+
+def test_nitrorom_filesystem(tmp_path: Path) -> None:
+    '''Nintendo DS ROMs MUST expose NitroROM and embedded NitroARC filesystems when present, and None when absent.'''
+    no_fs = NintendoDS(_write(tmp_path, synthetic_nds_rom(0x00, b'AFRE'), 'no_fs.nds'))
+    assert no_fs.filesystem is None
+    assert isinstance(no_fs['data'], ROMFile)
+
+    narc_data = (
+        b'NARC\xfe\xff\x00\x01' + (0x38).to_bytes(4, 'little') + (0x10).to_bytes(2, 'little') + (3).to_bytes(2, 'little')
+        + b'BTAF' + (0x14).to_bytes(4, 'little') + (1).to_bytes(2, 'little') + b'\x00\x00'
+        + (0).to_bytes(4, 'little') + (4).to_bytes(4, 'little')
+        + b'BTNF' + (0x08).to_bytes(4, 'little')
+        + b'GMIF' + (0x0c).to_bytes(4, 'little') + b'item'
+    )
+    fnt = (8).to_bytes(4, 'little') + (0).to_bytes(2, 'little') + (1).to_bytes(2, 'little') + b'\x09data.narc\x00'
+
+    base = bytearray(synthetic_nds_rom(0x00, b'AFRE'))
+    fnt_off = len(base)
+    fat_off = fnt_off + len(fnt)
+    data_off = fat_off + 8
+    fat = data_off.to_bytes(4, 'little') + (data_off + len(narc_data)).to_bytes(4, 'little')
+    full = bytearray(base + fnt + fat + narc_data)
+    full[0x40:0x50] = (
+        fnt_off.to_bytes(4, 'little')
+        + len(fnt).to_bytes(4, 'little')
+        + fat_off.to_bytes(4, 'little')
+        + len(fat).to_bytes(4, 'little')
+    )
+    full[0x80:0x84] = len(full).to_bytes(4, 'little')
+    full[0x15e:0x160] = gbatek_crc16(bytes(full[:0x15e])).to_bytes(2, 'little')
+
+    rom = NintendoDS(_write(tmp_path, full, 'with_fs.nds'))
+    assert isinstance(rom.filesystem, NitroROMImage)
+    assert rom['data'] is rom.filesystem
+    assert rom['data'].read() == bytes(full)
+    narc = rom.filesystem.children['data.narc']
+    assert isinstance(narc, NitroARCFile)
+    assert isinstance(narc, ROMFSFile)
+    assert isinstance(narc, ROMFSImage)
+    inner = narc.children['0000']
+    assert isinstance(inner, ROMFSFile)
+    assert inner.read() == b'item'
+
+    sc_rom = NintendoDSSuperCard(_write(tmp_path, synthetic_supercard_header() + full, 'sc_fs.nds'))
+    assert isinstance(sc_rom.filesystem, NitroROMImage)
+    assert sc_rom['data'] is sc_rom.filesystem
+    sc_narc = sc_rom.filesystem.children['data.narc']
+    assert isinstance(sc_narc, ROMFSFile)
+    assert sc_narc.read() == narc_data

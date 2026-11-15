@@ -92,8 +92,8 @@ Internal ROM header parsing requires the unit code to be 0x00 (NDS) or 0x02 (DSi
 and 0x07, the reserved bytes at offset 0x15 to be zero, the Nintendo logo checksum to be 0xCF56, the header checksum to be correct, and the
 ARM9 and ARM7 binaries to be no larger than 0x3BFE00 bytes each. If a DSi extended header is present, its title ID must mark the ROM as a
 cartridge rather than a digital title. ROMs must be between 512 bytes and 512 MiB in size, and are expected to fit in the device capacity
-given by the header and to be no smaller than the used ROM size given by the header. Filename structure and most header fields, including
-those of the DSi extended header if present, are parsed.
+given by the header and to be no smaller than the used ROM size given by the header. Filename structure, most header fields (including
+those of the DSi extended header if present), and the NitroROM and embedded NitroARC filesystems are parsed.
 
 ## Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
 
@@ -118,7 +118,7 @@ parsed in the same way as for Nintendo DS cartridge dumps without it, with all s
 Internal ROM header parsing has the same requirements as for Nintendo DS cartridge dumps, except that the unit code must be 0x03 (DSi
 exclusive), and the DSi extended header must be present, with a title ID that marks the ROM as a DSi cartridge. ROMs must be between 4 kiB
 and 512 MiB in size, and are expected to fit in the device capacity given by the header and to be no smaller than the used ROM sizes given
-by the header. Filename structure and most header fields are parsed.
+by the header. Filename structure, most header fields, and the NitroROM and embedded NitroARC filesystems are parsed.
 
 ## Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
 
@@ -142,7 +142,7 @@ parsed in the same way as for Nintendo DSi cartridge dumps without it, with all 
 
 Covers decrypted DSiWare and DSi system titles. Internal ROM header parsing has the same requirements as for Nintendo DSi cartridge dumps,
 except that any unit code is accepted, and the title ID file type must not mark the ROM as a cartridge. ROMs must be between 4 kiB and
-512 MiB in size. Filename structure and most header fields are parsed.
+512 MiB in size. Filename structure, most header fields, and the NitroROM and embedded NitroARC filesystems are parsed.
 
 ## Nintendo DSi decrypted digital title in NDS format with SuperCard header
 

@@ -39,6 +39,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
+    'frit.core.rom.nitro',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'frit.core.util',
@@ -55,22 +56,23 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint, ROMConverter, ROMMedia
+from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.nitro import NitroROMImage
 from ...types.format import FormatMatch
 from ...types.frozen import frozendict
 from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from typing import Final, Self
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
-    from ...rom.base import ROM
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -1057,7 +1059,26 @@ _DSI_DIGITAL_EXTENSIONS: Final = frozenset({
 })
 
 
+class _NitroROMMixin(ROM, base=True):
+    '''Mixin exposing a NitroROMImage as the `data` part and `filesystem` property when present.'''
+    __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        try:
+            self._parts['data'] = NitroROMImage(self._parts['data'], name='ROM data')
+        except ValueError:
+            self._parts['data'].seek(0)
+
+    @property
+    def filesystem(self: Self) -> NitroROMImage | None:
+        '''The NitroROM filesystem of the ROM, or None if it has no readable one.'''
+        part = self._parts['data']
+        return part if isinstance(part, NitroROMImage) else None
+
+
 class NintendoDS(
+    _NitroROMMixin,
     FlatROM,
     name='Nintendo DS Decrypted Cartridge Dump',
     id='nintendo-ds-decrypted',
@@ -1095,6 +1116,7 @@ class NintendoDS(
 
 
 class NintendoDSi(
+    _NitroROMMixin,
     FlatROM,
     name='Nintendo DSi Decrypted Cartridge Dump',
     id='nintendo-dsi-decrypted',
@@ -1130,6 +1152,7 @@ class NintendoDSi(
 
 
 class NintendoDSiDigital(
+    _NitroROMMixin,
     FlatROM,
     name='Nintendo DSi Decrypted Digital Title',
     id='nintendo-dsi-digital-decrypted',
@@ -1166,6 +1189,7 @@ class NintendoDSiDigital(
 
 
 class NintendoDSSuperCard(
+    _NitroROMMixin,
     HeaderROM,
     name='Nintendo DS Decrypted Cartridge Dump (SuperCard Header)',
     id='nintendo-ds-decrypted-supercard',
@@ -1198,6 +1222,7 @@ class NintendoDSSuperCard(
 
 
 class NintendoDSiSuperCard(
+    _NitroROMMixin,
     HeaderROM,
     name='Nintendo DSi Decrypted Cartridge Dump (SuperCard Header)',
     id='nintendo-dsi-decrypted-supercard',
@@ -1230,6 +1255,7 @@ class NintendoDSiSuperCard(
 
 
 class NintendoDSiDigitalSuperCard(
+    _NitroROMMixin,
     HeaderROM,
     name='Nintendo DSi Decrypted Digital Title (SuperCard Header)',
     id='nintendo-dsi-digital-decrypted-supercard',
