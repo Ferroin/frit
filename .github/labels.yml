@@ -129,6 +129,9 @@
 - name: component/formats/mattel
   description: Issues and PRs involving support for Mattel ROM formats.
   color: *component
+- name: component/formats/microsoft
+  description: Issues and PRs involving support for Microsoft ROM formats.
+  color: *component
 - name: component/formats/nec
   description: Issues and PRs involving support for NEC ROM formats.
   color: *component

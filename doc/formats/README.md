@@ -89,9 +89,10 @@ can be found by following the link for that format in the table below. Formats t
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
 | [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
-| [MSX cartridge dump](./rom/msx.md#msx-cartridge-dump) | ❌ | — |
-| [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ❌ | — |
-| [MSX disk image](./rom/msx.md#msx-disk-image) | ❌ | — |
+| [MSX cartridge dump](./rom/msx.md#msx-cartridge-dump) | ✔ | ❌ |
+| [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ✔ | ❌ |
+| [MSX disk image](./rom/msx.md#msx-disk-image) | ✔ | ❌ |
+| [MSX hard disk image](./rom/msx.md#msx-hard-disk-image) | ✔ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
 | [NEC PC Engine / TurboGrafx-16 card dump with copier header](./rom/nec.md#nec-pc-engine--turbografx-16-card-dump-with-copier-header) | ✔ | ❌ |

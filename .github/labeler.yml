@@ -192,6 +192,13 @@ component/formats/mattel:
               - packages/frit-core/frit/core/formats/mattel/**
               - tests/core/formats/mattel/**
 
+component/formats/microsoft:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/microsoft/**
+              - tests/core/formats/microsoft/**
+
 component/formats/nec:
   - any:
       - changed-files:
