@@ -397,11 +397,21 @@ class Patch(
         }
 
     @classmethod
-    def _match_format(cls: type[Patch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[Patch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         '''Match the file extension, ignoring case.
 
            Numbered softpatch slot extensions, such as `.ips1` to `.ips9`,
-           also match.'''
+           also match.
+
+           If `ignore_extensions` is True, returns FormatMatch.NO_MATCH.'''
+        if ignore_extensions:
+            return FormatMatch.NO_MATCH
+
         path = file if isinstance(file, Path) else file.path
         suffix = path.suffix.lower()
 

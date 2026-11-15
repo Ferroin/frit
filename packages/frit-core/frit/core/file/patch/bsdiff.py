@@ -125,7 +125,12 @@ class BSDiffPatch(
         self._records = tuple(records)
 
     @classmethod
-    def _match_format(cls: type[BSDiffPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[BSDiffPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         if isinstance(file, Path):
             with file.open('rb') as stream:
                 magic = stream.read(8)
@@ -137,7 +142,8 @@ class BSDiffPatch(
                 file.file.seek(position)
         if magic != b'BSDIFF40':
             return FormatMatch.NO_MATCH
-        return FormatMatch.FULL_MATCH if super()._match_format(file) > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
+        ext_match = super()._match_format(file, ignore_extensions=ignore_extensions)
+        return FormatMatch.FULL_MATCH if ext_match > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
 
     def __eq__(self: Self, other: object) -> bool:
         return isinstance(other, BSDiffPatch) and (self._size, self._records, self._diff, self._extra) == (

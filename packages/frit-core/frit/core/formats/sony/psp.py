@@ -234,9 +234,14 @@ class PSPDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     def _match_format(
         cls: type[PSPDisc], file: Path | FileObjectInfo, *args: Any,
         patches: Sequence[str | Path | Patch] = (), autopatch: bool = False,
-        skip_container_formats: Collection[str] = (), **kwargs: Any,
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False, **kwargs: Any,
     ) -> FormatMatch:
-        match = super()._match_format(file, skip_container_formats=skip_container_formats)
+        match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
 
         if match is FormatMatch.UNDETECTABLE:
             return match

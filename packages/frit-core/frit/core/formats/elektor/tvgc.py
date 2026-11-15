@@ -12,14 +12,16 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.util',
     'frit.core.types.format',
+    'frit.core.util',
+    'pathlib',
     're',
     'typing',
 )
 
 import re
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...rom.base import FileSizeConstraint
@@ -32,11 +34,10 @@ from ...types.format import FormatMatch
 from ...util import file_size, has_extension
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import Final
+    from typing import Any, Final
 
     from ...file import FileObjectInfo
-    from ...rom.header.core import BaseHeader, VariableHeader
+    from ...rom.header.core import BaseHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
@@ -106,11 +107,18 @@ class TVGamesComputer(
     __slots__ = ()
 
     @classmethod
-    def _extra_match_checks(
+    def _match_format(
         cls: type[TVGamesComputer],
-        headers: Mapping[str, FixedHeader | VariableHeader],
-        file: FileObjectInfo,
-        result: FormatMatch,
+        file: Path | FileObjectInfo,
+        *args: Any,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
     ) -> FormatMatch:
-        '''Require the TVC extension because the marker is only one byte.'''
-        return result if has_extension(file.node.file_name, cls.META.file_extensions) else FormatMatch.NO_MATCH
+        '''Require the TVC extension when extensions are checked because the marker is only one byte.'''
+        result = super()._match_format(file, *args, ignore_extensions=ignore_extensions, **kwargs)
+
+        if ignore_extensions or result <= FormatMatch.NO_MATCH:
+            return result
+
+        name = file.name if isinstance(file, Path) else file.node.file_name
+        return result if has_extension(name, cls.META.file_extensions) else FormatMatch.NO_MATCH

@@ -264,7 +264,12 @@ class UPSPatch(
         }
 
     @classmethod
-    def _match_format(cls: type[UPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[UPSPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         patch_data = read_patch_data(file)
 
         if len(patch_data) < 18:
@@ -276,7 +281,10 @@ class UPSPatch(
 
         head_match = magic == b'UPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
+        ext_match = super()._match_format(
+            file if isinstance(file, Path) else file.path,
+            ignore_extensions=ignore_extensions,
+        )
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

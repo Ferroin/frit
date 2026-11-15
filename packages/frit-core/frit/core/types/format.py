@@ -481,11 +481,21 @@ class _RegistryBase(Generic[T, M]):
            priority keep the order they were registered in.'''
         return sorted(self._formats.values(), key=lambda x: x.META.priority)
 
-    def match(self: Self, fmt: type[T], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+    def match(
+        self: Self,
+        fmt: type[T],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
         '''Check a file against one format, as done for each format by detect_format().
 
            The default implementation returns the result of the
            file_match() method of the format.'''
+        if ignore_extensions:
+            kwargs['ignore_extensions'] = True
+
         return fmt.file_match(file, *args, **kwargs)
 
     def detect_format(
@@ -496,6 +506,7 @@ class _RegistryBase(Generic[T, M]):
         formats: Sequence[str] = (),
         skip_formats: Sequence[str] | Set[str] = (),
         return_all: bool = False,
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> list[tuple[type[T], FormatMatch]]:
         '''Run autodetection on a given path.
@@ -518,6 +529,9 @@ class _RegistryBase(Generic[T, M]):
            best match, only those with the lowest priority among them
            are returned. Otherwise, results from all registered formats
            will be returned.
+
+           If `ignore_extensions` is True, file extensions are ignored
+           during format detection.
 
            If no format matches better than FormatMatch.POSSIBLE_MATCH
            and any format reports FormatMatch.UNDETECTABLE, then the
@@ -550,11 +564,15 @@ class _RegistryBase(Generic[T, M]):
         ]
         fallbacks = [f for f in candidates if f.META.fallback]
 
+        match_kwargs = dict(kwargs)
+        if ignore_extensions:
+            match_kwargs['ignore_extensions'] = True
+
         for f in chain(filter(lambda x: not x.META.fallback, candidates), fallbacks):
             if f.META.fallback and ret and not return_all:
                 break
 
-            r = self.match(f, file, *args, **kwargs)
+            r = self.match(f, file, *args, **match_kwargs)
 
             if return_all:
                 ret.append((f, r))

@@ -223,7 +223,12 @@ class VCDIFFPatch(
         return result
 
     @classmethod
-    def _match_format(cls: type[VCDIFFPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[VCDIFFPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         if isinstance(file, Path):
             with file.open('rb') as stream:
                 magic = stream.read(4)
@@ -235,7 +240,8 @@ class VCDIFFPatch(
                 file.file.seek(position)
         if magic != b'\xd6\xc3\xc4\x00':
             return FormatMatch.NO_MATCH
-        return FormatMatch.FULL_MATCH if super()._match_format(file) > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
+        ext_match = super()._match_format(file, ignore_extensions=ignore_extensions)
+        return FormatMatch.FULL_MATCH if ext_match > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
 
     def verify(self: Self, file: ROBinary | None = None) -> bool:
         file = self._source if file is None else file

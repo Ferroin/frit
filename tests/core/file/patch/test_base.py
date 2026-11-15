@@ -533,3 +533,15 @@ def test_check_int_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     assert UPSPatch.check_flags({'level': 9}) == {'level': 9}
     with pytest.raises(ValueError, match='must be of type int'):
         UPSPatch.check_flags({'level': True})
+
+
+@pytest.mark.parametrize('kind', FORMATS)
+def test_ignore_extensions(kind: str, tmp_path: Path) -> None:
+    '''Patch detection with ignore_extensions=True MUST report STRUCTURE_MATCH regardless of file extension.'''
+    cls, path = format_patch(kind, tmp_path)
+    renamed = tmp_path / f'{kind}.dat'
+    renamed.write_bytes(path.read_bytes())
+
+    assert super(IPSPatch, IPSPatch)._match_format(path, ignore_extensions=True) == FormatMatch.NO_MATCH
+    assert cls.file_match(path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert cls.file_match(renamed, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH

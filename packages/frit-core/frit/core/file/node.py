@@ -404,12 +404,20 @@ class Container(
         return path.is_file() and cls._structure_match(path)
 
     @classmethod
-    def _match_format(cls: type[Container], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[Container],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         if not isinstance(file, Path):
             file = file.path
 
         if not file.is_file():
             return FormatMatch.NO_MATCH
+
+        if ignore_extensions:
+            return FormatMatch.STRUCTURE_MATCH if cls._structure_match(file) else FormatMatch.NO_MATCH
 
         if file.name.lower().endswith(tuple(cls.META.file_extensions)):
             if cls._structure_match(file):

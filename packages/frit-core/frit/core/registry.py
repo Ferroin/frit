@@ -58,7 +58,14 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
     def _detection_order(self: Self) -> list[type[ROM]]:
         return sorted(self._formats.values(), key=lambda x: (not x.META.multi_file, x.META.priority))
 
-    def match(self: Self, fmt: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+    def match(
+        self: Self,
+        fmt: type[ROM],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
         '''Check a file against one format, scanning the members of archives for single-file formats.
 
            Container formats listed in the `skip_container_formats`
@@ -66,28 +73,50 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            is an archive, as described for frit.core.file.node.get_node().'''
         archive = _archive(file, kwargs.get('skip_container_formats', ()))
 
+        if ignore_extensions:
+            kwargs['ignore_extensions'] = True
+
         if archive is None or fmt.META.multi_file:
             return fmt.file_match(file, *args, **kwargs)
 
         return self.scan_archive(fmt, archive, *args, **kwargs)[1]
 
-    def archive_candidates(self: Self, fmt: type[ROM], archive: Archive) -> tuple[str, ...]:
+    def archive_candidates(
+        self: Self,
+        fmt: type[ROM],
+        archive: Archive,
+        *,
+        ignore_extensions: bool = False,
+    ) -> tuple[str, ...]:
         '''Return the members of an archive to check against a single-file format, in the order they are checked.
 
-           Directories are never included. Members with an extension of a
-           registered container or patch format, members with one of the
-           IGNORED_MEMBER_EXTENSIONS, and members without an extension
-           are left out, unless the format declares support for their
-           extension. Members with an extension that no registered format
-           declares support for are always left out.
+           Directories are never included.
 
-           Members that would have been left out, but are included
-           because the format declares support for them, come first. The
-           members are then ordered by the number of registered formats
-           that declare support for their extension, fewest first, and
-           then breadth-first, so that members closer to the root of the
-           archive come first. Members that are otherwise equal keep
-           the order they are listed in the archive.'''
+           When `ignore_extensions` is False (the default), members with an
+           extension of a registered container or patch format, members with
+           one of the IGNORED_MEMBER_EXTENSIONS, and members without an
+           extension are left out, unless the format declares support for
+           their extension. Members with an extension that no registered
+           format declares support for are always left out. Members that
+           would have been left out, but are included because the format
+           declares support for them, come first. The members are then
+           ordered by the number of registered formats that declare support
+           for their extension, fewest first, and then breadth-first, so
+           that members closer to the root of the archive come first.
+
+           When `ignore_extensions` is True, all non-directory members are
+           included and ordered breadth-first.
+
+           Members that are otherwise equal keep the order they are listed
+           in the archive.'''
+        if ignore_extensions:
+            by_depth = [
+                (len(PurePosixPath(member).parts), member)
+                for member in archive.members
+                if not member.endswith('/')
+            ]
+            return tuple(member for _, member in sorted(by_depth, key=lambda x: x[0]))
+
         ignored = IGNORED_MEMBER_EXTENSIONS | CONTAINER_REGISTRY.extensions.keys() | PATCH_REGISTRY.extensions.keys()
         candidates = []
 
@@ -117,6 +146,7 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
         archive: Archive,
         *args: Any,
         first_listed: bool = False,
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> tuple[str | None, FormatMatch]:
         '''Find the member of an archive that best matches a single-file format.
@@ -128,23 +158,29 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            returned.
 
            If `first_listed` is False (the default), the scan stops at the
-           first member that is a FormatMatch.FULL_MATCH, and members that
-           tie for the strongest match are resolved in favor of the one
-           checked first. Otherwise, every member is checked, and ties are
-           resolved in favor of the member listed first in the archive.'''
+           first member that is a FormatMatch.FULL_MATCH (or
+           FormatMatch.STRUCTURE_MATCH when `ignore_extensions` is True),
+           and members that tie for the strongest match are resolved in
+           favor of the one checked first. Otherwise, every member is
+           checked, and ties are resolved in favor of the member listed
+           first in the archive.'''
         members = archive.members
         best: tuple[str | None, FormatMatch] = (None, FormatMatch.NO_MATCH)
         best_index = len(members)
+        stop_match = FormatMatch.STRUCTURE_MATCH if ignore_extensions else FormatMatch.FULL_MATCH
+        match_kwargs = dict(kwargs)
+        if ignore_extensions:
+            match_kwargs['ignore_extensions'] = True
 
-        for member in self.archive_candidates(fmt, archive):
-            match = fmt.file_match(archive.path / member, *args, **kwargs)
+        for member in self.archive_candidates(fmt, archive, ignore_extensions=ignore_extensions):
+            match = fmt.file_match(archive.path / member, *args, **match_kwargs)
             index = members.index(member)
 
             if best[0] is None or match > best[1] or (first_listed and match == best[1] and index < best_index):
                 best = (member, match)
                 best_index = index
 
-            if match == FormatMatch.FULL_MATCH and not first_listed:
+            if match >= stop_match and not first_listed:
                 break
 
         return best

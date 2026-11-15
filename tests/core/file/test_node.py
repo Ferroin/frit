@@ -502,6 +502,19 @@ def test_extension_case_insensitive(tmp_path: Path) -> None:
     assert Zip.file_match(path) == FormatMatch.FULL_MATCH
 
 
+def test_container_match_ignore_extensions(tmp_path: Path) -> None:
+    '''Container detection with ignore_extensions=True MUST match by structure regardless of extension.'''
+    path = tmp_path / 'archive.dat'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('GAME.NES', b'rom')
+    not_zip = tmp_path / 'plain.zip'
+    not_zip.write_bytes(b'not a zip')
+
+    assert Zip.file_match(path) == FormatMatch.NO_MATCH
+    assert Zip.file_match(path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert Zip.file_match(not_zip, ignore_extensions=True) == FormatMatch.NO_MATCH
+
+
 def test_archive_is_not_a_file(tmp_path: Path) -> None:
     '''Archives MUST NOT be usable as a single file, even if they hold only one member.'''
     archive = get_node(_single_member_zip(tmp_path))

@@ -310,7 +310,12 @@ class BPSPatch(
         return self._metadata
 
     @classmethod
-    def _match_format(cls: type[BPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[BPSPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         patch_data = read_patch_data(file)
 
         if len(patch_data) < 19:
@@ -323,7 +328,10 @@ class BPSPatch(
 
         head_match = patch_data[:4] == b'BPS1'
         csum_valid = csum == zlib.crc32(patch_data[:-4])
-        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
+        ext_match = super()._match_format(
+            file if isinstance(file, Path) else file.path,
+            ignore_extensions=ignore_extensions,
+        )
 
         match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

@@ -365,3 +365,20 @@ def test_detect_format_skip_formats(
 
     assert tuple(checked) == expected
     assert tuple(results) == tuple((fmt, FormatMatch.UNDETECTABLE) for fmt in expected)
+
+
+def test_detect_format_ignore_extensions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''detect_format() MUST forward ignore_extensions=True to match() and file_match().'''
+    seen: list[bool] = []
+
+    def match(cls: type[_FirstFormat], file: Path | FileObjectInfo, *, ignore_extensions: bool = False) -> FormatMatch:
+        seen.append(ignore_extensions)
+        return FormatMatch.STRUCTURE_MATCH if ignore_extensions else FormatMatch.NO_MATCH
+
+    monkeypatch.setattr(_FirstFormat, '_match_format', classmethod(match))
+    registry = LiteAutodetectionRegistry[_FirstFormat]()
+    registry.register(_FirstFormat)
+
+    assert registry.detect_format(tmp_path / 'source.other') == []
+    assert registry.detect_format(tmp_path / 'source.other', ignore_extensions=True) == [(_FirstFormat, FormatMatch.STRUCTURE_MATCH)]
+    assert seen == [False, True]

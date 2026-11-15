@@ -156,3 +156,24 @@ def test_skip_container_formats(tmp_path: Path) -> None:
     assert rom['raw'].read() == compressed.read_bytes()
     assert Atari2600(archive).path == archive / 'game.a26'
     assert Atari2600(archive, skip_container_formats=('zip',)).path == archive
+
+
+def test_ignore_extensions_flat_rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''FlatROM detection with ignore_extensions=True MUST run heuristic checks and report STRUCTURE_MATCH for headers.'''
+    sms = _sms_rom(tmp_path, 0x8000, b'\0\0')
+    sms_renamed = tmp_path / 'sms_rom.dat'
+    sms_renamed.write_bytes(sms.read_bytes())
+
+    assert SMSModern.file_match(sms, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert SMSModern.file_match(sms_renamed, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+
+    a26_path = tmp_path / 'game.dat'
+    a26_path.write_bytes(bytearray(4096))
+
+    assert Atari2600.file_match(a26_path) == FormatMatch.NO_MATCH
+    assert Atari2600.file_match(a26_path, ignore_extensions=True) == FormatMatch.NO_MATCH
+
+    a26_heuristic_path = tmp_path / 'game2.dat'
+    a26_heuristic_path.write_bytes(bytearray(4096))
+    monkeypatch.setattr(Atari2600, '_heuristic_match', classmethod(lambda cls, file, size: True))
+    assert Atari2600.file_match(a26_heuristic_path, ignore_extensions=True) == FormatMatch.HEURISTIC_MATCH

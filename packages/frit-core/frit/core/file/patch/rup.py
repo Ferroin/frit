@@ -200,7 +200,12 @@ class RUPPatch(
         return matches
 
     @classmethod
-    def _match_format(cls: type[RUPPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[RUPPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         if isinstance(file, Path):
             with file.open('rb') as stream:
                 magic = stream.read(6)
@@ -212,7 +217,8 @@ class RUPPatch(
                 file.file.seek(position)
         if magic != b'NINJA2':
             return FormatMatch.NO_MATCH
-        return FormatMatch.FULL_MATCH if super()._match_format(file) > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
+        ext_match = super()._match_format(file, ignore_extensions=ignore_extensions)
+        return FormatMatch.FULL_MATCH if ext_match > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
 
     @property
     def files(self: Self) -> tuple[RUPFile, ...]:

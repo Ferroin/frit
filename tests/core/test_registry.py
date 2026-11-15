@@ -198,3 +198,56 @@ def test_match_skip_container_formats(tmp_path: Path) -> None:
 
     assert registry.match(fmt, archive.path, skip_container_formats=('zip',)) == FormatMatch.NO_MATCH
     assert _checked(fmt) == [archive.path]
+
+
+def test_archive_candidates_ignore_extensions(tmp_path: Path) -> None:
+    '''When ignore_extensions is True, archive_candidates() MUST include all non-directory members breadth-first.'''
+    registry = ROMAutodetectionRegistry()
+    fmt = _fake('first', frozenset({'.aa'}))
+    registry.register(fmt)
+    archive = _archive(tmp_path / 'set.zip', (
+        'deep/a/game.aa', 'dir/', 'game.zz', 'readme.txt', 'noext', 'patch.IPS', 'deep/game.bb', 'game.aa',
+    ))
+
+    assert registry.archive_candidates(fmt, archive, ignore_extensions=True) == (
+        'game.zz', 'readme.txt', 'noext', 'patch.IPS', 'game.aa', 'deep/game.bb', 'deep/a/game.aa',
+    )
+
+
+def test_scan_archive_ignore_extensions_stops_at_structure_match(tmp_path: Path) -> None:
+    '''When ignore_extensions is True, scan_archive() MUST stop at the first STRUCTURE_MATCH unless first_listed is True.'''
+    registry = ROMAutodetectionRegistry()
+    matches = {'a.bin': FormatMatch.HEURISTIC_MATCH, 'b.bin': FormatMatch.STRUCTURE_MATCH, 'c.bin': FormatMatch.STRUCTURE_MATCH}
+    fmt = _fake('fmt', frozenset({'.aa'}), matches=matches)
+    registry.register(fmt)
+    archive = _archive(tmp_path / 'set.zip', ('deep/a.bin', 'deep/b.bin', 'c.bin'))
+
+    assert registry.scan_archive(fmt, archive, ignore_extensions=True) == ('c.bin', FormatMatch.STRUCTURE_MATCH)
+    assert _checked(fmt) == [archive.path / 'c.bin']
+
+
+def test_match_ignore_extensions(tmp_path: Path) -> None:
+    '''ROMAutodetectionRegistry.match() MUST forward ignore_extensions=True for both archives and plain files.'''
+    registry = ROMAutodetectionRegistry()
+    seen: list[bool] = []
+
+    class _Recording(_Fake):
+        @classmethod
+        def file_match(cls: type[_Recording], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+            seen.append(bool(kwargs.get('ignore_extensions', False)))
+            return super().file_match(file, *args, **kwargs)
+
+    fmt = cast('type[ROM]', type('rec', (_Recording,), {
+        '__slots__': (),
+        'META': _Meta(id='rec', file_extensions=frozenset({'.aa'})),
+        'MATCHES': {'noext': FormatMatch.STRUCTURE_MATCH},
+        'CHECKED': [],
+    }))
+    registry.register(fmt)
+    archive = _archive(tmp_path / 'set.zip', ('noext',))
+    plain = tmp_path / 'noext'
+    plain.write_bytes(b'')
+
+    assert registry.match(fmt, plain, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert registry.match(fmt, archive.path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert seen == [True, True]

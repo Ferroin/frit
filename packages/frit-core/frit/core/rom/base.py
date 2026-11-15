@@ -608,6 +608,7 @@ class ROM(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
         # The extension is determined from the file's node without opening
@@ -622,6 +623,9 @@ class ROM(
             # Archives hold no single file to check. A specific member
             # has to be checked instead, as done by the registry.
             return FormatMatch.UNDETECTABLE
+
+        if ignore_extensions:
+            return FormatMatch.NO_MATCH
 
         name = node.file_name
 

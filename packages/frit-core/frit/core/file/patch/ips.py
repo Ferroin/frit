@@ -401,13 +401,21 @@ class IPSPatch(
         }
 
     @classmethod
-    def _match_format(cls: type[IPSPatch], file: Path | FileObjectInfo) -> FormatMatch:
+    def _match_format(
+        cls: type[IPSPatch],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
         patch_data = read_patch_data(file)
         magic = patch_data[:5]
         eof = patch_data[-3:]
 
         head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
-        ext_match = super()._match_format(file if isinstance(file, Path) else file.path)
+        ext_match = super()._match_format(
+            file if isinstance(file, Path) else file.path,
+            ignore_extensions=ignore_extensions,
+        )
 
         match (head_match, ext_match > FormatMatch.NO_MATCH):
             case (True, True):

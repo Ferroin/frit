@@ -364,6 +364,7 @@ class FlatROM(
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
         skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
         base_match = super()._match_format(
@@ -372,6 +373,7 @@ class FlatROM(
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
             skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
         )
 
         if base_match < FormatMatch.NO_MATCH:
@@ -379,8 +381,9 @@ class FlatROM(
 
         # Without headers there is no internal structure to confirm, so a
         # file whose extension does not match cannot match better than
-        # NO_MATCH, and there is no need to open it.
-        if not cls.META.headers and base_match == FormatMatch.NO_MATCH:
+        # NO_MATCH when extensions are considered, and there is no need to
+        # open it.
+        if not cls.META.headers and base_match == FormatMatch.NO_MATCH and not ignore_extensions:
             return base_match
 
         optional_headers = tuple(filter(lambda x: (not x.META.required), cls.META.headers))

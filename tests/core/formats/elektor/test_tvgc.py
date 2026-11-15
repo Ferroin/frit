@@ -94,7 +94,9 @@ def test_registration() -> None:
 @pytest.mark.parametrize('extension', ('.bin', '.int', '.unrelated'))
 @pytest.mark.parametrize('execution', (0x900, 0x800))
 def test_extension_required(extension: str, execution: int, tmp_path: Path) -> None:
-    '''A one-byte marker MUST NOT identify unrelated file extensions.'''
+    '''A one-byte marker MUST NOT identify unrelated file extensions unless ignore_extensions is True.'''
     path = tmp_path / ('synthetic' + extension)
     path.write_bytes(_program(execution=execution))
+    expected = FormatMatch.STRUCTURE_MATCH if execution == 0x900 else FormatMatch.PARTIAL_STRUCTURE_MATCH
     assert TVGamesComputer.file_match(path) == FormatMatch.NO_MATCH
+    assert TVGamesComputer.file_match(path, ignore_extensions=True) == expected

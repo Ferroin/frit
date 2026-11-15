@@ -216,9 +216,14 @@ class GenericCUE(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
@@ -315,9 +320,14 @@ class GenericCHD(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
@@ -403,9 +413,14 @@ class _GenericFilesystemImage(
         patches: Sequence[str | Path | Patch] = (),
         autopatch: bool = False,
         skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
-        base_match = super()._match_format(file, skip_container_formats=skip_container_formats)
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
 
         if base_match is FormatMatch.UNDETECTABLE:
             return base_match
