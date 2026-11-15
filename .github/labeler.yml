@@ -122,6 +122,13 @@ component/formats/3do:
               - packages/frit-core/frit/core/formats/threedo/**
               - tests/core/formats/threedo/**
 
+component/formats/amstrad:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/amstrad/**
+              - tests/core/formats/amstrad/**
+
 component/formats/apple:
   - any:
       - changed-files:
