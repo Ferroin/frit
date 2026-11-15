@@ -130,3 +130,14 @@ def test_detect_exclude_formats(get_test_data: Callable[[str], Path]) -> None:
     detected = yaml.safe_load(result.output)
     assert nes2 not in detected
     assert 'nintendo-entertainment-system-ines' in detected
+
+
+def test_detect_ignore_extensions(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Detection with --ignore-extensions MUST detect formats by structure regardless of extension.'''
+    renamed = tmp_path / '240pee.dat'
+    renamed.write_bytes(get_test_data('240pee.nes').read_bytes())
+    result = CliRunner().invoke(format_module.detect, ('--ignore-extensions', str(renamed)))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    detected = yaml.safe_load(result.output)
+    assert detected['nintendo-entertainment-system-nes2.0']['match'] == 'STRUCTURE_MATCH'

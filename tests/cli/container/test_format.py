@@ -119,3 +119,12 @@ def test_detect_exclude_unknown_format(zip_file: Path) -> None:
     result = CliRunner().invoke(detect, ('--exclude-container-formats', 'bogus', str(zip_file)))
     assert result.exit_code == 2
     assert 'Unknown container format IDs: bogus' in result.output
+
+
+def test_detect_ignore_extensions(zip_file: Path, tmp_path: Path) -> None:
+    '''Detection with --ignore-extensions MUST detect container formats by structure regardless of extension.'''
+    renamed = tmp_path / 'archive.dat'
+    renamed.write_bytes(zip_file.read_bytes())
+    result = CliRunner().invoke(detect, ('--ignore-extensions', str(renamed)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == {'zip': {'match': 'STRUCTURE_MATCH', 'name': REGISTRY['zip'].META.name}}

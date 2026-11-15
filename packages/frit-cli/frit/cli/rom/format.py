@@ -89,6 +89,10 @@ def format_info(
     '--quiet', is_flag=True, default=False,
     help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
 )
+@click.option(
+    '--ignore-extensions', is_flag=True, default=False,
+    help='Ignore file extensions during format detection.',
+)
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
 @click.argument('ROMFILE', type=click.Path(
@@ -106,6 +110,7 @@ def detect(
     fmt: Sequence[str] = (),
     include_all: bool = False,
     quiet: bool = False,
+    ignore_extensions: bool = False,
     exclude_rom_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
 ) -> None:
@@ -119,6 +124,7 @@ def detect(
             skip_formats=exclude_rom_formats,
             skip_container_formats=exclude_container_formats,
             return_all=include_all,
+            ignore_extensions=ignore_extensions,
         )
     except (OSError, IOError) as e:
         ctx.fail(f'{e.filename}: {e.strerror}')

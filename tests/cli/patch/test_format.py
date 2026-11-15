@@ -75,6 +75,15 @@ def test_detect_all(ips_file: Path) -> None:
     assert set(yaml.safe_load(result.output)) == {'ips', 'ups'}
 
 
+def test_detect_ignore_extensions(ips_file: Path, tmp_path: Path) -> None:
+    '''Detection with --ignore-extensions MUST detect patch formats by structure regardless of extension.'''
+    renamed = tmp_path / 'patch.dat'
+    renamed.write_bytes(ips_file.read_bytes())
+    result = CliRunner().invoke(detect, ('--ignore-extensions', str(renamed)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == {'ips': {'match': 'STRUCTURE_MATCH', 'name': REGISTRY['ips'].META.name}}
+
+
 @pytest.mark.parametrize('quiet', (False, True))
 def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Detection MUST fail with the autodetection-failed status when no format is detected.'''

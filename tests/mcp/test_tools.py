@@ -137,6 +137,13 @@ def test_rom_format_detect() -> None:
     )['result']
     assert res_unknown == {}
 
+    res_ignore_ext = tools['rom_format_detect'](
+        data=rom_data,
+        filename='game.dat',
+        ignore_extensions=True,
+    )['result']
+    assert res_ignore_ext['atari-lynx-lnx']['match'] == 'STRUCTURE_MATCH'
+
 
 def test_rom_info_dump() -> None:
     '''rom_info_dump MUST dump metadata with sanitized paths and reject invalid requests.'''
@@ -191,6 +198,13 @@ def test_patch_format_detect() -> None:
         exclude_patch_formats=['ips'],
     )['result']
     assert 'ips' not in res_excluded
+
+    res_ignore_ext = tools['patch_format_detect'](
+        data=patch_data,
+        filename='patch.dat',
+        ignore_extensions=True,
+    )['result']
+    assert res_ignore_ext['ips']['match'] == 'STRUCTURE_MATCH'
 
 
 def test_patch_info() -> None:
@@ -248,6 +262,13 @@ def test_container_format_detect() -> None:
         exclude_container_formats=['zip'],
     )['result']
     assert 'zip' not in res_excluded
+
+    res_ignore_ext = tools['container_format_detect'](
+        data=container_data,
+        filename='test.dat',
+        ignore_extensions=True,
+    )['result']
+    assert res_ignore_ext['zip']['match'] == 'STRUCTURE_MATCH'
 
 
 def test_container_info() -> None:

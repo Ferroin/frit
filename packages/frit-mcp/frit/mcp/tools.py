@@ -112,6 +112,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         filename: str,
         formats: list[str] | None = None,
         include_all: bool = False,
+        ignore_extensions: bool = False,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
     ) -> dict[str, Any]:
@@ -130,6 +131,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                     skip_formats=skip_rom,
                     skip_container_formats=skip_container,
                     return_all=include_all,
+                    ignore_extensions=ignore_extensions,
                 )
             except (OSError, IOError) as e:
                 raise ToolError(f'Failed to open file {filename}: {e}') from e
@@ -211,6 +213,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         filename: str,
         formats: list[str] | None = None,
         include_all: bool = False,
+        ignore_extensions: bool = False,
         exclude_patch_formats: list[str] | None = None,
     ) -> dict[str, Any]:
         '''Run patch format autodetection on submitted file data.
@@ -226,6 +229,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                     formats=fmt_seq,
                     skip_formats=skip_patch,
                     return_all=include_all,
+                    ignore_extensions=ignore_extensions,
                 )
             except (OSError, IOError) as e:
                 raise ToolError(f'Failed to open file {filename}: {e}') from e
@@ -299,6 +303,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         filename: str,
         formats: list[str] | None = None,
         include_all: bool = False,
+        ignore_extensions: bool = False,
         exclude_container_formats: list[str] | None = None,
     ) -> dict[str, Any]:
         '''Run container format autodetection on submitted file data.
@@ -314,6 +319,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                     formats=fmt_seq,
                     skip_formats=skip_container,
                     return_all=include_all,
+                    ignore_extensions=ignore_extensions,
                 )
             except (OSError, IOError) as e:
                 raise ToolError(f'Failed to open file {filename}: {e}') from e

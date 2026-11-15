@@ -85,6 +85,10 @@ def format_info(
     '--quiet', is_flag=True, default=False,
     help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
 )
+@click.option(
+    '--ignore-extensions', is_flag=True, default=False,
+    help='Ignore file extensions during format detection.',
+)
 @EXCLUDE_PATCH_FORMATS
 @click.argument('PATCHFILE', type=click.Path(
     exists=True,
@@ -101,6 +105,7 @@ def detect(
     fmt: Sequence[str] = (),
     include_all: bool = False,
     quiet: bool = False,
+    ignore_extensions: bool = False,
     exclude_patch_formats: Sequence[str] = (),
 ) -> None:
     '''Run format patch autodetection.
@@ -116,6 +121,7 @@ def detect(
             formats=fmt,
             skip_formats=exclude_patch_formats,
             return_all=include_all,
+            ignore_extensions=ignore_extensions,
         )
     except (OSError, IOError) as e:
         ctx.fail(f'{e.filename}: {e.strerror}')
