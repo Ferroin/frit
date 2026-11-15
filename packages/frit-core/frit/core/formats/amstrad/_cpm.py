@@ -1,32 +1,36 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Read-only CP/M 2.2 filesystems in the formats used by AMSDOS on the Amstrad CPC.
+'''Read-only CP/M 2.2 and CP/M Plus filesystems in the formats used by Amstrad computers.
 
-   The filesystem is read from a stream of 512-byte sectors, track by track, after the
-   reserved tracks. Blocks are 1024 bytes, and the first two blocks hold the 64 directory
-   entries. With fewer than 256 blocks, each directory entry describes one logical extent
-   of up to 16 blocks (16 KiB).
+   The filesystem is read from a stream of sectors in logical track order, after the
+   reserved tracks, as described by a CPMGeometry. The directory occupies the first blocks
+   of the data area. When the disk has more than 256 blocks, each directory entry holds
+   eight 16-bit block numbers instead of sixteen 8-bit ones.
 
    A directory entry is 32 bytes: the user number (E5 for deleted entries), an 8-byte name
    and 3-byte extension whose high bits are attribute flags (read-only, system, and archived
-   on the extension bytes), the extent number low byte EX, S1, the extent number high byte
-   S2, the number of 128-byte records in the extent RC, and 16 one-byte block numbers.
-   Entries with user numbers above 15, such as disk labels, are ignored.
+   on the extension bytes), the extent number low bits EX, S1, the extent number high bits
+   S2, the number of 128-byte records RC in the last logical extent described by the entry,
+   and the block numbers. Entries with user numbers above 15, such as disk labels and date
+   stamps, are ignored.
 
-   Files consist of the blocks of their extents in extent order, truncated to the number of
-   records given by the RC fields. They are named NAME.EXT, prefixed with `N:` for user
-   numbers N other than 0. AMSDOS headers, if present, are left in the file data.'''
+   Files consist of the blocks of their entries in extent order. Their size is that of all
+   logical extents before the highest one (16 KiB each) plus the records of the entry with
+   the highest extent number. They are named NAME.EXT, prefixed with `N:` for user numbers
+   N other than 0. AMSDOS and +3DOS headers, if present, are left in the file data.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'dataclasses',
     'frit.core.rom._filesystem',
     'frit.core.rom.base',
     'frit.core.types.frozen',
     'typing',
 )
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ...rom._filesystem import _Extent, _FilesystemFile, _Stream
@@ -40,20 +44,26 @@ if TYPE_CHECKING:
     from ...rom.base import ROMFSDir, ROMFSFile
     from ...types.file import ROBinary
 
-SECTOR_SIZE: Final = 0x200
-BLOCK_SIZE: Final = 0x400
-_DIRECTORY_BLOCKS: Final = 2
 _ENTRY_SIZE: Final = 0x20
 _RECORD: Final = 0x80
-_EXTENT_RECORDS: Final = 0x80
+_EXTENT: Final = 0x4000
 
-# Formats by the record number of the first sector of a track:
-# (name, reserved tracks, sectors per track).
-FORMATS: Final = frozendict({
-    0xc1: ('Data', 0, 9),
-    0x41: ('System', 2, 9),
-    0x01: ('IBM', 1, 8),
-})
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CPMGeometry:
+    '''The layout of a CP/M disk.
+
+       `tracks` is the total number of logical tracks (over all sides), `sectors` the number
+       of sectors per track, `sector_size` their size, `reserved` the number of reserved
+       tracks, `block_size` the allocation block size, and `directory_blocks` the number of
+       blocks holding the directory.'''
+    name: str
+    tracks: int
+    sectors: int
+    sector_size: int = 0x200
+    reserved: int = 0
+    block_size: int = 0x400
+    directory_blocks: int = 2
 
 
 class CPMFile(_FilesystemFile['CPMImage']):
@@ -89,23 +99,25 @@ class CPMFile(_FilesystemFile['CPMImage']):
 
 
 class CPMImage(_Stream, ROMFSImage):
-    '''A CP/M filesystem over a stream of 512-byte sectors.
+    '''A CP/M filesystem over a stream of sectors in logical track order.
 
-       `reserved` is the number of reserved tracks, and `sectors` the number of sectors per
-       track. Raises ValueError if the image is too small for its directory, or if the
-       directory refers to blocks outside the disk.'''
-    __slots__ = ('_data', '_blocks', '_children_map', '_format')
+       Raises ValueError if the image is too small for its directory, or if the directory
+       refers to blocks outside the disk.'''
+    __slots__ = ('_geometry', '_data', '_blocks', '_wide', '_children_map')
 
     FORMAT: ClassVar[str] = 'CP/M'
 
-    def __init__(self: Self, source: ROBinary, *, reserved: int, sectors: int, tracks: int, name: str = '') -> None:
+    def __init__(self: Self, source: ROBinary, geometry: CPMGeometry, *, name: str = '') -> None:
         size = source.seek(0, 2)
         super().__init__(source, (_Extent(start=0, size=size),), name)
-        self._data = reserved * sectors * SECTOR_SIZE
-        self._blocks = min((tracks - reserved) * sectors * SECTOR_SIZE, size - self._data) // BLOCK_SIZE
-        if self._blocks < _DIRECTORY_BLOCKS or self._blocks > 0x100:
+        self._geometry = geometry
+        self._data = geometry.reserved * geometry.sectors * geometry.sector_size
+        data_size = (geometry.tracks - geometry.reserved) * geometry.sectors * geometry.sector_size
+        self._blocks = min(data_size, size - self._data) // geometry.block_size
+        if self._blocks <= geometry.directory_blocks or self._blocks > 0x10000:
             raise ValueError('Unsupported CP/M disk size')
-        self._children_map = self._scan(self._at(self._data, _DIRECTORY_BLOCKS * BLOCK_SIZE))
+        self._wide = self._blocks > 0x100
+        self._children_map = self._scan(self._at(self._data, geometry.directory_blocks * geometry.block_size))
 
     @property
     def fs_image(self: Self) -> Self:
@@ -116,9 +128,19 @@ class CPMImage(_Stream, ROMFSImage):
         return self._children_map
 
     @property
+    def geometry(self: Self) -> CPMGeometry:
+        '''The layout of the disk.'''
+        return self._geometry
+
+    @property
     def blocks(self: Self) -> int:
         '''The number of blocks in the data area.'''
         return self._blocks
+
+    def _pointers(self: Self, entry: bytes) -> list[int]:
+        if self._wide:
+            return [int.from_bytes(entry[i:i + 2], 'little') for i in range(0x10, 0x20, 2)]
+        return list(entry[0x10:0x20])
 
     def _scan(self: Self, directory: bytes) -> frozendict[str, ROMFSDir | ROMFSFile]:
         files: dict[tuple[int, bytes], list[bytes]] = {}
@@ -128,22 +150,24 @@ class CPMImage(_Stream, ROMFSImage):
                 continue
             files.setdefault((entry[0], bytes(c & 0x7f for c in entry[1:0xc])), []).append(entry)
         children: dict[str, ROMFSDir | ROMFSFile] = {}
+        block_size = self._geometry.block_size
         for (user, raw), entries in files.items():
             entries.sort(key=lambda e: (e[0xe] << 5) | (e[0xc] & 0x1f))
             stem, extension = raw[:8].decode('latin-1').rstrip(' '), raw[8:].decode('latin-1').rstrip(' ')
             name = f'{stem}.{extension}' if extension else stem
             if user:
                 name = f'{user}:{name}'
+            last = entries[-1]
+            remaining = ((last[0xe] << 5) | (last[0xc] & 0x1f)) * _EXTENT + min(last[0xf], 0x80) * _RECORD
             extents: list[_Extent] = []
-            remaining = sum(min(e[0xf], _EXTENT_RECORDS) * _RECORD for e in entries)
             for entry in entries:
-                for block in entry[0x10:0x20]:
+                for block in self._pointers(entry):
                     if not block or not remaining:
                         continue
                     if block >= self._blocks:
                         raise ValueError('CP/M block outside disk')
-                    count = min(BLOCK_SIZE, remaining)
-                    start = self._data + block * BLOCK_SIZE
+                    count = min(block_size, remaining)
+                    start = self._data + block * block_size
                     if extents and extents[-1].start is not None and extents[-1].start + extents[-1].size == start:
                         extents[-1] = _Extent(start=extents[-1].start, size=extents[-1].size + count)
                     else:

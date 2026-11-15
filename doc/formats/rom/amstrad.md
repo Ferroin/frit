@@ -8,8 +8,10 @@
 - **File Extensions**: `.dsk`
 - **Format ID**: `amstrad-cpc-dsk`
 
-Images must start with the `MV - CPC` disk information block. Tracks and sectors are parsed. CP/M filesystems in the AMSDOS data, system, and IBM
-formats are parsed from the first side, chosen by the sector numbers of the first track; AMSDOS file headers are left in file data.
+Images must start with the `MV - CPC` disk information block. Tracks and sectors are parsed. CP/M filesystems are parsed in the AMSDOS data and
+system formats, the IBM format, and the PCW / Spectrum +3 formats described by the disk specification in the first sector (or its 173 KiB
+default), including double-sided disks in either side order and disks with 16-bit block numbers. AMSDOS and +3DOS file headers are left in
+file data. Disks in other formats, and CP/M Plus date stamps and disk labels, are not parsed.
 
 ## Amstrad CPC disk image in extended DSK format
 

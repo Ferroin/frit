@@ -65,14 +65,24 @@ class DSKImage:
     sides: int
     track_map: frozendict[tuple[int, int], tuple[DSKSector, ...]]
 
-    def stream(self, source: ROBinary, *, side: int, first: int, sectors: int, sector_size: int) -> _Stream:
-        '''Present the sectors with records `first` to `first + sectors - 1` of each track on a side as a stream.
+    def stream(self, source: ROBinary, *, sidedness: int, first: int, sectors: int, sector_size: int) -> _Stream:
+        '''Present the sectors with records `first` to `first + sectors - 1` of each track as a stream in logical track order.
 
-           Missing sectors, and data beyond the data recorded for a sector, read as zeros.'''
+           `sidedness` gives the order of the tracks: 0 for side 0 only, 1 for alternating sides
+           (cylinder 0 side 0, cylinder 0 side 1, cylinder 1 side 0, ...), and 2 for all of
+           side 0 followed by side 1 in reverse (up and over). Missing tracks and sectors, and
+           data beyond the data recorded for a sector, read as zeros.'''
+        match sidedness:
+            case 0:
+                order = [(track, 0) for track in range(self.tracks)]
+            case 1:
+                order = [(track, side) for track in range(self.tracks) for side in (0, 1)]
+            case _:
+                order = [(track, 0) for track in range(self.tracks)] + [(track, 1) for track in reversed(range(self.tracks))]
         extents = []
-        for track in range(self.tracks):
+        for key in order:
             by_record: dict[int, DSKSector] = {}
-            for sector in self.track_map.get((track, side), ()):
+            for sector in self.track_map.get(key, ()):
                 by_record.setdefault(sector.record, sector)
             for record in range(first, first + sectors):
                 found = by_record.get(record)

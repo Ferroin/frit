@@ -8,7 +8,10 @@
    The CP/M directory follows the CP/M 2.2 Alteration Guide (directory entry format), and
    the AMSDOS data, system, and IBM formats the Amstrad CPC 6128 manual (sector numbers
    C1-C9, 41-49, and 01-08, with 0, 2, and 1 reserved tracks), as summarized at
-   https://www.cpcwiki.eu/index.php/Disk_structure.'''
+   https://www.cpcwiki.eu/index.php/Disk_structure. The PCW / Spectrum +3 disk
+   specification, its sidedness values, and the 173 KiB default format follow John Elliott's
+   "Amstrad disc formats" (https://www.seasip.info/Cpm/amsform.html), and 16-bit block
+   numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY
-from frit.core.formats.amstrad._cpm import CPMFile, CPMImage
+from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
 from frit.core.formats.amstrad._dsk import read_dsk
 from frit.core.formats.amstrad.cpc import CPCDSK, CPCExtendedDSK
 from frit.core.rom.magnetic import MagneticMedia
@@ -81,9 +84,28 @@ def dsk(tracks: Sequence[Track | None], *, sides: int = 1, extended: bool = Fals
     return bytes(header) + b''.join(blocks)
 
 
-def entry(user: int, name: str, ext: str, extent: int, records: int, blocks: Sequence[int], *, flags: tuple[int, int, int] = (0, 0, 0)) -> bytes:
+def entry(user: int, name: str, ext: str, extent: int, records: int, blocks: Sequence[int], *, flags: tuple[int, int, int] = (0, 0, 0),
+          wide: bool = False) -> bytes:
     raw = name.encode('ascii').ljust(8) + bytes(c | (f << 7) for c, f in zip(ext.encode('ascii').ljust(3), flags))
-    return bytes((user,)) + raw + bytes((extent & 0x1f, 0, extent >> 5, records)) + bytes(blocks).ljust(16, b'\0')
+    pointers = b''.join(b.to_bytes(2, 'little') for b in blocks) if wide else bytes(blocks)
+    return bytes((user,)) + raw + bytes((extent & 0x1f, 0, extent >> 5, records)) + pointers.ljust(16, b'\0')
+
+
+def layout(logical: bytes, *, cylinders: int, sides: int, sidedness: int, sectors: int, first: int, size: int = SECTOR) -> list[Track]:
+    '''Split a logical image into DSK tracks (cylinder by cylinder, side by side) in the order given by the sidedness.'''
+    match sidedness:
+        case 0:
+            order = [(c, 0) for c in range(cylinders)]
+        case 1:
+            order = [(c, h) for c in range(cylinders) for h in (0, 1)]
+        case _:
+            order = [(c, 0) for c in range(cylinders)] + [(c, 1) for c in reversed(range(cylinders))]
+    track_size = sectors * size
+    by_key = {key: logical[i * track_size:(i + 1) * track_size].ljust(track_size, b'\0') for i, key in enumerate(order)}
+    return [
+        [(first + r, by_key.get((c, h), bytes(track_size))[r * size:(r + 1) * size]) for r in range(sectors)]
+        for c in range(cylinders) for h in range(sides)
+    ]
 
 
 def cpm_disk(entries: Sequence[bytes], data: dict[int, bytes], *, first: int = 0xc1, reserved: int = 0, sectors: int = 9,
@@ -182,15 +204,92 @@ def test_block_outside_disk() -> None:
     image = dsk(tracks)
     parsed = read_dsk(BytesIO(image))
     with pytest.raises(ValueError):
-        CPMImage(parsed.stream(BytesIO(image), side=0, first=0xc1, sectors=9, sector_size=SECTOR), reserved=0, sectors=9, tracks=40)
+        CPMImage(parsed.stream(BytesIO(image), sidedness=0, first=0xc1, sectors=9, sector_size=SECTOR), CPMGeometry(name='', tracks=40, sectors=9))
 
 
 def test_unsupported_size() -> None:
-    '''Disks too small for a directory, or with too many blocks for one-byte block numbers, MUST be rejected.'''
+    '''Disks too small for their directory, or with more blocks than 16-bit block numbers can address, MUST be rejected.'''
     with pytest.raises(ValueError):
-        CPMImage(BytesIO(bytes(BLOCK)), reserved=0, sectors=9, tracks=1)
+        CPMImage(BytesIO(bytes(2 * BLOCK)), CPMGeometry(name='', tracks=1, sectors=4))
     with pytest.raises(ValueError):
-        CPMImage(BytesIO(bytes(0x50000)), reserved=0, sectors=18, tracks=80)
+        CPMImage(_Huge(), CPMGeometry(name='', tracks=0x8000, sectors=9, block_size=0x80))
+
+
+class _Huge:
+    '''A stream reporting a size large enough for more than 65536 blocks.'''
+    __slots__ = ()
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        return 0x80 * 0x10001 if whence == 2 else offset
+
+    def read(self, size: int = -1) -> bytes:
+        return bytes(max(size, 0))
+
+    def tell(self) -> int:
+        return 0
+
+
+def _pcw(spec: bytes, entries: Sequence[bytes], data: dict[int, bytes], *, cylinders: int, sides: int, sidedness: int, sectors: int = 9,
+         reserved: int = 1, block: int = BLOCK, directory: int = 2) -> bytes:
+    logical = bytearray((cylinders * (2 if sidedness else 1)) * sectors * SECTOR)
+    base = reserved * sectors * SECTOR
+    logical[:len(spec)] = spec
+    logical[base:base + directory * block] = b''.join(entries).ljust(directory * block, b'\xe5')
+    for number, content in data.items():
+        logical[base + number * block:base + number * block + len(content)] = content
+    return dsk(layout(bytes(logical), cylinders=cylinders, sides=sides, sidedness=sidedness, sectors=sectors, first=1), sides=sides, extended=True)
+
+
+def _spec(fmt: int, sidedness: int, tracks: int, *, sectors: int = 9, shift: int = 2, reserved: int = 1, block_shift: int = 3,
+          directory: int = 2) -> bytes:
+    return bytes((fmt, sidedness, tracks, sectors, shift, reserved, block_shift, directory, 0x2a, 0x52)) + bytes(6)
+
+
+@pytest.mark.parametrize('sidedness', (1, 2))
+def test_pcw_double_sided(sidedness: int, tmp_path: Path) -> None:
+    '''Double-sided PCW disks MUST be read in the side order of their specification, with 16-bit block numbers above 256 blocks.'''
+    spec = _spec(3, sidedness, 80, block_shift=4, directory=4)
+    blocks = list(range(4, 12))
+    content = {b: bytes([b & 0xff]) * 0x800 for b in [*blocks, 350]}
+    entries = (entry(0, 'BIG', 'DAT', 1, 0x10, [350], wide=True), entry(0, 'BIG', 'DAT', 0, 0x80, blocks, wide=True))
+    path = _write(tmp_path, _pcw(spec, entries, content, cylinders=80, sides=2, sidedness=sidedness, block=0x800, directory=4))
+    rom = CPCExtendedDSK(path)
+    assert isinstance(rom.filesystem, CPMImage)
+    assert (rom.filesystem.blocks, rom.filesystem.geometry.block_size, rom.info['filesystem']) == (357, 0x800, 'CP/M (PCW/+3 format)')
+    big = _read(rom.filesystem, 'BIG.DAT')
+    assert big.size == 0x4000 + 0x10 * 0x80
+    assert big.read() == b''.join(bytes([b & 0xff]) * 0x800 for b in [*blocks, 350])[:big.size]
+
+
+def test_pcw_default_format(tmp_path: Path) -> None:
+    '''Disks whose specification is filled with E5 MUST use the 173 KiB single-sided format.'''
+    path = _write(tmp_path, _pcw(b'\xe5' * 16, (entry(0, 'F', '', 0, 1, [2]),), {2: b'pcw'}, cylinders=40, sides=1, sidedness=0))
+    rom = CPCExtendedDSK(path)
+    assert _read(rom.filesystem, 'F').read() == b'pcw'.ljust(128, b'\0')
+    assert rom.filesystem is not None and rom.filesystem.geometry.name == 'PCW/+3'
+
+
+@pytest.mark.parametrize('spec, sides', (
+    (_spec(1, 0, 40), 1),
+    (_spec(0, 3, 40), 1),
+    (_spec(0, 0, 0), 1),
+    (_spec(0, 0, 40, sectors=0), 1),
+    (_spec(0, 0, 40, shift=4), 1),
+    (_spec(0, 0, 40, block_shift=2), 1),
+    (_spec(0, 0, 40, block_shift=8), 1),
+    (_spec(0, 0, 40, directory=0), 1),
+    (_spec(3, 1, 40), 1),
+))
+def test_pcw_invalid_spec(spec: bytes, sides: int, tmp_path: Path) -> None:
+    '''Invalid specifications, and double-sided ones on single-sided images, MUST leave 9-sector disks without a filesystem.'''
+    rom = CPCExtendedDSK(_write(tmp_path, _pcw(spec, (), {}, cylinders=40, sides=sides, sidedness=0)))
+    assert rom.filesystem is None
+
+
+def test_no_first_sector(tmp_path: Path) -> None:
+    '''Disks without sectors on their first track MUST have no filesystem.'''
+    rom = CPCExtendedDSK(_write(tmp_path, dsk([[], [(1, bytes(SECTOR))]], extended=True)))
+    assert rom.filesystem is None
 
 
 @pytest.mark.parametrize('mutate', ('magic', 'geometry', 'track', 'sectors', 'outside', 'sector', 'short'))
