@@ -34,6 +34,7 @@ __lazy_modules__: Final = (
     'pytest',
     'shutil',
     'tests.core.formats.sega.conftest',
+    'tests.core.rom.chd.builder',
     'typing',
     'zipfile',
     'zlib',
@@ -51,7 +52,8 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.formats.sega import DREAMCAST, SATURN, DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI
+from frit.core.formats.sega import (DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, SATURN,
+                                    DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
 from frit.core.formats.sega.dreamcast import (LibRetroDreamcastSerial, RADreamcastHash, libretro_serial,
                                               parse_device_information, parse_system_id, retroachievements_hash)
 from frit.core.registry import FORMAT_REGISTRY
@@ -63,6 +65,7 @@ from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sega.conftest import (AUDIO_SECTORS, BLOCK, BOOT_DATA, HIGH_DENSITY_LBA, RAW_SECTOR, WARNING_DATA, DreamcastSystemID,
                                               GDTrack, SaturnSystemID, build_track, directory_records, dreamcast_boot_sector,
                                               dreamcast_checksum, dreamcast_tracks, raw_sector, saturn_boot_sector, volume_sectors)
+from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -573,3 +576,91 @@ def test_filesystem_numbering(write_gdi: GDWriter, missing_track: int) -> None:
     rom = DreamcastGDI(write_gdi(tracks))
     assert rom['fs0'] is rom['track03' if missing_track == 0 else 'track01']
     assert 'fs1' not in rom
+
+
+def test_mil_cd_metadata() -> None:
+    for fmt in (MILCDCUE, MILCDCHD, MILCDISO):
+        assert fmt.META.priority == 400
+        assert fmt.META.fallback is False
+        assert fmt.META.platform == 'Sega Dreamcast'
+        assert fmt in MIL_CD.formats
+
+
+def _mil_cd_chd(audio: bytes, boot_raw: bytes) -> bytes:
+    audio_frames = len(audio) // RAW_SECTOR
+    data_frames = len(boot_raw) // RAW_SECTOR
+    contents = bytearray()
+    for frame in range(audio_frames):
+        contents += audio[frame * RAW_SECTOR:(frame + 1) * RAW_SECTOR] + bytes(96)
+    contents += bytes(-audio_frames % 4 * 2448)
+    for frame in range(data_frames):
+        contents += boot_raw[frame * RAW_SECTOR:(frame + 1) * RAW_SECTOR] + bytes(96)
+    contents += bytes(-data_frames % 4 * 2448)
+    hunk = max(2448, len(contents))
+    padded = bytes(contents).ljust(hunk, b'\0')
+    return build_v5(
+        hunk_bytes=hunk,
+        unit_bytes=2448,
+        codecs=(b'zlib',),
+        symbols=(0,),
+        hunks=(V5Hunk(code=0, data=deflate(padded), plain=padded),),
+        logical_bytes=len(contents),
+        metadata=[cht2(1, 'AUDIO', audio_frames), cht2(2, 'MODE1_RAW', data_frames)],
+    )
+
+
+def test_mil_cd_cue_chd_iso(tmp_path: Path, write_disc: DiscWriter) -> None:
+    tracks = dreamcast_tracks(filesystem=False)
+    audio = bytes(4 * RAW_SECTOR)
+    boot_data = tracks[2].data
+    cooked = b''.join(boot_data[off + 0x10:off + 0x10 + 2048] for off in range(0, len(boot_data), RAW_SECTOR))
+
+    cue_path = write_disc([('AUDIO', audio), ('MODE1/2352', boot_data)], name='milcd', separate=True)
+    chd_path = tmp_path / 'milcd.chd'
+    chd_path.write_bytes(_mil_cd_chd(audio, boot_data))
+    iso_path = tmp_path / 'milcd.iso'
+    iso_path.write_bytes(cooked)
+
+    for path, fmt in ((cue_path, MILCDCUE), (chd_path, MILCDCHD), (iso_path, MILCDISO)):
+        assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+        with open_file(path) as opened:
+            assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
+
+        rom = fmt(path)
+        assert rom.media is OpticalMedia.CD
+        assert rom.serial == SYSTEM_ID['product_number']
+        assert rom.area_symbols == SYSTEM_ID['area_symbols']
+        assert rom.info['system_id'] == SYSTEM_ID
+        assert rom.hashes['sha1']
+        assert rom.filesystem is None
+        assert rom.disc_regions['whole_disc'] == tuple(rom[f'track{n:02}'] for n in range(1, 2 if fmt is MILCDISO else 3))
+        # MIL-CD priority (400) takes precedence over Enhanced CD (500).
+        assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+
+def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -> None:
+    tracks = dreamcast_tracks(filesystem=True)
+    audio = bytes(4 * RAW_SECTOR)
+    cue_path = write_disc([('AUDIO', audio), ('MODE1/2352', tracks[0].data)], name='milcd-fs', separate=False)
+    rom = MILCDCUE(cue_path)
+    assert rom.filesystem is not None
+    assert rom['fs0'] is rom['track02']
+
+    # Non-data last track rejected
+    bad_cue = write_disc([('AUDIO', audio), ('AUDIO', audio)], name='bad')
+    assert MILCDCUE.file_match(bad_cue) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        MILCDCUE(bad_cue)
+
+    # Non-audio track before last track rejected
+    bad_order = write_disc([('MODE1/2352', tracks[2].data), ('MODE1/2352', tracks[2].data)], name='bad-order')
+    assert MILCDCUE.file_match(bad_order) is FormatMatch.BAD_STRUCTURE
+
+    # Undetectable archive and base-class _load
+    archive = tmp_path / 'empty.zip'
+    with ZipFile(archive, 'w') as zf:
+        zf.writestr('readme.txt', b'not a disc')
+    assert MILCDCUE.file_match(archive) is FormatMatch.UNDETECTABLE
+    assert MILCDISO.file_match(archive) is FormatMatch.UNDETECTABLE
+    with pytest.raises(NotImplementedError), open_file(cue_path) as opened:
+        MILCDDisc._load(opened)

@@ -153,6 +153,9 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-bincue-format) | ✔ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in CHD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-chd-format) | ✔ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in ISO format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-iso-format) | ✔ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✔ | ❌ |

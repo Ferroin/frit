@@ -52,9 +52,9 @@ from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...rom.fs.iso9660 import ISO9660Image
-from ...rom.hash import DeferredHash
+from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.optical import (CD_USER_DATA_SIZE, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_gdi)
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_gdi, load_iso)
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
@@ -77,9 +77,16 @@ PLATFORM: Final = 'Sega Dreamcast'
 _HARDWARE_IDENTIFIER: Final = b'SEGA SEGAKATANA '
 _SYSTEM_ID_SIZE: Final = 0x100
 _BOOT_TRACK: Final = 3
+_MIL_CD_PRIORITY: Final = 400
 
 # Track types able to hold Mode 1 data.
 _DATA_TRACK_TYPES: Final = frozenset((CUETrackType.MODE1_2048, CUETrackType.MODE1_2352))
+_MIL_CD_DATA_TRACK_TYPES: Final = _DATA_TRACK_TYPES | frozenset((
+    CUETrackType.MODE2_2048,
+    CUETrackType.MODE2_2324,
+    CUETrackType.MODE2_2336,
+    CUETrackType.MODE2_2352,
+))
 
 # System ID layout from the IP0000.BIN description: the name, offset, and size of each field.
 _SYSTEM_ID_FIELDS: Final = (
@@ -477,8 +484,61 @@ class LibRetroDreamcastSerial(
         return self.__value
 
 
+class _DreamcastSystemIDBase(OpticalROM, meta=_OpticalROMMeta, base=True):
+    '''Shared system ID metadata properties for Dreamcast GD-ROM and MIL-CD formats.'''
+    __slots__ = ()
+
+    @property
+    def _system_id_fields(self: Self) -> frozendict[str, str]:
+        raise NotImplementedError
+
+    @property
+    def serial(self: Self) -> str | None:
+        '''The product number from the system ID, or None if it is empty.'''
+        return self._system_id_fields['product_number'] or None
+
+    @property
+    def version(self: Self) -> str | None:
+        '''The product version from the system ID, such as `V1.000`, or None if it is empty.'''
+        return self._system_id_fields['version'] or None
+
+    @property
+    def area_symbols(self: Self) -> str:
+        '''The area symbols of the regions the system ID declares compatibility with, such as `JUE`.'''
+        return self._system_id_fields['area_symbols']
+
+    @property
+    def boot_file(self: Self) -> str | None:
+        '''The name of the boot file from the system ID, such as `1ST_READ.BIN`, or None if it is empty.'''
+        return self._system_id_fields['boot_file'] or None
+
+    @property
+    def disc_number(self: Self) -> tuple[int, int] | None:
+        '''The disc number and number of discs in the set, as for parse_device_information().'''
+        return parse_device_information(self._system_id_fields['device_information'])
+
+    @property
+    def system_id(self: Self) -> frozendict[str, str]:
+        '''The parsed system ID, as for parse_system_id().'''
+        return self._system_id_fields
+
+    @property
+    def info(self: Self) -> InfoDict:
+        disc_number = self.disc_number
+
+        # Mappings are invariant in their key type, so this is not recognized as frozendict[str | int, InfoProp].
+        return super().info | {
+            'version': self.version,
+            'area_symbols': self.area_symbols,
+            'disc_number': None if disc_number is None else disc_number[0],
+            'disc_count': None if disc_number is None else disc_number[1],
+            'boot_file': self.boot_file,
+            'system_id': cast('InfoProp', self.system_id),
+        }
+
+
 class DreamcastDisc(
-    OpticalROM,
+    _DreamcastSystemIDBase,
     meta=_OpticalROMMeta,
     base=True,
 ):
@@ -602,33 +662,7 @@ class DreamcastDisc(
         return self.__disc.filesystem
 
     @property
-    def serial(self: Self) -> str | None:
-        '''The product number from the system ID, or None if it is empty.'''
-        return self.__disc.system_id['product_number'] or None
-
-    @property
-    def version(self: Self) -> str | None:
-        '''The product version from the system ID, such as `V1.000`, or None if it is empty.'''
-        return self.__disc.system_id['version'] or None
-
-    @property
-    def area_symbols(self: Self) -> str:
-        '''The area symbols of the regions the system ID declares compatibility with, such as `JUE`.'''
-        return self.__disc.system_id['area_symbols']
-
-    @property
-    def boot_file(self: Self) -> str | None:
-        '''The name of the boot file from the system ID, such as `1ST_READ.BIN`, or None if it is empty.'''
-        return self.__disc.system_id['boot_file'] or None
-
-    @property
-    def disc_number(self: Self) -> tuple[int, int] | None:
-        '''The disc number and number of discs in the set, as for parse_device_information().'''
-        return parse_device_information(self.__disc.system_id['device_information'])
-
-    @property
-    def system_id(self: Self) -> frozendict[str, str]:
-        '''The parsed system ID, as for parse_system_id().'''
+    def _system_id_fields(self: Self) -> frozendict[str, str]:
         return self.__disc.system_id
 
     @property
@@ -638,20 +672,6 @@ class DreamcastDisc(
             'single_density': self._region(lambda lba: lba < HIGH_DENSITY_LBA),
             'high_density': self._region(lambda lba: lba >= HIGH_DENSITY_LBA),
         })
-
-    @property
-    def info(self: Self) -> InfoDict:
-        disc_number = self.disc_number
-
-        # Mappings are invariant in their key type, so this is not recognized as frozendict[str | int, InfoProp].
-        return super().info | {
-            'version': self.version,
-            'area_symbols': self.area_symbols,
-            'disc_number': None if disc_number is None else disc_number[0],
-            'disc_count': None if disc_number is None else disc_number[1],
-            'boot_file': self.boot_file,
-            'system_id': cast('InfoProp', self.system_id),
-        }
 
 
 class DreamcastGDI(
@@ -756,5 +776,189 @@ DREAMCAST: Final = CompoundROMFormat(
         DreamcastGDI,
         DreamcastCUE,
         DreamcastCHD,
+    ),
+)
+
+
+def _analyze_mil_cd(source: DiscSource) -> tuple[frozendict[str, str], ISO9660Image | None]:
+    '''Validate a MIL-CD disc layout and parse its system ID and optional ISO 9660 filesystem.'''
+    tracks = source.tracks
+    if not tracks or tracks[-1].track_type not in _MIL_CD_DATA_TRACK_TYPES:
+        raise NotDreamcastDisc('MIL-CD must end with a data track')
+
+    if any(track.track_type is not CUETrackType.AUDIO for track in tracks[:-1]):
+        raise NotDreamcastDisc('MIL-CD tracks before the last track must be audio tracks')
+
+    data = CDUserData(tracks[-1])
+    data.seek(0)
+    system_id = parse_system_id(data.read(_SYSTEM_ID_SIZE))
+    filesystem = _filesystem(data, source.lbas[-1] * CD_USER_DATA_SIZE)
+    if filesystem is None and source.lbas[-1]:
+        filesystem = _filesystem(data, 0)
+    return system_id, filesystem
+
+
+class MILCDDisc(_DreamcastSystemIDBase, meta=_OpticalROMMeta, base=True):
+    '''Base class for Sega Dreamcast MIL-CD disc images.'''
+    __slots__ = (
+        '__filesystem',
+        '__source',
+        '__system_id',
+    )
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
+
+        try:
+            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self.__system_id, self.__filesystem = _analyze_mil_cd(self.__source)
+        except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
+            raise InvalidFormat(f'{path} is not a MIL-CD disc image: {exc}') from exc
+
+        self._parts['raw'] = self.__source.raw
+
+        if self.__source.separate_files:
+            for index, (name, stream) in enumerate(self.__source.files.items(), 1):
+                self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+
+        self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
+
+        for track in self.__source.tracks[:-1]:
+            self._parts[f'track{track.number:02}'] = track
+
+        last = self.__source.tracks[-1]
+        if self.__filesystem is not None:
+            self._parts['fs0'] = self.__filesystem
+            self._parts[f'track{last.number:02}'] = self.__filesystem
+        else:
+            self._parts[f'track{last.number:02}'] = last
+
+    @classmethod
+    def _load(cls: type[MILCDDisc], file: FileObjectInfo) -> DiscSource:
+        raise NotImplementedError
+
+    @classmethod
+    def _match_format(
+        cls: type[MILCDDisc],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
+
+        if base_match is FormatMatch.UNDETECTABLE:
+            return base_match
+
+        try:
+            if isinstance(file, Path):
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
+                    _analyze_mil_cd(cls._load(opened))
+            else:
+                _analyze_mil_cd(cls._load(file))
+        except (FRITException, KeyError, NotImplementedError, OSError, ValueError):
+            return FormatMatch.BAD_STRUCTURE
+
+        return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['data']
+
+    @property
+    def _system_id_fields(self: Self) -> frozendict[str, str]:
+        return self.__system_id
+
+    @property
+    def filesystem(self: Self) -> ISO9660Image | None:
+        '''The ISO 9660 filesystem of the data track, or None if it has no readable one.'''
+        return self.__filesystem
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        return OpticalMedia.CD
+
+    @property
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+        return frozendict({'whole_disc': tuple(self._parts[f'track{track.number:02}'] for track in self.__source.tracks)})
+
+
+class MILCDCUE(
+    MILCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (BIN/CUE)',
+    id='media-mil-cd-cue',
+    file_extensions=frozenset({'.cue'}),
+    priority=_MIL_CD_PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDCUE], file: FileObjectInfo) -> DiscSource:
+        return load_cue(file)
+
+
+class MILCDCHD(
+    MILCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (CHD)',
+    id='media-mil-cd-chd',
+    file_extensions=frozenset({'.chd'}),
+    priority=_MIL_CD_PRIORITY,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDCHD], file: FileObjectInfo) -> DiscSource:
+        return load_chd(file)
+
+
+class MILCDISO(
+    MILCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (ISO)',
+    id='media-mil-cd-iso',
+    file_extensions=frozenset({'.iso'}),
+    priority=_MIL_CD_PRIORITY,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDISO], file: FileObjectInfo) -> DiscSource:
+        return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+MIL_CD: Final = CompoundROMFormat(
+    name='Sega Dreamcast MIL-CD Disc Image',
+    id='media-mil-cd',
+    aliases=frozenset(),
+    platform=PLATFORM,
+    formats=(
+        MILCDCUE,
+        MILCDCHD,
+        MILCDISO,
     ),
 )

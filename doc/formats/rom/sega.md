@@ -102,6 +102,39 @@ bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file mu
 or Redump CUE image. Filename structure and the fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not
 supported.
 
+## Sega Dreamcast MIL-CD disc image in BIN/CUE format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.cue`
+- **Format ID**: `media-mil-cd-cue`
+
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
+with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
+last track are parsed.
+
+## Sega Dreamcast MIL-CD disc image in CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.chd`
+- **Format ID**: `media-mil-cd-chd`
+
+Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD BIN/CUE images.
+
+## Sega Dreamcast MIL-CD disc image in ISO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.iso`
+- **Format ID**: `media-mil-cd-iso`
+
+Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the
+system ID, and any readable ISO 9660 filesystem are parsed.
+
 ## Sega Game Gear cartridge dump
 
 - **Supported**: Yes
