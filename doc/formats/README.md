@@ -174,7 +174,6 @@ can be found by following the link for that format in the table below. Formats t
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ❌ | — |
-| [Sony PlayStation Portable disc image in BIN/CUE format](./rom/sony.md#sony-playstation-portable-disc-image-in-bincue-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ❌ | — |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |

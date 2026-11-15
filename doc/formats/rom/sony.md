@@ -61,12 +61,6 @@ commercial Sony PlayStation game discs utilized more than one track, and this fo
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
-## Sony PlayStation Portable disc image in BIN/CUE format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`
-
 ## Sony PlayStation Portable disc image in ISO format
 
 - **Supported**: No
