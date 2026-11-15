@@ -15,8 +15,8 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from . import (amstrad, apple, arduboy, atari, bandai, coleco, elektor, emerson, fairchild, fallback, fujitsu, gce, interton,
-               magnavox, mattel, microsoft, nec, nintendo, pico8, sega, snk, sony, threedo, tic80, uzebox, wasm4, watara, welback)
+from . import (amstrad, apple, arduboy, atari, bandai, coleco, elektor, emerson, fairchild, fallback, fujitsu, gce, interton, magnavox,
+               mattel, media, microsoft, nec, nintendo, pico8, sega, snk, sony, threedo, tic80, uzebox, wasm4, watara, welback)
 from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
@@ -39,6 +39,7 @@ __all__: Final = (
     'interton',
     'magnavox',
     'mattel',
+    'media',
     'microsoft',
     'nec',
     'nintendo',

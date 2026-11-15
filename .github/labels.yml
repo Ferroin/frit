@@ -138,6 +138,9 @@
 - name: component/formats/mattel
   description: Issues and PRs involving support for Mattel ROM formats.
   color: *component
+- name: component/formats/media
+  description: Issues and PRs involving support for generic optical media formats.
+  color: *component
 - name: component/formats/microsoft
   description: Issues and PRs involving support for Microsoft ROM formats.
   color: *component

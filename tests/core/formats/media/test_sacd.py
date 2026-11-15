@@ -1,0 +1,98 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for Super Audio CD (SACD) disc image formats.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.formats.media',
+    'frit.core.registry',
+    'frit.core.rom.optical',
+    'frit.core.types.format',
+    'pytest',
+    'tests.core.formats.media._builder',
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.formats.media import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.optical import OpticalMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+from ._builder import SECTOR_SIZE, build_cd_chd, build_dvd_chd, write_cue
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+_SACD_TOC_OFFSET: Final = 0xff000
+
+
+def _sacd_image(*, valid: bool = True) -> bytes:
+    data = bytearray(512 * SECTOR_SIZE)
+    if valid:
+        data[_SACD_TOC_OFFSET:_SACD_TOC_OFFSET + 8] = b'SACD_TOC'
+    return bytes(data)
+
+
+def _write_sacd(tmp_path: Path, kind: str, data: bytes) -> Path:
+    if kind == 'iso':
+        path = tmp_path / 'sacd.iso'
+        path.write_bytes(data)
+        return path
+    if kind == 'chd':
+        path = tmp_path / 'sacd.chd'
+        path.write_bytes(build_dvd_chd(data))
+        return path
+    if kind == 'chd-cd':
+        path = tmp_path / 'sacd.chd'
+        path.write_bytes(build_cd_chd([('MODE1', 'NONE', data, None)]))
+        return path
+    return write_cue(tmp_path, [('MODE1/2048', data)])
+
+
+@pytest.mark.parametrize('kind,fmt', (
+    ('cue', SACDCUE),
+    ('chd', SACDCHD),
+    ('chd-cd', SACDCHDCD),
+    ('iso', SACDISO),
+))
+def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | SACDCHDCD | SACDISO]) -> None:
+    assert fmt.META.priority == 500
+    assert fmt.META.fallback is False
+    assert fmt in SACD.formats
+    assert OpticalMedia.SACD_HYBRID in fmt.META.media
+
+    path = _write_sacd(tmp_path, kind, _sacd_image())
+    assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+    with open_file(path) as opened:
+        assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
+
+    rom = fmt(path)
+    assert rom.META.platform == 'Super Audio CD'
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial is None
+    assert rom.disc_regions['whole_disc'] == (rom['track01'],)
+
+    detected = FORMAT_REGISTRY.detect_format(path)
+    assert detected == [(fmt, FormatMatch.FULL_MATCH)]
+
+
+@pytest.mark.parametrize('kind,fmt', (
+    ('cue', SACDCUE),
+    ('chd', SACDCHD),
+    ('chd-cd', SACDCHDCD),
+    ('iso', SACDISO),
+))
+def test_sacd_invalid(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | SACDCHDCD | SACDISO]) -> None:
+    path = _write_sacd(tmp_path, kind, _sacd_image(valid=False))
+    assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        fmt(path)
