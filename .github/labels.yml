@@ -156,6 +156,18 @@
 - name: component/formats/watara
   description: Issues and PRs involving support for Watara ROM formats.
   color: *component
+- name: component/formats/elektor
+  description: Issues and PRs involving support for Elektor ROM formats.
+  color: *component
+- name: component/formats/emerson
+  description: Issues and PRs involving support for Emerson ROM formats.
+  color: *component
+- name: component/formats/interton
+  description: Issues and PRs involving support for Interton ROM formats.
+  color: *component
+- name: component/formats/welback
+  description: Issues and PRs involving support for Welback ROM formats.
+  color: *component
 - name: component/formats/new
   description: Issues and PRs involving support for new formats.
   color: *component

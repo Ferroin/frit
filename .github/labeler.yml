@@ -304,3 +304,31 @@ tests:
       - changed-files:
           - any-glob-to-any-file:
               - tests/**
+
+component/formats/elektor:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/elektor/**
+              - tests/core/formats/elektor/**
+
+component/formats/emerson:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/emerson/**
+              - tests/core/formats/emerson/**
+
+component/formats/interton:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/interton/**
+              - tests/core/formats/interton/**
+
+component/formats/welback:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/welback/**
+              - tests/core/formats/welback/**
