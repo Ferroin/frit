@@ -62,7 +62,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMPart
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
@@ -2172,6 +2172,7 @@ class iNES(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
@@ -2201,6 +2202,7 @@ class NES2(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
@@ -2244,6 +2246,7 @@ class TNES(
         '.tnes',
     }),
     platform='Nintendo Entertainment System / Family Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=TNESHeader,
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
@@ -2290,6 +2293,7 @@ class UNIF(
         '.unif',
     }),
     platform='Nintendo Entertainment System / Family Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         UNIFHeader,
     ),
@@ -2327,6 +2331,7 @@ class NESRaw(
     }),
     file_extensions=frozenset({'.nes'}),
     platform='Nintendo Entertainment System / Family Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,
         maximum=1024 * 1024,

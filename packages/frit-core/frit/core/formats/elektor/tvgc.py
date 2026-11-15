@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import HeaderROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
@@ -93,6 +93,7 @@ class TVGamesComputer(
     aliases=frozenset({'elektor-tvgc', 'tvgc'}),
     file_extensions=frozenset({'.tvc'}),
     platform='Elektor TV Games Computer',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=6, maximum=0x8005),
     copier_header=TVCHeader,
     ra_hash=RAFullMD5,

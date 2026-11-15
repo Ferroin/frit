@@ -55,7 +55,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint, ROMConverter
+from ...rom.base import FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -1064,6 +1064,7 @@ class NintendoDS(
     aliases=_DS_ALIASES,
     file_extensions=_DS_EXTENSIONS,
     platform='Nintendo DS',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSHeader,
         DSiEnhancedHeader,
@@ -1100,6 +1101,7 @@ class NintendoDSi(
     aliases=_DSI_ALIASES,
     file_extensions=_DSI_EXTENSIONS,
     platform='Nintendo DSi',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSHeader,
         DSiHeader,
@@ -1134,6 +1136,7 @@ class NintendoDSiDigital(
     aliases=_DSI_DIGITAL_ALIASES,
     file_extensions=_DSI_DIGITAL_EXTENSIONS,
     platform='Nintendo DSi',
+    media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(
         NDSHeader,
         DSiHeader,
@@ -1169,6 +1172,7 @@ class NintendoDSSuperCard(
     aliases=frozenset({f'{x}-supercard' for x in _DS_ALIASES}),
     file_extensions=_DS_EXTENSIONS,
     platform='Nintendo DS',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSSuperCardHeader,
         DSiEnhancedSuperCardHeader,
@@ -1200,6 +1204,7 @@ class NintendoDSiSuperCard(
     aliases=frozenset({f'{x}-supercard' for x in _DSI_ALIASES}),
     file_extensions=_DSI_EXTENSIONS,
     platform='Nintendo DSi',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSSuperCardHeader,
         DSiSuperCardHeader,
@@ -1231,6 +1236,7 @@ class NintendoDSiDigitalSuperCard(
     aliases=frozenset({f'{x}-supercard' for x in _DSI_DIGITAL_ALIASES}),
     file_extensions=_DSI_DIGITAL_EXTENSIONS,
     platform='Nintendo DSi',
+    media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(
         NDSSuperCardHeader,
         DSiSuperCardHeader,

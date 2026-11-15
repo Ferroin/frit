@@ -25,7 +25,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .snes import SNESRAHash, SWCHeader
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC
@@ -116,6 +116,7 @@ class SatellaviewSWC(
     name='Nintendo Satellaview Memory Pack Dump (SWC Header)',
     id='nintendo-satellaview-swc',
     platform='Nintendo Satellaview',
+    media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
     file_extensions=frozenset({'.bs', '.smc', '.swc', '.sfc'}),
@@ -132,6 +133,7 @@ class SatellaviewRaw(
     name='Nintendo Satellaview Memory Pack Dump (Raw)',
     id='nintendo-satellaview-raw',
     platform='Nintendo Satellaview',
+    media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
     file_extensions=frozenset({'.bs', '.smc', '.swc', '.sfc'}),

@@ -25,7 +25,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -337,6 +337,7 @@ class Intellicart(
         '.rom',
     }),
     platform='Mattel Intellivision',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=_HEADER_SIZE + _TABLES_SIZE,
     ),
@@ -367,6 +368,7 @@ class CuttleCart3(
         '.rom',
     }),
     platform='Mattel Intellivision',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=_HEADER_SIZE + _TABLES_SIZE,
     ),

@@ -17,7 +17,7 @@ __lazy_modules__: Final = (
 
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Never, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Never
 
 from .base import FileSizeConstraint, ROMConverter
 from .flat import FlatROM, _FlatROMMeta
@@ -25,7 +25,6 @@ from .flat import FlatROM, _FlatROMMeta
 if TYPE_CHECKING:
     from .hash import DeferredHash, FullHash
     from .header.core import FixedHeader, VariableHeader
-    from ..types.info import InfoDict
 
 
 @unique
@@ -34,16 +33,14 @@ class MagneticMedia(StrEnum):
 
        This is specifically about the _physical_ media type. Logical types are intended to be implicit in the particular ROM format.
 
-       UNKNOWN represents the specific case of not being able to determine the media type.
-
        Values are user-facing descriptions of the associated media types.'''
-    UNKNOWN = 'Unknown'
     FLOPPY_8 = '8-Inch Floppy Disk'
     FLOPPY_525 = '5.25-Inch Floppy Disk'
     FLOPPY_35 = '3.5-Inch Floppy Disk'
     QUICK_DISK = 'Mitsumi QuickDisk'
     FILE_WARE = 'Apple FileWare Disk'
     COMPACT_CASSETTE = 'Compact Cassette Tape'
+    N64DD = 'Nintendo 64DD Disk'
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -75,8 +72,9 @@ class _MagneticROMMeta(_FlatROMMeta):
 
        `platform` is a string describing the platform the ROM is for.
 
-       `media_types` is a frozenset of MagneticMedia instances describing
-       the media types supported for this ROM format.
+       `media_types` is a tuple of strings describing the media types
+       supported for this ROM format. MagneticMedia instances should be
+       used when possible.
 
        `supports_softpatching` is a boolean indicating whether the format
        supports soft patching.
@@ -102,14 +100,7 @@ class _MagneticROMMeta(_FlatROMMeta):
 
        `lr_crc` is a DeferredHash or FullHash subclass that implements the libretro
        'crc32' ID for the ROM format.'''
-    media_types: frozenset[MagneticMedia]
     supports_softpatching: bool = True
-
-    @property
-    def info(self: Self) -> InfoDict:
-        return super().info | {
-            'media_types': self.media_types,
-        }
 
 
 class MagneticROM(
@@ -134,7 +125,7 @@ class MagneticROM(
         cls: type[MagneticROM],
         /, *,
         meta: type[_MagneticROMMeta],
-        media_types: frozenset[MagneticMedia] = frozenset(),
+        media_types: tuple[str, ...] = (),
         base: bool = False,
         name: str | None = None,
         id: str | None = None,
@@ -151,14 +142,6 @@ class MagneticROM(
         multi_image: bool = False,
         **kwargs: Any,
     ) -> None:
-        if not base:
-            if not media_types:
-                raise RuntimeError('At least one media type must be defined.')
-            elif len(media_types) > 1 and cls.media is MagneticROM.media:
-                raise RuntimeError('Child classes of MagneticROM must override the `media` property if they specify more than one media type.')
-            elif MagneticMedia.UNKNOWN in media_types:
-                raise RuntimeError('MagneticMedia.UNKNOWN should not be specified as a supported media type.')
-
         super().__init_subclass__(
             meta=meta,
             base=base,
@@ -178,18 +161,3 @@ class MagneticROM(
             multi_image=multi_image,
             **kwargs,
         )
-
-    @property
-    def info(self: Self) -> InfoDict:
-        return super().info | {
-            'media': self.media,
-        }
-
-    @property
-    def media(self: Self) -> MagneticMedia:
-        '''The media type of the ROM.
-
-           Subclasses must override this with heuristic media type detection if the format supports more than one media type.
-
-           If the format supports more than one media type, and the media type cannot be determined, this should return MagneticMedia.UNKNOWN.'''
-        return next(iter(self.META.media_types))

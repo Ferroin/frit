@@ -15,11 +15,13 @@ __lazy_modules__: Final = (
     'frit.core.formats.atari.a2600',
     'frit.core.formats.sega.sms',
     'frit.core.types.format',
+    'frit.core.types.frozen',
     'frit.core.registry',
     'frit.core.rom',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.exceptions',
+    'frit.core.rom.hash',
     'gzip',
     'io',
     'lzma',
@@ -48,9 +50,11 @@ from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom import flat
-from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMPart
+from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart
 from frit.core.rom.exceptions import ROMTooSmall
+from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
+from frit.core.types.frozen import frozendict
 
 from ...helpers import ambiguous_archive, undetectable_archive
 
@@ -499,6 +503,7 @@ def test_meta_info() -> None:
     info = FORMAT_REGISTRY.formats['atari-7800-a78'].META.info
 
     assert info['platform'] == 'Atari 7800'
+    assert info['media'] == (ROMMedia.CARTRIDGE,)
     assert info['multi_file'] is False
     assert info['multi_image'] is False
     assert info['supports_softpatching'] is True
@@ -524,3 +529,93 @@ def test_meta_info_convertible_to(fmt: str, expected: frozenset[str]) -> None:
 ))
 def test_meta_info_convertible_from(fmt: str, expected: frozenset[str]) -> None:
     assert FORMAT_REGISTRY.formats[fmt].META.info['convertible_from'] == expected
+
+
+def test_rom_media_values_are_unique_strings() -> None:
+    assert len({str(media) for media in ROMMedia}) == len(ROMMedia)
+    assert str(ROMMedia.UNKNOWN) == 'Unknown'
+    assert str(ROMMedia.CARTRIDGE) == 'Cartridge'
+
+
+_MEDIA_KWARGS: Final = frozendict({
+    'name': 'Test Media',
+    'id': 'test-media',
+    'file_extensions': frozenset({'bin'}),
+    'platform': 'Test Platform',
+    'ra_hash': RAFullMD5,
+    'lr_crc': LibRetroCRC,
+})
+
+
+@pytest.fixture
+def no_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Keep test-only formats out of the global format registry.'''
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'register', lambda self, fmt: None)
+
+
+def _define_media(media_types: tuple[str, ...], **kwargs: bool) -> type[flat.FlatROM]:
+    class Defined(flat.FlatROM, media_types=media_types, **_MEDIA_KWARGS, **kwargs):
+        __slots__ = ()
+
+    return Defined
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_media_meta_and_info(tmp_path: Path) -> None:
+    '''A single media type MUST be reported by the format metadata, the `media` property, and the ROM info.'''
+    fmt = _define_media((ROMMedia.DIGITAL_FILE,))
+    path = tmp_path / 'game.bin'
+    path.write_bytes(bytes(0x10))
+    rom = fmt(path)
+
+    assert fmt.META.media == (ROMMedia.DIGITAL_FILE,)
+    assert fmt.META.info['media'] == (ROMMedia.DIGITAL_FILE,)
+    assert rom.media == ROMMedia.DIGITAL_FILE
+    assert rom.info['media'] == ROMMedia.DIGITAL_FILE
+
+
+@pytest.mark.usefixtures('no_registration')
+@pytest.mark.parametrize('value', (False, True))
+def test_multi_image(value: bool) -> None:
+    fmt = _define_media((ROMMedia.CARTRIDGE,), multi_image=value)
+
+    assert fmt.META.multi_image is value
+    assert fmt.META.info['multi_image'] is value
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_base_subclass_without_media_types() -> None:
+    class Intermediate(flat.FlatROM, base=True):
+        __slots__ = ()
+
+    assert issubclass(Intermediate, ROM)
+
+
+@pytest.mark.usefixtures('no_registration')
+@pytest.mark.parametrize('media_types, message', (
+    ((), 'At least one media type'),
+    ((ROMMedia.CARTRIDGE, ROMMedia.DIGITAL_FILE), 'must override the `media` property'),
+    ((ROMMedia.UNKNOWN,), 'UNKNOWN should not be specified'),
+))
+def test_invalid_media_types(media_types: tuple[str, ...], message: str) -> None:
+    with pytest.raises(RuntimeError, match=message):
+        _define_media(media_types)
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_multiple_media_types_with_inherited_media_override(tmp_path: Path) -> None:
+    class Detecting(flat.FlatROM, base=True):
+        __slots__ = ()
+
+        @property
+        def media(self: Self) -> str:
+            return ROMMedia.UNKNOWN
+
+    class Defined(Detecting, media_types=(ROMMedia.CARTRIDGE, ROMMedia.DIGITAL_FILE), **_MEDIA_KWARGS):
+        __slots__ = ()
+
+    path = tmp_path / 'game.bin'
+    path.write_bytes(bytes(0x10))
+
+    assert Defined.META.media == (ROMMedia.CARTRIDGE, ROMMedia.DIGITAL_FILE)
+    assert Defined(path).media == ROMMedia.UNKNOWN

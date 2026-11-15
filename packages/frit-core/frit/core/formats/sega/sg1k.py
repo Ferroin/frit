@@ -16,7 +16,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -45,6 +45,7 @@ class SG1000(
         '.bin',
     }),
     platform='Sega SG-1000 / SC-3000',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=8 * 1024,
         maximum=512 * 1024,

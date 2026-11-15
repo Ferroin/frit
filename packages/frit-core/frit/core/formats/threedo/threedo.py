@@ -404,9 +404,9 @@ class ThreeDOCUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
 ):
@@ -433,9 +433,9 @@ class ThreeDOCHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
 ):

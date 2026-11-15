@@ -26,7 +26,7 @@ import re
 from itertools import islice
 from typing import TYPE_CHECKING
 
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -95,6 +95,7 @@ class ChannelF(
         '.bin',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=_MIN_ROM_SIZE,
         maximum=_ADDRESS_SPACE - _CARTRIDGE_BASE,
@@ -427,6 +428,7 @@ class Videocart(
         '.chf',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=_align(_FIXED_HEADER_SIZE),
     ),

@@ -21,7 +21,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -43,6 +43,7 @@ class VC4000(
     aliases=frozenset(('vc4000', 'vc4k')),
     file_extensions=frozenset(('.bin',)),
     platform='Interton VC 4000',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=2048, maximum=6144),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,

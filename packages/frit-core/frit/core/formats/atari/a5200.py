@@ -19,7 +19,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 
@@ -83,6 +83,7 @@ class Atari5200(
         '.bin',
     }),
     platform='Atari 5200',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,
         maximum=1024 * 1024,

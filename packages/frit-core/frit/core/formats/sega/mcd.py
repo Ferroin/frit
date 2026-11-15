@@ -533,9 +533,9 @@ class MegaCDCUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
 ):
@@ -564,9 +564,9 @@ class MegaCDCHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
 ):
@@ -592,9 +592,9 @@ class MegaCDISO(
         '.iso',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
 ):

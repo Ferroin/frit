@@ -21,7 +21,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -41,6 +41,7 @@ class MegaDuck(
     aliases=frozenset(('welback-cougarboy', 'megaduck', 'cougarboy')),
     file_extensions=frozenset(('.bin', '.cb')),
     platform='Welback Mega Duck / Cougar Boy',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=16384, maximum=131072),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,

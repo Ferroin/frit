@@ -308,7 +308,7 @@ class PSPISO(
     id='sony-playstation-portable-iso',
     aliases=frozenset({'sony-psp-iso', 'playstation-portable-iso', 'psp-iso'}),
     file_extensions=frozenset({'.iso'}), platform=PLATFORM,
-    media_types=frozenset({OpticalMedia.UMD_SL, OpticalMedia.UMD_DL}), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
 ):
     '''PSP game UMD image containing cooked 2048-byte sectors.'''
     __slots__ = ()
@@ -323,7 +323,7 @@ class PSPCHD(
     id='sony-playstation-portable-chd',
     aliases=frozenset({'sony-psp-chd', 'playstation-portable-chd', 'psp-chd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
-    media_types=frozenset({OpticalMedia.UMD_SL, OpticalMedia.UMD_DL}), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
 ):
     '''PSP game UMD in DVD-style CHD format (`chdman createdvd`). Parent CHDs are unsupported.'''
     __slots__ = ()
@@ -348,7 +348,7 @@ class PSPCHDCD(
     id='sony-playstation-portable-chd-cd',
     aliases=frozenset({'sony-psp-chd-cd', 'playstation-portable-chd-cd', 'psp-chd-cd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
-    media_types=frozenset({OpticalMedia.UMD_SL, OpticalMedia.UMD_DL}), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
 ):
     '''PSP game UMD in CD-style CHD format (`chdman createcd`), containing one Mode 1 data track.'''
     __slots__ = ()

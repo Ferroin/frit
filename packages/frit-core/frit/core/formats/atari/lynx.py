@@ -23,7 +23,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
@@ -356,6 +356,7 @@ class AtariLynxHeadered(
         '.lnx',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=LNXHeader,
     file_size=FileSizeConstraint(
         minimum=LNXHeader.META.size + 1,
@@ -386,6 +387,7 @@ class AtariLynxHeaderless(
         '.lyx',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         maximum=_MAX_ROM_SIZE,
     ),

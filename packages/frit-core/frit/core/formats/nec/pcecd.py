@@ -394,9 +394,9 @@ class CDROM2CUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
 ):
@@ -431,9 +431,9 @@ class CDROM2CHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
 ):

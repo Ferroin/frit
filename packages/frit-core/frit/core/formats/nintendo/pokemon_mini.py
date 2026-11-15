@@ -20,7 +20,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -167,6 +167,7 @@ class PokemonMini(
         '.min',
     }),
     platform='Nintendo Pokemon Mini',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MiniHeader,
     ),

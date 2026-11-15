@@ -23,7 +23,7 @@ __lazy_modules__: Final = (
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RATextMD5
 
@@ -201,6 +201,7 @@ class ArduboyHex(
         '.hex',
     }),
     platform='Arduboy',
+    media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=_FILE_SIZE,
     ra_hash=RATextMD5,
     lr_crc=LibRetroCRC,
@@ -234,6 +235,7 @@ class ArduboyFXHex(
         '.hex',
     }),
     platform='Arduboy FX',
+    media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=_FILE_SIZE,
     ra_hash=RATextMD5,
     lr_crc=LibRetroCRC,

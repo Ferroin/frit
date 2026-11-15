@@ -26,7 +26,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
@@ -471,6 +471,7 @@ class Atari7800Headered(
             '.bin',
         }),
     platform='Atari 7800',
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=A78Header,
     file_size=FileSizeConstraint(
         minimum=(4 * 1024) + 128,
@@ -498,6 +499,7 @@ class Atari7800Headerless(
     }),
     file_extensions=Atari7800Headered.META.file_extensions,
     platform=Atari7800Headered.META.platform,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=4 * 1024,
         maximum=1024 * 1024,

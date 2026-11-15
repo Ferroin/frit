@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -354,6 +354,7 @@ class ArduboyPackage(
         '.arduboy',
     }),
     platform='Arduboy',
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,),
     file_size=_FILE_SIZE,
     headers=(
         ArduboyPackageHeader,
@@ -391,6 +392,7 @@ class ArduboyFXPackage(
         '.arduboy',
     }),
     platform='Arduboy FX',
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,),
     file_size=_FILE_SIZE,
     headers=(
         ArduboyPackageHeader,

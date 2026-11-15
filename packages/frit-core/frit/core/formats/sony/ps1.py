@@ -638,9 +638,9 @@ class PlayStationCUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
 ):
@@ -669,9 +669,9 @@ class PlayStationCHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
 ):
@@ -699,9 +699,9 @@ class PlayStationISO(
         '.iso',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
 ):

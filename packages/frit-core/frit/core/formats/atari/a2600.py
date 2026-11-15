@@ -22,7 +22,7 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...types.frozen import frozendict
@@ -134,6 +134,7 @@ class Atari2600(
         '.bin',
     }),
     platform='Atari 2600',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,
         maximum=64 * 1024,

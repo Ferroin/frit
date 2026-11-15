@@ -478,9 +478,9 @@ class SaturnCUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
 ):
@@ -508,9 +508,9 @@ class SaturnCHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
 ):
@@ -535,9 +535,9 @@ class SaturnISO(
         '.iso',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
-    }),
+    ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
 ):

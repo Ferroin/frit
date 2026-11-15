@@ -667,9 +667,9 @@ class DreamcastGDI(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.GD_ROM,
-    }),
+    ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
 ):
@@ -698,9 +698,9 @@ class DreamcastCUE(
     }),
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.GD_ROM,
-    }),
+    ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
 ):
@@ -729,9 +729,9 @@ class DreamcastCHD(
         '.chd',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.GD_ROM,
-    }),
+    ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
 ):

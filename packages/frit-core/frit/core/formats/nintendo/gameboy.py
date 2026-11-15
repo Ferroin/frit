@@ -32,7 +32,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
 from ...file import FileObjectInfo, FileSource, file_source
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -581,6 +581,7 @@ class GameBoyCGBUnsupported(
         '.sgb',
     }),
     platform='Nintendo Game Boy',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,
     ),
@@ -607,6 +608,7 @@ class GameBoyCGBSupported(
         '.sgb',
     }),
     platform='Nintendo Game Boy',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,
     ),
@@ -656,6 +658,7 @@ class GameBoyColor(
     }),
     file_extensions=frozenset({'.gbc'}),
     platform='Nintendo Game Boy Color',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,
     ),

@@ -90,10 +90,7 @@ _LIBRETRO_DISC_MARKERS: Final = (b'(Disc ', b'(disc ', b'(Disk ', b'(disk ')
 class OpticalMedia(StrEnum):
     '''Enumeration of known optical media types.
 
-       UNKNOWN represents the specific case of not being able to determine the media type.
-
        Values are user-facing descriptions of the associated media types.'''
-    UNKNOWN = 'Unknown'
     CD = 'CD-ROM'
     DVD_5 = 'DVD-ROM (Single Layer)'
     DVD_9 = 'DVD-ROM (Dual Layer)'
@@ -534,8 +531,9 @@ class _OpticalROMMeta(_ROMMeta):
 
        `platform` is a string describing the platform the ROM is for.
 
-       `media_types` is a frozenset of OpticalMedia instances describing
-       the media types supported for this ROM format.
+       `media_types` is a tuple of strings describing the media types
+       supported for this ROM format. OpticalMedia instances should be
+       used when possible.
 
        `supports_softpatching` is a boolean indicating whether the format
        supports soft patching.
@@ -556,14 +554,7 @@ class _OpticalROMMeta(_ROMMeta):
 
        `lr_crc` is a DeferredHash or FullHash subclass that implements the libretro
        'crc32' ID for the ROM format.'''
-    media_types: frozenset[OpticalMedia]
     supports_softpatching: bool = False
-
-    @property
-    def info(self: Self) -> InfoDict:
-        return super().info | {
-            'media_types': self.media_types,
-        }
 
 
 class OpticalROM(
@@ -601,7 +592,7 @@ class OpticalROM(
         cls: type[OpticalROM],
         /, *,
         meta: type[_OpticalROMMeta],
-        media_types: frozenset[OpticalMedia] = frozenset(),
+        media_types: tuple[str, ...] = (),
         base: bool = False,
         name: str | None = None,
         id: str | None = None,
@@ -615,14 +606,6 @@ class OpticalROM(
         multi_file: bool = False,
         **kwargs: Any,
     ) -> None:
-        if not base:
-            if not media_types:
-                raise RuntimeError('At least one media type must be defined.')
-            elif len(media_types) > 1 and cls.media is OpticalROM.media:
-                raise RuntimeError('Child classes of OpticalROM must override the `media` property if they specify more than one media type.')
-            elif OpticalMedia.UNKNOWN in media_types:
-                raise RuntimeError('OpticalMedia.UNKNOWN should not be specified as a supported media type.')
-
         super().__init_subclass__(
             meta=meta,
             base=base,
@@ -643,7 +626,6 @@ class OpticalROM(
     @property
     def info(self: Self) -> InfoDict:
         return super().info | {
-            'media': self.media,
             'serial': self.serial,
             'tracks': len([x for x in self.keys() if x.startswith('track')]),
         }
@@ -670,15 +652,6 @@ class OpticalROM(
            Used by LibRetroSerial. Defaults to None. Subclasses should override this to provide the primary data
            track of the ROM, as RetroArch reads it.'''
         return None
-
-    @property
-    def media(self: Self) -> OpticalMedia:
-        '''The media type of the ROM.
-
-           Subclasses must override this with heuristic media type detection if the format supports more than one media type.
-
-           If the format supports more than one media type, and the media type cannot be determined, this should return OpticalMedia.UNKNOWN.'''
-        return next(iter(self.META.media_types))
 
     @property
     @abstractmethod

@@ -32,7 +32,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
 from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -768,6 +768,7 @@ class SMSModern(
     }),
     file_extensions=SMS_FILE_EXTENSIONS,
     platform='Sega Master System / Mark III',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SMSHeader,
         CodemastersHeader,
@@ -805,6 +806,7 @@ class SMSLegacy(
     }),
     file_extensions=SMS_FILE_EXTENSIONS,
     platform='Sega Master System / Mark III',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=SMS_FILE_SIZE,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
@@ -873,6 +875,7 @@ class GameGear(
         '.bin',
     }),
     platform='Sega Game Gear',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SMSHeader,
         CodemastersHeader,

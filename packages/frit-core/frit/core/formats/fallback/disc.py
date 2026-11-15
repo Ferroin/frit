@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...file import open_file
-from ...rom.base import ROMFile
+from ...rom.base import ROMFile, ROMMedia
 from ...rom.chd.cd import CHDCD
 from ...rom.chd.content import open_chd
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
@@ -138,16 +138,16 @@ def _open_chd(file: FileObjectInfo) -> CHDCD | CHDDVD:
     return open_chd(file.file, name=file.path.name)
 
 
-def image_media(size: int) -> OpticalMedia:
+def image_media(size: int) -> OpticalMedia | ROMMedia:
     '''The media type of a filesystem image of the given size in bytes.
 
        This is the smallest of single and dual layer DVD-ROM and BD-ROM that the image fits on. Images that fit on a
-       CD-ROM may also be from any of the others, so their media type is OpticalMedia.UNKNOWN, as is that of images
+       CD-ROM may also be from any of the others, so their media type is ROMMedia.UNKNOWN, as is that of images
        too large for any of them.'''
     if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size:
-        return OpticalMedia.UNKNOWN
+        return ROMMedia.UNKNOWN
 
-    return next((media for media in _IMAGE_MEDIA[1:] if size <= OPTICAL_MEDIA_TYPES[media].max_size), OpticalMedia.UNKNOWN)
+    return next((media for media in _IMAGE_MEDIA[1:] if size <= OPTICAL_MEDIA_TYPES[media].max_size), ROMMedia.UNKNOWN)
 
 
 class GenericCUE(
@@ -164,10 +164,10 @@ class GenericCUE(
     fallback=True,
     multi_file=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.CD,
         OpticalMedia.GD_ROM,
-    }),
+    ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
 ):
@@ -272,10 +272,10 @@ class GenericCHD(
     }),
     fallback=True,
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.GD_ROM,
         *_IMAGE_MEDIA,
-    }),
+    ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
 ):
@@ -348,7 +348,7 @@ class GenericCHD(
         return self._parts['data']
 
     @property
-    def media(self: Self) -> OpticalMedia:
+    def media(self: Self) -> OpticalMedia | ROMMedia:
         '''GD-ROM or CD-ROM for CHD files holding a CD or GD-ROM, otherwise as described for image_media().
 
            `chdman createdvd` is used for images of any 2048-byte sector media, so DVD CHD files are not assumed to
@@ -441,7 +441,7 @@ class _GenericFilesystemImage(
         return self._parts['data']
 
     @property
-    def media(self: Self) -> OpticalMedia:
+    def media(self: Self) -> OpticalMedia | ROMMedia:
         return image_media(self._parts['data'].size)
 
     @property
@@ -480,7 +480,7 @@ class GenericISO9660(
     }),
     fallback=True,
     platform=PLATFORM,
-    media_types=frozenset(_IMAGE_MEDIA),
+    media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
 ):
@@ -505,7 +505,7 @@ class GenericUDF(
     fallback=True,
     priority=90,
     platform=PLATFORM,
-    media_types=frozenset(_IMAGE_MEDIA),
+    media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
 ):

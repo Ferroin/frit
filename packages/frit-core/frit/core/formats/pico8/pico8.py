@@ -38,7 +38,7 @@ import zlib
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -486,6 +486,7 @@ class PICO8Text(
         '.p8',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(
         minimum=PICO8TextHeader.META.min_size,
         maximum=_MAX_FILE_SIZE,
@@ -516,6 +517,7 @@ class PICO8PNG(
         '.p8.png',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(
         minimum=PICO8PNGHeader.META.size,
         maximum=_MAX_FILE_SIZE,
@@ -549,6 +551,7 @@ class PICO8ROM(
         '.p8.rom',
     }),
     platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(
         minimum=_CART_SIZE,
         maximum=_CART_SIZE,

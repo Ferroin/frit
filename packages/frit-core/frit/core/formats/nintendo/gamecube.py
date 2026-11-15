@@ -446,9 +446,9 @@ class GameCubeISO(
         '.iso',
     }),
     platform=PLATFORM,
-    media_types=frozenset({
+    media_types=(
         OpticalMedia.GCGD,
-    }),
+    ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
 ):

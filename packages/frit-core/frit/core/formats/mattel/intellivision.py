@@ -14,7 +14,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -75,6 +75,7 @@ class Intellivision(
         '.bin',
     }),
     platform='Mattel Intellivision',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=_MIN_ROM_SIZE,
         maximum=_MAX_ROM_SIZE,

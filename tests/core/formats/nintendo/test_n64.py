@@ -13,6 +13,8 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.nintendo',
+    'frit.core.rom.base',
+    'frit.core.rom.magnetic',
     'frit.core.struct',
     'frit.core.types.format',
     'frit.core.types.frozen',
@@ -35,6 +37,8 @@ import pytest
 
 from frit.core.file import file_source, open_file
 from frit.core.formats.nintendo import n64
+from frit.core.rom.base import ROMMedia
+from frit.core.rom.magnetic import MagneticMedia, MagneticROM
 from frit.core.struct import CompoundData, CompoundField, CompoundFieldType, Field, FieldType
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
@@ -292,3 +296,18 @@ def test_checksum_cached_by_source(order: tuple[int, int, int, int], tmp_path: P
     size = len(n64._N64_CHECKSUM_CACHE)
     assert n64._n64_file_checksum(n64.N64CIC.CIC6102, BytesIO(data)) == expected
     assert len(n64._N64_CHECKSUM_CACHE) == size
+
+
+@pytest.mark.parametrize('format_class, media', (
+    (n64.N64Native, ROMMedia.CARTRIDGE),
+    (n64.N64LittleEndian, ROMMedia.CARTRIDGE),
+    (n64.N64ByteSwapped, ROMMedia.CARTRIDGE),
+    (n64.N64DD, MagneticMedia.N64DD),
+))
+def test_media(format_class: type[FlatROM], media: str) -> None:
+    '''Cartridge dumps MUST be reported as cartridges, and 64DD disk images as 64DD magnetic disks.'''
+    assert format_class.META.media == (media,)
+
+
+def test_64dd_is_magnetic() -> None:
+    assert issubclass(n64.N64DD, MagneticROM)

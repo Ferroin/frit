@@ -33,7 +33,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self, cast
 
 from ...file import FileObjectInfo, FileSource, file_source
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -878,6 +878,7 @@ class TMSSBoot(
         '.bin',
     }),
     platform='Sega Mega Drive / Genesis',
+    media_types=(ROMMedia.FIRMWARE,),
     headers=(
         MDHeader,
     ),
@@ -915,6 +916,7 @@ class MCDBoot(
         '.bin',
     }),
     platform='Sega Mega CD / Sega CD',
+    media_types=(ROMMedia.FIRMWARE,),
     headers=(
         MDHeader,
     ),
@@ -962,6 +964,7 @@ class MegaDrive(
         '.68k',
     }),
     platform='Sega Mega Drive / Genesis',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
     ),
@@ -1006,6 +1009,7 @@ class Pico(
         '.68k',
     }),
     platform='Sega Pico',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
     ),
@@ -1040,6 +1044,7 @@ class Sega32X(
         '.32x',
     }),
     platform='Sega 32X',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
     ),
@@ -1075,6 +1080,7 @@ class TeraDrive68k(
         '.68k',
     }),
     platform='Sega Tera Drive',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
     ),
@@ -1110,6 +1116,7 @@ class TeraDrivex86(
         '.bin',
     }),
     platform='Sega Tera Drive',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
     ),

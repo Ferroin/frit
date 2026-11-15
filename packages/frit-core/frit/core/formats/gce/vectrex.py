@@ -20,7 +20,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, VariableHeader
@@ -166,6 +166,7 @@ class Vectrex(
         '.vec',
     }),
     platform='GCE Vectrex',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         maximum=16 * 1024,
     ),

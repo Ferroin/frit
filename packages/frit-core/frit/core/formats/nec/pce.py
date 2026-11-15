@@ -37,7 +37,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
@@ -283,6 +283,7 @@ class PCEngineHeadered(
         '.pce',
     }),
     platform=PCE_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=HuCardCopierHeader,
     file_size=_HEADERED_SIZE,
     ra_hash=HuCardRAHash,
@@ -309,6 +310,7 @@ class PCEngineRaw(
     }),
     file_extensions=PCEngineHeadered.META.file_extensions,
     platform=PCE_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=_RAW_SIZE,
     ra_hash=HuCardRAHash,
     lr_crc=LibRetroCRC,
@@ -366,6 +368,7 @@ class SuperGrafxHeadered(
         '.sgx',
     }),
     platform=SGX_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     copier_header=HuCardCopierHeader,
     file_size=_HEADERED_SIZE,
     ra_hash=HuCardRAHash,
@@ -388,6 +391,7 @@ class SuperGrafxRaw(
     }),
     file_extensions=SuperGrafxHeadered.META.file_extensions,
     platform=SGX_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=_RAW_SIZE,
     ra_hash=HuCardRAHash,
     lr_crc=LibRetroCRC,

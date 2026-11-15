@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'abc',
     'collections.abc',
     'dataclasses',
+    'enum',
     'frit.core.file',
     'frit.core.file.naming',
     'frit.core.file.node',
@@ -31,6 +32,7 @@ import types
 from abc import ABC, ABCMeta, abstractmethod
 from collections.abc import Collection, Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
+from enum import StrEnum, unique
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
@@ -51,9 +53,28 @@ if TYPE_CHECKING:
     from ..types.file import ROBinary
 
 
+@unique
+class ROMMedia(StrEnum):
+    '''Enumeration of standard ROM media types.
+
+       The values are terse user-friendly descriptions of the media types.
+
+       Optical and magnetic media are covered by separate enumerables
+       in frit.core.rom.optical and frit.core.rom.magnetic respectively.
+
+       `UNKNOWN` specifically indicates that the media type cannot be determined.'''
+    UNKNOWN = 'Unknown'
+    CARTRIDGE = 'Cartridge'
+    DIGITAL_FILE = 'Digital File'
+    DIGITAL_DIR = 'Digital Directory'
+    DIGITAL_ARCHIVE = 'Digital Archive'
+    FIRMWARE = 'System Firmware'
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _ROMMeta(_FormatMeta):
     platform: str
+    media: tuple[str, ...]
     ra_hash: type[DeferredHash | FullHash]
     lr_crc: type[DeferredHash | FullHash]
     supports_softpatching: bool
@@ -70,6 +91,7 @@ class _ROMMeta(_FormatMeta):
            the formats that can be converted to this format.'''
         return super().info | {
             'platform': self.platform,
+            'media': self.media,
             'multi_file': self.multi_file,
             'multi_image': self.multi_image,
             'supports_softpatching': self.supports_softpatching,
@@ -399,6 +421,8 @@ class ROM(
 
        - `platform` is a string describing the platform the ROM is for.
 
+       - `media` is a tuple of strings describing the media format for the ROM.
+
        - `ra_hash` is a CustomHash class that implements the
        RetroAchievements hash for the ROM format.
 
@@ -413,6 +437,11 @@ class ROM(
 
        - `multi_file` is a boolean indicating whether a ROM in this format
        may consist of more than one file. It defaults to False.
+
+       - `multi_image` is a boolean indicating whether a ROM in this format
+       may be part of a collection of multiple ROMs for the same software
+       that must be loaded together to run (as opposed to booting off
+       of one ROM and then swapping them at runtime). Defaults to False.
 
        A ROM type may be instantiated with the path of an archive as a
        whole instead of the path of a member of it, in which case the
@@ -456,13 +485,23 @@ class ROM(
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
         platform: str | None = None,
+        media_types: tuple[str, ...] = (),
         ra_hash: type[DeferredHash | FullHash] | None = None,
         lr_crc: type[DeferredHash | FullHash] | None = None,
         supports_softpatching: bool | None = None,
         converter: ROMConverter | None = None,
         multi_file: bool = False,
+        multi_image: bool = False,
         **kwargs: Any,
     ) -> None:
+        if not base:
+            if not media_types:
+                raise RuntimeError('At least one media type must be defined.')
+            elif len(media_types) > 1 and cls.media is ROM.media:
+                raise RuntimeError('Child classes of ROM must override the `media` property if they specify more than one media type.')
+            elif ROMMedia.UNKNOWN in media_types:
+                raise RuntimeError('ROMMedia.UNKNOWN should not be specified as a supported media type.')
+
         super().__init_subclass__(
             meta=meta,
             base=base,
@@ -471,11 +510,13 @@ class ROM(
             aliases=aliases,
             file_extensions=file_extensions,
             platform=platform,
+            media=media_types,
             ra_hash=ra_hash,
             lr_crc=lr_crc,
             supports_softpatching=supports_softpatching,
             converter=converter,
             multi_file=multi_file,
+            multi_image=multi_image,
             **kwargs,
         )
 
@@ -525,8 +566,21 @@ class ROM(
             'filename': None if filename is None else filename.info,
             'format': self.META.name,
             'platform': self.META.platform,
+            'media': self.media,
             'hashes': self.hashes.info,
         }
+
+    @property
+    def media(self: Self) -> str:
+        '''The physical media type of the ROM.
+
+           The default implementation expects a single type in the `media` tuple for the class, and returns that. Subclasses that define more
+           than one media type must override this property to report the media type based on the actual media type.
+
+           If the format supports more than one media type and the media type cannot be determined, this should return ROMMedia.UNKNOWN
+
+           Standard names for common media types can be found in the ROMMedia enum class.'''
+        return self.META.media[0]
 
     @classmethod
     def _primary_member(cls: type[ROM], archive: Archive) -> str | None:

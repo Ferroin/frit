@@ -14,7 +14,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
@@ -84,6 +84,7 @@ class Odyssey2(
         '.bin',
     }),
     platform='Magnavox Odyssey² / Philips Videopac',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,
         maximum=16 * 1024,

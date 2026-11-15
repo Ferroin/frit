@@ -52,8 +52,8 @@ if TYPE_CHECKING:
     from frit.core.file import FileObjectInfo
     from frit.core.types.info import InfoDict
 
-_CD: Final = frozenset({OpticalMedia.CD})
-_CD_DVD: Final = frozenset({OpticalMedia.CD, OpticalMedia.DVD_5})
+_CD: Final = (OpticalMedia.CD,)
+_CD_DVD: Final = (OpticalMedia.CD, OpticalMedia.DVD_5)
 
 
 @pytest.fixture(autouse=True)
@@ -93,7 +93,7 @@ _KWARGS: Final = frozendict({
 })
 
 
-def _define(media_types: frozenset[OpticalMedia]) -> type[OpticalROM]:
+def _define(media_types: tuple[str, ...]) -> type[OpticalROM]:
     class Defined(_Concrete, meta=_OpticalROMMeta, media_types=media_types, **_KWARGS):
         __slots__ = ()
 
@@ -106,7 +106,7 @@ def test_optical_media_values_are_unique_strings() -> None:
 
 
 def test_optical_media_types_cover_every_media() -> None:
-    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia) - {OpticalMedia.UNKNOWN}
+    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia)
     assert all(info.max_size > 0 for info in OPTICAL_MEDIA_TYPES.values())
 
 
@@ -122,11 +122,11 @@ def test_sector_sizes(media: OpticalMedia, sector_size: int) -> None:
 def test_meta_values() -> None:
     fmt = _define(_CD)
 
-    assert fmt.META.media_types == _CD
+    assert fmt.META.media == _CD
     assert fmt.META.supports_softpatching is False
     assert fmt.META.multi_file is False
     assert fmt.META.platform == 'Test Platform'
-    assert fmt.META.info['media_types'] == _CD
+    assert fmt.META.info['media'] == _CD
     assert fmt.META.info['name'] == 'Test Optical'
 
 
@@ -146,7 +146,7 @@ def test_base_subclass_without_media_types() -> None:
 
 def test_missing_media_types() -> None:
     with pytest.raises(RuntimeError, match='At least one media type'):
-        _define(frozenset())
+        _define(())
 
 
 def test_multiple_media_types_without_media_override() -> None:
@@ -178,7 +178,6 @@ def test_instance_media_and_info(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rom.media == OpticalMedia.CD
     assert rom.info == {
         'format': 'Test Optical',
-        'media': OpticalMedia.CD,
         'serial': 'TEST-00001',
         'tracks': 0,
     }

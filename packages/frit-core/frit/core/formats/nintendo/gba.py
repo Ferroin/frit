@@ -24,7 +24,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -339,6 +339,7 @@ class GameBoyAdvance(
         '.agb',
     }),
     platform='Nintendo Game Boy Advance',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBAHeader,
     ),

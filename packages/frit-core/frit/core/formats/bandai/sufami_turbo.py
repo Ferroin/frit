@@ -30,7 +30,7 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from ..nintendo.snes import SNESRAHash
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC
@@ -131,6 +131,7 @@ class SufamiTurboHeadered(
     id='bandai-sufami-turbo-copier',
     aliases=frozenset({'sufami-turbo-copier'}),
     platform=_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_extensions=frozenset({'.st', '.sfc', '.smc', '.fig', '.swc'}),
     headers=(SufamiTurboHeader,),
     copier_header=SufamiTurboCopierHeader,
@@ -150,6 +151,7 @@ class SufamiTurboRaw(
     id='bandai-sufami-turbo-raw',
     aliases=frozenset({'sufami-turbo-raw'}),
     platform=_PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
     file_extensions=SufamiTurboHeadered.META.file_extensions,
     headers=(SufamiTurboHeader,),
     file_size=FileSizeConstraint(minimum=_SIZE_UNIT, maximum=1024 * 1024, alignment=_SIZE_UNIT),

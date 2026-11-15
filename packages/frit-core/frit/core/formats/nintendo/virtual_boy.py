@@ -21,7 +21,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
@@ -174,6 +174,7 @@ class VirtualBoy(
         '.vb',
     }),
     platform='Nintendo Virtual Boy',
+    media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=-_HEADER_OFFSET,
         maximum=_MAX_ROM_SIZE,

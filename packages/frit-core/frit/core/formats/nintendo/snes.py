@@ -33,7 +33,7 @@ import struct
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING
 
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import FullHash, LibRetroCRC
@@ -1028,6 +1028,7 @@ class SNESHeadered(
         '.swc',
     }),
     platform='Super Nintendo Entertainment System / Super Famicom',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SNESCartHeader,
     ),
@@ -1061,6 +1062,7 @@ class SNESRaw(
         '.swc',
     }),
     platform='Super Nintendo Entertainment System / Super Famicom',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SNESCartHeader,
     ),

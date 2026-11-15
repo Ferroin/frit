@@ -43,7 +43,7 @@ from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISO9660, G
 from frit.core.formats.fallback.disc import _image_filesystem, image_media
 from frit.core.formats.sega import DreamcastCHD
 from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
-from frit.core.rom.base import ROMFSDir
+from frit.core.rom.base import ROMFSDir, ROMMedia
 from frit.core.rom.cue import CUETrack
 from frit.core.rom.iso9660 import ISO9660Image
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
@@ -186,7 +186,7 @@ def test_filesystem_image(
     assert rom.filesystem is rom['track01']
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     assert rom.serial is None
-    assert rom.media is OpticalMedia.UNKNOWN
+    assert rom.media is ROMMedia.UNKNOWN
     assert rom.info['volume_label'] == label
     rom['raw'].seek(0)
     assert rom['raw'].read() == path.read_bytes()
@@ -237,14 +237,14 @@ def test_undetectable_archive(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('size, expected', (
-    (OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size, OpticalMedia.UNKNOWN),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size, ROMMedia.UNKNOWN),
     (OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size + 1, OpticalMedia.DVD_5),
     (OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size + 1, OpticalMedia.DVD_9),
     (OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size + 1, OpticalMedia.BD_SL),
     (OPTICAL_MEDIA_TYPES[OpticalMedia.BD_SL].max_size + 1, OpticalMedia.BD_DL),
-    (OPTICAL_MEDIA_TYPES[OpticalMedia.BD_DL].max_size + 1, OpticalMedia.UNKNOWN),
+    (OPTICAL_MEDIA_TYPES[OpticalMedia.BD_DL].max_size + 1, ROMMedia.UNKNOWN),
 ))
-def test_image_media(size: int, expected: OpticalMedia) -> None:
+def test_image_media(size: int, expected: OpticalMedia | ROMMedia) -> None:
     '''Filesystem images MUST report the smallest DVD-ROM or BD-ROM they fit on, and UNKNOWN when ambiguous or too large.'''
     assert image_media(size) is expected
 
@@ -304,7 +304,7 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
 
     rom = GenericCHD(path)
 
-    assert rom.media is OpticalMedia.UNKNOWN
+    assert rom.media is ROMMedia.UNKNOWN
     assert rom.info['tracks'] == 1
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     rom['track01'].seek(0)

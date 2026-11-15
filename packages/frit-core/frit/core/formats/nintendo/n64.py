@@ -36,6 +36,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
+    'frit.core.rom.magnetic',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
@@ -64,13 +65,14 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, cast
 
 from ...file import FileObjectInfo, FileSource, file_source
-from ...rom.base import CompoundROMFormat, FileSizeConstraint
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import CompoundData, byte_order_transform
 from ...types.cache import Cache
 from ...types.format import FormatMatch
@@ -919,6 +921,7 @@ class N64Native(
         '.n64',
     }),
     platform='Nintendo 64',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64NativeHeader,
     ),
@@ -957,6 +960,7 @@ class N64LittleEndian(
         '.n64',
     }),
     platform='Nintendo 64',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64LittleEndianHeader,
     ),
@@ -997,6 +1001,7 @@ class N64ByteSwapped(
         '.n64',
     }),
     platform='Nintendo 64',
+    media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64BSHeader,
     ),
@@ -1040,7 +1045,8 @@ N64: Final = CompoundROMFormat(
 
 
 class N64DD(
-    FlatROM,
+    MagneticROM,
+    meta=_MagneticROMMeta,
     name='Nintendo 64 64DD Disk Image',
     id='nintendo-64-64dd',
     aliases=frozenset({
@@ -1052,6 +1058,7 @@ class N64DD(
         '.ndd',
     }),
     platform='Nintendo 64',
+    media_types=(MagneticMedia.N64DD,),
     headers=(
         N64NativeHeader,
     ),
