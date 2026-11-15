@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from .ds import (DSiEnhancedHeader, DSiEnhancedSuperCardHeader, DSiHeader, DSiSuperCardHeader, NDSHeader, NDSSuperCardHeader, NintendoDS,
                  NintendoDSi, NintendoDSiDigital, NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard, SuperCardHeader)
+from .fds import FDS, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
 from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gamecube import GameCubeISO
 from .gba import GameBoyAdvance, GBAHeader
@@ -27,6 +28,13 @@ if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'FDS',
+    'FDSDiskInfoHeader',
+    'FDSQD',
+    'FDSQDTNES',
+    'QDDiskInfoHeader',
+    'TNESFDSHeader',
+    'TNESQDDiskInfoHeader',
     'DSiEnhancedHeader',
     'DSiEnhancedSuperCardHeader',
     'DSiHeader',

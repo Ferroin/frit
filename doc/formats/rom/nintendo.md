@@ -222,21 +222,36 @@ validation errors.
 
 ## Nintendo Famicom Disk System disk image in plain QD format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal disk information block
 - **File Extensions**: `.qd`
+- **Format ID**: `nintendo-fds-qd`
+
+Images must be a whole number of 65,536-byte sides. The disk information block of the first side is parsed, and the files of every side,
+including hidden files, are exposed. Block CRCs are checked and the number of bad CRCs is reported.
 
 ## Nintendo Famicom Disk System disk image in QD format encapsulated in TNES
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: File header
 - **File Extensions**: `.qd`
+- **Format ID**: `nintendo-fds-qd-tnes`
+
+Images must have a TNES header for mapper 100 followed by an 8 KiB BIOS and whole 65,536-byte QD sides. The TNES header and the sides are parsed
+as for plain QD images.
 
 ## Nintendo Famicom Disk System disk image in FDS format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Internal disk information block
 - **File Extensions**: `.fds`
+- **Format ID**: `nintendo-fds`
+
+The fwNES header is optional. Sides are 65,500 bytes without block CRCs. The disk information block of the first side is parsed, and the files of
+every side, including hidden files, are exposed.
 
 ## Nintendo GameBoy cartridge dump (CGB unsupported)
 
