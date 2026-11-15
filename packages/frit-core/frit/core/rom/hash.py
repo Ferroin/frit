@@ -292,6 +292,19 @@ class RANotSupported(
         return 'Not Supported'
 
 
+class RARequiresEncryptionKey(
+    DeferredHash,
+    name='Requires Encryption Key',
+):
+    '''Deferred hash for marking a ROM as requiring an encryption key for RetroAchievements.'''
+    __slots__ = ()
+    def update(self: Self, rom: ROM) -> None: ...
+
+    @property
+    def value(self: Self) -> str:
+        return 'Requires Encryption Key'
+
+
 class LibRetroCRC(
     DeferredHash,
     name='CRC32 of ROM',

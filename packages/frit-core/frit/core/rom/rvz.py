@@ -1,0 +1,940 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Pure-Python reader for Dolphin RVZ disc images.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'bisect',
+    'bz2',
+    'compression.zstd',
+    'cryptography.hazmat.primitives.ciphers',
+    'dataclasses',
+    'enum',
+    'hashlib',
+    'io',
+    'lzma',
+    'struct',
+    'typing',
+)
+
+import bisect
+import bz2
+import compression.zstd
+import hashlib
+import io
+import lzma
+import struct
+
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import TYPE_CHECKING, Final, Self
+
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from ..types.file import ROBinary
+
+RVZ_MAGIC: Final[bytes] = b'RVZ\x01'
+RVZ_VERSION: Final[int] = 0x01000000
+WIA_FILE_HEAD_SIZE: Final[int] = 0x48
+WIA_DISC_MIN_SIZE: Final[int] = 0xDC
+WIA_RAW_DATA_SIZE: Final[int] = 24
+RVZ_GROUP_SIZE: Final[int] = 12
+WIA_PART_DATA_SIZE: Final[int] = 16
+WIA_PART_MIN_SIZE: Final[int] = 48
+RVZ_MIN_CHUNK_SIZE: Final[int] = 0x8000
+RVZ_DHEAD_SIZE: Final[int] = 0x80
+
+WII_SECTOR_SIZE: Final[int] = 0x8000
+WII_SECTOR_HEADER_SIZE: Final[int] = 0x400
+WII_SECTOR_DATA_SIZE: Final[int] = 0x7C00
+WII_SUBBLOCK_SIZE: Final[int] = 0x400
+WII_SUBBLOCKS_PER_SECTOR: Final[int] = 31
+WII_H0_COUNT: Final[int] = 31
+WII_H1_COUNT: Final[int] = 8
+WII_H2_COUNT: Final[int] = 8
+WII_GROUP_SECTORS: Final[int] = 64
+
+_LFG_SEED_SIZE: Final[int] = 17
+_LFG_BUFFER_SIZE: Final[int] = 521
+_LFG_J: Final[int] = 32
+
+_FILE_HEAD_STRUCT: Final = struct.Struct('>4sIII20sQQ20s')
+_DISC_HEAD_STRUCT: Final = struct.Struct('>IIiI128sIIQ20sIQIIQIB7s')
+_RAW_DATA_STRUCT: Final = struct.Struct('>QQII')
+_GROUP_STRUCT: Final = struct.Struct('>III')
+_PART_DATA_STRUCT: Final = struct.Struct('>IIII')
+_PART_HEAD_STRUCT: Final = struct.Struct('>16s16s16s')
+_EXCEPT_ENTRY_STRUCT: Final = struct.Struct('>H20s')
+_U32_STRUCT: Final = struct.Struct('>I')
+_U16_STRUCT: Final = struct.Struct('>H')
+
+
+class RVZError(ValueError):
+    '''Raised when an RVZ image is malformed or unsupported.'''
+
+
+class RVZDiscType(IntEnum):
+    '''Disc types supported by RVZ.'''
+    GAMECUBE = 1
+    WII = 2
+
+
+class RVZCompression(IntEnum):
+    '''Compression codecs supported by RVZ.'''
+    NONE = 0
+    BZIP2 = 2
+    LZMA = 3
+    LZMA2 = 4
+    ZSTD = 5
+
+
+@dataclass(slots=True, frozen=True)
+class RVZFileHeader:
+    '''Parsed ``wia_file_head_t`` header.'''
+    version: int
+    version_compatible: int
+    disc_size: int
+    disc_hash: bytes
+    iso_file_size: int
+    wia_file_size: int
+
+
+@dataclass(slots=True, frozen=True)
+class RVZDiscHeader:
+    '''Parsed ``wia_disc_t`` header.'''
+    disc_type: RVZDiscType
+    compression: RVZCompression
+    compr_level: int
+    chunk_size: int
+    dhead: bytes
+    n_part: int
+    part_t_size: int
+    part_off: int
+    part_hash: bytes
+    n_raw_data: int
+    raw_data_off: int
+    raw_data_size: int
+    n_groups: int
+    group_off: int
+    group_size: int
+    compr_data: bytes
+
+
+@dataclass(slots=True, frozen=True)
+class RVZRawDataEntry:
+    '''Parsed ``wia_raw_data_t`` entry.'''
+    raw_data_off: int
+    raw_data_size: int
+    group_index: int
+    n_groups: int
+
+
+@dataclass(slots=True, frozen=True)
+class RVZGroupEntry:
+    '''Parsed ``rvz_group_t`` entry.'''
+    data_off: int
+    compressed: bool
+    data_size: int
+    rvz_packed_size: int
+
+
+@dataclass(slots=True, frozen=True)
+class RVZPartitionDataEntry:
+    '''Parsed ``wia_part_data_t`` entry.'''
+    first_sector: int
+    n_sectors: int
+    group_index: int
+    n_groups: int
+
+
+@dataclass(slots=True, frozen=True)
+class RVZPartitionEntry:
+    '''Parsed ``wia_part_t`` entry.'''
+    part_key: bytes
+    pd0: RVZPartitionDataEntry
+    pd1: RVZPartitionDataEntry
+
+
+class _LFG:
+    '''Dolphin Lagged Fibonacci Generator (j=32, k=521) for RVZ packing.'''
+    __slots__ = (
+        '__buffer',
+        '__pos',
+    )
+
+    def __init__(self: Self, seed: bytes) -> None:
+        if len(seed) != _LFG_SEED_SIZE * 4:
+            raise RVZError(f'Invalid RVZ LFG seed length: {len(seed)}')
+
+        buf = [0] * _LFG_BUFFER_SIZE
+        buf[:_LFG_SEED_SIZE] = struct.unpack('>17I', seed)
+
+        for i in range(_LFG_SEED_SIZE, _LFG_BUFFER_SIZE):
+            buf[i] = ((buf[i - 17] << 23) ^ (buf[i - 16] >> 9) ^ buf[i - 1]) & 0xFFFFFFFF
+
+        self.__buffer = buf
+        self.__pos = 0
+
+        for _ in range(4):
+            self.__forward()
+
+    def __forward(self: Self) -> None:
+        buf = self.__buffer
+
+        for i in range(_LFG_J):
+            buf[i] ^= buf[i + _LFG_BUFFER_SIZE - _LFG_J]
+
+        for i in range(_LFG_J, _LFG_BUFFER_SIZE):
+            buf[i] ^= buf[i - _LFG_J]
+
+    def generate(self: Self, size: int) -> bytes:
+        out = bytearray()
+        buf = self.__buffer
+        pos = self.__pos
+
+        while len(out) < size:
+            out.extend(_U32_STRUCT.pack(buf[pos]))
+            pos += 1
+
+            if pos == _LFG_BUFFER_SIZE:
+                self.__forward()
+                pos = 0
+
+        self.__pos = pos
+        return bytes(out[:size])
+
+
+def _unpack_rvz(data: bytes, expected_size: int) -> bytes:
+    '''Unpack an RVZ-packed data stream.'''
+    out = bytearray()
+    offset = 0
+    total = len(data)
+
+    while offset < total and len(out) < expected_size:
+        if offset + 4 > total:
+            raise RVZError('Truncated RVZ packed chunk header')
+
+        (header,) = _U32_STRUCT.unpack_from(data, offset)
+        offset += 4
+        size = header & 0x7FFFFFFF
+
+        if header & 0x80000000:
+            seed_bytes = _LFG_SEED_SIZE * 4
+
+            if offset + seed_bytes > total:
+                raise RVZError('Truncated RVZ LFG seed')
+
+            lfg = _LFG(data[offset:offset + seed_bytes])
+            offset += seed_bytes
+            out.extend(lfg.generate(size))
+        else:
+            if offset + size > total:
+                raise RVZError('Truncated RVZ literal chunk')
+
+            out.extend(data[offset:offset + size])
+            offset += size
+
+    return bytes(out[:expected_size])
+
+
+def _decode_lzma1_filter(compr_data: bytes) -> dict[str, int]:
+    '''Decode 5-byte LZMA1 properties into a Python ``lzma`` filter dict.'''
+    if len(compr_data) < 5:
+        raise RVZError('Missing LZMA1 properties in RVZ header')
+
+    prop = compr_data[0]
+
+    if prop >= 225:
+        raise RVZError(f'Invalid LZMA1 property byte: {prop}')
+
+    pb = prop // 45
+    rem = prop % 45
+    lp = rem // 9
+    lc = rem % 9
+    dict_size = int.from_bytes(compr_data[1:5], 'little')
+    return {
+        'id': lzma.FILTER_LZMA1,
+        'lc': lc,
+        'lp': lp,
+        'pb': pb,
+        'dict_size': dict_size,
+    }
+
+
+def _decode_lzma2_filter(compr_data: bytes) -> dict[str, int]:
+    '''Decode 1-byte LZMA2 dictionary size property into a Python ``lzma`` filter dict.'''
+    if not compr_data:
+        dict_size = 8 * 1024 * 1024
+    else:
+        prop = compr_data[0]
+
+        if prop > 40:
+            raise RVZError(f'Invalid LZMA2 property byte: {prop}')
+        elif prop == 40:
+            dict_size = 0xFFFFFFFF
+        else:
+            dict_size = (2 | (prop & 1)) << (prop // 2 + 11)
+
+    return {
+        'id': lzma.FILTER_LZMA2,
+        'dict_size': dict_size,
+    }
+
+
+def _decompress(data: bytes, codec: RVZCompression, compr_data: bytes) -> bytes:
+    '''Decompress a payload using the RVZ disc compression codec.'''
+    if codec is RVZCompression.NONE:
+        return data
+    elif codec is RVZCompression.BZIP2:
+        return bz2.decompress(data)
+    elif codec is RVZCompression.LZMA:
+        return lzma.decompress(
+            data,
+            format=lzma.FORMAT_RAW,
+            filters=[_decode_lzma1_filter(compr_data)],
+        )
+    elif codec is RVZCompression.LZMA2:
+        return lzma.decompress(
+            data,
+            format=lzma.FORMAT_RAW,
+            filters=[_decode_lzma2_filter(compr_data)],
+        )
+    elif codec is RVZCompression.ZSTD:
+        return compression.zstd.decompress(data)
+    else:  # pragma: no cover
+        raise RVZError(f'Unsupported RVZ compression codec: {codec}')
+
+
+def _aes_cbc_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
+    '''Encrypt ``data`` using AES-128-CBC.'''
+    encryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+    return encryptor.update(data) + encryptor.finalize()
+
+
+def _reconstruct_wii_sectors(
+    part_key: bytes,
+    decrypted_data: bytes,
+    exceptions: Sequence[tuple[int, bytes]],
+    n_sectors: int,
+) -> bytes:
+    '''Reconstruct encrypted 0x8000-byte Wii sectors from decrypted RVZ sector payloads.'''
+    expected_len = n_sectors * WII_SECTOR_DATA_SIZE
+
+    if len(decrypted_data) < expected_len:
+        decrypted_data = decrypted_data + bytes(expected_len - len(decrypted_data))
+
+    exc_by_sector: dict[int, list[tuple[int, bytes]]] = {}
+
+    for exc_off, exc_hash in exceptions:
+        sec_idx = exc_off // WII_SECTOR_HEADER_SIZE
+        in_sec_off = exc_off % WII_SECTOR_HEADER_SIZE
+        exc_by_sector.setdefault(sec_idx, []).append((in_sec_off, exc_hash))
+
+    # Build raw sector headers (H0 + H1 + H2) for all sectors in this group.
+    h0_list: list[bytes] = []
+
+    for sec in range(n_sectors):
+        sec_data = decrypted_data[sec * WII_SECTOR_DATA_SIZE:(sec + 1) * WII_SECTOR_DATA_SIZE]
+        h0 = bytearray(WII_H0_COUNT * 20)
+
+        for i in range(WII_SUBBLOCKS_PER_SECTOR):
+            sub = sec_data[i * WII_SUBBLOCK_SIZE:(i + 1) * WII_SUBBLOCK_SIZE]
+            h0[i * 20:(i + 1) * 20] = hashlib.sha1(sub, usedforsecurity=False).digest()
+
+        h0_list.append(bytes(h0))
+
+    h1_list: list[bytes] = []
+
+    for subgrp in range((n_sectors + WII_H1_COUNT - 1) // WII_H1_COUNT):
+        h1 = bytearray(WII_H1_COUNT * 20)
+
+        for i in range(WII_H1_COUNT):
+            sec = subgrp * WII_H1_COUNT + i
+
+            if sec < n_sectors:
+                h1[i * 20:(i + 1) * 20] = hashlib.sha1(h0_list[sec], usedforsecurity=False).digest()
+
+        h1_list.append(bytes(h1))
+
+    h2 = bytearray(WII_H2_COUNT * 20)
+
+    for i in range(min(WII_H2_COUNT, len(h1_list))):
+        h2[i * 20:(i + 1) * 20] = hashlib.sha1(h1_list[i], usedforsecurity=False).digest()
+
+    out = bytearray(n_sectors * WII_SECTOR_SIZE)
+    zero_iv = bytes(16)
+
+    for sec in range(n_sectors):
+        header = bytearray(WII_SECTOR_HEADER_SIZE)
+        header[0:620] = h0_list[sec]
+        header[640:800] = h1_list[sec // WII_H1_COUNT]
+        header[832:992] = h2
+
+        for in_sec_off, exc_hash in exc_by_sector.get(sec, ()):
+            header[in_sec_off:in_sec_off + 20] = exc_hash
+
+        enc_header = _aes_cbc_encrypt(part_key, zero_iv, bytes(header))
+        sec_data = decrypted_data[sec * WII_SECTOR_DATA_SIZE:(sec + 1) * WII_SECTOR_DATA_SIZE]
+        enc_data = _aes_cbc_encrypt(part_key, enc_header[0x3D0:0x3E0], sec_data)
+
+        base = sec * WII_SECTOR_SIZE
+        out[base:base + WII_SECTOR_HEADER_SIZE] = enc_header
+        out[base + WII_SECTOR_HEADER_SIZE:base + WII_SECTOR_SIZE] = enc_data
+
+    return bytes(out)
+
+
+class RVZFile:
+    '''Parser and random-access reader for Dolphin RVZ disc images.'''
+    __slots__ = (
+        '__disc_header',
+        '__file',
+        '__file_header',
+        '__groups',
+        '__partitions',
+        '__raw_data',
+    )
+
+    def __init__(self: Self, f: ROBinary) -> None:
+        self.__file = f
+        f.seek(0)
+        head_bytes = f.read(WIA_FILE_HEAD_SIZE)
+
+        if len(head_bytes) != WIA_FILE_HEAD_SIZE:
+            raise RVZError('Truncated RVZ file header')
+
+        (
+            magic,
+            version,
+            version_compatible,
+            disc_size,
+            disc_hash,
+            iso_file_size,
+            wia_file_size,
+            file_head_hash,
+        ) = _FILE_HEAD_STRUCT.unpack(head_bytes)
+
+        if magic != RVZ_MAGIC:
+            raise RVZError(f'Invalid RVZ magic: {magic!r}')
+
+        if version_compatible > RVZ_VERSION:
+            raise RVZError(f'Unsupported RVZ compatible version: {version_compatible:#010x}')
+
+        expected_head_hash = hashlib.sha1(head_bytes[:0x34], usedforsecurity=False).digest()
+
+        if file_head_hash != expected_head_hash:
+            raise RVZError('RVZ file header SHA-1 mismatch')
+
+        if disc_size < WIA_DISC_MIN_SIZE:
+            raise RVZError(f'Invalid RVZ disc header size: {disc_size}')
+
+        self.__file_header = RVZFileHeader(
+            version=version,
+            version_compatible=version_compatible,
+            disc_size=disc_size,
+            disc_hash=disc_hash,
+            iso_file_size=iso_file_size,
+            wia_file_size=wia_file_size,
+        )
+
+        f.seek(WIA_FILE_HEAD_SIZE)
+        disc_bytes = f.read(disc_size)
+
+        if len(disc_bytes) != disc_size:
+            raise RVZError('Truncated RVZ disc header')
+
+        if hashlib.sha1(disc_bytes, usedforsecurity=False).digest() != disc_hash:
+            raise RVZError('RVZ disc header SHA-1 mismatch')
+
+        (
+            disc_type_raw,
+            compr_raw,
+            compr_level,
+            chunk_size,
+            dhead,
+            n_part,
+            part_t_size,
+            part_off,
+            part_hash,
+            n_raw_data,
+            raw_data_off,
+            raw_data_size,
+            n_groups,
+            group_off,
+            group_size,
+            compr_data_len,
+            compr_data_buf,
+        ) = _DISC_HEAD_STRUCT.unpack_from(disc_bytes, 0)
+
+        try:
+            disc_type = RVZDiscType(disc_type_raw)
+        except ValueError as exc:
+            raise RVZError(f'Unsupported RVZ disc type: {disc_type_raw}') from exc
+
+        try:
+            compression = RVZCompression(compr_raw)
+        except ValueError as exc:
+            raise RVZError(f'Unsupported RVZ compression codec: {compr_raw}') from exc
+
+        if chunk_size < RVZ_MIN_CHUNK_SIZE or (chunk_size & (chunk_size - 1)) != 0:
+            raise RVZError(f'Invalid RVZ chunk size: {chunk_size}')
+
+        if compr_data_len > 7:
+            raise RVZError(f'Invalid RVZ compression data length: {compr_data_len}')
+
+        self.__disc_header = RVZDiscHeader(
+            disc_type=disc_type,
+            compression=compression,
+            compr_level=compr_level,
+            chunk_size=chunk_size,
+            dhead=dhead,
+            n_part=n_part,
+            part_t_size=part_t_size,
+            part_off=part_off,
+            part_hash=part_hash,
+            n_raw_data=n_raw_data,
+            raw_data_off=raw_data_off,
+            raw_data_size=raw_data_size,
+            n_groups=n_groups,
+            group_off=group_off,
+            group_size=group_size,
+            compr_data=compr_data_buf[:compr_data_len],
+        )
+
+        self.__partitions = self.__read_partitions()
+        self.__raw_data = self.__read_raw_data()
+        self.__groups = self.__read_groups()
+
+    def __read_partitions(self: Self) -> tuple[RVZPartitionEntry, ...]:
+        dh = self.__disc_header
+
+        if dh.n_part == 0:
+            return ()
+
+        if dh.part_t_size < WIA_PART_MIN_SIZE:
+            raise RVZError(f'Invalid RVZ partition entry size: {dh.part_t_size}')
+
+        total = dh.n_part * dh.part_t_size
+        self.__file.seek(dh.part_off)
+        raw = self.__file.read(total)
+
+        if len(raw) != total:
+            raise RVZError('Truncated RVZ partition table')
+
+        if hashlib.sha1(raw, usedforsecurity=False).digest() != dh.part_hash:
+            raise RVZError('RVZ partition table SHA-1 mismatch')
+
+        entries: list[RVZPartitionEntry] = []
+
+        for i in range(dh.n_part):
+            off = i * dh.part_t_size
+            part_key, pd0_bytes, pd1_bytes = _PART_HEAD_STRUCT.unpack_from(raw, off)
+            pd0 = RVZPartitionDataEntry(*_PART_DATA_STRUCT.unpack(pd0_bytes))
+            pd1 = RVZPartitionDataEntry(*_PART_DATA_STRUCT.unpack(pd1_bytes))
+            entries.append(RVZPartitionEntry(part_key=part_key, pd0=pd0, pd1=pd1))
+
+        return tuple(entries)
+
+    def __read_raw_data(self: Self) -> tuple[RVZRawDataEntry, ...]:
+        dh = self.__disc_header
+
+        if dh.n_raw_data == 0:
+            return ()
+
+        self.__file.seek(dh.raw_data_off)
+        compressed = self.__file.read(dh.raw_data_size)
+
+        if len(compressed) != dh.raw_data_size:
+            raise RVZError('Truncated RVZ raw data table')
+
+        raw = _decompress(compressed, dh.compression, dh.compr_data)
+        expected = dh.n_raw_data * WIA_RAW_DATA_SIZE
+
+        if len(raw) < expected:
+            raise RVZError('Truncated decompressed RVZ raw data table')
+
+        return tuple(
+            RVZRawDataEntry(*_RAW_DATA_STRUCT.unpack_from(raw, i * WIA_RAW_DATA_SIZE))
+            for i in range(dh.n_raw_data)
+        )
+
+    def __read_groups(self: Self) -> tuple[RVZGroupEntry, ...]:
+        dh = self.__disc_header
+
+        if dh.n_groups == 0:
+            return ()
+
+        self.__file.seek(dh.group_off)
+        compressed = self.__file.read(dh.group_size)
+
+        if len(compressed) != dh.group_size:
+            raise RVZError('Truncated RVZ group table')
+
+        raw = _decompress(compressed, dh.compression, dh.compr_data)
+        expected = dh.n_groups * RVZ_GROUP_SIZE
+
+        if len(raw) < expected:
+            raise RVZError('Truncated decompressed RVZ group table')
+
+        entries: list[RVZGroupEntry] = []
+
+        for i in range(dh.n_groups):
+            data_off4, data_size_raw, rvz_packed_size = _GROUP_STRUCT.unpack_from(raw, i * RVZ_GROUP_SIZE)
+            entries.append(
+                RVZGroupEntry(
+                    data_off=data_off4 << 2,
+                    compressed=bool(data_size_raw & 0x80000000),
+                    data_size=data_size_raw & 0x7FFFFFFF,
+                    rvz_packed_size=rvz_packed_size,
+                )
+            )
+
+        return tuple(entries)
+
+    @property
+    def file_header(self: Self) -> RVZFileHeader:
+        '''Return the parsed RVZ file header.'''
+        return self.__disc_header_guard(self.__file_header)
+
+    @staticmethod
+    def __disc_header_guard(hdr: RVZFileHeader) -> RVZFileHeader:
+        return hdr
+
+    @property
+    def disc_header(self: Self) -> RVZDiscHeader:
+        '''Return the parsed RVZ disc header.'''
+        return self.__disc_header
+
+    @property
+    def disc_type(self: Self) -> RVZDiscType:
+        '''Return the disc type (GameCube or Wii).'''
+        return self.__disc_header.disc_type
+
+    @property
+    def compression(self: Self) -> RVZCompression:
+        '''Return the compression codec used by the RVZ file.'''
+        return self.__disc_header.compression
+
+    @property
+    def chunk_size(self: Self) -> int:
+        '''Return the uncompressed chunk size in bytes.'''
+        return self.__disc_header.chunk_size
+
+    @property
+    def iso_file_size(self: Self) -> int:
+        '''Return the apparent uncompressed ISO size in bytes.'''
+        return self.__file_header.iso_file_size
+
+    @property
+    def dhead(self: Self) -> bytes:
+        '''Return the first 128 bytes of the disc image.'''
+        return self.__disc_header.dhead
+
+    @property
+    def partitions(self: Self) -> tuple[RVZPartitionEntry, ...]:
+        '''Return the parsed Wii partition table entries.'''
+        return self.__partitions
+
+    @property
+    def raw_data(self: Self) -> tuple[RVZRawDataEntry, ...]:
+        '''Return the parsed raw data region descriptors.'''
+        return self.__raw_data
+
+    @property
+    def groups(self: Self) -> tuple[RVZGroupEntry, ...]:
+        '''Return the parsed group descriptors.'''
+        return self.__groups
+
+    def read_group_payload(self: Self, group_index: int, expected_size: int) -> bytes:
+        '''Read, decompress, and unpack a single RVZ group payload.'''
+        if group_index < 0 or group_index >= len(self.__groups):
+            raise RVZError(f'RVZ group index out of range: {group_index}')
+
+        grp = self.__groups[group_index]
+
+        if grp.data_size == 0:
+            return bytes(expected_size)
+
+        self.__file.seek(grp.data_off)
+        raw = self.__file.read(grp.data_size)
+
+        if len(raw) != grp.data_size:
+            raise RVZError(f'Truncated RVZ group {group_index}')
+
+        if grp.compressed:
+            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
+
+        if grp.rvz_packed_size:
+            return _unpack_rvz(raw, grp.rvz_packed_size)
+
+        return raw
+
+    def read_decrypted_partition_group(
+        self: Self,
+        part_index: int,
+        group_offset_idx: int,
+    ) -> tuple[bytes, list[tuple[int, bytes]], int]:
+        '''Read a Wii ``pd1`` group returning ``(decrypted_data, exceptions, n_sectors)``.'''
+        part = self.__partitions[part_index]
+        pd1 = part.pd1
+        sectors_per_group = self.__disc_header.chunk_size // WII_SECTOR_SIZE
+        rem_sectors = pd1.n_sectors - group_offset_idx * sectors_per_group
+        n_sectors = min(sectors_per_group, rem_sectors)
+        grp_idx = pd1.group_index + group_offset_idx
+        grp = self.__groups[grp_idx]
+
+        if grp.data_size == 0:
+            return bytes(n_sectors * WII_SECTOR_DATA_SIZE), [], n_sectors
+
+        self.__file.seek(grp.data_off)
+        raw = self.__file.read(grp.data_size)
+
+        if len(raw) != grp.data_size:
+            raise RVZError(f'Truncated RVZ partition group {grp_idx}')
+
+        if grp.compressed:
+            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
+
+        if len(raw) < 2:
+            raise RVZError(f'Truncated RVZ exception list in group {grp_idx}')
+
+        (n_exceptions,) = _U16_STRUCT.unpack_from(raw, 0)
+        exc_bytes = 2 + n_exceptions * _EXCEPT_ENTRY_STRUCT.size
+        aligned_exc_bytes = (exc_bytes + 3) & ~3
+
+        if len(raw) < aligned_exc_bytes:
+            raise RVZError(f'Truncated RVZ exception entries in group {grp_idx}')
+
+        exceptions = [
+            _EXCEPT_ENTRY_STRUCT.unpack_from(raw, 2 + i * _EXCEPT_ENTRY_STRUCT.size)
+            for i in range(n_exceptions)
+        ]
+
+        payload = raw[aligned_exc_bytes:]
+
+        if grp.rvz_packed_size:
+            payload = _unpack_rvz(payload, grp.rvz_packed_size)
+
+        return payload, exceptions, n_sectors
+
+    def open_disc(self: Self) -> RVZDiscStream:
+        '''Return a seekable read-only stream of the full reconstructed disc image.'''
+        return RVZDiscStream(self)
+
+    def open_partition_decrypted(self: Self, part_index: int) -> RVZDecryptedPartitionStream:
+        '''Return a seekable read-only stream of a Wii partition's decrypted payload data.'''
+        if part_index < 0 or part_index >= len(self.__partitions):
+            raise RVZError(f'Partition index out of range: {part_index}')
+
+        return RVZDecryptedPartitionStream(self, part_index)
+
+
+class RVZDiscStream:
+    '''Seekable read-only ``ROBinary`` stream over a reconstructed RVZ disc image.'''
+    __slots__ = (
+        '__chunk_size',
+        '__group_cache',
+        '__pos',
+        '__regions',
+        '__region_starts',
+        '__rvz',
+        '__size',
+    )
+
+    def __init__(self: Self, rvz: RVZFile) -> None:
+        self.__rvz = rvz
+        self.__size = rvz.iso_file_size
+        self.__chunk_size = rvz.chunk_size
+        self.__pos = 0
+        self.__group_cache: dict[tuple[str, int, int], bytes] = {}
+
+        regions: list[tuple[int, int, str, int, int]] = []
+        # (start, end, kind, index, extra)
+        regions.append((0, min(RVZ_DHEAD_SIZE, self.__size), 'dhead', 0, 0))
+
+        for idx, rd in enumerate(rvz.raw_data):
+            if rd.raw_data_size > 0:
+                regions.append((rd.raw_data_off, rd.raw_data_off + rd.raw_data_size, 'raw', idx, 0))
+
+        for p_idx, part in enumerate(rvz.partitions):
+            if part.pd0.n_sectors > 0:
+                s0 = part.pd0.first_sector * WII_SECTOR_SIZE
+                e0 = s0 + part.pd0.n_sectors * WII_SECTOR_SIZE
+                regions.append((s0, e0, 'pd0', p_idx, 0))
+
+            if part.pd1.n_sectors > 0:
+                s1 = part.pd1.first_sector * WII_SECTOR_SIZE
+                e1 = s1 + part.pd1.n_sectors * WII_SECTOR_SIZE
+                regions.append((s1, e1, 'pd1', p_idx, 0))
+
+        regions.sort(key=lambda r: r[0])
+        self.__regions = regions
+        self.__region_starts = [r[0] for r in regions]
+
+    def tell(self: Self) -> int:
+        return self.__pos
+
+    def seek(self: Self, offset: int, whence: int = io.SEEK_SET) -> int:
+        if whence == io.SEEK_SET:
+            new_pos = offset
+        elif whence == io.SEEK_CUR:
+            new_pos = self.__pos + offset
+        elif whence == io.SEEK_END:
+            new_pos = self.__size + offset
+        else:
+            raise ValueError(f'Invalid whence value: {whence}')
+
+        if new_pos < 0:
+            raise ValueError('Negative seek position')
+
+        self.__pos = new_pos
+        return self.__pos
+
+    def __read_region_chunk(self: Self, kind: str, idx: int, grp_off_idx: int) -> bytes:
+        key = (kind, idx, grp_off_idx)
+
+        if key in self.__group_cache:
+            return self.__group_cache[key]
+
+        if len(self.__group_cache) >= 8:
+            self.__group_cache.clear()
+
+        if kind == 'raw':
+            rd = self.__rvz.raw_data[idx]
+            rem = rd.raw_data_size - grp_off_idx * self.__chunk_size
+            expected = min(self.__chunk_size, rem)
+            data = self.__rvz.read_group_payload(rd.group_index + grp_off_idx, expected)
+        elif kind == 'pd0':
+            pd0 = self.__rvz.partitions[idx].pd0
+            rem = pd0.n_sectors * WII_SECTOR_SIZE - grp_off_idx * self.__chunk_size
+            expected = min(self.__chunk_size, rem)
+            data = self.__rvz.read_group_payload(pd0.group_index + grp_off_idx, expected)
+        else:
+            part = self.__rvz.partitions[idx]
+            payload, exceptions, n_sectors = self.__rvz.read_decrypted_partition_group(idx, grp_off_idx)
+            data = _reconstruct_wii_sectors(part.part_key, payload, exceptions, n_sectors)
+
+        self.__group_cache[key] = data
+        return data
+
+    def read(self: Self, size: int = -1) -> bytes:
+        if self.__pos >= self.__size or size == 0:
+            return b''
+
+        if size < 0:
+            size = self.__size - self.__pos
+        else:
+            size = min(size, self.__size - self.__pos)
+
+        out = bytearray()
+        pos = self.__pos
+        end = pos + size
+
+        while pos < end:
+            idx = bisect.bisect_right(self.__region_starts, pos) - 1
+
+            if idx >= 0 and self.__regions[idx][0] <= pos < self.__regions[idx][1]:
+                r_start, r_end, kind, r_idx, _ = self.__regions[idx]
+                take_end = min(end, r_end)
+
+                if kind == 'dhead':
+                    out.extend(self.__rvz.dhead[pos:take_end])
+                    pos = take_end
+                else:
+                    rel = pos - r_start
+                    grp_off_idx = rel // self.__chunk_size
+                    in_grp = rel % self.__chunk_size
+                    chunk = self.__read_region_chunk(kind, r_idx, grp_off_idx)
+                    avail = min(take_end - pos, len(chunk) - in_grp)
+                    out.extend(chunk[in_grp:in_grp + avail])
+                    pos += avail
+            else:
+                next_start = self.__region_starts[idx + 1] if idx + 1 < len(self.__regions) else end
+                gap_end = min(end, next_start)
+                out.extend(bytes(gap_end - pos))
+                pos = gap_end
+
+        self.__pos = pos
+        return bytes(out)
+
+
+class RVZDecryptedPartitionStream:
+    '''Seekable read-only ``ROBinary`` stream over a Wii partition's decrypted 0x7C00-byte sector payloads.'''
+    __slots__ = (
+        '__cache',
+        '__part_idx',
+        '__pos',
+        '__rvz',
+        '__sectors_per_group',
+        '__size',
+    )
+
+    def __init__(self: Self, rvz: RVZFile, part_idx: int) -> None:
+        self.__rvz = rvz
+        self.__part_idx = part_idx
+        pd1 = rvz.partitions[part_idx].pd1
+        self.__size = pd1.n_sectors * WII_SECTOR_DATA_SIZE
+        self.__sectors_per_group = rvz.chunk_size // WII_SECTOR_SIZE
+        self.__pos = 0
+        self.__cache: dict[int, bytes] = {}
+
+    @property
+    def size(self: Self) -> int:
+        return self.__size
+
+    def tell(self: Self) -> int:
+        return self.__pos
+
+    def seek(self: Self, offset: int, whence: int = io.SEEK_SET) -> int:
+        if whence == io.SEEK_SET:
+            new_pos = offset
+        elif whence == io.SEEK_CUR:
+            new_pos = self.__pos + offset
+        elif whence == io.SEEK_END:
+            new_pos = self.__size + offset
+        else:
+            raise ValueError(f'Invalid whence value: {whence}')
+
+        if new_pos < 0:
+            raise ValueError('Negative seek position')
+
+        self.__pos = new_pos
+        return self.__pos
+
+    def read(self: Self, size: int = -1) -> bytes:
+        if self.__pos >= self.__size or size == 0:
+            return b''
+
+        if size < 0:
+            size = self.__size - self.__pos
+        else:
+            size = min(size, self.__size - self.__pos)
+
+        group_data_size = self.__sectors_per_group * WII_SECTOR_DATA_SIZE
+        out = bytearray()
+        pos = self.__pos
+        end = pos + size
+
+        while pos < end:
+            grp_idx = pos // group_data_size
+            in_grp = pos % group_data_size
+
+            if grp_idx not in self.__cache:
+                if len(self.__cache) >= 8:
+                    self.__cache.clear()
+
+                payload, _, _ = self.__rvz.read_decrypted_partition_group(self.__part_idx, grp_idx)
+                self.__cache[grp_idx] = payload
+
+            chunk = self.__cache[grp_idx]
+            take = min(end - pos, len(chunk) - in_grp)
+            out.extend(chunk[in_grp:in_grp + take])
+            pos += take
+
+        self.__pos = pos
+        return bytes(out)

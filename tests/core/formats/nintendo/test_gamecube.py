@@ -39,7 +39,7 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
-from frit.core.formats.nintendo import GameCubeISO
+from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeISO, GameCubeRVZ
 from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
                                                  RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
 from frit.core.registry import FORMAT_REGISTRY
@@ -257,3 +257,92 @@ def test_match_ambiguous_archive(image: Path, tmp_path: Path) -> None:
 def test_base_load_not_implemented(image: Path) -> None:
     with open_file(image) as opened, pytest.raises(NotImplementedError):
         GameCubeDisc._load(opened)
+
+
+def _wrap_gc_in_rvz(disc_data: bytes, disc_type: int = 1) -> bytes:
+    import compression.zstd
+
+    from frit.core.rom.rvz import RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, RVZCompression
+
+    chunk_size = RVZ_MIN_CHUNK_SIZE
+    dhead = disc_data[:0x80]
+    rem = disc_data[0x80:]
+    blob = bytearray(0x48 + 0xDC)
+    groups: list[tuple[int, int, int]] = []
+    n_grp = (len(rem) + chunk_size - 1) // chunk_size
+
+    for g in range(n_grp):
+        chunk = rem[g * chunk_size:(g + 1) * chunk_size]
+        comp = compression.zstd.compress(chunk)
+        while len(blob) % 4:
+            blob.append(0)
+        off = len(blob)
+        blob.extend(comp)
+        groups.append((off >> 2, len(comp) | 0x80000000, 0))
+
+    raw_table = struct.pack('>QQII', 0x80, len(rem), 0, n_grp)
+    raw_comp = compression.zstd.compress(raw_table)
+    while len(blob) % 4:
+        blob.append(0)
+    raw_data_off = len(blob)
+    blob.extend(raw_comp)
+
+    grp_table = b''.join(struct.pack('>III', *g) for g in groups)
+    grp_comp = compression.zstd.compress(grp_table)
+    while len(blob) % 4:
+        blob.append(0)
+    group_off = len(blob)
+    blob.extend(grp_comp)
+
+    disc_hdr = struct.pack(
+        '>IIiI128sIIQ20sIQIIQIB7s',
+        disc_type,
+        int(RVZCompression.ZSTD),
+        0,
+        chunk_size,
+        dhead,
+        0,
+        0,
+        0,
+        bytes(20),
+        1,
+        raw_data_off,
+        len(raw_comp),
+        len(groups),
+        group_off,
+        len(grp_comp),
+        0,
+        bytes(7),
+    )
+    blob[0x48:0x48 + 0xDC] = disc_hdr
+    disc_hash = hashlib.sha1(disc_hdr, usedforsecurity=False).digest()
+    head_prefix = struct.pack('>4sIII20sQQ', RVZ_MAGIC, RVZ_VERSION, RVZ_VERSION, 0xDC, disc_hash, len(disc_data), len(blob))
+    head_hash = hashlib.sha1(head_prefix, usedforsecurity=False).digest()
+    blob[0:0x48] = head_prefix + head_hash
+    return bytes(blob)
+
+
+def test_gamecube_rvz_and_compound(tmp_path: Path) -> None:
+    iso_data = build_image()
+    rvz_path = tmp_path / 'game.rvz'
+    rvz_path.write_bytes(_wrap_gc_in_rvz(iso_data))
+
+    assert GameCubeRVZ.file_match(rvz_path) is FormatMatch.FULL_MATCH
+    assert NINTENDO_GAMECUBE.file_match(rvz_path) is FormatMatch.FULL_MATCH
+
+    rom = GameCubeRVZ(rvz_path)
+    assert rom.game_id == 'GTSE01'
+    assert rom.region is GameCubeRegion.NTSC_U
+    assert rom.media is OpticalMedia.GCGD
+    assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)
+    assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
+
+    for alias in ('nintendo-gamecube-rvz', 'gamecube-rvz', 'gc-rvz'):
+        assert FORMAT_REGISTRY[alias] is GameCubeRVZ
+
+    for alias in ('nintendo-gamecube', 'gamecube', 'gc'):
+        assert FORMAT_REGISTRY[alias] is NINTENDO_GAMECUBE
+
+    wii_rvz = tmp_path / 'wii.rvz'
+    wii_rvz.write_bytes(_wrap_gc_in_rvz(iso_data, disc_type=2))
+    assert GameCubeRVZ.file_match(wii_rvz) is FormatMatch.BAD_STRUCTURE

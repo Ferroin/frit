@@ -14,6 +14,11 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - If an `AGENTS.local.md` file exists at the root of the repository, it MUST be read before any other work is done, and its rules MUST be
   followed as extensions of the rules in this file. It is not tracked by Git and holds rules specific to a local environment or user.
 
+## Encryption Keys
+
+- Any encryption or decryption keys (such as console common keys or proprietary master keys) MUST NOT be included in any part of the
+  repository or the built packages.
+
 ## Directory-specific Rules
 
 - Rules that only apply to a specific subset of the repository MUST be placed in an `AGENTS.md` file in the deepest directory that contains

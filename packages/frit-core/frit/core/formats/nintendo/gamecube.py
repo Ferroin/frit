@@ -19,6 +19,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.hash',
     'frit.core.rom.optical',
+    'frit.core.rom.rvz',
     'frit.core.types.exceptions',
     'frit.core.types.format',
     'frit.core.types.frozen',
@@ -37,9 +38,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from ...file import open_file
-from ...rom.base import ROMFile
+from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.rvz import RVZDiscType, RVZError, RVZFile
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
 from ...types.frozen import frozendict
@@ -458,3 +460,50 @@ class GameCubeISO(
     @classmethod
     def _load(cls: type[GameCubeISO], file: FileObjectInfo) -> ROBinary:
         return file.file
+
+
+class GameCubeRVZ(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (RVZ)',
+    id='nintendo-gamecube-rvz',
+    aliases=frozenset({
+        'gamecube-rvz',
+        'gc-rvz',
+    }),
+    file_extensions=frozenset({
+        '.rvz',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.GCGD,
+    ),
+    ra_hash=RAGameCubeHash,
+    lr_crc=LibRetroGameCubeSerial,
+):
+    '''GameCube disc images in RVZ format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeRVZ], file: FileObjectInfo) -> ROBinary:
+        rvz = RVZFile(file.file)
+
+        if rvz.disc_type is not RVZDiscType.GAMECUBE:
+            raise RVZError(f'Not a GameCube RVZ image: {rvz.disc_type}')
+
+        return rvz.open_disc()
+
+
+NINTENDO_GAMECUBE: Final = CompoundROMFormat(
+    name='Nintendo GameCube Game Disc Image',
+    id='nintendo-gamecube',
+    aliases=frozenset({
+        'gamecube',
+        'gc',
+    }),
+    platform=PLATFORM,
+    formats=(
+        GameCubeISO,
+        GameCubeRVZ,
+    ),
+)

@@ -319,9 +319,13 @@ and apploader build date are parsed.
 
 ## Nintendo GameCube Game Disc image in RVZ format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
+- **Format ID**: `nintendo-gamecube-rvz`
+
+Reads RVZ-compressed GameCube disc images using the same disc structure validation and header/apploader/DOL parsing as the ISO format.
 
 ## Nintendo Pokémon Mini cartridge dump
 
@@ -375,15 +379,26 @@ power of two in size. Filename structure and all internal header fields are pars
 
 ## Nintendo Wii Optical Disk image in ISO format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.iso`
+- **Format ID**: `nintendo-wii-iso`
+
+Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region setting at `0x4E000`).
+If a Wii Common Key is provided via `frit.core.formats.nintendo.wii.set_wii_common_key()`, encrypted partitions are decrypted on the fly to expose
+their filesystems (`fsX` parts) and compute the RetroAchievements hash; otherwise the RetroAchievements hash reports `Requires Encryption Key`.
 
 ## Nintendo Wii Optical Disk image in RVZ format
 
-- **Supported**: No
-- **Support Planned**: Yes
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
+- **Format ID**: `nintendo-wii-rvz`
+
+Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region setting, and exposing
+partition filesystems (`fsX` parts) and RetroAchievements hashing from the decrypted partition data stored in the RVZ image.
 
 ## Nintendo Wii digital distribution archive in WAD format
 

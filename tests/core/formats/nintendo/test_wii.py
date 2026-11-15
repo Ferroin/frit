@@ -1,0 +1,467 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.formats.nintendo.wii.
+
+   All disc images and encryption keys used in these tests are purely synthetic.
+'''
+
+from __future__ import annotations
+
+import compression.zstd
+import hashlib
+import struct
+
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+from frit.core.file import open_file
+from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ
+from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType,
+                                            WiiRegion, get_wii_common_key, libretro_serial, set_wii_common_key)
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+from frit.core.rom.optical import OpticalMedia
+from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
+                               WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType)
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+
+# Purely synthetic dummy key for unit tests only.
+DUMMY_COMMON_KEY_HEX: Final = '00112233445566778899AABBCCDDEEFF'
+DUMMY_COMMON_KEY: Final = bytes.fromhex(DUMMY_COMMON_KEY_HEX)
+DUMMY_TITLE_KEY: Final = bytes.fromhex('FFEEDDCCBBAA99887766554433221100')
+DUMMY_TITLE_ID: Final = b'RSTE01\x00\x00'
+
+PART_OFFSET: Final = 0x50000
+PART_DATA_REL_OFF: Final = 0x10000  # relative to PART_OFFSET -> 0x60000
+
+
+@pytest.fixture(autouse=True)
+def _reset_wii_key() -> Iterator[None]:
+    set_wii_common_key(None)
+    yield
+    set_wii_common_key(None)
+
+
+def _aes_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
+    enc = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+    return enc.update(data) + enc.finalize()
+
+
+def _build_decrypted_partition_sectors() -> tuple[bytes, bytes]:
+    '''Build 2 decrypted 0x7C00-byte Wii partition sectors containing boot, apploader, DOL, FST, and a file.'''
+    buf = bytearray(2 * WII_SECTOR_DATA_SIZE)
+    # Boot header
+    buf[0:6] = b'RSTE01'
+    buf[0x18:0x1C] = WII_MAGIC
+    buf[0x20:0x29] = b'Test Wii\x00'
+
+    # Boot info at 0x400: dol_off4, fst_off4, fst_size4
+    dol_off = 0x3000
+    fst_off = 0x4000
+    file_off = 0x8000  # in sector 1!
+
+    file_content = b'Hello Wii Filesystem!'
+
+    # Build FST: root(0), dir "sys"(1), file "boot.txt"(2)
+    str_table = b'sys\x00boot.txt\x00'
+    fst_entries = (
+        struct.pack('>III', 0x01000000, 0, 3)
+        + struct.pack('>III', 0x01000000 | 0, 0, 3)
+        + struct.pack('>III', 0x00000000 | 4, file_off >> 2, len(file_content))
+    )
+    fst_bytes = fst_entries + str_table
+
+    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
+    # Actually fst_size4 << 2 must >= fst_size; pad fst_bytes to 4 bytes
+    while len(fst_bytes) % 4:
+        fst_bytes += b'\x00'
+    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
+    buf[fst_off:fst_off + len(fst_bytes)] = fst_bytes
+
+    # Apploader at 0x2440
+    app_body = 0x40
+    app_trailer = 0x20
+    buf[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2007/01/01', 0x81200000, app_body, app_trailer)
+    buf[0x2460:0x2460 + app_body + app_trailer] = b'\xAA' * (app_body + app_trailer)
+
+    # DOL at 0x3000: text0 at 0x3400 size 0x100
+    offsets = [0] * 18
+    sizes = [0] * 18
+    offsets[0] = 0x3400
+    sizes[0] = 0x100
+    buf[dol_off:dol_off + 0xD8] = struct.pack('>54L', *offsets, *([0x80003100] * 18), *sizes)
+    buf[0x3400:0x3500] = b'\x55' * 0x100
+
+    # File in sector 1 (0x7C00..) -> wait: 0x8000 is inside sector 1 (starts at 0x7C00)
+    buf[file_off:file_off + len(file_content)] = file_content
+
+    sec0 = bytes(buf[:WII_SECTOR_DATA_SIZE])
+    sec1 = bytes(buf[WII_SECTOR_DATA_SIZE:2 * WII_SECTOR_DATA_SIZE])
+    return sec0, sec1
+
+
+def _expected_wii_ra_hash(sec0: bytes, sec1: bytes) -> str:
+    part = sec0 + sec1
+    hdr = part[:0x2440 + 0x20 + 0x40 + 0x20]
+    seg = part[0x3400:0x3500]
+    return hashlib.md5(hdr + seg).hexdigest()
+
+
+def _build_wii_iso(region_code: int = 1) -> tuple[bytes, bytes, bytes]:
+    sec0, sec1 = _build_decrypted_partition_sectors()
+    total_size = PART_OFFSET + PART_DATA_REL_OFF + 2 * WII_SECTOR_SIZE
+    iso = bytearray(total_size)
+
+    # Unencrypted disc header
+    iso[0:6] = b'RSTE01'
+    iso[6:10] = bytes((0, 1, 0, 0))
+    iso[0x18:0x1C] = WII_MAGIC
+    iso[0x20:0x29] = b'Test Wii\x00'
+
+    # Partition table at 0x40000: 1 partition in group 0, table at 0x40020
+    iso[0x40000:0x40008] = struct.pack('>II', 1, 0x40020 >> 2)
+    iso[0x40020:0x40028] = struct.pack('>II', PART_OFFSET >> 2, int(WiiPartitionType.DATA))
+
+    # Region at 0x4E000
+    iso[0x4E000:0x4E004] = struct.pack('>I', region_code)
+
+    # Ticket at PART_OFFSET
+    enc_title_key = _aes_encrypt(DUMMY_COMMON_KEY, DUMMY_TITLE_ID + bytes(8), DUMMY_TITLE_KEY)
+    iso[PART_OFFSET + 0x1BF:PART_OFFSET + 0x1CF] = enc_title_key
+    iso[PART_OFFSET + 0x1DC:PART_OFFSET + 0x1E4] = DUMMY_TITLE_ID
+    iso[PART_OFFSET + 0x2B8:PART_OFFSET + 0x2BC] = struct.pack('>I', PART_DATA_REL_OFF >> 2)
+    iso[PART_OFFSET + 0x2BC:PART_OFFSET + 0x2C0] = struct.pack('>I', (2 * WII_SECTOR_SIZE) >> 2)
+
+    # Encrypt sectors
+    for idx, sec_plain in enumerate((sec0, sec1)):
+        sec_off = PART_OFFSET + PART_DATA_REL_OFF + idx * WII_SECTOR_SIZE
+        iv = bytes([idx + 1] * 16)
+        sec_hdr = bytearray(WII_SECTOR_HEADER_SIZE)
+        sec_hdr[0x3D0:0x3E0] = iv
+        iso[sec_off:sec_off + WII_SECTOR_HEADER_SIZE] = sec_hdr
+        iso[sec_off + WII_SECTOR_HEADER_SIZE:sec_off + WII_SECTOR_SIZE] = _aes_encrypt(DUMMY_TITLE_KEY, iv, sec_plain)
+
+    return bytes(iso), sec0, sec1
+
+
+def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size: int | None = None) -> bytes:
+    chunk_size = RVZ_MIN_CHUNK_SIZE
+    dhead = iso_bytes[:0x80]
+    # Raw region covering 0x40000..0x50000 (partition table + region)
+    raw_start = 0x40000
+    raw_len = 0x10000
+    raw_bytes = iso_bytes[raw_start:raw_start + raw_len]
+
+    blob = bytearray(0x48 + 0xDC)
+    groups: list[tuple[int, int, int]] = []
+
+    def _align4() -> None:
+        while len(blob) % 4:
+            blob.append(0)
+
+    n_raw_grp = raw_len // chunk_size
+    for g in range(n_raw_grp):
+        comp = compression.zstd.compress(raw_bytes[g * chunk_size:(g + 1) * chunk_size])
+        _align4()
+        off = len(blob)
+        blob.extend(comp)
+        groups.append((off >> 2, len(comp) | 0x80000000, 0))
+
+    # pd0: 2 sectors at PART_OFFSET (0x50000..0x60000)
+    pd0_start_grp = len(groups)
+    pd0_data = iso_bytes[PART_OFFSET:PART_OFFSET + PART_DATA_REL_OFF]
+    comp_pd0 = compression.zstd.compress(pd0_data)
+    _align4()
+    off = len(blob)
+    blob.extend(comp_pd0)
+    groups.append((off >> 2, len(comp_pd0) | 0x80000000, 0))
+
+    # pd1: 2 sectors at 0x60000 (1 group since chunk_size=0x8000 -> wait: 2 sectors = 0x10000 = 2 groups!)
+    pd1_start_grp = len(groups)
+    for sec in (sec0, sec1):
+        exc_hdr = struct.pack('>H', 0) + b'\x00\x00'
+        comp_pd1 = compression.zstd.compress(exc_hdr + sec)
+        _align4()
+        off = len(blob)
+        blob.extend(comp_pd1)
+        groups.append((off >> 2, len(comp_pd1) | 0x80000000, 0))
+
+    part_entry = (
+        DUMMY_TITLE_KEY
+        + struct.pack('>IIII', PART_OFFSET // WII_SECTOR_SIZE, 2, pd0_start_grp, 1)
+        + struct.pack('>IIII', (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE, 2, pd1_start_grp, 2)
+    )
+    _align4()
+    part_off = len(blob)
+    blob.extend(part_entry)
+    part_hash = hashlib.sha1(part_entry, usedforsecurity=False).digest()
+
+    raw_table = struct.pack('>QQII', raw_start, raw_len, 0, n_raw_grp)
+    raw_comp = compression.zstd.compress(raw_table)
+    _align4()
+    raw_data_off = len(blob)
+    blob.extend(raw_comp)
+
+    grp_table = b''.join(struct.pack('>III', *g) for g in groups)
+    grp_comp = compression.zstd.compress(grp_table)
+    _align4()
+    group_off = len(blob)
+    blob.extend(grp_comp)
+
+    disc_hdr = struct.pack(
+        '>IIiI128sIIQ20sIQIIQIB7s',
+        int(RVZDiscType.WII),
+        int(RVZCompression.ZSTD),
+        0,
+        chunk_size,
+        dhead,
+        1,
+        48,
+        part_off,
+        part_hash,
+        1,
+        raw_data_off,
+        len(raw_comp),
+        len(groups),
+        group_off,
+        len(grp_comp),
+        0,
+        bytes(7),
+    )
+    blob[0x48:0x48 + 0xDC] = disc_hdr
+    disc_hash = hashlib.sha1(disc_hdr, usedforsecurity=False).digest()
+    iso_sz = apparent_size if apparent_size is not None else len(iso_bytes)
+    head_prefix = struct.pack('>4sIII20sQQ', RVZ_MAGIC, RVZ_VERSION, RVZ_VERSION, 0xDC, disc_hash, iso_sz, len(blob))
+    head_hash = hashlib.sha1(head_prefix, usedforsecurity=False).digest()
+    blob[0:0x48] = head_prefix + head_hash
+    return bytes(blob)
+
+
+def test_wii_common_key_setter() -> None:
+    assert get_wii_common_key() is None
+    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
+    assert get_wii_common_key() == DUMMY_COMMON_KEY
+    set_wii_common_key(None)
+    assert get_wii_common_key() is None
+
+    with pytest.raises(ValueError, match='16 bytes'):
+        set_wii_common_key('001122')
+
+
+def test_wii_iso_without_and_with_key(tmp_path: Path) -> None:
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    iso_path = tmp_path / 'game (USA).iso'
+    iso_path.write_bytes(iso_bytes)
+
+    assert WiiISO.file_match(iso_path) is FormatMatch.FULL_MATCH
+    assert NINTENDO_WII.file_match(iso_path) is FormatMatch.FULL_MATCH
+
+    rom_no_key = WiiISO(iso_path)
+    assert rom_no_key.game_id == 'RSTE01'
+    assert rom_no_key.region is WiiRegion.NTSC_U
+    assert rom_no_key.media is OpticalMedia.WOD_SL
+    assert 'fs0' not in rom_no_key
+    assert rom_no_key.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+    assert rom_no_key.hashes['libretro_crc'] == 'RVL-RSTE-USA|serial'
+
+    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
+    rom_with_key = WiiISO(iso_path)
+    assert 'fs0' in rom_with_key
+    fs0 = rom_with_key['fs0']
+    assert isinstance(fs0, ROMFSImage)
+    sys_dir = fs0.children['sys']
+    assert isinstance(sys_dir, ROMFSDir)
+    boot_txt = sys_dir.children['boot.txt']
+    assert isinstance(boot_txt, ROMFSFile)
+    assert boot_txt.read() == b'Hello Wii Filesystem!'
+    assert rom_with_key.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+
+def test_wii_rvz_and_dual_layer_media(tmp_path: Path) -> None:
+    iso_bytes, sec0, sec1 = _build_wii_iso(region_code=2)
+    rvz_path = tmp_path / 'game (Europe).rvz'
+    rvz_path.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1))
+
+    assert WiiRVZ.file_match(rvz_path) is FormatMatch.FULL_MATCH
+    rom = WiiRVZ(rvz_path)
+    assert rom.game_id == 'RSTE01'
+    assert rom.region is WiiRegion.PAL
+    assert rom.media is OpticalMedia.WOD_SL
+    assert 'fs0' in rom
+    rvz_fs0 = rom['fs0']
+    assert isinstance(rvz_fs0, ROMFSImage)
+    rvz_sys = rvz_fs0.children['sys']
+    assert isinstance(rvz_sys, ROMFSDir)
+    rvz_boot = rvz_sys.children['boot.txt']
+    assert isinstance(rvz_boot, ROMFSFile)
+    assert rvz_boot.read() == b'Hello Wii Filesystem!'
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+    dl_path = tmp_path / 'dual.rvz'
+    dl_path.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1, apparent_size=WII_SL_SIZE + 0x8000))
+    dl_rom = WiiRVZ(dl_path)
+    assert dl_rom.media is OpticalMedia.WOD_DL
+
+
+def test_wii_registry_and_errors(tmp_path: Path) -> None:
+    for alias in ('nintendo-wii-iso', 'wii-iso'):
+        assert FORMAT_REGISTRY[alias] is WiiISO
+    for alias in ('nintendo-wii-rvz', 'wii-rvz'):
+        assert FORMAT_REGISTRY[alias] is WiiRVZ
+    for alias in ('nintendo-wii', 'wii'):
+        assert FORMAT_REGISTRY[alias] is NINTENDO_WII
+
+    assert libretro_serial('BAD', tmp_path / 'x.iso') is None
+    assert libretro_serial('RSTK', tmp_path / 'x.iso') is None
+
+    bad_path = tmp_path / 'bad.iso'
+    bad_path.write_bytes(b'\x00' * 0x100)
+    assert WiiISO.file_match(bad_path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        WiiISO(bad_path)
+
+    for cls in (RAWiiHash, LibRetroWiiSerial):
+        with pytest.raises(TypeError):
+            cls().update(cast('ROM', object()))
+
+    with open_file(bad_path) as opened, pytest.raises(NotImplementedError):
+        WiiDisc._load(opened)
+
+
+def test_wii_extra_coverage(tmp_path: Path) -> None:
+    import io
+
+    from zipfile import ZipFile
+
+    from frit.core.formats.nintendo.wii import (_analyze, _parse_header, _parse_partition_table, _read_at,
+                                                _WiiISODecryptedPartitionStream, _WiiPartitionFS)
+
+    iso_bytes, sec0, sec1 = _build_wii_iso(region_code=99)
+    iso_path = tmp_path / 'game.iso'
+    iso_path.write_bytes(iso_bytes)
+
+    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
+    rom = WiiISO(iso_path)
+    assert rom.serial == 'RSTE'
+    assert rom.region is WiiRegion.UNKNOWN
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert rom.info['game_id'] == 'RSTE01'
+
+    fs0 = rom['fs0']
+    assert isinstance(fs0, _WiiPartitionFS)
+    assert fs0.fs_image is fs0
+
+    with open_file(iso_path) as opened:
+        assert WiiISO.file_match(opened) is FormatMatch.FULL_MATCH
+
+    ambig = tmp_path / 'ambig.zip'
+    with ZipFile(ambig, 'w') as zf:
+        zf.write(iso_path, 'a.iso')
+        zf.write(iso_path, 'b.iso')
+    assert WiiISO.file_match(ambig) is FormatMatch.UNDETECTABLE
+
+    # _WiiISODecryptedPartitionStream seek/read edge cases
+    stream = _WiiISODecryptedPartitionStream(io.BytesIO(iso_bytes), PART_OFFSET, DUMMY_COMMON_KEY)
+    assert stream.size == 2 * WII_SECTOR_DATA_SIZE
+    assert stream.tell() == 0
+    assert stream.read(0) == b''
+    assert stream.seek(10, io.SEEK_CUR) == 10
+    assert stream.seek(0, io.SEEK_END) == 2 * WII_SECTOR_DATA_SIZE
+    assert stream.read(4) == b''
+    stream.seek(0)
+    assert len(stream.read(-1)) == 2 * WII_SECTOR_DATA_SIZE
+    with pytest.raises(ValueError, match='Invalid whence'):
+        stream.seek(0, 99)
+    with pytest.raises(ValueError, match='Negative seek'):
+        stream.seek(-1)
+
+    # Validation helper error cases
+    with pytest.raises(ValueError, match='Truncated Wii disc data'):
+        _read_at(io.BytesIO(b'abc'), 0, 10)
+    with pytest.raises(ValueError, match='Truncated Wii disc header'):
+        _parse_header(b'short')
+    with pytest.raises(ValueError, match='too small for partition table'):
+        _parse_partition_table(io.BytesIO(b'\x00' * 100), 100)
+
+    # GameCube RVZ rejected by WiiRVZ
+    gc_rvz_bytes = _build_wii_rvz(iso_bytes, sec0, sec1)
+    # Replace disc_type=2 with disc_type=1 and re-sign
+    buf = bytearray(gc_rvz_bytes)
+    buf[0x48:0x4C] = struct.pack('>I', int(RVZDiscType.GAMECUBE))
+    buf[0x10:0x24] = hashlib.sha1(buf[0x48:0x48 + 0xDC], usedforsecurity=False).digest()
+    buf[0x34:0x48] = hashlib.sha1(buf[:0x34], usedforsecurity=False).digest()
+    gc_rvz_path = tmp_path / 'gc.rvz'
+    gc_rvz_path.write_bytes(bytes(buf))
+    assert WiiRVZ.file_match(gc_rvz_path) is FormatMatch.BAD_STRUCTURE
+
+    # Partition table & region size validation errors
+    bad_tbl = bytearray(iso_bytes[:0x4E004])
+    bad_tbl[0x40000:0x40008] = struct.pack('>II', 999, 0x40020 >> 2)
+    with pytest.raises(ValueError, match='Invalid Wii partition group table'):
+        _parse_partition_table(io.BytesIO(bytes(bad_tbl)), len(bad_tbl))
+
+    bad_poff = bytearray(iso_bytes[:0x4E004])
+    bad_poff[0x40020:0x40028] = struct.pack('>II', 0xFFFFFFF0 >> 2, 0)
+    with pytest.raises(ValueError, match='partition offset outside disc image'):
+        _parse_partition_table(io.BytesIO(bytes(bad_poff)), len(bad_poff))
+
+    small_disc = tmp_path / 'small.iso'
+    small_disc.write_bytes(iso_bytes[:0x41000])
+    assert WiiISO.file_match(small_disc) is FormatMatch.BAD_STRUCTURE
+
+    no_reg = bytearray(iso_bytes[:0x4E000])
+    no_reg[0x40000:0x40008] = bytes(8)
+    with pytest.raises(ValueError, match='too small for region'):
+        _analyze(io.BytesIO(bytes(no_reg)))
+
+    # Bad FST in RVZ partition is skipped cleanly during WiiDisc.__init__
+    bad_fst_sec0 = bytearray(sec0)
+    bad_fst_sec0[0x428:0x42C] = struct.pack('>I', 1)
+    bad_fst_rvz = tmp_path / 'bad_fst.rvz'
+    bad_fst_rvz.write_bytes(_build_wii_rvz(iso_bytes, bytes(bad_fst_sec0), sec1))
+    bad_fst_rom = WiiRVZ(bad_fst_rvz)
+    assert 'fs0' not in bad_fst_rom
+
+    # Non-DATA partition -> _data_partition is None and bad FST is skipped cleanly
+    upd_iso = bytearray(iso_bytes)
+    upd_iso[0x40024:0x40028] = struct.pack('>I', int(WiiPartitionType.UPDATE))
+    upd_path = tmp_path / 'update.iso'
+    upd_path.write_bytes(bytes(upd_iso))
+    upd_rom = WiiISO(upd_path)
+    assert upd_rom._data_partition is None
+    assert upd_rom.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+
+    # WiiDisc._open_decrypted_partitions NotImplementedError
+    with open_file(iso_path) as opened, pytest.raises(NotImplementedError):
+        WiiDisc._open_decrypted_partitions(rom, opened)
+
+    # _WiiPartitionFS error branches
+    bad_fst = bytearray(sec0)
+    bad_fst[0x428:0x42C] = struct.pack('>I', 1)  # fst_size = 4 (< 12)
+    with pytest.raises(ValueError, match='Truncated Wii FST'):
+        _WiiPartitionFS(io.BytesIO(bytes(bad_fst)))
+
+    bad_fst2 = bytearray(sec0)
+    bad_fst2[0x4000 + 8:0x4000 + 12] = struct.pack('>I', 999)  # total_entries too large
+    with pytest.raises(ValueError, match='Invalid Wii FST entry count'):
+        _WiiPartitionFS(io.BytesIO(bytes(bad_fst2)))
+
+    # Cache eviction (>8 sectors) on _WiiISODecryptedPartitionStream
+    big_iso = bytearray(PART_OFFSET + PART_DATA_REL_OFF + 10 * WII_SECTOR_SIZE)
+    big_iso[:len(iso_bytes)] = iso_bytes
+    big_iso[PART_OFFSET + 0x2BC:PART_OFFSET + 0x2C0] = struct.pack('>I', (10 * WII_SECTOR_SIZE) >> 2)
+    big_stream = _WiiISODecryptedPartitionStream(io.BytesIO(bytes(big_iso)), PART_OFFSET, DUMMY_COMMON_KEY)
+    for i in range(10):
+        big_stream.seek(i * WII_SECTOR_DATA_SIZE)
+        assert len(big_stream.read(4)) == 4

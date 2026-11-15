@@ -15,7 +15,7 @@ from .ds import (DSiEnhancedHeader, DSiEnhancedSuperCardHeader, DSiHeader, DSiSu
                  NintendoDSi, NintendoDSiDigital, NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard, SuperCardHeader)
 from .fds import FDS, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
 from .gameboy import GameBoy, GameBoyColor, GBHeader
-from .gamecube import GameCubeISO
+from .gamecube import NINTENDO_GAMECUBE, GameCubeISO, GameCubeRVZ
 from .gba import GameBoyAdvance, GBAHeader
 from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
 from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
@@ -23,6 +23,7 @@ from .pokemon_mini import MiniHeader, PokemonMini
 from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
 from .snes import SNES
 from .virtual_boy import VirtualBoy, VirtualBoyHeader
+from .wii import NINTENDO_WII, WiiISO, WiiRVZ
 
 if TYPE_CHECKING:
     from typing import Final
@@ -43,6 +44,7 @@ __all__: Final = (
     'GameBoyAdvance',
     'GameBoyColor',
     'GameCubeISO',
+    'GameCubeRVZ',
     'GBAHeader',
     'GBHeader',
     'iNES',
@@ -56,6 +58,8 @@ __all__: Final = (
     'N64LittleEndianHeader',
     'N64Native',
     'N64NativeHeader',
+    'NINTENDO_GAMECUBE',
+    'NINTENDO_WII',
     'NDSHeader',
     'NDSSuperCardHeader',
     'NintendoDS',
@@ -77,4 +81,6 @@ __all__: Final = (
     'UNIFHeader',
     'VirtualBoy',
     'VirtualBoyHeader',
+    'WiiISO',
+    'WiiRVZ',
 )
