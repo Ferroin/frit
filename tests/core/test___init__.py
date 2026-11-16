@@ -60,7 +60,7 @@ from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGIST
 
 assert {'.a26', '.a52', '.a78', '.vec', '.gb', '.gba', '.n64', '.nes', '.min', '.sfc', '.md', '.sg', '.sms'} <= FORMAT_REGISTRY.extensions.keys()
 assert {'.bz2', '.gz', '.7z', '.xz', '.zip', '.zst'} <= CONTAINER_REGISTRY.extensions.keys()
-assert {'.bdf', '.bps', '.bsdiff', '.ips', '.rup', '.ups', '.vcd', '.vcdiff', '.xdelta', '.xdelta3'} == PATCH_REGISTRY.extensions.keys()
+assert {'.bdf', '.bps', '.bsdiff', '.ips', '.ppf', '.rup', '.ups', '.vcd', '.vcdiff', '.xdelta', '.xdelta3'} == PATCH_REGISTRY.extensions.keys()
 
 if sys.version_info >= (3, 15):
     assert isinstance(vars(frit.core)['__version__'], types.LazyImportType)

@@ -282,7 +282,7 @@ the link for that format in the table below. Behavior shared by all patch format
 | [BSDiff](./patch.md#bsdiff) | ✔ | ❌ |
 | [IPS / IPS32](./patch.md#ips--ips32) | ✔ | ✔ |
 | [Paper Mario Star Rod patch](./patch.md#paper-mario-star-rod-patch) | ❌ | ❌ |
-| [PPF 1.0, 2.0, and 3.0](./patch.md#ppf-10-20-and-30) | ❌ | ❌ |
+| [PPF 1.0, 2.0, and 3.0](./patch.md#ppf-10-20-and-30) | ✔ | ❌ |
 | [RUP / NINJA 2.0](./patch.md#rup--ninja-20) | ✔ | ❌ |
 | [SSP](./patch.md#ssp) | ❌ | ❌ |
 | [UPS](./patch.md#ups) | ✔ | ✔ |

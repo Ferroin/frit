@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.core.file.patch.bps',
     'frit.core.file.patch.bsdiff',
     'frit.core.file.patch.ips',
+    'frit.core.file.patch.ppf',
     'frit.core.file.patch.rup',
     'frit.core.file.patch.ups',
     'frit.core.file.patch.vcdiff',
@@ -36,6 +37,7 @@ from frit.core.file.patch import autopatch_candidates, get_autopatches, load_pat
 from frit.core.file.patch.bps import BPSPatch
 from frit.core.file.patch.bsdiff import BSDiffPatch
 from frit.core.file.patch.ips import IPSPatch
+from frit.core.file.patch.ppf import PPFPatch
 from frit.core.file.patch.rup import RUPPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.file.patch.vcdiff import VCDIFFPatch
@@ -88,13 +90,13 @@ def test_candidate_precedence(tmp_path: Path) -> None:
     '''Each slot MUST list RetroArch formats first, followed by frit's other formats.'''
     rom = tmp_path / 'test.base'
     rom.touch()
-    extensions = ('.ips', '.bps', '.ups', '.xdelta', '.xdelta3', '.vcd', '.vcdiff', '.bsdiff', '.bdf', '.rup')
+    extensions = ('.ips', '.bps', '.ups', '.xdelta', '.xdelta3', '.vcd', '.vcdiff', '.bsdiff', '.bdf', '.rup', '.ppf')
     for extension in reversed(extensions):
         (tmp_path / f'test{extension}').touch()
     (slot,) = autopatch_candidates(rom)
     assert tuple(path.name for path, _ in slot) == tuple(f'test{x}' for x in extensions)
     assert tuple(patch_type for _, patch_type in slot) == (
-        IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch,
+        IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch, PPFPatch,
     )
 
 
