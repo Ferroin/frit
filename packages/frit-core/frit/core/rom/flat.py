@@ -11,6 +11,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.file.patch',
     'frit.core.rom.base',
     'frit.core.rom.header.exceptions',
     'frit.core.types.format',
@@ -32,6 +33,7 @@ from typing import TYPE_CHECKING
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, _ROMMeta
 from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
+from ..file.patch import DEFAULT_LIMITS
 from ..types.format import FormatMatch
 from ..types.frozen import frozendict
 from ..util import copy_file_data
@@ -42,7 +44,7 @@ if TYPE_CHECKING:
 
     from .hash import DeferredHash, FullHash
     from .header.core import FixedHeader, VariableHeader
-    from ..file.patch import Patch
+    from ..file.patch import Patch, PatchLimits
     from ..types.file import ROBinary
     from ..types.info import InfoDict
 
@@ -152,6 +154,7 @@ class FlatROM(
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
         skip_container_formats: Collection[str] = (),
+        patch_limits: PatchLimits = DEFAULT_LIMITS,
         **kwargs: Any,
     ) -> None:
         super().__init__(path, skip_container_formats=skip_container_formats)
@@ -162,6 +165,7 @@ class FlatROM(
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
             skip_container_formats=skip_container_formats,
+            patch_limits=patch_limits,
         )
 
         self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
@@ -364,6 +368,7 @@ class FlatROM(
         autopatch: bool = False,
         skip_patch_formats: Collection[str] = (),
         skip_container_formats: Collection[str] = (),
+        patch_limits: PatchLimits = DEFAULT_LIMITS,
         ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> FormatMatch:
@@ -373,6 +378,7 @@ class FlatROM(
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
             skip_container_formats=skip_container_formats,
+            patch_limits=patch_limits,
             ignore_extensions=ignore_extensions,
         )
 
@@ -398,6 +404,7 @@ class FlatROM(
                 autopatch=autopatch and cls.META.supports_softpatching,
                 skip_patch_formats=skip_patch_formats,
                 skip_container_formats=skip_container_formats,
+                patch_limits=patch_limits,
             )
 
         cur = file.file.tell()

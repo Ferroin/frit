@@ -314,7 +314,7 @@ def file_source(file: object) -> FileSource | None:
             return None
 
 
-type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str]]
+type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits]
 _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
     tuple[_OpenFileState, Node],
@@ -336,6 +336,7 @@ def open_file(
     autopatch: bool = False,
     skip_patch_formats: Collection[str] = (),
     skip_container_formats: Collection[str] = (),
+    patch_limits: patch.PatchLimits = patch.DEFAULT_LIMITS,
 ) -> FileObjectInfo:
     '''Open a file, processing patches and containers as requested.
 
@@ -355,7 +356,10 @@ def open_file(
        Container formats with their ID or an alias listed in
        `skip_container_formats` are never used, as described for
        frit.core.file.node.get_node(), both for the file itself and for
-       patch files given by path.'''
+       patch files given by path.
+
+       `patch_limits` specifies the resource limits used when loading
+       patches for autopatching or from paths in `patches`.'''
     skip = frozenset(skip_patch_formats)
     skip_containers = frozenset(skip_container_formats)
     key = (
@@ -364,6 +368,7 @@ def open_file(
         autopatch,
         skip,
         skip_containers,
+        patch_limits,
     )
 
     with __of_lock(key):
@@ -390,7 +395,13 @@ def open_file(
         patched = file
 
         if autopatch:
-            autopatches, patched = patch.apply_autopatches(node, file, tempfile.SpooledCompressedTempFile, skip)
+            autopatches, patched = patch.apply_autopatches(
+                node,
+                file,
+                tempfile.SpooledCompressedTempFile,
+                skip,
+                limits=patch_limits,
+            )
             applied_patches.extend(autopatches)
 
         if patches:
@@ -406,7 +417,7 @@ def open_file(
                                 case []:
                                     raise SoftPatchFailed(f'Could not determine format of {p} patch file')
                                 case [(fmt, _)]:
-                                    applied_patches.append(patch.load_patch(foi, fmt))
+                                    applied_patches.append(patch.load_patch(foi, fmt, limits=patch_limits))
                                 case _:
                                     raise SoftPatchFailed(f'Multiple patch formats match {p}')
                     case patch.Patch():

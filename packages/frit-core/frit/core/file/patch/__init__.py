@@ -21,7 +21,7 @@ from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
 from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
-from .base import CreatablePatch, GenerateFlag, Patch, PatchLimits
+from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 from ...registry import PATCH_REGISTRY as REGISTRY
@@ -152,6 +152,7 @@ def apply_autopatches(
     skip_formats: Collection[str] = (),
     *,
     skip_container_formats: Collection[str] = (),
+    limits: PatchLimits = DEFAULT_LIMITS,
 ) -> tuple[tuple[Patch, ...], ROBinaryFile]:
     '''Apply automatically detected softpatches to a source stream.
 
@@ -161,7 +162,8 @@ def apply_autopatches(
        written to a stream created by `new_target`. Returns the applied
        patches and the final stream, which is `source` if none applied.
        Files and container formats are excluded based on `skip_formats`
-       and `skip_container_formats` as for autopatch_candidates().'''
+       and `skip_container_formats` as for autopatch_candidates().
+       Patches are loaded with the given `limits`.'''
     applied: list[Patch] = []
     current: ROBinaryFile = source
 
@@ -170,7 +172,7 @@ def apply_autopatches(
             target = new_target()
 
             try:
-                loaded = patch_type(candidate)
+                loaded = patch_type(candidate, limits=limits)
             except (PatchError, OSError, ValueError) as error:
                 _LOGGER.warning(f'Skipping softpatch {candidate}: {error!r}')
                 target.close()
@@ -200,12 +202,12 @@ def apply_autopatches(
     return tuple(applied), current
 
 
-def load_patch(path: Path | FileObjectInfo, cls: type[Patch]) -> Patch:
-    '''Load a patch from a given path.
+def load_patch(path: Path | FileObjectInfo, cls: type[Patch], *, limits: PatchLimits = DEFAULT_LIMITS) -> Patch:
+    '''Load a patch from a given path using the given resource `limits`.
 
        Each call returns a new Patch object, which is owned by the
        caller and should be closed when no longer needed.'''
-    return cls(path)
+    return cls(path, limits=limits)
 
 
 __all__: Final = (
@@ -215,6 +217,7 @@ __all__: Final = (
     'bps',
     'bsdiff',
     'CreatablePatch',
+    'DEFAULT_LIMITS',
     'GenerateFlag',
     'get_autopatches',
     'InvalidPatch',

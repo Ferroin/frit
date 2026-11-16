@@ -62,7 +62,7 @@ def test_declared_exports() -> None:
 
 def test_file_lock_exception(tmp_path: Path) -> None:
     '''Exceptions MUST release file keys so retrying can succeed.'''
-    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset(), frozenset())
+    key = _cache_key(tmp_path)
     with pytest.raises(ValueError):
         with export_module.__of_lock(key):
             raise ValueError('failure')
@@ -72,7 +72,7 @@ def test_file_lock_exception(tmp_path: Path) -> None:
 
 def test_file_lock_contention(tmp_path: Path) -> None:
     '''A waiting file opener MUST be released after an exception.'''
-    key: export_module._OpenFileKey = (tmp_path, (), False, frozenset(), frozenset())
+    key = _cache_key(tmp_path)
     waiting = Event()
 
     def acquire() -> None:
@@ -86,7 +86,7 @@ def test_file_lock_contention(tmp_path: Path) -> None:
                 future = pool.submit(acquire)
                 assert waiting.wait(5)
                 assert not future.done()
-                with export_module.__of_lock((tmp_path / 'other', (), False, frozenset(), frozenset())):
+                with export_module.__of_lock(_cache_key(tmp_path / 'other')):
                     pass
                 raise ValueError('failure')
         future.result(timeout=5)
@@ -123,9 +123,15 @@ def data_file(tmp_path: Path) -> Path:
     return path
 
 
+def _cache_key(path: Path) -> export_module._OpenFileKey:
+    from frit.core.file.patch import DEFAULT_LIMITS
+
+    return (path, (), False, frozenset(), frozenset(), DEFAULT_LIMITS)
+
+
 def cached_state(path: Path) -> export_module._OpenFileState:
     '''Return the cached shared state for a plain open_file() of path.'''
-    return export_module._OPEN_FILE_CACHE[(path, (), False, frozenset(), frozenset())][0]
+    return export_module._OPEN_FILE_CACHE[_cache_key(path)][0]
 
 
 def test_open_file_independent(data_file: Path) -> None:
@@ -172,7 +178,7 @@ def test_patch_file_released(tmp_path: Path) -> None:
     patch.write_bytes(BPSPatch.generate(BytesIO(source), BytesIO(target)))
     info = open_file(rom, patches=(patch,))
     state = cached_state(patch)
-    del export_module._OPEN_FILE_CACHE[(patch, (), False, frozenset(), frozenset())]
+    del export_module._OPEN_FILE_CACHE[_cache_key(patch)]
     assert state.closed
     assert info.file.read() == target
 
@@ -213,7 +219,7 @@ def test_evicted_view_usable(data_file: Path) -> None:
         other.write_bytes(b'x')
         open_file(other).close()
 
-    assert (data_file, (), False, frozenset(), frozenset()) not in export_module._OPEN_FILE_CACHE
+    assert _cache_key(data_file) not in export_module._OPEN_FILE_CACHE
     assert not state.closed
     assert info.file.read() == DATA
     info.close()
@@ -225,7 +231,7 @@ def test_deleted_views_close_streams(data_file: Path) -> None:
     info = open_file(data_file)
     state = cached_state(data_file)
     stream = state.unpatched_file
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
+    del export_module._OPEN_FILE_CACHE[_cache_key(data_file)]
     enabled = gc.isenabled()
     gc.disable()
 
@@ -243,7 +249,7 @@ def test_closed_views_close_streams(data_file: Path) -> None:
     first = open_file(data_file)
     second = open_file(data_file)
     state = cached_state(data_file)
-    del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
+    del export_module._OPEN_FILE_CACHE[_cache_key(data_file)]
     first.close()
     first.close()
     first.file.close()
@@ -399,7 +405,7 @@ def test_entry_evicted_after_lookup(data_file: Path, monkeypatch: pytest.MonkeyP
         if not evicted:
             # Simulate another thread evicting the entry, which closes its unused streams.
             evicted = True
-            del export_module._OPEN_FILE_CACHE[(data_file, (), False, frozenset(), frozenset())]
+            del export_module._OPEN_FILE_CACHE[_cache_key(data_file)]
 
         return original(*args)
 
@@ -491,3 +497,22 @@ def test_open_file_skip_container_formats(tmp_path: Path) -> None:
 
     with pytest.raises(SoftPatchFailed):
         open_file(plain, patches=(patch,), skip_container_formats=('gzip',))
+
+
+def test_open_file_patch_limits(tmp_path: Path) -> None:
+    '''open_file() MUST enforce `patch_limits` for both explicit patches and autopatches.'''
+    from frit.core.file.patch import InvalidPatch, PatchLimits
+
+    rom = tmp_path / 'game.bin'
+    rom.write_bytes(DATA)
+    patch = tmp_path / 'game.ips'
+    patch.write_bytes(b'PATCH\x00\x00\x00\x00\x01XEOF')
+
+    tight = PatchLimits(max_patch_size=1)
+
+    with pytest.raises(InvalidPatch, match='exceeds configured resource budget'):
+        open_file(rom, patches=(patch,), patch_limits=tight)
+
+    with open_file(rom, autopatch=True, patch_limits=tight) as info:
+        assert info.patches == ()
+        assert info.file.read(1) == DATA[:1]
