@@ -28,6 +28,7 @@ CONSOLE_IDS: Final = frozendict({
     Platform.AMSTRAD_CPC: 37,
     Platform.APPLE_II: 38,
     Platform.ARDUBOY: 71,
+    Platform.ARDUBOY_FX: 71,
     Platform.ATARI_2600: 25,
     Platform.ATARI_5200: 50,
     Platform.ATARI_7800: 51,
@@ -89,7 +90,8 @@ CONSOLE_IDS: Final = frozendict({
 
    Platforms that RetroAchievements has no console for are not included.
    Several platforms map to the same console where RetroAchievements
-   covers them together, such as the WonderSwan and WonderSwan Color.'''
+   covers them together, such as the WonderSwan and WonderSwan Color, or the Arduboy and
+   Arduboy FX.'''
 
 
 def console_id(platform: str) -> int | None:

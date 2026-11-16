@@ -38,6 +38,8 @@ if TYPE_CHECKING:
     (Platform.NINTENDO_DSI, 78),              # RC_CONSOLE_NINTENDO_DSI
     (Platform.UZEBOX, 80),                    # RC_CONSOLE_UZEBOX
     (Platform.BANDAI_WONDERSWAN_COLOR, 53),   # RC_CONSOLE_WONDERSWAN
+    (Platform.ARDUBOY, 71),                   # RC_CONSOLE_ARDUBOY
+    (Platform.ARDUBOY_FX, 71),                # RC_CONSOLE_ARDUBOY
 ))
 def test_console_ids(platform: Platform, expected: int) -> None:
     '''Platforms MUST map to the rcheevos console IDs.'''
@@ -48,7 +50,7 @@ def test_console_ids(platform: Platform, expected: int) -> None:
 
 def test_unmapped() -> None:
     '''Platforms without a RetroAchievements console, and unknown platforms, MUST have no console ID.'''
-    for platform in (Platform.UNKNOWN, Platform.DVD_VIDEO, Platform.PICO_8, Platform.SEGA_TERA_DRIVE, Platform.ARDUBOY_FX):
+    for platform in (Platform.UNKNOWN, Platform.DVD_VIDEO, Platform.PICO_8, Platform.SEGA_TERA_DRIVE):
         assert platform not in CONSOLE_IDS
         assert console_id(platform) is None
 
