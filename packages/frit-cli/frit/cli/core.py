@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.cli._group',
     'frit.cli.util',
     'frit.config',
+    'frit.core.formats.nintendo.wii',
     'frit.core.types.frozen',
     'logging.config',
     'pathlib',
@@ -24,6 +25,7 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.config import ConfigError, LoggingConfig, load_config
+from frit.core.formats.nintendo.wii import set_wii_common_key
 from frit.core.types.frozen import frozendict
 
 from ._group import Group
@@ -44,6 +46,7 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
     except ConfigError as e:
         raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
+    set_wii_common_key(config.keys.wii_common_key)
     ctx.meta[CONFIG_KEY] = config
     ctx.default_map = {
         **(ctx.default_map or {}),

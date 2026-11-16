@@ -57,6 +57,8 @@ limits:
 `limits.patch` configures resource budgets for patch handling; byte-size fields accept nonnegative integers or size strings (such as `64MiB`),
 and `-1` or `null` disables any limit.
 
+`keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
+
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` take comma-separated IDs.
 They default to the corresponding configuration lists; `none` clears the list. ROM exclusions filter detection rather than an explicitly

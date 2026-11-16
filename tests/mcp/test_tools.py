@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'base64',
     'frit.config',
+    'frit.core.formats.nintendo.wii',
     'frit.mcp.tools',
     'io',
     'mcp.server.mcpserver.exceptions',
@@ -27,6 +28,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from frit.config import Config
+from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 from frit.mcp.tools import _decode_data, _safe_filename, _sanitize_paths, create_tools
 
 if TYPE_CHECKING:
@@ -422,3 +424,16 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
     ])
     with pytest.raises(ToolError, match='Multiple container formats detected'):
         tools['container_info'](data=dummy_b64, filename='cont.zip')
+
+
+def test_wii_common_key_from_config() -> None:
+    '''`create_tools` MUST set the Wii Common Key from `config.keys.wii_common_key` and clear it when unset.'''
+    key_hex = '00112233445566778899aabbccddeeff'
+    try:
+        create_tools(Config.model_validate({'version': 0, 'keys': {'wii-common-key': key_hex}}))
+        assert get_wii_common_key() == bytes.fromhex(key_hex)
+
+        create_tools(Config.model_validate({'version': 0}))
+        assert get_wii_common_key() is None
+    finally:
+        set_wii_common_key(None)

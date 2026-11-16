@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'click',
     'click.testing',
     'frit.cli.core',
+    'frit.core.formats.nintendo.wii',
     'frit.core.version',
     'json',
     'logging.config',
@@ -31,6 +32,7 @@ import yaml
 from click.testing import CliRunner
 
 from frit.cli.core import CLI
+from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 from frit.core.version import VERSION
 
 if TYPE_CHECKING:
@@ -287,3 +289,22 @@ def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
     (param,) = (x for x in _get_command(path).params if x.name == 'exclude_container_formats')
     assert param.opts == ['--exclude-container-formats']
     assert param.secondary_opts == []
+
+
+def test_wii_common_key_from_config(tmp_path: Path) -> None:
+    '''CLI MUST set the Wii Common Key from `keys.wii-common-key` and clear it when unset.'''
+    key_hex = '00112233445566778899aabbccddeeff'
+    cfg = tmp_path / 'config.yaml'
+    cfg.write_text(f'version: 0\nkeys:\n  wii-common-key: {key_hex}\n')
+    try:
+        result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
+        assert result.exit_code == 0, result.output
+        assert get_wii_common_key() == bytes.fromhex(key_hex)
+
+        empty_cfg = tmp_path / 'empty.yaml'
+        empty_cfg.write_text('version: 0\n')
+        result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), 'version'))
+        assert result.exit_code == 0, result.output
+        assert get_wii_common_key() is None
+    finally:
+        set_wii_common_key(None)

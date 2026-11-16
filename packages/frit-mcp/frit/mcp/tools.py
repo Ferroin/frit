@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.config',
     'frit.core.file.container',
     'frit.core.file.patch',
+    'frit.core.formats.nintendo.wii',
     'frit.core.registry',
     'frit.core.rom.base',
     'frit.core.rom.fs.access',
@@ -32,6 +33,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+from frit.core.formats.nintendo.wii import set_wii_common_key
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
@@ -91,6 +93,7 @@ def _sanitize_paths(obj: Any, client_filename: str) -> Any:
 
 def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
+    set_wii_common_key(config.keys.wii_common_key)
     default_exclude_rom = config.exclude_formats.rom
     default_exclude_patch = config.exclude_formats.patch
     default_exclude_container = config.exclude_formats.container
