@@ -663,13 +663,20 @@ dependencies = [
     { name = "pyyaml" },
 ]
 
+[package.optional-dependencies]
+dat = [
+    { name = "frit-dat" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
     { name = "platformdirs", specifier = "~=4.14.5" },
     { name = "pydantic", specifier = "~=2.14.3" },
     { name = "pyyaml", specifier = "~=6.0.3" },
 ]
+provides-extras = ["dat"]
 
 [[package]]
 name = "frit-core"

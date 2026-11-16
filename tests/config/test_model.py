@@ -10,8 +10,11 @@ __lazy_modules__: Final = (
     'pathlib',
     'pydantic',
     'pytest',
+    'sys',
     'typing',
 )
+
+import sys
 
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,7 +33,7 @@ def test_defaults() -> None:
     '''Only the version MUST be required, and logging MUST be disabled by default.'''
     config = Config.model_validate({'version': 0})
     assert config.logging == LoggingConfig(file=None, level='NONE')
-    assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=())
+    assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
     assert config.keys == KeysConfig()
     assert config.mcp is None
     assert config.cli == CliConfig(autopatch=True)
@@ -63,6 +66,7 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'exclude-formats': {'rom': ['bogus']}},
     {'version': 0, 'exclude-formats': {'patch': ['bogus']}},
     {'version': 0, 'exclude-formats': {'container': ['bogus']}},
+    {'version': 0, 'exclude-formats': {'dat': ['bogus']}},
     {'version': 0, 'exclude-formats': {'rom': ['none']}},
     {'version': 0, 'cli': {'unknown': 1}},
     {'version': 0, 'cli': {'autopatch': 'false'}},
@@ -124,8 +128,18 @@ def test_frozen() -> None:
 
 def test_exclude_formats() -> None:
     '''Excluded format IDs MUST be matched case-insensitively, including aliases, and normalized to their canonical form.'''
-    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['GBA', 'nds'], 'patch': ['IPS'], 'container': ['Zip']}})
-    assert config.exclude_formats == ExcludeFormatsConfig(rom=('gba', 'nds'), patch=('ips',), container=('zip',))
+    config = Config.model_validate({
+        'version': 0,
+        'exclude-formats': {'rom': ['GBA', 'nds'], 'patch': ['IPS'], 'container': ['Zip'], 'dat': ['LOGIQX']},
+    })
+    assert config.exclude_formats == ExcludeFormatsConfig(rom=('gba', 'nds'), patch=('ips',), container=('zip',), dat=('logiqx',))
+
+
+def test_exclude_formats_dat_uninstalled(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Excluded DAT format IDs MUST be accepted without validation when frit.dat is not installed.'''
+    monkeypatch.setitem(sys.modules, 'frit.dat.registry', None)
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'dat': ['custom-dat']}})
+    assert config.exclude_formats.dat == ('custom-dat',)
 
 
 def test_exclude_formats_unknown_message() -> None:
@@ -138,7 +152,7 @@ def test_exclude_formats_dump() -> None:
     '''Excluded formats MUST be serialized under the `exclude-formats` key, so that dumps can be loaded again.'''
     config = Config.model_validate({'version': 0, 'exclude-formats': {'patch': ['ips']}})
     data = config.model_dump(mode='json')
-    assert data['exclude-formats'] == {'rom': [], 'patch': ['ips'], 'container': []}
+    assert data['exclude-formats'] == {'rom': [], 'patch': ['ips'], 'container': [], 'dat': []}
     assert Config.model_validate(data) == config
 
 

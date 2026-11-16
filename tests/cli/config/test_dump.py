@@ -47,7 +47,7 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
 )
 
 #: Dumped value of the `exclude-formats` key when no formats are excluded.
-NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': []}
+NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': [], 'dat': []}
 DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
     'patch': {
         'max-patch-size': 1 << 30,
@@ -93,7 +93,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
     assert load(result.stdout) == {
         'version': 0,
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
-        'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': []},
+        'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
         'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
         'cli': {'autopatch': False},

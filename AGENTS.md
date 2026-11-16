@@ -90,7 +90,7 @@ The repository is a uv workspace containing independently publishable distributi
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
 | `packages/frit-cli/` | `frit-cli` distribution, with `frit.cli` under `frit/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
-| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.cli` and future frontends; depends on `frit-core` |
+| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
 | `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-cli`, and `frit-mcp` through their `dat` extras |
 | `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.mcp` under `frit/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
@@ -109,7 +109,7 @@ The repository is a uv workspace containing independently publishable distributi
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
 - Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or `frit.cli`.
-- Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than `frit.core`.
+- Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than `frit.core`, except for an optional conditional dependency on `frit.dat`.
 - Code in `frit.dat` MUST NOT import from, or declare a dependency on, `frit.cli` or `frit.mcp`.
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config` configuration named after
   that frontend, such as `cli` for `frit.cli`. Options that are, or could be, used by more than one frontend MUST be placed outside of

@@ -95,6 +95,8 @@ class ExcludeFormatsConfig(_Model):
     patch: tuple[str, ...] = ()
     #: Container format IDs to exclude, corresponding to the `--exclude-container-formats` CLI option.
     container: tuple[str, ...] = ()
+    #: DAT format IDs to exclude, corresponding to the `--exclude-dat-formats` CLI option.
+    dat: tuple[str, ...] = ()
 
     @field_validator('rom', mode='after')
     @classmethod
@@ -110,6 +112,16 @@ class ExcludeFormatsConfig(_Model):
     @classmethod
     def _check_container(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
         return _canonical_ids(value, (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases), 'container')
+
+    @field_validator('dat', mode='after')
+    @classmethod
+    def _check_dat(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
+        try:
+            from frit.dat.registry import DATABASE_REGISTRY
+        except ImportError:
+            return value
+
+        return _canonical_ids(value, (*DATABASE_REGISTRY, *DATABASE_REGISTRY.aliases), 'DAT')
 
 
 _SIZE_RE: Final = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]*)\s*$')

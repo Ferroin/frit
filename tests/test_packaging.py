@@ -65,6 +65,6 @@ def test_mcp_requires_matching_core_and_config() -> None:
 
 
 def test_dat_extras_require_matching_dat() -> None:
-    '''The core, CLI, and MCP distributions MUST provide a `dat` extra depending on the matching frit-dat release.'''
-    for name in ('frit-core', 'frit-cli', 'frit-mcp'):
+    '''The core, CLI, config, and MCP distributions MUST provide a `dat` extra depending on the matching frit-dat release.'''
+    for name in ('frit-core', 'frit-cli', 'frit-config', 'frit-mcp'):
         assert f'frit-dat=={VERSION}' in project_metadata(name)['optional-dependencies']['dat']
