@@ -8,6 +8,8 @@
    https://ecma-international.org/wp-content/uploads/ECMA-168_2nd_edition_december_1994.pdf
    Rock Ridge field signatures and extension reference: IEEE P1282, clauses 4.1 and 5:
    https://people.freebsd.org/~emaste/rrip112.pdf
+   System Use Entries: IEEE P1281 (SUSP) draft 1.12, sections 4 to 6, distributed with RRIP 1.12 in:
+   https://aminet.net/docs/misc/RRIP.lha
 
    Small constructed volumes isolate uncommon features and malformed metadata
    without requiring copyrighted disc images or external programs at test time.
@@ -264,11 +266,11 @@ def test_extension_warnings_and_continuations(xa: bool) -> None:
         assert set(image.children) == {'lowercase', 'lowercase2'}
         assert len(image.children) == 2
     messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
-    assert sorted(messages) == ['Apple', 'Rock Ridge', 'Romeo', 'SUSP']
+    assert sorted(messages) == ['Apple', 'Rock Ridge', 'Romeo']
     # The warning registry belongs to each image, independently of warning filters.
     with pytest.warns(UserWarning) as repeated:
         assert len(ISO9660Image(BytesIO(data)).children) == 2
-    assert len(repeated) == 4
+    assert len(repeated) == 3
 
 
 def test_susp_skip_and_associated_files() -> None:
@@ -279,7 +281,7 @@ def test_susp_skip_and_associated_files() -> None:
     with pytest.warns(UserWarning) as caught:
         image = ISO9660Image(BytesIO(data))
         assert len(image.children) == 1
-    assert len(caught) == 2
+    assert len(caught) == 1
     child = image.children['DATA']
     assert isinstance(child, ROMFSFile)
     assert child.read() == b'data'
@@ -370,7 +372,7 @@ def test_independent_writer(get_test_data: Callable[[str], Path], joliet: bool) 
         child = sub.children['hello.txt' if joliet else 'HELLO.TXT']
         assert isinstance(child, ROMFSFile)
         assert child.read() == b'ISO filesystem test payload\n'
-    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == (['Rock Ridge', 'SUSP'] if joliet else [])
+    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == (['Rock Ridge'] if joliet else [])
 
 
 def test_multi_extent_seek_past_first_extent() -> None:
@@ -409,6 +411,75 @@ def test_unrecognized_system_use_is_ignored() -> None:
     assert not caught
 
 
+def er(identifier: bytes, description: bytes = b'', source: bytes = b'SOURCE') -> bytes:
+    '''SUSP 1.12 section 5.5, figure 6.'''
+    return field(b'ER', bytes((len(identifier), len(description), len(source), 1)) + identifier + description + source)
+
+
+def extension_messages(data: bytes | bytearray) -> tuple[ISO9660Image, list[str]]:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        image = ISO9660Image(BytesIO(data))
+        assert len(image.children) == 1
+    return image, sorted(str(w.message).split(' extensions')[0] for w in caught)
+
+
+def test_extension_references() -> None:
+    '''ER entries of the root "." record identify extensions in order; unrecognized ones warn once each.'''
+    system = field(b'SP', b'\xbe\xef\x00') + er(b'EXAMPLE_EXT', b'An example') + er(b'RRIP_1991A')
+    system += field(b'ER', bytes((9, 0, 0, 1)) + b'SHORT') + er(b'EXAMPLE_EXT')
+    data = volume((record(b'FILE;1', 23, 0, system=er(b'IGNORED_EXT')),), system=system)
+    image, messages = extension_messages(data)
+    assert messages == ['EXAMPLE_EXT', 'Rock Ridge']
+    assert image.metadata['susp_extensions'] == ('EXAMPLE_EXT', 'RRIP_1991A', 'EXAMPLE_EXT')
+
+
+def test_extension_references_absent() -> None:
+    image = ISO9660Image(BytesIO(volume()))
+    assert image.metadata['susp_extensions'] == ()
+
+
+@pytest.mark.parametrize(('selector', 'apple'), (
+    (field(b'ES', b'\x00'), False),
+    (field(b'ES', b'\x01'), True),
+    (field(b'ES', b'\x05'), False),
+    (field(b'ES', b'\x00') + field(b'ES', b'\x01'), True),
+    (field(b'ES'), True),
+))
+def test_extension_selector(selector: bytes, apple: bool) -> None:
+    '''SUSP 1.12 sections 5.6 and 6.2: entries following an ES entry for an unrecognized extension are skipped.'''
+    system = field(b'SP', b'\xbe\xef\x00') + er(b'EXAMPLE_EXT') + er(b'RRIP_1991A')
+    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=selector + field(b'AA')),), system=system))
+    assert messages == (['Apple'] if apple else []) + ['EXAMPLE_EXT', 'Rock Ridge']
+
+
+@pytest.mark.parametrize(('indicator', 'apple'), (
+    (field(b'SP', b'\xbe\xef\x02'), True),
+    (field(b'SP', b'\xbe\xee\x02'), False),
+    (field(b'SP', b'\xbe\xef\x02\x00'), False),
+))
+def test_susp_indicator(indicator: bytes, apple: bool) -> None:
+    '''SUSP 1.12 section 5.3: only a valid SP entry sets the bytes skipped in other System Use fields.'''
+    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=b'xx' + field(b'AA')),), system=indicator))
+    assert messages == (['Apple'] if apple else [])
+
+
+@pytest.mark.parametrize('empty', (False, True))
+def test_root_without_records(empty: bool) -> None:
+    data = volume(root_size=0 if empty else BLOCK)
+    data[20 * BLOCK:21 * BLOCK] = bytes(BLOCK)
+    image = ISO9660Image(BytesIO(data))
+    assert image.metadata['susp_extensions'] == ()
+    assert len(image.children) == 0
+
+
+def test_padding_and_terminator() -> None:
+    '''SUSP 1.12 sections 5.2 and 5.4: padding content is ignored, and no entries follow ST.'''
+    system = field(b'PD', field(b'AA')) + field(b'ST') + field(b'AA')
+    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=system),)))
+    assert messages == []
+
+
 def test_foreign_volume() -> None:
     entry = bytearray(record(b'FILE;1', 23, 0))
     entry[0x1c:0x20] = both(2, 2)
@@ -432,7 +503,7 @@ def test_nonzero_susp_skip_does_not_apply_to_continuation() -> None:
     data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
     with pytest.warns(UserWarning) as caught:
         assert len(ISO9660Image(BytesIO(data)).children) == 0
-    assert len(caught) == 2
+    assert len(caught) == 1
 
 
 def ce(block: int, offset: int, size: int) -> bytes:
@@ -455,7 +526,7 @@ def test_continuation_spans_blocks() -> None:
     data = volume(system=ce(30, 0x7f0, 0x14))
     data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'PX')
     _, extensions, runtime = susp_warnings(data)
-    assert extensions == ['Rock Ridge', 'SUSP']
+    assert extensions == ['Rock Ridge']
     assert runtime == []
 
 
@@ -485,7 +556,7 @@ def test_continuation_single_ce_per_area() -> None:
     data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
     data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
     source, extensions, runtime = susp_warnings(data)
-    assert extensions == ['SUSP']
+    assert extensions == []
     assert runtime == []
     assert not any(read[0] == 30 * BLOCK for read in source.reads)
 

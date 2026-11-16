@@ -49,6 +49,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
+    'frit.core.types.frozen',
     'typing',
     'warnings',
 )
@@ -60,6 +61,7 @@ from typing import TYPE_CHECKING
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ._timestamps import iso_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
+from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -70,6 +72,13 @@ if TYPE_CHECKING:
 # Bounds on the SUSP continuation areas followed from a single System Use field.
 _MAX_CONTINUATION_AREAS: Final = 64
 _MAX_CONTINUATION_BYTES: Final = 0x10000
+
+# Display names of the extensions identified by recognized SUSP ER Extension Identifiers.
+_EXTENSION_NAMES: Final = frozendict({
+    'RRIP_1991A': 'Rock Ridge',
+    'IEEE_P1282': 'Rock Ridge',
+    'IEEE_1282': 'Rock Ridge',
+})
 
 
 class ISO9660File(_FilesystemFile['ISO9660Image']):
@@ -115,7 +124,10 @@ class ISO9660Image(_Stream, ROMFSImage):
     '''
     FORMAT: ClassVar[str] = 'ISO 9660'
 
-    __slots__ = ('_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_volume_sequence', '_primary_root')
+    __slots__ = (
+        '_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_susp_extensions', '_susp_root', '_volume_sequence',
+        '_primary_root',
+    )
 
     def __init__(self: Self, file: ROBinary, *, session_start: int = 0) -> None:
         if session_start < 0 or session_start % 0x800:
@@ -165,8 +177,10 @@ class ISO9660Image(_Stream, ROMFSImage):
         self._validate_record(root)
         root_extent = self._extent(root)
         self._stat_metadata.update(iso_timestamp(root[0x12:0x19]), size=root_extent.size)
+        self._susp_extensions: tuple[str, ...] = ()
+        self._susp_root: _Extent | None = root_extent
         self._children_map = _Children(self._children(root_extent, frozenset({root_extent.start})))
-        self._primary_root = self._extent(primary[0x9c:0xbe]) if self._joliet else None
+        self._primary_root = self._extent(primary[0x9c:0xbe], check=False) if self._joliet else None
         # ISO 13490 volume recognition descriptors may follow the ISO terminator.
         offset += 0x800
         while offset + 0x800 <= size:
@@ -180,6 +194,30 @@ class ISO9660Image(_Stream, ROMFSImage):
     @property
     def fs_image(self: Self) -> Self:
         return self
+
+    @property
+    def metadata(self: Self) -> Mapping[str, object]:
+        '''Image metadata, including `susp_extensions`, the SUSP Extension Identifiers recorded in ER entries.'''
+        self._load_susp()
+        return super().metadata
+
+    def _load_susp(self: Self) -> None:
+        '''Read the SUSP entries of the root directory when first required.
+
+           SUSP 1.12 sections 5.3 and 5.5: SP and the ER entries, whose order assigns
+           Extension Sequence Numbers, are recorded in the "." record of the root.'''
+        if self._susp_root is not None:
+            root, self._susp_root = self._susp_root, None
+            entries = self._root_entries(root)
+            self._susp_extensions = tuple(self._extension_reference(entry) for signature, entry in entries if signature == b'ER')
+            for identifier in filter(None, self._susp_extensions):
+                self._warn(_EXTENSION_NAMES.get(identifier, identifier))
+            self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
+        if self._primary_root is not None:
+            primary_root, self._primary_root = self._primary_root, None
+            # Rock Ridge is commonly recorded only in the primary hierarchy of
+            # a Joliet disc. Inspect its self record for extension declarations.
+            self._root_entries(primary_root)
 
     @property
     def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
@@ -227,12 +265,19 @@ class ISO9660Image(_Stream, ROMFSImage):
             raise ValueError('ISO 9660 file extent outside image')
         return _Extent(start=start, size=size, unit=unit, gap=gap)
 
-    def _system_use(self: Self, data: bytes) -> None:
-        # Follow only SUSP continuation metadata, never its alternate filesystem
-        # semantics. SUSP 1.12 section 5.1 allows at most one CE entry per System
-        # Use field or Continuation Area, so continuations form a single chain.
-        # Visited locations stop cycles, and the chain length and total size are
-        # bounded because an area may be up to 4 GiB long.
+    def _system_use(self: Self, data: bytes) -> list[tuple[bytes, bytes]]:
+        '''Return the System Use Entries of a System Use field and its Continuation Areas.
+
+           Entries are returned as (signature, entry) pairs in recording order. The SUSP
+           framework entries CE, PD, SP and ST are interpreted here and not returned. ES
+           entries are returned, but entries following an ES entry that selects an
+           extension without a recognized ER identifier are skipped, as SUSP 1.12
+           section 6.2 requires.
+
+           SUSP 1.12 section 5.1 allows at most one CE entry per System Use field or
+           Continuation Area, so continuations form a single chain. Visited locations
+           stop cycles, and the chain length and total size are bounded because an
+           area may be up to 4 GiB long.'''
         initial = self._susp_skip
         if data[0xe:0x10] == b'SP':  # CD-ROM XA prefix
             initial = 0xe
@@ -243,6 +288,8 @@ class ISO9660Image(_Stream, ROMFSImage):
         seen: set[int] = set()
         areas = 0
         remaining = _MAX_CONTINUATION_BYTES
+        entries: list[tuple[bytes, bytes]] = []
+        selected = True
         while True:
             continuation: tuple[int, int] | None = None
             while offset + 4 <= len(area):
@@ -252,22 +299,23 @@ class ISO9660Image(_Stream, ROMFSImage):
                     break
                 entry = area[offset:offset + length]
                 offset += length
-                if signature in (b'AA', b'AB'):
-                    self._warn('Apple')
-                elif signature == b'SP' and entry[4:6] == b'\xbe\xef' and length == 7:
-                    self._susp_skip = entry[6]
-                    self._warn('SUSP')
-                elif signature in (b'CE', b'PD', b'ST', b'ER', b'ES'):
-                    self._warn('SUSP')
-                elif signature in (b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL', b'RE', b'TF', b'SF'):
-                    self._warn('SUSP')
-                    self._warn('Rock Ridge')
-                if signature == b'ER' and any(tag in entry for tag in (b'RRIP_1991A', b'IEEE_P1282', b'IEEE_1282')):
-                    self._warn('Rock Ridge')
                 if signature == b'ST':
                     break
-                if signature == b'CE' and length == 0x1c and continuation is None:
-                    continuation = (self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4), self._both(entry, 0x14, 4))
+                if signature == b'PD':
+                    continue
+                if signature == b'SP':
+                    if entry[4:6] == b'\xbe\xef' and length == 7:
+                        self._susp_skip = entry[6]
+                elif signature == b'CE':
+                    if length == 0x1c and continuation is None:
+                        continuation = (self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4), self._both(entry, 0x14, 4))
+                elif signature == b'ES':
+                    if length == 5:
+                        sequence = entry[4]
+                        selected = sequence < len(self._susp_extensions) and self._susp_extensions[sequence] in _EXTENSION_NAMES
+                elif signature == b'ER' or selected:
+                    self._entry(signature, entry)
+                    entries.append((signature, entry))
             if continuation is None or continuation[0] in seen:
                 break
             start, count = continuation
@@ -281,8 +329,38 @@ class ISO9660Image(_Stream, ROMFSImage):
             areas += 1
             remaining -= count
             area, offset = self._at(start, count), 0
+        return entries
 
-    def _records(self: Self, extent: _Extent) -> Iterator[bytes]:
+    def _entry(self: Self, signature: bytes, entry: bytes) -> None:
+        '''Issue warnings for a System Use Entry of an unsupported extension.'''
+        if signature in (b'AA', b'AB'):
+            self._warn('Apple')
+        elif signature in (b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL', b'RE', b'TF', b'SF'):
+            self._warn('Rock Ridge')
+
+    @staticmethod
+    def _extension_reference(entry: bytes) -> str:
+        '''Decode the Extension Identifier of an ER entry (SUSP 1.12 section 5.5), or '' if it is malformed.'''
+        if len(entry) < 8 or 8 + entry[4] + entry[5] + entry[6] > len(entry):
+            return ''
+        return entry[8:8 + entry[4]].decode('latin-1')
+
+    @staticmethod
+    def _system_use_field(record: bytes) -> bytes:
+        return record[0x21 + record[0x20] + (1 - record[0x20] % 2):]
+
+    def _root_entries(self: Self, extent: _Extent) -> list[tuple[bytes, bytes]]:
+        '''Return the System Use Entries of the "." record of a root directory.'''
+        if not extent.size:
+            return []
+        length = self._at(extent.start or 0, 1)[0]
+        if not length:
+            return []
+        record = self._at(extent.start or 0, length)
+        self._validate_record(record)
+        return self._system_use(self._system_use_field(record))
+
+    def _records(self: Self, extent: _Extent) -> Iterator[tuple[bytes, list[tuple[bytes, bytes]]]]:
         stream = _Stream(self._source, (extent,), '')
         while stream.tell() < stream.size:
             block = stream.read(min(0x800, stream.size - stream.tell()))
@@ -295,19 +373,15 @@ class ISO9660Image(_Stream, ROMFSImage):
                     raise ValueError('ISO 9660 directory record crosses a logical sector')
                 record = block[offset:offset + length]
                 self._validate_record(record)
-                self._system_use(record[0x21 + record[0x20] + (1 - record[0x20] % 2):])
-                yield record
+                # The System Use fields of the "." and ".." records describe other
+                # directories; only that of the root's "." record is used, by _root_entries.
+                yield record, [] if record[0x20] == 1 and record[0x21] < 2 else self._system_use(self._system_use_field(record))
                 offset += length
 
     def _children(self: Self, extent: _Extent, ancestors: frozenset[int | None]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
-        if self._primary_root is not None:
-            primary_root = self._primary_root
-            self._primary_root = None
-            # Rock Ridge is commonly recorded only in the primary hierarchy of
-            # a Joliet disc. Inspect its self record for extension declarations.
-            next(self._records(primary_root), None)
+        self._load_susp()
         records = iter(self._records(extent))
-        for record in records:
+        for record, _ in records:
             identifier = record[0x21:0x21 + record[0x20]]
             if identifier in (b'\x00', b'\x01'):
                 continue
@@ -326,7 +400,7 @@ class ISO9660Image(_Stream, ROMFSImage):
             associated = bool(record[0x19] & 4)
             while record[0x19] & 0x80:
                 try:
-                    following = next(records)
+                    following = next(records)[0]
                 except StopIteration as exc:
                     raise ValueError('Incomplete ISO 9660 multi-extent file') from exc
                 if directory or following[0x21:0x21 + following[0x20]] != identifier or following[0x19] & 6 != record[0x19] & 6:
