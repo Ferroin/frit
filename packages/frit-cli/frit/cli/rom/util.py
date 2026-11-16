@@ -27,7 +27,7 @@ from frit.core.types.exceptions import FRITException
 from frit.core.types.format import FormatMatch
 
 from ..patch.util import get_patch
-from ..util import ExitStatus, exclude_formats_option, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -82,8 +82,10 @@ def get_rom(
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
+    patch_limits = get_config().limits.patch.to_patch_limits()
+
     if patches:
-        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt, skip_patch_formats), patches))
+        apply_patches = tuple(map(lambda x: get_patch(ctx, x, pfmt, skip_patch_formats, limits=patch_limits), patches))
     else:
         apply_patches = ()
 
@@ -96,6 +98,7 @@ def get_rom(
                     autopatch=autopatch,
                     skip_patch_formats=skip_patch_formats,
                     skip_container_formats=skip_container_formats,
+                    patch_limits=patch_limits,
                 )
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
@@ -115,6 +118,7 @@ def get_rom(
             skip_patch_formats=skip_patch_formats,
             skip_container_formats=skip_container_formats,
             skip_formats=skip_formats,
+            patch_limits=patch_limits,
         ):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
@@ -140,6 +144,7 @@ def get_rom(
                 autopatch=autopatch,
                 skip_patch_formats=skip_patch_formats,
                 skip_container_formats=skip_container_formats,
+                patch_limits=patch_limits,
             )
         except FRITException:
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')

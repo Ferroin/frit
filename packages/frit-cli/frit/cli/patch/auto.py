@@ -33,7 +33,7 @@ from frit.core.util import copy_file_data
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, dump_yaml, emit_output, log_message, new_output
+from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message, new_output
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
@@ -119,6 +119,7 @@ def auto_apply(
             SpooledCompressedTempFile,
             exclude_patch_formats,
             skip_container_formats=exclude_container_formats,
+            limits=get_config().limits.patch.to_patch_limits(),
         )
 
     if not applied:

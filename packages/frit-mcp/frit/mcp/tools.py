@@ -94,6 +94,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     default_exclude_rom = config.exclude_formats.rom
     default_exclude_patch = config.exclude_formats.patch
     default_exclude_container = config.exclude_formats.container
+    patch_limits = config.limits.patch.to_patch_limits()
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported ROM formats.
@@ -335,7 +336,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                 if format not in PATCH_REGISTRY:
                     raise ToolError(f'{format} is not a recognized patch format ID')
                 try:
-                    patch = PATCH_REGISTRY[format](path)
+                    patch = PATCH_REGISTRY[format](path, limits=patch_limits)
                 except (OSError, IOError) as e:
                     raise ToolError(f'Failed to open file {filename}: {e}') from e
                 except (FRITException, ValueError) as e:
@@ -351,7 +352,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         raise ToolError(f'Could not determine format of {filename}')
                     case [(matched_fmt, _)]:
                         try:
-                            patch = matched_fmt(path)
+                            patch = matched_fmt(path, limits=patch_limits)
                         except (OSError, IOError) as e:
                             raise ToolError(f'Failed to open file {filename}: {e}') from e
                         except (FRITException, ValueError) as e:

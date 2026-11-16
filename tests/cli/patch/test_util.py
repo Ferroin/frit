@@ -58,7 +58,7 @@ def test_parse_failure(
     error: Exception, fmt: str | None, ips_file: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Patches that fail to parse MUST exit with the bad-patch status, naming the format used.'''
-    def fail(*args: object) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
         raise error
 
     monkeypatch.setattr(util_module, 'load_patch', fail)

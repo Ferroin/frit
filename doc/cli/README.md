@@ -44,7 +44,18 @@ exclude-formats:
   rom: []
   patch: []
   container: []
+limits:
+  patch:
+    max-patch-size: 1GiB
+    max-decoded-size: 1GiB
+    max-output-size: 8GiB
+    max-normalization-size: 64MiB
+    max-records: 1000000
+    max-metadata-size: 1MiB
 ```
+
+`limits.patch` configures resource budgets for patch handling; byte-size fields accept nonnegative integers or size strings (such as `64MiB`),
+and `-1` or `null` disables any limit.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` take comma-separated IDs.

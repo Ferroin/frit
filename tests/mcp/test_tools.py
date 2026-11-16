@@ -228,6 +228,19 @@ def test_patch_info() -> None:
         tools['patch_info'](data=base64.b64encode(b'not a patch').decode('ascii'), filename='bad.ips')
 
 
+def test_patch_info_limits() -> None:
+    '''patch_info MUST enforce the configured `limits.patch` resource limits.'''
+    config = Config.model_validate({'version': 0, 'limits': {'patch': {'max-patch-size': 1}}})
+    tools = create_tools(config)
+    patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
+
+    with pytest.raises(ToolError, match='exceeds configured resource budget'):
+        tools['patch_info'](data=patch_data, filename='patch.ips')
+
+    with pytest.raises(ToolError, match='exceeds configured resource budget'):
+        tools['patch_info'](data=patch_data, filename='patch.ips', format='ips')
+
+
 def test_container_format_list() -> None:
     '''container_format_list MUST return supported container formats.'''
     tools = create_tools(Config(version=0))

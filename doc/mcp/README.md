@@ -31,6 +31,14 @@ exclude-formats:
   rom: []
   patch: []
   container: []
+limits:
+  patch:
+    max-patch-size: 1GiB
+    max-decoded-size: 1GiB
+    max-output-size: 8GiB
+    max-normalization-size: 64MiB
+    max-records: 1000000
+    max-metadata-size: 1MiB
 ```
 
 Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 15 tools below are registered.

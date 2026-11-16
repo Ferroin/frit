@@ -23,13 +23,14 @@ import click
 from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 from frit.core.types.exceptions import FRITException
 
-from ..util import ExitStatus, exclude_formats_option, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
     from typing import Final
 
+    from frit.core.file.patch import PatchLimits
     from frit.core.types.frozen import frozendict
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -103,7 +104,13 @@ def parse_generate_flags(cls: type[CreatablePatch], fmt: str, values: Sequence[s
     return cls.check_flags(flags)
 
 
-def get_patch(ctx: click.Context, path: Path, fmt: str | None = None, skip_formats: Sequence[str] = ()) -> Patch:
+def get_patch(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    skip_formats: Sequence[str] = (),
+    limits: PatchLimits | None = None,
+) -> Patch:
     '''Get a Patch instance for the given path.
 
        fmt should be a format ID for the format to try to use for the
@@ -113,13 +120,17 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None, skip_forma
        from the detected formats. Formats listed in skip_formats are
        not checked during autodetection.
 
+       `limits` overrides the configured patch resource limits when given.
+
        If autodetection fails or the patch can't be parsed as a given
        format, exit.'''
+    limits = get_config().limits.patch.to_patch_limits() if limits is None else limits
+
     if fmt is not None:
         if fmt in REGISTRY:
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} patch')
-                return load_patch(path, REGISTRY[fmt])
+                return load_patch(path, REGISTRY[fmt], limits=limits)
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -148,7 +159,7 @@ def get_patch(ctx: click.Context, path: Path, fmt: str | None = None, skip_forma
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
-            return load_patch(path, f)
+            return load_patch(path, f, limits=limits)
         except (FRITException, ValueError, IndexError):
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} patch failed')
             ctx.exit(ExitStatus.BAD_PATCH)

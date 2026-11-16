@@ -114,3 +114,15 @@ def test_auto_exclude_container_formats(tmp_path: Path) -> None:
     result = CliRunner().invoke(auto_apply, ('--exclude-container-formats', 'gzip', str(source), str(output)))
     assert result.exit_code == 0, result.output
     assert output.read_bytes() == b'Y' + source.read_bytes()[1:]
+
+
+def test_auto_apply_patch_limits(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
+    '''Automatic patching MUST enforce the configured `limits.patch` resource limits.'''
+    from frit.cli.core import CLI
+    from frit.cli.util import ExitStatus
+
+    cfg = tmp_path / 'config.yaml'
+    cfg.write_text('version: 0\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')
+
+    result = CliRunner().invoke(CLI, ('--config-file', str(cfg), 'patch', 'auto', 'apply', str(source_file), str(tmp_path / 'output')))
+    assert result.exit_code == ExitStatus.PATCH_FAILED
