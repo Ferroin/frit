@@ -18,7 +18,8 @@
    `developer`.
 
    Reading RDB files requires the msgpack package, which is installed by
-   the `libretro` extra of frit-dat.'''
+   the `libretro` extra of frit-dat. This module cannot be imported without
+   it, so the format is only defined and registered when it is installed.'''
 
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.core.types.frozen',
     'frit.dat.base',
-    'frit.dat.exceptions',
     'frit.dat.types',
     'importlib',
     'typing',
@@ -38,7 +38,6 @@ from typing import TYPE_CHECKING, Protocol, cast
 from frit.core.types.format import InvalidFormat
 from frit.core.types.frozen import frozendict
 from frit.dat.base import FileDatabase
-from frit.dat.exceptions import MissingDependency
 from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
 
 if TYPE_CHECKING:
@@ -66,18 +65,13 @@ class _MessagePack(Protocol):
     def Unpacker(self: Self, file: ROBinary, /, *, raw: bool, strict_map_key: bool) -> _Unpacker: ...
 
 
-def _msgpack() -> _MessagePack:
-    '''Import the msgpack package, raising MissingDependency if it is not installed.'''
-    try:
-        return cast('_MessagePack', import_module('msgpack'))
-    except ImportError as exc:
-        raise MissingDependency('Reading libretro RDB files requires the `libretro` extra of frit-dat') from exc
+MSGPACK: Final = cast('_MessagePack', import_module('msgpack'))
+'''The msgpack package. Importing this module raises ImportError if it is not installed.'''
 
 
-def _unpacker(file: ROBinary) -> tuple[_Unpacker, tuple[type[Exception], ...]]:
-    '''Create a MessagePack unpacker for a file, along with the exceptions it raises for invalid data.'''
-    msgpack = _msgpack()
-    return msgpack.Unpacker(file, raw=False, strict_map_key=False), (msgpack.UnpackException, ValueError)
+def _unpacker(file: ROBinary) -> _Unpacker:
+    '''Create a MessagePack unpacker for a file.'''
+    return MSGPACK.Unpacker(file, raw=False, strict_map_key=False)
 
 
 def _text(value: object) -> str | None:
@@ -156,11 +150,9 @@ class LibretroRDB(
             return DatabaseMetadata()
 
         file.seek(offset)
-        unpacker, errors = _unpacker(file)
-
         try:
-            metadata = unpacker.unpack()
-        except errors as exc:
+            metadata = _unpacker(file).unpack()
+        except (MSGPACK.UnpackException, ValueError) as exc:
             raise InvalidFormat(f'Invalid RDB metadata: {exc}') from exc
 
         count = metadata.get('count') if isinstance(metadata, dict) else None
@@ -169,16 +161,15 @@ class LibretroRDB(
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         file.seek(_HEADER_SIZE)
-        unpacker, errors = _unpacker(file)
         entries: list[DatabaseEntry] = []
 
         try:
-            for record in unpacker:
+            for record in _unpacker(file):
                 if record is None:
                     return tuple(entries)
 
                 entries.append(_entry(record))
-        except errors as exc:
+        except (MSGPACK.UnpackException, ValueError) as exc:
             raise InvalidFormat(f'Invalid RDB record: {exc}') from exc
 
         raise InvalidFormat('RDB records are not terminated')

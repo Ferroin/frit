@@ -17,22 +17,24 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',
-    'frit.dat.exceptions',
     'frit.dat.formats.libretro_rdb',
     'frit.dat.match',
     'frit.dat.registry',
     'hashlib',
+    'frit.dat',
     'importlib',
     'pytest',
     'shutil',
+    'sys',
     'typing',
     'zlib',
 )
 
 import hashlib
+import sys
 import zlib
 
-from importlib import import_module
+from importlib import import_module, reload
 from shutil import copyfile
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -40,7 +42,7 @@ import pytest
 
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch, InvalidFormat
-from frit.dat.exceptions import MissingDependency
+from frit.dat import formats
 from frit.dat.formats import libretro_rdb
 from frit.dat.formats.libretro_rdb import LibretroRDB
 from frit.dat.match import MatchKind
@@ -161,20 +163,26 @@ def test_detection(tmp_path: Path) -> None:
     assert LibretroRDB.file_match(_write(tmp_path / 'other.rdb', b'RARCHDBX' + bytes(8))) is FormatMatch.BAD_STRUCTURE
 
 
-def test_missing_msgpack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Reading records or metadata without msgpack MUST raise MissingDependency.'''
-    without_metadata = LibretroRDB(_write(tmp_path / 'test.rdb', _rdb(RECORD)))
+def test_without_msgpack(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Without msgpack, the format MUST NOT be defined or imported by the formats package.'''
+    try:
+        with monkeypatch.context() as patch:
+            patch.setitem(sys.modules, 'msgpack', None)
+            patch.delitem(sys.modules, 'frit.dat.formats.libretro_rdb')
+            patch.delattr(formats, 'libretro_rdb')
 
-    def missing(name: str) -> None:
-        raise ImportError(name)
+            with pytest.raises(ImportError):
+                import_module('frit.dat.formats.libretro_rdb')
 
-    monkeypatch.setattr(libretro_rdb, 'import_module', missing)
+            reload(formats)
 
-    with pytest.raises(MissingDependency):
-        len(without_metadata)
+            assert getattr(formats, 'LIBRETRO_RDB_AVAILABLE') is False
+            assert not hasattr(formats, 'libretro_rdb')
+    finally:
+        reload(formats)
 
-    with pytest.raises(MissingDependency):
-        LibretroRDB(_write(tmp_path / 'meta.rdb', _rdb(RECORD, metadata={'count': 1})))
+    assert getattr(formats, 'LIBRETRO_RDB_AVAILABLE') is True
+    assert getattr(formats, 'libretro_rdb') is libretro_rdb
 
 
 def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
