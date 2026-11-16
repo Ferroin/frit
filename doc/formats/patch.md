@@ -102,7 +102,11 @@ use bounded transfers and temporary storage.
 
 - **Read Support**: No
 - **Write Support**: No
-- **Support Planned**: Yes
+- **Support Planned**: No
+
+SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool. Rather than operating on a
+single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file replacements, multi-track layout handling, and disc
+rebuilding—that are incompatible with how frit handles patches.
 
 ## UPS
 
