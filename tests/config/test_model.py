@@ -20,7 +20,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, LoggingConfig, MCPConfig
+from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +31,7 @@ def test_defaults() -> None:
     config = Config.model_validate({'version': 0})
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=())
+    assert config.keys == KeysConfig()
     assert config.mcp is None
     assert config.cli == CliConfig(autopatch=True)
 
@@ -67,6 +68,14 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'cli': {'autopatch': 'false'}},
     {'version': 0, 'cli': {'autopatch': 0}},
     {'version': 0, 'cli': []},
+    {'version': 0, 'keys': {'unknown': 1}},
+    {'version': 0, 'keys': {'wii_common_key': '00112233445566778899aabbccddeeff'}},
+    {'version': 0, 'keys': {'wii-common-key': 123}},
+    {'version': 0, 'keys': {'wii-common-key': ''}},
+    {'version': 0, 'keys': {'wii-common-key': '0011'}},
+    {'version': 0, 'keys': {'wii-common-key': '00' * 17}},
+    {'version': 0, 'keys': {'wii-common-key': 'z' * 32}},
+    {'version': 0, 'keys': []},
 ))
 def test_invalid(data: dict[str, object]) -> None:
     '''Unknown keys and invalid values MUST be rejected.'''
@@ -270,3 +279,15 @@ def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
     '''Invalid `limits.patch` configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 0, 'limits': {'patch': patch_data}})
+
+
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (None, None),
+    ('00112233445566778899aabbccddeeff', '00112233445566778899aabbccddeeff'),
+    ('00112233445566778899AABBCCDDEEFF', '00112233445566778899aabbccddeeff'),
+    ('  00112233445566778899aabbccddeeff\n', '00112233445566778899aabbccddeeff'),
+))
+def test_keys_wii_common_key(raw: str | None, expected: str | None) -> None:
+    '''`keys.wii-common-key` MUST accept `None` or a 32-character hexadecimal string, normalized to lowercase.'''
+    config = Config.model_validate({'version': 0, 'keys': {'wii-common-key': raw}})
+    assert config.keys.wii_common_key == expected

@@ -76,6 +76,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'keys': {},
         'cli': {'autopatch': True},
     }
 
@@ -84,7 +85,8 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
 def test_dump_config_file(name: str, load: Callable[[str], object], config_home: Path) -> None:
     '''Values from the configuration file MUST be dumped.'''
     (config_home / 'config.yaml').write_text(
-        'version: 0\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\ncli:\n  autopatch: false\n',
+        'version: 0\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
+        'keys:\n  wii-common-key: 00112233445566778899aabbccddeeff\ncli:\n  autopatch: false\n',
     )
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
@@ -93,6 +95,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': []},
         'limits': DEFAULT_LIMITS_DUMP,
+        'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
         'cli': {'autopatch': False},
     }
 
@@ -108,6 +111,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'keys': {},
         'cli': {'autopatch': True},
     }
 
@@ -120,6 +124,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
         'version': 0,
         'logging': {'level': 'error', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
+        'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
         'cli': {'autopatch': False},
     }))
     result = CliRunner().invoke(CLI, ('-c', str(source), 'config', 'dump', name))
@@ -154,6 +159,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'keys': {},
         'cli': {'autopatch': True},
     }
 
