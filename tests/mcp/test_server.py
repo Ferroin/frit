@@ -9,11 +9,14 @@ __lazy_modules__: Final = (
     'anyio',
     'frit.config',
     'frit.mcp.server',
+    'importlib.util',
     'mcp.server.mcpserver.exceptions',
     'mcp.types',
     'pytest',
     'typing',
 )
+
+import importlib.util
 
 from typing import TYPE_CHECKING
 
@@ -29,7 +32,7 @@ from frit.mcp.server import create_server
 if TYPE_CHECKING:
     from typing import Final
 
-_ALL_TOOL_NAMES: Final = frozenset({
+_CORE_TOOL_NAMES: Final = frozenset({
     'rom_format_list',
     'rom_format_info',
     'rom_format_detect',
@@ -46,6 +49,16 @@ _ALL_TOOL_NAMES: Final = frozenset({
     'container_format_detect',
     'container_info',
 })
+
+_DAT_TOOL_NAMES: Final = frozenset({
+    'dat_format_list',
+    'dat_format_info',
+    'dat_format_detect',
+    'dat_info',
+    'dat_match',
+})
+
+_ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES
 
 
 def test_create_server_defaults() -> None:
@@ -84,3 +97,18 @@ def test_server_call_tool() -> None:
             await server.call_tool('unknown_tool', {})
 
     anyio.run(_test)
+
+
+def test_create_server_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''create_server MUST omit DAT tools when frit.dat is not installed.'''
+    orig_find_spec = importlib.util.find_spec
+
+    def _fake_find_spec(name: str, package: str | None = None) -> object:
+        if name == 'frit.dat':
+            return None
+        return orig_find_spec(name, package)
+
+    monkeypatch.setattr(importlib.util, 'find_spec', _fake_find_spec)
+    server = create_server()
+    registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    assert registered_tools == _CORE_TOOL_NAMES

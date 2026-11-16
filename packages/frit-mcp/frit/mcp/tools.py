@@ -16,7 +16,9 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.fs.access',
     'frit.core.types.exceptions',
+    'importlib.util',
     'mcp.server.mcpserver.exceptions',
+    'os',
     'pathlib',
     'tempfile',
     'typing',
@@ -24,6 +26,8 @@ __lazy_modules__: Final = (
 
 import base64
 import contextlib
+import importlib.util
+import os
 import tempfile
 
 from pathlib import Path
@@ -97,6 +101,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     default_exclude_rom = config.exclude_formats.rom
     default_exclude_patch = config.exclude_formats.patch
     default_exclude_container = config.exclude_formats.container
+    default_exclude_dat = config.exclude_formats.dat
     patch_limits = config.limits.patch.to_patch_limits()
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -463,7 +468,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             info = _sanitize_paths(container.serializable_info, _safe_filename(filename))
             return {'result': info}
 
-    return {
+    tools: dict[str, Callable[..., dict[str, Any]]] = {
         'rom_format_list': rom_format_list,
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,
@@ -480,3 +485,188 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         'container_format_detect': container_format_detect,
         'container_info': container_info,
     }
+
+    if importlib.util.find_spec('frit.dat') is not None:
+        from frit.dat.collection import DatabaseCollection
+        from frit.dat.match import MatchKind
+        from frit.dat.registry import DATABASE_REGISTRY
+
+        def dat_format_list(aliases: bool = False) -> dict[str, Any]:
+            '''List supported DAT formats.
+
+            Set aliases to True to also include format ID aliases.
+            '''
+            formats = set(DATABASE_REGISTRY.keys())
+            if aliases:
+                formats |= set(DATABASE_REGISTRY.aliases.keys())
+            return {'result': sorted(formats)}
+
+        def dat_format_info(format_id: str) -> dict[str, Any]:
+            '''Print information about the specified DAT format ID.'''
+            if format_id not in DATABASE_REGISTRY:
+                raise ToolError(f'{format_id} is not a recognized DAT format ID')
+            meta = DATABASE_REGISTRY[format_id].META
+            return {'result': meta.serializable_info}
+
+        def dat_format_detect(
+            data: str,
+            filename: str,
+            formats: list[str] | None = None,
+            include_all: bool = False,
+            ignore_extensions: bool = False,
+            exclude_dat_formats: list[str] | None = None,
+            exclude_container_formats: list[str] | None = None,
+        ) -> dict[str, Any]:
+            '''Run DAT format autodetection on submitted file data.
+
+            data must be a base64-encoded file representation. filename is required.
+            '''
+            with _temp_file(data, filename) as path:
+                skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
+                skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+                fmt_seq = tuple(formats) if formats is not None else ()
+                try:
+                    detected = DATABASE_REGISTRY.detect_format(
+                        file=path,
+                        formats=fmt_seq,
+                        skip_formats=skip_dat,
+                        skip_container_formats=skip_container,
+                        return_all=include_all,
+                        ignore_extensions=ignore_extensions,
+                    )
+                except (OSError, IOError) as e:
+                    raise ToolError(f'Failed to open file {filename}: {e}') from e
+
+                output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
+                return {'result': output}
+
+        def dat_info(
+            data: str,
+            filename: str,
+            format: str | None = None,
+            exclude_dat_formats: list[str] | None = None,
+            exclude_container_formats: list[str] | None = None,
+        ) -> dict[str, Any]:
+            '''Dump information about a DAT file from submitted file data.
+
+            data must be a base64-encoded file representation. filename is required.
+            '''
+            with _temp_file(data, filename) as path:
+                skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
+                skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+
+                if format is not None:
+                    if format not in DATABASE_REGISTRY:
+                        raise ToolError(f'{format} is not a recognized DAT format ID')
+                    try:
+                        dat = DATABASE_REGISTRY[format](path, skip_container_formats=skip_container)
+                    except (OSError, IOError) as e:
+                        raise ToolError(f'Failed to open file {filename}: {e}') from e
+                    except (FRITException, ValueError, IndexError) as e:
+                        raise ToolError(f'Parsing {filename} as {format} DAT failed: {e}') from e
+                else:
+                    try:
+                        detected = DATABASE_REGISTRY.detect_format(
+                            path,
+                            skip_formats=skip_dat,
+                            skip_container_formats=skip_container,
+                        )
+                    except (OSError, IOError) as e:
+                        raise ToolError(f'Failed to open file {filename}: {e}') from e
+
+                    match detected:
+                        case []:
+                            raise ToolError(f'Could not determine format of {filename}')
+                        case [(matched_fmt, _)]:
+                            try:
+                                dat = matched_fmt(path, skip_container_formats=skip_container)
+                            except (OSError, IOError) as e:
+                                raise ToolError(f'Failed to open file {filename}: {e}') from e
+                            except (FRITException, ValueError, IndexError) as e:
+                                raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} DAT failed: {e}') from e
+                        case formats:
+                            format_ids = ', '.join(x[0].META.id for x in formats)
+                            raise ToolError(f'Multiple DAT formats detected for {filename}: {format_ids}. Please specify a format.')
+
+                info = _sanitize_paths(dat.serializable_info, _safe_filename(filename))
+                return {'result': info}
+
+        def dat_match(
+            data: str,
+            filename: str,
+            dat_data: str | None = None,
+            dat_filename: str | None = None,
+            format: str | None = None,
+            exclude_rom_formats: list[str] | None = None,
+            exclude_container_formats: list[str] | None = None,
+            dat_formats: list[str] | None = None,
+            exclude_dat_formats: list[str] | None = None,
+            minimum: str = 'IDENTIFIER',
+            recursive: bool = True,
+            strict: bool = False,
+        ) -> dict[str, Any]:
+            '''Match a ROM from submitted file data against a submitted DAT file or the configured dats path.
+
+            data must be a base64-encoded ROM representation and filename is required.
+            To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
+            If both are omitted, the configured `dats` path is used instead.
+            '''
+            if (dat_data is None) != (dat_filename is None):
+                raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
+
+            normalized_min = minimum.upper()
+            if normalized_min not in MatchKind.__members__:
+                raise ToolError(f'{minimum} is not a recognized match kind')
+            match_kind = MatchKind[normalized_min]
+
+            skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
+            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+            dat_fmt_seq = tuple(dat_formats) if dat_formats is not None else ()
+
+            with contextlib.ExitStack() as stack:
+                if dat_data is not None and dat_filename is not None:
+                    dat_path = stack.enter_context(_temp_file(dat_data, dat_filename))
+                    dat_label = dat_filename
+                else:
+                    if config.dats is None:
+                        raise ToolError('No DAT file specified and no default `dats` path configured')
+                    if not config.dats.exists():
+                        raise ToolError(f'Configured DAT path {config.dats} does not exist')
+                    if not os.access(config.dats, os.R_OK):
+                        raise ToolError(f'Configured DAT path {config.dats} is not readable')
+                    dat_path = config.dats
+                    dat_label = str(config.dats)
+
+                try:
+                    collection = DatabaseCollection.scan(
+                        dat_path,
+                        recursive=recursive,
+                        formats=dat_fmt_seq,
+                        skip_formats=skip_dat,
+                        skip_container_formats=skip_container,
+                        strict=strict,
+                    )
+                except (FRITException, OSError, ValueError) as e:
+                    raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
+
+                with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+                    matches = collection.match(rom, minimum=match_kind)
+
+                output: dict[str, Any] = {
+                    'matched': bool(matches),
+                    'matches': [m.serializable_info for m in matches],
+                    'errors': [e.serializable_info for e in collection.errors],
+                }
+                if dat_filename is not None:
+                    output = _sanitize_paths(output, _safe_filename(dat_filename))
+                return {'result': output}
+
+        tools.update({
+            'dat_format_list': dat_format_list,
+            'dat_format_info': dat_format_info,
+            'dat_format_detect': dat_format_detect,
+            'dat_info': dat_info,
+            'dat_match': dat_match,
+        })
+
+    return tools

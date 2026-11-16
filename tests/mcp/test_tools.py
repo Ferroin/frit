@@ -10,17 +10,25 @@ __lazy_modules__: Final = (
     'frit.config',
     'frit.core.formats.nintendo.wii',
     'frit.mcp.tools',
+    'hashlib',
     'io',
     'mcp.server.mcpserver.exceptions',
+    'os',
+    'pathlib',
     'pytest',
     'typing',
     'zipfile',
+    'zlib',
 )
 
 import base64
+import hashlib
 import io
+import os
 import zipfile
+import zlib
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -437,3 +445,241 @@ def test_wii_common_key_from_config() -> None:
         assert get_wii_common_key() is None
     finally:
         set_wii_common_key(None)
+
+
+def _sample_rom_and_dat_bytes() -> tuple[bytes, bytes]:
+    '''Create a small Atari Lynx ROM and a matching Logiqx XML DAT.'''
+    rom_data = _lynx_rom_bytes()
+    crc = f'{zlib.crc32(rom_data) & 0xFFFF_FFFF:08x}'
+    md5 = hashlib.md5(rom_data).hexdigest()  # nosec B324
+    sha1 = hashlib.sha1(rom_data).hexdigest()  # nosec B324
+    sha256 = hashlib.sha256(rom_data).hexdigest()
+    dat_xml = (
+        '<?xml version="1.0"?>\n'
+        '<datafile>\n'
+        '  <header>\n'
+        '    <name>Test System</name>\n'
+        '    <description>Test DAT</description>\n'
+        '    <version>2026-01-01</version>\n'
+        '  </header>\n'
+        '  <game name="Sample Game">\n'
+        '    <description>Sample Game (Test)</description>\n'
+        f'    <rom name="sample.lnx" size="{len(rom_data)}" crc="{crc}" md5="{md5}" sha1="{sha1}" sha256="{sha256}"/>\n'
+        '  </game>\n'
+        '</datafile>\n'
+    ).encode('utf-8')
+    return rom_data, dat_xml
+
+
+def test_dat_format_list() -> None:
+    '''dat_format_list MUST return supported DAT formats, including aliases if requested.'''
+    tools = create_tools(Config(version=0))
+    res_no_aliases = tools['dat_format_list'](aliases=False)['result']
+    res_aliases = tools['dat_format_list'](aliases=True)['result']
+    assert 'logiqx-xml' in res_no_aliases
+    assert len(res_aliases) >= len(res_no_aliases)
+
+
+def test_dat_format_info() -> None:
+    '''dat_format_info MUST return format metadata or raise ToolError for unknown IDs.'''
+    tools = create_tools(Config(version=0))
+    info = tools['dat_format_info'](format_id='logiqx-xml')['result']
+    assert info['id'] == 'logiqx-xml'
+
+    with pytest.raises(ToolError, match='is not a recognized DAT format ID'):
+        tools['dat_format_info'](format_id='not_a_real_dat_format')
+
+
+def test_dat_format_detect(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat_format_detect MUST detect DAT formats and handle options and errors.'''
+    from frit.core.registry import FormatMatch
+    from frit.dat.registry import DATABASE_REGISTRY
+
+    tools = create_tools(Config(version=0))
+    _, dat_bytes = _sample_rom_and_dat_bytes()
+    dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
+
+    detected = tools['dat_format_detect'](data=dat_b64, filename='test.dat')['result']
+    assert 'logiqx-xml' in detected
+
+    all_res = tools['dat_format_detect'](
+        data=dat_b64,
+        filename='test.dat',
+        formats=['logiqx-xml'],
+        include_all=True,
+        ignore_extensions=True,
+    )['result']
+    assert 'logiqx-xml' in all_res
+
+    excluded = tools['dat_format_detect'](
+        data=dat_b64,
+        filename='test.dat',
+        exclude_dat_formats=['logiqx-xml'],
+    )['result']
+    assert 'logiqx-xml' not in excluded
+
+    monkeypatch.setattr(type(DATABASE_REGISTRY), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('dat io err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['dat_format_detect'](data=dat_b64, filename='test.dat')
+
+    _ = FormatMatch
+
+
+def test_dat_info(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat_info MUST dump DAT metadata, sanitize paths, and handle all error branches.'''
+    from frit.core.registry import FormatMatch
+    from frit.dat.registry import DATABASE_REGISTRY
+
+    tools = create_tools(Config(version=0))
+    _, dat_bytes = _sample_rom_and_dat_bytes()
+    dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
+    bad_b64 = base64.b64encode(b'not a dat').decode('ascii')
+
+    auto_info = tools['dat_info'](data=dat_b64, filename='test.dat')['result']
+    assert auto_info['name'] == 'Test System'
+    assert auto_info['path'] == 'test.dat'
+
+    explicit_info = tools['dat_info'](data=dat_b64, filename='test.dat', format='logiqx-xml')['result']
+    assert explicit_info['name'] == 'Test System'
+
+    with pytest.raises(ToolError, match='is not a recognized DAT format ID'):
+        tools['dat_info'](data=dat_b64, filename='test.dat', format='bogus')
+
+    with pytest.raises(ToolError, match='Parsing bad.dat as logiqx-xml DAT failed'):
+        tools['dat_info'](data=bad_b64, filename='bad.dat', format='logiqx-xml')
+
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['dat_info'](data=bad_b64, filename='bad.dat')
+
+    d_cls = DATABASE_REGISTRY['logiqx-xml']
+    monkeypatch.setattr(d_cls, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('d io')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['dat_info'](data=dat_b64, filename='test.dat', format='logiqx-xml')
+
+    monkeypatch.setattr(type(DATABASE_REGISTRY), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('d auto err')))
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['dat_info'](data=dat_b64, filename='test.dat')
+
+    monkeypatch.setattr(type(DATABASE_REGISTRY), 'detect_format', lambda *args, **kwargs: [(d_cls, FormatMatch.FULL_MATCH)])
+    with pytest.raises(ToolError, match='Failed to open file'):
+        tools['dat_info'](data=dat_b64, filename='test.dat')
+
+    monkeypatch.setattr(d_cls, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(ValueError('bad d')))
+    with pytest.raises(ToolError, match='Parsing test.dat as logiqx-xml DAT failed'):
+        tools['dat_info'](data=dat_b64, filename='test.dat')
+
+    monkeypatch.setattr(type(DATABASE_REGISTRY), 'detect_format', lambda *args, **kwargs: [
+        (d_cls, FormatMatch.FULL_MATCH),
+        (d_cls, FormatMatch.FULL_MATCH),
+    ])
+    with pytest.raises(ToolError, match='Multiple DAT formats detected'):
+        tools['dat_info'](data=dat_b64, filename='test.dat')
+
+
+def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat_match MUST support both custom submitted DATs and the configured dats path.'''
+    from frit.dat.collection import DatabaseCollection, ScanError
+
+    rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
+    rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
+    other_rom = bytearray(rom_bytes)
+    other_rom[-1] ^= 0xFF
+    other_rom_b64 = base64.b64encode(bytes(other_rom)).decode('ascii')
+    dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
+
+    tools_no_dats = create_tools(Config(version=0))
+
+    # Custom DAT match
+    res = tools_no_dats['dat_match'](
+        data=rom_b64,
+        filename='sample.lnx',
+        dat_data=dat_b64,
+        dat_filename='custom.dat',
+        dat_formats=['logiqx-xml'],
+        minimum='exact',
+    )['result']
+    assert res['matched'] is True
+    assert len(res['matches']) == 1
+    assert res['matches'][0]['entry'] == 'Sample Game'
+    assert res['errors'] == []
+
+    # Custom DAT no match
+    no_match = tools_no_dats['dat_match'](
+        data=other_rom_b64,
+        filename='other.lnx',
+        dat_data=dat_b64,
+        dat_filename='custom.dat',
+    )['result']
+    assert no_match['matched'] is False
+    assert no_match['matches'] == []
+
+    # Partial custom DAT arguments
+    with pytest.raises(ToolError, match='Both dat_data and dat_filename must be specified'):
+        tools_no_dats['dat_match'](data=rom_b64, filename='sample.lnx', dat_data=dat_b64)
+    with pytest.raises(ToolError, match='Both dat_data and dat_filename must be specified'):
+        tools_no_dats['dat_match'](data=rom_b64, filename='sample.lnx', dat_filename='custom.dat')
+
+    # Invalid minimum match kind
+    with pytest.raises(ToolError, match='is not a recognized match kind'):
+        tools_no_dats['dat_match'](
+            data=rom_b64,
+            filename='sample.lnx',
+            dat_data=dat_b64,
+            dat_filename='custom.dat',
+            minimum='bogus',
+        )
+
+    # Missing config.dats
+    with pytest.raises(ToolError, match='No DAT file specified and no default `dats` path configured'):
+        tools_no_dats['dat_match'](data=rom_b64, filename='sample.lnx')
+
+    # Nonexistent config.dats
+    missing_dats = tmp_path / 'missing_dats'
+    tools_missing = create_tools(Config.model_validate({'version': 0, 'dats': str(missing_dats)}))
+    with pytest.raises(ToolError, match='does not exist'):
+        tools_missing['dat_match'](data=rom_b64, filename='sample.lnx')
+
+    # Valid config.dats directory
+    dats_dir = tmp_path / 'dats'
+    dats_dir.mkdir()
+    (dats_dir / 'test.dat').write_bytes(dat_bytes)
+    tools_with_dats = create_tools(Config.model_validate({'version': 0, 'dats': str(dats_dir)}))
+
+    cfg_res = tools_with_dats['dat_match'](
+        data=rom_b64,
+        filename='sample.lnx',
+        exclude_dat_formats=[],
+        exclude_container_formats=[],
+    )['result']
+    assert cfg_res['matched'] is True
+    assert len(cfg_res['matches']) == 1
+
+    # Unreadable config.dats
+    monkeypatch.setattr(os, 'access', lambda path, mode: False)
+    with pytest.raises(ToolError, match='is not readable'):
+        tools_with_dats['dat_match'](data=rom_b64, filename='sample.lnx')
+    monkeypatch.undo()
+
+    # ScanError path sanitization for custom DAT
+    fake_collection = DatabaseCollection(
+        (),
+        errors=(ScanError(path=Path('/tmp/secret/custom.dat'), error=ValueError('bad entry')),),
+    )
+    monkeypatch.setattr(DatabaseCollection, 'scan', classmethod(lambda cls, *args, **kwargs: fake_collection))
+    err_res = tools_no_dats['dat_match'](
+        data=rom_b64,
+        filename='sample.lnx',
+        dat_data=dat_b64,
+        dat_filename='custom.dat',
+    )['result']
+    assert err_res['errors'][0]['path'] == 'custom.dat'
+
+    # DatabaseCollection.scan failure
+    monkeypatch.setattr(DatabaseCollection, 'scan', classmethod(lambda cls, *args, **kwargs: (_ for _ in ()).throw(OSError('scan fail'))))
+    with pytest.raises(ToolError, match='Failed to load DATs from custom.dat'):
+        tools_no_dats['dat_match'](
+            data=rom_b64,
+            filename='sample.lnx',
+            dat_data=dat_b64,
+            dat_filename='custom.dat',
+        )

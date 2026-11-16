@@ -41,7 +41,7 @@ limits:
     max-metadata-size: 1MiB
 ```
 
-Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 15 tools below are registered.
+Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 15 core tools (and 5 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
 
@@ -82,6 +82,11 @@ There is no `--output-format` equivalent for MCP tools.
 | `container_format_info` | `format_id` | Container format metadata. |
 | `container_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `container_info` | `data`, `filename` | Container metadata. |
+| `dat_format_list` | None | Sorted DAT format IDs (requires `frit-dat`). |
+| `dat_format_info` | `format_id` | DAT format metadata (requires `frit-dat`). |
+| `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping (requires `frit-dat`). |
+| `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). |
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID.
 File info and filesystem tools accept optional `format` to select a format directly.
@@ -91,7 +96,11 @@ and `ignore_extensions` (default `false`). Empty or omitted `formats` checks the
 
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`.
 Patch detection and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`.
-Omit these lists or pass `null` to use configuration defaults; pass `[]` to clear a configured exclusion.
+DAT detection and info accept `exclude_dat_formats` and `exclude_container_formats`.
+`dat_match` accepts optional `dat_data` and `dat_filename` (both required together) to match against a submitted DAT file,
+or falls back to the configured `dats` path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`,
+`dat_formats`, `exclude_dat_formats`, `minimum` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
+Omit these exclusion lists or pass `null` to use configuration defaults; pass `[]` to clear a configured exclusion.
 ROM format exclusions filter autodetection, not the explicit `format` selection.
 Tool argument names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
 
