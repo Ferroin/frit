@@ -122,3 +122,43 @@ Patch create and convert support repeatable `--flag NAME[=VALUE]` generation opt
 ROM conversion availability depends on the input and output format pair.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.
+
+
+## RetroAchievements
+
+Install the `dat` extra (`frit-cli[dat]`) to enable `ra lookup` and `ra offline`.
+`ra hash ROMFILE` is equivalent to `rom info rahash ROMFILE` and is available without the extra.
+
+```sh
+frit ra hash game.nes
+frit ra lookup --source remote --api-key YOUR_KEY game.nes
+frit ra offline --api-key YOUR_KEY
+frit ra lookup --source local game.nes
+frit ra offline /path/to/ra_db --api-key YOUR_KEY
+```
+
+`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`.
+It returns the `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID,
+achievements, leaderboards, points, hash details, and support status. No match returns `matched: false` with a successful exit status.
+Lookup failures return a nonzero status.
+
+```yaml
+version: 0
+retroachievements:
+  api-key: YOUR_KEY
+  local-db: ra_db
+```
+
+`retroachievements.api-key` supplies the web API key; `--api-key` overrides it for either lookup or offline dumping.
+Obtain a key from <https://retroachievements.org/settings?tab=applications>.
+Remote lookup and offline dumping require a key; local lookup does not.
+
+`retroachievements.local-db` defaults to `ra_db` beneath the user state directory returned by `platformdirs` for FRIT.
+Configured relative paths resolve against the configuration file's directory.
+`ra offline [PATH]` uses this configured directory when PATH is omitted; an explicit relative PATH resolves against the working directory.
+Dumping refreshes per-console snapshots and includes hash details, making additional rate-limited requests for individual games.
+A full dump can take a long time. The command prints nothing on success.
+
+Without `--source`, lookup uses `local` when the configured database contains at least one numerical console directory;
+otherwise it uses `remote`. Explicit `--source local` never falls back to the network. A missing console snapshot returns no matches;
+an absent database directory or invalid snapshot produces an error.

@@ -214,6 +214,26 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             info = _sanitize_paths(rom.serializable_info, _safe_filename(filename))
             return {'result': info}
 
+    def ra_hash(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Return the RetroAchievements hash of submitted ROM bytes.
+
+        data must be Base64 file content; filename is required.
+        Automatic patch discovery is disabled, as for rom_info_dump.
+        '''
+        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+            if rom.META.ra_hash.NAME == 'Not Supported':
+                raise ToolError(f'{rom.META.name} ROMs are not supported by RetroAchievements')
+            try:
+                return {'result': rom.hashes['retroachievements_hash']}
+            except (FRITException, OSError, ValueError) as error:
+                raise ToolError(str(error)) from error
+
     def rom_fs_list(
         data: str,
         filename: str,
@@ -473,6 +493,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,
         'rom_info_dump': rom_info_dump,
+        'ra_hash': ra_hash,
         'rom_fs_list': rom_fs_list,
         'rom_fs_stat': rom_fs_stat,
         'rom_fs_cat': rom_fs_cat,
@@ -490,6 +511,35 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         from frit.dat.collection import DatabaseCollection
         from frit.dat.match import MatchKind
         from frit.dat.registry import DATABASE_REGISTRY
+        from frit.dat.retroachievements.lookup import lookup as lookup_ra
+
+        def ra_lookup(
+            data: str,
+            filename: str,
+            format: str | None = None,
+            exclude_rom_formats: list[str] | None = None,
+            exclude_container_formats: list[str] | None = None,
+            source: str | None = None,
+            api_key: str | None = None,
+        ) -> dict[str, Any]:
+            '''Look up submitted ROM bytes in RetroAchievements.
+
+            data must be Base64 file content; filename is required.
+            source accepts local or remote, defaulting to local when the
+            configured database contains console directories, otherwise remote.
+            api_key overrides retroachievements.api-key for remote access.
+            Local access uses only the configured retroachievements.local-db.
+            Automatic patch discovery is disabled, as for rom_info_dump.
+            '''
+            with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+                try:
+                    matches = lookup_ra(
+                        rom, local_db=config.retroachievements.local_db, source=source,
+                        api_key=config.retroachievements.api_key if api_key is None else api_key,
+                    )
+                    return {'result': {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}}
+                except (FRITException, OSError, ValueError) as error:
+                    raise ToolError(str(error)) from error
 
         def dat_format_list(aliases: bool = False) -> dict[str, Any]:
             '''List supported DAT formats.
@@ -667,6 +717,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             'dat_format_detect': dat_format_detect,
             'dat_info': dat_info,
             'dat_match': dat_match,
+            'ra_lookup': ra_lookup,
         })
 
     return tools

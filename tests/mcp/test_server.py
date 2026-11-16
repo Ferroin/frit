@@ -37,6 +37,7 @@ _CORE_TOOL_NAMES: Final = frozenset({
     'rom_format_info',
     'rom_format_detect',
     'rom_info_dump',
+    'ra_hash',
     'rom_fs_list',
     'rom_fs_stat',
     'rom_fs_cat',
@@ -56,6 +57,7 @@ _DAT_TOOL_NAMES: Final = frozenset({
     'dat_format_detect',
     'dat_info',
     'dat_match',
+    'ra_lookup',
 })
 
 _ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES

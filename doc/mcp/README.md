@@ -41,7 +41,7 @@ limits:
     max-metadata-size: 1MiB
 ```
 
-Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 15 core tools (and 5 DAT tools when `frit-dat` is installed) are registered.
+Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
 
@@ -70,6 +70,8 @@ There is no `--output-format` equivalent for MCP tools.
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
+| `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`; requires `frit-dat`). |
 | `rom_info_dump` | `data`, `filename` | ROM metadata. |
 | `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
@@ -106,3 +108,17 @@ Tool argument names use underscores, while configuration keys such as `exclude-f
 
 See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
 and the [format catalog](../formats/README.md) for supported data formats and limitations.
+
+
+## RetroAchievements
+
+`ra_hash` and `ra_lookup` accept the same `data`, `filename`, `format`, `exclude_rom_formats`, and
+`exclude_container_formats` arguments as `rom_info_dump`. They inspect the submitted bytes with automatic patch discovery disabled.
+`ra_hash` returns a hash string and reports a tool error for unsupported formats.
+
+`ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.
+It uses the [shared RetroAchievements configuration](../cli/README.md#retroachievements), including the configured local database path,
+default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
+Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
+Local lookup accepts no filesystem path from the client and never falls back to remote access.
+Install `frit-mcp[dat]` to enable this tool. Use the CLI `ra offline` command to prepare the configured database.

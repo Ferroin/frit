@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Integration tests for RetroAchievements commands.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'click.testing', 'frit.cli.core', 'frit.cli.rom.info', 'frit.core.formats.sega.sms',
+    'frit.dat.retroachievements.api', 'frit.dat.retroachievements.snapshot',
+    'importlib', 'json', 'pytest', 'typing',
+)
+
+import importlib
+import json
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from click.testing import CliRunner
+
+from frit.cli.core import CLI
+from frit.cli.rom.info import dump
+from frit.core.formats.sega.sms import SMSModern
+from frit.dat.retroachievements.api import Console, Game, GameHash
+from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+
+@pytest.fixture
+def ra_config(tmp_path: Path) -> Path:
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}}))
+    return config
+
+
+def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
+    '''ra hash MUST produce identical output to rom info rahash.'''
+    rom = str(get_test_data('synthetic.sms'))
+    runner = CliRunner()
+    for output in ('human', 'yaml', 'json', 'json-terse'):
+        args = ('--output-format', output)
+        new = runner.invoke(CLI, (*args, 'ra', 'hash', '--no-autopatch', rom))
+        old = runner.invoke(CLI, (*args, 'rom', 'info', 'rahash', '--no-autopatch', rom))
+        assert new.exit_code == old.exit_code == 0, new.output
+        assert new.stdout == old.stdout
+    module = importlib.import_module('frit.cli.ra.lookup')
+    assert {p.name for p in dump.params} <= {p.name for p in module.lookup.params}
+
+
+def test_local(ra_config: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''A configured relative snapshot MUST enable local lookup without credentials.'''
+    path = get_test_data('synthetic.sms')
+    rom = SMSModern(path, autopatch=False)
+    root = ra_config.parent / 'db'
+    root.mkdir()
+    game = Game(id=42, title='Synthetic Game', console_id=11, achievements=3, hashes=(GameHash(md5=rom.hashes['retroachievements_hash']),))
+    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), root)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup', '--no-autopatch', str(path)))
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data['matched'] is True
+    assert data['matches'][0]['details']['game_id'] == 42
+    assert data['errors'] == []
+
+
+@pytest.mark.parametrize('command', ('lookup', 'offline'))
+def test_missing_key(
+    command: str, ra_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Remote operations MUST explain where to obtain a missing API key.'''
+    args = ('--source', 'remote', str(get_test_data('synthetic.sms'))) if command == 'lookup' else ()
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', command, *args))
+    assert result.exit_code != 0
+    assert 'https://retroachievements.org/settings?tab=applications' in result.output + caplog.text
+
+
+@pytest.mark.parametrize('explicit', (True, False))
+@pytest.mark.parametrize('override', (True, False))
+def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Offline MUST pass the selected key and destination to the snapshot writer.'''
+    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'configured-key'}}))
+    module = importlib.import_module('frit.cli.ra.offline')
+    keys: list[str] = []
+    roots: list[Path] = []
+
+    def client(key: str) -> object:
+        keys.append(key)
+        return object()
+
+    def prepare(remote: object, root: Path, *, hash_details: bool) -> tuple[Path, ...]:
+        assert hash_details
+        roots.append(root)
+        return ()
+    monkeypatch.setattr(module, 'client', client)
+    monkeypatch.setattr(module, 'prepare_dump', prepare)
+    dest = ra_config.parent / 'custom'
+    args: tuple[str, ...] = ('--api-key', 'override-key') if override else ()
+    args += (str(dest),) if explicit else ()
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', *args))
+    assert result.exit_code == 0, result.output
+    assert keys == ['override-key' if override else 'configured-key']
+    assert roots == [dest if explicit else ra_config.parent / 'db']
+    assert result.stdout == ''
+
+
+@pytest.mark.parametrize('override', (True, False))
+def test_lookup_key_override(
+    override: bool, ra_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''CLI lookup MUST pass through the requested source and overriding API key.'''
+    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'config-key'}}))
+    module = importlib.import_module('frit.cli.ra.lookup')
+    recorded: list[dict[str, object]] = []
+
+    def lookup(rom: object, **kwargs: object) -> tuple[()]:
+        recorded.append(kwargs)
+        return ()
+    monkeypatch.setattr(module, 'lookup_rom', lookup)
+    args = ('--api-key', 'override-key') if override else ()
+    result = CliRunner().invoke(CLI, (
+        '-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup', '--source', 'remote',
+        *args, str(get_test_data('synthetic.sms')),
+    ))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db',
+                         'api_key': 'override-key' if override else 'config-key'}]
+
+
+def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Offline MUST report API and write failures as command errors.'''
+    module = importlib.import_module('frit.cli.ra.offline')
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError('synthetic failure')
+    monkeypatch.setattr(module, 'prepare_dump', fail)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', '--api-key', 'synthetic-key'))
+    assert result.exit_code != 0
+    assert 'synthetic failure' in result.output + caplog.text
+
+
+def test_softpatch(ra_config: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''Lookup MUST match the hash after explicit or automatic softpatching.'''
+    from io import BytesIO
+
+    from frit.core.file.patch.ips import IPSPatch
+
+    source = get_test_data('synthetic.sms').read_bytes()
+    changed = bytes([source[0] ^ 0xFF]) + source[1:]
+    base = ra_config.parent / 'base.sms'
+    target = ra_config.parent / 'target.sms'
+    base.write_bytes(source)
+    target.write_bytes(changed)
+    patch = base.with_suffix('.ips')
+    patch.write_bytes(IPSPatch.generate(BytesIO(source), BytesIO(changed)))
+    md5 = SMSModern(target).hashes['retroachievements_hash']
+    root = ra_config.parent / 'db'
+    root.mkdir()
+    game = Game(id=42, title='Patched Game', console_id=11, hashes=(GameHash(md5=md5),))
+    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), root)
+    runner = CliRunner()
+    args = ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup')
+    for options, expected in (
+        (('--no-autopatch',), False),
+        (('--no-autopatch', '--patch', str(patch), '--patch-format', 'ips'), True),
+        ((), True),
+    ):
+        result = runner.invoke(CLI, (*args, *options, str(base)))
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)['matched'] is expected

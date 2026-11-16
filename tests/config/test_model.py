@@ -334,3 +334,25 @@ def test_keys_wii_common_key(raw: str | None, expected: str | None) -> None:
     '''`keys.wii-common-key` MUST accept `None` or a 32-character hexadecimal string, normalized to lowercase.'''
     config = Config.model_validate({'version': 0, 'keys': {'wii-common-key': raw}})
     assert config.keys.wii_common_key == expected
+
+
+@pytest.mark.parametrize('path', ('ra_db', '/tmp/frit-ra-db'))
+def test_retroachievements(path: str, tmp_path: Path) -> None:
+    '''RA configuration MUST resolve paths, preserve aliases, and hide keys in repr.'''
+    config = Config.model_validate(
+        {'version': 0, 'retroachievements': {'api-key': 'synthetic-key', 'local-db': path}},
+        context={BASE_DIR_KEY: tmp_path},
+    )
+    assert config.retroachievements.local_db == tmp_path / path
+    assert config.retroachievements.api_key == 'synthetic-key'
+    assert 'synthetic-key' not in repr(config)
+    dumped = config.model_dump(mode='json')
+    assert dumped['retroachievements']['api-key'] == 'synthetic-key'
+    assert Config.model_validate(dumped) == config
+
+
+def test_ra_default_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''The default RA database MUST be beneath the platformdirs user state directory.'''
+    import platformdirs
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args: tmp_path)
+    assert Config(version=0).retroachievements.local_db == tmp_path / 'ra_db'

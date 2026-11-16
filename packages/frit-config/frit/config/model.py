@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.types.frozen',
     'pathlib',
+    'platformdirs',
     'pydantic',
     're',
     'typing',
@@ -25,6 +26,8 @@ import re
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+
+import platformdirs
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, field_validator
 
@@ -278,6 +281,21 @@ class KeysConfig(_Model):
         return raw.hex()
 
 
+class RetroAchievementsConfig(_Model):
+    '''RetroAchievements API credentials and local database storage.'''
+
+    #: Web API key used for remote lookup and offline dumping, unless overridden by the frontend.
+    api_key: str | None = Field(default=None, alias='api-key', repr=False)
+    #: Local snapshot root; relative configured paths resolve against the configuration file.
+    local_db: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None) / 'ra_db', alias='local-db')
+
+    @field_validator('local_db', mode='after')
+    @classmethod
+    def _resolve_local_db(cls: type[RetroAchievementsConfig], value: Path, info: ValidationInfo) -> Path:
+        base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None
+        return value if base_dir is None else Path(base_dir) / value
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
@@ -291,6 +309,7 @@ class Config(_Model):
     keys: KeysConfig = KeysConfig()
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
+    retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)
 
     @field_validator('dats', mode='after')
     @classmethod

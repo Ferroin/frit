@@ -33,7 +33,7 @@ from click.testing import CliRunner
 
 from frit.cli.config.dump import DUMP
 from frit.cli.core import CLI
-from frit.config import load_config_file
+from frit.config import Config, load_config_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -73,6 +73,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
@@ -92,6 +93,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'dats': str(config_home / 'dats'),
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': [], 'dat': []},
@@ -109,6 +111,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
@@ -123,6 +126,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
     source = tmp_path / 'source.json'
     source.write_text(json.dumps({
         'version': 0,
+        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'logging': {'level': 'error', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
         'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
@@ -157,6 +161,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
