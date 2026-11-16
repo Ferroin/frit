@@ -11,6 +11,8 @@ __lazy_modules__: Final = (
     'frit.cli.core',
     'frit.core.formats.nintendo.wii',
     'frit.core.version',
+    'importlib',
+    'importlib.util',
     'json',
     'logging.config',
     'pathlib',
@@ -19,6 +21,8 @@ __lazy_modules__: Final = (
     'yaml',
 )
 
+import importlib
+import importlib.util
 import json
 import logging.config
 
@@ -30,6 +34,8 @@ import pytest
 import yaml
 
 from click.testing import CliRunner
+
+import frit.cli.core as core_module
 
 from frit.cli.core import CLI
 from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
@@ -308,3 +314,17 @@ def test_wii_common_key_from_config(tmp_path: Path) -> None:
         assert get_wii_common_key() is None
     finally:
         set_wii_common_key(None)
+
+
+def test_dat_command_group_availability(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The `dat` command group MUST be available only when `frit.dat` is installed.'''
+    assert 'dat' in CLI.lazy_commands
+    orig_find_spec = importlib.util.find_spec
+
+    try:
+        monkeypatch.setattr(importlib.util, 'find_spec', lambda name: None if name == 'frit.dat' else orig_find_spec(name))
+        reloaded = importlib.reload(core_module)
+        assert 'dat' not in reloaded.CLI.lazy_commands
+    finally:
+        monkeypatch.undo()
+        importlib.reload(core_module)

@@ -12,11 +12,13 @@ __lazy_modules__: Final = (
     'frit.config',
     'frit.core.formats.nintendo.wii',
     'frit.core.types.frozen',
+    'importlib.util',
     'logging.config',
     'pathlib',
     'typing',
 )
 
+import importlib.util
 import logging.config
 
 from pathlib import Path
@@ -117,6 +119,7 @@ CLI: Final = Group(
     lazy_commands=frozendict({
         'config': 'frit.cli.config.CONFIG',
         'container': 'frit.cli.container.CONTAINER',
+        **({'dat': 'frit.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
         'patch': 'frit.cli.patch.PATCH',
         'rom': 'frit.cli.rom.ROM',
         'version': 'frit.cli.version.version',

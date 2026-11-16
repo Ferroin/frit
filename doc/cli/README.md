@@ -44,6 +44,7 @@ exclude-formats:
   rom: []
   patch: []
   container: []
+  dat: []
 limits:
   patch:
     max-patch-size: 1GiB
@@ -60,7 +61,8 @@ and `-1` or `null` disables any limit.
 `keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
-Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` take comma-separated IDs.
+Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
+take comma-separated IDs.
 They default to the corresponding configuration lists; `none` clears the list. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
@@ -100,6 +102,11 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `container format info FORMAT_ID` | Describe a container format. |
 | `container format detect CONTAINERFILE` | Detect container formats. |
 | `container info CONTAINERFILE` | Dump container metadata. |
+| `dat format list` | List DAT format IDs; `--aliases` includes aliases (when `frit.dat` is installed). |
+| `dat format info FORMAT_ID` | Describe a DAT format (when `frit.dat` is installed). |
+| `dat format detect DATFILE` | Detect DAT formats (when `frit.dat` is installed). |
+| `dat info DATFILE` | Dump DAT metadata (when `frit.dat` is installed). |
+| `dat match DATPATH ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
