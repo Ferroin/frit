@@ -12,6 +12,7 @@ __lazy_modules__: Final = (
     'frit.cli.util',
     'frit.core.file.patch.ips',
     'json',
+    'os',
     'pytest',
     'typing',
     'yaml',
@@ -19,6 +20,7 @@ __lazy_modules__: Final = (
 )
 
 import json
+import os
 import zipfile
 
 from typing import TYPE_CHECKING
@@ -170,3 +172,52 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
     excluded = CliRunner().invoke(match, ('--format', 'a2600', '--exclude-container-formats', 'zip', str(archive), str(sample_rom)))
     assert excluded.exit_code == ExitStatus.SUCCESS, excluded.output
     assert yaml.safe_load(excluded.stdout)['matched'] is False
+
+
+def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Path) -> None:
+    '''With one argument, match MUST use the `dats` path from configuration.'''
+    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dat_file}\n', encoding='utf-8')
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    data = yaml.safe_load(result.stdout)
+    assert data['matched'] is True
+    assert data['matches'][0]['entry'] == 'Sample Game'
+
+
+def test_match_explicit_datpath_overrides_config(dat_file: Path, sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
+    '''An explicit DATPATH argument MUST override the configured `dats` path.'''
+    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {tmp_path / "nonexistent"}\n', encoding='utf-8')
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.stdout)['matched'] is True
+
+
+def test_match_missing_datpath_without_config(sample_rom: Path, config_home: Path) -> None:
+    '''With one argument and no configured `dats` path, match MUST exit with BAD_ARGUMENTS.'''
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS
+
+
+def test_match_configured_dats_missing_path(sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
+    '''With one argument and a nonexistent configured `dats` path, match MUST exit with BAD_CONFIGURATION.'''
+    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {tmp_path / "missing"}\n', encoding='utf-8')
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
+    assert result.exit_code == ExitStatus.BAD_CONFIGURATION
+
+
+def test_match_configured_dats_unreadable(dat_file: Path, sample_rom: Path, config_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''With one argument and an unreadable configured `dats` path, match MUST exit with BAD_CONFIGURATION.'''
+    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dat_file}\n', encoding='utf-8')
+    real_access = os.access
+    monkeypatch.setattr(os, 'access', lambda path, mode: False if path == dat_file else real_access(path, mode))
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
+    assert result.exit_code == ExitStatus.BAD_CONFIGURATION
+
+
+def test_match_rejects_directory_rom_and_extra_args(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
+    '''Passing a directory as ROMFILE or more than two arguments MUST fail with usage error.'''
+    dir_rom = CliRunner().invoke(CLI, ('dat', 'match', str(dat_file), str(tmp_path)))
+    assert dir_rom.exit_code == 2
+
+    extra = CliRunner().invoke(CLI, ('dat', 'match', str(dat_file), str(sample_rom), str(sample_rom)))
+    assert extra.exit_code == 2

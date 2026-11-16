@@ -107,6 +107,7 @@ class ExitStatus(IntEnum):
     BAD_CONTAINER = 11
     BAD_DAT = 12
     NO_MATCH = 13
+    BAD_CONFIGURATION = 14
 
 
 @unique

@@ -16,11 +16,13 @@ __lazy_modules__: Final = (
     'frit.dat.collection',
     'frit.dat.match',
     'logging',
+    'os',
     'pathlib',
     'typing',
 )
 
 import logging
+import os
 
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -35,7 +37,7 @@ from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, dump_yaml, emit_output, log_message
+from ..util import ExitStatus, autopatch_option, dump_yaml, emit_output, get_config, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -98,7 +100,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     '--quiet', is_flag=True, default=False,
     help='Suppress normal output and exit with non-zero status if no match is found.',
 )
-@click.argument('DATPATH', type=click.Path(
+@click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
     dir_okay=True,
@@ -106,19 +108,10 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     allow_dash=False,
     path_type=Path,
 ))
-@click.argument('ROMFILE', type=click.Path(
-    exists=True,
-    file_okay=True,
-    dir_okay=False,
-    readable=True,
-    allow_dash=False,
-    path_type=Path,
-))
 @click.pass_context
 def match(
     ctx: click.Context,
-    datpath: Path,
-    romfile: Path,
+    args: tuple[Path, ...],
     patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
@@ -135,6 +128,9 @@ def match(
 ) -> None:
     '''Match a ROM against a DAT file or directory of DAT files.
 
+       If DATPATH is omitted, the `dats` path from the configuration is
+       used instead.
+
        This command supports softpatching of ROM images. Matching will
        use the ROM after it is modified by any patches that were either
        manually specified with the --patch option, or automatically
@@ -150,6 +146,30 @@ def match(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
+    match args:
+        case (romfile,):
+            datpath: Path | None = None
+        case (datpath, romfile):
+            pass
+        case _:
+            raise click.UsageError(f'Got unexpected extra arguments ({", ".join(str(p) for p in args[2:])})', ctx=ctx)
+
+    if romfile.is_dir():
+        raise click.BadParameter(f"Path '{romfile}' is a directory.", ctx=ctx, param_hint="'ROMFILE'")
+
+    if datpath is None:
+        configured_dats = get_config().dats
+        if configured_dats is None:
+            log_message(_LOGGER, logging.ERROR, 'No DAT path specified and no default `dats` path configured')
+            ctx.exit(ExitStatus.BAD_ARGUMENTS)
+        if not configured_dats.exists():
+            log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} does not exist')
+            ctx.exit(ExitStatus.BAD_CONFIGURATION)
+        if not os.access(configured_dats, os.R_OK):
+            log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} is not readable')
+            ctx.exit(ExitStatus.BAD_CONFIGURATION)
+        datpath = configured_dats
+
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
 
     try:
