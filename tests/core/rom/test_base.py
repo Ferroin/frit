@@ -619,3 +619,19 @@ def test_multiple_media_types_with_inherited_media_override(tmp_path: Path) -> N
 
     assert Defined.META.media == (ROMMedia.CARTRIDGE, ROMMedia.DIGITAL_FILE)
     assert Defined(path).media == ROMMedia.UNKNOWN
+
+
+def test_file_size_constraint_equality_and_hash() -> None:
+    first = FileSizeConstraint(minimum=1, maximum=10, alignment=2, alignment_offset=1)
+    same = FileSizeConstraint(minimum=1, maximum=10, alignment=2, alignment_offset=1)
+    assert first == same
+    assert hash(first) == hash(same)
+    assert len({first, same}) == 1
+    for other in (
+        FileSizeConstraint(minimum=2, maximum=10, alignment=2, alignment_offset=1),
+        FileSizeConstraint(minimum=1, maximum=11, alignment=2, alignment_offset=1),
+        FileSizeConstraint(minimum=1, maximum=10, alignment=3, alignment_offset=1),
+        FileSizeConstraint(minimum=1, maximum=10, alignment=2, alignment_offset=0),
+        object(),
+    ):
+        assert first != other

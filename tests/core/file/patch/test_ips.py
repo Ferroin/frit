@@ -492,3 +492,10 @@ def test_info_counts_records(tmp_path: Path) -> None:
     with IPSPatch(path) as patch:
         assert len(patch.records) == 2
         assert patch.info['records'] == 2
+
+
+def test_record_info() -> None:
+    record = IPSRecord(offset=3, size=3, data=b'abc')
+    rle = IPSRLERecord(offset=7, rle_size=5, value=b'A')
+    assert record.info == {'type': 'Data', 'offset': 3, 'size': 3}
+    assert rle.info == {'type': 'RLE Data', 'offset': 7, 'size': 5}

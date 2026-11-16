@@ -690,3 +690,72 @@ def test_check_structure(tmp_path: Path) -> None:
     assert not Zip.check_structure(tmp_path / 'missing.zip')
     (tmp_path / 'bad.zip').write_bytes(b'not a ZIP archive')
     assert not Zip.check_structure(tmp_path / 'bad.zip')
+
+
+def test_node_path_operations(tmp_path: Path) -> None:
+    node = Node(str(tmp_path / 'a'))
+    same = Node(tmp_path / 'a')
+    later = Node(tmp_path / 'b')
+    assert node.path == tmp_path / 'a'
+    assert bytes(node) == os.fsencode(node.path)
+    assert os.fspath(node) == str(node.path)
+    assert hash(node) == hash(node.path)
+    assert node == same
+    assert node == node.path
+    assert node != object()
+    assert node < later and node <= later and node <= same
+    assert later > node and later >= node and node >= same
+    for other in (object(), 'a', tmp_path / 'a'):
+        assert not node.__lt__(other)
+        assert not node.__le__(other)
+        assert not node.__gt__(other)
+        assert not node.__ge__(other)
+    assert (node / 'child').path == node.path / 'child'
+    assert ('parent' / Node('a')).path.parts == ('parent', 'a')
+
+
+def test_file_copy_from(tmp_path: Path) -> None:
+    source_path = tmp_path / 'source'
+    source_path.write_bytes(b'prefix contents')
+    target = File(tmp_path / 'target')
+    target.path.write_bytes(b'old contents that must be truncated')
+    with source_path.open('rb') as source:
+        source.seek(7)
+        target.copy_from(source)
+        assert not source.closed
+    assert target.path.read_bytes() == b'prefix contents'
+
+
+def test_create_archive_from_directory_node(tmp_path: Path) -> None:
+    directory = tmp_path / 'tree'
+    (directory / 'nested').mkdir(parents=True)
+    (directory / 'empty').mkdir()
+    (directory / 'one').write_bytes(b'first')
+    (directory / 'nested' / 'two').write_bytes(b'second')
+    target = tmp_path / 'tree.zip'
+    Zip.create(Directory(directory), target, {'type': 'zip'})
+    with ZipFile(target) as archive:
+        assert {name: archive.read(name) for name in archive.namelist()} == {
+            'one': b'first', 'nested/two': b'second',
+        }
+
+
+def test_archive_member_invalid_operations(tmp_path: Path) -> None:
+    path = _single_member_zip(tmp_path)
+    member = get_node(path / 'member.bin', ArchiveMemberFile)
+    with pytest.raises(ValueError, match='only be opened for reading'):
+        member.open('w')
+    for invalid in (tmp_path / 'missing' / 'member', path):
+        with pytest.raises(ValueError, match='not within a parent archive'):
+            ArchiveMemberFile(invalid)
+    with open_file(path / 'member.bin') as opened:
+        assert Zip.file_match(opened) is FormatMatch.NO_MATCH
+
+
+def test_compressed_open_raw(tmp_path: Path) -> None:
+    path = tmp_path / 'file.gz'
+    expected = gzip.compress(b'contents', mtime=0)
+    path.write_bytes(expected)
+    from frit.core.file.container.gzip import GZip
+    with GZip(path).open_raw('r') as source:
+        assert source.read() == expected

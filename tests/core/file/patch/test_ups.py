@@ -348,3 +348,10 @@ def test_info_counts_records(tmp_path: Path) -> None:
     with UPSPatch(path) as patch:
         assert len(patch.records) == 2
         assert patch.info['records'] == 2
+
+
+def test_record_range_and_info() -> None:
+    from frit.core.file.patch.ups import UPSRecord
+    record = UPSRecord(offset=7, rdo=3, data=b'abc')
+    assert record.range == range(7, 11)
+    assert record.info == {'absolute_offset': 7, 'relative_offset': 3}

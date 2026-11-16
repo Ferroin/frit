@@ -541,3 +541,12 @@ def test_negative_target_copy(read: bool, tmp_path: Path) -> None:
                 patch.read()
             else:
                 patch.apply(BytesIO(), cast('RWBinaryFile', output))
+
+
+@pytest.mark.parametrize('action_id', tuple(BPSActionID))
+def test_action_info(action_id: BPSActionID) -> None:
+    action = BPSAction(id=action_id, length=7, rdo=-3)
+    expected = {'action': action_id.name, 'length': 7}
+    if action_id in (BPSActionID.SOURCE_COPY, BPSActionID.TARGET_COPY):
+        expected['relative_offset'] = -3
+    assert action.info == expected

@@ -408,3 +408,10 @@ def test_path_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(os, 'stat', fail)
     assert path_fingerprint(tmp_path / 'missing') is None
+
+
+@pytest.mark.parametrize('data', (b'', b'contents'))
+def test_write_all_negative_buffer_size(data: bytes) -> None:
+    with BytesIO() as file:
+        write_all(file, data, buffer_size=-1)
+        assert file.getvalue() == data

@@ -210,7 +210,10 @@ jobs:
       - name: Install python dependencies
         run: uv sync --locked --all-extras
       - name: Run pytest
-        run: uv run --no-sync pytest
+        run: uv run --no-sync pytest --cov --cov-report=term-missing
+      - name: Publish coverage summary
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
   bandit:
     name: bandit

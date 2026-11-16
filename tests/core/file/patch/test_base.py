@@ -545,3 +545,25 @@ def test_ignore_extensions(kind: str, tmp_path: Path) -> None:
     assert super(IPSPatch, IPSPatch)._match_format(path, ignore_extensions=True) == FormatMatch.NO_MATCH
     assert cls.file_match(path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
     assert cls.file_match(renamed, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+
+
+def test_patch_stream_capabilities(tmp_path: Path) -> None:
+    with make_patch(tmp_path) as patch:
+        assert patch.readable()
+        assert patch.seekable()
+        assert not patch.writable()
+        with pytest.raises(OSError, match='Unsupported seek type'):
+            patch.seek(0, 999)
+        assert patch.tell() == 0
+
+
+@pytest.mark.parametrize('patch_type', (IPSPatch, UPSPatch))
+def test_verify_without_source(patch_type: type[IPSPatch | UPSPatch], tmp_path: Path) -> None:
+    path = tmp_path / ('patch.' + patch_type.META.id)
+    path.write_bytes(patch_type.generate(BytesIO(b'old'), BytesIO(b'new')))
+    with patch_type(path) as patch:
+        assert not patch.verify()
+        assert patch != object()
+        assert not patch.readable()
+        assert not patch.seekable()
+        assert not patch.writable()

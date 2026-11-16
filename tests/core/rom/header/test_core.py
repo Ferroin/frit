@@ -157,3 +157,79 @@ def test_negative_offset_retry(data: bytes, offset: int, value: int) -> None:
     header = _EndRetryHeader(BytesIO(data))
     assert header.offset == offset
     assert header['Value'].value == value
+
+
+def test_fixed_header_mapping() -> None:
+    header = _FixedBCDHeader(BytesIO(b'\x12\x34'))
+    assert len(header) == 1
+    assert 'Value' in header
+    assert 'missing' not in header
+    assert header.name == 'Test fixed BCD header'
+
+
+@pytest.mark.parametrize('data', (b'', b'\x12'))
+def test_fixed_header_wrong_length(data: bytes) -> None:
+    with pytest.raises(BadHeader):
+        _FixedBCDHeader(BytesIO(data))
+
+
+def test_header_recursion() -> None:
+    from frit.core.rom.header.core import BaseHeader
+
+    def recursive(header: BaseHeader) -> int:
+        value = header['Value'].value
+        assert isinstance(value, int)
+        return value
+
+    class RecursiveHeader(
+        _FixedBCDHeader,
+        name='Recursive header',
+        fields=_FixedBCDHeader.META.fields,
+        regex=_FixedBCDHeader.META.regex,
+        data=(HeaderDataMeta(name='Value', parser=recursive),),
+    ):
+        __slots__ = ()
+
+    with pytest.raises(RuntimeError, match='Recursion detected'):
+        RecursiveHeader(BytesIO(b'\x12\x34'))['Value']
+
+
+@pytest.mark.parametrize('max_count', (None, 0, 1, 2))
+def test_variable_header_repetition(max_count: int | None) -> None:
+    from frit.core.rom.header.fields import HeaderFieldSequenceMeta
+
+    class RepeatedHeader(
+        VariableHeader,
+        name='Repeated header',
+        regex=re.compile(rb'(.*)', re.DOTALL),
+        min_offset=0, min_size=0, max_size=2,
+        fields=(HeaderFieldSequenceMeta(
+            name='items', min_count=1, max_count=max_count,
+            fields=(HeaderFieldMeta(name='value', type=FieldType.INTEGER, size=1),),
+        ),),
+        data=(HeaderDataMeta(name='Value', type=int, parser=lambda header: 1),),
+    ):
+        __slots__ = ()
+
+    if max_count == 0:
+        with pytest.raises(BadHeader, match='Insufficient copies'):
+            RepeatedHeader(BytesIO(b'\x01\x02'))
+    else:
+        header = RepeatedHeader(BytesIO(b'\x01\x02'))
+        values = header.fields.get_sequence('items')
+        assert tuple(item.get_value(int, 'value') for item in values) == ((1,) if max_count == 1 else (1, 2))
+        assert header.META.info['min_size'] == 0
+    with pytest.raises(BadHeader, match='Insufficient copies'):
+        RepeatedHeader(BytesIO())
+
+
+def test_fixed_header_rejects_variable_fields() -> None:
+    with pytest.raises(ValueError, match='Variable length fields'):
+        class InvalidHeader(
+            FixedHeader,
+            name='Invalid fixed header',
+            regex=re.compile(rb'.*'),
+            fields=(HeaderFieldMeta(name='text', type=FieldType.VARIABLE_STRING, extra=b'\0'),),
+            data=_FixedBCDHeader.META.data,
+        ):
+            __slots__ = ()

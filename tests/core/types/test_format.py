@@ -382,3 +382,21 @@ def test_detect_format_ignore_extensions(tmp_path: Path, monkeypatch: pytest.Mon
     assert registry.detect_format(tmp_path / 'source.other') == []
     assert registry.detect_format(tmp_path / 'source.other', ignore_extensions=True) == [(_FirstFormat, FormatMatch.STRUCTURE_MATCH)]
     assert seen == [False, True]
+
+
+def test_resolve_format_ids() -> None:
+    from frit.core.registry import FORMAT_REGISTRY
+    assert FORMAT_REGISTRY.resolve('nes') == 'nintendo-entertainment-system'
+    assert FORMAT_REGISTRY.resolve('nintendo-entertainment-system') == 'nintendo-entertainment-system'
+    with pytest.raises(KeyError):
+        FORMAT_REGISTRY.resolve('missing-format')
+
+
+def test_compound_info() -> None:
+    compound = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat),
+    )
+    assert compound.info == {
+        'name': 'Compound', 'id': 'compound-test',
+        'aliases': frozenset(), 'file_extensions': frozenset({'.test'}),
+    }

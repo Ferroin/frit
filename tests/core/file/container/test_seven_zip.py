@@ -139,3 +139,40 @@ def test_member_nodes(tmp_path: Path) -> None:
     assert isinstance(member, ArchiveMemberFile)
     with member.open('r') as data:
         assert data.read() == b'AAAA'
+
+
+def test_io_adapter() -> None:
+    with SpooledCompressedTempFile() as file:
+        adapter = _Factory(file, 'member').create('member')
+        assert adapter.write(bytearray(b'abcdef')) == 6
+        adapter.flush()
+        assert adapter.seek(2) == 2
+        assert adapter.size() == 6
+        assert file.tell() == 2
+        assert adapter.read(2) == b'cd'
+        assert adapter.read() == b'ef'
+        assert adapter.seek(0) == 0
+        assert adapter.read(None) == b'abcdef'
+
+
+def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from importlib.util import module_from_spec, spec_from_file_location
+    from unittest.mock import Mock
+
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    register = Mock()
+    monkeypatch.setattr(type(CONTAINER_REGISTRY), 'register', register)
+    monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
+    name = 'frit.core.file.container._seven_zip_test'
+    assert seven_zip.__file__ is not None
+    spec = spec_from_file_location(name, seven_zip.__file__)
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    assert module.SevenZip.META.id == '7z-py7zr'
+    assert not hasattr(module, 'LibArchiveSevenZip')
+    register.assert_called_once_with(module.SevenZip)
