@@ -20,7 +20,7 @@ import logging
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
-from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff
+from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
 from .base import CreatablePatch, GenerateFlag, Patch, PatchLimits
 from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
@@ -50,6 +50,7 @@ _AUTOPATCH_FORMATS: Final = (
     ('.bdf', bsdiff.BSDiffPatch),
     ('.rup', rup.RUPPatch),
     ('.ppf', ppf.PPFPatch),
+    ('.xdelta', xdelta1.XDelta1Patch),
 )
 
 # The unnumbered slot, followed by numbered slots 1 to 9, as in RetroArch.
@@ -228,4 +229,5 @@ __all__: Final = (
     'rup',
     'ups',
     'vcdiff',
+    'xdelta1',
 )

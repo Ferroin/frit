@@ -15,6 +15,7 @@ __lazy_modules__: Final = (
     'frit.core.file.patch.rup',
     'frit.core.file.patch.ups',
     'frit.core.file.patch.vcdiff',
+    'frit.core.file.patch.xdelta1',
     'gzip',
     'io',
     'pytest',
@@ -41,6 +42,7 @@ from frit.core.file.patch.ppf import PPFPatch
 from frit.core.file.patch.rup import RUPPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.file.patch.vcdiff import VCDIFFPatch
+from frit.core.file.patch.xdelta1 import XDelta1Patch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -74,7 +76,7 @@ def test_get_autopatches(files: tuple[str, ...], expected: tuple[str, ...], tmp_
 @pytest.mark.parametrize('files, skip, expected', (
     (('test.ips', 'test.bps', 'test.ips1'), ('ips',), ('test.bps',)),
     (('test.ips', 'test.bps', 'test.bps1'), ('ips', 'bps'), ()),
-    (('test.ips', 'test.xdelta', 'test.ips1'), ('xdelta3', 'ips'), ()),
+    (('test.ips', 'test.xdelta', 'test.ips1'), ('xdelta3', 'xdelta', 'ips'), ()),
     (('test.ips', 'test.ips1'), ('ups', 'bogus'), ('test.ips', 'test.ips1')),
 ))
 def test_get_autopatches_skip(files: tuple[str, ...], skip: tuple[str, ...], expected: tuple[str, ...], tmp_path: Path) -> None:
@@ -94,9 +96,10 @@ def test_candidate_precedence(tmp_path: Path) -> None:
     for extension in reversed(extensions):
         (tmp_path / f'test{extension}').touch()
     (slot,) = autopatch_candidates(rom)
-    assert tuple(path.name for path, _ in slot) == tuple(f'test{x}' for x in extensions)
+    assert tuple(path.name for path, _ in slot) == tuple(f'test{x}' for x in (*extensions, '.xdelta'))
     assert tuple(patch_type for _, patch_type in slot) == (
         IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch, PPFPatch,
+        XDelta1Patch,
     )
 
 

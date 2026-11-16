@@ -287,4 +287,4 @@ the link for that format in the table below. Behavior shared by all patch format
 | [SSP](./patch.md#ssp) | ❌ | ❌ |
 | [UPS](./patch.md#ups) | ✔ | ✔ |
 | [VCDIFF / xdelta3](./patch.md#vcdiff--xdelta3) | ✔ | ✔ |
-| [xdelta](./patch.md#xdelta) | ❌ | ❌ |
+| [xdelta 1](./patch.md#xdelta-1) | ✔ | ❌ |

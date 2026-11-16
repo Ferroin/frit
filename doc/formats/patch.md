@@ -128,8 +128,16 @@ Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompre
 when `xdelta3` is set.
 `frit patch check` cannot confirm source contents; checksummed patches validate output when applied.
 
-## xdelta
+## xdelta 1
 
-- **Read Support**: No
+- **Read Support**: Yes
 - **Write Support**: No
-- **Support Planned**: Yes
+- **File Extensions**: `.xdelta`
+- **Generation Flags**: None
+- **Format ID**: `xdelta1`
+
+Reads the 1.0, 1.0.4, and 1.1/1.2 encodings supported by the restored xdelta 1 decoder, including gzip-compressed data and control
+streams, sequential source offsets, and source/output MD5 validation. The no-verify flag disables checksum checks, but sizes are still checked.
+Only single-input patches are supported. Historical normalized patches and obsolete instruction types rejected by the restored decoder are
+unsupported. Patches with compressed-source or compressed-target flags are rejected. Filenames are Latin-1 metadata and are never opened
+automatically.
