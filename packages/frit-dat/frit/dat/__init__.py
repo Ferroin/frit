@@ -9,3 +9,21 @@ dependency of `frit.core`, `frit.cli`, and `frit.mcp`, which are installed with 
 Database file formats are registered with `frit.dat.registry.DATABASE_REGISTRY`. Individual databases are subclasses of
 `frit.dat.base.ROMDatabase`, and `frit.dat.collection.DatabaseCollection` finds and matches against many databases at once.
 '''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'typing',
+)
+
+from typing import TYPE_CHECKING
+
+# Imported to register the database formats.
+from . import formats
+
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
+    'formats',
+)
