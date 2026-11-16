@@ -9,6 +9,7 @@ members = ["packages/*"]
 frit-cli = { workspace = true }
 frit-config = { workspace = true }
 frit-core = { workspace = true }
+frit-dat = { workspace = true }
 frit-mcp = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
 frit-native-archive = { workspace = true, editable = false }
@@ -21,9 +22,9 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-cli",
-    "frit-core[chd,libarchive,libchdr,zip]",
-    "frit-mcp",
+    "frit-cli[dat]",
+    "frit-core[chd,dat,libarchive,libchdr,zip]",
+    "frit-mcp[dat]",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
@@ -75,6 +76,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-cli",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-config",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-dat",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-mcp",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
@@ -133,7 +135,7 @@ xfail_strict = true
 [tool.coverage.run]
 branch = true
 # Explicit packages include unimported modules; the shared frit namespace alone does not discover all of them.
-source_pkgs = ["frit.core", "frit.cli", "frit.config", "frit.mcp"]
+source_pkgs = ["frit.core", "frit.cli", "frit.config", "frit.dat", "frit.mcp"]
 
 [tool.coverage.report]
 exclude_also = [

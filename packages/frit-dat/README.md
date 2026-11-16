@@ -1,0 +1,10 @@
+# frit-dat: DAT handling for FRIT
+
+`frit-dat` provides the `frit.dat` Python package, which handles parsing DAT files and matching ROMs against DAT files
+and other data sources for FRIT (Ferroin’s ROM Indexing Tool). It depends on `frit-core`, and is an optional dependency
+of [`frit-core`](https://pypi.org/project/frit-core/), [`frit-cli`](https://pypi.org/project/frit-cli/), and
+[`frit-mcp`](https://pypi.org/project/frit-mcp/), installed through their `dat` extras.
+
+It requires Python 3.14 or newer.
+
+See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

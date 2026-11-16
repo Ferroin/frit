@@ -25,6 +25,13 @@ package/config:
               - packages/frit-config/**
               - tests/config/**
 
+package/dat:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-dat/**
+              - tests/dat/**
+
 package/mcp:
   - any:
       - changed-files:

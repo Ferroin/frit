@@ -59,6 +59,9 @@
 - name: package/config
   description: Issues and PRs involving the frit-config package.
   color: *package
+- name: package/dat
+  description: Issues and PRs involving the frit-dat package.
+  color: *package
 - name: package/mcp
   description: Issues and PRs involving the frit-mcp package.
   color: *package

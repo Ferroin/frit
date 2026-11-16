@@ -31,7 +31,7 @@ dependencies = [
 Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
-# The versions of the frit.native distributions MUST match the version of frit-core.
+# The versions of the frit-dat and frit.native distributions MUST match the version of frit-core.
 libarchive = [
     "frit-native-archive==0.0.1"
 ]
@@ -44,6 +44,12 @@ zip = [
 chd = [
     "av~=19.0.2"
 ]
+dat = [
+    "frit-dat==0.0.1"
+]
+
+[tool.uv.sources]
+frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.

@@ -11,6 +11,7 @@ members = [
     "frit-cli",
     "frit-config",
     "frit-core",
+    "frit-dat",
     "frit-mcp",
     "frit-native-archive",
     "frit-native-chd",
@@ -47,9 +48,9 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-cli", editable = "packages/frit-cli" },
-    { name = "frit-core", extras = ["chd", "libarchive", "libchdr", "zip"], editable = "packages/frit-core" },
-    { name = "frit-mcp", editable = "packages/frit-mcp" },
+    { name = "frit-cli", extras = ["dat"], editable = "packages/frit-cli" },
+    { name = "frit-core", extras = ["chd", "dat", "libarchive", "libchdr", "zip"], editable = "packages/frit-core" },
+    { name = "frit-mcp", extras = ["dat"], editable = "packages/frit-mcp" },
 ]
 
 [[package]]
@@ -625,14 +626,21 @@ dependencies = [
     { name = "tomli-w" },
 ]
 
+[package.optional-dependencies]
+dat = [
+    { name = "frit-dat" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = "~=8.5.1" },
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "tomli-w", specifier = "~=1.2.0" },
 ]
+provides-extras = ["dat"]
 
 [[package]]
 name = "frit-config"
@@ -670,6 +678,9 @@ dependencies = [
 chd = [
     { name = "av" },
 ]
+dat = [
+    { name = "frit-dat" },
+]
 libarchive = [
     { name = "frit-native-archive" },
 ]
@@ -684,6 +695,7 @@ zip = [
 requires-dist = [
     { name = "av", marker = "extra == 'chd'", specifier = "~=19.0.2" },
     { name = "cryptography", specifier = ">=46.0.0,<51.0.0" },
+    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
     { name = "frit-native-archive", marker = "extra == 'libarchive'", directory = "packages/frit-native-archive" },
     { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
@@ -693,7 +705,18 @@ requires-dist = [
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
 ]
-provides-extras = ["libarchive", "libchdr", "zip", "chd"]
+provides-extras = ["libarchive", "libchdr", "zip", "chd", "dat"]
+
+[[package]]
+name = "frit-dat"
+version = "0.0.1"
+source = { editable = "packages/frit-dat" }
+dependencies = [
+    { name = "frit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "frit-core", editable = "packages/frit-core" }]
 
 [[package]]
 name = "frit-mcp"
@@ -708,15 +731,22 @@ dependencies = [
     { name = "uvicorn" },
 ]
 
+[package.optional-dependencies]
+dat = [
+    { name = "frit-dat" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = "~=8.5.1" },
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
+provides-extras = ["dat"]
 
 [[package]]
 name = "frit-native-archive"
