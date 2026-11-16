@@ -1,0 +1,447 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Base classes for ROM databases.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'abc',
+    'collections',
+    'collections.abc',
+    'dataclasses',
+    'frit.core.file',
+    'frit.core.file.node',
+    'frit.core.types.exceptions',
+    'frit.core.types.format',
+    'frit.core.types.info',
+    'frit.core.util',
+    'frit.dat.match',
+    'frit.dat.registry',
+    'frit.dat.types',
+    'functools',
+    'pathlib',
+    'typing',
+)
+
+from abc import ABC, abstractmethod
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, overload
+
+from frit.core.file import FileObjectInfo, open_file
+from frit.core.file.node import Archive, get_node
+from frit.core.types.exceptions import FRITException
+from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from frit.core.types.info import ObjectInfo
+from frit.core.util import has_extension
+
+from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
+from .registry import DATABASE_REGISTRY
+from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterator
+    from typing import Any, ClassVar, Final, Self
+
+    from frit.core.types.file import ROBinary
+    from frit.core.types.info import InfoDict
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _DatabaseIndex:
+    '''Lookup tables for matching ROMs against the entries of a ROM database.
+
+       `hashes` maps pairs of hash or identifier names and values to the
+       indexes of the entries and files they are recorded for, and
+       `hash_names` holds the names that appear in it. `sizes` holds the
+       recorded file sizes, and `unsized` is True if any file is recorded
+       without a size. `serials` and `names` map casefolded serial numbers
+       and names of entries and of their files, without extensions, to the
+       indexes of the entries they are recorded for.'''
+    hashes: dict[tuple[str, str], list[tuple[int, int]]]
+    hash_names: frozenset[str]
+    sizes: frozenset[int]
+    unsized: bool
+    serials: dict[str, list[int]]
+    names: dict[str, list[int]]
+
+    @classmethod
+    def build(cls: type[_DatabaseIndex], entries: Sequence[DatabaseEntry]) -> _DatabaseIndex:
+        hashes: defaultdict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
+        serials: defaultdict[str, list[int]] = defaultdict(list)
+        names: defaultdict[str, list[int]] = defaultdict(list)
+        sizes = set()
+        unsized = False
+
+        for e, entry in enumerate(entries):
+            entry_names = {entry.name.casefold()}
+            entry_serials = {serial.casefold() for serial in entry.serials}
+
+            for serial in entry_serials:
+                serials[serial].append(e)
+
+            for i, item in enumerate(entry.items):
+                for name, value in item.hashes.items():
+                    hashes[(name, value)].append((e, i))
+
+                if item.serial is not None and item.serial.casefold() not in entry_serials:
+                    entry_serials.add(item.serial.casefold())
+                    serials[item.serial.casefold()].append(e)
+
+                if item.size is None:
+                    unsized = True
+                else:
+                    sizes.add(item.size)
+
+                entry_names.add(PurePosixPath(item.name).stem.casefold())
+
+            for name in entry_names:
+                names[name].append(e)
+
+        return cls(
+            hashes=dict(hashes),
+            hash_names=frozenset(name for name, _ in hashes),
+            sizes=frozenset(sizes),
+            unsized=unsized,
+            serials=dict(serials),
+            names=dict(names),
+        )
+
+
+class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
+    '''Base class for ROM databases, such as DAT files.
+
+       A ROM database is an immutable sequence of DatabaseEntry objects,
+       and can match ROMs against its entries as described for
+       match_subject().'''
+    __slots__ = ()
+
+    @property
+    @abstractmethod
+    def metadata(self: Self) -> DatabaseMetadata:
+        '''Metadata describing the database as a whole.'''
+
+    @property
+    @abstractmethod
+    def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        '''The entries of the database.'''
+
+    @property
+    @abstractmethod
+    def _fallback_name(self: Self) -> str:
+        '''The name of the database if its metadata does not name it.'''
+
+    @property
+    def name(self: Self) -> str:
+        '''The name of the database, from the name or description in its metadata, or else from `_fallback_name`.'''
+        return self.metadata.name or self.metadata.description or self._fallback_name
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return {
+            'name': self.name,
+            'metadata': self.metadata.info,
+            'entries': len(self),
+        }
+
+    def __len__(self: Self) -> int:
+        return len(self._entries)
+
+    @overload
+    def __getitem__(self: Self, index: int) -> DatabaseEntry: ...
+
+    @overload
+    def __getitem__(self: Self, index: slice) -> tuple[DatabaseEntry, ...]: ...
+
+    def __getitem__(self: Self, index: int | slice) -> DatabaseEntry | tuple[DatabaseEntry, ...]:
+        return self._entries[index]
+
+    def __iter__(self: Self) -> Iterator[DatabaseEntry]:
+        return iter(self._entries)
+
+    def entries_named(self: Self, name: str) -> tuple[DatabaseEntry, ...]:
+        '''Return the entries with the given name, in order.'''
+        return tuple(entry for entry in self._entries if entry.name == name)
+
+    @cached_property
+    def _index(self: Self) -> _DatabaseIndex:
+        return _DatabaseIndex.build(self._entries)
+
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+        '''Match a prepared ROM against the entries of the database.
+
+           The views of the ROM are compared against the files of each
+           entry by their data, as described for
+           frit.dat.match.item_matches_view(), and the strength of the
+           match is determined as described for frit.dat.match.entry_kind().
+           Entries whose files did not match by data are IDENTIFIER matches
+           if one of the IDENTIFIERS of the ROM matched one recorded for a
+           file, or the serial number of the ROM matched one recorded for
+           the entry or a file, and are otherwise NAME matches if the name
+           of the ROM file without its extension matched the name of the
+           entry or of one of its files without their extensions.
+
+           Matches are returned strongest first, and in the order of the
+           entries when equally strong.'''
+        index = self._index
+        by_data: defaultdict[int, list[ItemMatch]] = defaultdict(list)
+        identified: defaultdict[int, set[str]] = defaultdict(set)
+
+        for view in subject.views:
+            if not index.unsized and view.size not in index.sizes:
+                continue
+
+            checked = set()
+
+            for name in FILE_HASHES:
+                if name not in index.hash_names:
+                    continue
+
+                for e, i in index.hashes.get((name, view.hashes[name]), ()):
+                    if (e, i) in checked:
+                        continue
+
+                    checked.add((e, i))
+                    item = self._entries[e].items[i]
+                    matched = item_matches_view(item, view)
+
+                    if matched is not None:
+                        by_data[e].append(ItemMatch(item=item, view=view, matched=matched))
+
+        for name in IDENTIFIERS:
+            if name not in index.hash_names:
+                continue
+
+            value = subject.identifier(name)
+
+            if value is None:
+                continue
+
+            for e, i in index.hashes.get((name, value.lower()), ()):
+                by_data[e].append(ItemMatch(item=self._entries[e].items[i], view=None, matched=frozenset({name})))
+                identified[e].add(name)
+
+        if subject.serial is not None:
+            for e in index.serials.get(subject.serial.casefold(), ()):
+                identified[e].add('serial')
+
+        named = set(index.names.get(subject.rom.path.stem.casefold(), ())) if minimum <= MatchKind.NAME else set()
+        ret = []
+
+        for e in sorted(by_data.keys() | identified.keys() | named):
+            entry = self._entries[e]
+            items = tuple(by_data.get(e, ()))
+            kind = entry_kind(entry, items, subject.unreproducible)
+
+            if kind is None:
+                kind = MatchKind.IDENTIFIER if e in identified else MatchKind.NAME
+
+            if kind < minimum:
+                continue
+
+            data_matches = [match for match in items if match.view is not None]
+            support = next((match.item.support for match in items if match.item.support is not None), entry.support)
+            ret.append(DatabaseMatch(
+                database=self,
+                entry=entry,
+                index=e,
+                kind=kind,
+                items=items,
+                identifiers=frozenset(identified.get(e, ())),
+                support=SupportStatus.RECOGNIZED if support is None else support,
+                weak=bool(data_matches) and all(match.matched <= {'crc32'} for match in data_matches),
+                bad_dump=any(match.item.dump_status is DumpStatus.BAD for match in items),
+            ))
+
+        return tuple(sorted(ret, key=lambda match: -match.kind))
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _DatabaseMeta(_FormatMeta):
+    '''Meta information about a ROM database file format.'''
+
+
+class FileDatabase(
+    FormatBase, ROMDatabase,
+    meta=_DatabaseMeta,
+    base=True,
+):
+    '''Base class for ROM databases loaded from files, with format detection.
+
+       The following subclass parameters are supported, as described for
+       frit.core.types.format.FormatBase: `name`, `id`, `aliases`,
+       `file_extensions`, and `priority`. Formats that are not base classes
+       are registered with frit.dat.registry.DATABASE_REGISTRY.
+
+       Files are opened with frit.core.file.open_file(), so a database may be
+       loaded from a compressed file or from a member of an archive.
+       Container formats listed in `skip_container_formats` are excluded,
+       as described for frit.core.file.node.get_node(). A database cannot be
+       loaded from an archive as a whole, since an archive may hold more
+       than one database. Use frit.dat.collection.DatabaseCollection.scan()
+       to load all of the databases in an archive.
+
+       Only the metadata of the database is read when it is loaded. The
+       entries are read the first time they are needed.
+
+       Subclasses must implement _probe(), _load_metadata(), and
+       _load_entries().'''
+    __slots__ = (
+        '__metadata',
+        '__path',
+        '__skip_container_formats',
+    )
+
+    META: ClassVar[_DatabaseMeta]
+    PROBE_SIZE: ClassVar[int] = 0x1000
+    '''The number of bytes at the start of a file passed to _probe().'''
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        if kwargs.get('patches') or kwargs.get('autopatch'):
+            raise TypeError('ROM databases cannot be patched')
+
+        self.__path = path
+        self.__skip_container_formats = frozenset(skip_container_formats)
+
+        if isinstance(get_node(path, skip_container_formats=self.__skip_container_formats), Archive):
+            raise InvalidFormat(f'{path} is an archive, which may hold more than one ROM database')
+
+        with self.__open() as info:
+            if not self._probe(info.file.read(self.PROBE_SIZE)):
+                raise InvalidFormat(f'{path} is not a {self.META.name}')
+
+            info.file.seek(0)
+            self.__metadata = self._load_metadata(info.file)
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[FileDatabase],
+        /, *,
+        meta: type[_DatabaseMeta] = _DatabaseMeta,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        priority: int = 100,
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=meta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            priority=priority,
+            **kwargs,
+        )
+
+        if not base:
+            DATABASE_REGISTRY.register(cls)
+
+    def __open(self: Self) -> FileObjectInfo:
+        return open_file(self.__path, skip_container_formats=self.__skip_container_formats)
+
+    @property
+    def path(self: Self) -> Path:
+        '''The path the database was loaded from.'''
+        return self.__path
+
+    @property
+    def skip_container_formats(self: Self) -> frozenset[str]:
+        '''The IDs and aliases of the container formats excluded when loading the database.'''
+        return self.__skip_container_formats
+
+    @property
+    def metadata(self: Self) -> DatabaseMetadata:
+        return self.__metadata
+
+    @cached_property
+    def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        with self.__open() as info:
+            return self._load_entries(info.file)
+
+    @property
+    def _fallback_name(self: Self) -> str:
+        '''The name of the database file without its extension.'''
+        return self.__path.stem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return {
+            'path': self.__path,
+            'format': self.META.name,
+            'name': self.name,
+            'metadata': self.metadata.info,
+            'entries': len(self),
+        }
+
+    @classmethod
+    def _match_format(
+        cls: type[FileDatabase],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        '''Check a file against the format by passing the start of its data to _probe().
+
+           Returns FormatMatch.FULL_MATCH if the probe succeeds and the file
+           has one of the extensions of the format, FormatMatch.STRUCTURE_MATCH
+           if the probe succeeds otherwise, FormatMatch.BAD_STRUCTURE if only
+           the extension matches, and FormatMatch.NO_MATCH if neither does.
+           Archives as a whole are FormatMatch.UNDETECTABLE. Extensions are
+           ignored if `ignore_extensions` is True.'''
+        if isinstance(file, Path):
+            node = get_node(file, skip_container_formats=skip_container_formats)
+
+            if isinstance(node, Archive):
+                return FormatMatch.UNDETECTABLE
+
+            try:
+                with open_file(file, skip_container_formats=skip_container_formats) as info:
+                    head = info.file.read(cls.PROBE_SIZE)
+            except (FRITException, OSError, ValueError):
+                head = b''
+        else:
+            node = file.node
+            position = file.file.tell()
+            file.file.seek(0)
+            head = file.file.read(cls.PROBE_SIZE)
+            file.file.seek(position)
+
+        extension = not ignore_extensions and has_extension(node.file_name, cls.META.file_extensions)
+
+        if cls._probe(head):
+            return FormatMatch.FULL_MATCH if extension else FormatMatch.STRUCTURE_MATCH
+
+        return FormatMatch.BAD_STRUCTURE if extension else FormatMatch.NO_MATCH
+
+    @classmethod
+    @abstractmethod
+    def _probe(cls: type[FileDatabase], head: bytes) -> bool:
+        '''Return True if a file starting with `head` appears to be in the format.
+
+           `head` holds up to PROBE_SIZE bytes from the start of the file.'''
+
+    @abstractmethod
+    def _load_metadata(self: Self, file: ROBinary) -> DatabaseMetadata:
+        '''Read the metadata of the database from its file, positioned at the start.'''
+
+    @abstractmethod
+    def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
+        '''Read the entries of the database from its file, positioned at the start.
+
+           Raises frit.core.types.format.InvalidFormat if the entries cannot be read.'''
+
+
+__all__: Final = (
+    'FileDatabase',
+    'ROMDatabase',
+)

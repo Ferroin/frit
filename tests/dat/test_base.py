@@ -1,0 +1,372 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.dat.base, using the test database format from conftest.py.
+
+   Expected hash values for ROMs are computed independently with hashlib and zlib.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.file',
+    'frit.core.file.patch.ips',
+    'frit.core.formats.sega.sms',
+    'frit.core.rom.base',
+    'frit.core.types.format',
+    'frit.dat.base',
+    'frit.dat.match',
+    'frit.dat.types',
+    'gzip',
+    'hashlib',
+    'io',
+    'pytest',
+    'shutil',
+    'types',
+    'typing',
+    'zipfile',
+    'zlib',
+)
+
+import gzip
+import hashlib
+import zlib
+
+from io import BytesIO
+from shutil import copyfile
+from types import new_class
+from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.formats.sega.sms import SMSModern
+from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
+from frit.core.types.format import FormatMatch, InvalidFormat
+from frit.dat import base
+from frit.dat.base import FileDatabase, ROMDatabase
+from frit.dat.match import MatchKind, MatchSubject
+from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final, Self
+
+    from frit.core.rom.base import ROM
+    from frit.core.types.file import ROBinary
+
+
+def _write(path: Path, *lines: str) -> Path:
+    path.write_text('\n'.join(('FRITTESTDB', *lines)) + '\n')
+    return path
+
+
+def _rom(get_test_data: Callable[[str], Path], tmp_path: Path, name: str = 'game.sms') -> Path:
+    path = tmp_path / name
+    copyfile(get_test_data('synthetic.sms'), path)
+    return path
+
+
+def _hashes(data: bytes) -> dict[str, str]:
+    return {
+        'crc32': f'{zlib.crc32(data):08x}',
+        'md5': hashlib.md5(data, usedforsecurity=False).hexdigest(),
+        'sha1': hashlib.sha1(data, usedforsecurity=False).hexdigest(),
+    }
+
+
+def test_load(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases MUST read their metadata when loaded and act as a sequence of their entries.'''
+    path = _write(
+        tmp_path / 'db.testdb',
+        'name=Test DB', 'version=1',
+        'entry|Game A||SER-1|', 'item|a.bin|4|crc32=DEADBEEF|||',
+        'entry|Game B|Game A||supported', 'item|b.bin|||nodump|SER-2|disk',
+        'entry|Game A|||',
+    )
+    database = test_format(path)
+
+    assert database.path == path
+    assert database.skip_container_formats == frozenset()
+    assert database.name == 'Test DB'
+    assert database.metadata.extra == {'version': '1'}
+    assert len(database) == 3
+    assert database[0].name == 'Game A'
+    assert database[0].serials == frozenset({'SER-1'})
+    assert database[0].items[0].hashes == {'crc32': 'deadbeef'}
+    assert database[1].parent == 'Game A'
+    assert database[1].support is SupportStatus.SUPPORTED
+    assert database[1].items[0].dump_status is DumpStatus.NODUMP
+    assert database[1].items[0].kind is ItemKind.DISK
+    assert database[1:] == (database[1], database[2])
+    assert [entry.name for entry in database] == ['Game A', 'Game B', 'Game A']
+    assert database.entries_named('Game A') == (database[0], database[2])
+    assert database.info == {
+        'path': path,
+        'format': 'frit test database',
+        'name': 'Test DB',
+        'metadata': database.metadata.info,
+        'entries': 3,
+    }
+
+
+def test_entries_loaded_lazily(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Entries MUST only be read the first time they are needed, and only once.'''
+    calls = []
+    load = test_format._load_entries
+
+    def counted(self: FileDatabase, file: ROBinary) -> tuple[DatabaseEntry, ...]:
+        calls.append(1)
+        return load(self, file)
+
+    monkeypatch.setattr(test_format, '_load_entries', counted)
+    database = test_format(_write(tmp_path / 'db.testdb', 'entry|Game|||'))
+
+    assert calls == []
+    assert len(database) == 1
+    assert database[0].name == 'Game'
+    assert calls == [1]
+
+
+def test_name_fallback(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases MUST be named by their description, or else by their file name, if their metadata has no name.'''
+    assert test_format(_write(tmp_path / 'described.testdb', 'description=Described')).name == 'Described'
+    assert test_format(_write(tmp_path / 'unnamed.testdb')).name == 'unnamed'
+
+
+def test_load_containers(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases MUST be loadable from compressed files and archive members, but not from archives as a whole.'''
+    data = _write(tmp_path / 'db.testdb', 'name=Packed').read_bytes()
+    compressed = tmp_path / 'db.testdb.gz'
+    compressed.write_bytes(gzip.compress(data))
+    archive = tmp_path / 'dbs.zip'
+
+    with ZipFile(archive, 'w') as output:
+        output.writestr('db.testdb', data)
+
+    assert test_format(compressed).name == 'Packed'
+    assert test_format(archive / 'db.testdb').name == 'Packed'
+
+    with pytest.raises(InvalidFormat):
+        test_format(archive)
+
+    with pytest.raises(InvalidFormat):
+        test_format(compressed, skip_container_formats=('gzip',))
+
+
+def test_load_invalid(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Files not in the format MUST be rejected, and patching MUST NOT be allowed.'''
+    path = tmp_path / 'db.testdb'
+    path.write_text('something else\n')
+
+    with pytest.raises(InvalidFormat):
+        test_format(path)
+
+    _write(path)
+
+    for kwargs in ({'patches': ('fix.ips',)}, {'autopatch': True}):
+        with pytest.raises(TypeError):
+            test_format(path, **kwargs)
+
+
+def test_registration(test_format: type[FileDatabase]) -> None:
+    '''Formats MUST be registered unless they are base classes.'''
+    new_class('Intermediate', (test_format,), {'base': True}, lambda ns: ns.update({'__slots__': ()}))
+
+    assert base.DATABASE_REGISTRY['frit-test-db'] is test_format
+    assert 'frit-test-db' in base.DATABASE_REGISTRY
+    assert len(base.DATABASE_REGISTRY) == 1
+
+
+def test_match_format(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Format matches MUST depend on the start of the data and on the extension.'''
+    good = _write(tmp_path / 'good.testdb')
+    renamed = _write(tmp_path / 'good.txt')
+    bad = tmp_path / 'bad.testdb'
+    bad.write_text('nothing\n')
+    other = tmp_path / 'other.txt'
+    other.write_text('nothing\n')
+    archive = tmp_path / 'dbs.zip'
+
+    with ZipFile(archive, 'w') as output:
+        output.writestr('good.testdb', good.read_bytes())
+
+    assert test_format.file_match(good) is FormatMatch.FULL_MATCH
+    assert test_format.file_match(good, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    assert test_format.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+    assert test_format.file_match(bad) is FormatMatch.BAD_STRUCTURE
+    assert test_format.file_match(other) is FormatMatch.NO_MATCH
+    assert test_format.file_match(archive) is FormatMatch.UNDETECTABLE
+    assert test_format.file_match(archive / 'good.testdb') is FormatMatch.FULL_MATCH
+    assert test_format.file_match(tmp_path) is FormatMatch.NO_MATCH
+
+    with open_file(good) as info:
+        info.file.seek(3)
+        assert test_format.file_match(info) is FormatMatch.FULL_MATCH
+        assert info.file.tell() == 3
+
+
+def test_match_rom(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs MUST match entries by their data, strongest first, recording what matched.'''
+    rom = SMSModern(_rom(get_test_data, tmp_path))
+    data = (tmp_path / 'game.sms').read_bytes()
+    hashes = _hashes(data)
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|Partial|||', f'item|game.sms|{len(data)}|crc32={hashes["crc32"]}|||', 'item|other.sms|1|crc32=00000000|||',
+        'entry|Exact|||', f'item|game.sms|{len(data)}|crc32={hashes["crc32"]};sha1={hashes["sha1"]}|||',
+        'entry|Weak|||', f'item|game.sms||crc32={hashes["crc32"]}|baddump||',
+        'entry|Wrong size|||', f'item|game.sms|1|crc32={hashes["crc32"]}|||',
+        'entry|Wrong hash|||', f'item|game.sms||crc32={hashes["crc32"]};md5={"0" * 32}|||',
+    ))
+    matches = database.match(rom)
+
+    assert [(match.entry.name, match.kind) for match in matches] == [
+        ('Exact', MatchKind.EXACT),
+        ('Weak', MatchKind.EXACT),
+        ('Partial', MatchKind.PARTIAL),
+    ]
+    exact, weak, partial = matches
+    assert exact.database is database
+    assert exact.index == 1
+    assert exact.items[0].item is exact.entry.items[0]
+    assert exact.items[0].view is not None and exact.items[0].view.view.part == 'raw'
+    assert exact.items[0].matched == frozenset({'crc32', 'sha1'})
+    assert (exact.weak, exact.bad_dump, exact.support, exact.identifiers) == (False, False, SupportStatus.RECOGNIZED, frozenset())
+    assert (weak.weak, weak.bad_dump) == (True, True)
+    assert partial.items[0].item is partial.entry.items[0]
+    assert [match.entry.name for match in database.match(rom, minimum=MatchKind.EXACT)] == ['Exact', 'Weak']
+    assert exact.info['database'] == database.name
+    assert exact.info['kind'] == 'EXACT'
+
+
+def test_match_rom_size_filter(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs whose data has no recorded size MUST NOT match, and support MUST come from the matched file before the entry.'''
+    rom = SMSModern(_rom(get_test_data, tmp_path))
+    data = (tmp_path / 'game.sms').read_bytes()
+    crc = _hashes(data)['crc32']
+
+    assert test_format(_write(tmp_path / 'sized.testdb', 'entry|Game|||', f'item|game.sms|1|crc32={crc}|||')).match(rom) == ()
+
+    database = test_format(_write(tmp_path / 'support.testdb', 'entry|Game|||no-content', f'item|game.sms||crc32={crc}|||'))
+    assert database.match(rom)[0].support is SupportStatus.NO_CONTENT
+
+
+def test_match_derived(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Patched ROMs MUST match by their stored and patched data, the latter as DERIVED matches.'''
+    path = _rom(get_test_data, tmp_path)
+    original = path.read_bytes()
+    patched = b'\xff' + original[1:]
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    rom = SMSModern(path, patches=(patch,))
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|Clean|||', f'item|game.sms||sha1={_hashes(original)["sha1"]}|||',
+        'entry|Patched|||', f'item|game.sms||sha1={_hashes(patched)["sha1"]}|||',
+    ))
+
+    assert [(match.entry.name, match.kind) for match in database.match(rom)] == [
+        ('Clean', MatchKind.EXACT),
+        ('Patched', MatchKind.DERIVED),
+    ]
+
+
+def test_match_identifiers(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs MUST match by their identifiers as IDENTIFIER matches.'''
+    rom = SMSModern(_rom(get_test_data, tmp_path))
+    data = (tmp_path / 'game.sms').read_bytes()
+    hashes = _hashes(data)
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|RA|||supported', f'item|game.sms||retroachievements_hash={hashes["md5"].upper()}|||',
+        'entry|libretro|||', 'item|game.sms||libretro_crc=00000000|||',
+        'entry|Other|||', 'item|game.sms||retroachievements_hash=0|||',
+    ))
+    matches = database.match(rom)
+
+    assert [(match.entry.name, match.kind, match.identifiers, match.support) for match in matches] == [
+        ('RA', MatchKind.IDENTIFIER, frozenset({'retroachievements_hash'}), SupportStatus.SUPPORTED),
+    ]
+    assert matches[0].items[0].view is None
+    assert matches[0].weak is False
+
+
+class _FakeROM:
+    '''Stand-in for a ROM with a serial number and no usable identifiers.'''
+
+    def __init__(self: Self, path: Path, views: tuple[ROMView, ...] = (), unreproducible: frozenset[str] = frozenset()) -> None:
+        self.path = path
+        self.serial = 'SLUS-00001'
+        self.hashes = {'retroachievements_hash': 'Not Supported', 'libretro_crc': ''}
+        self.match_views = views
+        self.match_unreproducible = unreproducible
+
+
+def test_match_serial_and_name(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''ROMs MUST match by serial number as IDENTIFIER matches, and by name as NAME matches only when requested.'''
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|By Entry Serial||slus-00001|', 'item|x.bin|1|crc32=00000000|||',
+        'entry|By Item Serial|||', 'item|x.bin|1|crc32=00000000||SLUS-00001|',
+        'entry|Game|||', 'item|x.bin|1|crc32=00000000|||',
+        'entry|Other|||', 'item|Game.bin|1|crc32=00000000|||',
+        'entry|Unrelated|||', 'item|x.bin|1|crc32=00000000|||',
+        'entry|RA only|||', 'item|x.bin||retroachievements_hash=0|||',
+    ))
+    subject = MatchSubject(cast('ROM', _FakeROM(tmp_path / 'game.iso')))
+
+    assert [(match.entry.name, match.kind) for match in database.match_subject(subject)] == [
+        ('By Entry Serial', MatchKind.IDENTIFIER),
+        ('By Item Serial', MatchKind.IDENTIFIER),
+    ]
+    assert database.match_subject(subject)[0].identifiers == frozenset({'serial'})
+    assert [(match.entry.name, match.kind) for match in database.match_subject(subject, minimum=MatchKind.NAME)] == [
+        ('By Entry Serial', MatchKind.IDENTIFIER),
+        ('By Item Serial', MatchKind.IDENTIFIER),
+        ('Game', MatchKind.NAME),
+        ('Other', MatchKind.NAME),
+    ]
+
+
+def test_match_unreproducible(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Files the ROM cannot reproduce MUST NOT prevent a complete, but DERIVED, match.'''
+    data = b'track data'
+    track = ROMView(name='track01.bin', role=ROMViewRole.DERIVED, data=ROMFile(file=BytesIO(data), name='track01.bin'))
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|Disc|||', 'item|Disc.cue|10|sha1=0000000000000000000000000000000000000000|||',
+        f'item|Disc (Track 1).bin|{len(data)}|sha1={_hashes(data)["sha1"]}|||',
+    ))
+
+    assert database.match_subject(MatchSubject(cast('ROM', _FakeROM(tmp_path / 'disc.chd', (track,)))))[0].kind is MatchKind.PARTIAL
+    assert database.match_subject(MatchSubject(cast('ROM', _FakeROM(tmp_path / 'disc.chd', (track,), frozenset({'.cue'})))))[0].kind is \
+        MatchKind.DERIVED
+
+
+def test_rom_database() -> None:
+    '''Databases not loaded from files MUST provide the same sequence, naming, and info behavior.'''
+    entries = (DatabaseEntry(name='Game'),)
+
+    class Memory(ROMDatabase):
+        __slots__ = ()
+
+        @property
+        def metadata(self: Self) -> DatabaseMetadata:
+            return DatabaseMetadata()
+
+        @property
+        def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+            return entries
+
+        @property
+        def _fallback_name(self: Self) -> str:
+            return 'In Memory'
+
+    database = Memory()
+
+    assert database.name == 'In Memory'
+    assert database[0] is entries[0]
+    assert database.info == {'name': 'In Memory', 'metadata': DatabaseMetadata().info, 'entries': 1}

@@ -1,8 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''DAT file handling for frit.
+'''ROM database handling for frit.
 
-This package will handle parsing DAT files and matching ROMs against DAT files and other data sources. It is an
-optional dependency of `frit.core`, `frit.cli`, and `frit.mcp`, which are installed with it through their `dat` extras.
+This package handles parsing DAT files and other ROM databases, and matching ROMs against them. It is an optional
+dependency of `frit.core`, `frit.cli`, and `frit.mcp`, which are installed with it through their `dat` extras.
+
+Database file formats are registered with `frit.dat.registry.DATABASE_REGISTRY`. Individual databases are subclasses of
+`frit.dat.base.ROMDatabase`, and `frit.dat.collection.DatabaseCollection` finds and matches against many databases at once.
 '''

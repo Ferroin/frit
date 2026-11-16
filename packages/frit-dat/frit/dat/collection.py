@@ -1,0 +1,202 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Collections of ROM databases, including discovery of database files.'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'collections.abc',
+    'dataclasses',
+    'frit.core.file.node',
+    'frit.core.types.exceptions',
+    'frit.core.types.info',
+    'frit.dat.match',
+    'frit.dat.registry',
+    'logging',
+    'pathlib',
+    'typing',
+)
+
+import logging
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, overload
+
+from frit.core.file.node import Archive, get_node
+from frit.core.types.exceptions import FRITException
+from frit.core.types.info import ObjectInfo
+
+from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
+from .registry import DATABASE_REGISTRY
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable, Iterator, Mapping
+    from typing import Any, Final, Self
+
+    from frit.core.types.info import InfoDict
+
+    from .base import FileDatabase, ROMDatabase
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class ScanError(ObjectInfo):
+    '''A file that was detected as a ROM database while scanning, but could not be loaded.'''
+    path: Path
+    error: Exception
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return {
+            'path': self.path,
+            'error': str(self.error),
+        }
+
+
+class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
+    '''An immutable collection of ROM databases that are matched against together.
+
+       `errors` holds the files that could not be loaded when the
+       collection was created by scan().'''
+    __slots__ = (
+        '__databases',
+        '__errors',
+    )
+
+    def __init__(self: Self, databases: Iterable[ROMDatabase] = (), /, *, errors: Iterable[ScanError] = ()) -> None:
+        self.__databases = tuple(databases)
+        self.__errors = tuple(errors)
+
+    @classmethod
+    def scan(
+        cls: type[DatabaseCollection],
+        path: Path,
+        /, *,
+        recursive: bool = True,
+        formats: Sequence[str] = (),
+        skip_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
+        strict: bool = False,
+    ) -> DatabaseCollection:
+        '''Load all of the recognized ROM databases in a directory, archive, or file.
+
+           Directories are scanned in sorted order, including their
+           subdirectories if `recursive` is True. Every database held by an
+           archive is loaded. Formats are detected with
+           frit.dat.registry.DATABASE_REGISTRY, passing on `formats`,
+           `skip_formats`, `skip_container_formats`, and `ignore_extensions`,
+           and files that do not match any format well enough to be loaded
+           are ignored.
+
+           Files that are detected as a database but cannot be loaded are
+           recorded in `errors`, or cause the exception to be raised if
+           `strict` is True.'''
+        detect: dict[str, Any] = {
+            'formats': formats,
+            'skip_formats': skip_formats,
+            'skip_container_formats': skip_container_formats,
+            'ignore_extensions': ignore_extensions,
+        }
+        databases: list[ROMDatabase] = []
+        errors: list[ScanError] = []
+
+        for file in _files(path, recursive):
+            try:
+                found = _detect(file, skip_container_formats, detect)
+            except (FRITException, OSError, ValueError) as exc:
+                _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
+                continue
+
+            for member, fmt in found:
+                target = file / member if member else file
+
+                try:
+                    databases.append(fmt(target, skip_container_formats=skip_container_formats))
+                except (FRITException, OSError, ValueError) as exc:
+                    if strict:
+                        raise
+
+                    _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
+                    errors.append(ScanError(path=target, error=exc))
+
+        return cls(databases, errors=errors)
+
+    @property
+    def errors(self: Self) -> tuple[ScanError, ...]:
+        return self.__errors
+
+    def __len__(self: Self) -> int:
+        return len(self.__databases)
+
+    @overload
+    def __getitem__(self: Self, index: int) -> ROMDatabase: ...
+
+    @overload
+    def __getitem__(self: Self, index: slice) -> tuple[ROMDatabase, ...]: ...
+
+    def __getitem__(self: Self, index: int | slice) -> ROMDatabase | tuple[ROMDatabase, ...]:
+        return self.__databases[index]
+
+    def __iter__(self: Self) -> Iterator[ROMDatabase]:
+        return iter(self.__databases)
+
+    def __add__(self: Self, other: object) -> DatabaseCollection:
+        if not isinstance(other, DatabaseCollection):
+            return NotImplemented
+
+        return DatabaseCollection((*self, *other), errors=(*self.errors, *other.errors))
+
+    def by_name(self: Self, name: str) -> tuple[ROMDatabase, ...]:
+        '''Return the databases with the given name, in order.'''
+        return tuple(database for database in self.__databases if database.name == name)
+
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+        '''Match a prepared ROM against every database in the collection.
+
+           Matches are returned strongest first, and in the order of the
+           databases when equally strong.'''
+        matches = [match for database in self.__databases for match in database.match_subject(subject, minimum=minimum)]
+        return tuple(sorted(matches, key=lambda match: -match.kind))
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return {
+            'databases': tuple(database.name for database in self.__databases),
+            'errors': tuple(error.info for error in self.__errors),
+        }
+
+
+def _detect(file: Path, skip_container_formats: Collection[str], detect: Mapping[str, Any]) -> tuple[tuple[str, type[FileDatabase]], ...]:
+    '''Find the ROM databases in a file, as pairs of archive member names, or an empty string for the file itself, and formats.'''
+    node = get_node(file, skip_container_formats=skip_container_formats)
+
+    if isinstance(node, Archive):
+        return DATABASE_REGISTRY.scan_archive(node, **detect)
+
+    fmt = DATABASE_REGISTRY.best_format(file, **detect)
+    return () if fmt is None else (('', fmt),)
+
+
+def _files(path: Path, recursive: bool) -> Iterator[Path]:
+    '''Yield the files to check for ROM databases under a path, in sorted order.'''
+    if not path.is_dir():
+        yield path
+        return
+
+    for child in sorted(path.iterdir()):
+        if child.is_dir():
+            if recursive:
+                yield from _files(child, recursive)
+        else:
+            yield child
+
+
+__all__: Final = (
+    'DatabaseCollection',
+    'ScanError',
+)
