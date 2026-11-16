@@ -38,10 +38,10 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMFile, ROMPart
+from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
 from frit.core.rom.cue import CUETrack, CUETrackType
 from frit.core.rom.hash import LibRetroCRC, RAHeaderlessMD5
-from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, LBAUserData,
+from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData,
                                    LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 from frit.core.types.format import FormatMatch
 from frit.core.types.frozen import frozendict
@@ -382,3 +382,61 @@ def test_libretro_defaults() -> None:
     libretro = LibRetroSerial()
     libretro.update(rom)
     assert libretro.value == 'TEST-00001-0|serial'
+
+
+def _disc_rom(source: DiscSource) -> OpticalROM:
+    rom = _define(_CD)(Path('disc.cue'))
+    rom._disc_source = source
+    return rom
+
+
+def _source(*, separate_files: bool) -> DiscSource:
+    return DiscSource(
+        raw=ROMFile(file=BytesIO(b'sheet'), name='disc.cue'),
+        files=frozendict({'track01.bin': BytesIO(b'one'), 'track02.bin': BytesIO(b'two')}),
+        separate_files=separate_files,
+        tracks=(),
+        libretro_source='disc.cue',
+        lbas=(),
+    )
+
+
+def test_match_views_without_disc_source() -> None:
+    '''Optical ROMs without a DiscSource MUST use the default views of the ROM base class.'''
+    rom = _define(_CD)(Path('disc.iso'))
+    rom._parts['raw'] = ROMFile(file=BytesIO(b'image'), name='disc.iso')
+
+    assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED),)
+    assert rom.match_unreproducible == frozenset()
+
+
+def test_match_views_separate_files() -> None:
+    '''Separate files MUST be STORED views, using the file parts where they exist.'''
+    source = _source(separate_files=True)
+    rom = _disc_rom(source)
+    rom._parts['raw'] = source.raw
+    rom._parts['file01'] = ROMFile(file=source.files['track01.bin'], name='track01.bin')
+    views = rom.match_views
+
+    assert tuple((view.name, view.role, view.part) for view in views) == (
+        ('disc.cue', ROMViewRole.STORED, 'raw'),
+        ('track01.bin', ROMViewRole.STORED, 'file01'),
+        ('track02.bin', ROMViewRole.STORED, None),
+    )
+    assert views[1].data is rom['file01']
+    assert views[2].data.read() == b'two'
+    assert rom.match_unreproducible == frozenset()
+
+
+def test_match_views_extracted_files() -> None:
+    '''Files extracted from the image MUST be DERIVED views, and the sheets describing them MUST be unreproducible.'''
+    rom = _disc_rom(_source(separate_files=False))
+    views = rom.match_views
+
+    assert tuple((view.name, view.role, view.part) for view in views) == (
+        ('disc.cue', ROMViewRole.STORED, None),
+        ('track01.bin', ROMViewRole.DERIVED, None),
+        ('track02.bin', ROMViewRole.DERIVED, None),
+    )
+    assert views[1].data.read() == b'one'
+    assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})

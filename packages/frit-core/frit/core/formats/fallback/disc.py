@@ -38,7 +38,7 @@ from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
-from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart,
+from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
@@ -195,6 +195,7 @@ class GenericCUE(
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
             self.__source = load_cue(open_file(path, skip_container_formats=skip_container_formats))
+            self._disc_source = self.__source
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a BIN/CUE disc image: {exc}') from exc
 
@@ -311,6 +312,15 @@ class GenericCHD(
         if isinstance(self.__view, CHDCD):
             self._parts['data'] = ConcatenatedROMPart(tuple(self.__view.files.values()), name='ROM data')
             self._parts |= _track_parts(self.__view.tracks)
+            # The tracks as `chdman extractcd` would write them, compared against records of BIN files.
+            self._disc_source = DiscSource(
+                raw=self._parts['raw'],
+                files=frozendict(self.__view.files),
+                separate_files=False,
+                tracks=self.__view.tracks,
+                libretro_source=str(path),
+                lbas=self.__view.lbas,
+            )
         else:
             self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
             filesystem = _image_filesystem(self.__view)

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, _ROMMeta
+from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
 from ..file.patch import DEFAULT_LIMITS
@@ -248,6 +248,19 @@ class FlatROM(
         }
 
         return ret
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, as described for ROM.
+
+           The `raw` part is provided as a STORED view, followed by the
+           `patched` part as a DERIVED view if any patches were applied.'''
+        views = [ROMView(name=self._parts['raw'].name, role=ROMViewRole.STORED, data=self._parts['raw'], part='raw')]
+
+        if self.patches:
+            views.append(ROMView(name=self._parts['patched'].name, role=ROMViewRole.DERIVED, data=self._parts['patched'], part='patched'))
+
+        return tuple(views)
 
     @property
     def patches(self: Self) -> Sequence[Patch]:
@@ -593,6 +606,19 @@ class HeaderROM(
             'rom_size': self._parts['data'].size,
             'original_rom_size': self._parts['raw'].size - copier_size,
         }
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, as described for ROM.
+
+           In addition to the views provided by FlatROM, the `data` part is
+           provided as a DERIVED view if the copier header is not empty.'''
+        views = super().match_views
+
+        if self._parts['data'].size != self._parts['patched'].size:
+            views += (ROMView(name=self._parts['data'].name, role=ROMViewRole.DERIVED, data=self._parts['data'], part='data'),)
+
+        return views
 
     @property
     def copier_header(self: Self) -> FixedHeader | VariableHeader:

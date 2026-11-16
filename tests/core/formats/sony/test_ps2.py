@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'frit.core.formats.sony',
     'frit.core.formats.sony.ps2',
     'frit.core.registry',
+    'frit.core.rom.base',
     'frit.core.rom.chd._native',
     'frit.core.rom.fs.iso9660',
     'frit.core.rom.optical',
@@ -41,6 +42,7 @@ from frit.core.file import open_file
 from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.base import ROMViewRole
 from frit.core.rom.chd._native import NativeHunks
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
@@ -236,6 +238,15 @@ def test_chd_dvd(tmp_path: Path, backend: str, compressed: bool) -> None:
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
 
+    views = rom.match_views
+    assert tuple((view.name, view.role, view.part) for view in views) == (
+        ('Synthetic (Disc 2).chd', ROMViewRole.STORED, 'raw'),
+        ('Synthetic (Disc 2).chd', ROMViewRole.DERIVED, None),
+    )
+    views[1].data.seek(0)
+    assert views[1].data.read() == iso_data
+    assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
+
     renamed = chd_path.with_suffix('.unknown')
     chd_path.rename(renamed)
     assert PlayStation2CHD.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
@@ -280,6 +291,8 @@ def test_iso(tmp_path: Path) -> None:
     assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'Not Supported'
+    assert tuple((view.name, view.role, view.part) for view in rom.match_views) == (('homebrew.iso', ROMViewRole.STORED, 'raw'),)
+    assert rom.match_unreproducible == frozenset()
 
     renamed = iso_path.with_suffix('.unknown')
     iso_path.rename(renamed)

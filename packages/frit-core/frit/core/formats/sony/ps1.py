@@ -502,6 +502,7 @@ class PlayStationDisc(
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
             self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self._disc_source = self.__source
 
             self.__disc = _analyze(self.__source.tracks)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:

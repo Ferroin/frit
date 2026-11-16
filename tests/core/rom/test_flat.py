@@ -7,14 +7,17 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file',
+    'frit.core.file.patch.ips',
     'frit.core.formats.atari.a2600',
     'frit.core.formats.atari.a5200',
     'frit.core.formats.nintendo.gameboy',
     'frit.core.formats.sega.sms',
     'frit.core.registry',
     'frit.core.rom',
+    'frit.core.rom.base',
     'frit.core.types.format',
     'gzip',
+    'io',
     'pytest',
     'shutil',
     'typing',
@@ -23,6 +26,7 @@ __lazy_modules__: Final = (
 
 import gzip
 
+from io import BytesIO
 from shutil import copyfile
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
@@ -30,12 +34,14 @@ from zipfile import ZipFile
 import pytest
 
 from frit.core.file import open_file
+from frit.core.file.patch.ips import IPSPatch
 from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.atari.a5200 import Atari5200
 from frit.core.formats.nintendo.gameboy import GameBoyColor
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom import flat
+from frit.core.rom.base import ROMViewRole
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -177,3 +183,38 @@ def test_ignore_extensions_flat_rom(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     a26_heuristic_path.write_bytes(bytearray(4096))
     monkeypatch.setattr(Atari2600, '_heuristic_match', classmethod(lambda cls, file, size: True))
     assert Atari2600.file_match(a26_heuristic_path, ignore_extensions=True) == FormatMatch.HEURISTIC_MATCH
+
+
+def test_match_views_unpatched(tmp_path: Path) -> None:
+    '''An unpatched flat ROM MUST provide only its stored file as a view.'''
+    rom = SMSModern(_sms_rom(tmp_path, 0x8000), autopatch=True)
+
+    assert tuple((view.part, view.role, view.name) for view in rom.match_views) == (('raw', ROMViewRole.STORED, 'game.sms'),)
+    assert rom.match_views[0].data is rom['raw']
+    assert rom.match_unreproducible == frozenset()
+
+
+def test_match_views_patched(tmp_path: Path) -> None:
+    '''A patched flat ROM MUST provide its patched data as a DERIVED view after its stored file.'''
+    path = _sms_rom(tmp_path, 0x8000)
+    original = path.read_bytes()
+    patched = b'\xff' + original[1:]
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    rom = SMSModern(path, patches=(patch,))
+
+    assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('patched', ROMViewRole.DERIVED))
+    rom.match_views[1].data.seek(0)
+    assert rom.match_views[1].data.read() == patched
+
+
+def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None:
+    '''A ROM with a copier header MUST provide the data without the header as a DERIVED view.'''
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](get_test_data('240pee.nes'))
+
+    assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('data', ROMViewRole.DERIVED))
+    assert rom.match_views[1].data.size == rom['raw'].size - 0x10
+
+    rom._parts['data'] = rom['patched']
+
+    assert tuple(view.part for view in rom.match_views) == ('raw',)

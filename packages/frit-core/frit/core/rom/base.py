@@ -381,6 +381,39 @@ class ROMFile(ROMPart):
             self.__file.seek(cur, 0)
 
 
+@unique
+class ROMViewRole(StrEnum):
+    '''How the data presented by a ROMView relates to the files the ROM was loaded from.
+
+       `STORED` views present the data of a file exactly as it is stored.
+
+       `DERIVED` views present data that is not stored as a file as-is, such
+       as the ROM data with a copier header removed, the data with patches
+       applied, or files extracted from a compressed disc image.'''
+    STORED = 'stored'
+    DERIVED = 'derived'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class ROMView:
+    '''Data of a ROM that may be compared against records of individual files, such as those in DAT files.
+
+       `name` is the name of the file holding the data, or of the file it
+       would be extracted to, and is informational only. `role` indicates
+       how the data relates to the stored files. `data` presents the data
+       itself. `part` is the name of the ROM part presenting the data, or
+       None if the data is not exposed as a part.'''
+    name: str
+    role: ROMViewRole
+    data: ROMPart
+    part: str | None = None
+
+
+def _is_file_part(name: str) -> bool:
+    '''Return True if a ROM part name is one of `file01` through `file99`.'''
+    return len(name) == 6 and name.startswith('file') and name[4:].isdigit()
+
+
 _R = TypeVar('_R')
 
 
@@ -567,6 +600,61 @@ class ROM(
     @abstractmethod
     def _hash_data(self: Self) -> ROMPart:
         '''Provides a ROMPart that presents the data to actually be hashed when hashing the ROM.'''
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, such as those in DAT files.
+
+           Views are listed with STORED views first. Views that would
+           present the same data as an earlier view should be left out, so
+           that the same data does not have to be hashed twice.
+
+           The default implementation provides the `raw` part and the
+           `file01` through `file99` parts, in order, as STORED views, and
+           then the `patched` and `data` parts as DERIVED views. Parts that
+           do not exist are left out, as are parts that are the same object
+           as, or have the same data source as, a part already included
+           (see frit.core.file.file_source()). Subclasses should override
+           this where it does not describe their data accurately.'''
+        candidates = [
+            ('raw', ROMViewRole.STORED),
+            *((name, ROMViewRole.STORED) for name in sorted(filter(_is_file_part, self._parts))),
+            ('patched', ROMViewRole.DERIVED),
+            ('data', ROMViewRole.DERIVED),
+        ]
+        views: list[ROMView] = []
+        seen: set[FileSource] = set()
+
+        for name, role in candidates:
+            part = self._parts.get(name)
+
+            if part is None or any(view.data is part for view in views):
+                continue
+
+            source = file_source(part)
+
+            if source is not None:
+                if source in seen:
+                    continue
+
+                seen.add(source)
+
+            views.append(ROMView(name=part.name, role=role, data=part, part=name))
+
+        return tuple(views)
+
+    @property
+    def match_unreproducible(self: Self) -> frozenset[str]:
+        '''Extensions of files that a record of the ROM may include, but that the ROM cannot reproduce exactly.
+
+           For example, a disc image extracted from a CHD file comes with a
+           regenerated CUE sheet that need not match the original one, so
+           `.cue` is included for such images. Records of files with these
+           extensions should not count against the ROM when comparing the
+           files of the ROM against the records of a set of files.
+
+           The default implementation returns an empty set.'''
+        return frozenset()
 
     @property
     def path(self: Self) -> Path:

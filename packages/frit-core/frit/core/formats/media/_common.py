@@ -146,6 +146,7 @@ class SingleTrackMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
         try:
             self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self._disc_source = self.__source
             self.__track_part, self.__extra_info = self._analyze(self.__source)
         except ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc

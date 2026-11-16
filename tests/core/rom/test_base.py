@@ -50,7 +50,7 @@ from frit.core.formats.atari.a2600 import Atari2600
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom import flat
-from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart
+from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
@@ -635,3 +635,42 @@ def test_file_size_constraint_equality_and_hash() -> None:
         object(),
     ):
         assert first != other
+
+
+def test_default_match_views(tmp_path: Path) -> None:
+    '''The default views MUST list `raw` and the file parts as STORED and `patched` and `data` as DERIVED, without repeating data.'''
+    class Unregistered(ROM, base=True):
+        __slots__ = ()
+
+        @property
+        def _hash_data(self: Self) -> ROMPart:
+            raise NotImplementedError
+
+    path = tmp_path / 'game.bin'
+    path.write_bytes(bytes(0x10))
+    info = open_file(path)
+    rom = Unregistered(path)
+    raw = ROMFile(file=info.unpatched_file, name='game.bin')
+    first = ROMFile(file=BytesIO(b'first'), name='first.bin')
+    second = ROMFile(file=BytesIO(b'second'), name='second.bin')
+    derived = ROMFile(file=BytesIO(b'derived'), name='ROM data')
+    rom._parts |= {
+        'track01': ROMFile(file=BytesIO(b'track'), name='Track 01'),
+        'file02': second,
+        'raw': raw,
+        'file01': first,
+        'patched': ROMFile(file=info.file, name='game.bin'),
+        'data': derived,
+    }
+
+    assert rom.match_views == (
+        ROMView(name='game.bin', role=ROMViewRole.STORED, data=raw, part='raw'),
+        ROMView(name='first.bin', role=ROMViewRole.STORED, data=first, part='file01'),
+        ROMView(name='second.bin', role=ROMViewRole.STORED, data=second, part='file02'),
+        ROMView(name='ROM data', role=ROMViewRole.DERIVED, data=derived, part='data'),
+    )
+    assert rom.match_unreproducible == frozenset()
+
+    rom._parts['data'] = first
+
+    assert tuple(view.part for view in rom.match_views) == ('raw', 'file01', 'file02')

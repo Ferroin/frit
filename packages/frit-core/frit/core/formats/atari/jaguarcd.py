@@ -99,6 +99,7 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         try:
             opened = open_file(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file
             self.__source = self._load(opened)
+            self._disc_source = self.__source if isinstance(self.__source, DiscSource) else None
             self.__data_index = _analyze_jaguar_cd(self.__source)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{file} is not a {self.META.name}: {exc}') from exc

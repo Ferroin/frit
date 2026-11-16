@@ -182,6 +182,7 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
         try:
             self.__source, subcodes = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self._disc_source = self.__source
             self.__track_parts = self._analyze(self.__source, subcodes)
         except ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc

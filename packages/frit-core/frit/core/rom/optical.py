@@ -41,13 +41,13 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
-from .base import ROM, ROMConverter, ROMFile, ROMPart, _ROMMeta
+from .base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from .chd.cd import CHDCD
 from .chd.content import open_chd
 from .cue import CUESheet, CUETrack, CUETrackType
 from .gdi import GDISheet
 from .hash import DeferredHash, FullHash
-from ..file import open_file
+from ..file import file_source, open_file
 from ..types.exceptions import FRITException
 from ..types.frozen import frozendict
 
@@ -588,9 +588,18 @@ class OpticalROM(
        - `serial`: Indicates the disc serial number of the ROM, or None if one cannot be determined.
        - `disc_regions`: Allows lookup of tracks by index within the region of the disc containing them.
     '''
-    __slots__ = ()
+    __slots__ = (
+        '_disc_source',
+    )
 
     META: ClassVar[_OpticalROMMeta]
+
+    def __init__(self: Self, path: Path, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats, **kwargs)
+
+        # The DiscSource the image was loaded from, used by match_views. Subclasses that load their image as a DiscSource
+        # should set this to it after calling this method.
+        self._disc_source: DiscSource | None = None
 
     @classmethod
     def __init_subclass__(
@@ -634,6 +643,58 @@ class OpticalROM(
             'serial': self.serial,
             'tracks': len([x for x in self.keys() if x.startswith('track')]),
         }
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, as described for ROM.
+
+           If `_disc_source` is None, this is the default implementation
+           of the ROM base class. Otherwise, the `raw` data of the source is
+           provided as a STORED view, followed by its files. The files are
+           STORED views if they are separate from the file the image was
+           loaded from, and are otherwise DERIVED views of the files the
+           image would be extracted to, leaving out any file with the same
+           data source as the `raw` data.'''
+        source = self._disc_source
+
+        if source is None:
+            return super().match_views
+
+        parts = {id(part): name for name, part in self._parts.items()}
+        views = [ROMView(name=source.raw.name, role=ROMViewRole.STORED, data=source.raw, part=parts.get(id(source.raw)))]
+        raw_source = file_source(source.raw)
+
+        for index, (name, stream) in enumerate(source.files.items(), 1):
+            if source.separate_files:
+                part = f'file{index:02}'
+                views.append(ROMView(
+                    name=name,
+                    role=ROMViewRole.STORED,
+                    data=self._parts[part] if part in self._parts else ROMFile(file=stream, name=name),
+                    part=part if part in self._parts else None,
+                ))
+            elif raw_source is None or file_source(stream) != raw_source:
+                views.append(ROMView(name=name, role=ROMViewRole.DERIVED, data=ROMFile(file=stream, name=name)))
+
+        return tuple(views)
+
+    @property
+    def match_unreproducible(self: Self) -> frozenset[str]:
+        '''Extensions of files that a record of the ROM may include, but that the ROM cannot reproduce exactly.
+
+           If match_views provides DERIVED views of files extracted from
+           the image, the CUE or GDI sheet describing them cannot be
+           reproduced, so `.cue` and `.gdi` are returned. Otherwise, an
+           empty set is returned.'''
+        source = self._disc_source
+
+        if source is None or source.separate_files:
+            return frozenset()
+
+        if any(view.role is ROMViewRole.DERIVED for view in self.match_views):
+            return frozenset({'.cue', '.gdi'})
+
+        return frozenset()
 
     @property
     def _libretro_serial(self: Self) -> str | None:

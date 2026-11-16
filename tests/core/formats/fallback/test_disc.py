@@ -44,7 +44,7 @@ from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISO9660, G
 from frit.core.formats.fallback.disc import _image_filesystem, image_media
 from frit.core.formats.sega import DreamcastCHD
 from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
-from frit.core.rom.base import ROMFSDir, ROMMedia
+from frit.core.rom.base import ROMFSDir, ROMMedia, ROMViewRole
 from frit.core.rom.cue import CUETrack
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
@@ -113,6 +113,13 @@ def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom['file01'].read() == iso
     assert rom['data'].read() == iso + bytes(AUDIO_SECTOR * 4)
     assert rom.info['tracks'] == 2
+    assert tuple((view.name, view.role, view.part) for view in rom.match_views) == (
+        ('disc.cue', ROMViewRole.STORED, 'raw'),
+        ('data.bin', ROMViewRole.STORED, 'file01'),
+        ('audio.bin', ROMViewRole.STORED, 'file02'),
+    )
+    assert rom.match_views[1].data is rom['file01']
+    assert rom.match_unreproducible == frozenset()
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'Not Supported'
 
@@ -275,6 +282,15 @@ def test_chd_cd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert 'file01' not in rom
     rom['raw'].seek(0)
     assert rom['raw'].read() == path.read_bytes()
+    assert tuple((view.name, view.role, view.part) for view in rom.match_views) == (
+        ('disc.chd', ROMViewRole.STORED, 'raw'),
+        ('track01.bin', ROMViewRole.DERIVED, None),
+        ('track02.bin', ROMViewRole.DERIVED, None),
+        ('track03.bin', ROMViewRole.DERIVED, None),
+    )
+    rom['data'].seek(0)
+    assert b''.join(view.data.read() for view in rom.match_views[1:]) == rom['data'].read()
+    assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'Not Supported'
 
@@ -316,6 +332,11 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom['track01'].read() == rom['data'].read()
     assert rom['data'].size % 0x800 == 0
     assert 'fs0' not in rom
+    assert tuple((view.role, view.part) for view in rom.match_views) == (
+        (ROMViewRole.STORED, 'raw'),
+        (ROMViewRole.DERIVED, 'data'),
+    )
+    assert rom.match_unreproducible == frozenset()
 
 
 @pytest.mark.parametrize('fixture, expected', (
