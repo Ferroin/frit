@@ -33,14 +33,15 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'enum',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
-    'frit.core.rom.magnetic',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
+    'frit.core.rom.magnetic',
     'frit.core.struct',
     'frit.core.types.cache',
     'frit.core.types.format',
@@ -64,6 +65,7 @@ import zlib
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, cast
 
+from .._platform import Platform
 from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter, convert_byte_order
@@ -920,7 +922,7 @@ class N64Native(
         '.z64',
         '.n64',
     }),
-    platform='Nintendo 64',
+    platform=Platform.NINTENDO_64,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64NativeHeader,
@@ -959,7 +961,7 @@ class N64LittleEndian(
     file_extensions=frozenset({
         '.n64',
     }),
-    platform='Nintendo 64',
+    platform=Platform.NINTENDO_64,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64LittleEndianHeader,
@@ -1000,7 +1002,7 @@ class N64ByteSwapped(
         '.v64',
         '.n64',
     }),
-    platform='Nintendo 64',
+    platform=Platform.NINTENDO_64,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         N64BSHeader,
@@ -1035,7 +1037,7 @@ N64: Final = CompoundROMFormat(
     aliases=frozenset({
         'n64',
     }),
-    platform='Nintendo 64',
+    platform=Platform.NINTENDO_64,
     formats=(
         N64Native,
         N64ByteSwapped,
@@ -1057,7 +1059,7 @@ class N64DD(
     file_extensions=frozenset({
         '.ndd',
     }),
-    platform='Nintendo 64',
+    platform=Platform.NINTENDO_64,
     media_types=(MagneticMedia.N64DD,),
     headers=(
         N64NativeHeader,

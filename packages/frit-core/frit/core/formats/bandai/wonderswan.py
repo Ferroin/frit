@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -33,6 +34,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -422,7 +424,7 @@ class WonderSwan(
     file_extensions=frozenset({
         '.ws',
     }),
-    platform='Bandai WonderSwan',
+    platform=Platform.BANDAI_WONDERSWAN,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=_FILE_SIZE,
     headers=(
@@ -462,7 +464,7 @@ class WonderSwanColor(
     file_extensions=frozenset({
         '.wsc',
     }),
-    platform='Bandai WonderSwan Color',
+    platform=Platform.BANDAI_WONDERSWAN_COLOR,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=_FILE_SIZE,
     headers=(

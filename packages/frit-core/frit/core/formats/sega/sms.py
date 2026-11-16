@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'datetime',
     'enum',
+    'frit.core.formats._platform',
     'frit.core.formats.sega._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.flat',
@@ -32,6 +33,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
 from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -767,7 +769,7 @@ class SMSModern(
         'sms-modern',
     }),
     file_extensions=SMS_FILE_EXTENSIONS,
-    platform='Sega Master System / Mark III',
+    platform=Platform.SEGA_MASTER_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SMSHeader,
@@ -805,7 +807,7 @@ class SMSLegacy(
         'sms-legacy',
     }),
     file_extensions=SMS_FILE_EXTENSIONS,
-    platform='Sega Master System / Mark III',
+    platform=Platform.SEGA_MASTER_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=SMS_FILE_SIZE,
     ra_hash=RAFullMD5,
@@ -853,7 +855,7 @@ SMS: Final = CompoundROMFormat(
         'mark-iii',
         'sms',
     }),
-    platform='Sega Master System / Mark III',
+    platform=Platform.SEGA_MASTER_SYSTEM,
     formats=(
         SMSModern,
         SMSLegacy,
@@ -874,7 +876,7 @@ class GameGear(
         '.rom',
         '.bin',
     }),
-    platform='Sega Game Gear',
+    platform=Platform.SEGA_GAME_GEAR,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SMSHeader,

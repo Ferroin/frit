@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -21,6 +22,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -40,7 +42,7 @@ class MegaDuck(
     id='welback-megaduck',
     aliases=frozenset(('welback-cougarboy', 'megaduck', 'cougarboy')),
     file_extensions=frozenset(('.bin', '.cb')),
-    platform='Welback Mega Duck / Cougar Boy',
+    platform=Platform.WELBACK_MEGA_DUCK,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=16384, maximum=131072),
     ra_hash=RAFullMD5,

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'collections',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -23,6 +24,7 @@ __lazy_modules__: Final = (
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RATextMD5
@@ -200,7 +202,7 @@ class ArduboyHex(
     file_extensions=frozenset({
         '.hex',
     }),
-    platform='Arduboy',
+    platform=Platform.ARDUBOY,
     media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=_FILE_SIZE,
     ra_hash=RATextMD5,
@@ -234,7 +236,7 @@ class ArduboyFXHex(
     file_extensions=frozenset({
         '.hex',
     }),
-    platform='Arduboy FX',
+    platform=Platform.ARDUBOY_FX,
     media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=_FILE_SIZE,
     ra_hash=RATextMD5,

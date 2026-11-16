@@ -10,6 +10,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.fs.fat',
     'frit.core.rom.hash',
@@ -21,6 +22,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
 from ...rom.hash import LibRetroCRC, RANotSupported
@@ -35,7 +37,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'Fujitsu FM Towns'
+PLATFORM: Final = Platform.FUJITSU_FM_TOWNS
 
 HDM_SIZE: Final = 77 * 2 * 8 * 0x400
 

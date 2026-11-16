@@ -6,10 +6,11 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.microsoft._cas',
     'frit.core.rom.base',
-    'frit.core.rom.fs.fat',
     'frit.core.rom.flat',
+    'frit.core.rom.fs.fat',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
@@ -25,6 +26,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ._cas import CASImage
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.fs.fat import FATImage
@@ -44,7 +46,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'MSX'
+PLATFORM: Final = Platform.MSX
 
 _SECTOR: Final = 0x200
 _MAX_FLOPPY: Final = 1440 * _SECTOR

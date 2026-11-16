@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -38,6 +39,7 @@ import zlib
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
@@ -51,7 +53,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-PLATFORM: Final = 'PICO-8'
+PLATFORM: Final = Platform.PICO_8
 
 PICO8_TEXT_HEADER_REGEX: Final = re.compile(rb'''
 \A(

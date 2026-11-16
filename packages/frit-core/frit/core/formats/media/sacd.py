@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.media._common',
     'frit.core.rom.base',
     'frit.core.rom.cue',
@@ -17,6 +18,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._common import PRIORITY, SingleTrackMediaDisc, load_dvd_chd, require_single_mode1_data
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
     from ...rom.optical import DiscSource
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'Super Audio CD'
+PLATFORM: Final = Platform.SUPER_AUDIO_CD
 _SACD_TOC_OFFSET: Final = 0xff000
 _SACD_TOC_MAGIC: Final = b'SACD_TOC'
 _SACD_MEDIA_TYPES: Final = (

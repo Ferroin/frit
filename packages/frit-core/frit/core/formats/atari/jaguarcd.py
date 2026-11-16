@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'collections.abc',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',
@@ -24,6 +25,7 @@ __lazy_modules__: Final = (
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...file import FileObjectInfo, open_file
 from ...rom.base import CompoundROMFormat, ROMPart
 from ...rom.chd.cd import CHDCD
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
 
     from ...file.patch import Patch
 
-PLATFORM: Final = 'Atari Jaguar CD'
+PLATFORM: Final = Platform.ATARI_JAGUAR_CD
 
 _ATARI_HEADER_MAGIC: Final = b'ATARI APPROVED DATA HEADER'
 _RAW_SECTOR_SIZE: Final = 2352

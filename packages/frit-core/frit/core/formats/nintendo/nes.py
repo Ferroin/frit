@@ -35,6 +35,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.formats._helpers.mos6502',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -62,6 +63,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -2171,7 +2173,7 @@ class iNES(
         'nintendo-family-computer-ines',
     }),
     file_extensions=frozenset({'.nes'}),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
     file_size=FileSizeConstraint(
@@ -2201,7 +2203,7 @@ class NES2(
         'nintendo-family-computer-nes2.0',
     }),
     file_extensions=frozenset({'.nes'}),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
     file_size=FileSizeConstraint(
@@ -2245,7 +2247,7 @@ class TNES(
         '.nes',
         '.tnes',
     }),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=TNESHeader,
     file_size=FileSizeConstraint(
@@ -2292,7 +2294,7 @@ class UNIF(
         '.unf',
         '.unif',
     }),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         UNIFHeader,
@@ -2330,7 +2332,7 @@ class NESRaw(
         'nintendo-family-computer-raw',
     }),
     file_extensions=frozenset({'.nes'}),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,
@@ -2369,7 +2371,7 @@ NES: Final = CompoundROMFormat(
         'nes',
         'nintendo-family-computer',
     }),
-    platform='Nintendo Entertainment System / Family Computer',
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     formats=(
         NES2,
         iNES,

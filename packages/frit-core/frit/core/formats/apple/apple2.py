@@ -13,6 +13,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'abc',
+    'frit.core.formats._platform',
     'frit.core.formats.apple._filesystem',
     'frit.core.formats.apple._gcr',
     'frit.core.rom.base',
@@ -37,6 +38,7 @@ from typing import TYPE_CHECKING, cast
 
 from ._filesystem import TRACK_SIZE, DOS33Image, ProDOSImage, dos33_catalog_sectors, probe_prodos, reorder
 from ._gcr import bits_to_nibbles, decode_disk
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
@@ -54,7 +56,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Apple II'
+PLATFORM: Final = Platform.APPLE_II
 
 _SIZE_525: Final = frozenset({35 * TRACK_SIZE, 40 * TRACK_SIZE})
 _SIZE_35: Final = frozenset({800 * 0x200, 1600 * 0x200})

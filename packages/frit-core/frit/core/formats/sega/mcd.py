@@ -22,11 +22,12 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.formats.sega.md',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.hash',
     'frit.core.rom.fs.iso9660',
+    'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
@@ -47,6 +48,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from .md import MDRegion
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
@@ -68,7 +70,7 @@ if TYPE_CHECKING:
     from ...rom.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Sega Mega CD / Sega CD'
+PLATFORM: Final = Platform.SEGA_MEGA_CD
 
 _DISC_IDENTIFIER: Final = b'SEGADISCSYSTEM'
 _BOOT_HEADER_SIZE: Final = 0x200

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -14,6 +15,7 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -83,7 +85,7 @@ class Odyssey2(
         '.o2',
         '.bin',
     }),
-    platform='Magnavox Odyssey² / Philips Videopac',
+    platform=Platform.MAGNAVOX_ODYSSEY_2,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,

@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'enum',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -32,6 +33,7 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self, cast
 
+from .._platform import Platform
 from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -877,7 +879,7 @@ class TMSSBoot(
     file_extensions=frozenset({
         '.bin',
     }),
-    platform='Sega Mega Drive / Genesis',
+    platform=Platform.SEGA_MEGA_DRIVE,
     media_types=(ROMMedia.FIRMWARE,),
     headers=(
         MDHeader,
@@ -915,7 +917,7 @@ class MCDBoot(
     file_extensions=frozenset({
         '.bin',
     }),
-    platform='Sega Mega CD / Sega CD',
+    platform=Platform.SEGA_MEGA_CD,
     media_types=(ROMMedia.FIRMWARE,),
     headers=(
         MDHeader,
@@ -963,7 +965,7 @@ class MegaDrive(
         '.gen',
         '.68k',
     }),
-    platform='Sega Mega Drive / Genesis',
+    platform=Platform.SEGA_MEGA_DRIVE,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
@@ -1008,7 +1010,7 @@ class Pico(
         '.gen',
         '.68k',
     }),
-    platform='Sega Pico',
+    platform=Platform.SEGA_PICO,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
@@ -1043,7 +1045,7 @@ class Sega32X(
     file_extensions=frozenset({
         '.32x',
     }),
-    platform='Sega 32X',
+    platform=Platform.SEGA_32X,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
@@ -1079,7 +1081,7 @@ class TeraDrive68k(
     file_extensions=frozenset({
         '.68k',
     }),
-    platform='Sega Tera Drive',
+    platform=Platform.SEGA_TERA_DRIVE,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
@@ -1115,7 +1117,7 @@ class TeraDrivex86(
     file_extensions=frozenset({
         '.bin',
     }),
-    platform='Sega Tera Drive',
+    platform=Platform.SEGA_TERA_DRIVE,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         MDHeader,
@@ -1147,7 +1149,7 @@ TERA_DRIVE: Final = CompoundROMFormat(
         'sega-td',
         'td',
     }),
-    platform='Sega Tera Drive',
+    platform=Platform.SEGA_TERA_DRIVE,
     formats=(
         TeraDrive68k,
         TeraDrivex86,

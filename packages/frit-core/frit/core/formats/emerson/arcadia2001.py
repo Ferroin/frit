@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -21,6 +22,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -42,7 +44,7 @@ class Arcadia2001(
     id='emerson-arcadia2001',
     aliases=frozenset(('arcadia2001', 'arcadia')),
     file_extensions=frozenset(('.bin',)),
-    platform='Emerson Arcadia 2001',
+    platform=Platform.EMERSON_ARCADIA_2001,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=2048, maximum=32768),
     ra_hash=RAFullMD5,

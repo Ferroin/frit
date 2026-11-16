@@ -27,10 +27,11 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.hash',
     'frit.core.rom.fs.iso9660',
+    'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
@@ -48,6 +49,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
@@ -72,7 +74,7 @@ if TYPE_CHECKING:
 # A data track located on the disc: its LBA and its user data.
 type _LocatedTrack = tuple[int, CDUserData]
 
-PLATFORM: Final = 'Sega Dreamcast'
+PLATFORM: Final = Platform.SEGA_DREAMCAST
 
 _HARDWARE_IDENTIFIER: Final = b'SEGA SEGAKATANA '
 _SYSTEM_ID_SIZE: Final = 0x100

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -25,6 +26,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .snes import SNESRAHash, SWCHeader
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -115,7 +117,7 @@ class SatellaviewSWC(
     HeaderROM,
     name='Nintendo Satellaview Memory Pack Dump (SWC Header)',
     id='nintendo-satellaview-swc',
-    platform='Nintendo Satellaview',
+    platform=Platform.NINTENDO_SATELLAVIEW,
     media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
@@ -132,7 +134,7 @@ class SatellaviewRaw(
     FlatROM,
     name='Nintendo Satellaview Memory Pack Dump (Raw)',
     id='nintendo-satellaview-raw',
-    platform='Nintendo Satellaview',
+    platform=Platform.NINTENDO_SATELLAVIEW,
     media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
@@ -149,6 +151,6 @@ Satellaview: Final = CompoundROMFormat(
     name='Nintendo Satellaview Memory Pack Dump',
     id='nintendo-satellaview',
     aliases=frozenset(),
-    platform='Nintendo Satellaview',
+    platform=Platform.NINTENDO_SATELLAVIEW,
     formats=(SatellaviewSWC, SatellaviewRaw),
 )

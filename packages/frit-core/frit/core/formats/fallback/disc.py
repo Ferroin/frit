@@ -12,14 +12,15 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',
     'frit.core.rom.cue',
-    'frit.core.rom.hash',
     'frit.core.rom.fs.iso9660',
-    'frit.core.rom.optical',
     'frit.core.rom.fs.udf',
+    'frit.core.rom.hash',
+    'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
     'frit.core.types.frozen',
@@ -30,6 +31,7 @@ __lazy_modules__: Final = (
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import ROMFile, ROMMedia
 from ...rom.chd.cd import CHDCD
@@ -56,7 +58,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'Unknown'
+PLATFORM: Final = Platform.UNKNOWN
 
 # Exceptions raised by the disc loaders and filesystem parsers for files that do not have the expected structure.
 _ERRORS: Final = (FRITException, KeyError, NotImplementedError, OSError, ValueError)

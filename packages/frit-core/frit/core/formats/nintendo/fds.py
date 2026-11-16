@@ -24,8 +24,9 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
-    'frit.core.rom.fs._filesystem',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
+    'frit.core.rom.fs._filesystem',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
@@ -41,6 +42,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFSImage
 from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
@@ -60,7 +62,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'Nintendo Famicom Disk System'
+PLATFORM: Final = Platform.NINTENDO_FAMICOM_DISK_SYSTEM
 
 FDS_SIDE: Final = 65500
 QD_SIDE: Final = 0x10000

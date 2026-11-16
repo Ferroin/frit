@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -26,6 +27,7 @@ import re
 from itertools import islice
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
 
-PLATFORM: Final = 'Fairchild Channel F'
+PLATFORM: Final = Platform.FAIRCHILD_CHANNEL_F
 
 # The address at which a cartridge is mapped, which follows the BIOS.
 _CARTRIDGE_BASE: Final = 0x0800

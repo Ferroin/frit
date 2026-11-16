@@ -19,6 +19,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.cue',
     'frit.core.rom.hash',
@@ -39,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
     from ...rom.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = '3DO Interactive Multiplayer'
+PLATFORM: Final = Platform.THREEDO
 
 _SECTOR_SIZE: Final = 0x800
 _VOLUME_SIGNATURE: Final = b'\x01\x5a\x5a\x5a\x5a\x5a\x01'

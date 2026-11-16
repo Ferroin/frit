@@ -16,6 +16,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -34,6 +35,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
@@ -298,7 +300,7 @@ class ArduboyFXFlashCart(
     file_extensions=frozenset({
         '.bin',
     }),
-    platform='Arduboy FX',
+    platform=Platform.ARDUBOY_FX,
     media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(
         minimum=_PAGE_SIZE,

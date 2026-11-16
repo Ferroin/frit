@@ -14,6 +14,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'dataclasses',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -43,6 +44,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC
@@ -353,7 +355,7 @@ class ArduboyPackage(
     file_extensions=frozenset({
         '.arduboy',
     }),
-    platform='Arduboy',
+    platform=Platform.ARDUBOY,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),
     file_size=_FILE_SIZE,
     headers=(
@@ -391,7 +393,7 @@ class ArduboyFXPackage(
     file_extensions=frozenset({
         '.arduboy',
     }),
-    platform='Arduboy FX',
+    platform=Platform.ARDUBOY_FX,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),
     file_size=_FILE_SIZE,
     headers=(

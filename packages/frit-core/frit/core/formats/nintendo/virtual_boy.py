@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -21,6 +22,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -173,7 +175,7 @@ class VirtualBoy(
     file_extensions=frozenset({
         '.vb',
     }),
-    platform='Nintendo Virtual Boy',
+    platform=Platform.NINTENDO_VIRTUAL_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=-_HEADER_OFFSET,

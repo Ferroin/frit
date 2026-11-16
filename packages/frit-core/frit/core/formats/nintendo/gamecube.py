@@ -16,6 +16,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.hash',
     'frit.core.rom.optical',
@@ -37,6 +38,7 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
@@ -56,7 +58,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Nintendo GameCube'
+PLATFORM: Final = Platform.NINTENDO_GAMECUBE
 
 GAMECUBE_MAGIC: Final = b'\xc2\x33\x9f\x3d'
 _MAGIC_OFFSET: Final = 0x1c

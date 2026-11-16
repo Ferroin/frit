@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.formats.media._common',
     'frit.core.rom.base',
     'frit.core.rom.chd.cd',
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.chd.cd import CHDCD
@@ -278,7 +280,7 @@ class AudioCDCUE(
     _CUECDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
     name='Audio CD Disc Image (BIN/CUE)', id='media-audio-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='Audio CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Audio CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -288,14 +290,14 @@ class AudioCDCHD(
     _CHDCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
     name='Audio CD Disc Image (CHD)', id='media-audio-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='Audio CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 AUDIO_CD: Final = CompoundROMFormat(
-    name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform='Audio CD',
+    name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform=Platform.AUDIO_CD,
     formats=(AudioCDCUE, AudioCDCHD),
 )
 
@@ -312,7 +314,7 @@ class CDGCUE(
     _CUECDMixin, _CDGDisc, meta=_OpticalROMMeta,
     name='CD+G Disc Image (BIN/CUE)', id='media-cdg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='CD+G', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''CD+G disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -322,14 +324,14 @@ class CDGCHD(
     _CHDCDMixin, _CDGDisc, meta=_OpticalROMMeta,
     name='CD+G Disc Image (CHD)', id='media-cdg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='CD+G', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''CD+G disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDG: Final = CompoundROMFormat(
-    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform='CD+G', formats=(CDGCUE, CDGCHD),
+    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGCHD),
 )
 
 
@@ -345,7 +347,7 @@ class CDEGCUE(
     _CUECDMixin, _CDEGDisc, meta=_OpticalROMMeta,
     name='CD+EG Disc Image (BIN/CUE)', id='media-cdeg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='CD+EG', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''CD+EG disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -355,14 +357,14 @@ class CDEGCHD(
     _CHDCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
     name='CD+EG Disc Image (CHD)', id='media-cdeg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='CD+EG', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''CD+EG disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDEG: Final = CompoundROMFormat(
-    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform='CD+EG', formats=(CDEGCUE, CDEGCHD),
+    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGCHD),
 )
 
 
@@ -378,7 +380,7 @@ class VideoCDCUE(
     _CUECDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
     name='Video CD Disc Image (BIN/CUE)', id='media-vcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='Video CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -388,14 +390,14 @@ class VideoCDCHD(
     _CHDCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
     name='Video CD Disc Image (CHD)', id='media-vcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='Video CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 VIDEO_CD: Final = CompoundROMFormat(
-    name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform='Video CD',
+    name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform=Platform.VIDEO_CD,
     formats=(VideoCDCUE, VideoCDCHD),
 )
 
@@ -412,7 +414,7 @@ class SuperVideoCDCUE(
     _CUECDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
     name='Super Video CD Disc Image (BIN/CUE)', id='media-svcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='Super Video CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Super Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -422,14 +424,14 @@ class SuperVideoCDCHD(
     _CHDCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
     name='Super Video CD Disc Image (CHD)', id='media-svcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='Super Video CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Super Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 SUPER_VIDEO_CD: Final = CompoundROMFormat(
-    name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform='Super Video CD',
+    name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform=Platform.SUPER_VIDEO_CD,
     formats=(SuperVideoCDCUE, SuperVideoCDCHD),
 )
 
@@ -446,7 +448,7 @@ class PhotoCDCUE(
     _CUECDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
     name='Photo CD Disc Image (BIN/CUE)', id='media-pcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='Photo CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Photo CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -456,14 +458,14 @@ class PhotoCDCHD(
     _CHDCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
     name='Photo CD Disc Image (CHD)', id='media-pcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='Photo CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Photo CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 PHOTO_CD: Final = CompoundROMFormat(
-    name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform='Photo CD',
+    name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform=Platform.PHOTO_CD,
     formats=(PhotoCDCUE, PhotoCDCHD),
 )
 
@@ -480,7 +482,7 @@ class EnhancedCDCUE(
     _CUECDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
     name='Enhanced CD Disc Image (BIN/CUE)', id='media-enhanced-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
-    platform='Enhanced CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -490,13 +492,13 @@ class EnhancedCDCHD(
     _CHDCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
     name='Enhanced CD Disc Image (CHD)', id='media-enhanced-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
-    platform='Enhanced CD', media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 ENHANCED_CD: Final = CompoundROMFormat(
-    name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform='Enhanced CD',
+    name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
     formats=(EnhancedCDCUE, EnhancedCDCHD),
 )

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -24,6 +25,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -338,7 +340,7 @@ class GameBoyAdvance(
         '.gba',
         '.agb',
     }),
-    platform='Nintendo Game Boy Advance',
+    platform=Platform.NINTENDO_GAME_BOY_ADVANCE,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBAHeader,

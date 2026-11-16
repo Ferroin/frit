@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -31,6 +32,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -247,7 +249,7 @@ class NeoGeoPocket(
     file_extensions=frozenset({
         '.ngp',
     }),
-    platform='SNK Neo Geo Pocket',
+    platform=Platform.SNK_NEO_GEO_POCKET,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=_FILE_SIZE,
     headers=(
@@ -287,7 +289,7 @@ class NeoGeoPocketColor(
     file_extensions=frozenset({
         '.ngc',
     }),
-    platform='SNK Neo Geo Pocket Color',
+    platform=Platform.SNK_NEO_GEO_POCKET_COLOR,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=_FILE_SIZE,
     headers=(

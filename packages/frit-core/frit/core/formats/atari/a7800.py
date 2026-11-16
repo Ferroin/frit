@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'enum',
     'frit.core.formats._helpers.mos6502',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -26,6 +27,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -470,7 +472,7 @@ class Atari7800Headered(
             '.a78',
             '.bin',
         }),
-    platform='Atari 7800',
+    platform=Platform.ATARI_7800,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=A78Header,
     file_size=FileSizeConstraint(
@@ -533,7 +535,7 @@ ATARI_7800: Final = CompoundROMFormat(
         'a7800',
         'atari-prosystem',
     }),
-    platform='Atari 7800',
+    platform=Platform.ATARI_7800,
     formats=(
         Atari7800Headered,
         Atari7800Headerless,

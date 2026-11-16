@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.formats.nintendo.gamecube',
     'frit.core.rom.base',
     'frit.core.rom.fs._filesystem',
@@ -40,6 +41,7 @@ from typing import TYPE_CHECKING, cast
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
@@ -60,7 +62,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Nintendo Wii'
+PLATFORM: Final = Platform.NINTENDO_WII
 
 WII_MAGIC: Final = b'\x5d\x1c\x9e\xa3'
 _WII_MAGIC_OFFSET: Final = 0x18

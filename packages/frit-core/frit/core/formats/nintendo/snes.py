@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -33,6 +34,7 @@ import struct
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -1027,7 +1029,7 @@ class SNESHeadered(
         '.smc',
         '.swc',
     }),
-    platform='Super Nintendo Entertainment System / Super Famicom',
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SNESCartHeader,
@@ -1061,7 +1063,7 @@ class SNESRaw(
         '.smc',
         '.swc',
     }),
-    platform='Super Nintendo Entertainment System / Super Famicom',
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         SNESCartHeader,
@@ -1088,7 +1090,7 @@ SNES: Final = CompoundROMFormat(
         'snes',
         'super-famicom',
     }),
-    platform='Super Nintendo Entertainment System / Super Famicom',
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
     formats=(
         SNESHeadered,
         SNESRaw,

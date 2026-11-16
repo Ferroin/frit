@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
+    'frit.core.formats._platform',
     'frit.core.formats.nec._n88',
     'frit.core.rom.base',
     'frit.core.rom.hash',
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, SECTOR_SIZE, N88Image
 from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D, MEDIA_2HD
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
@@ -49,7 +51,7 @@ class PC88D88(
     file_extensions=frozenset({
         '.d88',
     }),
-    platform='NEC PC-8000 / PC-8800',
+    platform=Platform.NEC_PC_8000_8800,
     media_types=(MagneticMedia.FLOPPY_525,),
     file_size=FileSizeConstraint(
         minimum=0x2b0,

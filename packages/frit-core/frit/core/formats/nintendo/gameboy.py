@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'enum',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -31,6 +32,7 @@ import struct
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -580,7 +582,7 @@ class GameBoyCGBUnsupported(
         '.gb',
         '.sgb',
     }),
-    platform='Nintendo Game Boy',
+    platform=Platform.NINTENDO_GAME_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,
@@ -607,7 +609,7 @@ class GameBoyCGBSupported(
         '.gbc',
         '.sgb',
     }),
-    platform='Nintendo Game Boy',
+    platform=Platform.NINTENDO_GAME_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,
@@ -639,7 +641,7 @@ GAME_BOY: Final = CompoundROMFormat(
         'gameboy',
         'gb',
     }),
-    platform='Nintendo Game Boy',
+    platform=Platform.NINTENDO_GAME_BOY,
     formats=(
         GameBoyCGBSupported,
         GameBoyCGBUnsupported,
@@ -657,7 +659,7 @@ class GameBoyColor(
         'gbc',
     }),
     file_extensions=frozenset({'.gbc'}),
-    platform='Nintendo Game Boy Color',
+    platform=Platform.NINTENDO_GAME_BOY_COLOR,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         GBHeader,

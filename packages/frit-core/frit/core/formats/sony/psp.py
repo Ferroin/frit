@@ -12,12 +12,13 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.chd.content',
     'frit.core.rom.chd.dvd',
     'frit.core.rom.cue',
-    'frit.core.rom.hash',
     'frit.core.rom.fs.iso9660',
+    'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
@@ -36,6 +37,7 @@ import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.chd.content import open_chd
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
     from ...rom.base import ROM, ROMPart
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Sony PlayStation Portable'
+PLATFORM: Final = Platform.SONY_PLAYSTATION_PORTABLE
 _SFO_HEADER: Final = struct.Struct('<4s4I')
 _SFO_ENTRY: Final = struct.Struct('<HHIII')
 _SFO_PATH: Final = ('PSP_GAME', 'PARAM.SFO')

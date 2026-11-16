@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -21,6 +22,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -42,7 +44,7 @@ class VC4000(
     id='interton-vc4000',
     aliases=frozenset(('vc4000', 'vc4k')),
     file_extensions=frozenset(('.bin',)),
-    platform='Interton VC 4000',
+    platform=Platform.INTERTON_VC_4000,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=2048, maximum=6144),
     ra_hash=RAFullMD5,

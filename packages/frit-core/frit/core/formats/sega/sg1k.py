@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.sega._heuristics',
     'frit.core.rom.base',
     'frit.core.rom.flat',
@@ -16,6 +17,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -44,7 +46,7 @@ class SG1000(
         '.sgd',
         '.bin',
     }),
-    platform='Sega SG-1000 / SC-3000',
+    platform=Platform.SEGA_SG_1000,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=8 * 1024,

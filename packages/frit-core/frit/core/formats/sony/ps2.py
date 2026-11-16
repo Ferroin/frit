@@ -19,6 +19,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.formats.sony.ps1',
     'frit.core.rom.base',
     'frit.core.rom.chd.content',
@@ -39,6 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
 from ...rom.chd.content import open_chd
@@ -61,7 +63,7 @@ if TYPE_CHECKING:
     from ...rom.base import ROMPart
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Sony PlayStation 2'
+PLATFORM: Final = Platform.SONY_PLAYSTATION_2
 
 _ELF_MAGIC: Final = b'\x7fELF'
 _MAX_SYSTEM_CNF_SIZE: Final = 0x10_0000

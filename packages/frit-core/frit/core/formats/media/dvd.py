@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.media._common',
     'frit.core.rom.base',
     'frit.core.rom.cue',
@@ -19,6 +20,7 @@ __lazy_modules__: Final = (
 from typing import TYPE_CHECKING
 
 from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, open_filesystem, require_single_mode1_data
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
 from ...rom.fs.iso9660 import ISO9660Image
@@ -34,7 +36,7 @@ if TYPE_CHECKING:
     from ...rom.optical import DiscSource
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'DVD Video'
+PLATFORM: Final = Platform.DVD_VIDEO
 _VMG_MAGIC: Final = b'DVDVIDEO-VMG'
 _VMG_HEADER_SIZE: Final = 0x24
 _VMG_REGION_OFFSET: Final = 0x23

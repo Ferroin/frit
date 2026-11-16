@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.mos6502',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -19,6 +20,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -93,7 +95,7 @@ class Supervision(
     file_extensions=frozenset({
         '.sv',
     }),
-    platform='Watara Supervision',
+    platform=Platform.WATARA_SUPERVISION,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=4 * 1024,

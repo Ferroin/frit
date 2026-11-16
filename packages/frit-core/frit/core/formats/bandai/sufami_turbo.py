@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.nintendo.snes',
     'frit.core.rom.base',
     'frit.core.rom.convert',
@@ -29,6 +30,7 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ..nintendo.snes import SNESRAHash
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -46,7 +48,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
 
 _SIZE_UNIT: Final = 128 * 1024
-_PLATFORM: Final = 'Bandai Sufami Turbo'
+_PLATFORM: Final = Platform.BANDAI_SUFAMI_TURBO
 _VECTORS: Final = ('Entry Point', 'NMI Vector', 'IRQ Vector', 'COP Vector', 'BRK Vector', 'ABT Vector')
 
 

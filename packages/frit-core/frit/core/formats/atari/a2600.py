@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.mos6502',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -22,6 +23,7 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -133,7 +135,7 @@ class Atari2600(
         '.a26',
         '.bin',
     }),
-    platform='Atari 2600',
+    platform=Platform.ATARI_2600,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
         minimum=1024,

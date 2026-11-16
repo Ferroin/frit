@@ -33,13 +33,14 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'enum',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
+    'frit.core.rom.fs.nitro',
     'frit.core.rom.hash',
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.rom.fs.nitro',
     'frit.core.types.format',
     'frit.core.types.frozen',
     'frit.core.util',
@@ -56,6 +57,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.fs.nitro import NitroROMImage
@@ -1085,7 +1087,7 @@ class NintendoDS(
     id='nintendo-ds-decrypted',
     aliases=_DS_ALIASES,
     file_extensions=_DS_EXTENSIONS,
-    platform='Nintendo DS',
+    platform=Platform.NINTENDO_DS,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSHeader,
@@ -1123,7 +1125,7 @@ class NintendoDSi(
     id='nintendo-dsi-decrypted',
     aliases=_DSI_ALIASES,
     file_extensions=_DSI_EXTENSIONS,
-    platform='Nintendo DSi',
+    platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSHeader,
@@ -1159,7 +1161,7 @@ class NintendoDSiDigital(
     id='nintendo-dsi-digital-decrypted',
     aliases=_DSI_DIGITAL_ALIASES,
     file_extensions=_DSI_DIGITAL_EXTENSIONS,
-    platform='Nintendo DSi',
+    platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(
         NDSHeader,
@@ -1196,7 +1198,7 @@ class NintendoDSSuperCard(
     id='nintendo-ds-decrypted-supercard',
     aliases=frozenset({f'{x}-supercard' for x in _DS_ALIASES}),
     file_extensions=_DS_EXTENSIONS,
-    platform='Nintendo DS',
+    platform=Platform.NINTENDO_DS,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSSuperCardHeader,
@@ -1229,7 +1231,7 @@ class NintendoDSiSuperCard(
     id='nintendo-dsi-decrypted-supercard',
     aliases=frozenset({f'{x}-supercard' for x in _DSI_ALIASES}),
     file_extensions=_DSI_EXTENSIONS,
-    platform='Nintendo DSi',
+    platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
         NDSSuperCardHeader,
@@ -1262,7 +1264,7 @@ class NintendoDSiDigitalSuperCard(
     id='nintendo-dsi-digital-decrypted-supercard',
     aliases=frozenset({f'{x}-supercard' for x in _DSI_DIGITAL_ALIASES}),
     file_extensions=_DSI_DIGITAL_EXTENSIONS,
-    platform='Nintendo DSi',
+    platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(
         NDSSuperCardHeader,

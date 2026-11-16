@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
@@ -23,6 +24,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC
@@ -127,7 +129,7 @@ class NeoGeoAESNeoSD(
     id='snk-neo-geo-aes-neosd',
     aliases=frozenset({'neo-geo-aes-neosd', 'neosd', 'snk-neo-geo-mvs-neosd', 'neo-geo-mvs-neosd'}),
     file_extensions=frozenset({'.neo'}),
-    platform='SNK Neo Geo AES',
+    platform=Platform.SNK_NEO_GEO_AES,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=_HEADER_SIZE + 1),
     headers=(NeoSDHeader,),

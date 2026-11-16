@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.formats.amstrad._cpm',
     'frit.core.formats.amstrad._dsk',
     'frit.core.rom.base',
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from ._cpm import CPMGeometry, CPMImage
 from ._dsk import DSK_MAGIC, EDSK_MAGIC, read_dsk
+from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PLATFORM: Final = 'Amstrad CPC'
+PLATFORM: Final = Platform.AMSTRAD_CPC
 
 # Single-sided AMSDOS formats by the record number of the first sector of track 0.
 _FIXED_FORMATS: Final = frozendict({

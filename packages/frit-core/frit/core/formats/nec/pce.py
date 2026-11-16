@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.convert',
     'frit.core.rom.flat',
@@ -37,6 +38,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -51,8 +53,8 @@ if TYPE_CHECKING:
 
     from ...types.file import ROBinary
 
-PCE_PLATFORM: Final = 'NEC PC Engine / TurboGrafx-16'
-SGX_PLATFORM: Final = 'NEC PC Engine SuperGrafx'
+PCE_PLATFORM: Final = Platform.NEC_PC_ENGINE
+SGX_PLATFORM: Final = Platform.NEC_PC_ENGINE_SUPERGRAFX
 
 _COPIER_HEADER_SIZE: Final = 512
 

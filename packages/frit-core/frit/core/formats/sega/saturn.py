@@ -22,10 +22,11 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',
+    'frit.core.formats._platform',
     'frit.core.rom.base',
     'frit.core.rom.cue',
-    'frit.core.rom.hash',
     'frit.core.rom.fs.iso9660',
+    'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
@@ -45,6 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._platform import Platform
 from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
@@ -66,7 +68,7 @@ if TYPE_CHECKING:
     from ...rom.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
-PLATFORM: Final = 'Sega Saturn'
+PLATFORM: Final = Platform.SEGA_SATURN
 
 _HARDWARE_IDENTIFIER: Final = b'SEGA SEGASATURN '
 _SYSTEM_ID_SIZE: Final = 0x100
