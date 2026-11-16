@@ -3,21 +3,35 @@
 
 '''Snapshots of the RetroAchievements games for a console, and preparing them from the web API.
 
-   A snapshot is a zstd-compressed file holding a single minified JSON
-   object with the following fields:
+   A snapshot is a directory named after the numerical ID of the console,
+   holding an `index.json` file and one or more chunk files.
+
+   Each hash of each game is a snapshot entry. Entries are sorted by their
+   hash, treated as a 128-bit unsigned integer, and then by game ID, and
+   split in that order into chunks of at most ENTRIES_PER_FILE entries.
+   Entries with the same hash are kept in the same chunk unless there are
+   more of them than fit in one. Each chunk is stored as zstd-compressed
+   minified JSON in a file named after the lowest hash in it, with the
+   extension `.json.zst`, holding an object with an `entries` field listing
+   the entries, as objects with the `md5` of the hash, its `name`,
+   `labels`, and `patch_url` if known, and the `game`, as an object with
+   the `id`, `title`, `achievements`, `leaderboards`, and `points` of the
+   game, and its `modified` timestamp as reported by RetroAchievements if
+   known.
+
+   The index is a minified JSON object with the following fields:
 
    - `format`: always `frit-ra-json`, and always the first field.
    - `version`: the version of the layout, currently 1.
    - `created`: when the snapshot was created, as an ISO 8601 UTC timestamp.
    - `console`: an object with the `id` and `name` of the console.
-   - `games`: a list of objects with the `id`, `title`, `achievements`,
-     `leaderboards`, and `points` of each game, its `modified` timestamp
-     as reported by RetroAchievements if known, and its `hashes`, as a
-     list of objects with the `md5` of each hash and, if known, its `name`,
-     `labels`, and `patch_url`.
+   - `files`: a list of objects describing the chunks in order, with the
+     `name` of the chunk file, the `first` and `last` hashes in it, and the
+     `count` of entries in it.
 
-   Optional fields that are not known are left out. Snapshots are loaded as
-   ROM databases by frit.dat.formats.ra_json.'''
+   Optional fields that are not known are left out. Games without hashes
+   have no entries, and so are not included in snapshots. Snapshots are
+   loaded as ROM databases by frit.dat.formats.ra_json.'''
 
 from __future__ import annotations
 
@@ -30,8 +44,8 @@ __lazy_modules__: Final = (
     'json',
     'logging',
     'os',
-    'pathlib',
     're',
+    'shutil',
     'tempfile',
     'typing',
 )
@@ -40,11 +54,12 @@ import json
 import logging
 import os
 import re
+import shutil
 
 from compression import zstd
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from tempfile import NamedTemporaryFile
+from tempfile import mkdtemp
 from typing import TYPE_CHECKING
 
 from frit.core.types.format import InvalidFormat
@@ -52,7 +67,7 @@ from frit.core.types.format import InvalidFormat
 from .api import Console, Game, GameHash
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
     from typing import Final, Self
 
@@ -60,15 +75,94 @@ if TYPE_CHECKING:
 
 FORMAT: Final = 'frit-ra-json'
 VERSION: Final = 1
-EXTENSION: Final = '.json.zst'
+INDEX: Final = 'index.json'
+CHUNK_EXTENSION: Final = '.json.zst'
+ENTRIES_PER_FILE: Final = 100
+DUMP_RATE: Final = 1.0
+'''The maximum number of requests per second made by prepare_dump(), which makes at most one request at a time.'''
 
 _LOGGER: Final = logging.getLogger(__name__)
-_UNSAFE: Final = re.compile(r'[\x00-\x1f/\\:*?"<>|]')
+_MD5: Final = re.compile(r'[0-9a-f]{32}')
+_ZSTD_MAGIC: Final = b'\x28\xb5\x2f\xfd'
 
 
 class InvalidSnapshot(InvalidFormat):
     '''Raised when a snapshot does not follow the snapshot layout.'''
     __slots__ = ()
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class SnapshotEntry:
+    '''One hash of a game in a snapshot. `game` holds only that hash.'''
+    game: Game
+    hash: GameHash
+
+    @property
+    def key(self: Self) -> tuple[int, int]:
+        '''The sort key of the entry: its hash as an integer, and then its game ID.'''
+        return int(self.hash.md5, 16), self.game.id
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class IndexFile:
+    '''A chunk file listed in a snapshot index.'''
+    name: str
+    first: str
+    last: str
+    count: int
+
+    def covers(self: Self, md5: str) -> bool:
+        '''Return True if a hash is within the range of hashes in the chunk.'''
+        return int(self.first, 16) <= int(md5, 16) <= int(self.last, 16)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class SnapshotIndex:
+    '''The index of a snapshot.'''
+    console: Console
+    created: str
+    files: tuple[IndexFile, ...]
+
+    @property
+    def count(self: Self) -> int:
+        '''The total number of entries in the snapshot.'''
+        return sum(file.count for file in self.files)
+
+    def files_for(self: Self, md5: str) -> tuple[int, ...]:
+        '''Return the indexes of the chunk files that may hold entries for a hash.'''
+        if not _MD5.fullmatch(md5):
+            return ()
+
+        return tuple(i for i, file in enumerate(self.files) if file.covers(md5))
+
+    def to_json(self: Self) -> bytes:
+        return _dump({
+            'format': FORMAT,
+            'version': VERSION,
+            'created': self.created,
+            'console': {'id': self.console.id, 'name': self.console.name},
+            'files': [{'name': f.name, 'first': f.first, 'last': f.last, 'count': f.count} for f in self.files],
+        })
+
+    @classmethod
+    def from_json(cls: type[SnapshotIndex], data: bytes) -> SnapshotIndex:
+        '''Decode an index, raising InvalidSnapshot if it does not follow the layout.'''
+        value = _object(_load(data), 'index')
+
+        if value.get('format') != FORMAT:
+            raise InvalidSnapshot(f'Not a {FORMAT} snapshot index')
+
+        if value.get('version') != VERSION:
+            raise InvalidSnapshot(f'Unsupported snapshot version {value.get("version")!r}')
+
+        console = _object(value.get('console'), 'console')
+        files = tuple(_index_file(_object(item, 'file')) for item in _list(value.get('files'), 'files'))
+
+        return cls(
+            console=Console(id=_typed(console, 'id', int), name=_typed(console, 'name', str)),
+            created=_typed(value, 'created', str),
+            files=files,
+        )
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -78,81 +172,31 @@ class Snapshot:
     created: str
     games: tuple[Game, ...]
 
-    def to_json(self: Self) -> bytes:
-        '''Encode the snapshot as minified JSON.'''
-        return json.dumps({
-            'format': FORMAT,
-            'version': VERSION,
-            'created': self.created,
-            'console': {'id': self.console.id, 'name': self.console.name},
-            'games': [_encode_game(game) for game in self.games],
-        }, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    def entries(self: Self) -> tuple[SnapshotEntry, ...]:
+        '''The entries of the snapshot, in sorted order.
 
-    def to_bytes(self: Self) -> bytes:
-        '''Encode the snapshot as zstd-compressed minified JSON, as stored in snapshot files.'''
-        return zstd.compress(self.to_json())
+           Hashes that are not valid MD5 hashes are left out with a warning.'''
+        entries = []
 
-    @classmethod
-    def from_json(cls: type[Snapshot], data: bytes) -> Snapshot:
-        '''Decode a snapshot from uncompressed JSON, raising InvalidSnapshot if it does not follow the layout.'''
-        try:
-            value = json.loads(data)
-        except ValueError as exc:
-            raise InvalidSnapshot(f'Invalid JSON: {exc}') from exc
+        for game in self.games:
+            for game_hash in game.hashes:
+                if _MD5.fullmatch(game_hash.md5):
+                    entries.append(SnapshotEntry(game=replace(game, hashes=(game_hash,)), hash=game_hash))
+                else:
+                    _LOGGER.warning(f'Leaving invalid hash {game_hash.md5!r} of game {game.id} out of the snapshot')
 
-        if not isinstance(value, dict) or value.get('format') != FORMAT:
-            raise InvalidSnapshot(f'Not a {FORMAT} snapshot')
-
-        if value.get('version') != VERSION:
-            raise InvalidSnapshot(f'Unsupported snapshot version {value.get("version")!r}')
-
-        console = _object(value.get('console'), 'console')
-        console_id = _typed(console, 'id', int)
-
-        return cls(
-            console=Console(id=console_id, name=_typed(console, 'name', str)),
-            created=_typed(value, 'created', str),
-            games=tuple(_decode_game(_object(game, 'game'), console_id) for game in _list(value.get('games'), 'games')),
-        )
-
-    @classmethod
-    def from_bytes(cls: type[Snapshot], data: bytes) -> Snapshot:
-        '''Decode a snapshot from zstd-compressed JSON, raising InvalidSnapshot if it is not valid.'''
-        try:
-            return cls.from_json(zstd.decompress(data))
-        except zstd.ZstdError as exc:
-            raise InvalidSnapshot(f'Invalid zstd data: {exc}') from exc
+        return tuple(sorted(entries, key=lambda entry: entry.key))
 
 
-def _encode_game(game: Game) -> dict[str, object]:
-    ret: dict[str, object] = {
-        'id': game.id,
-        'title': game.title,
-        'achievements': game.achievements,
-        'leaderboards': game.leaderboards,
-        'points': game.points,
-    }
-
-    if game.modified is not None:
-        ret['modified'] = game.modified
-
-    ret['hashes'] = [_encode_hash(game_hash) for game_hash in game.hashes]
-    return ret
+def _dump(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
-def _encode_hash(game_hash: GameHash) -> dict[str, object]:
-    ret: dict[str, object] = {'md5': game_hash.md5}
-
-    if game_hash.name is not None:
-        ret['name'] = game_hash.name
-
-    if game_hash.labels:
-        ret['labels'] = list(game_hash.labels)
-
-    if game_hash.patch_url is not None:
-        ret['patch_url'] = game_hash.patch_url
-
-    return ret
+def _load(data: bytes) -> object:
+    try:
+        return json.loads(data)
+    except ValueError as exc:
+        raise InvalidSnapshot(f'Invalid JSON: {exc}') from exc
 
 
 def _object(value: object, what: str) -> Mapping[str, object]:
@@ -187,36 +231,175 @@ def _optional_str(data: Mapping[str, object], key: str) -> str | None:
     return value
 
 
-def _decode_game(data: Mapping[str, object], console_id: int) -> Game:
-    return Game(
-        id=_typed(data, 'id', int),
-        title=_typed(data, 'title', str),
-        console_id=console_id,
-        achievements=_typed(data, 'achievements', int),
-        leaderboards=_typed(data, 'leaderboards', int),
-        points=_typed(data, 'points', int),
-        modified=_optional_str(data, 'modified'),
-        hashes=tuple(_decode_hash(_object(item, 'hash')) for item in _list(data.get('hashes'), 'hashes')),
-    )
+def _md5(data: Mapping[str, object], key: str) -> str:
+    value = _typed(data, key, str).lower()
+
+    if not _MD5.fullmatch(value):
+        raise InvalidSnapshot(f'Invalid {key} in snapshot: {value!r}')
+
+    return value
 
 
-def _decode_hash(data: Mapping[str, object]) -> GameHash:
+def _index_file(data: Mapping[str, object]) -> IndexFile:
+    file = IndexFile(name=_typed(data, 'name', str), first=_md5(data, 'first'), last=_md5(data, 'last'), count=_typed(data, 'count', int))
+
+    if '/' in file.name or '\\' in file.name or file.name in ('', '.', '..'):
+        raise InvalidSnapshot(f'Invalid chunk file name {file.name!r} in snapshot')
+
+    return file
+
+
+def _encode_entry(entry: SnapshotEntry) -> dict[str, object]:
+    ret: dict[str, object] = {'md5': entry.hash.md5}
+
+    if entry.hash.name is not None:
+        ret['name'] = entry.hash.name
+
+    if entry.hash.labels:
+        ret['labels'] = list(entry.hash.labels)
+
+    if entry.hash.patch_url is not None:
+        ret['patch_url'] = entry.hash.patch_url
+
+    game: dict[str, object] = {
+        'id': entry.game.id,
+        'title': entry.game.title,
+        'achievements': entry.game.achievements,
+        'leaderboards': entry.game.leaderboards,
+        'points': entry.game.points,
+    }
+
+    if entry.game.modified is not None:
+        game['modified'] = entry.game.modified
+
+    ret['game'] = game
+    return ret
+
+
+def _decode_entry(data: Mapping[str, object], console_id: int) -> SnapshotEntry:
     labels = _list(data.get('labels', []), 'labels')
 
     if not all(isinstance(label, str) for label in labels):
         raise InvalidSnapshot('Invalid labels in snapshot')
 
-    return GameHash(
-        md5=_typed(data, 'md5', str).lower(),
+    game_hash = GameHash(
+        md5=_md5(data, 'md5'),
         name=_optional_str(data, 'name'),
         labels=tuple(str(label) for label in labels),
         patch_url=_optional_str(data, 'patch_url'),
     )
+    game = _object(data.get('game'), 'game')
+
+    return SnapshotEntry(
+        game=Game(
+            id=_typed(game, 'id', int),
+            title=_typed(game, 'title', str),
+            console_id=console_id,
+            achievements=_typed(game, 'achievements', int),
+            leaderboards=_typed(game, 'leaderboards', int),
+            points=_typed(game, 'points', int),
+            modified=_optional_str(game, 'modified'),
+            hashes=(game_hash,),
+        ),
+        hash=game_hash,
+    )
 
 
-def snapshot_name(console: Console) -> str:
-    '''Return the file name of the snapshot for a console: its zero-padded ID and its name, with characters unsafe for file names replaced.'''
-    return f'{console.id:03} - {_UNSAFE.sub("_", console.name)}{EXTENSION}'
+def encode_chunk(entries: Sequence[SnapshotEntry]) -> bytes:
+    '''Encode the entries of a chunk as zstd-compressed minified JSON.'''
+    return zstd.compress(_dump({'entries': [_encode_entry(entry) for entry in entries]}))
+
+
+def decode_chunk(data: bytes, console_id: int) -> tuple[SnapshotEntry, ...]:
+    '''Decode the entries of a chunk for a console, compressed or not, raising InvalidSnapshot if it does not follow the layout.'''
+    if data.startswith(_ZSTD_MAGIC):
+        try:
+            data = zstd.decompress(data)
+        except zstd.ZstdError as exc:
+            raise InvalidSnapshot(f'Invalid zstd data: {exc}') from exc
+
+    value = _object(_load(data), 'chunk')
+
+    return tuple(_decode_entry(_object(item, 'entry'), console_id) for item in _list(value.get('entries'), 'entries'))
+
+
+def chunk_entries(entries: Sequence[SnapshotEntry]) -> tuple[tuple[SnapshotEntry, ...], ...]:
+    '''Split sorted entries into chunks, as described for the module.'''
+    chunks: list[list[SnapshotEntry]] = [[]]
+    position = 0
+
+    while position < len(entries):
+        md5 = entries[position].hash.md5
+        end = position
+
+        while end < len(entries) and entries[end].hash.md5 == md5:
+            end += 1
+
+        group = list(entries[position:end])
+
+        if chunks[-1] and len(chunks[-1]) + len(group) > ENTRIES_PER_FILE:
+            chunks.append([])
+
+        while len(group) > ENTRIES_PER_FILE - len(chunks[-1]):
+            space = ENTRIES_PER_FILE - len(chunks[-1])
+            chunks[-1].extend(group[:space])
+            group = group[space:]
+            chunks.append([])
+
+        chunks[-1].extend(group)
+        position = end
+
+    return tuple(tuple(chunk) for chunk in chunks if chunk)
+
+
+def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
+    '''Write a snapshot to its directory under `root`, replacing any existing snapshot for the console.
+
+       The snapshot is written to a temporary directory under `root` first,
+       and then moved into place, so that an existing snapshot is never
+       left partially written. Returns the path of the snapshot directory.'''
+    target = root / str(snapshot.console.id)
+    staging = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.new.')
+
+    try:
+        files = []
+
+        for chunk in chunk_entries(snapshot.entries()):
+            name = f'{chunk[0].hash.md5}{CHUNK_EXTENSION}'
+            (root / staging / name).write_bytes(encode_chunk(chunk))
+            files.append(IndexFile(name=name, first=chunk[0].hash.md5, last=chunk[-1].hash.md5, count=len(chunk)))
+
+        index = SnapshotIndex(console=snapshot.console, created=snapshot.created, files=tuple(files))
+        (root / staging / INDEX).write_bytes(index.to_json())
+
+        if target.exists():
+            old = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.old.')
+            os.replace(target, os.path.join(old, 'snapshot'))
+            os.replace(staging, target)
+            shutil.rmtree(old)
+        else:
+            os.replace(staging, target)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    return target
+
+
+def read_snapshot(directory: Path) -> Snapshot:
+    '''Read a whole snapshot from its directory.
+
+       Games are listed in the order their first entries appear, with
+       their hashes in the order of their entries.'''
+    index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
+    games: dict[int, Game] = {}
+
+    for file in index.files:
+        for entry in decode_chunk((directory / file.name).read_bytes(), index.console.id):
+            existing = games.get(entry.game.id)
+            games[entry.game.id] = entry.game if existing is None else replace(existing, hashes=existing.hashes + entry.game.hashes)
+
+    return Snapshot(console=index.console, created=index.created, games=tuple(games.values()))
 
 
 def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]) -> tuple[GameHash, ...]:
@@ -229,37 +412,18 @@ def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]
     return merged + tuple(by_md5.values())
 
 
-def write_snapshot(snapshot: Snapshot, directory: Path) -> Path:
-    '''Write a snapshot to its file in a directory, replacing any existing snapshot for the console.
-
-       The file is written to a temporary file in the directory first, and
-       then moved into place, so that an existing snapshot is never left
-       partially written.'''
-    path = directory / snapshot_name(snapshot.console)
-
-    with NamedTemporaryFile(dir=directory, prefix='.', suffix=EXTENSION, delete=False) as output:
-        try:
-            output.write(snapshot.to_bytes())
-        except BaseException:
-            os.unlink(output.name)
-            raise
-
-    os.replace(output.name, path)
-    return path
-
-
 def prepare_dump(
     client: RetroAchievementsClient,
-    directory: Path,
+    root: Path,
     /, *,
     consoles: Iterable[int] | None = None,
     achievements_only: bool = False,
     hash_details: bool = False,
     created: datetime | None = None,
 ) -> tuple[Path, ...]:
-    '''Prepare a dump of RetroAchievements game data from the web API, as one snapshot file per console.
+    '''Prepare a dump of RetroAchievements game data from the web API, as one snapshot directory per console.
 
-       Snapshots are written to `directory`, which is created if needed, for
+       Snapshots are written under `root`, which is created if needed, for
        the consoles with the IDs in `consoles`, or for every game system if
        `consoles` is None. Only games with achievements are included if
        `achievements_only` is True.
@@ -267,15 +431,18 @@ def prepare_dump(
        If `hash_details` is True, the details of the hashes of every game
        with hashes, including whether they require a patch, are also
        requested. This makes one additional request per game, so it is
-       much slower and should be used sparingly.
+       much slower.
 
-       `created` is recorded as the time the snapshots were created, and
-       defaults to the current time. Returns the paths of the snapshots
-       written, in the order of the consoles.'''
+       Requests are made at most DUMP_RATE times per second, one at a time,
+       in addition to any limits of `client`. `created` is recorded as the
+       time the snapshots were created, and defaults to the current time.
+       Returns the paths of the snapshot directories written, in the order
+       of the consoles.'''
+    client = client.limited(DUMP_RATE, 1)
     timestamp = (created or datetime.now(UTC)).astimezone(UTC).isoformat(timespec='seconds')
     known = {console.id: console for console in client.consoles(game_systems_only=consoles is None)}
     selected = tuple(known.values()) if consoles is None else tuple(known.get(i) or Console(id=i, name=f'Console {i}') for i in consoles)
-    directory.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     paths = []
 
     for console in selected:
@@ -288,18 +455,27 @@ def prepare_dump(
                 for game in games
             )
 
-        paths.append(write_snapshot(Snapshot(console=console, created=timestamp, games=games), directory))
+        paths.append(write_snapshot(Snapshot(console=console, created=timestamp, games=games), root))
 
     return tuple(paths)
 
 
 __all__: Final = (
-    'EXTENSION',
+    'CHUNK_EXTENSION',
+    'DUMP_RATE',
+    'ENTRIES_PER_FILE',
     'FORMAT',
+    'INDEX',
     'VERSION',
+    'IndexFile',
     'InvalidSnapshot',
     'Snapshot',
+    'SnapshotEntry',
+    'SnapshotIndex',
+    'chunk_entries',
+    'decode_chunk',
+    'encode_chunk',
     'prepare_dump',
-    'snapshot_name',
+    'read_snapshot',
     'write_snapshot',
 )

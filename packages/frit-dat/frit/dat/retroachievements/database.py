@@ -104,7 +104,8 @@ class RetroAchievementsDatabase(ROMDatabase):
 
        Subclasses must implement `console` and `_games`, and may override
        _hash_details() to provide details of hashes that the games do not
-       include.'''
+       include. Subclasses whose entries do not correspond one to one with
+       `_games` must override _game_for().'''
     __slots__ = ()
 
     @property
@@ -145,14 +146,25 @@ class RetroAchievementsDatabase(ROMDatabase):
            The default implementation returns the hash as recorded for the game.'''
         return next(game_hash for game_hash in game.hashes if game_hash.md5 == md5)
 
+    def _game_for(self: Self, index: int) -> Game:
+        '''Return the game of the entry at an index.
+
+           The default implementation returns the game at the same index in `_games`.'''
+        return self._games[index]
+
+    def _for_console(self: Self, subject: MatchSubject) -> bool:
+        '''Return True if the platform of a ROM maps to the console of the database.'''
+        return console_id(subject.rom.META.platform) == self.console.id
+
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
-        if console_id(subject.rom.META.platform) != self.console.id:
+        if not self._for_console(subject):
             return ()
 
-        return tuple(map(self.__with_details, super().match_subject(subject, minimum=minimum)))
+        return tuple(map(self._with_details, super().match_subject(subject, minimum=minimum)))
 
-    def __with_details(self: Self, match: DatabaseMatch) -> DatabaseMatch:
-        game = self._games[match.index]
+    def _with_details(self: Self, match: DatabaseMatch) -> DatabaseMatch:
+        '''Set the support and details of a match, as described for the class.'''
+        game = self._game_for(match.index)
         md5 = next((item.item.hashes[HASH] for item in match.items if HASH in item.item.hashes), None)
         game_hash = None if md5 is None else self._hash_details(game, md5)
         details: dict[str, InfoProp] = {

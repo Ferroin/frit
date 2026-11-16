@@ -13,6 +13,7 @@ __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',
     'frit.dat.collection',
+    'frit.dat.formats',
     'frit.dat.formats.ra_json',
     'frit.dat.match',
     'frit.dat.registry',
@@ -20,43 +21,77 @@ __lazy_modules__: Final = (
     'frit.dat.retroachievements.snapshot',
     'frit.dat.types',
     'hashlib',
+    'io',
     'pytest',
     'shutil',
     'typing',
+    'zipfile',
 )
 
 import hashlib
 
+from io import BytesIO
 from shutil import copyfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+from zipfile import ZipFile
 
 import pytest
 
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch, InvalidFormat
 from frit.dat.collection import DatabaseCollection
+from frit.dat.formats import ra_json
 from frit.dat.formats.ra_json import RetroAchievementsSnapshot
-from frit.dat.match import MatchKind
+from frit.dat.match import MatchKind, MatchSubject
 from frit.dat.registry import DATABASE_REGISTRY
 from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+from frit.dat.retroachievements.snapshot import INDEX, Snapshot, encode_chunk, write_snapshot
 from frit.dat.types import SupportStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from pathlib import Path
     from typing import Final
 
+    from frit.core.file import FileObjectInfo
+    from frit.core.rom.base import ROM
 
-def _snapshot(md5: str = 'aa') -> Snapshot:
+CONSOLE: Final = Console(id=11, name='Master System')
+
+
+def _snapshot(md5: str = 'a' * 32, filler: int = 150) -> Snapshot:
+    games = tuple(Game(id=100 + i, title=f'Filler {i}', console_id=11, hashes=(GameHash(md5=f'{i * 2:032x}'),)) for i in range(filler))
+
     return Snapshot(
-        console=Console(id=11, name='Master System'),
+        console=CONSOLE,
         created='2026-01-01T00:00:00+00:00',
         games=(
-            Game(id=1, title='Game', console_id=11, achievements=2, hashes=(GameHash(md5=md5, name='Game.sms'),)),
+            *games,
+            Game(id=1, title='Game', console_id=11, achievements=2, hashes=(GameHash(md5=md5, name='Game.sms'), GameHash(md5='f' * 32))),
             Game(id=2, title='Patched', console_id=11, achievements=2, hashes=(GameHash(md5=md5, patch_url='https://example.invalid/p.zip'),)),
         ),
     )
+
+
+def _rom(get_test_data: Callable[[str], Path], tmp_path: Path) -> tuple[SMSModern, str]:
+    rom_path = tmp_path / 'game.sms'
+    copyfile(get_test_data('synthetic.sms'), rom_path)
+    return SMSModern(rom_path), hashlib.md5(rom_path.read_bytes(), usedforsecurity=False).hexdigest()
+
+
+class _Reads:
+    '''Records the chunk files read by snapshots.'''
+    __slots__ = ('names',)
+
+    def __init__(self: _Reads, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.names: list[str] = []
+        original = ra_json.open_file
+
+        def recording(path: Path, /, *, skip_container_formats: Collection[str] = ()) -> FileObjectInfo:
+            self.names.append(path.name)
+            return original(path, skip_container_formats=skip_container_formats)
+
+        monkeypatch.setattr(ra_json, 'open_file', recording)
 
 
 def test_metadata() -> None:
@@ -66,60 +101,136 @@ def test_metadata() -> None:
     assert DATABASE_REGISTRY['frit-ra-json'] is RetroAchievementsSnapshot
 
 
-def test_load(tmp_path: Path) -> None:
-    '''Compressed snapshot files MUST load as databases of the games of the console.'''
-    path = write_snapshot(_snapshot(), tmp_path)
-    database = RetroAchievementsSnapshot(path)
+def test_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Snapshots MUST load from their index, reading each chunk only when its entries are first needed.'''
+    directory = write_snapshot(_snapshot(), tmp_path)
+    reads = _Reads(monkeypatch)
+    database = RetroAchievementsSnapshot(directory / INDEX)
+    names = [file.name for file in database.snapshot_index.files]
 
-    assert database.snapshot == _snapshot()
-    assert database.console == Console(id=11, name='Master System')
+    assert reads.names == []
+    assert database.console == CONSOLE
     assert database.name == 'RetroAchievements - Master System'
     assert database.metadata.date == '2026-01-01T00:00:00+00:00'
     assert database.metadata.extra == {'console_id': 11, 'created': '2026-01-01T00:00:00+00:00'}
-    assert database.games == _snapshot().games
-    assert [entry.name for entry in database] == ['Game', 'Patched']
-    assert database[0].identifiers == {'game_id': '1'}
+    assert len(database) == 153
+    assert len(names) == 2
+    assert reads.names == []
+
+    assert database[0].name == 'Filler 0'
+    assert reads.names == [names[0]]
+    assert database[-1].name == 'Game'
+    assert database[-1].items[0].hashes == {'retroachievements_hash': 'f' * 32}
+    assert reads.names == names
+    assert [entry.name for entry in database[150:]] == ['Game', 'Patched', 'Game']
+    assert [entry.name for entry in database][:2] == ['Filler 0', 'Filler 1']
+    assert reads.names == names
+
+    with pytest.raises(IndexError):
+        database[153]
+
+    games = database.games
+    assert len(games) == 152
+    assert games[-2].hashes == (GameHash(md5='a' * 32, name='Game.sms'), GameHash(md5='f' * 32))
+    assert database.entries_named('Patched')[0].identifiers == {'game_id': '2'}
 
 
 def test_detection(tmp_path: Path) -> None:
-    '''Snapshots MUST be detected by their format field, compressed or not.'''
-    compressed = write_snapshot(_snapshot(), tmp_path)
-    plain = tmp_path / 'plain.json'
-    plain.write_bytes(_snapshot().to_json())
+    '''Snapshot indexes MUST be detected by their format field, and chunk files MUST NOT be detected.'''
+    directory = write_snapshot(_snapshot(), tmp_path)
+    renamed = tmp_path / 'index.bin'
+    renamed.write_bytes((directory / INDEX).read_bytes())
     other = tmp_path / 'other.json'
     other.write_text('{"format":"something else"}')
-    renamed = tmp_path / 'snapshot.bin'
-    renamed.write_bytes(_snapshot().to_json())
 
-    assert RetroAchievementsSnapshot.file_match(compressed) is FormatMatch.FULL_MATCH
-    assert RetroAchievementsSnapshot.file_match(plain) is FormatMatch.FULL_MATCH
+    assert RetroAchievementsSnapshot.file_match(directory / INDEX) is FormatMatch.FULL_MATCH
     assert RetroAchievementsSnapshot.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
     assert RetroAchievementsSnapshot.file_match(other) is FormatMatch.BAD_STRUCTURE
 
+    for chunk in directory.glob('*.json.zst'):
+        assert DATABASE_REGISTRY.best_format(chunk) is None
+
 
 def test_invalid(tmp_path: Path) -> None:
-    '''Snapshot files that do not follow the layout MUST be rejected when loaded.'''
-    path = tmp_path / 'bad.json'
+    '''Invalid indexes MUST be rejected when loaded, and chunks not matching the index when read.'''
+    path = tmp_path / 'index.json'
     path.write_text('{"format":"frit-ra-json","version":2}')
 
     with pytest.raises(InvalidFormat):
         RetroAchievementsSnapshot(path)
 
+    directory = write_snapshot(_snapshot(filler=0), tmp_path)
+    chunk = next(directory.glob('*.json.zst'))
+    chunk.write_bytes(encode_chunk(_snapshot(filler=0).entries()[:1]))
 
-def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
-    '''ROMs MUST match the games in scanned snapshots by their RetroAchievements hash.'''
-    rom_path = tmp_path / 'game.sms'
-    copyfile(get_test_data('synthetic.sms'), rom_path)
-    snapshots = tmp_path / 'ra'
-    snapshots.mkdir()
-    write_snapshot(_snapshot(hashlib.md5(rom_path.read_bytes(), usedforsecurity=False).hexdigest()), snapshots)
-    collection = DatabaseCollection.scan(snapshots)
-    matches = collection.match(SMSModern(rom_path))
+    with pytest.raises(InvalidFormat):
+        len(RetroAchievementsSnapshot(directory / INDEX)[0].items)
+
+
+def test_match(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROMs MUST match scanned snapshots by their RetroAchievements hash, reading only the chunks that may hold it.'''
+    rom, md5 = _rom(get_test_data, tmp_path)
+    root = tmp_path / 'ra'
+    root.mkdir()
+    write_snapshot(_snapshot(md5), root)
+    collection = DatabaseCollection.scan(root)
+    reads = _Reads(monkeypatch)
+    database = collection[0]
+    assert isinstance(database, RetroAchievementsSnapshot)
+    expected = [file.name for file in database.snapshot_index.files if file.covers(md5)]
+
+    matches = collection.match(rom)
 
     assert [type(database) for database in collection] == [RetroAchievementsSnapshot]
-    assert [(m.entry.name, m.kind, m.support) for m in matches] == [
-        ('Game', MatchKind.IDENTIFIER, SupportStatus.SUPPORTED),
-        ('Patched', MatchKind.IDENTIFIER, SupportStatus.UNSUPPORTED),
+    assert [(m.entry.name, m.kind, m.support, m.index) for m in matches] == [
+        ('Game', MatchKind.IDENTIFIER, SupportStatus.SUPPORTED, matches[0].index),
+        ('Patched', MatchKind.IDENTIFIER, SupportStatus.UNSUPPORTED, matches[0].index + 1),
     ]
+    assert database[matches[0].index].name == 'Game'
     assert matches[0].details['hash_name'] == 'Game.sms'
     assert matches[1].details['patch_required'] is True
+    assert matches[0].identifiers == frozenset({'retroachievements_hash'})
+    assert reads.names == expected
+    assert len(expected) == 1
+    assert collection.match(rom, minimum=MatchKind.PARTIAL) == ()
+    assert [(m.entry.name, m.kind) for m in collection.match(rom, minimum=MatchKind.NAME)] == [
+        ('Game', MatchKind.IDENTIFIER),
+        ('Patched', MatchKind.IDENTIFIER),
+        ('Game', MatchKind.NAME),
+    ]
+    assert database._load_entries(BytesIO()) == database._entries
+
+
+def test_match_without_hash(tmp_path: Path) -> None:
+    '''ROMs without a usable hash, or for another console, MUST NOT match.'''
+    directory = write_snapshot(_snapshot(), tmp_path)
+    database = RetroAchievementsSnapshot(directory / INDEX)
+
+    class FakeROM:
+        __slots__ = ()
+        path = tmp_path / 'game.sms'
+        serial = None
+        hashes = {'retroachievements_hash': 'Not Supported', 'libretro_crc': ''}
+        match_views = ()
+        match_unreproducible: frozenset[str] = frozenset()
+
+        class META:
+            platform = 'Sega Master System / Mark III'
+
+    assert database.match_subject(MatchSubject(cast('ROM', FakeROM()))) == ()
+
+
+def test_archive(tmp_path: Path) -> None:
+    '''Snapshots MUST load from archives, reading their chunks from the same archive.'''
+    directory = write_snapshot(_snapshot(), tmp_path)
+    archive = tmp_path / 'ra.zip'
+
+    with ZipFile(archive, 'w') as output:
+        for path in directory.iterdir():
+            output.write(path, f'11/{path.name}')
+
+    collection = DatabaseCollection.scan(archive)
+
+    assert len(collection) == 1
+    assert len(collection[0]) == 153
+    assert collection[0][-1].name == 'Game'

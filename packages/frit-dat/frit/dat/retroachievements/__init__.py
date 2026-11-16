@@ -7,8 +7,8 @@
    the RetroAchievements console their platform maps to, as given by
    frit.dat.retroachievements.consoles.CONSOLE_IDS. Games are read either
    live from the RetroAchievements web API with RetroAchievementsLive, or
-   from snapshot files prepared from the API with prepare_dump(), which are
-   loaded as frit.dat.formats.ra_json.RetroAchievementsSnapshot databases.'''
+   from snapshot directories prepared from the API with prepare_dump(), which are
+   loaded from their index files as frit.dat.formats.ra_json.RetroAchievementsSnapshot databases.'''
 
 from __future__ import annotations
 
@@ -22,10 +22,10 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from .api import Console, Game, GameHash, RetroAchievementsClient, RetroAchievementsError
+from .api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
 from .consoles import CONSOLE_IDS, console_id
 from .database import RetroAchievementsDatabase, RetroAchievementsLive
-from .snapshot import Snapshot, prepare_dump
+from .snapshot import Snapshot, prepare_dump, read_snapshot, write_snapshot
 
 if TYPE_CHECKING:
     from typing import Final
@@ -35,6 +35,7 @@ __all__: Final = (
     'Console',
     'Game',
     'GameHash',
+    'RateLimiter',
     'RetroAchievementsClient',
     'RetroAchievementsDatabase',
     'RetroAchievementsError',
@@ -42,4 +43,6 @@ __all__: Final = (
     'Snapshot',
     'console_id',
     'prepare_dump',
+    'read_snapshot',
+    'write_snapshot',
 )
