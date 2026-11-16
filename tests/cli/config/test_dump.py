@@ -85,13 +85,14 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
 def test_dump_config_file(name: str, load: Callable[[str], object], config_home: Path) -> None:
     '''Values from the configuration file MUST be dumped.'''
     (config_home / 'config.yaml').write_text(
-        'version: 0\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
+        'version: 0\ndats: dats\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
         'keys:\n  wii-common-key: 00112233445566778899aabbccddeeff\ncli:\n  autopatch: false\n',
     )
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'dats': str(config_home / 'dats'),
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,

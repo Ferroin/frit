@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 def test_defaults() -> None:
     '''Only the version MUST be required, and logging MUST be disabled by default.'''
     config = Config.model_validate({'version': 0})
+    assert config.dats is None
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
     assert config.keys == KeysConfig()
@@ -55,6 +56,9 @@ def test_invalid_version(data: dict[str, object]) -> None:
 
 @pytest.mark.parametrize('data', (
     {'version': 0, 'unknown': 1},
+    {'version': 0, 'dats': 123},
+    {'version': 0, 'dats': True},
+    {'version': 0, 'dats': []},
     {'version': 0, 'logging': {'unknown': 1}},
     {'version': 0, 'logging': {'level': 'VERBOSE'}},
     {'version': 0, 'logging': {'level': 10}},
@@ -117,6 +121,31 @@ def test_file_none_with_context(tmp_path: Path) -> None:
     '''An explicit null log file MUST remain unset when a base directory is given.'''
     config = Config.model_validate({'version': 0, 'logging': {'file': None}}, context={BASE_DIR_KEY: tmp_path})
     assert config.logging.file is None
+
+
+def test_dats_without_context() -> None:
+    '''DAT paths MUST be left unchanged when no base directory is given.'''
+    config = Config.model_validate({'version': 0, 'dats': 'dats'})
+    assert config.dats == Path('dats')
+
+
+def test_dats_relative(tmp_path: Path) -> None:
+    '''Relative DAT paths MUST be resolved against the base directory.'''
+    config = Config.model_validate({'version': 0, 'dats': 'dats'}, context={BASE_DIR_KEY: tmp_path})
+    assert config.dats == tmp_path / 'dats'
+
+
+def test_dats_absolute(tmp_path: Path) -> None:
+    '''Absolute DAT paths MUST NOT be changed by the base directory.'''
+    dats_dir = tmp_path / 'dats'
+    config = Config.model_validate({'version': 0, 'dats': str(dats_dir)}, context={BASE_DIR_KEY: Path('/elsewhere')})
+    assert config.dats == dats_dir
+
+
+def test_dats_none_with_context(tmp_path: Path) -> None:
+    '''An explicit null DAT path MUST remain unset when a base directory is given.'''
+    config = Config.model_validate({'version': 0, 'dats': None}, context={BASE_DIR_KEY: tmp_path})
+    assert config.dats is None
 
 
 def test_frozen() -> None:

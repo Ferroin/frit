@@ -49,6 +49,14 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra='forbid', frozen=True, serialize_by_alias=True)
 
 
+def _resolve_path(value: Path | None, info: ValidationInfo) -> Path | None:
+    '''Resolve a relative path against `BASE_DIR_KEY` in the validation context when both are present.'''
+    base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None
+    if value is None or base_dir is None:
+        return value
+    return Path(base_dir) / value
+
+
 class LoggingConfig(_Model):
     '''Logging configuration, corresponding to the `--log-file` and `--log-level` CLI options.'''
 
@@ -61,10 +69,7 @@ class LoggingConfig(_Model):
     @field_validator('file', mode='after')
     @classmethod
     def _resolve_file(cls: type[LoggingConfig], value: Path | None, info: ValidationInfo) -> Path | None:
-        base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None
-        if value is None or base_dir is None:
-            return value
-        return Path(base_dir) / value
+        return _resolve_path(value, info)
 
     @field_validator('level', mode='before')
     @classmethod
@@ -277,12 +282,20 @@ class Config(_Model):
     '''Top-level frit configuration.'''
 
     version: Literal[0]
+    #: Default location to load DAT files from, or `None` if unset.
+    #: Relative paths are resolved against the directory containing the configuration file.
+    dats: Path | None = None
     logging: LoggingConfig = LoggingConfig()
     exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
     limits: LimitsConfig = LimitsConfig()
     keys: KeysConfig = KeysConfig()
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
+
+    @field_validator('dats', mode='after')
+    @classmethod
+    def _resolve_dats(cls: type[Config], value: Path | None, info: ValidationInfo) -> Path | None:
+        return _resolve_path(value, info)
 
     @field_validator('version', mode='before')
     @classmethod
