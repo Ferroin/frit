@@ -48,6 +48,16 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
 
 #: Dumped value of the `exclude-formats` key when no formats are excluded.
 NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': []}
+DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
+    'patch': {
+        'max-patch-size': 1 << 30,
+        'max-decoded-size': 1 << 30,
+        'max-output-size': 8 << 30,
+        'max-normalization-size': 64 << 20,
+        'max-records': 1_000_000,
+        'max-metadata-size': 1 << 20,
+    },
+}
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +71,13 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     '''The default configuration MUST be dumped without unset values.'''
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}, 'exclude-formats': NO_EXCLUDES, 'cli': {'autopatch': True}}
+    assert load(result.stdout) == {
+        'version': 0,
+        'logging': {'level': 'NONE'},
+        'exclude-formats': NO_EXCLUDES,
+        'limits': DEFAULT_LIMITS_DUMP,
+        'cli': {'autopatch': True},
+    }
 
 
 @pytest.mark.parametrize(('name', 'load'), LOADERS)
@@ -76,6 +92,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'version': 0,
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': []},
+        'limits': DEFAULT_LIMITS_DUMP,
         'cli': {'autopatch': False},
     }
 
@@ -90,6 +107,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'version': 0,
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
+        'limits': DEFAULT_LIMITS_DUMP,
         'cli': {'autopatch': True},
     }
 
@@ -131,7 +149,13 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     '''Dump commands invoked without the top-level group MUST dump the default configuration.'''
     result = CliRunner().invoke(DUMP, (name,))
     assert result.exit_code == 0, result.output
-    assert load(result.stdout) == {'version': 0, 'logging': {'level': 'NONE'}, 'exclude-formats': NO_EXCLUDES, 'cli': {'autopatch': True}}
+    assert load(result.stdout) == {
+        'version': 0,
+        'logging': {'level': 'NONE'},
+        'exclude-formats': NO_EXCLUDES,
+        'limits': DEFAULT_LIMITS_DUMP,
+        'cli': {'autopatch': True},
+    }
 
 
 def test_groups() -> None:

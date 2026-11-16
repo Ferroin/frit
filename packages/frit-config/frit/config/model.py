@@ -9,26 +9,33 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'decimal',
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.registry',
+    'frit.core.types.frozen',
     'pathlib',
     'pydantic',
+    're',
     'typing',
 )
 
+import re
+
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, field_validator
 
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
-from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+from frit.core.file.patch import DEFAULT_LIMITS, REGISTRY as PATCH_REGISTRY, PatchLimits
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import Final
+    from typing import Final, Self
 
 type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 
@@ -105,6 +112,114 @@ class ExcludeFormatsConfig(_Model):
         return _canonical_ids(value, (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases), 'container')
 
 
+_SIZE_RE: Final = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]*)\s*$')
+_SIZE_UNITS: Final = frozendict({
+    '': 1,
+    'b': 1,
+    'k': 1 << 10,
+    'ki': 1 << 10,
+    'kib': 1 << 10,
+    'kb': 1000,
+    'm': 1 << 20,
+    'mi': 1 << 20,
+    'mib': 1 << 20,
+    'mb': 1000 ** 2,
+    'g': 1 << 30,
+    'gi': 1 << 30,
+    'gib': 1 << 30,
+    'gb': 1000 ** 3,
+    't': 1 << 40,
+    'ti': 1 << 40,
+    'tib': 1 << 40,
+    'tb': 1000 ** 4,
+    'p': 1 << 50,
+    'pi': 1 << 50,
+    'pib': 1 << 50,
+    'pb': 1000 ** 5,
+    'e': 1 << 60,
+    'ei': 1 << 60,
+    'eib': 1 << 60,
+    'eb': 1000 ** 6,
+})
+
+
+def _parse_size_limit(value: object) -> int | None:
+    '''Parse a byte-size limit from an integer, human-readable size string, `-1`, or `None`.'''
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError('limit must be a nonnegative integer, size string, -1, or None')
+    if isinstance(value, int):
+        if value == -1:
+            return None
+        if value < 0:
+            raise ValueError('limit must be nonnegative, -1, or None')
+        return value
+    if isinstance(value, str):
+        if not (match := _SIZE_RE.match(value)):
+            raise ValueError(f'invalid size limit: {value!r}')
+        number, unit = match.groups()
+        multiplier = _SIZE_UNITS.get(unit.lower())
+        if multiplier is None:
+            raise ValueError(f'unknown size unit: {unit!r}')
+        return int(Decimal(number) * multiplier)
+    raise ValueError('limit must be a nonnegative integer, size string, -1, or None')
+
+
+class PatchLimitsConfig(_Model):
+    '''Resource limits for patch handling code.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    #: Maximum allowed patch file size in bytes, or `None` (`-1` in config) for no limit.
+    max_patch_size: int | None = Field(default=DEFAULT_LIMITS.max_patch_size, alias='max-patch-size')
+    #: Maximum allowed decoded payload size in bytes, or `None` (`-1` in config) for no limit.
+    max_decoded_size: int | None = Field(default=DEFAULT_LIMITS.max_decoded_size, alias='max-decoded-size')
+    #: Maximum allowed output file size in bytes, or `None` (`-1` in config) for no limit.
+    max_output_size: int | None = Field(default=DEFAULT_LIMITS.max_output_size, alias='max-output-size')
+    #: Maximum allowed ROM normalization input size in bytes, or `None` (`-1` in config) for no limit.
+    max_normalization_size: int | None = Field(default=DEFAULT_LIMITS.max_normalization_size, alias='max-normalization-size')
+    #: Maximum allowed record/entry/window count, or `None` (`-1` in config) for no limit.
+    max_records: int | None = Field(default=DEFAULT_LIMITS.max_records, alias='max-records')
+    #: Maximum allowed metadata field size in bytes, or `None` (`-1` in config) for no limit.
+    max_metadata_size: int | None = Field(default=DEFAULT_LIMITS.max_metadata_size, alias='max-metadata-size')
+
+    @field_validator('max_patch_size', 'max_decoded_size', 'max_output_size', 'max_normalization_size', 'max_metadata_size', mode='before')
+    @classmethod
+    def _check_size_limit(cls: type[PatchLimitsConfig], value: object) -> int | None:
+        return _parse_size_limit(value)
+
+    @field_validator('max_records', mode='before')
+    @classmethod
+    def _check_max_records(cls: type[PatchLimitsConfig], value: object) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError('max-records must be a nonnegative integer, -1, or None')
+        if value == -1:
+            return None
+        if value < 0:
+            raise ValueError('max-records must be nonnegative, -1, or None')
+        return value
+
+    def to_patch_limits(self: Self) -> PatchLimits:
+        '''Convert this configuration model to a `PatchLimits` instance.'''
+        return PatchLimits(
+            max_patch_size=self.max_patch_size,
+            max_decoded_size=self.max_decoded_size,
+            max_output_size=self.max_output_size,
+            max_normalization_size=self.max_normalization_size,
+            max_records=self.max_records,
+            max_metadata_size=self.max_metadata_size,
+        )
+
+
+class LimitsConfig(_Model):
+    '''Resource limits configuration.'''
+
+    patch: PatchLimitsConfig = PatchLimitsConfig()
+
+
 class MCPConfig(_Model):
     '''Configuration specific to the frit MCP server frontend.'''
 
@@ -134,6 +249,7 @@ class Config(_Model):
     version: Literal[0]
     logging: LoggingConfig = LoggingConfig()
     exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
+    limits: LimitsConfig = LimitsConfig()
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
 

@@ -179,3 +179,94 @@ def test_cli_autopatch(value: bool) -> None:
     data = config.model_dump(mode='json')
     assert data['cli'] == {'autopatch': value}
     assert Config.model_validate(data) == config
+
+
+def test_limits_patch_defaults() -> None:
+    '''The `limits.patch` section MUST default to `PatchLimits()` values and convert to `DEFAULT_LIMITS`.'''
+    from frit.core.file.patch import DEFAULT_LIMITS
+
+    config = Config(version=0)
+    assert config.limits.patch.to_patch_limits() == DEFAULT_LIMITS
+
+
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (0, 0),
+    (1024, 1024),
+    (-1, None),
+    (None, None),
+    ('100', 100),
+    ('100B', 100),
+    (' 2 k ', 2048),
+    ('2Ki', 2048),
+    ('2KiB', 2048),
+    ('2KB', 2000),
+    ('4M', 4 << 20),
+    ('4MiB', 4 << 20),
+    ('4MB', 4_000_000),
+    ('1.5GiB', int(1.5 * (1 << 30))),
+    ('1G', 1 << 30),
+    ('1GB', 1_000_000_000),
+    ('1TiB', 1 << 40),
+    ('1TB', 1_000_000_000_000),
+    ('1PiB', 1 << 50),
+    ('1PB', 1_000_000_000_000_000),
+    ('1EiB', 1 << 60),
+    ('1EB', 1_000_000_000_000_000_000),
+))
+def test_limits_patch_size_values(raw: object, expected: int | None) -> None:
+    '''Byte-size fields in `limits.patch` MUST accept nonnegative ints, size strings, `-1`, and `None`.'''
+    config = Config.model_validate({
+        'version': 0,
+        'limits': {
+            'patch': {
+                'max-patch-size': raw,
+                'max-decoded-size': raw,
+                'max-output-size': raw,
+                'max-normalization-size': raw,
+                'max-metadata-size': raw,
+            },
+        },
+    })
+    patch_limits = config.limits.patch
+    assert patch_limits.max_patch_size == expected
+    assert patch_limits.max_decoded_size == expected
+    assert patch_limits.max_output_size == expected
+    assert patch_limits.max_normalization_size == expected
+    assert patch_limits.max_metadata_size == expected
+
+    dumped = config.model_dump(mode='json')
+    assert Config.model_validate(dumped) == config
+
+
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (0, 0),
+    (500, 500),
+    (-1, None),
+    (None, None),
+))
+def test_limits_patch_max_records(raw: int | None, expected: int | None) -> None:
+    '''`limits.patch.max-records` MUST accept nonnegative ints, `-1`, and `None`.'''
+    config = Config.model_validate({'version': 0, 'limits': {'patch': {'max-records': raw}}})
+    assert config.limits.patch.max_records == expected
+    assert config.limits.patch.to_patch_limits().max_records == expected
+
+
+@pytest.mark.parametrize('patch_data', (
+    {'unknown': 1},
+    {'max-patch-size': -2},
+    {'max-patch-size': True},
+    {'max-patch-size': False},
+    {'max-patch-size': 1.5},
+    {'max-patch-size': ''},
+    {'max-patch-size': 'invalid'},
+    {'max-patch-size': '10XB'},
+    {'max-patch-size': '-1MiB'},
+    {'max-records': -2},
+    {'max-records': True},
+    {'max-records': 1.5},
+    {'max-records': '100'},
+))
+def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
+    '''Invalid `limits.patch` configurations MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'limits': {'patch': patch_data}})
