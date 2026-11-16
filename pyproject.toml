@@ -24,6 +24,7 @@ default-groups = ["dev", "packages"]
 packages = [
     "frit-cli[dat]",
     "frit-core[chd,dat,libarchive,libchdr,zip]",
+    "frit-dat[libretro]",
     "frit-mcp[dat]",
 ]
 dev = [

@@ -5,6 +5,9 @@ and other data sources for FRIT (Ferroin’s ROM Indexing Tool). It depends on `
 of [`frit-core`](https://pypi.org/project/frit-core/), [`frit-cli`](https://pypi.org/project/frit-cli/), and
 [`frit-mcp`](https://pypi.org/project/frit-mcp/), installed through their `dat` extras.
 
+Reading libretro RDB databases requires the `libretro` extra (`frit-dat[libretro]`), which installs
+[`msgpack`](https://pypi.org/project/msgpack/).
+
 It requires Python 3.14 or newer.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

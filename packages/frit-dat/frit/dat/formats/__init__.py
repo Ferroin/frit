@@ -13,11 +13,12 @@ __lazy_modules__: Final = (
 
 from typing import TYPE_CHECKING
 
-from . import clrmamepro
+from . import clrmamepro, libretro_rdb
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
     'clrmamepro',
+    'libretro_rdb',
 )
