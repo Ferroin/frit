@@ -1,0 +1,170 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.dat.retroachievements.database.
+
+   The RetroAchievements hash of a Master System ROM is the MD5 of the
+   whole file, as computed by rcheevos for RC_CONSOLE_MASTER_SYSTEM (11).'''
+
+from __future__ import annotations
+
+__lazy_modules__: Final = (
+    'frit.core.formats.sega.sms',
+    'frit.dat.match',
+    'frit.dat.retroachievements.api',
+    'frit.dat.retroachievements.database',
+    'frit.dat.types',
+    'hashlib',
+    'shutil',
+    'typing',
+)
+
+import hashlib
+
+from shutil import copyfile
+from typing import TYPE_CHECKING
+
+from frit.core.formats.sega.sms import SMSModern
+from frit.dat.match import MatchKind, MatchSubject
+from frit.dat.retroachievements.api import Console, Game, GameHash
+from frit.dat.retroachievements.database import RetroAchievementsLive, game_entry, game_support
+from frit.dat.types import SupportStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+    from frit.dat.retroachievements.api import RetroAchievementsClient
+
+    from .conftest import FakeAPI
+
+MASTER_SYSTEM: Final = Console(id=11, name='Master System')
+
+
+def _rom(get_test_data: Callable[[str], Path], tmp_path: Path) -> tuple[ROM, str]:
+    path = tmp_path / 'game.sms'
+    copyfile(get_test_data('synthetic.sms'), path)
+    return SMSModern(path), hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
+
+
+def test_game_support() -> None:
+    '''Games MUST be supported only with achievements, and hashes requiring a patch MUST be unsupported.'''
+    game = Game(id=1, title='Game', console_id=11, achievements=10)
+
+    assert game_support(game) is SupportStatus.SUPPORTED
+    assert game_support(game, GameHash(md5='0')) is SupportStatus.SUPPORTED
+    assert game_support(game, GameHash(md5='0', patch_url='https://example.invalid/patch.zip')) is SupportStatus.UNSUPPORTED
+    assert game_support(Game(id=1, title='Game', console_id=11)) is SupportStatus.NO_CONTENT
+    assert game_support(Game(id=1, title='Game', console_id=11), GameHash(md5='0', patch_url='x')) is SupportStatus.NO_CONTENT
+
+
+def test_game_entry() -> None:
+    '''Games MUST become entries with one file per hash, identified by the game ID.'''
+    entry = game_entry(Game(
+        id=42, title='Game', console_id=11, achievements=3, leaderboards=1, points=25, modified='2026-01-01 00:00:00',
+        hashes=(GameHash(md5='aa', name='Game.sms', labels=('nointro',)), GameHash(md5='bb', patch_url='https://example.invalid/p.zip')),
+    ))
+
+    assert entry.name == 'Game'
+    assert entry.identifiers == {'game_id': '42'}
+    assert entry.support is SupportStatus.SUPPORTED
+    assert entry.extra == {'console_id': 11, 'achievements': 3, 'leaderboards': 1, 'points': 25, 'modified': '2026-01-01 00:00:00'}
+    assert [(item.name, item.hashes, item.support) for item in entry.items] == [
+        ('Game.sms', {'retroachievements_hash': 'aa'}, SupportStatus.SUPPORTED),
+        ('bb', {'retroachievements_hash': 'bb'}, SupportStatus.UNSUPPORTED),
+    ]
+    assert entry.items[0].extra == {'labels': ('nointro',), 'patch_url': None}
+
+
+def _games(md5: str) -> list[dict[str, object]]:
+    return [
+        {'ID': 1, 'Title': 'Supported', 'ConsoleID': 11, 'NumAchievements': 20, 'NumLeaderboards': 2, 'Points': 100, 'Hashes': [md5]},
+        {'ID': 2, 'Title': 'Patched', 'ConsoleID': 11, 'NumAchievements': 5, 'Hashes': [md5.upper()]},
+        {'ID': 3, 'Title': 'Empty', 'ConsoleID': 11, 'NumAchievements': 0, 'Hashes': [md5]},
+        {'ID': 4, 'Title': 'Other', 'ConsoleID': 11, 'NumAchievements': 1, 'Hashes': ['0' * 32]},
+    ]
+
+
+def test_live(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Live databases MUST match ROMs by their RetroAchievements hash, requesting the hash details of matched games once.'''
+    rom, md5 = _rom(get_test_data, tmp_path)
+    fake_api.responses[('API_GetGameList.php', '11')] = _games(md5)
+    fake_api.responses[('API_GetGameHashes.php', '1')] = {'Results': [{'MD5': md5, 'Name': 'Supported.sms', 'Labels': ['nointro']}]}
+    fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': md5, 'PatchUrl': 'https://example.invalid/fix.zip'}]}
+    fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': []}
+    database = RetroAchievementsLive(client, MASTER_SYSTEM)
+
+    assert fake_api.requests == []
+    assert database.console is MASTER_SYSTEM
+    assert database.name == 'RetroAchievements - Master System'
+    assert database._fallback_name == database.name
+    assert database.metadata.extra == {'console_id': 11}
+    assert [game.title for game in database.games] == ['Supported', 'Patched', 'Empty', 'Other']
+    assert [entry.name for entry in database] == ['Supported', 'Patched', 'Empty', 'Other']
+
+    subject = MatchSubject(rom)
+    matches = database.match_subject(subject)
+    database.match_subject(subject)
+
+    assert [(m.entry.name, m.kind, m.support, m.identifiers) for m in matches] == [
+        ('Supported', MatchKind.IDENTIFIER, SupportStatus.SUPPORTED, frozenset({'retroachievements_hash'})),
+        ('Patched', MatchKind.IDENTIFIER, SupportStatus.UNSUPPORTED, frozenset({'retroachievements_hash'})),
+        ('Empty', MatchKind.IDENTIFIER, SupportStatus.NO_CONTENT, frozenset({'retroachievements_hash'})),
+    ]
+    assert matches[0].details == {
+        'game_id': 1, 'achievements': 20, 'leaderboards': 2, 'points': 100,
+        'hash_name': 'Supported.sms', 'labels': ('nointro',), 'patch_url': None, 'patch_required': False,
+    }
+    assert matches[1].details['patch_url'] == 'https://example.invalid/fix.zip'
+    assert matches[1].details['patch_required'] is True
+    assert matches[2].details['hash_name'] is None
+    assert [request for request in fake_api.requests if request[0] == 'API_GetGameHashes.php'] == [
+        ('API_GetGameHashes.php', {'i': '1'}),
+        ('API_GetGameHashes.php', {'i': '2'}),
+        ('API_GetGameHashes.php', {'i': '3'}),
+    ]
+    assert len([request for request in fake_api.requests if request[0] == 'API_GetGameList.php']) == 1
+
+
+def test_live_other_console(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs for platforms of other consoles MUST NOT match, even if their hash does.'''
+    rom, md5 = _rom(get_test_data, tmp_path)
+    fake_api.responses[('API_GetGameList.php', '4')] = _games(md5)
+
+    assert RetroAchievementsLive(client, Console(id=4, name='Game Boy')).match(rom) == ()
+    assert fake_api.requests == []
+
+
+def test_live_name_matches(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Matches without a matched hash MUST have only the details of the game.'''
+    rom, _ = _rom(get_test_data, tmp_path)
+    fake_api.responses[('API_GetGameList.php', '11')] = [{'ID': 9, 'Title': 'game', 'NumAchievements': 1, 'Hashes': []}]
+    matches = RetroAchievementsLive(client, MASTER_SYSTEM).match(rom, minimum=MatchKind.NAME)
+
+    assert [(m.kind, m.support) for m in matches] == [(MatchKind.NAME, SupportStatus.SUPPORTED)]
+    assert matches[0].details == {'game_id': 9, 'achievements': 1, 'leaderboards': 0, 'points': 0}
+
+
+def test_live_achievements_only(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
+    '''Live databases MUST request only games with achievements when asked to.'''
+    fake_api.responses[('API_GetGameList.php', '11')] = []
+
+    assert len(RetroAchievementsLive(client, MASTER_SYSTEM, achievements_only=True)) == 0
+    assert fake_api.requests == [('API_GetGameList.php', {'i': '11', 'h': '1', 'f': '1'})]
+
+
+def test_live_collection(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
+    '''Live collections MUST cover the consoles that frit platforms map to, unless consoles are given.'''
+    fake_api.responses[('API_GetConsoleIDs.php', None)] = [
+        {'ID': 11, 'Name': 'Master System'},
+        {'ID': 22, 'Name': 'Xbox'},
+        {'ID': 4, 'Name': 'Game Boy'},
+    ]
+    collection = RetroAchievementsLive.collection(client)
+
+    assert [database.name for database in collection] == ['RetroAchievements - Master System', 'RetroAchievements - Game Boy']
+    assert [database.name for database in RetroAchievementsLive.collection(client, consoles=(MASTER_SYSTEM,))] == [
+        'RetroAchievements - Master System',
+    ]

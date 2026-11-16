@@ -18,7 +18,7 @@ from importlib import import_module
 from importlib.util import find_spec
 from typing import TYPE_CHECKING
 
-from . import clrmamepro, logiqx
+from . import clrmamepro, logiqx, ra_json
 
 if TYPE_CHECKING:
     from typing import Final
@@ -34,4 +34,5 @@ __all__: Final = (
     'LIBRETRO_RDB_AVAILABLE',
     'clrmamepro',
     'logiqx',
+    'ra_json',
 )
