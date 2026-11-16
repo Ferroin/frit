@@ -22,9 +22,10 @@ import pytest
 
 from frit.core.version import VERSION
 from frit.dat.retroachievements import api
-from frit.dat.retroachievements.api import Console, Game, GameHash, RetroAchievementsClient, RetroAchievementsError
+from frit.dat.retroachievements.api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Final, Self
 
     from .conftest import FakeAPI
@@ -223,3 +224,43 @@ def test_https_transport(api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
         assert api_key not in str(info.value)
         assert _Connection.instances[-1].closed
+
+
+def test_rate_limiter() -> None:
+    '''Rate limiters MUST space request starts by the interval, and reject invalid limits.'''
+    now = [0.0]
+    sleeps: list[float] = []
+    calls: list[str] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+        calls.append(path)
+        return b''
+
+    limited = RateLimiter(2.0, 2, clock=lambda: now[0], sleep=sleep).wrap(transport)
+
+    for _ in range(3):
+        limited('/API/x', {})
+
+    now[0] += 5.0
+    limited('/API/x', {})
+
+    assert calls == ['/API/x'] * 4
+    assert sleeps == [0.5, 0.5]
+
+    for rate, concurrency in ((0.0, 1), (1.0, 0)):
+        with pytest.raises(ValueError):
+            RateLimiter(rate, concurrency)
+
+    assert RateLimiter(1.0) is not None
+
+
+def test_limited_client(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
+    '''Limited clients MUST make requests through the transport of the original client.'''
+    fake_api.responses[('API_GetConsoleIDs.php', None)] = []
+
+    assert client.limited(100.0, 1).consoles() == ()
+    assert fake_api.requests == [('API_GetConsoleIDs.php', {'a': '0', 'g': '1'})]

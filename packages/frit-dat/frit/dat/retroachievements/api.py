@@ -32,15 +32,19 @@ __lazy_modules__: Final = (
     'http.client',
     'json',
     'logging',
+    'threading',
+    'time',
     'typing',
     'urllib.parse',
 )
 
 import json
 import logging
+import time
 
 from dataclasses import dataclass
 from http.client import HTTPException, HTTPSConnection
+from threading import BoundedSemaphore, Lock
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
@@ -170,6 +174,60 @@ def _https_transport(timeout: float) -> Transport:
     return transport
 
 
+class RateLimiter:
+    '''Limits the rate and concurrency of requests made through a transport.
+
+       Requests are started at most `rate` times per second, with at most
+       `concurrency` requests outstanding at any time. Requests that would
+       exceed either limit wait until they no longer would. `clock` and
+       `sleep` default to time.monotonic() and time.sleep().'''
+    __slots__ = (
+        '__clock',
+        '__interval',
+        '__lock',
+        '__next',
+        '__semaphore',
+        '__sleep',
+    )
+
+    def __init__(
+        self: Self,
+        rate: float,
+        concurrency: int = 1,
+        /, *,
+        clock: Callable[[], float] | None = None,
+        sleep: Callable[[float], None] | None = None,
+    ) -> None:
+        if rate <= 0 or concurrency < 1:
+            raise ValueError('The rate must be positive and the concurrency at least 1')
+
+        self.__interval = 1 / rate
+        self.__semaphore = BoundedSemaphore(concurrency)
+        self.__lock = Lock()
+        self.__next = float('-inf')
+        self.__clock = time.monotonic if clock is None else clock
+        self.__sleep = time.sleep if sleep is None else sleep
+
+    def __wait(self: Self) -> None:
+        '''Wait until the next request may start, and reserve the following slot.'''
+        with self.__lock:
+            now = self.__clock()
+            start = max(now, self.__next)
+            self.__next = start + self.__interval
+
+        if start > now:
+            self.__sleep(start - now)
+
+    def wrap(self: Self, transport: Transport, /) -> Transport:
+        '''Return a transport making requests through `transport` within the limits.'''
+        def limited(path: str, headers: Mapping[str, str]) -> bytes:
+            with self.__semaphore:
+                self.__wait()
+                return transport(path, headers)
+
+        return limited
+
+
 class RetroAchievementsClient:
     '''A client for the RetroAchievements web API, as described for the module.
 
@@ -190,6 +248,12 @@ class RetroAchievementsClient:
 
     def __repr__(self: Self) -> str:
         return f'{type(self).__name__}(<api key hidden>)'
+
+    def limited(self: Self, rate: float, concurrency: int = 1, /) -> RetroAchievementsClient:
+        '''Return a client making requests through this client's transport, limited as described for RateLimiter.
+
+           Any limits of this client still apply to the returned client.'''
+        return type(self)(self.__api_key, transport=RateLimiter(rate, concurrency).wrap(self.__transport))
 
     def request(self: Self, endpoint: str, /, **params: int | str) -> object:
         '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''
@@ -272,6 +336,7 @@ __all__: Final = (
     'Console',
     'Game',
     'GameHash',
+    'RateLimiter',
     'RetroAchievementsClient',
     'RetroAchievementsError',
     'Transport',
