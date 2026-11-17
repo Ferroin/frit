@@ -8,9 +8,11 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
 
 lazy from importlib import import_module
+lazy from threading import RLock
 
 from .types.exceptions import FRITException
 
@@ -19,10 +21,12 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 class PluginException(FRITException):
     '''Raised when there is an issue defining, loading, or unloading a plugin.'''
+    __slots__ = ()
 
 
 class PluginUnavailable(PluginException):
     '''Used to signal that a plugin cannot operate, and thus is not available.'''
+    __slots__ = ()
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -45,7 +49,7 @@ class FritPlugin(ABC):
 
        The lifecycle of an individual plugin is as follows:
 
-       - The plugin class gets instantiated by passing all the additional keyword arguments passed to `frit.core.plugin.load_plugin()`. If
+       - The plugin class gets instantiated by passing all the additional keyword arguments passed to `frit.core.plugin.load_plugin_module()`. If
        the user is using a frontend that utilizes `frit.config`, these are populated from the configuration data located under the plugin
        entry for the plugin in the `plugins` section of the configuration file. At this stage, the plugin should check its configuration,
        as well as determining whether any required dependencies on the system are present. If the plugin wants to conditionally disable itself,
@@ -154,9 +158,161 @@ class FritPluginModule(Protocol):
     FRIT_PLUGIN_MODULE_NAME: str
 
 
-_PLUGIN_MODULES: Final[dict[str, FritPluginModule]] = dict()
-_LOADED_PLUGINS: Final[dict[tuple[str, str], FritPlugin]] = dict()
-_UNLOADED_PLUGINS: Final[dict[tuple[str, str], FritPlugin]] = dict()
+class PluginKind(Enum):
+    '''Kinds of functionality that a plugin may provide.'''
+    ROM = 'rom'
+    PATCH = 'patch'
+    CONTAINER = 'container'
+    DAT = 'dat'
+
+
+_PROVIDES_PROPERTIES: Final = frozendict({
+    PluginKind.ROM: 'plugin_provides_rom_formats',
+    PluginKind.PATCH: 'plugin_provides_patch_formats',
+    PluginKind.CONTAINER: 'plugin_provides_container_formats',
+    PluginKind.DAT: 'plugin_provides_dat_formats',
+})
+
+
+class PluginState(Enum):
+    '''States that an initialized plugin may be in.'''
+    UNLOADED = 'unloaded'
+    LOADED = 'loaded'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class PluginModuleInfo:
+    '''Information about a plugin module that has been loaded.'''
+    module: str
+    '''Absolute name of the Python module.'''
+    name: str
+    '''User-friendly name of the plugin module.'''
+    version: str
+    '''User-friendly version of the plugin module.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class PluginInfo:
+    '''Information about an initialized plugin.'''
+    module: str
+    '''Absolute name of the Python module that provides the plugin.'''
+    plugin_id: str
+    '''ID of the plugin within its module.'''
+    name: str
+    '''User-friendly name of the plugin.'''
+    state: PluginState
+    '''Current state of the plugin.'''
+
+
+class PluginManager:
+    '''Tracks plugin modules and the plugins they provide.
+
+       All methods are thread-safe. Most code should use the module-level
+       functions, which operate on `PLUGIN_MANAGER`, instead of creating
+       additional instances.'''
+    __slots__ = (
+        '_lock',
+        '_modules',
+        '_plugins',
+        '_states',
+    )
+
+    def __init__(self: Self) -> None:
+        self._lock = RLock()
+        self._modules: dict[str, FritPluginModule] = dict()
+        self._plugins: dict[tuple[str, str], FritPlugin] = dict()
+        self._states: dict[tuple[str, str], PluginState] = dict()
+
+    def load_plugin_module(
+        self: Self,
+        modname: str,
+        config: Mapping[str, Mapping[str, Any]] = frozendict(),
+        exclude: Collection[str] = (),
+    ) -> None:
+        '''Import a plugin module and initialize the plugins it provides.
+
+           The module name MUST be an absolute module name. `config` maps
+           plugin IDs to the keyword arguments used to initialize that
+           plugin, and plugins whose IDs are in `exclude` are not
+           initialized. Loading a module that is already loaded does
+           nothing.'''
+        with self._lock:
+            if modname in self._modules:
+                return
+
+            _LOGGER.info(f'Loading plugin module: {modname}')
+
+            ref = import_module(modname)
+
+            if not isinstance(ref, FritPluginModule):
+                _LOGGER.error(f'"{modname}" is not a FRIT plugin module.')
+                raise PluginException(f'Requested plugin module "{modname}" is not a FRIT plugin module.')
+
+            _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
+
+            self._modules[modname] = ref
+
+            for pid, plugin in ref.FRIT_PLUGINS.items():
+                if pid in exclude:
+                    _LOGGER.info(f'Skipping {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
+                    continue
+
+                _LOGGER.debug(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
+
+                try:
+                    pref = plugin(**config.get(pid, frozendict()))
+                except PluginUnavailable as e:
+                    _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
+                    continue
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while initializing plugin {pid} from {modname}')
+                    continue
+
+                self._plugins[(modname, pid)] = pref
+                self._states[(modname, pid)] = PluginState.UNLOADED
+
+            _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
+
+    def load_plugins(self: Self, *kinds: PluginKind) -> None:
+        '''Load every unloaded plugin that provides any of the given kinds of functionality.
+
+           A plugin is loaded completely, including functionality of
+           kinds that were not asked for. Whether a plugin provides a
+           given kind is checked each time this is called, so a plugin
+           that did not provide a kind earlier may be loaded by a later
+           call.'''
+        with self._lock:
+            for ident, plugin in tuple(self._plugins.items()):
+                if self._states[ident] is not PluginState.UNLOADED:
+                    continue
+
+                if not any(getattr(plugin, _PROVIDES_PROPERTIES[kind]) for kind in kinds):
+                    continue
+
+                _LOGGER.info(f'Loading plugin {ident[1]} from {ident[0]}')
+
+                plugin.plugin_load()
+                self._states[ident] = PluginState.LOADED
+
+    def modules(self: Self) -> tuple[PluginModuleInfo, ...]:
+        '''Return information about every loaded plugin module, in the order they were loaded.'''
+        with self._lock:
+            return tuple(
+                PluginModuleInfo(module=modname, name=ref.FRIT_PLUGIN_MODULE_NAME, version=ref.FRIT_PLUGIN_VERSION)
+                for modname, ref in self._modules.items()
+            )
+
+    def plugins(self: Self) -> tuple[PluginInfo, ...]:
+        '''Return information about every initialized plugin, in the order they were initialized.'''
+        with self._lock:
+            return tuple(
+                PluginInfo(module=ident[0], plugin_id=ident[1], name=plugin.META.name, state=self._states[ident])
+                for ident, plugin in self._plugins.items()
+            )
+
+
+PLUGIN_MANAGER: Final = PluginManager()
+'''The plugin manager used by the module-level functions.'''
 
 
 def load_plugin_module(
@@ -164,108 +320,26 @@ def load_plugin_module(
     config: Mapping[str, Mapping[str, Any]] = frozendict(),
     exclude: Collection[str] = (),
 ) -> None:
-    '''Load a plugin module for FRIT.
-
-       The module name MUST be an absolute module name.'''
-    _LOGGER.info(f'Loading plugin module: {modname}')
-
-    if modname in _PLUGIN_MODULES:
-        return
-
-    ref = import_module(modname)
-
-    if not isinstance(ref, FritPluginModule):
-        _LOGGER.error(f'"{modname}" is not a FRIT plugin module.')
-        raise PluginException(f'Requested plugin module "{modname}" is not a FRIT plugin module.')
-
-    _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
-
-    _PLUGIN_MODULES[modname] = ref
-
-    for pid, plugin in ref.FRIT_PLUGINS.items():
-        if pid in exclude:
-            _LOGGER.info(f'Skipping {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
-            continue
-
-        _LOGGER.info(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
-
-        try:
-            pref = plugin(**config.get(pid, frozendict()))
-        except PluginUnavailable as e:
-            _LOGGER.info(f'Plugin requested being disabled with reason: {str(e)}')
-            continue
-        except Exception:
-            _LOGGER.exception('Exception encountered while loading plugin')
-            continue
-
-        _UNLOADED_PLUGINS[(modname, pid)] = pref
-
-    _LOGGER.info(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
+    '''Load a plugin module using `PLUGIN_MANAGER`. See `PluginManager.load_plugin_module()`.'''
+    PLUGIN_MANAGER.load_plugin_module(modname, config, exclude)
 
 
-def load_rom_plugins() -> None:
-    '''Load all ROM format plugins that are not currently loaded.'''
-    _LOGGER.info('Loading ROM format plugins.')
-
-    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
-        if not plugin.plugin_provides_rom_formats:
-            continue
-
-        modname, pluginname = ident
-
-        _LOGGER.info(f'Loading formats from {modname}, plugin {pluginname}')
-
-        plugin.plugin_load()
-        _LOADED_PLUGINS[ident] = plugin
-        del _UNLOADED_PLUGINS[ident]
+def load_plugins(*kinds: PluginKind) -> None:
+    '''Load plugins using `PLUGIN_MANAGER`. See `PluginManager.load_plugins()`.'''
+    PLUGIN_MANAGER.load_plugins(*kinds)
 
 
-def load_patch_plugins() -> None:
-    '''Load all patch format plugins that are not currently loaded.'''
-    _LOGGER.info('Loading patch format plugins.')
-
-    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
-        if not plugin.plugin_provides_patch_formats:
-            continue
-
-        modname, pluginname = ident
-
-        _LOGGER.info(f'Loading formats from {modname}, plugin {pluginname}')
-
-        plugin.plugin_load()
-        _LOADED_PLUGINS[ident] = plugin
-        del _UNLOADED_PLUGINS[ident]
-
-
-def load_container_plugins() -> None:
-    '''Load all container format plugins that are not currently loaded.'''
-    _LOGGER.info('Loading container format plugins.')
-
-    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
-        if not plugin.plugin_provides_container_formats:
-            continue
-
-        modname, pluginname = ident
-
-        _LOGGER.info(f'Loading formats from {modname}, plugin {pluginname}')
-
-        plugin.plugin_load()
-        _LOADED_PLUGINS[ident] = plugin
-        del _UNLOADED_PLUGINS[ident]
-
-
-def load_dat_plugins() -> None:
-    '''Load all dat format plugins that are not currently loaded.'''
-    _LOGGER.info('Loading dat format plugins.')
-
-    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
-        if not plugin.plugin_provides_dat_formats:
-            continue
-
-        modname, pluginname = ident
-
-        _LOGGER.info(f'Loading formats from {modname}, plugin {pluginname}')
-
-        plugin.plugin_load()
-        _LOADED_PLUGINS[ident] = plugin
-        del _UNLOADED_PLUGINS[ident]
+__all__: Final = (
+    'PLUGIN_MANAGER',
+    'FritPlugin',
+    'FritPluginModule',
+    'PluginException',
+    'PluginInfo',
+    'PluginKind',
+    'PluginManager',
+    'PluginModuleInfo',
+    'PluginState',
+    'PluginUnavailable',
+    'load_plugin_module',
+    'load_plugins',
+)

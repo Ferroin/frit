@@ -3,7 +3,7 @@
 
 '''Tests for frit.core.plugin.'''
 
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Final, Self
 
 lazy import sys
 
@@ -11,18 +11,25 @@ lazy from types import ModuleType
 
 import pytest
 
-from frit.core.plugin import (FritPlugin, PluginUnavailable, load_container_plugins, load_dat_plugins,
-                              load_patch_plugins, load_plugin_module, load_rom_plugins)
+from frit.core.plugin import FritPlugin, PluginKind, PluginUnavailable
 
-lazy import frit.core.plugin as plugin_module
+lazy import frit.core.plugin as export_module
+
+lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginInfo, PluginManager, PluginModuleInfo, PluginState
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Mapping
+
+_MODNAME: Final = '_frit_test_plugins'
 
 
 class _GoodPlugin(FritPlugin, name='Good Plugin'):
     '''Plugin that initializes and loads successfully.'''
     __slots__ = ()
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
 
     def plugin_load(self: Self) -> bool:
         return True
@@ -50,21 +57,48 @@ class _BrokenPlugin(FritPlugin, name='Broken Plugin'):
         return True
 
 
-@pytest.fixture(autouse=True)
-def _clean_registries() -> Iterator[None]:
-    '''Ensure each test starts and ends with empty plugin registries.'''
-    registries = (plugin_module._PLUGIN_MODULES, plugin_module._LOADED_PLUGINS, plugin_module._UNLOADED_PLUGINS)
+class _KindPlugin(FritPlugin, name='Kind Plugin'):
+    '''Plugin whose provided kinds are configurable and can change at runtime, and which records whether it was loaded.'''
+    __slots__ = ('kinds', 'loaded')
 
-    for registry in registries:
-        registry.clear()
+    def __init__(self: Self, *, kinds: tuple[PluginKind, ...]) -> None:
+        super().__init__(kinds=kinds)
+        self.kinds = kinds
+        self.loaded = False
 
-    yield
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return PluginKind.ROM in self.kinds
 
-    for registry in registries:
-        registry.clear()
+    @property
+    def plugin_provides_patch_formats(self: Self) -> bool:
+        return PluginKind.PATCH in self.kinds
+
+    @property
+    def plugin_provides_container_formats(self: Self) -> bool:
+        return PluginKind.CONTAINER in self.kinds
+
+    @property
+    def plugin_provides_dat_formats(self: Self) -> bool:
+        return PluginKind.DAT in self.kinds
+
+    def plugin_load(self: Self) -> bool:
+        assert not self.loaded
+        self.loaded = True
+        return True
 
 
-def _install_module(monkeypatch: pytest.MonkeyPatch, modname: str, plugins: Mapping[str, type[FritPlugin]]) -> None:
+@pytest.fixture
+def manager() -> PluginManager:
+    '''Provide a fresh plugin manager.'''
+    return PluginManager()
+
+
+def _install_module(
+    monkeypatch: pytest.MonkeyPatch,
+    plugins: Mapping[str, type[FritPlugin]],
+    modname: str = _MODNAME,
+) -> None:
     '''Install a synthetic plugin module under the given name.'''
     module = ModuleType(modname)
     vars(module).update(
@@ -75,91 +109,170 @@ def _install_module(monkeypatch: pytest.MonkeyPatch, modname: str, plugins: Mapp
     monkeypatch.setitem(sys.modules, modname, module)
 
 
+def _plugin[T: FritPlugin](manager: PluginManager, pid: str, cls: type[T]) -> T:
+    '''Fetch an initialized plugin instance from a manager.'''
+    plugin = manager._plugins[(_MODNAME, pid)]
+    assert isinstance(plugin, cls)
+    return plugin
+
+
+def _pids(manager: PluginManager, state: PluginState | None = None) -> set[str]:
+    '''Return the IDs of initialized plugins, optionally only those in the given state.'''
+    return {info.plugin_id for info in manager.plugins() if state is None or info.state is state}
+
+
 @pytest.mark.parametrize('failing', (_UnavailablePlugin, _BrokenPlugin))
-def test_failed_init_first_plugin(monkeypatch: pytest.MonkeyPatch, failing: type[FritPlugin]) -> None:
+def test_failed_init_first_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin]) -> None:
     '''A plugin that fails to initialize as the first in its module MUST be skipped without error.'''
-    _install_module(monkeypatch, '_frit_test_plugins', {'failing': failing, 'good': _GoodPlugin})
+    _install_module(monkeypatch, {'failing': failing, 'good': _GoodPlugin})
 
-    load_plugin_module('_frit_test_plugins')
+    manager.load_plugin_module(_MODNAME)
 
-    assert set(plugin_module._UNLOADED_PLUGINS) == {('_frit_test_plugins', 'good')}
-    assert isinstance(plugin_module._UNLOADED_PLUGINS[('_frit_test_plugins', 'good')], _GoodPlugin)
+    assert _pids(manager) == {'good'}
+    _plugin(manager, 'good', _GoodPlugin)
 
 
 @pytest.mark.parametrize('failing', (_UnavailablePlugin, _BrokenPlugin))
-def test_failed_init_later_plugin(monkeypatch: pytest.MonkeyPatch, failing: type[FritPlugin]) -> None:
+def test_failed_init_later_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin]) -> None:
     '''A plugin that fails to initialize MUST NOT be registered using the instance of an earlier plugin.'''
-    _install_module(monkeypatch, '_frit_test_plugins', {'good': _GoodPlugin, 'failing': failing})
+    _install_module(monkeypatch, {'good': _GoodPlugin, 'failing': failing})
 
-    load_plugin_module('_frit_test_plugins')
+    manager.load_plugin_module(_MODNAME)
 
-    assert set(plugin_module._UNLOADED_PLUGINS) == {('_frit_test_plugins', 'good')}
-
-
-class _KindPlugin(FritPlugin, name='Kind Plugin'):
-    '''Plugin that reports providing a single kind of format and records whether it was loaded.'''
-    __slots__ = ('kind', 'loaded')
-
-    def __init__(self: Self, *, kind: str) -> None:
-        super().__init__(kind=kind)
-        self.kind = kind
-        self.loaded = False
-
-    @property
-    def plugin_provides_rom_formats(self: Self) -> bool:
-        return self.kind == 'rom'
-
-    @property
-    def plugin_provides_patch_formats(self: Self) -> bool:
-        return self.kind == 'patch'
-
-    @property
-    def plugin_provides_container_formats(self: Self) -> bool:
-        return self.kind == 'container'
-
-    @property
-    def plugin_provides_dat_formats(self: Self) -> bool:
-        return self.kind == 'dat'
-
-    def plugin_load(self: Self) -> bool:
-        self.loaded = True
-        return True
+    assert _pids(manager) == {'good'}
 
 
-_LOADERS: Final = frozendict(
-    rom=load_rom_plugins,
-    patch=load_patch_plugins,
-    container=load_container_plugins,
-    dat=load_dat_plugins,
-)
+@pytest.mark.parametrize('kind', tuple(PluginKind))
+def test_load_plugins_by_kind(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, kind: PluginKind) -> None:
+    '''Loading a kind MUST load every unloaded plugin providing it, and only those plugins.'''
+    pids = tuple(f'{k.value}{i}' for k in PluginKind for i in range(2))
+    _install_module(monkeypatch, {pid: _KindPlugin for pid in pids})
+    manager.load_plugin_module(_MODNAME, config={pid: {'kinds': (PluginKind(pid[:-1]),)} for pid in pids})
+
+    manager.load_plugins(kind)
+
+    expected = {pid for pid in pids if pid.startswith(kind.value)}
+    assert _pids(manager, PluginState.LOADED) == expected
+    assert _pids(manager, PluginState.UNLOADED) == set(pids) - expected
+    assert {pid for pid in pids if _plugin(manager, pid, _KindPlugin).loaded} == expected
 
 
-@pytest.mark.parametrize('kind', tuple(_LOADERS))
-def test_load_plugins_by_kind(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
-    '''Each loader MUST load every unloaded plugin of its kind, and only those plugins.'''
-    pids = tuple(f'{k}{i}' for k in _LOADERS for i in range(2))
-    _install_module(monkeypatch, '_frit_test_plugins', {pid: _KindPlugin for pid in pids})
+def test_load_plugins_multiple_kinds(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin providing several kinds MUST be loaded exactly once, even when more than one of its kinds is requested.'''
+    _install_module(monkeypatch, {'multi': _KindPlugin, 'dat': _KindPlugin})
+    manager.load_plugin_module(_MODNAME, config={
+        'multi': {'kinds': (PluginKind.ROM, PluginKind.PATCH)},
+        'dat': {'kinds': (PluginKind.DAT,)},
+    })
 
-    load_plugin_module('_frit_test_plugins', config={pid: {'kind': pid[:-1]} for pid in pids})
-    plugins = {pid: plugin_module._UNLOADED_PLUGINS[('_frit_test_plugins', pid)] for pid in pids}
+    manager.load_plugins(PluginKind.ROM, PluginKind.PATCH)
+    manager.load_plugins(PluginKind.PATCH)
 
-    _LOADERS[kind]()
-
-    expected = {pid for pid in pids if pid.startswith(kind)}
-    assert {ident[1] for ident in plugin_module._LOADED_PLUGINS} == expected
-    assert {ident[1] for ident in plugin_module._UNLOADED_PLUGINS} == set(pids) - expected
-    assert {pid for pid, plugin in plugins.items() if cast(_KindPlugin, plugin).loaded} == expected
+    assert _pids(manager, PluginState.LOADED) == {'multi'}
 
 
-def test_load_plugin_module_options(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_plugins_rechecks_provided_kinds(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin that starts providing a kind after an earlier load call MUST be loaded by a later call.'''
+    _install_module(monkeypatch, {'late': _KindPlugin})
+    manager.load_plugin_module(_MODNAME, config={'late': {'kinds': ()}})
+    plugin = _plugin(manager, 'late', _KindPlugin)
+
+    manager.load_plugins(PluginKind.ROM)
+    assert not plugin.loaded
+
+    plugin.kinds = (PluginKind.ROM,)
+    manager.load_plugins(PluginKind.ROM)
+    assert plugin.loaded
+
+
+def test_load_plugin_module_options(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''Configuration MUST be passed to plugins, excluded plugins MUST be skipped, and neither argument may be mutated.'''
-    _install_module(monkeypatch, '_frit_test_plugins', {'rom': _KindPlugin, 'good': _GoodPlugin})
-    config = frozendict(rom=frozendict(kind='rom'))
+    _install_module(monkeypatch, {'rom': _KindPlugin, 'good': _GoodPlugin})
+    config = frozendict(rom=frozendict(kinds=(PluginKind.ROM,)))
     exclude = ('good',)
 
-    load_plugin_module('_frit_test_plugins', config=config, exclude=exclude)
+    manager.load_plugin_module(_MODNAME, config=config, exclude=exclude)
 
-    assert set(plugin_module._UNLOADED_PLUGINS) == {('_frit_test_plugins', 'rom')}
-    assert cast(_KindPlugin, plugin_module._UNLOADED_PLUGINS[('_frit_test_plugins', 'rom')]).kind == 'rom'
-    assert config == frozendict(rom=frozendict(kind='rom'))
+    assert _pids(manager) == {'rom'}
+    assert _plugin(manager, 'rom', _KindPlugin).kinds == (PluginKind.ROM,)
+    assert config == frozendict(rom=frozendict(kinds=(PluginKind.ROM,)))
     assert exclude == ('good',)
+
+
+def test_load_plugin_module_twice(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Loading an already loaded module MUST NOT initialize its plugins again.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+    manager.load_plugin_module(_MODNAME)
+    plugin = _plugin(manager, 'good', _GoodPlugin)
+
+    manager.load_plugin_module(_MODNAME)
+
+    assert _plugin(manager, 'good', _GoodPlugin) is plugin
+
+
+def test_load_non_plugin_module(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Loading a module that is not a plugin module MUST raise PluginException.'''
+    monkeypatch.setitem(sys.modules, _MODNAME, ModuleType(_MODNAME))
+
+    with pytest.raises(PluginException):
+        manager.load_plugin_module(_MODNAME)
+
+    assert manager.modules() == ()
+
+
+def test_query(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Modules and plugins MUST be reported in load order with their current state.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin, 'dat': _KindPlugin})
+    manager.load_plugin_module(_MODNAME, config={'dat': {'kinds': (PluginKind.DAT,)}})
+    manager.load_plugins(PluginKind.ROM)
+
+    assert manager.modules() == (PluginModuleInfo(module=_MODNAME, name='Test Plugins', version='1.0'),)
+    assert manager.plugins() == (
+        PluginInfo(module=_MODNAME, plugin_id='good', name='Good Plugin', state=PluginState.LOADED),
+        PluginInfo(module=_MODNAME, plugin_id='dat', name='Kind Plugin', state=PluginState.UNLOADED),
+    )
+
+
+def test_module_functions(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The module-level functions MUST operate on PLUGIN_MANAGER.'''
+    default = PluginManager()
+    monkeypatch.setattr(export_module, 'PLUGIN_MANAGER', default)
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+
+    export_module.load_plugin_module(_MODNAME)
+    export_module.load_plugins(PluginKind.ROM)
+
+    assert _pids(default, PluginState.LOADED) == {'good'}
+
+
+def test_default_manager() -> None:
+    '''PLUGIN_MANAGER MUST be a PluginManager.'''
+    assert isinstance(PLUGIN_MANAGER, PluginManager)
+
+
+def test_declared_exports() -> None:
+    '''Every declared public export MUST be available at runtime.'''
+    for name in export_module.__all__:
+        assert hasattr(export_module, name), name
+
+
+def test_empty_name() -> None:
+    '''Defining a plugin class with an empty name MUST raise PluginException.'''
+    with pytest.raises(PluginException):
+        class _Unnamed(FritPlugin, name=''):
+            __slots__ = ()
+
+
+def test_default_provides() -> None:
+    '''Plugins MUST NOT report providing any kind of functionality by default.'''
+    class _Default(FritPlugin, name='Default'):
+        __slots__ = ()
+
+        def plugin_load(self: Self) -> bool:
+            return True
+
+    plugin = _Default()
+    assert not plugin.plugin_provides_rom_formats
+    assert not plugin.plugin_provides_patch_formats
+    assert not plugin.plugin_provides_container_formats
+    assert not plugin.plugin_provides_dat_formats
