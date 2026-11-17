@@ -7,6 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'base64',
+    'collections',
     'contextlib',
     'frit.config',
     'frit.core.file.container',
@@ -16,21 +17,26 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.fs.access',
     'frit.core.types.exceptions',
+    'hashlib',
     'importlib.util',
     'mcp.server.mcpserver.exceptions',
     'os',
     'pathlib',
     'tempfile',
+    'threading',
     'typing',
 )
 
 import base64
 import contextlib
+import hashlib
 import importlib.util
 import os
 import tempfile
 
+from collections import OrderedDict
 from pathlib import Path
+from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -44,19 +50,33 @@ from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.exceptions import FRITException
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
-    from typing import Final
+    from collections.abc import Callable, Generator, Iterator
+    from typing import Final, Self
 
     from frit.config import Config
     from frit.core.rom.base import ROM
 
 
-def _decode_data(data: str) -> bytes:
-    '''Decode base64-encoded string to raw bytes.'''
-    try:
-        return base64.b64decode(data, validate=True)
-    except Exception as e:
-        raise ToolError(f'Invalid base64-encoded file data: {e}') from e
+#: Number of Base64 characters decoded at once by _decode_chunks(), which MUST be a multiple of four.
+DECODE_CHUNK_SIZE: Final = 4 << 20
+#: Number of submitted files kept by each _SubmissionStore.
+SUBMISSION_CACHE_SIZE: Final = 4
+
+
+def _decode_chunks(data: str) -> Iterator[bytes]:
+    '''Decode a Base64 string in chunks, never holding the whole decoded data in memory.
+
+       This accepts exactly the input base64.b64decode() accepts with
+       `validate=True`. Padding is only valid in the last chunk, since
+       nothing may follow it.'''
+    for start in range(0, len(data), DECODE_CHUNK_SIZE):
+        chunk = data[start:start + DECODE_CHUNK_SIZE]
+        try:
+            if '=' in chunk and start + DECODE_CHUNK_SIZE < len(data):
+                raise ValueError('Excess data after padding')
+            yield base64.b64decode(chunk, validate=True)
+        except Exception as e:
+            raise ToolError(f'Invalid base64-encoded file data: {e}') from e
 
 
 def _safe_filename(filename: str) -> str:
@@ -67,15 +87,134 @@ def _safe_filename(filename: str) -> str:
     return name
 
 
-@contextlib.contextmanager
-def _temp_file(data: str, filename: str) -> Generator[Path, None, None]:
-    '''Write submitted data to an isolated temporary file with the given filename.'''
-    name = _safe_filename(filename)
-    raw_bytes = _decode_data(data)
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_path = Path(tmp_dir) / name
-        tmp_path.write_bytes(raw_bytes)
-        yield tmp_path
+class _Submission:
+    '''A submitted file, stored in a private temporary directory.
+
+       `users` counts the calls currently using the file, and `evicted`
+       is set once it has left its store. The directory is removed once
+       both are true.
+
+       `roms` holds the ROMs loaded from the file, keyed by the options
+       they were loaded with, so that values they compute on demand, such
+       as hashes, are reused by later calls. `lock` MUST be held while
+       accessing `roms` or using a ROM from it, as ROMs are not safe for
+       concurrent use.'''
+    __slots__ = ('directory', 'evicted', 'lock', 'path', 'roms', 'users')
+
+    def __init__(self: Self, directory: tempfile.TemporaryDirectory[str], path: Path) -> None:
+        self.directory = directory
+        self.path = path
+        self.users = 0
+        self.evicted = False
+        self.lock = RLock()
+        self.roms: dict[tuple[str | None, tuple[str, ...], tuple[str, ...]], ROM] = {}
+
+
+class _SubmissionStore:
+    '''Temporary files for submitted data, reused for identical submissions.
+
+       Files are identified by the SHA-256 digest of their contents and
+       their sanitized filename. Up to SUBMISSION_CACHE_SIZE files are
+       kept after the calls using them return, so later calls with the
+       same file get the same path, and with it the caches of frit.core
+       that are keyed on paths, such as that of open_file(). The files
+       are never modified once written, so a reused path always holds
+       the submitted data. Files are removed once evicted and unused, or
+       when the process exits.
+
+       All methods are safe for concurrent use from multiple threads.'''
+    __slots__ = ('__entries', '__lock', '__maxsize')
+
+    def __init__(self: Self, maxsize: int = SUBMISSION_CACHE_SIZE) -> None:
+        self.__entries: OrderedDict[tuple[bytes, str], _Submission] = OrderedDict()
+        self.__lock = Lock()
+        self.__maxsize = maxsize
+
+    @staticmethod
+    def __remove(entry: _Submission) -> None:
+        entry.directory.cleanup()
+
+    def __lookup(self: Self, key: tuple[bytes, str]) -> _Submission | None:
+        '''Return the entry for a key, marked as used, or None if there is none.'''
+        with self.__lock:
+            entry = self.__entries.get(key)
+
+            if entry is not None:
+                self.__entries.move_to_end(key)
+                entry.users += 1
+
+            return entry
+
+    def __add(self: Self, key: tuple[bytes, str], new: _Submission) -> tuple[_Submission, list[_Submission]]:
+        '''Add an entry unless another thread added one first, returning the used entry and the entries to remove.'''
+        with self.__lock:
+            entry = self.__entries.get(key)
+
+            if entry is not None:
+                self.__entries.move_to_end(key)
+                removed = [new]
+            else:
+                entry = self.__entries[key] = new
+                removed = []
+
+                while len(self.__entries) > self.__maxsize:
+                    _, old = self.__entries.popitem(last=False)
+                    old.evicted = True
+                    if not old.users:
+                        removed.append(old)
+
+            entry.users += 1
+
+        return entry, removed
+
+    @contextlib.contextmanager
+    def file(self: Self, data: str, filename: str) -> Generator[Path, None, None]:
+        '''Provide the path of a temporary file holding the Base64 `data`, named after `filename`.'''
+        with self.submission(data, filename) as entry:
+            yield entry.path
+
+    @contextlib.contextmanager
+    def submission(self: Self, data: str, filename: str) -> Generator[_Submission, None, None]:
+        '''Provide the stored submission of the Base64 `data`, named after `filename`.
+
+           The data is decoded in chunks, once to identify it and, if it
+           is not already stored, again to write it.'''
+        name = _safe_filename(filename)
+        digest = hashlib.sha256()
+
+        for chunk in _decode_chunks(data):
+            digest.update(chunk)
+
+        key = (digest.digest(), name)
+        entry = self.__lookup(key)
+
+        if entry is None:
+            directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+
+            try:
+                path = Path(directory.name) / name
+
+                with path.open('xb') as output:
+                    for chunk in _decode_chunks(data):
+                        output.write(chunk)
+            except BaseException:
+                directory.cleanup()
+                raise
+
+            entry, removed = self.__add(key, _Submission(directory, path))
+
+            for old in removed:
+                self.__remove(old)
+
+        try:
+            yield entry
+        finally:
+            with self.__lock:
+                entry.users -= 1
+                remove = entry.evicted and not entry.users
+
+            if remove:
+                self.__remove(entry)
 
 
 def _sanitize_paths(obj: Any, client_filename: str) -> Any:
@@ -103,6 +242,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     default_exclude_container = config.exclude_formats.container
     default_exclude_dat = config.exclude_formats.dat
     patch_limits = config.limits.patch.to_patch_limits()
+    submissions = _SubmissionStore()
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported ROM formats.
@@ -134,7 +274,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with _temp_file(data, filename) as path:
+        with submissions.file(data, filename) as path:
             skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
             skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
             fmt_seq = tuple(formats) if formats is not None else ()
@@ -158,46 +298,57 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data: str, filename: str, format: str | None,
         exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None,
     ) -> Generator[ROM, None, None]:
-        '''Load submitted ROM bytes without enabling access to adjacent local files.'''
-        with _temp_file(data, filename) as path:
-            skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
-            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+        '''Load submitted ROM bytes without enabling access to adjacent local files.
 
-            if format is not None:
-                if format not in FORMAT_REGISTRY:
-                    raise ToolError(f'{format} is not a recognized ROM format ID')
-                rom_cls = FORMAT_REGISTRY[format]
-                try:
-                    rom = rom_cls(path, autopatch=False, skip_container_formats=skip_container)
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
-                except FRITException as e:
-                    raise ToolError(f'Parsing {filename} as {format} ROM failed: {e}') from e
-            else:
-                try:
-                    detected = FORMAT_REGISTRY.detect_format(
-                        path,
-                        skip_formats=skip_rom,
-                        skip_container_formats=skip_container,
-                    )
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
+           ROMs are reused by later calls with the same data, filename, and
+           options, and calls using the same ROM are serialized.'''
+        skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
+        skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+        key = (format, skip_rom, skip_container)
 
-                match detected:
-                    case []:
-                        raise ToolError(f'Could not determine format of {filename}')
-                    case [(matched_fmt, _)]:
-                        try:
-                            rom = matched_fmt(path, autopatch=False, skip_container_formats=skip_container)
-                        except (OSError, IOError) as e:
-                            raise ToolError(f'Failed to open file {filename}: {e}') from e
-                        except FRITException as e:
-                            raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} ROM failed: {e}') from e
-                    case formats:
-                        format_ids = ', '.join(x[0].META.id for x in formats)
-                        raise ToolError(f'Multiple ROM formats detected for {filename}: {format_ids}. Please specify a format.')
+        with submissions.submission(data, filename) as entry, entry.lock:
+            if key not in entry.roms:
+                entry.roms[key] = _load_rom(entry.path, filename, format, skip_rom, skip_container)
 
-            yield rom
+            yield entry.roms[key]
+
+    def _load_rom(path: Path, filename: str, format: str | None, skip_rom: tuple[str, ...], skip_container: tuple[str, ...]) -> ROM:
+        '''Load a ROM from a submitted file, converting errors to ToolError.'''
+        if format is not None:
+            if format not in FORMAT_REGISTRY:
+                raise ToolError(f'{format} is not a recognized ROM format ID')
+            rom_cls = FORMAT_REGISTRY[format]
+            try:
+                rom = rom_cls(path, autopatch=False, skip_container_formats=skip_container)
+            except (OSError, IOError) as e:
+                raise ToolError(f'Failed to open file {filename}: {e}') from e
+            except FRITException as e:
+                raise ToolError(f'Parsing {filename} as {format} ROM failed: {e}') from e
+        else:
+            try:
+                detected = FORMAT_REGISTRY.detect_format(
+                    path,
+                    skip_formats=skip_rom,
+                    skip_container_formats=skip_container,
+                )
+            except (OSError, IOError) as e:
+                raise ToolError(f'Failed to open file {filename}: {e}') from e
+
+            match detected:
+                case []:
+                    raise ToolError(f'Could not determine format of {filename}')
+                case [(matched_fmt, _)]:
+                    try:
+                        rom = matched_fmt(path, autopatch=False, skip_container_formats=skip_container)
+                    except (OSError, IOError) as e:
+                        raise ToolError(f'Failed to open file {filename}: {e}') from e
+                    except FRITException as e:
+                        raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} ROM failed: {e}') from e
+                case formats:
+                    format_ids = ', '.join(x[0].META.id for x in formats)
+                    raise ToolError(f'Multiple ROM formats detected for {filename}: {format_ids}. Please specify a format.')
+
+        return rom
 
     def rom_info_dump(
         data: str,
@@ -331,7 +482,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with _temp_file(data, filename) as path:
+        with submissions.file(data, filename) as path:
             skip_patch = tuple(exclude_patch_formats) if exclude_patch_formats is not None else default_exclude_patch
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
@@ -358,7 +509,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with _temp_file(data, filename) as path:
+        with submissions.file(data, filename) as path:
             skip_patch = tuple(exclude_patch_formats) if exclude_patch_formats is not None else default_exclude_patch
             if format is not None:
                 if format not in PATCH_REGISTRY:
@@ -421,7 +572,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with _temp_file(data, filename) as path:
+        with submissions.file(data, filename) as path:
             skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
@@ -448,7 +599,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with _temp_file(data, filename) as path:
+        with submissions.file(data, filename) as path:
             skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
 
             if format is not None:
@@ -571,7 +722,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
             data must be a base64-encoded file representation. filename is required.
             '''
-            with _temp_file(data, filename) as path:
+            with submissions.file(data, filename) as path:
                 skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
                 skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
                 fmt_seq = tuple(formats) if formats is not None else ()
@@ -601,7 +752,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
             data must be a base64-encoded file representation. filename is required.
             '''
-            with _temp_file(data, filename) as path:
+            with submissions.file(data, filename) as path:
                 skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
                 skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
 
@@ -675,7 +826,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
             with contextlib.ExitStack() as stack:
                 if dat_data is not None and dat_filename is not None:
-                    dat_path = stack.enter_context(_temp_file(dat_data, dat_filename))
+                    dat_path = stack.enter_context(submissions.file(dat_data, dat_filename))
                     dat_label = dat_filename
                 else:
                     if config.dats is None:

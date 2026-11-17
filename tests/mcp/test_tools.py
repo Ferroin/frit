@@ -25,6 +25,7 @@ import base64
 import hashlib
 import io
 import os
+import tempfile
 import zipfile
 import zlib
 
@@ -37,10 +38,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from frit.config import Config
 from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
-from frit.mcp.tools import _decode_data, _safe_filename, _sanitize_paths, create_tools
+from frit.mcp import tools as tools_module
+from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, create_tools
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Final
+
+    from frit.core.rom.base import ROM
 
 
 def _lynx_rom_bytes() -> bytes:
@@ -66,14 +71,97 @@ def _zip_container_bytes() -> bytes:
     return buf.getvalue()
 
 
-def test_decode_data() -> None:
-    '''_decode_data MUST decode valid base64 and reject invalid base64.'''
+@pytest.mark.parametrize('chunk_size', (4, 8, 4 << 20))
+def test_decode_chunks(monkeypatch: pytest.MonkeyPatch, chunk_size: int) -> None:
+    '''_decode_chunks MUST decode valid Base64 in chunks and reject what base64.b64decode(validate=True) rejects.'''
+    monkeypatch.setattr(tools_module, 'DECODE_CHUNK_SIZE', chunk_size)
     raw = b'hello world'
-    encoded = base64.b64encode(raw).decode('ascii')
-    assert _decode_data(encoded) == raw
+    assert b''.join(_decode_chunks(base64.b64encode(raw).decode('ascii'))) == raw
+    assert b''.join(_decode_chunks('')) == b''
 
-    with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
-        _decode_data('invalid!base64!!')
+    for invalid in ('invalid!base64!!', 'QQ==QUJD', 'QUJDQQ=', 'QUJD\n', 'é'):
+        with pytest.raises(ValueError):
+            base64.b64decode(invalid, validate=True)
+        with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
+            b''.join(_decode_chunks(invalid))
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode('ascii')
+
+
+def test_submission_store_reuse() -> None:
+    '''Identical submissions MUST share one file, and different contents or names MUST NOT.'''
+    store = _SubmissionStore()
+    with store.file(_b64(b'one'), 'dir/a.bin') as first:
+        assert first.name == 'a.bin'
+        assert first.read_bytes() == b'one'
+    with store.file(_b64(b'one'), 'a.bin') as again, store.file(_b64(b'two'), 'a.bin') as other, \
+            store.file(_b64(b'one'), 'b.bin') as renamed:
+        assert again == first
+        assert len({first, other, renamed}) == 3
+        assert other.read_bytes() == b'two'
+        assert renamed.read_bytes() == b'one'
+
+
+def test_submission_store_eviction() -> None:
+    '''Evicted files MUST be removed once no call uses them.'''
+    store = _SubmissionStore(maxsize=1)
+    with store.file(_b64(b'one'), 'a.bin') as held:
+        with store.file(_b64(b'two'), 'a.bin') as second:
+            pass
+        assert held.exists()
+        with store.file(_b64(b'three'), 'a.bin'):
+            assert not second.exists()
+    assert not held.exists()
+
+
+@pytest.fixture
+def created(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    '''Record the temporary directories created for submissions.'''
+    ret: list[str] = []
+    real = tempfile.TemporaryDirectory
+
+    def directory(ignore_cleanup_errors: bool = False) -> tempfile.TemporaryDirectory[str]:
+        made = real(ignore_cleanup_errors=ignore_cleanup_errors)
+        ret.append(made.name)
+        return made
+
+    monkeypatch.setattr(tools_module.tempfile, 'TemporaryDirectory', directory)
+    return ret
+
+
+def test_submission_store_race(monkeypatch: pytest.MonkeyPatch, created: list[str]) -> None:
+    '''A file stored concurrently by another call MUST be used, and the duplicate removed.'''
+    store = _SubmissionStore()
+    with store.file(_b64(b'one'), 'a.bin') as first:
+        pass
+    monkeypatch.setattr(_SubmissionStore, '_SubmissionStore__lookup', lambda _self, _key: None)
+    with store.file(_b64(b'one'), 'a.bin') as again:
+        assert again == first
+    assert len(created) == 2
+    assert first.exists()
+    assert not os.path.exists(created[1])
+
+
+def test_submission_store_write_error(monkeypatch: pytest.MonkeyPatch, created: list[str]) -> None:
+    '''A failed write MUST remove the temporary directory and store nothing.'''
+    store = _SubmissionStore()
+    calls = 0
+
+    def chunks(_data: str) -> Iterator[bytes]:
+        nonlocal calls
+        calls += 1
+        yield b'x'
+        if calls == 2:
+            raise OSError('disk full')
+
+    monkeypatch.setattr(tools_module, '_decode_chunks', chunks)
+    with pytest.raises(OSError, match='disk full'), store.file('eA==', 'a.bin'):
+        pass
+    assert not os.path.exists(created[0])
+    with store.file('eA==', 'a.bin') as path:
+        assert path.read_bytes() == b'x'
 
 
 def test_safe_filename() -> None:
@@ -172,6 +260,26 @@ def test_rom_info_dump() -> None:
 
     with pytest.raises(ToolError, match='Could not determine format'):
         tools['rom_info_dump'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
+
+
+def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Loaded ROMs MUST be reused for the same data, filename, and options, and only for those.'''
+    tools = create_tools(Config(version=0))
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+    loads: list[object] = []
+    real = tools_module.FORMAT_REGISTRY['atari-lynx-lnx']
+
+    def counting(path: Path, *, autopatch: bool, skip_container_formats: tuple[str, ...]) -> ROM:
+        loads.append(path)
+        return real(path, autopatch=autopatch, skip_container_formats=skip_container_formats)
+
+    monkeypatch.setattr(tools_module, 'FORMAT_REGISTRY', {'atari-lynx-lnx': counting})
+    for _ in range(2):
+        tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')
+    assert len(loads) == 1
+    tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx', exclude_container_formats=['zip'])
+    tools['rom_info_dump'](data=rom_data, filename='other.lnx', format='atari-lynx-lnx')
+    assert len(loads) == 3
 
 
 def test_patch_format_list() -> None:

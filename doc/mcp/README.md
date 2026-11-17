@@ -49,7 +49,8 @@ Disabled tools are omitted from discovery and cannot be called. With no disabled
 
 File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required, nonempty filename).
 The filename supplies identification context, such as an extension; it does not select a local file.
-The server uses its basename for the temporary upload. For example, prepare Base64 locally in Python:
+The server uses its basename for the temporary upload. The server keeps the four most recently submitted files, so repeated calls
+with the same `data` and `filename` reuse the work already done for that file. For example, prepare Base64 locally in Python:
 
 ```python
 import base64
