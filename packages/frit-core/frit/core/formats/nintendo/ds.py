@@ -1268,3 +1268,14 @@ class NintendoDSiDigitalSuperCard(
         result: FormatMatch
     ) -> FormatMatch:
         return _dsi_digital_match_checks(headers, result)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    NintendoDS,
+    NintendoDSi,
+    NintendoDSiDigital,
+    NintendoDSSuperCard,
+    NintendoDSiSuperCard,
+    NintendoDSiDigitalSuperCard,
+)

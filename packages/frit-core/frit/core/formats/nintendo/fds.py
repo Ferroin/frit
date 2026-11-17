@@ -454,3 +454,11 @@ class FDSQDTNES(
     __slots__ = ()
 
     _START: ClassVar[int] = TNES_PREFIX
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    FDS,
+    FDSQD,
+    FDSQDTNES,
+)

@@ -3,7 +3,7 @@
 
 '''ROM format class for Sega SG-1000 ROMs.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -75,3 +75,9 @@ class SG1000(
         data = file.read(size)
 
         return looks_like_sega_z80(data) and count_sms_traits(data) == 0
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SG1000,
+)

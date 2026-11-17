@@ -615,3 +615,12 @@ MEGA_CD: Final = CompoundROMFormat(
         MegaCDISO,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    MegaCDCUE,
+    MegaCDCHD,
+    MegaCDISO,
+    MEGA_CD,
+)

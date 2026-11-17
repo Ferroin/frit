@@ -138,3 +138,13 @@ SACD: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(SACDCUE, SACDCHD, SACDCHDCD, SACDISO),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SACDCUE,
+    SACDCHD,
+    SACDCHDCD,
+    SACDISO,
+    SACD,
+)

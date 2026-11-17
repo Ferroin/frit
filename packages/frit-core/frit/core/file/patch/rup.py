@@ -352,3 +352,9 @@ class RUPPatch(
                 target.seek(0)
         finally:
             source.seek(position)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    RUPPatch,
+)

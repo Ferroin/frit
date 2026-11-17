@@ -221,3 +221,10 @@ class CPCExtendedDSK(
 ):
     '''Class for Amstrad CPC disk images in extended DSK format, which records the size of each track and sector.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    CPCDSK,
+    CPCExtendedDSK,
+)

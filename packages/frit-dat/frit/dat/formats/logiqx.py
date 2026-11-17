@@ -230,6 +230,11 @@ class LogiqxDAT(
         return tuple(_entry(element) for event, element in _elements(file) if event == 'end' and element.tag in _ENTRIES)
 
 
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    LogiqxDAT,
+)
+
 __all__: Final = (
     'LogiqxDAT',
 )

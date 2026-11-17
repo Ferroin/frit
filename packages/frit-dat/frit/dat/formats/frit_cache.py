@@ -515,6 +515,11 @@ class DATCache(
         }
 
 
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    DATCache,
+)
+
 __all__: Final = (
     'CHUNK_SIZE',
     'DEFAULT_MEM_ENTRIES',

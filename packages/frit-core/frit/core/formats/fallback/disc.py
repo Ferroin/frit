@@ -516,3 +516,12 @@ class GenericUDF(
     __slots__ = ()
 
     _PARSER = UDFImage
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    GenericCUE,
+    GenericCHD,
+    GenericISO9660,
+    GenericUDF,
+)

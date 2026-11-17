@@ -883,3 +883,12 @@ class GameGear(
             return FormatMatch.BAD_STRUCTURE
 
         return result
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SMSModern,
+    SMSLegacy,
+    SMS,
+    GameGear,
+)

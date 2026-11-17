@@ -58,6 +58,11 @@ SPDX-License-Identifier = "CC0-1.0"
 # Self-generated test fixtures.
 
 [[annotations]]
+path = "tests/data/builtin-formats.json"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
 path = ["tests/data/1m-case*", "tests/data/case*"]
 SPDX-FileCopyrightText = "Copyright (c) 2025 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"

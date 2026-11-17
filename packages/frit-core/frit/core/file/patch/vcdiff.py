@@ -533,3 +533,9 @@ def _embedded_table_end(reader: _Section) -> None:
         total += window.size
     if total != 1536:
         raise InvalidPatch('Invalid custom code table size')
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    VCDIFFPatch,
+)

@@ -66,3 +66,9 @@ class PC88D88(
     @classmethod
     def _platform_match(cls: type[PC88D88], disk: D88Disk, source: ROBinary) -> bool:
         return disk.media in (MEDIA_2D, MEDIA_1D) or cls._open_filesystem(disk, source) is not None
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PC88D88,
+)

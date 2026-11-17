@@ -129,3 +129,10 @@ class FMTownsHDM(
             'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
             'volume_label': None if filesystem is None else filesystem.name,
         }
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    FMTownsD88,
+    FMTownsHDM,
+)

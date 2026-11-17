@@ -482,3 +482,29 @@ ENHANCED_CD: Final = CompoundROMFormat(
     name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
     formats=(EnhancedCDCUE, EnhancedCDCHD),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    AudioCDCUE,
+    AudioCDCHD,
+    AUDIO_CD,
+    CDGCUE,
+    CDGCHD,
+    CDG,
+    CDEGCUE,
+    CDEGCHD,
+    CDEG,
+    VideoCDCUE,
+    VideoCDCHD,
+    VIDEO_CD,
+    SuperVideoCDCUE,
+    SuperVideoCDCHD,
+    SUPER_VIDEO_CD,
+    PhotoCDCUE,
+    PhotoCDCHD,
+    PHOTO_CD,
+    EnhancedCDCUE,
+    EnhancedCDCHD,
+    ENHANCED_CD,
+)

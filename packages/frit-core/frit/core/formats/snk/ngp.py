@@ -298,3 +298,10 @@ class NeoGeoPocketColor(
         result: FormatMatch
     ) -> FormatMatch:
         return _match_console(cls, NeoGeoPocket, _SYSTEM_COLOR, headers, file, result)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    NeoGeoPocket,
+    NeoGeoPocketColor,
+)

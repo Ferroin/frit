@@ -1142,3 +1142,16 @@ def __getattr__(name: str) -> CompoundROMFormat:
         return TERA_DRIVE
 
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    TMSSBoot,
+    MCDBoot,
+    MegaDrive,
+    Pico,
+    Sega32X,
+    TeraDrive68k,
+    TeraDrivex86,
+    TERA_DRIVE,
+)

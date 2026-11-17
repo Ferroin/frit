@@ -139,3 +139,11 @@ Satellaview: Final = CompoundROMFormat(
     platform=Platform.NINTENDO_SATELLAVIEW,
     formats=(SatellaviewSWC, SatellaviewRaw),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SatellaviewSWC,
+    SatellaviewRaw,
+    Satellaview,
+)

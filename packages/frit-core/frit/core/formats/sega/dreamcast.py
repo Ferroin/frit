@@ -948,3 +948,16 @@ MIL_CD: Final = CompoundROMFormat(
         MILCDISO,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    DreamcastGDI,
+    DreamcastCUE,
+    DreamcastCHD,
+    DREAMCAST,
+    MILCDCUE,
+    MILCDCHD,
+    MILCDISO,
+    MIL_CD,
+)

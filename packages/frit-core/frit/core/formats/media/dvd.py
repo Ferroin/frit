@@ -146,3 +146,13 @@ DVD_VIDEO: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(DVDVideoCUE, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    DVDVideoCUE,
+    DVDVideoCHD,
+    DVDVideoCHDCD,
+    DVDVideoISO,
+    DVD_VIDEO,
+)

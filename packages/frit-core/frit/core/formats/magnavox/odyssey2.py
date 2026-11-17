@@ -103,3 +103,9 @@ class Odyssey2(
     @classmethod
     def _heuristic_match(cls: type[Odyssey2], file: ROBinary, size: int) -> bool:
         return _looks_like_odyssey2(file.read(size))
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Odyssey2,
+)

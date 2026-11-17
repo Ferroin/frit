@@ -170,3 +170,9 @@ class Vectrex(
        ASCII. This is usually followed immediately by a space and then
        a four-digit year indicating the copyright year.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Vectrex,
+)

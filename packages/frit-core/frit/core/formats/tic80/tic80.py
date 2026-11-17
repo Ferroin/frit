@@ -129,3 +129,9 @@ class TIC80(
     @classmethod
     def _heuristic_match(cls: type[TIC80], file: ROBinary, size: int) -> bool:
         return _looks_like_tic80(file, size)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    TIC80,
+)

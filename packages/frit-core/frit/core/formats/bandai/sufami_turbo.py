@@ -156,3 +156,11 @@ SUFAMI_TURBO: Final = CompoundROMFormat(
     platform=_PLATFORM,
     formats=(SufamiTurboHeadered, SufamiTurboRaw),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SufamiTurboHeadered,
+    SufamiTurboRaw,
+    SUFAMI_TURBO,
+)

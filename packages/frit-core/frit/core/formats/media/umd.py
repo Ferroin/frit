@@ -154,3 +154,13 @@ UMD_VIDEO: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(UMDVideoCUE, UMDVideoCHD, UMDVideoCHDCD, UMDVideoISO),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    UMDVideoCUE,
+    UMDVideoCHD,
+    UMDVideoCHDCD,
+    UMDVideoISO,
+    UMD_VIDEO,
+)

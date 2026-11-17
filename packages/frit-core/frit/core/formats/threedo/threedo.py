@@ -445,3 +445,11 @@ THREEDO: Final = CompoundROMFormat(
         ThreeDOCHD,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    ThreeDOCUE,
+    ThreeDOCHD,
+    THREEDO,
+)

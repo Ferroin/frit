@@ -3,7 +3,7 @@
 
 '''Container class for zstandard compressed files.'''
 
-from typing import TYPE_CHECKING, Literal, Self, cast, overload
+from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 
 lazy from compression import zstd
 
@@ -66,3 +66,9 @@ class Zstd(
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Zstd,
+)

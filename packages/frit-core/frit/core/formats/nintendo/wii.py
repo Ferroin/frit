@@ -673,3 +673,11 @@ NINTENDO_WII: Final = CompoundROMFormat(
         WiiRVZ,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    WiiISO,
+    WiiRVZ,
+    NINTENDO_WII,
+)

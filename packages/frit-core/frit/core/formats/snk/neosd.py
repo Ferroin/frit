@@ -128,3 +128,9 @@ class NeoGeoAESNeoSD(
        Region contents are preserved without interpreting machine code or graphics.
     '''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    NeoGeoAESNeoSD,
+)

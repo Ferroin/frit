@@ -102,3 +102,9 @@ class Intellivision(
     @classmethod
     def _heuristic_match(cls: type[Intellivision], file: ROBinary, size: int) -> bool:
         return _looks_like_intellivision(file.read(size))
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Intellivision,
+)

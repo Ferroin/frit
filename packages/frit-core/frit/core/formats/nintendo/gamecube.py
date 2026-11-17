@@ -491,3 +491,11 @@ NINTENDO_GAMECUBE: Final = CompoundROMFormat(
         GameCubeRVZ,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    GameCubeISO,
+    GameCubeRVZ,
+    NINTENDO_GAMECUBE,
+)

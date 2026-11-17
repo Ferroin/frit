@@ -463,3 +463,12 @@ ATARI_JAGUAR: Final = CompoundROMFormat(
         AtariJaguarDRI,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    AtariJaguarJ64,
+    AtariJaguarServer,
+    AtariJaguarDRI,
+    ATARI_JAGUAR,
+)

@@ -483,3 +483,12 @@ class AppleIIWOZ(
             'woz_metadata': cast('InfoProp', self._woz_metadata),
             'missing_sectors': self._missing,
         }
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    AppleIIDOSOrder,
+    AppleIIProDOSOrder,
+    AppleIINIB,
+    AppleIIWOZ,
+)

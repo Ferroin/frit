@@ -7,7 +7,7 @@ Wire layout and out-of-range source semantics: https://www.daemonology.net/bsdif
 BSDIFF40 has no source size or checksum; verify() cannot confirm contents.
 '''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 lazy import bz2
 
@@ -177,3 +177,9 @@ class BSDiffPatch(
             target.seek(0)
         finally:
             source.seek(position)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    BSDiffPatch,
+)

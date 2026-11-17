@@ -176,3 +176,9 @@ class PokemonMini(
        This, in turn, means that they have to be at least 0x21D0 bytes
        in size to be valid.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PokemonMini,
+)

@@ -164,6 +164,11 @@ class LibretroRDB(
         raise InvalidFormat('RDB records are not terminated')
 
 
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    LibretroRDB,
+)
+
 __all__: Final = (
     'MAGIC',
     'LibretroRDB',

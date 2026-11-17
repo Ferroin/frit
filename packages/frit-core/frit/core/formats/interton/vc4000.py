@@ -53,3 +53,9 @@ class VC4000(
         # Common S2650 startup instructions: EORZ, BCTA, PPSU, LODI,
         # NOP, and BSTA. This excludes unrelated CPU instruction streams.
         return data[0] in {0x20, 0x1f, 0x76, 0x04, 0xc0, 0x3f} and len(tuple(_VIDEO_ACCESS.finditer(data))) >= 32
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    VC4000,
+)

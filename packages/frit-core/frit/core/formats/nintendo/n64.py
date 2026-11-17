@@ -1060,3 +1060,13 @@ class N64DD(
             return FormatMatch.BAD_STRUCTURE
 
         return result
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    N64Native,
+    N64LittleEndian,
+    N64ByteSwapped,
+    N64,
+    N64DD,
+)

@@ -532,3 +532,11 @@ def __getattr__(name: str) -> CompoundROMFormat:
         return ATARI_7800
 
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Atari7800Headered,
+    Atari7800Headerless,
+    ATARI_7800,
+)

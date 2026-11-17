@@ -420,3 +420,11 @@ ATARI_LYNX: Final = CompoundROMFormat(
         AtariLynxHeaderless,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    AtariLynxHeadered,
+    AtariLynxHeaderless,
+    ATARI_LYNX,
+)

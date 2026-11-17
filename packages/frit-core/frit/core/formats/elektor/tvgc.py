@@ -5,7 +5,7 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 lazy from pathlib import Path
 
@@ -110,3 +110,9 @@ class TVGamesComputer(
 
         name = file.name if isinstance(file, Path) else file.node.file_name
         return result if has_extension(name, cls.META.file_extensions) else FormatMatch.NO_MATCH
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    TVGamesComputer,
+)

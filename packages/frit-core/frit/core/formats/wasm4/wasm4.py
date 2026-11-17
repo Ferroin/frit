@@ -326,3 +326,9 @@ class WASM4(
        WebAssembly modules, which use the same file extension, are not
        recognized.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    WASM4,
+)

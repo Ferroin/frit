@@ -182,3 +182,9 @@ class VirtualBoy(
        ROMs are a power of two in size, and can be no larger than the
        16 MiB address range that the console maps them in.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    VirtualBoy,
+)

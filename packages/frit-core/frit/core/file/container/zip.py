@@ -18,7 +18,7 @@
    as invalid flag values, and `zip` is the default instead. See
    frit.core.file.container._torrentzip for their details.'''
 
-from typing import TYPE_CHECKING, ClassVar, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 lazy import zipfile
 
@@ -125,3 +125,9 @@ class Zip(
     @classmethod
     def _structure_match(cls: type[Zip], path: Path) -> bool:
         return zipfile.is_zipfile(path)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Zip,
+)

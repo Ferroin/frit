@@ -669,3 +669,12 @@ def __getattr__(name: str) -> CompoundROMFormat:
         return GAME_BOY
 
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    GameBoyCGBUnsupported,
+    GameBoyCGBSupported,
+    GAME_BOY,
+    GameBoyColor,
+)

@@ -429,3 +429,12 @@ class MSXHardDisk(
                 frozendict(_partition_info(partition, fs)) for partition, fs in zip(self._partitions, self._filesystems)
             ),
         }
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    MSXCartridge,
+    MSXCassette,
+    MSXDisk,
+    MSXHardDisk,
+)

@@ -193,6 +193,11 @@ class RetroAchievementsSnapshot(
         return tuple(ret)
 
 
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    RetroAchievementsSnapshot,
+)
+
 __all__: Final = (
     'RetroAchievementsSnapshot',
 )

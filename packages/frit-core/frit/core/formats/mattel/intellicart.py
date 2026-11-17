@@ -369,3 +369,10 @@ class CuttleCart3(
        auto-baud byte 0x41 or 0x61 instead, as documented for
        CuttleCart3Header.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Intellicart,
+    CuttleCart3,
+)

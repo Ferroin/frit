@@ -577,3 +577,12 @@ PICO8: Final = CompoundROMFormat(
         PICO8ROM,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PICO8Text,
+    PICO8PNG,
+    PICO8ROM,
+    PICO8,
+)

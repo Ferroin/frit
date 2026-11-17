@@ -298,3 +298,9 @@ class Uzebox(
 
        Programs in Intel HEX format are not supported.'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Uzebox,
+)

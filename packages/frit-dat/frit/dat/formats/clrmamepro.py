@@ -234,6 +234,11 @@ class ClrMameProDAT(
         )
 
 
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    ClrMameProDAT,
+)
+
 __all__: Final = (
     'ClrMameProDAT',
 )

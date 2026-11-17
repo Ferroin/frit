@@ -145,3 +145,13 @@ BD_VIDEO: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(BDVideoCUE, BDVideoCHD, BDVideoCHDCD, BDVideoISO),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    BDVideoCUE,
+    BDVideoCHD,
+    BDVideoCHDCD,
+    BDVideoISO,
+    BD_VIDEO,
+)

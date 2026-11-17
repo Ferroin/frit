@@ -112,3 +112,9 @@ class Supervision(
     @classmethod
     def _heuristic_match(cls: type[Supervision], file: ROBinary, size: int) -> bool:
         return _looks_like_supervision(file.read(size))
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    Supervision,
+)

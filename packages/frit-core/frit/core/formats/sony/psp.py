@@ -347,3 +347,12 @@ PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
     formats=(PSPCHD, PSPCHDCD, PSPISO),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PSPISO,
+    PSPCHD,
+    PSPCHDCD,
+    PLAYSTATION_PORTABLE,
+)

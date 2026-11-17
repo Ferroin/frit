@@ -723,3 +723,12 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationISO,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PlayStationCUE,
+    PlayStationCHD,
+    PlayStationISO,
+    PLAYSTATION,
+)

@@ -424,3 +424,13 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2ISO,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PlayStation2CUE,
+    PlayStation2CHD,
+    PlayStation2CHDCD,
+    PlayStation2ISO,
+    PLAYSTATION_2,
+)

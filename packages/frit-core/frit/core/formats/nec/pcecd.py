@@ -451,3 +451,11 @@ CD_ROM2: Final = CompoundROMFormat(
         CDROM2CHD,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    CDROM2CUE,
+    CDROM2CHD,
+    CD_ROM2,
+)

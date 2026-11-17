@@ -1075,3 +1075,11 @@ SNES: Final = CompoundROMFormat(
         SNESRaw,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SNESHeadered,
+    SNESRaw,
+    SNES,
+)

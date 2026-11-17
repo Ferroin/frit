@@ -562,3 +562,9 @@ class IPSPatch(
         target.seek(tcur, os.SEEK_SET)
 
         return bytes(ret)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    IPSPatch,
+)

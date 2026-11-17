@@ -400,3 +400,9 @@ class PPFPatch(
         self._offset += size
 
         return bytes(ret)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    PPFPatch,
+)

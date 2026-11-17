@@ -14,7 +14,7 @@
    marginally faster in a number of cases.'''
 
 from functools import cache
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 lazy import py7zr
 
@@ -178,3 +178,8 @@ try:
         __slots__ = ()
 except ImportError:
     pass
+
+
+#: The formats provided by this module, in the order they are registered. Formats whose backend is not available are
+#: not defined, and are left out.
+FORMATS: Final = tuple(fmt for name in ('SevenZip', 'LibArchiveSevenZip') if (fmt := globals().get(name)) is not None)

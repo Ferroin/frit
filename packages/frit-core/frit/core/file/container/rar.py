@@ -13,7 +13,7 @@
    The RAR plugin is preferred when both plugins match as it provides
    more comprehensive support for the format.'''
 
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 import rarfile
 
@@ -78,3 +78,8 @@ try:
         __slots__ = ()
 except ImportError:
     pass
+
+
+#: The formats provided by this module, in the order they are registered. Formats whose backend is not available are
+#: not defined, and are left out.
+FORMATS: Final = tuple(fmt for name in ('RAR', 'LibArchiveRAR') if (fmt := globals().get(name)) is not None)

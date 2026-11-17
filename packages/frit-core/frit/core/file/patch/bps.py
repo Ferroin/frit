@@ -540,3 +540,9 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
     ret += file_crc32(target).to_bytes(4, 'little')
     ret += zlib.crc32(ret).to_bytes(4, 'little')
     return bytes(ret)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    BPSPatch,
+)

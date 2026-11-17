@@ -473,3 +473,10 @@ class WonderSwanColor(
         result: FormatMatch
     ) -> FormatMatch:
         return _match_console(cls, WonderSwan, True, headers, file, result)
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    WonderSwan,
+    WonderSwanColor,
+)

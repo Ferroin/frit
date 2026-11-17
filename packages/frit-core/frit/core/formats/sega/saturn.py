@@ -558,3 +558,12 @@ SATURN: Final = CompoundROMFormat(
         SaturnISO,
     ),
 )
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    SaturnCUE,
+    SaturnCHD,
+    SaturnISO,
+    SATURN,
+)

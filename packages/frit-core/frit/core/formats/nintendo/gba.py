@@ -347,3 +347,9 @@ class GameBoyAdvance(
        technically possible to have an even smaller ROM file (though
        you couldn’t do much with it).'''
     __slots__ = ()
+
+
+#: The formats provided by this module, in the order they are registered.
+FORMATS: Final = (
+    GameBoyAdvance,
+)
