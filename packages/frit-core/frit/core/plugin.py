@@ -14,6 +14,7 @@ from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
 
 lazy from importlib import import_module
+lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract
 lazy from threading import RLock
 
@@ -201,6 +202,9 @@ class PluginKind(Enum):
     CONTAINER = 'container'
     DAT = 'dat'
 
+
+PLUGIN_ENTRY_POINT_GROUP: Final = 'frit.plugins'
+'''Entry point group used by installed distributions to advertise plugin modules. See `discover_plugin_modules()`.'''
 
 _PLUGIN_ID: Final = re.compile(r'[A-Za-z0-9_-]+')
 
@@ -457,6 +461,31 @@ class PluginManager:
             )
 
 
+def discover_plugin_modules() -> tuple[str, ...]:
+    '''Return the names of the plugin modules advertised by installed distributions, sorted and without duplicates.
+
+       Distributions advertise plugin modules with entry points in the
+       `PLUGIN_ENTRY_POINT_GROUP` group, whose values MUST be absolute
+       module names without an object reference, for example:
+
+       `[project.entry-points."frit.plugins"]`
+       `my-plugins = "my_package.frit_plugins"`
+
+       The entry point names are ignored. Entry points that refer to an
+       object within a module are logged and skipped. The modules are not
+       imported; pass the names to `load_plugin_module()` to load them.'''
+    modules = set()
+
+    for ep in entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
+        if ':' in ep.value:
+            _LOGGER.warning(f'Ignoring plugin entry point "{ep.name}" ({ep.value}): it must refer to a module, not an object.')
+            continue
+
+        modules.add(ep.module)
+
+    return tuple(sorted(modules))
+
+
 PLUGIN_MANAGER: Final = PluginManager()
 '''The plugin manager used by the module-level functions. It is shut down automatically when the interpreter exits.'''
 
@@ -479,6 +508,7 @@ def load_plugins(*kinds: PluginKind) -> None:
 
 __all__: Final = (
     'PLUGIN_API_VERSION',
+    'PLUGIN_ENTRY_POINT_GROUP',
     'PLUGIN_MANAGER',
     'FritPlugin',
     'FritPluginModule',
@@ -489,6 +519,7 @@ __all__: Final = (
     'PluginModuleInfo',
     'PluginState',
     'PluginUnavailable',
+    'discover_plugin_modules',
     'load_plugin_module',
     'load_plugins',
 )

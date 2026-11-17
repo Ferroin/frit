@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Final, Self
 
 lazy import sys
 
+lazy from importlib.metadata import EntryPoint
 lazy from types import ModuleType
 
 import pytest
@@ -545,3 +546,25 @@ def test_config_must_be_dataclass(config: type[object]) -> None:
     with pytest.raises(PluginException):
         class _Bad(FritPlugin[object], name='Bad', config=config):
             __slots__ = ()
+
+
+def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Discovery MUST return the sorted, unique module names from the plugin entry point group, skipping object references.'''
+    group = export_module.PLUGIN_ENTRY_POINT_GROUP
+    advertised = (
+        EntryPoint(name='b', value='pkg_b.plugins', group=group),
+        EntryPoint(name='a', value='pkg_a.plugins', group=group),
+        EntryPoint(name='a2', value='pkg_a.plugins', group=group),
+        EntryPoint(name='obj', value='pkg_c.plugins:PLUGINS', group=group),
+    )
+    requested = []
+
+    def fake_entry_points(*, group: str) -> tuple[EntryPoint, ...]:
+        requested.append(group)
+        return advertised
+
+    monkeypatch.setattr(export_module, 'entry_points', fake_entry_points)
+
+    assert export_module.discover_plugin_modules() == ('pkg_a.plugins', 'pkg_b.plugins')
+    assert requested == ['frit.plugins']
+    assert [r.levelname for r in caplog.records] == ['WARNING']
