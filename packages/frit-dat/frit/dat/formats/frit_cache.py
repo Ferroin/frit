@@ -338,9 +338,8 @@ class DATCache(
        at once, discarding the least recently used first. A `mem_entries`
        of None keeps every chunk that has been read.
 
-       Matching reads the match index the first time it is needed, and
-       then only the chunks holding entries that the index shows may
-       match. Chunks already in memory are checked before any other chunk
+       Matching reads the match index each time, and then only the chunks
+       holding entries that the index shows may match. Chunks already in memory are checked before any other chunk
        file is read.
 
        Caches are only read from the filesystem, not from archives.'''
@@ -349,13 +348,11 @@ class DATCache(
         '__chunks',
         '__count',
         '__fallback',
-        '__match_index',
         '__source',
     )
 
     def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:
         self.__chunks: LRUCache[int, tuple[DatabaseEntry, ...]] = LRUCache(mem_entries)
-        self.__match_index: _DatabaseIndex | None = None
         super().__init__(path, **kwargs)
 
     @classmethod
@@ -473,18 +470,20 @@ class DATCache(
 
     @property
     def _index(self: Self) -> _DatabaseIndex:
-        if self.__match_index is None:
-            data = self.__read(INDEX)
+        '''The match index of the cache, read from its file each time it is needed.
 
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError('the index must be an object')
+           The index is not kept, since the indexes of large databases take
+           much more memory than the entries kept in memory, and a database
+           is usually matched against once.'''
+        data = self.__read(INDEX)
 
-                self.__match_index = decode_index(data)
-            except (KeyError, TypeError, ValueError, AttributeError) as exc:
-                raise InvalidFormat(f'The match index of {self.path.parent} is not valid: {exc}') from exc
+        try:
+            if not isinstance(data, dict):
+                raise TypeError('the index must be an object')
 
-        return self.__match_index
+            return decode_index(data)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise InvalidFormat(f'The match index of {self.path.parent} is not valid: {exc}') from exc
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM as described for frit.dat.base.ROMDatabase.match_subject(), reading only the chunks that may match.
