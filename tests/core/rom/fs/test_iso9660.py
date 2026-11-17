@@ -18,6 +18,11 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'bz2',
+    'compression',
+    'lzma',
+    'sys',
+    'zlib',
     'frit.core.rom.base',
     'frit.core.rom.fs.iso9660',
     'io',
@@ -26,8 +31,13 @@ __lazy_modules__: Final = (
     'warnings',
 )
 
+import bz2
+import lzma
+import sys
 import warnings
+import zlib
 
+from compression import zstd
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
 
@@ -931,3 +941,149 @@ def test_amiga_rock_ridge(entries: tuple[bytes, ...], protection: int | None, co
     metadata = ISO9660Image(BytesIO(data)).children['FILE'].metadata
     assert metadata.get('amiga_protection') == protection
     assert metadata.get('amiga_comment') == comment
+
+
+ZISOFS_MAGIC: Final = bytes.fromhex('37e45396c9dbd607')
+ZISOFS2_MAGIC: Final = bytes.fromhex('ef2255a1bc1b95a0')
+ZISOFS2_IDS: Final = {b'PZ': 1, b'XZ': 2, b'L4': 3, b'ZD': 4, b'B2': 5}
+
+
+def compress(algorithm: bytes, data: bytes) -> bytes:
+    if algorithm in (b'pz', b'PZ'):
+        return zlib.compress(data)
+    if algorithm == b'XZ':
+        return lzma.compress(data, lzma.FORMAT_XZ)
+    if algorithm == b'B2':
+        return bz2.compress(data)
+    return zstd.compress(data)
+
+
+def zisofs(algorithm: bytes, blocks: tuple[bytes, ...], size: int, block_log: int = 15) -> tuple[bytes, bytes]:
+    '''Build a ZF entry and the file data it describes.
+
+       zisofs: libisofs doc/zisofs_format.txt, "File Header", "Block Pointers", "Data Part" and "ZF System Use Entry Format".
+       zisofs2: libisofs doc/zisofs2_format.txt, the same sections, with "Supported compressors".
+       https://dev.lovelyhq.com/libburnia/libisofs/src/branch/master/doc
+       Empty blocks are recorded as zero-length blocks.'''
+    if algorithm == b'pz':
+        header = ZISOFS_MAGIC + size.to_bytes(4, 'little') + bytes((4, block_log, 0, 0))
+        entry = field(b'ZF', b'pz' + bytes((4, block_log)) + both(size))
+        width = 4
+    else:
+        header = ZISOFS2_MAGIC + bytes((0, 6, ZISOFS2_IDS[algorithm], block_log)) + size.to_bytes(8, 'little') + bytes(4)
+        entry = b'ZF\x10\x02' + algorithm + bytes((6, block_log)) + size.to_bytes(8, 'little')
+        width = 8
+    compressed = tuple(compress(algorithm, block) if block else b'' for block in blocks)
+    position = len(header) + (len(blocks) + 1) * width
+    pointers = [position]
+    for block in compressed:
+        position += len(block)
+        pointers.append(position)
+    return entry, header + b''.join(pointer.to_bytes(width, 'little') for pointer in pointers) + b''.join(compressed)
+
+
+def zisofs_image(entry: bytes, content: bytes) -> ISO9660Image:
+    data = volume((record(b'PACKED.;1', 23, len(content), system=px(0o100644) + entry),), system=RRIP_ROOT)
+    data[23 * BLOCK:23 * BLOCK + len(content)] = content
+    return ISO9660Image(BytesIO(data))
+
+
+@pytest.mark.parametrize(('algorithm', 'compression'), (
+    (b'pz', 'zisofs'), (b'PZ', 'zisofs2-zlib'), (b'XZ', 'zisofs2-xz'), (b'ZD', 'zisofs2-zstd'), (b'B2', 'zisofs2-bzip2'),
+))
+def test_zisofs(algorithm: bytes, compression: str) -> None:
+    payload = bytes(range(256)) * 0x80 + b'tail' * 0x400
+    blocks = (payload[:0x8000], b'', payload[0x8000:])
+    expected = payload[:0x8000] + bytes(0x8000) + payload[0x8000:]
+    entry, content = zisofs(algorithm, blocks, len(expected))
+    image = zisofs_image(entry, content)
+    child = image.children['PACKED']
+    assert isinstance(child, ISO9660File)
+    assert child.size == len(expected)
+    assert child.extent_offset == 23 * BLOCK
+    assert child.metadata['size'] == len(expected)
+    assert child.metadata['compressed_size'] == len(content)
+    assert child.metadata['compression'] == compression
+    assert child.read() == expected
+    child.seek(0x7ffe)
+    assert child.read(4) == expected[0x7ffe:0x8002]
+    assert child.read(0) == b''
+    child.seek(0xfffe)
+    assert child.read(4) == expected[0xfffe:0x10002]
+    child.seek(len(expected) + 5)
+    assert child.read() == b''
+
+
+def test_zisofs2_z2_signature() -> None:
+    '''zisofs2 "Z2 System Use Entry Format": the Z2 signature is otherwise identical to a version 2 ZF entry.'''
+    entry, content = zisofs(b'PZ', (b'data',), 4)
+    image = zisofs_image(b'Z2' + entry[2:], content)
+    child = image.children['PACKED']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == b'data'
+
+
+@pytest.mark.parametrize('entry', (
+    b'ZF\x10\x02L4\x06\x0f' + bytes(8),
+    b'ZF\x10\x02QQ\x06\x0f' + bytes(8),
+    b'ZF\x10\x01PZ\x04\x0f' + bytes(8),
+    b'ZF\x10\x01pz\x04\x0e' + bytes(8),
+    b'ZF\x10\x01pz\x04\x12' + bytes(8),
+    b'Z2\x10\x01pz\x04\x0f' + bytes(8),
+))
+def test_zisofs_unsupported(entry: bytes) -> None:
+    '''Unsupported algorithms and block sizes leave the file data compressed, with a warning.'''
+    with pytest.warns(UserWarning, match='zisofs'):
+        image = zisofs_image(entry, b'raw')
+        child = image.children['PACKED']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == b'raw'
+    assert 'compression' not in child.metadata
+
+
+def test_zstd_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, 'compression.zstd', None)
+    entry, content = zisofs(b'ZD', (b'data',), 4)
+    with pytest.warns(UserWarning, match='zisofs zstd'):
+        child = zisofs_image(entry, content).children['PACKED']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == content
+
+
+def corrupt(content: bytes, offset: int, value: bytes) -> bytes:
+    return content[:offset] + value + content[offset + len(value):]
+
+
+@pytest.mark.parametrize(('algorithm', 'change', 'message'), (
+    (b'pz', lambda c: corrupt(c, 0, b'\x00'), 'header'),
+    (b'pz', lambda c: corrupt(c, 8, b'\x05'), 'header'),
+    (b'pz', lambda c: corrupt(c, 0xd, b'\x10'), 'header'),
+    (b'PZ', lambda c: corrupt(c, 8, b'\x01'), 'header'),
+    (b'PZ', lambda c: corrupt(c, 0xa, b'\x02'), 'header'),
+    (b'PZ', lambda c: corrupt(c, 0xc, b'\x05'), 'header'),
+    (b'pz', lambda c: c[:0x14], 'Truncated'),
+    (b'pz', lambda c: corrupt(c, 0x10, (0x100).to_bytes(4, 'little')), 'pointers'),
+    (b'pz', lambda c: corrupt(c, 0x18, b'\xff\xff'), 'compressed block'),
+    (b'XZ', lambda c: corrupt(c, 0x30, b'\xff\xff\xff\xff'), 'compressed block'),
+    (b'B2', lambda c: corrupt(c, 0x30, b'\xff\xff\xff\xff'), 'compressed block'),
+    (b'ZD', lambda c: corrupt(c, 0x28, b'\xff\xff\xff\xff'), 'compressed block'),
+    (b'pz', lambda c: c[:-1], 'Truncated'),
+))
+def test_zisofs_invalid(algorithm: bytes, change: Callable[[bytes], bytes], message: str) -> None:
+    entry, content = zisofs(algorithm, (b'data' * 0x10,), 0x40)
+    child = zisofs_image(entry, change(content)).children['PACKED']
+    assert isinstance(child, ROMFSFile)
+    with pytest.raises(ValueError, match=message):
+        child.read()
+
+
+@pytest.mark.parametrize('size', (0x3f, 0x41))
+def test_zisofs_block_size_mismatch(size: int) -> None:
+    '''Blocks that decompress to more or less than their uncompressed size are rejected.'''
+    entry, content = zisofs(b'pz', (b'data' * 0x10,), 0x40)
+    entry = entry[:8] + both(size)
+    content = content[:8] + size.to_bytes(4, 'little') + content[0xc:]
+    child = zisofs_image(entry, content).children['PACKED']
+    assert isinstance(child, ROMFSFile)
+    with pytest.raises(ValueError, match='compressed block'):
+        child.read()

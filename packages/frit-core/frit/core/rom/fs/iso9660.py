@@ -14,7 +14,9 @@
    P1282 1.12, and the PX entries of RRIP 1.10) provides Alternate Names, POSIX
    attributes as `mode`, `nlink`, `uid`, `gid`, `ino` and `rdev` metadata, TF time
    stamps, symbolic links, relocated directories, and sparse files. Amiga Rock Ridge
-   AS entries provide `amiga_protection` and `amiga_comment` metadata. Symbolic links
+   AS entries provide `amiga_protection` and `amiga_comment` metadata. Files compressed
+   with zisofs, or with zisofs2 using zlib, xz, Zstandard or bzip2, are decompressed
+   transparently; zisofs2 LZ4 compression is not supported. Symbolic links
    are files without data whose target is the `symlink_target` metadata; they are
    not resolved. Relocated directories appear only at their original location.
 
@@ -55,7 +57,10 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'bz2',
     'dataclasses',
+    'lzma',
+    'zlib',
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
@@ -64,7 +69,10 @@ __lazy_modules__: Final = (
     'warnings',
 )
 
+import bz2
+import lzma
 import warnings
+import zlib
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -90,6 +98,12 @@ _ROCK_RIDGE: Final = frozenset((b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL',
 # Metadata keys of the RRIP 1.12 section 4.1.6 TF timestamps, in flag bit order.
 _TF_KEYS: Final = ('created', 'modified', 'accessed', 'changed', 'backed_up', 'expires', 'effective')
 
+# zisofs and zisofs2 "File Header" magic numbers, and zisofs2 "Supported compressors".
+_ZISOFS_MAGIC: Final = bytes.fromhex('37e45396c9dbd607')
+_ZISOFS2_MAGIC: Final = bytes.fromhex('ef2255a1bc1b95a0')
+_ZISOFS2_ALGORITHMS: Final = frozendict({1: 'zlib', 2: 'xz', 3: 'lz4', 4: 'zstd', 5: 'bzip2'})
+_ZISOFS2_NAMES: Final = frozendict({b'PZ': 'zlib', b'XZ': 'xz', b'L4': 'lz4', b'ZD': 'zstd', b'B2': 'bzip2'})
+
 # Display names of the extensions identified by recognized SUSP ER Extension Identifiers.
 _EXTENSION_NAMES: Final = frozendict({
     'RRIP_1991A': 'Rock Ridge',
@@ -109,6 +123,7 @@ class _RockRidge:
     child: int | None = None
     relocated: bool = False
     sparse: bytes | None = None
+    zisofs: bytes | None = None
     metadata: dict[str, object] = field(default_factory=dict)
 
 
@@ -126,6 +141,119 @@ class ISO9660File(_FilesystemFile['ISO9660Image']):
     def extent_offset(self: Self) -> int | None:
         '''Byte offset within the image of the start of the file's first extent, or None if no extent is recorded.'''
         return self._extents[0].start if self._extents else None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Zisofs:
+    '''Parameters of a zisofs or zisofs2 compressed file, from its ZF or Z2 entry.'''
+    version: int
+    algorithm: str
+    header_words: int
+    block_log: int
+    size: int
+
+
+class ISO9660CompressedFile(ISO9660File):
+    '''A zisofs or zisofs2 compressed file, read as its uncompressed contents.
+
+       The extents, and therefore extent_offset, are those of the compressed data,
+       whose size is reported as `compressed_size` metadata. Blocks are decompressed
+       when read, and the most recently read block is cached. Malformed compressed
+       data raises ValueError when it is read.'''
+    __slots__ = ('_raw', '_zisofs', '_pointers', '_cache')
+
+    def __init__(self: Self, image: ISO9660Image, extents: tuple[_Extent, ...], name: str, zisofs: _Zisofs) -> None:
+        super().__init__(image, extents, name)
+        self._raw = _Stream(image._source, extents, name)
+        self._zisofs = zisofs
+        self._size = zisofs.size
+        self._pointers: tuple[int, ...] | None = None
+        self._cache = (-1, b'')
+        self._stat_metadata.update(size=zisofs.size, compressed_size=self._raw.size,
+                                   compression='zisofs' if zisofs.version == 1 else f'zisofs2-{zisofs.algorithm}')
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.size - self._position)
+        if size >= 0:
+            remaining = min(size, remaining)
+        chunks = []
+        while remaining:
+            index, offset = divmod(self._position, 1 << self._zisofs.block_log)
+            chunk = self._block(index)[offset:offset + remaining]
+            chunks.append(chunk)
+            self._position += len(chunk)
+            remaining -= len(chunk)
+        return b''.join(chunks)
+
+    def _raw_read(self: Self, offset: int, size: int) -> bytes:
+        if offset + size > self._raw.size:
+            raise ValueError('Truncated zisofs file data')
+        self._raw.seek(offset)
+        return self._raw.read(size)
+
+    def _load_pointers(self: Self) -> tuple[int, ...]:
+        '''Read and validate the file header and block pointers (zisofs and zisofs2 "File Header" and "Block Pointers").'''
+        zisofs = self._zisofs
+        header = self._raw_read(0, zisofs.header_words * 4)
+        if zisofs.version == 1:
+            valid = (header[:8] == _ZISOFS_MAGIC and int.from_bytes(header[8:0xc], 'little') == zisofs.size
+                     and header[0xc] == zisofs.header_words and header[0xd] == zisofs.block_log)
+            width = 4
+        else:
+            valid = (header[:9] == _ZISOFS2_MAGIC + b'\x00' and header[9] == zisofs.header_words
+                     and _ZISOFS2_ALGORITHMS.get(header[0xa]) == zisofs.algorithm and header[0xb] == zisofs.block_log
+                     and int.from_bytes(header[0xc:0x14], 'little') == zisofs.size)
+            width = 8
+        if not valid:
+            raise ValueError('Invalid zisofs file header')
+        count = -(-zisofs.size >> zisofs.block_log) + 1
+        data = self._raw_read(len(header), count * width)
+        pointers = tuple(int.from_bytes(data[index:index + width], 'little') for index in range(0, len(data), width))
+        if any(start > end for start, end in zip(pointers, pointers[1:])):
+            raise ValueError('Invalid zisofs block pointers')
+        return pointers
+
+    def _block(self: Self, index: int) -> bytes:
+        if self._cache[0] == index:
+            return self._cache[1]
+        if self._pointers is None:
+            self._pointers = self._load_pointers()
+        block_size = 1 << self._zisofs.block_log
+        expected = min(block_size, self.size - index * block_size)
+        start, end = self._pointers[index], self._pointers[index + 1]
+        # A zero-length block represents a block full of zeros.
+        data = _decompress(self._zisofs.algorithm, self._raw_read(start, end - start), expected) if end > start else bytes(expected)
+        if len(data) != expected:
+            raise ValueError('Invalid zisofs compressed block')
+        self._cache = (index, data)
+        return data
+
+
+def _decompress(algorithm: str, data: bytes, expected: int) -> bytes:
+    '''Decompress one block, producing at most one byte more than expected so that oversized blocks are detected cheaply.'''
+    try:
+        match algorithm:
+            case 'zlib':
+                return zlib.decompressobj().decompress(data, expected + 1)
+            case 'xz':
+                return lzma.LZMADecompressor(lzma.FORMAT_XZ).decompress(data, expected + 1)
+            case 'bzip2':
+                return bz2.BZ2Decompressor().decompress(data, expected + 1)
+        from compression.zstd import ZstdDecompressor, ZstdError
+        try:
+            return ZstdDecompressor().decompress(data, expected + 1)
+        except ZstdError as error:
+            raise ValueError(f'Invalid zisofs compressed block: {error}') from error
+    except (zlib.error, lzma.LZMAError, OSError, EOFError) as error:
+        raise ValueError(f'Invalid zisofs compressed block: {error}') from error
+
+
+def _zstd_available() -> bool:
+    try:
+        import compression.zstd  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 class ISO9660Directory(_Directory['ISO9660Image']):
@@ -445,6 +573,8 @@ class ISO9660Image(_Stream, ROMFSImage):
                 self._timestamps(entry, metadata)
             elif signature == b'SF' and length == 21:
                 result.sparse = entry
+            elif signature in (b'ZF', b'Z2') and length == 16:
+                result.zisofs = entry
             elif signature == b'AS' and length >= 5 and not commented:
                 commented = self._amiga(entry, metadata, comment)
         mode = metadata.get('mode')
@@ -459,6 +589,26 @@ class ISO9660Image(_Stream, ROMFSImage):
             result.symlink = self._symlink(b''.join(link))
             metadata['symlink_target'] = result.symlink
         return result
+
+    def _zisofs(self: Self, entry: bytes) -> _Zisofs | None:
+        '''Decode a ZF or Z2 entry (zisofs and zisofs2 "ZF System Use Entry Format" and "Z2 System Use Entry Format").
+
+           Returns None, with a warning, for unsupported or malformed entries, whose
+           files are then read without decompression.'''
+        version, algorithm = entry[3], entry[4:6]
+        if entry[:2] == b'ZF' and version == 1 and algorithm == b'pz':
+            name = 'zlib'
+            size = self._both(entry, 8, 4)
+        elif version == 2 and algorithm in _ZISOFS2_NAMES:
+            name = _ZISOFS2_NAMES[algorithm]
+            size = int.from_bytes(entry[8:0x10], 'little')
+        else:
+            name = ''
+            size = 0
+        if not name or name == 'lz4' or name == 'zstd' and not _zstd_available() or not 15 <= entry[7] <= 17:
+            self._warn('zisofs ' + (name or algorithm.decode('latin-1')))
+            return None
+        return _Zisofs(version=version, algorithm=name, header_words=entry[6], block_log=entry[7], size=size)
 
     @staticmethod
     def _amiga(entry: bytes, metadata: dict[str, object], comment: list[bytes]) -> bool:
@@ -664,11 +814,14 @@ class ISO9660Image(_Stream, ROMFSImage):
                 child._stat_metadata['size'] = extents[0].size
                 yield name, child
             else:
+                zisofs = None
                 if rock_ridge.symlink is not None:
                     extents = []
                 elif rock_ridge.sparse is not None:
                     extents = list(self._sparse(extents, rock_ridge.sparse))
-                file = ISO9660File(self, tuple(extents), name)
+                elif rock_ridge.zisofs is not None:
+                    zisofs = self._zisofs(rock_ridge.zisofs)
+                file = ISO9660File(self, tuple(extents), name) if zisofs is None else ISO9660CompressedFile(self, tuple(extents), name, zisofs)
                 file._stat_metadata.update(metadata)
                 yield name, file
 

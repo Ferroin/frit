@@ -33,6 +33,8 @@ Timestamp parsing covers FAT, ISO 9660 directory recording times, Rock Ridge tim
 Rock Ridge also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`, `gid`, `ino`, and `rdev`),
 and `symlink_target` for symbolic links. Amiga Rock Ridge records `amiga_protection` (the AmigaOS protection bits) and `amiga_comment`.
 ISO 9660 images list the SUSP extensions they declare as `susp_extensions` on their root.
+ISO 9660 files compressed with zisofs or zisofs2 are read decompressed, with their recorded `compressed_size` and `compression`
+(`zisofs`, `zisofs2-zlib`, `zisofs2-xz`, `zisofs2-zstd`, or `zisofs2-bzip2`); zisofs2 LZ4 compression is not supported.
 Unsupported filesystem extensions, such as third-party CP/M timestamp schemes, remain unsupported.
 
 `ls` and `stat` follow the global `--output-format` setting, including JSON and YAML.
