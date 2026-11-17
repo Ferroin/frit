@@ -23,7 +23,6 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat.formats.logiqx',
     'frit.dat.match',
-    'frit.dat.registry',
     'frit.dat.types',
     'gzip',
     'hashlib',

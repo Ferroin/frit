@@ -11,7 +11,6 @@ __lazy_modules__: Final = (
     'frit.cli.core',
     'frit.cli.dat.format',
     'frit.cli.util',
-    'frit.dat.registry',
     'gzip',
     'pytest',
     'typing',

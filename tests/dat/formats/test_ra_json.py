@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.dat.formats',
     'frit.dat.formats.ra_json',
     'frit.dat.match',
-    'frit.dat.registry',
     'frit.dat.retroachievements.api',
     'frit.dat.retroachievements.snapshot',
     'frit.dat.types',

@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file.node',
     'frit.core.types.format',
-    'frit.dat.registry',
     'typing',
     'zipfile',
 )
