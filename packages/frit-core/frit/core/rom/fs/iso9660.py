@@ -14,7 +14,10 @@
    P1282 1.12, and the PX entries of RRIP 1.10) provides Alternate Names, POSIX
    attributes as `mode`, `nlink`, `uid`, `gid`, `ino` and `rdev` metadata, TF time
    stamps, symbolic links, relocated directories, and sparse files. Amiga Rock Ridge
-   AS entries provide `amiga_protection` and `amiga_comment` metadata. Files compressed
+   AS entries provide `amiga_protection` and `amiga_comment` metadata. Apple extensions
+   provide `file_type` and `aux_type` (ProDOS), or `hfs_type`, `hfs_creator` and
+   `finder_flags` (HFS) metadata, and an Associated File preceding a file with the
+   same identifier is its `resource_fork`. Files compressed
    with zisofs, or with zisofs2 using zlib, xz, Zstandard or bzip2, are decompressed
    transparently; zisofs2 LZ4 compression is not supported. Symbolic links
    are files without data whose target is the `symlink_target` metadata; they are
@@ -323,8 +326,6 @@ class ISO9660Image(_Stream, ROMFSImage):
             raise ValueError('Missing ISO 9660 primary volume descriptor')
         self._joliet = joliet is not None
         self._name = self._decode((joliet or primary)[0x28:0x48]).rstrip(' \x00')
-        if primary[8:0x28].rstrip() == b'APPLE COMPUTER, INC.':
-            self._warn('Apple')
         self._susp_extensions: tuple[str, ...] = ()
         self._loaded = False
         self._primary = (primary, joliet) if joliet is not None else None
@@ -471,12 +472,12 @@ class ISO9660Image(_Stream, ROMFSImage):
             initial = 0xe
         elif data.startswith(b'SP'):
             initial = 0
+        entries, end = self._old_apple(data)
         area = data
-        offset = initial
+        offset = max(initial, end) if entries else initial
         seen: set[int] = set()
         areas = 0
         remaining = _MAX_CONTINUATION_BYTES
-        entries: list[tuple[bytes, bytes]] = []
         selected = True
         while True:
             continuation: tuple[int, int] | None = None
@@ -502,7 +503,6 @@ class ISO9660Image(_Stream, ROMFSImage):
                         sequence = entry[4]
                         selected = sequence < len(self._susp_extensions) and self._susp_extensions[sequence] in _EXTENSION_NAMES
                 elif signature == b'ER' or selected:
-                    self._entry(signature, entry)
                     entries.append((signature, entry))
             if continuation is None or continuation[0] in seen:
                 break
@@ -519,10 +519,24 @@ class ISO9660Image(_Stream, ROMFSImage):
             area, offset = self._at(start, count), 0
         return entries
 
-    def _entry(self: Self, signature: bytes, entry: bytes) -> None:
-        '''Issue warnings for a System Use Entry of an unsupported extension.'''
-        if signature in (b'AA', b'AB'):
-            self._warn('Apple')
+    @staticmethod
+    def _old_apple(data: bytes) -> tuple[list[tuple[bytes, bytes]], int]:
+        '''Decode BA extensions (Apple Technical Note FL36), which lack a length byte, at the start of a System Use field.
+
+           They are returned as equivalent AA entries, with the offset following them.
+           Like SUSP entries, they follow a CD-ROM XA System Use Information field.'''
+        start = 0xe if data[0xe:0x10] == b'BA' else 0
+        entries = []
+        while data[start:start + 2] == b'BA':
+            if data[start + 2] == 1 and start + 6 <= len(data):
+                entries.append((b'AA', b'AA\x07\x01' + data[start + 3:start + 6]))
+                start += 6
+            elif data[start + 2] == 6 and start + 0xd <= len(data):
+                entries.append((b'AA', b'AA\x0e\x02' + data[start + 3:start + 0xd]))
+                start += 0xd
+            else:
+                break
+        return entries, start
 
     def _rr_decode(self: Self, data: bytes) -> str:
         '''Decode Rock Ridge name content (RRIP 1.12 section 3.4).
@@ -575,6 +589,8 @@ class ISO9660Image(_Stream, ROMFSImage):
                 result.sparse = entry
             elif signature in (b'ZF', b'Z2') and length == 16:
                 result.zisofs = entry
+            elif signature in (b'AA', b'AB'):
+                self._apple(entry, metadata)
             elif signature == b'AS' and length >= 5 and not commented:
                 commented = self._amiga(entry, metadata, comment)
         mode = metadata.get('mode')
@@ -609,6 +625,18 @@ class ISO9660Image(_Stream, ROMFSImage):
             self._warn('zisofs ' + (name or algorithm.decode('latin-1')))
             return None
         return _Zisofs(version=version, algorithm=name, header_words=entry[6], block_log=entry[7], size=size)
+
+    @staticmethod
+    def _apple(entry: bytes, metadata: dict[str, object]) -> None:
+        '''Decode an AA extension (Apple Technical Note FL36), or an AB extension, which some sources describe with the same layout.
+
+           Its fourth byte is the SystemUseID: 1 for ProDOS file and auxiliary types,
+           and 2 for HFS file types, creators and Finder flags.'''
+        if len(entry) == 7 and entry[3] == 1:
+            metadata.update(file_type=entry[4], aux_type=int.from_bytes(entry[5:7], 'little'))
+        elif len(entry) == 0xe and entry[3] == 2:
+            metadata.update(hfs_type=entry[4:8].decode('mac_roman'), hfs_creator=entry[8:0xc].decode('mac_roman'),
+                            finder_flags=int.from_bytes(entry[0xc:0xe], 'big'))
 
     @staticmethod
     def _amiga(entry: bytes, metadata: dict[str, object], comment: list[bytes]) -> bool:
@@ -769,6 +797,9 @@ class ISO9660Image(_Stream, ROMFSImage):
     def _children(self: Self, extent: _Extent, ancestors: frozenset[int | None]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
         self._load_susp()
         records = iter(self._records(extent))
+        # ECMA-119 section 9.1.6: an Associated File precedes the file with the same
+        # identifier, as for the resource forks of Apple Technical Note FL36.
+        fork: tuple[bytes, ISO9660File] | None = None
         for record, entries in records:
             identifier = record[0x21:0x21 + record[0x20]]
             if identifier in (b'\x00', b'\x01'):
@@ -788,7 +819,12 @@ class ISO9660Image(_Stream, ROMFSImage):
                 record = following
                 extents.append(self._extent(record, check=directory))
             if associated:
+                fork = None if directory else (identifier, ISO9660File(self, tuple(extents), self._iso_name(identifier, False)))
+                if fork is not None:
+                    fork[1]._stat_metadata.update(metadata)
                 continue
+            resource_fork = fork[1] if fork is not None and fork[0] == identifier and not directory else None
+            fork = None
             # SUSP 1.12 section 4: the entries of the last extent apply to the whole file.
             rock_ridge = self._rock_ridge(entries)
             if rock_ridge.relocated:
@@ -823,6 +859,8 @@ class ISO9660Image(_Stream, ROMFSImage):
                     zisofs = self._zisofs(rock_ridge.zisofs)
                 file = ISO9660File(self, tuple(extents), name) if zisofs is None else ISO9660CompressedFile(self, tuple(extents), name, zisofs)
                 file._stat_metadata.update(metadata)
+                if resource_fork is not None:
+                    file._stat_metadata['resource_fork'] = resource_fork
                 yield name, file
 
     def _iso_name(self: Self, identifier: bytes, directory: bool) -> str:

@@ -13,7 +13,7 @@ import pytest
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile
 from frit.core.rom.fs.access import MAX_SYMLINKS, follow_link, list_entries, resolve_entries, resolve_path, stat_entry
-from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
+from tests.core.rom.fs.helpers import LINKED_TREE, MemoryFile, MemoryImage
 
 if TYPE_CHECKING:
     from typing import Final
@@ -87,3 +87,10 @@ def test_listing_and_stat(rom: ROM) -> None:
     assert list_entries(*resolve_path(rom, 'fs0/rel', follow=False)) == [{'name': 'rel', 'type': 'symlink', 'target': 'dir/f'}]
     assert stat_entry(*resolve_path(rom, 'fs0/rel', follow=False)) == {'name': 'rel', 'type': 'symlink', 'target': 'dir/f', 'size': 0}
     assert stat_entry(*resolve_path(rom, 'fs0/rel')) == {'name': 'f', 'type': 'file', 'size': 4}
+
+
+def test_stat_files_in_metadata() -> None:
+    '''Files held in metadata, such as resource forks, MUST be reported by size so that results remain serializable.'''
+    image = MemoryImage({})
+    entry = MemoryFile(image, 'data', b'data', metadata={'resource_fork': MemoryFile(image, 'data', b'fork!'), 'flags': 0})
+    assert stat_entry('data', entry) == {'resource_fork_size': 5, 'flags': 0, 'name': 'data', 'type': 'file', 'size': 4}

@@ -24,11 +24,12 @@ class MemoryFile(ROMFSFile):
     '''A file holding `data`, or a symbolic link to `target` without data.'''
     __slots__ = ('_data', '_name', '_image', '_metadata')
 
-    def __init__(self: Self, image: MemoryImage, name: str, data: bytes = b'', target: str | None = None) -> None:
+    def __init__(self: Self, image: MemoryImage, name: str, data: bytes = b'', target: str | None = None,
+                 metadata: Mapping[str, object] | None = None) -> None:
         self._data = BytesIO(data)
         self._name = name
         self._image = image
-        self._metadata = frozendict() if target is None else frozendict({'symlink_target': target})
+        self._metadata = frozendict(metadata or {}) | ({} if target is None else {'symlink_target': target})
 
     @property
     def metadata(self: Self) -> Mapping[str, object]:

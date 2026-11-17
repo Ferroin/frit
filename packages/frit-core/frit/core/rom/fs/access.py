@@ -118,9 +118,15 @@ def _describe(name: str, entry: Node) -> dict[str, str]:
 def stat_entry(name: str, entry: Node) -> dict[str, object]:
     '''Report recorded metadata, with null for unknown directory sizes.
 
-       Symbolic links have the type `symlink`, and their target is reported as `target`.'''
+       Symbolic links have the type `symlink`, and their target is reported as `target`.
+       Files held in metadata, such as `resource_fork`, are reported as their size, under a `_size` suffix.'''
     metadata = dict(entry.metadata) if isinstance(entry, (ROMFSDir, ROMFSFile)) else {}
     metadata.pop('symlink_target', None)
+    # Files in metadata, such as resource forks, are reported by size.
+    for key, value in tuple(metadata.items()):
+        if isinstance(value, ROMFSFile):
+            del metadata[key]
+            metadata[f'{key}_size'] = value.size
     metadata.update(_describe(name, entry))
     metadata['size'] = metadata.get('size', entry.size if isinstance(entry, ROMFSFile) else None)
     return metadata

@@ -32,6 +32,8 @@ Timezone offsets and date-only precision are preserved; local times have no time
 Timestamp parsing covers FAT, ISO 9660 directory recording times, Rock Ridge time stamps, UDF file entries, ProDOS, and CP/M Plus SFCBs.
 Rock Ridge also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`, `gid`, `ino`, and `rdev`),
 and `symlink_target` for symbolic links. Amiga Rock Ridge records `amiga_protection` (the AmigaOS protection bits) and `amiga_comment`.
+Apple ISO 9660 extensions record `file_type` and `aux_type` (ProDOS), or `hfs_type`, `hfs_creator`, and `finder_flags` (HFS).
+A resource fork, recorded as an associated file, is reported as its size, `resource_fork_size`; it is not extracted by `cat` or `cp`.
 ISO 9660 images list the SUSP extensions they declare as `susp_extensions` on their root.
 ISO 9660 files compressed with zisofs or zisofs2 are read decompressed, with their recorded `compressed_size` and `compression`
 (`zisofs`, `zisofs2-zlib`, `zisofs2-xz`, `zisofs2-zstd`, or `zisofs2-bzip2`); zisofs2 LZ4 compression is not supported.

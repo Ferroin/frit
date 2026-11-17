@@ -260,15 +260,23 @@ def field(signature: bytes, payload: bytes = b'') -> bytes:
     return signature + bytes((len(payload) + 4, 1)) + payload
 
 
+def apple(signature: bytes = b'AA', kind: bytes = b'TEXT', creator: bytes = b'ttxt', flags: int = 0x2120) -> bytes:
+    '''Apple Technical Note FL36: an HFS (SystemUseID 2) AA extension, whose length byte includes the signature.'''
+    return signature + b'\x0e\x02' + kind + creator + flags.to_bytes(2, 'big')
+
+
+HFS: Final = apple()
+
+
 @pytest.mark.parametrize('xa', (False, True))
 def test_extension_warnings_and_continuations(xa: bool) -> None:
     continuation = field(b'ER', bytes((10, 0, 0, 1)) + b'RRIP_1991A') + field(b'CE', both(30) + both(0) + both(0x40))
     continuation = continuation.ljust(0x40, b'\x00')
     system = (b'\x00' * 14 if xa else b'') + field(b'SP', b'\xbe\xef\x00')
     system += field(b'CE', both(30) + both(0) + both(len(continuation)))
-    system += field(b'AA') + field(b'ST') + field(b'AB')
+    system += HFS + field(b'ST') + apple(b'AB')
     data = volume((record(b'lowercase;1', 23, 1, system=field(b'NM', b'\x00ignored')),
-                   record(b'lowercase2;1', 23, 1, system=field(b'AB'))), system=system)
+                   record(b'lowercase2;1', 23, 1, system=apple(b'AB'))), system=system)
     data[30 * BLOCK:30 * BLOCK + len(continuation)] = continuation
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
@@ -276,25 +284,30 @@ def test_extension_warnings_and_continuations(xa: bool) -> None:
         assert set(image.children) == {'ignored', 'lowercase2'}
         assert len(image.children) == 2
     messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
-    assert sorted(messages) == ['Apple', 'Romeo']
+    assert sorted(messages) == ['Romeo']
+    assert image.metadata['hfs_type'] == 'TEXT'
+    assert image.children['lowercase2'].metadata['hfs_type'] == 'TEXT'
     # The warning registry belongs to each image, independently of warning filters.
     with pytest.warns(UserWarning) as repeated:
         assert len(ISO9660Image(BytesIO(data)).children) == 2
-    assert len(repeated) == 2
+    assert len(repeated) == 1
 
 
 def test_susp_skip_and_associated_files() -> None:
-    data = volume((record(b'DATA;1', 23, 3, 4, system=b'xx' + field(b'AA')),
-                   record(b'DATA;1', 24, 4, system=b'xx' + field(b'NM', b'\x00alternate'))),
+    data = volume((record(b'DATA;1', 23, 3, 4, system=b'xx' + HFS),
+                   record(b'DATA;1', 24, 4, system=b'xx' + field(b'NM', b'\x00alternate') + HFS)),
                   system=field(b'SP', b'\xbe\xef\x02'))
+    data[23 * BLOCK:23 * BLOCK + 3] = b'rsc'
     data[24 * BLOCK:24 * BLOCK + 4] = b'data'
-    with pytest.warns(UserWarning) as caught:
-        image = ISO9660Image(BytesIO(data))
-        assert len(image.children) == 1
-    assert len(caught) == 1
+    image, messages = extension_messages(data)
+    assert messages == []
     child = image.children['alternate']
     assert isinstance(child, ROMFSFile)
     assert child.read() == b'data'
+    assert child.metadata['hfs_type'] == 'TEXT'
+    fork = child.metadata['resource_fork']
+    assert isinstance(fork, ROMFSFile)
+    assert fork.read() == b'rsc'
 
 
 def test_iso13490_and_apple_system_identifier() -> None:
@@ -306,7 +319,7 @@ def test_iso13490_and_apple_system_identifier() -> None:
     data[20 * BLOCK:21 * BLOCK] = extension
     with pytest.warns(UserWarning) as caught:
         image = ISO9660Image(BytesIO(data))
-    assert len(caught) == 2
+    assert len(caught) == 1
     assert image.name == 'TEST_VOLUME'
 
 
@@ -449,29 +462,30 @@ def test_extension_references_absent() -> None:
     assert image.metadata['susp_extensions'] == ()
 
 
-@pytest.mark.parametrize(('selector', 'apple'), (
+@pytest.mark.parametrize(('selector', 'hfs'), (
     (field(b'ES', b'\x00'), False),
     (field(b'ES', b'\x01'), True),
     (field(b'ES', b'\x05'), False),
     (field(b'ES', b'\x00') + field(b'ES', b'\x01'), True),
     (field(b'ES'), True),
 ))
-def test_extension_selector(selector: bytes, apple: bool) -> None:
+def test_extension_selector(selector: bytes, hfs: bool) -> None:
     '''SUSP 1.12 sections 5.6 and 6.2: entries following an ES entry for an unrecognized extension are skipped.'''
     system = field(b'SP', b'\xbe\xef\x00') + er(b'EXAMPLE_EXT') + er(b'RRIP_1991A')
-    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=selector + field(b'AA')),), system=system))
-    assert messages == (['Apple'] if apple else []) + ['EXAMPLE_EXT']
+    image, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=selector + HFS),), system=system))
+    assert messages == ['EXAMPLE_EXT']
+    assert ('hfs_type' in image.children['FILE'].metadata) is hfs
 
 
-@pytest.mark.parametrize(('indicator', 'apple'), (
+@pytest.mark.parametrize(('indicator', 'hfs'), (
     (field(b'SP', b'\xbe\xef\x02'), True),
     (field(b'SP', b'\xbe\xee\x02'), False),
     (field(b'SP', b'\xbe\xef\x02\x00'), False),
 ))
-def test_susp_indicator(indicator: bytes, apple: bool) -> None:
+def test_susp_indicator(indicator: bytes, hfs: bool) -> None:
     '''SUSP 1.12 section 5.3: only a valid SP entry sets the bytes skipped in other System Use fields.'''
-    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=b'xx' + field(b'AA')),), system=indicator))
-    assert messages == (['Apple'] if apple else [])
+    image, _ = extension_messages(volume((record(b'FILE;1', 23, 0, system=b'xx' + HFS),), system=indicator))
+    assert ('hfs_type' in image.children['FILE'].metadata) is hfs
 
 
 @pytest.mark.parametrize('empty', (False, True))
@@ -485,9 +499,10 @@ def test_root_without_records(empty: bool) -> None:
 
 def test_padding_and_terminator() -> None:
     '''SUSP 1.12 sections 5.2 and 5.4: padding content is ignored, and no entries follow ST.'''
-    system = field(b'PD', field(b'AA')) + field(b'ST') + field(b'AA')
-    _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=system),)))
+    system = field(b'PD', HFS) + field(b'ST') + HFS
+    image, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=system),)))
     assert messages == []
+    assert 'hfs_type' not in image.children['FILE'].metadata
 
 
 def test_foreign_volume() -> None:
@@ -509,11 +524,9 @@ def test_small_logical_blocks(block_size: int) -> None:
 
 
 def test_nonzero_susp_skip_does_not_apply_to_continuation() -> None:
-    data = volume(system=field(b'SP', b'\xbe\xef\x02') + field(b'CE', both(30) + both(0) + both(4)))
-    data[30 * BLOCK:30 * BLOCK + 4] = field(b'AA')
-    with pytest.warns(UserWarning) as caught:
-        assert len(ISO9660Image(BytesIO(data)).children) == 0
-    assert len(caught) == 1
+    data = volume(system=field(b'SP', b'\xbe\xef\x02') + field(b'CE', both(30) + both(0) + both(len(HFS))))
+    data[30 * BLOCK:30 * BLOCK + len(HFS)] = HFS
+    assert ISO9660Image(BytesIO(data)).metadata['hfs_type'] == 'TEXT'
 
 
 def ce(block: int, offset: int, size: int) -> bytes:
@@ -533,11 +546,12 @@ def susp_warnings(data: bytes | bytearray) -> tuple[ReadOnly, list[str], list[st
 
 def test_continuation_spans_blocks() -> None:
     '''SUSP 1.12 measures a Continuation Area from a block without confining it to that block.'''
-    data = volume(system=ce(30, 0x7f0, 0x14))
-    data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'AA')
+    data = volume(system=ce(30, 0x7f0, 0x10 + len(HFS)))
+    data[30 * BLOCK + 0x7f0:31 * BLOCK + len(HFS)] = field(b'PD', bytes(12)) + HFS
     _, extensions, runtime = susp_warnings(data)
-    assert extensions == ['Apple']
+    assert extensions == []
     assert runtime == []
+    assert ISO9660Image(BytesIO(data)).metadata['hfs_type'] == 'TEXT'
 
 
 def test_continuation_chain_limit() -> None:
@@ -564,7 +578,7 @@ def test_continuation_byte_limit() -> None:
 def test_continuation_single_ce_per_area() -> None:
     '''Only the first CE entry in a System Use field is followed, as SUSP 1.12 allows only one.'''
     data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
-    data[30 * BLOCK:30 * BLOCK + 4] = field(b'AA')
+    data[30 * BLOCK:30 * BLOCK + len(HFS)] = HFS
     source, extensions, runtime = susp_warnings(data)
     assert extensions == []
     assert runtime == []
@@ -1087,3 +1101,59 @@ def test_zisofs_block_size_mismatch(size: int) -> None:
     assert isinstance(child, ROMFSFile)
     with pytest.raises(ValueError, match='compressed block'):
         child.read()
+
+
+@pytest.mark.parametrize(('system', 'expected'), (
+    (b'AA\x07\x01\x06\x00\x20', {'file_type': 6, 'aux_type': 0x2000}),
+    (apple(kind=b'APPL', creator=b'\x8eLIT', flags=0xa000), {'hfs_type': 'APPL', 'hfs_creator': 'éLIT', 'finder_flags': 0xa000}),
+    (apple(b'AB'), {'hfs_type': 'TEXT', 'hfs_creator': 'ttxt', 'finder_flags': 0x2120}),
+    (b'BA\x01\x06\x00\x20', {'file_type': 6, 'aux_type': 0x2000}),
+    (b'BA\x06TEXTttxt\x21\x20', {'hfs_type': 'TEXT', 'hfs_creator': 'ttxt', 'finder_flags': 0x2120}),
+    (bytes(14) + b'BA\x06TEXTttxt\x21\x20', {'hfs_type': 'TEXT', 'hfs_creator': 'ttxt', 'finder_flags': 0x2120}),
+    (b'BA\x01\x06\x00\x20' + b'BA\x06TEXTttxt\x21\x20' + nm(0, b'name'),
+     {'file_type': 6, 'aux_type': 0x2000, 'hfs_type': 'TEXT', 'hfs_creator': 'ttxt', 'finder_flags': 0x2120}),
+    (b'BA\x06TEXT', {}),
+    (b'BA\x01\x06', {}),
+    (b'BA\x02\x06\x00\x20', {}),
+    (b'AA\x07\x02\x06\x00\x20', {}),
+    (b'AA\x0e\x01' + bytes(10), {}),
+))
+def test_apple_extensions(system: bytes, expected: dict[str, object]) -> None:
+    '''Apple Technical Note FL36: ProDOS and HFS SystemUseIDs of AA extensions, and of BA extensions, which have no length byte.
+
+       https://preterhuman.net/macstuff/technotes/fl/fl_36.html'''
+    image, messages = extension_messages(volume((record(b'FILE.;1', 23, 0, system=system),)))
+    assert messages == []
+    metadata = image.children['name' if b'NM' in system else 'FILE'].metadata
+    assert {key: metadata[key] for key in metadata if key in ('file_type', 'aux_type', 'hfs_type', 'hfs_creator', 'finder_flags')} == expected
+
+
+def test_apple_system_identifier() -> None:
+    primary = bytearray(descriptor())
+    primary[8:0x28] = b'APPLE COMPUTER, INC., TYPE: 0002'
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        ISO9660Image(BytesIO(volume(descriptors=(bytes(primary),))))
+    assert not caught
+
+
+def test_resource_forks() -> None:
+    '''Apple Technical Note FL36 and ECMA-119 9.1.6: an Associated File precedes the file with the same identifier.'''
+    data = volume((record(b'A.;1', 23, 3, 4), record(b'A.;1', 24, 4),
+                   record(b'B.;1', 23, 3, 4), record(b'C.;1', 24, 4),
+                   record(b'D', 23, 3, 4), record(b'D', 25, BLOCK, 2),
+                   record(b'E.;1', 23, 3, 4 | 0x80), record(b'E.;1', 23, 3, 4), record(b'E.;1', 24, 4),
+                   record(b'F', 25, BLOCK, 6), record(b'F.;1', 24, 4)))
+    data[23 * BLOCK:23 * BLOCK + 3] = b'rsc'
+    image = ISO9660Image(BytesIO(data))
+    assert set(image.children) == {'A', 'C', 'D', 'E', 'F'}
+    for name, fork in (('A', b'rsc'), ('E', b'rscrsc')):
+        resource_fork = image.children[name].metadata['resource_fork']
+        assert isinstance(resource_fork, ISO9660File)
+        assert resource_fork.read() == fork
+        flags = resource_fork.metadata['flags']
+        assert isinstance(flags, int)
+        assert flags & 4
+    assert 'resource_fork' not in image.children['C'].metadata
+    assert 'resource_fork' not in image.children['D'].metadata
+    assert 'resource_fork' not in image.children['F'].metadata
