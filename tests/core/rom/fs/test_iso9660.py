@@ -272,7 +272,7 @@ HFS: Final = apple()
 def test_extension_warnings_and_continuations(xa: bool) -> None:
     continuation = field(b'ER', bytes((10, 0, 0, 1)) + b'RRIP_1991A') + field(b'CE', both(30) + both(0) + both(0x40))
     continuation = continuation.ljust(0x40, b'\x00')
-    system = (b'\x00' * 14 if xa else b'') + field(b'SP', b'\xbe\xef\x00')
+    system = (b'\x00' * 14 if xa else b'') + field(b'SP', b'\xbe\xef\x00') + er(b'EXAMPLE_EXT')
     system += field(b'CE', both(30) + both(0) + both(len(continuation)))
     system += HFS + field(b'ST') + apple(b'AB')
     data = volume((record(b'lowercase;1', 23, 1, system=field(b'NM', b'\x00ignored')),
@@ -284,7 +284,7 @@ def test_extension_warnings_and_continuations(xa: bool) -> None:
         assert set(image.children) == {'ignored', 'lowercase2'}
         assert len(image.children) == 2
     messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
-    assert sorted(messages) == ['Romeo']
+    assert sorted(messages) == ['EXAMPLE_EXT']
     assert image.metadata['hfs_type'] == 'TEXT'
     assert image.children['lowercase2'].metadata['hfs_type'] == 'TEXT'
     # The warning registry belongs to each image, independently of warning filters.
@@ -1157,3 +1157,11 @@ def test_resource_forks() -> None:
     assert 'resource_fork' not in image.children['C'].metadata
     assert 'resource_fork' not in image.children['D'].metadata
     assert 'resource_fork' not in image.children['F'].metadata
+
+
+@pytest.mark.parametrize('name', (b'Long lowercase name with spaces, more than thirty-one characters.txt', b'caf\xe9 & co'))
+def test_romeo_names(name: bytes) -> None:
+    '''Romeo identifiers, which exceed ECMA-119 7.5 limits, are accepted without warnings and decoded as ISO 8859-1.'''
+    image, messages = extension_messages(volume((record(name, 23, 0),)))
+    assert messages == []
+    assert set(image.children) == {name.decode('latin-1')}

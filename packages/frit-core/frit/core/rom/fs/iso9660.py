@@ -6,7 +6,9 @@
    ISO9660Image accepts a seekable binary stream without taking ownership of it.
    Joliet takes precedence over the primary hierarchy, unless the primary hierarchy
    uses Rock Ridge. Children are case-sensitive; file version suffixes and an empty
-   final extension are removed from ISO 9660 names. Directory records are scanned
+   final extension are removed from ISO 9660 names. Romeo names, which may be up to
+   128 characters long and use any characters, are accepted in the primary hierarchy
+   and decoded as ISO 8859-1. Directory records are scanned
    incrementally and cached, including unsuccessful lookups. Unsupported extensions
    contribute no names, permissions, links, or alternate file contents.
 
@@ -864,10 +866,11 @@ class ISO9660Image(_Stream, ROMFSImage):
                 yield name, file
 
     def _iso_name(self: Self, identifier: bytes, directory: bool) -> str:
-        '''Decode an ISO 9660 File Identifier, removing any version suffix and empty extension of a file.'''
+        '''Decode an ISO 9660 File Identifier, removing any version suffix and empty extension of a file.
+
+           Romeo identifiers, which are longer than ECMA-119 allows and use characters
+           outside its d-characters, are decoded like any other in the primary hierarchy.'''
         name = self._decode(identifier)
-        if not self._joliet and (len(identifier) > 31 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.;' for c in name)):
-            self._warn('Romeo')
         if not directory:
             stem, separator, version = name.rpartition(';')
             if separator and version.isdecimal():
