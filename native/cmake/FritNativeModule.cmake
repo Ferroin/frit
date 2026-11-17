@@ -36,7 +36,7 @@ include_guard(GLOBAL)
 
 # The stable ABI version, which is the oldest supported Python version.
 # This MUST match `wheel.py-api` in the pyproject.toml of every package.
-set(FRIT_NATIVE_SABI_VERSION 3.14)
+set(FRIT_NATIVE_SABI_VERSION 3.15)
 
 option(FRIT_NATIVE_WERROR "Treat Cython and C compiler warnings in the bindings as errors." OFF)
 

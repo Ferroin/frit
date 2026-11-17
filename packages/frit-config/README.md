@@ -4,6 +4,6 @@
 (Ferroin’s ROM Indexing Tool), such as [`frit-cli`](https://pypi.org/project/frit-cli/). It depends on
 [`frit-core`](https://pypi.org/project/frit-core/), which it uses to validate format IDs.
 
-It requires Python 3.14 or newer.
+It requires Python 3.15 or newer.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

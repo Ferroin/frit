@@ -7,7 +7,7 @@ Indexing Tool) fast decompression of MAME CHD (Compressed Hunks of Data) files t
 It is an optional accelerator for [`frit-core`](https://pypi.org/project/frit-core/), installed through the
 `frit-core[libchdr]` extra. The API is tailored to FRIT and is not a general purpose libchdr binding.
 
-It requires Python 3.14 or newer.
+It requires Python 3.15 or newer.
 
 ## Building
 
@@ -21,7 +21,7 @@ git submodule update --init --recursive
 
 The build additionally requires a C compiler and CMake 3.26 or newer, and nothing else from the system.
 
-The extension is built against the stable ABI of CPython 3.14, so a single wheel per platform works with every
+The extension is built against the stable ABI of CPython 3.15, so a single wheel per platform works with every
 supported Python version. Release wheels are built and tested with [cibuildwheel](https://cibuildwheel.pypa.io/),
 which has to be run from the root of the repository:
 

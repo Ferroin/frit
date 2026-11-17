@@ -23,12 +23,11 @@ license-files = [
     "native/vendor/zstd/LICENSE",
 ]
 readme = "README.md"
-requires-python = ">=3.14,<4.0"
+requires-python = ">=3.15,<4.0"
 classifiers = [
     "Programming Language :: C",
     "Programming Language :: Cython",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = []
@@ -44,7 +43,7 @@ build.verbose = true
 wheel.packages = ["frit"]
 # The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
 # supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
-wheel.py-api = "cp314"
+wheel.py-api = "cp315"
 # Cython sources are compiled into the extension module and are not needed at runtime.
 wheel.exclude = ["**.pyx", "**.pxd"]
 # The vendored sources are a git submodule, and parts of them match patterns in the `.gitignore` file of this repository.
@@ -76,7 +75,7 @@ cache-keys = [
 #
 # The wheel targets the stable ABI, so it is built once, with the oldest supported version, and then reused and tested
 # for each of the others. Free-threaded builds are not selected, as the extension is not compatible with them.
-build = ["cp314-*", "cp315-*"]
+build = ["cp315-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
 # Exactly the files listed in the docstring of tests/native/archive/conftest.py.

@@ -45,6 +45,6 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
   extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
 
-FRIT requires Python 3.14 or newer.
+FRIT requires Python 3.15 or newer.
 
 User documentation: [CLI commands](doc/cli/README.md) and [MCP server and tools](doc/mcp/README.md).

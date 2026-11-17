@@ -30,15 +30,15 @@ if TYPE_CHECKING:
     from typing import Final
 
 
-@pytest.mark.parametrize('version', ((3, 12), (3, 13)))
+@pytest.mark.parametrize('version', ((3, 13), (3, 14)))
 def test_unsupported_python(version: tuple[int, int], monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Importing frit MUST reject interpreters below Python 3.14.'''
+    '''Importing frit MUST reject interpreters below Python 3.15.'''
     source = Path(__file__).parents[2] / 'packages' / 'frit-core' / 'frit' / 'core' / '__init__.py'
 
     with monkeypatch.context() as patch:
         patch.setattr(sys, 'version_info', version)
 
-        with pytest.raises(RuntimeError, match=r'frit requires Python 3\.14 or newer\.'):
+        with pytest.raises(RuntimeError, match=r'frit requires Python 3\.15 or newer\.'):
             run_path(str(source))
 
 
@@ -62,9 +62,8 @@ assert {'.a26', '.a52', '.a78', '.vec', '.gb', '.gba', '.n64', '.nes', '.min', '
 assert {'.bz2', '.gz', '.7z', '.xz', '.zip', '.zst'} <= CONTAINER_REGISTRY.extensions.keys()
 assert {'.bdf', '.bps', '.bsdiff', '.ips', '.ppf', '.rup', '.ups', '.vcd', '.vcdiff', '.xdelta', '.xdelta3'} == PATCH_REGISTRY.extensions.keys()
 
-if sys.version_info >= (3, 15):
-    assert isinstance(vars(frit.core)['__version__'], types.LazyImportType)
-    assert 'frit.core.version' not in sys.modules
+assert isinstance(vars(frit.core)['__version__'], types.LazyImportType)
+assert 'frit.core.version' not in sys.modules
 
 assert isinstance(frit.core.__version__, str)
 assert 'frit.core.version' in sys.modules

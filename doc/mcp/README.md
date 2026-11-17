@@ -1,6 +1,6 @@
 # Using the FRIT MCP server
 
-Install `frit-mcp` in a Python 3.14 or newer environment. Configure your MCP client to start the `frit-mcp` executable
+Install `frit-mcp` in a Python 3.15 or newer environment. Configure your MCP client to start the `frit-mcp` executable
 with no arguments for the default stdio transport. Use `frit-mcp --help` for startup options.
 The server exposes inspection tools; it does not provide patch application, ROM conversion, or local extraction tools.
 

@@ -8,6 +8,6 @@ of [`frit-core`](https://pypi.org/project/frit-core/), [`frit-cli`](https://pypi
 Support for libretro RDB databases requires the `libretro` extra (`frit-dat[libretro]`), which installs
 [`msgpack`](https://pypi.org/project/msgpack/).
 
-It requires Python 3.14 or newer.
+It requires Python 3.15 or newer.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

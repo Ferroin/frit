@@ -64,16 +64,10 @@ assert module.TYPE_CHECKING is False
 assert 'Any' not in vars(module)
 assert 'Final' not in vars(module)
 
-if sys.version_info >= (3, 15):
-    assert isinstance(vars(module)['yaml'], types.LazyImportType)
-    assert isinstance(vars(module)['click'], types.LazyImportType)
-    assert 'yaml' not in sys.modules
-    assert 'click' not in sys.modules
-else:
-    assert isinstance(vars(module)['yaml'], types.ModuleType)
-    assert isinstance(vars(module)['click'], types.ModuleType)
-    assert 'yaml' in sys.modules
-    assert 'click' in sys.modules
+assert isinstance(vars(module)['yaml'], types.LazyImportType)
+assert isinstance(vars(module)['click'], types.LazyImportType)
+assert 'yaml' not in sys.modules
+assert 'click' not in sys.modules
 
 assert module.dump_yaml({'answer': 42}) == 'answer: 42\\n'
 assert isinstance(vars(module)['yaml'], types.ModuleType)
