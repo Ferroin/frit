@@ -27,6 +27,7 @@ mcp:
   transport: stdio
   disabled-tools:
     - rom_fs_cat
+  max-cat-size: 16MiB
 exclude-formats:
   rom: []
   patch: []
@@ -41,6 +42,7 @@ limits:
     max-metadata-size: 1MiB
 ```
 
+`mcp.max-cat-size` limits how many bytes `rom_fs_cat` returns in one call (default `16MiB`, `-1` for no limit).
 Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results

@@ -42,6 +42,9 @@ if TYPE_CHECKING:
 
 type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 
+#: Default for `MCPConfig.max_cat_size`.
+MAX_CAT_SIZE: Final = 16 << 20
+
 #: Key in the Pydantic validation context holding the directory that relative paths are resolved against.
 BASE_DIR_KEY: Final = 'base_dir'
 
@@ -253,6 +256,14 @@ class MCPConfig(_Model):
     host: str = '127.0.0.1'
     #: Port for HTTP transport.
     port: int = 8000
+    #: Maximum number of bytes `rom_fs_cat` returns in one call, or `None` (`-1` in config) for no limit.
+    #: Written as `max-cat-size` in configuration files.
+    max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size')
+
+    @field_validator('max_cat_size', mode='before')
+    @classmethod
+    def _check_max_cat_size(cls: type[MCPConfig], value: object) -> int | None:
+        return _parse_size_limit(value)
 
 
 class CliConfig(_Model):

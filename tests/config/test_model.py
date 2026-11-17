@@ -208,14 +208,30 @@ def test_mcp_config() -> None:
         'transport': 'http',
         'host': '0.0.0.0',
         'port': 9000,
+        'max-cat-size': 16 << 20,
     }
     assert Config.model_validate(data) == config
+
+
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (1024, 1024),
+    ('1MiB', 1 << 20),
+    (-1, None),
+    (None, None),
+))
+def test_mcp_max_cat_size(raw: object, expected: int | None) -> None:
+    '''`mcp.max-cat-size` MUST accept the same size limits as the patch limits.'''
+    config = Config.model_validate({'version': 0, 'mcp': {'max-cat-size': raw}})
+    assert config.mcp is not None
+    assert config.mcp.max_cat_size == expected
 
 
 @pytest.mark.parametrize('data', (
     {'version': 0, 'mcp': {'unknown': 1}},
     {'version': 0, 'mcp': {'transport': 'grpc'}},
     {'version': 0, 'mcp': {'port': 'not_an_int'}},
+    {'version': 0, 'mcp': {'max-cat-size': -2}},
+    {'version': 0, 'mcp': {'max-cat-size': 'invalid'}},
 ))
 def test_invalid_mcp_config(data: dict[str, object]) -> None:
     '''Invalid MCP configurations MUST be rejected.'''
