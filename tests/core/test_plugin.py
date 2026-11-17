@@ -276,3 +276,76 @@ def test_default_provides() -> None:
     assert not plugin.plugin_provides_patch_formats
     assert not plugin.plugin_provides_container_formats
     assert not plugin.plugin_provides_dat_formats
+
+
+class _AbstractBase(FritPlugin):
+    '''Unnamed intermediate base class.'''
+    __slots__ = ()
+
+
+class _NamedAbstract(FritPlugin, name='Named Abstract'):
+    '''Named plugin class that does not implement plugin_load().'''
+    __slots__ = ()
+
+
+class _FromBase(_AbstractBase, name='From Base'):
+    '''Plugin derived from an unnamed intermediate base class.'''
+    __slots__ = ()
+
+    def plugin_load(self: Self) -> bool:
+        return True
+
+
+class _UnnamedConcrete(_FromBase):
+    '''Concrete subclass that does not define its own name.'''
+    __slots__ = ()
+
+
+def test_intermediate_base() -> None:
+    '''Unnamed intermediate base classes MUST be allowed, and named subclasses MUST get their own metadata.'''
+    assert 'META' not in vars(_AbstractBase)
+    assert _FromBase.META.name == 'From Base'
+
+
+def test_valid_plugin_ids(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Plugin IDs made of ASCII letters, digits, `-`, and `_` MUST be accepted.'''
+    _install_module(monkeypatch, {'Az09-_': _GoodPlugin, 'base': _FromBase})
+
+    manager.load_plugin_module(_MODNAME)
+
+    assert _pids(manager) == {'Az09-_', 'base'}
+
+
+@pytest.mark.parametrize('plugins', (
+    pytest.param({'': _GoodPlugin}, id='empty-id'),
+    pytest.param({'a.b': _GoodPlugin}, id='dot-id'),
+    pytest.param({'é': _GoodPlugin}, id='non-ascii-id'),
+    pytest.param({'a\n': _GoodPlugin}, id='trailing-newline-id'),
+    pytest.param({1: _GoodPlugin}, id='non-str-id'),
+    pytest.param({'x': object}, id='not-plugin'),
+    pytest.param({'x': _GoodPlugin()}, id='instance'),
+    pytest.param({'x': _AbstractBase}, id='unnamed-abstract'),
+    pytest.param({'x': _UnnamedConcrete}, id='unnamed-concrete'),
+    pytest.param({'x': _NamedAbstract}, id='named-abstract'),
+))
+def test_invalid_plugin_entries(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, plugins: Mapping[str, type[FritPlugin]]) -> None:
+    '''An invalid plugin ID or class MUST cause the whole module to be rejected.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin, **plugins})
+
+    with pytest.raises(PluginException):
+        manager.load_plugin_module(_MODNAME)
+
+    assert manager.modules() == ()
+    assert manager.plugins() == ()
+
+
+def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Configuration or exclusions for plugin IDs that the module does not provide MUST be warned about.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+
+    manager.load_plugin_module(_MODNAME, config={'missing': {}}, exclude=('absent',))
+
+    assert {r.getMessage() for r in caplog.records if r.levelname == 'WARNING'} == {
+        f'Plugin module "{_MODNAME}" does not provide a plugin with ID "missing".',
+        f'Plugin module "{_MODNAME}" does not provide a plugin with ID "absent".',
+    }

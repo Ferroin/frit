@@ -4,6 +4,7 @@
 '''Plugin API and support code for FRIT.'''
 
 import logging
+import re
 
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping
@@ -12,6 +13,7 @@ from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
 
 lazy from importlib import import_module
+lazy from inspect import isabstract
 lazy from threading import RLock
 
 from .types.exceptions import FRITException
@@ -47,6 +49,9 @@ class FritPlugin(ABC):
 
        `class MyPlugin(FritPlugin, name='My Custom Plugin'):`
 
+       The name MAY be omitted on intermediate base classes that are not meant to be loaded directly. Only classes that define their own
+       name, and that implement all abstract methods, can be provided by a plugin module.
+
        The lifecycle of an individual plugin is as follows:
 
        - The plugin class gets instantiated by passing all the additional keyword arguments passed to `frit.core.plugin.load_plugin_module()`. If
@@ -73,12 +78,15 @@ class FritPlugin(ABC):
     META: ClassVar[_PluginMeta]
 
     def __init_subclass__(
-        cls: type[FritPlugin],
+        cls: type[Self],
         /, *,
-        name: str,
+        name: str | None = None,
     ) -> None:
+        if name is None:
+            return
+
         if not name:
-            raise PluginException('FRIT plugins must define a name.')
+            raise PluginException('FRIT plugin names must not be empty.')
 
         cls.META = _PluginMeta(
             name=name,
@@ -144,8 +152,9 @@ class FritPluginModule(Protocol):
 
        - `FRIT_PLUGINS`: Contains a mapping of plugin IDs to plugin
        classes. Plugin IDs MUST be composed only of ASCII letters,
-       ASCII digits, `-`, and `_`. Plugin classes must be subclasses of
-       FritPlugin that can be instantiated at runtime.
+       ASCII digits, `-`, and `_`, and MUST NOT be empty. Plugin classes
+       MUST be non-abstract subclasses of FritPlugin that define their
+       own name.
        - `FRIT_PLUGIN_VERSION`: The version of the plugin module, as a
        user-friendly string. This is what gets reported to the user when
        they query the loaded plugins.
@@ -165,6 +174,8 @@ class PluginKind(Enum):
     CONTAINER = 'container'
     DAT = 'dat'
 
+
+_PLUGIN_ID: Final = re.compile(r'[A-Za-z0-9_-]+')
 
 _PROVIDES_PROPERTIES: Final = frozendict({
     PluginKind.ROM: 'plugin_provides_rom_formats',
@@ -204,6 +215,21 @@ class PluginInfo:
     '''Current state of the plugin.'''
 
 
+def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
+    '''Check that an entry in the `FRIT_PLUGINS` mapping of a plugin module is valid, raising PluginException if not.'''
+    if not isinstance(pid, str) or _PLUGIN_ID.fullmatch(pid) is None:
+        raise PluginException(f'Plugin module "{modname}" provides a plugin with an invalid ID: {pid!r}')
+
+    if not isinstance(plugin, type) or not issubclass(plugin, FritPlugin):
+        raise PluginException(f'Plugin "{pid}" from "{modname}" is not a FritPlugin subclass.')
+
+    if 'META' not in vars(plugin):
+        raise PluginException(f'Plugin "{pid}" from "{modname}" does not define a name.')
+
+    if isabstract(plugin):
+        raise PluginException(f'Plugin "{pid}" from "{modname}" does not implement all abstract methods.')
+
+
 class PluginManager:
     '''Tracks plugin modules and the plugins they provide.
 
@@ -235,7 +261,12 @@ class PluginManager:
            plugin IDs to the keyword arguments used to initialize that
            plugin, and plugins whose IDs are in `exclude` are not
            initialized. Loading a module that is already loaded does
-           nothing.'''
+           nothing.
+
+           PluginException is raised, and nothing from the module is
+           registered, if the module is not a valid plugin module. This
+           includes any plugin ID or plugin class in `FRIT_PLUGINS` being
+           invalid.'''
         with self._lock:
             if modname in self._modules:
                 return
@@ -249,6 +280,12 @@ class PluginManager:
                 raise PluginException(f'Requested plugin module "{modname}" is not a FRIT plugin module.')
 
             _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
+
+            for pid, plugin in ref.FRIT_PLUGINS.items():
+                _validate_plugin(modname, pid, plugin)
+
+            for pid in (set(config) | set(exclude)) - set(ref.FRIT_PLUGINS):
+                _LOGGER.warning(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
 
             self._modules[modname] = ref
 
