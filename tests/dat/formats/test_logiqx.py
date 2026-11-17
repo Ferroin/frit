@@ -16,8 +16,6 @@
    No-Intro DAT schema (https://datomatic.no-intro.org/stuff/schema_nointro_datfile_v3.xsd),
    and the Redump `category` element of entries follows Redump DAT files.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',

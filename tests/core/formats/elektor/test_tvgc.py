@@ -8,8 +8,6 @@
    Address plausibility checks intentionally allow expanded configurations.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.elektor',
     'frit.core.formats.elektor.tvgc',

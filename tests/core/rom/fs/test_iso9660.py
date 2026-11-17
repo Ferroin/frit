@@ -15,8 +15,6 @@
    without requiring copyrighted disc images or external programs at test time.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2',
     'compression',

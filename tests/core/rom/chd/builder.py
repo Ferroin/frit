@@ -14,8 +14,6 @@
    the symbol value itself, so each symbol is written as its own value.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'binascii',
     'dataclasses',

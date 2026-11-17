@@ -3,8 +3,6 @@
 
 '''Tests for the ROM conversion command.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing',
     'frit.cli.rom.convert',

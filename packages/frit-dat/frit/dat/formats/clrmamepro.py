@@ -12,8 +12,6 @@
    blocks are ignored. This is the format written by ClrMamePro and by MAME
    with `-listinfo`, and used by libretro-database.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat.base',

@@ -3,8 +3,6 @@
 
 '''Tests for shared RetroAchievements source selection and lookup.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms', 'frit.core.types.exceptions', 'frit.dat.retroachievements.api', 'frit.dat.retroachievements.lookup',
     'frit.dat.retroachievements.snapshot', 'importlib', 'pytest', 'typing',

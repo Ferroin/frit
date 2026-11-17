@@ -21,8 +21,6 @@
    the `libretro` extra of frit-dat. This module cannot be imported without
    it, so the format is only defined and registered when it is installed.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat.base',

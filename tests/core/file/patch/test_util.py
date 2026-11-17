@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.file.patch.util'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.file.patch.util',

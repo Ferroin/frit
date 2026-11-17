@@ -6,8 +6,6 @@
    Stream operations follow https://docs.python.org/3/library/bz2.html
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2',
     'frit.core.file.container.bzip2',

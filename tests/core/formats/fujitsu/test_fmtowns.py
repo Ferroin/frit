@@ -8,8 +8,6 @@
    descriptor FE, 1 sector per cluster, 2 sectors per FAT, and 192 root directory entries.
    FAT structures follow fatgen103 (see tests/core/formats/microsoft/helpers.py).'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.fujitsu.fmtowns',

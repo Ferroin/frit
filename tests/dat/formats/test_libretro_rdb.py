@@ -12,8 +12,6 @@
    `rom.sha1` as binary values with the bytes in the order they are
    written in hexadecimal, and `serial` as a binary value.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',

@@ -18,8 +18,6 @@
    The libretro database identifies both kinds of dump by the CRC32 of the whole file.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.nec',
     'frit.core.formats.nec.pce',

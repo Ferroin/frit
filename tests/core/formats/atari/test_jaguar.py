@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.formats.atari.jaguar.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.atari',
     'frit.core.registry',

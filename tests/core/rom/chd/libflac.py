@@ -3,8 +3,6 @@
 
 '''Detection of the system libFLAC for tests that need it.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._flac_libflac',
     'pytest',

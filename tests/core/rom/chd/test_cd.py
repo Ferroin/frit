@@ -12,8 +12,6 @@
    the synthesized cue text against the syntax accepted by frit.core.rom.cue.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.codec',

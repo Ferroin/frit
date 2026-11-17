@@ -3,8 +3,6 @@
 
 '''Tests for compressed random-access storage using standard binary stream semantics.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.chunked',
     'io',

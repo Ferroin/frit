@@ -11,8 +11,6 @@
    `disk` blocks with `name`, `size`, `crc`, `md5`, `sha1`, `merge`, and
    `status` values, and `sample` values.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',

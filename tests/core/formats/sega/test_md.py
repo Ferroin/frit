@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.formats.sega.md'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.sega',

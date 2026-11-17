@@ -21,8 +21,6 @@
    when they are visited, including cluster chains that loop, leave the volume, or
    are shorter than the size of their file.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',

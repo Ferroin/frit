@@ -3,8 +3,6 @@
 
 '''Patch encoders shared between patch test modules.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2',
     'hashlib',

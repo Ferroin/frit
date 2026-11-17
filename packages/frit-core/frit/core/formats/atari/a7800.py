@@ -3,8 +3,6 @@
 
 '''ROM format class for Atari 7800 ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'enum',
     'frit.core.formats._helpers.mos6502',

@@ -8,8 +8,6 @@
    selection tests.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'av',
     'av.error',

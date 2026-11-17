@@ -3,8 +3,6 @@
 
 '''ROM format class for NEC PC-8000 / PC-8800 floppy disk images in D88 format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
     'frit.core.formats._platform',

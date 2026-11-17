@@ -3,8 +3,6 @@
 
 '''ROM format classes for Amstrad CPC disk images in DSK and extended DSK formats.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.formats.amstrad._cpm',

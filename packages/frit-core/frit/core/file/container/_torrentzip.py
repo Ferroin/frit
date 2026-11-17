@@ -34,8 +34,6 @@
    installed. available() reports whether it is, and creating a writer
    without it raises RuntimeError before the target file is created.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file.tempfile',

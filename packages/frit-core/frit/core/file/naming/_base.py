@@ -3,8 +3,6 @@
 
 '''Base classes for parsed filename information.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'frit.core.types.info',

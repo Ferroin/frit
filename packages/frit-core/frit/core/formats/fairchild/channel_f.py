@@ -3,8 +3,6 @@
 
 '''ROM format classes for Fairchild Channel F ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

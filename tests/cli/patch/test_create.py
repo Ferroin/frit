@@ -3,8 +3,6 @@
 
 '''Regression tests for patch creation and conversion output safety.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing', 'frit.cli.patch.create', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups', 'io', 'pytest', 'typing',
 )

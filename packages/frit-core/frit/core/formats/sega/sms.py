@@ -3,8 +3,6 @@
 
 '''ROM classes for Sega Master System / Game Gear ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'datetime',
     'enum',

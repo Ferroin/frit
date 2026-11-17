@@ -8,8 +8,6 @@
    the start address at $BFFE, GTIA at $C000, ANTIC at $D400, and POKEY
    at $E800.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.atari.a5200',
     'frit.core.types.format',

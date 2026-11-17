@@ -12,8 +12,6 @@
    in frit.cli.__main__, which is what the `frit` command runs. The CLI
    can also be run with `python -m frit.cli`.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

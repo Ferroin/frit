@@ -3,8 +3,6 @@
 
 '''Thread-safe LRU caches and per-key locks for guarding cache entry construction.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections',
     'collections.abc',

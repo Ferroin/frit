@@ -3,8 +3,6 @@
 
 '''Support code for PPF (PlayStation Patch File) 1.0, 2.0, and 3.0 patches.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bisect',
     'dataclasses',

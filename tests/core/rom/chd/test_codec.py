@@ -11,8 +11,6 @@
    end to end against chdman output by the CD and DVD view tests.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'frit.core.rom.chd._ecc',

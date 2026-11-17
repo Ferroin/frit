@@ -3,8 +3,6 @@
 
 '''Patch support code for frit.core.file.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.node',
     'frit.core.file.patch.base',

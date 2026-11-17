@@ -7,8 +7,6 @@
    written by frit.dat.retroachievements.snapshot, which describes their
    layout. A snapshot is loaded from its `index.json` file.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bisect',
     'dataclasses',

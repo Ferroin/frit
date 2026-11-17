@@ -6,8 +6,6 @@
    The synthetic dumps are described in tests/core/formats/sega/z80.py.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sg1k',
     'frit.core.registry',

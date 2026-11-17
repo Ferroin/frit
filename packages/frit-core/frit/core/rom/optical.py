@@ -9,8 +9,6 @@
    The image loaders locate and open tracks in BIN/CUE, CHD, GDI, and ISO images. Checking that the tracks have
    the structure a particular platform needs is left to the ROM format using them.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'collections.abc',

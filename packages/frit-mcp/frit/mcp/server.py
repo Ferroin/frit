@@ -3,8 +3,6 @@
 
 '''Server creation and management for the frit MCP server frontend.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.config',
     'frit.core.version',

@@ -7,8 +7,6 @@ Wire layout and out-of-range source semantics: https://www.daemonology.net/bsdif
 BSDIFF40 has no source size or checksum; verify() cannot confirm contents.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base',
     'frit.core.types.format', 'frit.core.util', 'pathlib', 'typing',

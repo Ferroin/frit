@@ -8,8 +8,6 @@ These formats are not specified by RFC 3284. Integration tests also use
 patches produced independently by the pinned reference encoder.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.patch.exceptions', 'frit.core.file.patch.vcdiff',
     'frit.core.file.patch.vcdiff_secondary', 'io', 'pytest', 'typing',

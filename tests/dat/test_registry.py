@@ -3,8 +3,6 @@
 
 '''Tests for frit.dat.registry, using the test database format from conftest.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.node',
     'frit.core.types.format',

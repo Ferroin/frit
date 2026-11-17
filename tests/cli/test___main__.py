@@ -3,8 +3,6 @@
 
 '''Tests for the frit CLI entry point.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.cli.__main__',
     'frit.core.version',

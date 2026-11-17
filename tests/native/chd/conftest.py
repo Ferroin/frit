@@ -25,8 +25,6 @@
 
    The contents of these files are described in tests/data/chd.md.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'pathlib',

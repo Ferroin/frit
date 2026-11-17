@@ -3,8 +3,6 @@
 
 '''ROM format class for Atari 5200 ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.mos6502',
     'frit.core.formats._platform',

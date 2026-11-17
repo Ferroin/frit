@@ -7,8 +7,6 @@
    Files failing the heuristic remain extension matches.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

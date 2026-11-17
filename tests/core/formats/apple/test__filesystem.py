@@ -3,8 +3,6 @@
 
 '''Tests for the DOS 3.3 and ProDOS filesystem readers, using the structures documented in helpers.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.apple._filesystem',
     'frit.core.rom.base',

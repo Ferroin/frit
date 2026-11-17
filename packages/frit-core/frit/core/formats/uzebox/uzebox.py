@@ -3,8 +3,6 @@
 
 '''ROM class for Uzebox ROMs in UZE format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

@@ -3,8 +3,6 @@
 
 '''Exception types for frit.'''
 
-from __future__ import annotations
-
 
 class FRITException(Exception):
     '''Base exception type for all exceptions raised by frit code.'''

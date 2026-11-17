@@ -3,8 +3,6 @@
 
 '''Container information commands for frit.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.cli.container.util',

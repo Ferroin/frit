@@ -16,8 +16,6 @@
    clusters is illegible; numbering clusters as half tracks in logical track order is
    tested against the implementation.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.nec._n88',

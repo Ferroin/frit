@@ -8,8 +8,6 @@ xdelta3 fixtures additionally exercise its application header, checksum,
 and persistent LZMA secondary streams. Fixtures were produced by xdelta3 3.2.2.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base', 'frit.core.file.patch.vcdiff',
     'frit.core.types.format', 'hashlib', 'io', 'json', 'pytest', 'typing', 'zlib',

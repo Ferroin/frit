@@ -8,8 +8,6 @@
    for DVDs, GDDD for hard disks, and AVAV for A/V media.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.content',

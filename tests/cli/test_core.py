@@ -3,8 +3,6 @@
 
 '''Tests for the top-level CLI command group.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'click.testing',

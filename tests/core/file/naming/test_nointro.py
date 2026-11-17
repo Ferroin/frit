@@ -7,8 +7,6 @@
    https://datomatic.no-intro.org/stuff/The%20Official%20No-Intro%20Convention%20(20071030).pdf
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming.nointro',
     'pytest',

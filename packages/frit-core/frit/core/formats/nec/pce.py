@@ -16,8 +16,6 @@
    SuperGrafx dumps have exactly the same structure as dumps for the
    other two consoles, and are only told apart by their file extension.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

@@ -18,8 +18,6 @@
    a whole hunk at once costs little more than regenerating one.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'typing',

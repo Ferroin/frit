@@ -19,8 +19,6 @@
    and DVDs, are built on top of CHDFile in other modules.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'binascii',

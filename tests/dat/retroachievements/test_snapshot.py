@@ -5,8 +5,6 @@
 
    The snapshot layout is defined by frit, as documented in the module.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'datetime',

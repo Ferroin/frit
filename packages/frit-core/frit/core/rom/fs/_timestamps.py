@@ -9,8 +9,6 @@
    otherwise readable files inaccessible.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('datetime', 'typing')
 
 from datetime import date, datetime, timedelta, timezone

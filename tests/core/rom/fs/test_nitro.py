@@ -7,8 +7,6 @@
    - https://problemkaputt.de/gbatek-ds-cartridge-header.htm
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.fs.nitro',

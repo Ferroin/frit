@@ -10,8 +10,6 @@
    Description CD-ROM XA), unlike Mode 1 parity, which covers the header.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._ecc',
     'frit.core.rom.chd.cd',

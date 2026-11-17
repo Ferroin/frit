@@ -27,8 +27,6 @@
    tests/data/dreamcast-synthetic.chd (see tests/data/dreamcast.md).
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'pytest',

@@ -10,8 +10,6 @@ The configuration is described by the Pydantic models in `frit.config.model`, an
 loaded by the functions in `frit.config.loader`. The public names from both are re-exported here.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.config.loader',
     'frit.config.model',

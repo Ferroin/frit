@@ -16,8 +16,6 @@
    hunk end, for decoders that cannot report how much input they consumed.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'array',
     'dataclasses',

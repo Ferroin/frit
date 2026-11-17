@@ -13,8 +13,6 @@
    The RAR plugin is preferred when both plugins match as it provides
    more comprehensive support for the format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'rarfile',
     'typing',

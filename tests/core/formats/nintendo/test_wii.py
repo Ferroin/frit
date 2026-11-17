@@ -6,8 +6,6 @@
    All disc images and encryption keys used in these tests are purely synthetic.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression.zstd',
     'cryptography.hazmat.primitives.ciphers',

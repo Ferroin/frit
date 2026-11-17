@@ -6,9 +6,6 @@
    This provides a high-level interface intended to operate consistently
    with how most emulators would interact with the ROM files.'''
 
-
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'contextlib',
     'dataclasses',

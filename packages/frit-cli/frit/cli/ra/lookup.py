@@ -3,8 +3,6 @@
 
 '''Look up a ROM in RetroAchievements.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click', 'frit.cli.container.util', 'frit.cli.patch.util', 'frit.cli.rom.util',
     'frit.cli.util', 'frit.core.types.exceptions', 'frit.dat.retroachievements.lookup',

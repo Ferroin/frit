@@ -6,8 +6,6 @@
    Header layout: https://wiki.superfamicom.org/bs-x-satellaview-header
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

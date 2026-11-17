@@ -3,8 +3,6 @@
 
 '''Tests for filesystem commands and safe recursive extraction.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing', 'frit.cli.core', 'frit.cli.rom', 'frit.cli.rom.fs', 'frit.cli.util',
     'frit.core.rom.fs.fat', 'io', 'os', 'pytest', 'tests.core.formats.microsoft.helpers', 'tests.core.rom.fs.helpers', 'typing',

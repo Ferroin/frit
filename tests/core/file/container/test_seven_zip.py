@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.file.container.seven_zip'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.container.seven_zip',
     'frit.core.file.node',

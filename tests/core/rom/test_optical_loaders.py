@@ -9,8 +9,6 @@
    2048-byte sectors holding only the user data of each sector of a data track, as written by `chdman extractcd` and
    other ripping tools for single-track discs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.rom.cue',

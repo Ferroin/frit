@@ -7,8 +7,6 @@
    heuristic without an authoritative description; its tie-breaking order is tested
    against the implementation.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.microsoft.msx',

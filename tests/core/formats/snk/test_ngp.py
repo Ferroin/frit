@@ -20,8 +20,6 @@
    https://docs.retroachievements.org/developer-docs/game-identification.html
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.snk',
     'frit.core.registry',

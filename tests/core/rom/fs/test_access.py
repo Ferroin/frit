@@ -3,8 +3,6 @@
 
 '''Path resolution beneath the virtual root, including symbolic links confined to their filesystem.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('frit.core.rom.base', 'frit.core.rom.fs.access', 'pytest', 'tests.core.rom.fs.helpers', 'typing')
 
 from typing import TYPE_CHECKING, cast

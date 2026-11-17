@@ -3,8 +3,6 @@
 
 '''Tests for reading files from MSX CAS images, using the structures documented in helpers.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.microsoft._cas',
     'io',

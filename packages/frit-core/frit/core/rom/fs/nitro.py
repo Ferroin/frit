@@ -15,8 +15,6 @@
    `ROMFSFile` and `ROMFSImage`.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',

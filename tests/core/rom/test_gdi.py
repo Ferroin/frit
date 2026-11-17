@@ -5,8 +5,6 @@
 
    GDI sheets have no formal specification. The offset field, which MAME ignores, is tested as implemented here.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.cue',
     'frit.core.rom.gdi',

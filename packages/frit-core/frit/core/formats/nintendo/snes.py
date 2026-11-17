@@ -3,8 +3,6 @@
 
 '''ROM classes for Super Nintendo Entertainment System ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'enum',
     'frit.core.formats._platform',

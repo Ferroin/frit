@@ -8,8 +8,6 @@
    detect_system() in tasks/task_database_cue.c. All ROM bytes are synthetic (see psp_builder.py).
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.sony',

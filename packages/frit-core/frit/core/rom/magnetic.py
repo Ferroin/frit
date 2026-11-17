@@ -5,8 +5,6 @@
 
    This covers ROMs for both floppy disk media and cassette/tape media.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',

@@ -3,8 +3,6 @@
 
 '''Elektor TV Games Computer programs with a five-byte TVC header.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

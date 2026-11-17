@@ -9,8 +9,6 @@
    Synthetic data is used because no suitably licensed homebrew pack is known.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.nintendo.satellaview',
     'frit.core.types.format',

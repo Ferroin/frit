@@ -10,8 +10,6 @@
    process. Every backend produces identical output for valid data.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'functools',
     'importlib',

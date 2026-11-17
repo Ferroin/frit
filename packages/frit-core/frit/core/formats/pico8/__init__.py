@@ -3,8 +3,6 @@
 
 '''Format classes for PICO-8 ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

@@ -8,8 +8,6 @@ top. Unset values are omitted, as TOML cannot represent them. The output is alwa
 ignores `--output-format`.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',

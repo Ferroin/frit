@@ -16,8 +16,6 @@
    computed in the tests from the synthetic system ID and boot file, following the algorithms above.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',

@@ -3,8 +3,6 @@
 
 '''Custom tempfile types for frit.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.chunked',
     'frit.core.types.file',

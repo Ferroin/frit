@@ -12,8 +12,6 @@
    - Date processing is relatively naive and will also match a number of invalid date formats.
    - Multi Image Sets are not supported, only the first image of the set will have its flags parsed.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming._base',
     'pycountry',

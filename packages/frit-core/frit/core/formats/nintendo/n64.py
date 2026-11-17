@@ -28,8 +28,6 @@
 
    This does not apply to 64DD disk images, which are always native (big endian).'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'enum',
     'frit.core.file',

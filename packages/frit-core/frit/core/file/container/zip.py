@@ -18,8 +18,6 @@
    as invalid flag values, and `zip` is the default instead. See
    frit.core.file.container._torrentzip for their details.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.container._torrentzip',
     'frit.core.file.node',

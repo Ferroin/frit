@@ -3,8 +3,6 @@
 
 '''Regression tests for GZip construction, creation, and extraction.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.container.gzip',
     'frit.core.file.container.zip',

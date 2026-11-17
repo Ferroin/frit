@@ -3,8 +3,6 @@
 
 '''Tests for consistency of the packaging metadata of the frit distributions.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.version',
     'pathlib',

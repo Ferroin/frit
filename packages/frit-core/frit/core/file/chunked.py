@@ -3,8 +3,6 @@
 
 '''Chunked file code.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections',
     'compression',

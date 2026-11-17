@@ -11,8 +11,6 @@
    fixtures supplement controlled cases for metadata, sparse files, and corruption.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'binascii',
     'frit.core.rom.fs._filesystem',

@@ -15,8 +15,6 @@
    header, and 8-byte subheader (psx-spx `CDROM Disk Format`).
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.sony',

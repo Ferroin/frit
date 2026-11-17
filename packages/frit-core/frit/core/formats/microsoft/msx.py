@@ -3,8 +3,6 @@
 
 '''ROM format classes for MSX cartridge, cassette, floppy disk, and hard disk images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.formats.microsoft._cas',

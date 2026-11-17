@@ -3,8 +3,6 @@
 
 '''Format classes for Nintendo Wii Optical Disc images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'cryptography.hazmat.primitives.ciphers',

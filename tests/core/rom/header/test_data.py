@@ -3,7 +3,6 @@
 
 '''Tests using Python 3.14 native deferred annotations, without future stringization.'''
 
-
 __lazy_modules__: Final = (
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',

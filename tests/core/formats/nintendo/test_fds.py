@@ -12,8 +12,6 @@
    The CRC algorithm was also checked by converting real FDS dumps to QD and comparing
    the results with the CRC-32 values of the corresponding No-Intro QD dumps.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.nintendo.fds',

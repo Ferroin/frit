@@ -9,8 +9,6 @@
    produce are simulated with a stand-in for the library.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._flac_libflac',
     'pytest',

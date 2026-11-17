@@ -8,8 +8,6 @@
    Undocumented mastering-code syntax is tested as a compatibility behavior.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming.redump',
     'pytest',

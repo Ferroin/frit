@@ -8,8 +8,6 @@ bounded transfers and random access to the output for target copies,
 including overlapping copies.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'contextlib', 'lzma', 'dataclasses', 'frit.core.file.patch.base', 'frit.core.file.patch.bps', 'frit.core.file.patch.exceptions',
     'frit.core.file.patch.vcdiff_secondary', 'frit.core.file.tempfile', 'frit.core.types.format', 'frit.core.util',

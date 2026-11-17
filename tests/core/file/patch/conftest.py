@@ -3,8 +3,6 @@
 
 '''Test configuration for frit.core.file.patch tests.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'gzip',
     'pytest',

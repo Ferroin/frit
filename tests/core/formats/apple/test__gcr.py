@@ -3,8 +3,6 @@
 
 '''Tests for 6-and-2 GCR track decoding, using the encoding documented in helpers.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.apple._gcr',
     'pytest',

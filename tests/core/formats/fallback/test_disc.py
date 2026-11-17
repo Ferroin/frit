@@ -9,8 +9,6 @@
    `tests/data/iso9660.md` and `tests/data/udf.md`, and CHD files are the fixtures described in `tests/data/chd.md`.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats',

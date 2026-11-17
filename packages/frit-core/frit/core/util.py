@@ -3,8 +3,6 @@
 
 '''Utility classes and functions for frit.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'annotationlib',
     'errno',

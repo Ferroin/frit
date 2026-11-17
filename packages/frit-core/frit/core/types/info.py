@@ -6,8 +6,6 @@
    These are used to provide useful, user-friendly, dumps of information
    about internal objects, as well as providing JSON dumps of metadata.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',

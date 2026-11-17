@@ -3,8 +3,6 @@
 
 '''ROM format classes for Mattel Intellivision ROMs in the Intellicart and Cuttle Cart 3 image formats.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'binascii',
     'frit.core.formats._platform',

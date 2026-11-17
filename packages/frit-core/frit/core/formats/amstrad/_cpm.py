@@ -21,8 +21,6 @@
    the highest extent number. They are named NAME.EXT, prefixed with `N:` for user numbers
    N other than 0. AMSDOS and +3DOS headers, if present, are left in the file data.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.fs._filesystem',

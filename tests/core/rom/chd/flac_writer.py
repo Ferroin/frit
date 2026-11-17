@@ -9,8 +9,6 @@
    both initialized to zero, as specified in sections 9.1.8 and 9.3.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'struct',
     'typing',

@@ -10,8 +10,6 @@
    exercise the implementation policy rather than a format requirement.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.welback',
     'frit.core.registry',

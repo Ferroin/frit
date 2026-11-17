@@ -3,8 +3,6 @@
 
 '''Tests for lazy command loading with the supported Click command API.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'click.testing',

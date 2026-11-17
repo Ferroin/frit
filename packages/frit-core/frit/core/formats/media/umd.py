@@ -3,8 +3,6 @@
 
 '''Sony PlayStation Portable UMD Video disc images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.media._common',
     'frit.core.formats.sony.psp',

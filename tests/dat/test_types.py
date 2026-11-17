@@ -3,8 +3,6 @@
 
 '''Tests for frit.dat.types.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.dat.types',
     'typing',

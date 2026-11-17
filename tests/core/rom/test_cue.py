@@ -10,8 +10,6 @@
    Accepting out-of-order tracks and sorting them is an explicit API relaxation.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.cue',

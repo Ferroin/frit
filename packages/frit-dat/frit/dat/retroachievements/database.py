@@ -3,8 +3,6 @@
 
 '''ROM databases identifying games for RetroAchievements.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',

@@ -10,8 +10,6 @@
    0x1C, and 164 track offsets from 0x20, followed by tracks of sectors with 16-byte
    headers.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

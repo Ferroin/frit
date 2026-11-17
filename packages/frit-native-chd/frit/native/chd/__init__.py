@@ -13,8 +13,6 @@
    copies and linked directly into the extension module; copies provided
    by the system are not used.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.native.chd._chd',
     'typing',

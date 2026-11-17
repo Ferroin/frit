@@ -9,8 +9,6 @@
    BIOS ROMs and combined BIOS/game images are not mini-cartridge dumps.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.formats.nintendo.snes',

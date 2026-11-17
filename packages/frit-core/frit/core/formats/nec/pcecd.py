@@ -22,8 +22,6 @@
    instead, are not recognized. These discs carry no serial number.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',

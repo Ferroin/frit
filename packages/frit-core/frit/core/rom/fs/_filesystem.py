@@ -3,8 +3,6 @@
 
 '''Internal byte extent readers and lazy directory mappings for ROM filesystems.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',

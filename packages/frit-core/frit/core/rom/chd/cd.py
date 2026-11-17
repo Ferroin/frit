@@ -40,8 +40,6 @@
    checksums of such hunks are therefore not verified.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',

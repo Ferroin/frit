@@ -3,8 +3,6 @@
 
 '''Data types describing the contents of ROM databases.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',

@@ -7,8 +7,6 @@
    components within frit, as some components need to care about the
    registries of other components.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.core.util',

@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.rom.chd._native, and for its use by CHDFile.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._native',
     'frit.core.rom.chd.file',

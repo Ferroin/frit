@@ -3,8 +3,6 @@
 
 '''Tests for frit.mcp server creation and tool registration.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'anyio',
     'frit.config',

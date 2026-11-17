@@ -3,8 +3,6 @@
 
 '''Pure-Python reader for Dolphin RVZ disc images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bisect',
     'bz2',

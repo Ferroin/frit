@@ -3,8 +3,6 @@
 
 '''Container class for xz-compressed files.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.node',
     'frit.core.util',

@@ -33,8 +33,6 @@
    have no entries, and so are not included in snapshots. Snapshots are
    loaded as ROM databases by frit.dat.formats.ra_json.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'dataclasses',

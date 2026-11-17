@@ -17,8 +17,6 @@
    - Structures are defined using descriptive dataclasses and enumerables
      instead of a terse string format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',

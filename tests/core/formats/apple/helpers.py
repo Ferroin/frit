@@ -17,8 +17,6 @@
    - WOZ 1 and WOZ 2 images: https://applesaucefdc.com/woz/reference1/ and
      https://applesaucefdc.com/woz/reference2/.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
     'zlib',

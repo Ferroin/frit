@@ -8,8 +8,6 @@
    examples in the API documentation (https://api-docs.retroachievements.org/)
    without any network access.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.dat.retroachievements.api',
     'json',

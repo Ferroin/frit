@@ -3,8 +3,6 @@
 
 '''Tests for the base parsed filename information classes.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming',
     'pytest',

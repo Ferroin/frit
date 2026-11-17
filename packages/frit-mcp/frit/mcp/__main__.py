@@ -3,8 +3,6 @@
 
 '''frit-mcp entry point.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.mcp.cli',
     'typing',

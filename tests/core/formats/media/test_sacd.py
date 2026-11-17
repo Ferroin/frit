@@ -3,8 +3,6 @@
 
 '''Tests for Super Audio CD (SACD) disc image formats.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.media',

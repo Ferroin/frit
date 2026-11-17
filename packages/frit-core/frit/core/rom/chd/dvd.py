@@ -8,8 +8,6 @@
    metadata tag and sector alignment.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd.file',
     'typing',

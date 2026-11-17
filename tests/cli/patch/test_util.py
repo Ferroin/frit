@@ -3,8 +3,6 @@
 
 '''Tests for patch format selection in CLI commands.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.core.file.patch', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups',
     'frit.core.types.format', 'logging', 'pytest', 'typing',

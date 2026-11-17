@@ -8,8 +8,6 @@
    codes are assigned with longer codes taking smaller values.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._bitstream',
     'pytest',

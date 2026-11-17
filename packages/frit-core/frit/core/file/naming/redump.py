@@ -8,8 +8,6 @@
    of a subset of the titles in Redump’s database, and thus some names
    may not be matched correctly.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming._base',
     'pycountry',

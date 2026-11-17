@@ -3,8 +3,6 @@
 
 '''Model Context Protocol (MCP) frontend for FRIT.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.mcp.cli',
     'frit.mcp.server',

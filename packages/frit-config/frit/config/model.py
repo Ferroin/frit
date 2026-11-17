@@ -6,8 +6,6 @@
 Pydantic models do not use `__slots__`, as Pydantic stores field values in the instance `__dict__`.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'decimal',
     'frit.core.file.container',

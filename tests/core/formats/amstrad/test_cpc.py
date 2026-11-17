@@ -13,8 +13,6 @@
    "Amstrad disc formats" (https://www.seasip.info/Cpm/amsform.html), and 16-bit block
    numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.amstrad._cpm',

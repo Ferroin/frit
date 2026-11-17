@@ -15,8 +15,6 @@
    - tests/data/iso9660-plain.iso.zst
    - packages/frit-native-archive/vendor/libarchive/build/version'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'pathlib',

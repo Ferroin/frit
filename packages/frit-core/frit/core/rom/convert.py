@@ -3,8 +3,6 @@
 
 '''Classes and functions for ROM format conversion.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.struct',
     'frit.core.util',

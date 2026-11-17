@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.rom.header.core'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',

@@ -29,8 +29,6 @@
    the first four bytes are 0x2E, 0x00, 0x00, 0xEA, and the four bytes at
    offset 0xB0 are 0x44, 0x46, 0x96, 0x00.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'enum',
     'frit.core.formats._platform',

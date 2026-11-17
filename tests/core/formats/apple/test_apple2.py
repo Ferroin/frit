@@ -3,8 +3,6 @@
 
 '''Tests for detection and parsing of Apple II disk images, using the structures documented in helpers.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats.apple.apple2',

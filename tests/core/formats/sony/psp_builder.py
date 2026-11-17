@@ -8,8 +8,6 @@
    no third-party ROM data; no suitably licensed small game UMD fixture was identified.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'struct',
     'tests.core.formats.sony.conftest',

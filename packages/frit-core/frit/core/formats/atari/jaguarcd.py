@@ -3,8 +3,6 @@
 
 '''ROM format classes for Atari Jaguar CD disc images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats._platform',

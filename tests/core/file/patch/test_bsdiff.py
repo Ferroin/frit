@@ -8,8 +8,6 @@ Controls use sign-magnitude integers and three independent bzip2 streams.
 These generic binary patches do not parse ROM formats.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2', 'json', 'pathlib', 'frit.core.file', 'frit.core.file.patch.bsdiff', 'frit.core.file.patch.exceptions',
     'frit.core.types.format', 'io', 'pytest', 'tests.core.file.patch.helpers', 'typing',

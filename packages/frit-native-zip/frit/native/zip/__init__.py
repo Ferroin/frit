@@ -16,8 +16,6 @@
 
    ZLIB_VERSION and ZSTD_VERSION are the versions of the linked libraries.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.native.zip._zip',
     'typing',

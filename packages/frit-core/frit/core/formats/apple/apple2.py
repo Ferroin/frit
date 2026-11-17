@@ -9,8 +9,6 @@
    WOZ images are decoded to sectors for this, which is only supported for
    16-sector 5.25-inch disks.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'frit.core.formats._platform',

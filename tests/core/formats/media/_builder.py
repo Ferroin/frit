@@ -3,8 +3,6 @@
 
 '''Synthetic disc image builders for generic optical media format tests.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'struct',
     'tests.core.rom.chd.builder',

@@ -3,8 +3,6 @@
 
 '''BD-Video (Blu-ray Disc Video) disc images.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.formats.media._common',

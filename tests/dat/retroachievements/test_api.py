@@ -7,8 +7,6 @@
    documentation for `API_GetConsoleIDs.php`, `API_GetGameList.php`, and
    `API_GetGameHashes.php` (https://api-docs.retroachievements.org/).'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.version',
     'frit.dat.retroachievements',

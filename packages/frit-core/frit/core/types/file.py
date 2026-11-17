@@ -3,8 +3,6 @@
 
 '''File protocols and base classes for frit.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'typing',

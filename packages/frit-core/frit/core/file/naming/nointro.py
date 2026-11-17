@@ -18,8 +18,6 @@
      if only one of these tags is present, and this behavior favors the more common case in the databases (the
      presence of an ‘Additional’ tag but not a ‘Special’ tag).'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming._base',
     'pycountry',

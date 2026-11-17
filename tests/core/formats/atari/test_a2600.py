@@ -7,8 +7,6 @@
    the bank switching hotspots documented in Kevin Horton's "Cart
    Information" (bankswitching) notes for the Atari 2600.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats.atari.a2600',

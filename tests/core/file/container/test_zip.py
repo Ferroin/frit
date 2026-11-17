@@ -3,8 +3,6 @@
 
 '''Regression tests for archive-to-archive copying.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.container.zip',
     'frit.core.file.node',

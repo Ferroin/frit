@@ -3,8 +3,6 @@
 
 '''Shared typed header doubles for isolated format parser and validator tests.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',

@@ -3,8 +3,6 @@
 
 '''Prepare an offline RetroAchievements database.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click', 'frit.cli.util', 'frit.core.types.exceptions',
     'frit.dat.retroachievements.lookup', 'frit.dat.retroachievements.snapshot',

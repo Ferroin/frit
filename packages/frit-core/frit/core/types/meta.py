@@ -11,8 +11,6 @@
       created by simply defining the metadata.
    3. Creation of combined classes that fit both of these criteria.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',

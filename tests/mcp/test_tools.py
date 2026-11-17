@@ -3,8 +3,6 @@
 
 '''Tests for frit.mcp tool implementations.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'base64',
     'frit.config',

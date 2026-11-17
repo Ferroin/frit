@@ -12,8 +12,6 @@
    that builds the images:
    https://github.com/MrBlinky/Arduboy-Python-Utilities/blob/main/flashcart-builder.py'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.formats._platform',

@@ -8,8 +8,6 @@ platform-specific user configuration directory for frit. When several exist, the
 `config.yaml`, `config.yml`, `config.toml`, `config.json` is used.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.config.model',
     'json',

@@ -3,8 +3,6 @@
 
 '''Tests for DAT format information commands.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing',
     'errno',

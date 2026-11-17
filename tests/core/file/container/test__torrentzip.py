@@ -13,8 +13,6 @@
    write them use it, and the remaining tests cover the behavior without
    it.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'dataclasses',

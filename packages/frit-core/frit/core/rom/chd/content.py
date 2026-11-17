@@ -8,8 +8,6 @@
    a view class accepting a CHDFile and a `name` keyword, and an entry here.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd.cd',
     'frit.core.rom.chd.dvd',

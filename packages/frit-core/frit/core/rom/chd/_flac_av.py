@@ -11,8 +11,6 @@
    when the caller needs it. FFmpeg does not verify frame CRCs by default.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'array',
     'av',

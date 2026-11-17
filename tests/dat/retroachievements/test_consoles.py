@@ -6,8 +6,6 @@
    Console IDs are checked against the `RC_CONSOLE_*` values in `rc_consoles.h`
    from RetroAchievements' rcheevos library.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.dat.retroachievements.consoles',

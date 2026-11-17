@@ -9,8 +9,6 @@ System-codepage text uses lossless Latin-1; UTF-8 is decoded strictly.
 Entry names are metadata and MUST NOT be interpreted as filesystem paths.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base',
     'frit.core.file.patch.rup_rom', 'frit.core.file.tempfile', 'frit.core.types.format',

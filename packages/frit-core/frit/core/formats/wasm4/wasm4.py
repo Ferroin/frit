@@ -11,8 +11,6 @@
    the console that it uses. The console in turn calls the functions
    `start` and `update` if the cartridge exports them.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.formats._platform',

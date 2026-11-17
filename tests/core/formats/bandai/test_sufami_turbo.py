@@ -16,8 +16,6 @@
    and the hardware's 1 MiB per-slot memory limit.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.bandai',
     'frit.core.registry',

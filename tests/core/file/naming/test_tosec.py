@@ -7,8 +7,6 @@
    https://www.tosecdev.org/tosec-naming-convention
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.naming.tosec',
     'pytest',

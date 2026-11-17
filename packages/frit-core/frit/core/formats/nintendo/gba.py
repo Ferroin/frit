@@ -3,8 +3,6 @@
 
 '''ROM classes for Nintendo GameBoy Advance ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'enum',
     'frit.core.formats._platform',

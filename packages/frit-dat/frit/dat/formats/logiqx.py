@@ -24,8 +24,6 @@
    Files are parsed with defusedxml, which rejects entity definitions and
    external references.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat.base',

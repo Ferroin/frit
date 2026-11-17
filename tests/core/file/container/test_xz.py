@@ -6,8 +6,6 @@
    Stream operations follow https://docs.python.org/3/library/lzma.html
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.container.xz',
     'io',

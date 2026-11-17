@@ -22,8 +22,6 @@
    The key is never included in error messages or the representation of
    the client.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.types.exceptions',

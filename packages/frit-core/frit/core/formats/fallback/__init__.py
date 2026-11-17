@@ -3,8 +3,6 @@
 
 '''Fallback format classes for file formats shared by ROM formats for several platforms.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

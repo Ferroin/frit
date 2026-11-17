@@ -14,8 +14,6 @@
    code N, number of sectors in the track, density, deleted mark, FDC status, 5 reserved
    bytes, and the length of the data that follows) followed by its data.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',

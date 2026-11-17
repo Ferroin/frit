@@ -13,8 +13,6 @@
    provides more complete support for the format as well as being
    marginally faster in a number of cases.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'functools',
     'frit.core.file.node',

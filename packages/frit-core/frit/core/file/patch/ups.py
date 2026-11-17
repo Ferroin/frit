@@ -3,8 +3,6 @@
 
 '''Support code for UPS patches.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file.patch.base',

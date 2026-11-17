@@ -8,8 +8,6 @@
    is described at https://github.com/nesbox/TIC-80/wiki/.tic-File-Format
    and has no signature or header for the cartridge as a whole.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

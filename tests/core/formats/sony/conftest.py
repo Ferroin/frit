@@ -9,8 +9,6 @@
    since nothing under test reads them.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'pytest',

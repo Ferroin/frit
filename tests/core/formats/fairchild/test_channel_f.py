@@ -28,8 +28,6 @@
    Both formats use the `.chf` extension, so the compound format selects between them by their file headers.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.fairchild',
     'frit.core.registry',

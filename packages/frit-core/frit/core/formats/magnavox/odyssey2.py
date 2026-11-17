@@ -3,8 +3,6 @@
 
 '''ROM format class for Magnavox Odyssey² and Philips Videopac ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

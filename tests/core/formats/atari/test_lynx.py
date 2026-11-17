@@ -18,8 +18,6 @@
    https://github.com/libretro/libretro-handy/blob/master/lynx/cart.cpp
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.atari',
     'frit.core.registry',

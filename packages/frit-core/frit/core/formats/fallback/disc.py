@@ -8,8 +8,6 @@
    check only the structure of the image itself, and not that it is for any particular platform.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats._platform',

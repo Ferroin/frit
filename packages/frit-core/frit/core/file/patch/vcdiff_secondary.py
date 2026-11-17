@@ -9,8 +9,6 @@ Huffman tables, move-to-front lengths, and bijective binary repetition.
 FGK maintains the sibling property with ordered frequency blocks.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('dataclasses', 'frit.core.file.patch.exceptions', 'frit.core.file.tempfile', 'typing')
 
 from dataclasses import dataclass

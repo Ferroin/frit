@@ -28,8 +28,6 @@
    common tools.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.cue',
     're',

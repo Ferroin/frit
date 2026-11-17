@@ -15,8 +15,6 @@
    of any of the formats, and both false positives and false negatives
    are possible.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'itertools',
     're',

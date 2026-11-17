@@ -3,8 +3,6 @@
 
 '''Custom Click command group class for lazy loading of subcommands.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.cli._help',

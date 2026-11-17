@@ -3,8 +3,6 @@
 
 '''Tests for the runtime dataclass protocol.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.types.dataclass',

@@ -3,8 +3,6 @@
 
 '''Tests for shared patch behavior, bounded snapshots, and ownership-aware cleanup.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses', 'frit.core.file', 'frit.core.file.patch.base', 'frit.core.file.patch.bps', 'frit.core.file.patch.bsdiff',
     'frit.core.file.patch.exceptions', 'frit.core.file.patch.ips', 'frit.core.file.patch.rup', 'frit.core.file.patch.ups',

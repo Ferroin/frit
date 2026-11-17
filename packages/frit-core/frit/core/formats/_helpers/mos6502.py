@@ -3,8 +3,6 @@
 
 '''Shared helpers for heuristic detection of cartridge dumps for 6502-based platforms.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

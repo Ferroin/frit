@@ -3,8 +3,6 @@
 
 '''Core header handling code for ROM formats'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'collections.abc',

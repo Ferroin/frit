@@ -3,8 +3,6 @@
 
 '''Code for handling of header data items.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'annotationlib',
     'dataclasses',

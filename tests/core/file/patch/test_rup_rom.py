@@ -10,8 +10,6 @@ homebrew images where available. Small synthetic containers cover UNIF,
 N64, and Lynx representations and malformed input, not commercial ROMs.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.patch.exceptions', 'frit.core.file.patch.rup', 'frit.core.file.patch.rup_rom',
     'io', 'pytest', 'tests.core.file.patch.helpers', 'typing', 'zlib',

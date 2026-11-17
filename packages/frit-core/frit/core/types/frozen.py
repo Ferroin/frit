@@ -6,8 +6,6 @@
    Provides a deepfreeze() function for recursively converting
    containers into immutable equivalents.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

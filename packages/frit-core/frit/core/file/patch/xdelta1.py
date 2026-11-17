@@ -8,8 +8,6 @@ libedsio/default.c at https://github.com/jmacd/xdelta/tree/main/xdelta1.
 The compatibility decoder accepts the 1.0, 1.0.4, and 1.1/1.2 encodings.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses', 'frit.core.file.patch.base', 'frit.core.file.patch.exceptions',
     'frit.core.file.tempfile', 'frit.core.types.format', 'frit.core.util',

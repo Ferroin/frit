@@ -3,8 +3,6 @@
 
 '''Regression tests for automatic patch output safety.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('click.testing', 'frit.cli.patch.auto', 'gzip', 'typing')
 
 import gzip

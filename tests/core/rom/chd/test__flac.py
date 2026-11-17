@@ -6,8 +6,6 @@
    Frames are written by the flac_writer helper following RFC 9639.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._flac',
     'pytest',

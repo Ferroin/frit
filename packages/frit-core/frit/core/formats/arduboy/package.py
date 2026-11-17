@@ -10,8 +10,6 @@
    chip of the Arduboy FX, and pictures. Packages whose programs use
    that chip are for the Arduboy FX, and all others for the Arduboy.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.formats._platform',

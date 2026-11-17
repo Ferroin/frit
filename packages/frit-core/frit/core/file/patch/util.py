@@ -3,8 +3,6 @@
 
 '''Utility functions for implementing patch types.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.util',
     'logging',

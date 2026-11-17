@@ -13,8 +13,6 @@
 
    13-sector (5-and-3) disks and 3.5-inch disks are not supported.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     're',
     'typing',

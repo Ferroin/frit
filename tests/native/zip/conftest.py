@@ -7,5 +7,3 @@
    nothing here may depend on the shared fixtures and helpers of the rest
    of the test suite, which require frit.core. They use no files from
    outside of this directory, and no marks.'''
-
-from __future__ import annotations

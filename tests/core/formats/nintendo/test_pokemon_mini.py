@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.formats.nintendo.pokemon_mini'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.nintendo.pokemon_mini',
     'frit.core.types.format',

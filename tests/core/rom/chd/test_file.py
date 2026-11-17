@@ -9,8 +9,6 @@
    parent references are in units of the header's unit size.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'binascii',
     'compression',

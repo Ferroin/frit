@@ -5,8 +5,6 @@
 
    Expected hash values are computed independently with hashlib and zlib.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.base',

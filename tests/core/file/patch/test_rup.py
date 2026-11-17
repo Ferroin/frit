@@ -9,8 +9,6 @@ with user-confirmed precedence over the README’s 1024-byte summary.
 Synthetic payloads exercise generic binary transformations, not ROM parsing.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.rup',
     'frit.core.types.format', 'io', 'json', 'pathlib', 'pytest', 'tests.core.file.patch.helpers', 'typing',

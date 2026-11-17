@@ -6,8 +6,6 @@
    libarchive is used through the optional frit.native.archive package.
    Importing this module raises ImportError when it is not installed.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file.node',

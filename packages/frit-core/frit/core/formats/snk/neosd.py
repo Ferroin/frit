@@ -3,8 +3,6 @@
 
 '''ROM support for the NeoSD cartridge image format shared by AES and MVS.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

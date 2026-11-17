@@ -3,8 +3,6 @@
 
 '''ROM information commands for frit CLI.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.cli._group',

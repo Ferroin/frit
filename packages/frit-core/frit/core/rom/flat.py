@@ -6,8 +6,6 @@
    A flat ROM is one that consists of a single file which is processed
    as is instead of being handled as an archive.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',

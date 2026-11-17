@@ -10,8 +10,6 @@
    The RetroAchievements hash follows rc_hash_nintendo_ds() in rcheevos:
    https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.nintendo',
     'frit.core.formats.nintendo.ds',

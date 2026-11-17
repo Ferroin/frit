@@ -3,8 +3,6 @@
 
 '''Base classes for all patch types.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',

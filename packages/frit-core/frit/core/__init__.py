@@ -9,8 +9,6 @@
    command-line interface is distributed separately as `frit-cli`,
    which provides the frit.cli package in the same namespace.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.version',
     'sys',

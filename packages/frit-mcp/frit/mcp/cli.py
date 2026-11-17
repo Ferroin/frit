@@ -3,8 +3,6 @@
 
 '''Command-line interface for the frit MCP server frontend.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.config',

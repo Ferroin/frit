@@ -3,8 +3,6 @@
 
 '''Tests for frit.native.archive._archive.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.native.archive',
     'io',

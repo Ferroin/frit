@@ -8,8 +8,6 @@
    that use the real libFLAC are skipped if it cannot be found.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd._flac_backend',
     'frit.core.rom.chd._flac_libflac',

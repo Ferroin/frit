@@ -21,8 +21,6 @@
    Opcodes are those of the Zilog Z80 CPU User Manual (UM0080).
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

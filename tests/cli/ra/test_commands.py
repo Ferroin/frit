@@ -3,8 +3,6 @@
 
 '''Integration tests for RetroAchievements commands.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing', 'frit.cli.core', 'frit.cli.rom.info', 'frit.core.formats.sega.sms',
     'frit.dat.retroachievements.api', 'frit.dat.retroachievements.snapshot',

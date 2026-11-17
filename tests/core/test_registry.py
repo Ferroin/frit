@@ -3,8 +3,6 @@
 
 '''Tests for the format registries, including archive scanning by the ROM format registry.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.file',

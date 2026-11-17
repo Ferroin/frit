@@ -3,8 +3,6 @@
 
 '''Format classes for Interton ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('typing',)
 
 from typing import TYPE_CHECKING

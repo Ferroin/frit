@@ -3,8 +3,6 @@
 
 '''Tests for node locking and archive paths.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'concurrent.futures',
     'frit.core.file',

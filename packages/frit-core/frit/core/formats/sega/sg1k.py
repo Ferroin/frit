@@ -3,8 +3,6 @@
 
 '''ROM format class for Sega SG-1000 ROMs.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.formats.sega._heuristics',

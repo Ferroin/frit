@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.formats._platform.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats',
     'frit.core.formats._platform',

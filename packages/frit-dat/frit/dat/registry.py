@@ -3,8 +3,6 @@
 
 '''Format registry for ROM database files.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'typing',

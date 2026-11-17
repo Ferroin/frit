@@ -3,8 +3,6 @@
 
 '''Timestamp cases derived from fatgen103, ECMA-119 8.4.26.1 and 9.1.5, ECMA-167 1/7.3, and ProDOS appendix B.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('frit.core.rom.fs._timestamps', 'pytest', 'typing')
 
 from typing import TYPE_CHECKING

@@ -11,8 +11,6 @@
    two are therefore told apart by file extension where it is one of
    theirs, and by the flag otherwise.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

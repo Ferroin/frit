@@ -3,8 +3,6 @@
 
 '''Types for matching ROMs against ROM databases.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',

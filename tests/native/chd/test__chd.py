@@ -5,8 +5,6 @@
 
    Expected contents are the SHA-1 digests of the fixture source data recorded in tests/data/chd.md.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.native.chd',
     'hashlib',

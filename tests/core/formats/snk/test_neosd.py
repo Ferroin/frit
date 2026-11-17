@@ -18,8 +18,6 @@
    Minimum payload size and rejection of unsupported versions are implementation policies.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.snk',
     'frit.core.formats.snk.neosd',

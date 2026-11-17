@@ -3,8 +3,6 @@
 
 '''Tests for the FAT12/FAT16 reader, using the structures from fatgen103 as built in tests/core/formats/microsoft/helpers.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.fs.fat',

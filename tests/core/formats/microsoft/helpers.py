@@ -15,8 +15,6 @@
    - CAS block header and file headers: "CAS format" on the MSX Assembly Page
      (http://map.grauw.nl/) and the MSX BIOS cassette routines (TAPION/TAPIN).'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

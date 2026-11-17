@@ -8,8 +8,6 @@ Synthetic controls cover the historical compatibility decoder as well as
 modern serialization. These patches operate on generic binary data.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file', 'frit.core.file.patch', 'frit.core.file.patch.base',
     'frit.core.file.patch.exceptions', 'frit.core.file.patch.xdelta1',

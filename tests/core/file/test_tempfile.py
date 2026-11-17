@@ -3,8 +3,6 @@
 
 '''Tests for compressed and spooled temporary stream lifecycles.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file.tempfile',
     'os',

@@ -14,8 +14,6 @@
    implementation, so `get_codec()` raises NotImplementedError for it.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'compression',

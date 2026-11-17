@@ -6,8 +6,6 @@
    Importing this package registers the formats with frit.dat.registry.DATABASE_REGISTRY.
    Formats that require optional dependencies are only imported and registered when those dependencies are installed.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'importlib',
     'importlib.util',

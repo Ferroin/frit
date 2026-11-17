@@ -3,8 +3,6 @@
 
 '''In-memory ROM filesystems with symbolic links, shared between test modules.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('frit.core.rom.base', 'io', 'typing')
 
 from io import BytesIO

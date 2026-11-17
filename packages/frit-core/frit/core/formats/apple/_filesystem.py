@@ -21,8 +21,6 @@
    are exposed as files holding all of their blocks. GS/OS lowercase flags are
    applied to file and volume names.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',

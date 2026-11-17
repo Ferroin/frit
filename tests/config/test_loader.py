@@ -3,8 +3,6 @@
 
 '''Tests for locating and loading configuration files.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.config.loader',
     'frit.config.model',

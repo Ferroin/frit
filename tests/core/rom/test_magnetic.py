@@ -3,8 +3,6 @@
 
 '''Tests for the magnetic-media ROM base class and its format metadata.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom.hash',

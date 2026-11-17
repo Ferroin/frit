@@ -11,8 +11,6 @@
    raise NotImplementedError. Cooked sectors are required, without raw CD framing.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.fs._timestamps',
     'binascii',

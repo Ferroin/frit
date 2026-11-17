@@ -3,8 +3,6 @@
 
 '''Tests for ROM byte-size constraints, including copier-header alignment offsets, ROM file wrappers, and ROM format matching.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2',
     'dataclasses',

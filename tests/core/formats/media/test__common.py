@@ -3,8 +3,6 @@
 
 '''Tests for optical media validation and filesystem lookup helpers.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.media._common',
     'frit.core.rom.fs.iso9660',

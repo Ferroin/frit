@@ -29,8 +29,6 @@
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
    a small handful only available in UNIF format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',

@@ -3,8 +3,6 @@
 
 '''Tests for patch format information commands.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing', 'errno', 'frit.cli.core', 'frit.cli.patch.format', 'frit.cli.util', 'frit.core.file.patch', 'pytest', 'typing', 'yaml',
 )

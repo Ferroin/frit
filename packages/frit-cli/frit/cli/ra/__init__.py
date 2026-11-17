@@ -3,8 +3,6 @@
 
 '''RetroAchievements commands for frit CLI.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = ('frit.cli._group', 'importlib.util', 'typing')
 
 import importlib.util

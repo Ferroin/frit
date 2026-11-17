@@ -3,8 +3,6 @@
 
 '''Tests for format selection and autodetection.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.types.format',

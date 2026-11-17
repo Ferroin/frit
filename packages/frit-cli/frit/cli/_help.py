@@ -3,8 +3,6 @@
 
 '''Class used to create help commands for frit command groups.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'dataclasses',

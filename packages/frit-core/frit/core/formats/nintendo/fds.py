@@ -20,8 +20,6 @@
    given by the file amount block (hidden files) are included as long as valid file
    blocks follow.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.formats._platform',

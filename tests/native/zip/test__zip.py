@@ -9,8 +9,6 @@
    uses zlib itself, as later releases reproduce it at the default
    compression level used for TorrentZip archives.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'compression',
     'frit.native.zip',

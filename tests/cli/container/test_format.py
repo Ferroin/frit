@@ -3,8 +3,6 @@
 
 '''Tests for frit.cli.container.format.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click.testing',
     'errno',

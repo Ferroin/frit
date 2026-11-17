@@ -16,8 +16,6 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash_zip.c
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.arduboy',
     'frit.core.registry',

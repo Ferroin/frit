@@ -3,8 +3,6 @@
 
 '''Tests for the D88 container parser, using the layout documented in d88image.py.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
     'io',

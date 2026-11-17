@@ -3,8 +3,6 @@
 
 '''Tests for frit.core.types.frozen'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections',
     'frit.core.types.frozen',

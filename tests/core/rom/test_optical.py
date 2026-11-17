@@ -12,8 +12,6 @@
    written by `database_info_list_iterate_found_match()` in
    `tasks/task_database.c`.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom.base',

@@ -3,8 +3,6 @@
 
 '''Code for handling of header fields.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',

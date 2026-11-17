@@ -3,8 +3,6 @@
 
 '''Tests for frit.cli.rom.util.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'frit.cli.rom.util',

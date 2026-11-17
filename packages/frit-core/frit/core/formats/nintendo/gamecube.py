@@ -10,8 +10,6 @@
    and must hold its complete disc header, BI2, apploader header, and the header and segments of its boot DOL.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',

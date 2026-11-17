@@ -17,8 +17,6 @@
    in the layout of the memory of the console, followed from 0x4300
    by the program, which may be compressed.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
     'frit.core.rom.base',

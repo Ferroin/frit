@@ -3,8 +3,6 @@
 
 '''Tests for RetroAchievements MCP tools.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'base64', 'frit.config', 'frit.core.formats.sega.sms', 'frit.dat.retroachievements.api',
     'frit.dat.retroachievements.snapshot', 'frit.mcp.tools', 'importlib',

@@ -17,8 +17,6 @@
    the length of the sector data). The data of the sectors follows in the same order. For
    DSK, every sector holds 128 × 2^N bytes for the size code N of the track.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.fs._filesystem',

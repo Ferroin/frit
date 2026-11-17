@@ -12,8 +12,6 @@
    preceding entry, where `hashes` is a `;`-separated list of `name=value`
    pairs and empty fields are missing values.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat',

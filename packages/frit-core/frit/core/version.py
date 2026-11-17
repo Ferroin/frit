@@ -9,8 +9,6 @@
    looking to check for API compatibility should parse this instead
    of VERSION.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'typing',
 )

@@ -7,8 +7,6 @@
    standard library, intended to provide the required functionality for
    transparent handling of archives and compressed files.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'abc',
     'contextlib',

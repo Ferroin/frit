@@ -3,8 +3,6 @@
 
 '''Shared RetroAchievements lookup and source selection for frontends.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.dat.formats.ra_json',
     'frit.dat.retroachievements.api',

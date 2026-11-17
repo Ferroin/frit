@@ -6,8 +6,6 @@
    Tool availability and rarfile are controlled to avoid requiring external
    RAR commands. These test the adapter contract, not RAR decoding.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'importlib.util',
     'io',

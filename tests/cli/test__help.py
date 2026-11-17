@@ -3,8 +3,6 @@
 
 '''Tests for help commands of frit command groups.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'click',
     'click.testing',

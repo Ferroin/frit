@@ -7,8 +7,6 @@
    frit.dat.retroachievements.snapshot. The RetroAchievements hash of a
    Master System ROM is the MD5 of the whole file, as computed by rcheevos.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.types.format',

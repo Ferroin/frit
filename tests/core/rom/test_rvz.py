@@ -3,8 +3,6 @@
 
 '''Tests for the RVZ disc image reader.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'bz2',
     'compression.zstd',

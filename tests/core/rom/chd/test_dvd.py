@@ -9,8 +9,6 @@
    documented in tests/data/chd.md.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.rom.chd.dvd',
     'frit.core.rom.chd.file',

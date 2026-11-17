@@ -8,8 +8,6 @@
    PSP_GAME/PARAM.SFO and PSP_GAME/SYSDIR/EBOOT.BIN; video and audio UMDs are not supported.
 '''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.file',
     'frit.core.formats._platform',

@@ -10,8 +10,6 @@
    from snapshot directories prepared from the API with prepare_dump(), which are
    loaded from their index files as frit.dat.formats.ra_json.RetroAchievementsSnapshot databases.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.dat.retroachievements.api',
     'frit.dat.retroachievements.consoles',

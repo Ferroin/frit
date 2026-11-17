@@ -6,8 +6,6 @@
    Most users will want to use the REGISTRY object to do format lookups
    instead of directly interacting with the format modules themselves.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'frit.core.registry',
     'typing',

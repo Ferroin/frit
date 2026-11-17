@@ -10,8 +10,6 @@
    it are in the same format, and are told apart from other programs by
    driving the pin that selects that chip.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'collections',
     'frit.core.formats._platform',

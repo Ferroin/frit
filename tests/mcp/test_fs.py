@@ -3,8 +3,6 @@
 
 '''Tests for MCP filesystem inspection using submitted synthetic FAT volumes.'''
 
-from __future__ import annotations
-
 __lazy_modules__: Final = (
     'anyio', 'base64', 'frit.config', 'frit.core.registry', 'frit.mcp.server', 'frit.mcp.tools',
     'frit.core.rom.fs.access', 'mcp.server.mcpserver.exceptions', 'mcp.types', 'pytest', 'tests.core.formats.microsoft.helpers',
