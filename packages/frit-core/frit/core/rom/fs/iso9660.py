@@ -1,13 +1,21 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Read-only ISO 9660 (interchange levels 1–3) and Joliet filesystems.
+'''Read-only ISO 9660 (interchange levels 1–3), Joliet, and Rock Ridge filesystems.
 
    ISO9660Image accepts a seekable binary stream without taking ownership of it.
-   Joliet takes precedence over the primary hierarchy. Children are case-sensitive;
-   file version suffixes and an empty final extension are removed. Directory records
-   are scanned incrementally and cached, including unsuccessful lookups. Unsupported
-   extensions contribute no names, permissions, links, or alternate file contents.
+   Joliet takes precedence over the primary hierarchy, unless the primary hierarchy
+   uses Rock Ridge. Children are case-sensitive; file version suffixes and an empty
+   final extension are removed from ISO 9660 names. Directory records are scanned
+   incrementally and cached, including unsuccessful lookups. Unsupported extensions
+   contribute no names, permissions, links, or alternate file contents.
+
+   The SUSP framework (IEEE P1281 1.12) is interpreted in full. Rock Ridge (IEEE
+   P1282 1.12, and the PX entries of RRIP 1.10) provides Alternate Names, POSIX
+   attributes as `mode`, `nlink`, `uid`, `gid`, `ino` and `rdev` metadata, TF time
+   stamps, symbolic links, relocated directories, and sparse files. Symbolic links
+   are files without data whose target is the `symlink_target` metadata; they are
+   not resolved. Relocated directories appear only at their original location.
 
    Deviation from ECMA-119: the Volume Space Size recorded in the volume descriptor
    may exceed the size of the stream. On mixed-mode CDs, where the filesystem is in
@@ -38,14 +46,15 @@
    - It ignores interleaving and extended attribute records, and reports files
      sharing an extent as hard links, without any indication that it did so, so
      its results cannot be trusted or checked for images that use those features.
-   - It prefers Rock Ridge names, does not report unsupported extensions, and
-     diagnoses malformed images differently, so results would depend on whether
-     an optional package is installed.
+   - It does not report unsupported extensions, and diagnoses malformed images
+     differently, so results would depend on whether an optional package is
+     installed.
 '''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'dataclasses',
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
@@ -56,10 +65,11 @@ __lazy_modules__: Final = (
 
 import warnings
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ._timestamps import iso_timestamp
+from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 from ...types.frozen import frozendict
 
@@ -73,12 +83,32 @@ if TYPE_CHECKING:
 _MAX_CONTINUATION_AREAS: Final = 64
 _MAX_CONTINUATION_BYTES: Final = 0x10000
 
+# RRIP 1.12 section 4.1 and RRIP 1.09 System Use Entry signatures.
+_ROCK_RIDGE: Final = frozenset((b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL', b'RE', b'TF', b'SF'))
+
+# Metadata keys of the RRIP 1.12 section 4.1.6 TF timestamps, in flag bit order.
+_TF_KEYS: Final = ('created', 'modified', 'accessed', 'changed', 'backed_up', 'expires', 'effective')
+
 # Display names of the extensions identified by recognized SUSP ER Extension Identifiers.
 _EXTENSION_NAMES: Final = frozendict({
     'RRIP_1991A': 'Rock Ridge',
     'IEEE_P1282': 'Rock Ridge',
     'IEEE_1282': 'Rock Ridge',
 })
+
+# Display names of the extensions that are supported.
+_SUPPORTED_EXTENSIONS: Final = frozenset(('Rock Ridge',))
+
+
+@dataclass(slots=True, kw_only=True)
+class _RockRidge:
+    '''Rock Ridge information from the System Use Area of a directory record.'''
+    name: str | None = None
+    symlink: str | None = None
+    child: int | None = None
+    relocated: bool = False
+    sparse: bytes | None = None
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 class ISO9660File(_FilesystemFile['ISO9660Image']):
@@ -125,8 +155,8 @@ class ISO9660Image(_Stream, ROMFSImage):
     FORMAT: ClassVar[str] = 'ISO 9660'
 
     __slots__ = (
-        '_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_susp_extensions', '_susp_root', '_volume_sequence',
-        '_primary_root',
+        '_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_susp_extensions', '_root', '_loaded', '_volume_sequence',
+        '_primary',
     )
 
     def __init__(self: Self, file: ROBinary, *, session_start: int = 0) -> None:
@@ -163,24 +193,14 @@ class ISO9660Image(_Stream, ROMFSImage):
         if primary is None:
             raise ValueError('Missing ISO 9660 primary volume descriptor')
         self._joliet = joliet is not None
-        selected = joliet if joliet is not None else primary
-        self._block_size = self._both(selected, 0x80, 2)
-        if self._block_size < 0x200 or self._block_size & (self._block_size - 1) or 0x800 % self._block_size:
-            raise ValueError('Invalid ISO 9660 logical block size')
-        self._volume_sequence = self._both(selected, 0x7c, 2)
-        # The Volume Space Size is not compared with the stream size; see the module docstring.
-        self._both(selected, 0x50, 4)
-        self._name = self._decode(selected[0x28:0x48]).rstrip(' \x00')
+        self._name = self._decode((joliet or primary)[0x28:0x48]).rstrip(' \x00')
         if primary[8:0x28].rstrip() == b'APPLE COMPUTER, INC.':
             self._warn('Apple')
-        root = selected[0x9c:0xbe]
-        self._validate_record(root)
-        root_extent = self._extent(root)
-        self._stat_metadata.update(iso_timestamp(root[0x12:0x19]), size=root_extent.size)
         self._susp_extensions: tuple[str, ...] = ()
-        self._susp_root: _Extent | None = root_extent
-        self._children_map = _Children(self._children(root_extent, frozenset({root_extent.start})))
-        self._primary_root = self._extent(primary[0x9c:0xbe], check=False) if self._joliet else None
+        self._loaded = False
+        self._primary = (primary, joliet) if joliet is not None else None
+        self._root = self._select(joliet or primary)
+        self._children_map = _Children(self._root_children())
         # ISO 13490 volume recognition descriptors may follow the ISO terminator.
         offset += 0x800
         while offset + 0x800 <= size:
@@ -201,23 +221,62 @@ class ISO9660Image(_Stream, ROMFSImage):
         self._load_susp()
         return super().metadata
 
+    def _select(self: Self, descriptor: bytes) -> _Extent:
+        '''Use the Directory Hierarchy of a volume descriptor, returning the extent of its root directory.'''
+        block_size = self._both(descriptor, 0x80, 2)
+        if block_size < 0x200 or block_size & (block_size - 1) or 0x800 % block_size:
+            raise ValueError('Invalid ISO 9660 logical block size')
+        self._block_size = block_size
+        self._volume_sequence = self._both(descriptor, 0x7c, 2)
+        # The Volume Space Size is not compared with the stream size; see the module docstring.
+        self._both(descriptor, 0x50, 4)
+        root = descriptor[0x9c:0xbe]
+        self._validate_record(root)
+        extent = self._extent(root)
+        self._stat_metadata.update(iso_timestamp(root[0x12:0x19]), size=extent.size)
+        return extent
+
     def _load_susp(self: Self) -> None:
         '''Read the SUSP entries of the root directory when first required.
 
            SUSP 1.12 sections 5.3 and 5.5: SP and the ER entries, whose order assigns
-           Extension Sequence Numbers, are recorded in the "." record of the root.'''
-        if self._susp_root is not None:
-            root, self._susp_root = self._susp_root, None
-            entries = self._root_entries(root)
-            self._susp_extensions = tuple(self._extension_reference(entry) for signature, entry in entries if signature == b'ER')
-            for identifier in filter(None, self._susp_extensions):
-                self._warn(_EXTENSION_NAMES.get(identifier, identifier))
-            self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
-        if self._primary_root is not None:
-            primary_root, self._primary_root = self._primary_root, None
-            # Rock Ridge is commonly recorded only in the primary hierarchy of
-            # a Joliet disc. Inspect its self record for extension declarations.
-            self._root_entries(primary_root)
+           Extension Sequence Numbers, are recorded in the "." record of the root.
+           Rock Ridge is commonly recorded only in the primary hierarchy of a Joliet
+           disc, and that hierarchy is used instead of the Joliet one when it is.'''
+        if self._loaded:
+            return
+        self._loaded = True
+        entries: list[tuple[bytes, bytes]] | None = None
+        if self._primary is not None:
+            primary, joliet = self._primary
+            self._joliet = False
+            try:
+                self._root = self._select(primary)
+                entries = self._self_record(self._root)[1]
+            except ValueError:
+                entries = []
+            if not self._has_rock_ridge(entries):
+                self._joliet = True
+                self._susp_skip = 0
+                self._root = self._select(joliet)
+                entries = None
+        if entries is None:
+            entries = self._self_record(self._root)[1]
+        self._susp_extensions = tuple(self._extension_reference(entry) for signature, entry in entries if signature == b'ER')
+        for identifier in filter(None, self._susp_extensions):
+            name = _EXTENSION_NAMES.get(identifier, identifier)
+            if name not in _SUPPORTED_EXTENSIONS:
+                self._warn(name)
+        self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
+        self._stat_metadata.update(self._rock_ridge(entries).metadata)
+
+    def _has_rock_ridge(self: Self, entries: list[tuple[bytes, bytes]]) -> bool:
+        return any(signature in _ROCK_RIDGE or _EXTENSION_NAMES.get(self._extension_reference(entry)) == 'Rock Ridge'
+                   for signature, entry in entries)
+
+    def _root_children(self: Self) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
+        self._load_susp()
+        yield from self._children(self._root, frozenset({self._root.start}))
 
     @property
     def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
@@ -335,8 +394,161 @@ class ISO9660Image(_Stream, ROMFSImage):
         '''Issue warnings for a System Use Entry of an unsupported extension.'''
         if signature in (b'AA', b'AB'):
             self._warn('Apple')
-        elif signature in (b'RR', b'PX', b'PN', b'SL', b'NM', b'CL', b'PL', b'RE', b'TF', b'SF'):
-            self._warn('Rock Ridge')
+
+    def _rr_decode(self: Self, data: bytes) -> str:
+        '''Decode Rock Ridge name content (RRIP 1.12 section 3.4).
+
+           In the primary hierarchy, the portable filename character set is a subset
+           of ASCII, but UTF-8 is commonly recorded in practice; content that is not
+           valid UTF-8 is decoded as ISO 8859-1.'''
+        if self._joliet:
+            return data.decode('utf-16-be', 'replace')
+        try:
+            return data.decode('utf-8')
+        except UnicodeDecodeError:
+            return data.decode('latin-1')
+
+    def _rock_ridge(self: Self, entries: list[tuple[bytes, bytes]]) -> _RockRidge:
+        '''Interpret the RRIP 1.12 section 4.1 entries of a System Use Area.
+
+           RRIP 1.10 PX entries, which lack a File Serial Number, are also accepted.
+           Malformed entries are ignored.'''
+        result = _RockRidge()
+        metadata = result.metadata
+        name: list[bytes] | None = None
+        link: list[bytes] | None = None
+        named = linked = False
+        device = None
+        for signature, entry in entries:
+            length = len(entry)
+            if signature == b'PX' and length in (36, 44):
+                metadata.update(mode=self._both(entry, 4, 4), nlink=self._both(entry, 0xc, 4), uid=self._both(entry, 0x14, 4),
+                                gid=self._both(entry, 0x1c, 4))
+                if length == 44:
+                    metadata['ino'] = self._both(entry, 0x24, 4)
+            elif signature == b'PN' and length == 20:
+                device = self._both(entry, 4, 4) << 32 | self._both(entry, 0xc, 4)
+            elif signature == b'NM' and length >= 5 and not named:
+                if not entry[4] & 0x26:
+                    name = (name or []) + [entry[5:]]
+                named = not entry[4] & 1
+            elif signature == b'SL' and length >= 5 and not linked:
+                link = (link or []) + [entry[5:]]
+                linked = not entry[4] & 1
+            elif signature == b'CL' and length == 12:
+                result.child = self._both(entry, 4, 4)
+            elif signature == b'RE':
+                result.relocated = True
+            elif signature == b'TF' and length >= 5:
+                self._timestamps(entry, metadata)
+            elif signature == b'SF' and length == 21:
+                result.sparse = entry
+        mode = metadata.get('mode')
+        file_type = mode & 0o170000 if isinstance(mode, int) else None
+        if device is not None and file_type in (0o020000, 0o060000):
+            metadata['rdev'] = device
+        if name is not None:
+            result.name = self._rr_decode(b''.join(name))
+        if link is not None and file_type in (None, 0o120000):
+            result.symlink = self._symlink(b''.join(link))
+            metadata['symlink_target'] = result.symlink
+        return result
+
+    @staticmethod
+    def _timestamps(entry: bytes, metadata: dict[str, object]) -> None:
+        '''Decode the timestamps of a TF entry (RRIP 1.12 section 4.1.6).'''
+        flags = entry[4]
+        width = 17 if flags & 0x80 else 7
+        position = 5
+        for bit, key in enumerate(_TF_KEYS):
+            if not flags & 1 << bit:
+                continue
+            stamp = entry[position:position + width]
+            position += width
+            value = iso_long_timestamp(stamp) if width == 17 else iso_short_timestamp(stamp)
+            if value is not None:
+                metadata[key] = value
+
+    def _symlink(self: Self, area: bytes) -> str:
+        '''Decode the Component Records of SL entries (RRIP 1.12 section 4.1.3.1).
+
+           The implementation-specific mount point flag is treated as the root, and
+           components flagged as the host name are omitted.'''
+        components: list[str] = []
+        current = b''
+        offset = 0
+        while offset + 2 <= len(area):
+            flags, length = area[offset], area[offset + 1]
+            content = area[offset + 2:offset + 2 + length]
+            offset += 2 + length
+            if flags & 0x18:
+                components = ['']
+            elif flags & 2:
+                components.append('.')
+            elif flags & 4:
+                components.append('..')
+            elif not flags & 0x20:
+                current += content
+                if flags & 1:
+                    continue
+                components.append(self._rr_decode(current))
+                current = b''
+        if current:
+            components.append(self._rr_decode(current))
+        return '/' if components == [''] else '/'.join(components)
+
+    def _sparse(self: Self, extents: list[_Extent], entry: bytes) -> tuple[_Extent, ...]:
+        '''Decode the File Section of a sparse file (RRIP 1.12 section 4.1.7.1).
+
+           Raises ValueError if the file is not recorded in a single non-interleaved
+           extent, or if its index blocks are malformed.'''
+        if len(extents) != 1 or extents[0].unit or extents[0].start is None:
+            raise ValueError('Unsupported ISO 9660 sparse file layout')
+        section = extents[0]
+        base = extents[0].start
+        size = self._both(entry, 4, 4) << 32 | self._both(entry, 0xc, 4)
+        if not 1 <= entry[0x14] <= 7:
+            raise ValueError('Invalid Rock Ridge sparse file table depth')
+        result: list[_Extent] = []
+        visited: set[int] = set()
+
+        def append(start: int | None, length: int) -> None:
+            if result:
+                last = result[-1]
+                if start is None and last.start is None or start is not None and last.start is not None and last.start + last.size == start:
+                    result[-1] = _Extent(start=last.start, size=last.size + length)
+                    return
+            result.append(_Extent(start=start, size=length))
+
+        def walk(block: int, depth: int, position: int) -> None:
+            if block in visited or (block + 1) * 0x800 > section.size:
+                raise ValueError('Invalid Rock Ridge sparse file index block')
+            visited.add(block)
+            table = self._at(base + block * 0x800, 0x800)
+            region = 0x100 << 8 * (depth - 1)
+            for index in range(0x100):
+                if position >= size:
+                    return
+                value = self._both(table, index * 8, 4)
+                length = min(region, size - position)
+                if value & 0x4000_0000:
+                    if depth == 1 or value & 0x8000_0000:
+                        raise ValueError('Invalid Rock Ridge sparse file index entry')
+                    walk(value & 0xff_ffff, depth - 1, position)
+                elif value & 0x8000_0000:
+                    append(None, length)
+                else:
+                    start = (value & 0xff_ffff) * 0x100
+                    if start + length > section.size:
+                        raise ValueError('Rock Ridge sparse file data outside its file section')
+                    append(base + start, length)
+                position += region
+
+        walk(1, entry[0x14], 0)
+        recorded = sum(extent.size for extent in result)
+        if recorded < size:
+            append(None, size - recorded)
+        return tuple(result)
 
     @staticmethod
     def _extension_reference(entry: bytes) -> str:
@@ -349,16 +561,16 @@ class ISO9660Image(_Stream, ROMFSImage):
     def _system_use_field(record: bytes) -> bytes:
         return record[0x21 + record[0x20] + (1 - record[0x20] % 2):]
 
-    def _root_entries(self: Self, extent: _Extent) -> list[tuple[bytes, bytes]]:
-        '''Return the System Use Entries of the "." record of a root directory.'''
-        if not extent.size:
-            return []
-        length = self._at(extent.start or 0, 1)[0]
+    def _self_record(self: Self, extent: _Extent) -> tuple[bytes | None, list[tuple[bytes, bytes]]]:
+        '''Return the "." record of a directory and its System Use Entries.'''
+        if not extent.size or extent.start is None:
+            return None, []
+        length = self._at(extent.start, 1)[0]
         if not length:
-            return []
-        record = self._at(extent.start or 0, length)
+            return None, []
+        record = self._at(extent.start, length)
         self._validate_record(record)
-        return self._system_use(self._system_use_field(record))
+        return record, self._system_use(self._system_use_field(record))
 
     def _records(self: Self, extent: _Extent) -> Iterator[tuple[bytes, list[tuple[bytes, bytes]]]]:
         stream = _Stream(self._source, (extent,), '')
@@ -373,34 +585,26 @@ class ISO9660Image(_Stream, ROMFSImage):
                     raise ValueError('ISO 9660 directory record crosses a logical sector')
                 record = block[offset:offset + length]
                 self._validate_record(record)
-                # The System Use fields of the "." and ".." records describe other
-                # directories; only that of the root's "." record is used, by _root_entries.
+                # The System Use fields of "." and ".." records are read only when
+                # required, by _self_record.
                 yield record, [] if record[0x20] == 1 and record[0x21] < 2 else self._system_use(self._system_use_field(record))
                 offset += length
 
     def _children(self: Self, extent: _Extent, ancestors: frozenset[int | None]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
         self._load_susp()
         records = iter(self._records(extent))
-        for record, _ in records:
+        for record, entries in records:
             identifier = record[0x21:0x21 + record[0x20]]
             if identifier in (b'\x00', b'\x01'):
                 continue
-            name = self._decode(identifier)
             directory = bool(record[0x19] & 2)
-            if not self._joliet and (len(identifier) > 31 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.;' for c in name)):
-                self._warn('Romeo')
-            if not directory:
-                stem, separator, version = name.rpartition(';')
-                if separator and version.isdecimal():
-                    name = stem
-                name = name.removesuffix('.')
             metadata = iso_timestamp(record[0x12:0x19])
             metadata['flags'] = record[0x19]
             extents = [self._extent(record, check=directory)]
             associated = bool(record[0x19] & 4)
             while record[0x19] & 0x80:
                 try:
-                    following = next(records)[0]
+                    following, entries = next(records)
                 except StopIteration as exc:
                     raise ValueError('Incomplete ISO 9660 multi-extent file') from exc
                 if directory or following[0x21:0x21 + following[0x20]] != identifier or following[0x19] & 6 != record[0x19] & 6:
@@ -409,6 +613,23 @@ class ISO9660Image(_Stream, ROMFSImage):
                 extents.append(self._extent(record, check=directory))
             if associated:
                 continue
+            # SUSP 1.12 section 4: the entries of the last extent apply to the whole file.
+            rock_ridge = self._rock_ridge(entries)
+            if rock_ridge.relocated:
+                continue
+            name = rock_ridge.name if rock_ridge.name is not None else self._iso_name(identifier, directory)
+            metadata.update(rock_ridge.metadata)
+            if rock_ridge.child is not None:
+                # RRIP 1.12 section 4.1.5.1: the attributes of a relocated directory are
+                # those of the "." record at its new location.
+                dot, dot_entries = self._self_record(_Extent(start=rock_ridge.child * self._block_size, size=self._block_size))
+                if dot is None:
+                    raise ValueError('Invalid Rock Ridge relocated directory')
+                directory = True
+                extents = [self._extent(dot)]
+                metadata = iso_timestamp(dot[0x12:0x19])
+                metadata['flags'] = dot[0x19]
+                metadata.update(self._rock_ridge(dot_entries).metadata)
             if directory:
                 if extents[0].start in ancestors:
                     raise ValueError('ISO 9660 directory refers to itself or an ancestor')
@@ -417,6 +638,22 @@ class ISO9660Image(_Stream, ROMFSImage):
                 child._stat_metadata['size'] = extents[0].size
                 yield name, child
             else:
+                if rock_ridge.symlink is not None:
+                    extents = []
+                elif rock_ridge.sparse is not None:
+                    extents = list(self._sparse(extents, rock_ridge.sparse))
                 file = ISO9660File(self, tuple(extents), name)
                 file._stat_metadata.update(metadata)
                 yield name, file
+
+    def _iso_name(self: Self, identifier: bytes, directory: bool) -> str:
+        '''Decode an ISO 9660 File Identifier, removing any version suffix and empty extension of a file.'''
+        name = self._decode(identifier)
+        if not self._joliet and (len(identifier) > 31 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.;' for c in name)):
+            self._warn('Romeo')
+        if not directory:
+            stem, separator, version = name.rpartition(';')
+            if separator and version.isdecimal():
+                name = stem
+            name = name.removesuffix('.')
+        return name

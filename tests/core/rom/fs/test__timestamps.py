@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Timestamp cases derived from fatgen103, ECMA-119 9.1.5, ECMA-167 1/7.3, and ProDOS appendix B.'''
+'''Timestamp cases derived from fatgen103, ECMA-119 8.4.26.1 and 9.1.5, ECMA-167 1/7.3, and ProDOS appendix B.'''
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.fs._timestamps import cpm_timestamp, fat_timestamps, iso_timestamp, prodos_timestamps, udf_timestamp
+from frit.core.rom.fs._timestamps import (cpm_timestamp, fat_timestamps, iso_long_timestamp,
+                                          iso_short_timestamp, iso_timestamp, prodos_timestamps, udf_timestamp)
 
 if TYPE_CHECKING:
     from typing import Final
@@ -41,6 +42,21 @@ def test_iso(offset: int, suffix: str | None) -> None:
     data = bytes((124, 2, 29, 12, 34, 56, offset & 0xff))
     assert iso_timestamp(data) == ({} if suffix is None else {'recorded': f'2024-02-29T12:34:56{suffix}'})
     assert iso_timestamp(bytes(7)) == {}
+    assert iso_short_timestamp(data[:6]) is None
+
+
+@pytest.mark.parametrize('data, expected', (
+    (b'2024022912345678\x00', '2024-02-29T12:34:56.780000+00:00'),
+    (b'1999123123595900\xd0', '1999-12-31T23:59:59-12:00'),
+    (b'0000000000000000\x00', None),
+    (b'2023022912345600\x00', None),
+    (b'2024022912345600\x35', None),
+    (b'20240229123456 0\x00', None),
+    (b'2024022912345600', None),
+))
+def test_iso_long(data: bytes, expected: str | None) -> None:
+    '''ECMA-119 8.4.26.1: digits, hundredths and a signed quarter-hour offset; all-zero digits are unspecified.'''
+    assert iso_long_timestamp(data) == expected
 
 
 @pytest.mark.parametrize('zone, suffix', ((0x1000, '+00:00'), (0x1fc4, '-01:00'), (0x1801, ''), (0, '')))

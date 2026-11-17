@@ -263,18 +263,18 @@ def test_extension_warnings_and_continuations(xa: bool) -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         image = ISO9660Image(BytesIO(data))
-        assert set(image.children) == {'lowercase', 'lowercase2'}
+        assert set(image.children) == {'ignored', 'lowercase2'}
         assert len(image.children) == 2
     messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
-    assert sorted(messages) == ['Apple', 'Rock Ridge', 'Romeo']
+    assert sorted(messages) == ['Apple', 'Romeo']
     # The warning registry belongs to each image, independently of warning filters.
     with pytest.warns(UserWarning) as repeated:
         assert len(ISO9660Image(BytesIO(data)).children) == 2
-    assert len(repeated) == 3
+    assert len(repeated) == 2
 
 
 def test_susp_skip_and_associated_files() -> None:
-    data = volume((record(b'DATA;1', 23, 3, 4, system=b'xx' + field(b'PX')),
+    data = volume((record(b'DATA;1', 23, 3, 4, system=b'xx' + field(b'AA')),
                    record(b'DATA;1', 24, 4, system=b'xx' + field(b'NM', b'\x00alternate'))),
                   system=field(b'SP', b'\xbe\xef\x02'))
     data[24 * BLOCK:24 * BLOCK + 4] = b'data'
@@ -282,7 +282,7 @@ def test_susp_skip_and_associated_files() -> None:
         image = ISO9660Image(BytesIO(data))
         assert len(image.children) == 1
     assert len(caught) == 1
-    child = image.children['DATA']
+    child = image.children['alternate']
     assert isinstance(child, ROMFSFile)
     assert child.read() == b'data'
 
@@ -372,7 +372,7 @@ def test_independent_writer(get_test_data: Callable[[str], Path], joliet: bool) 
         child = sub.children['hello.txt' if joliet else 'HELLO.TXT']
         assert isinstance(child, ROMFSFile)
         assert child.read() == b'ISO filesystem test payload\n'
-    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == (['Rock Ridge'] if joliet else [])
+    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == []
 
 
 def test_multi_extent_seek_past_first_extent() -> None:
@@ -430,7 +430,7 @@ def test_extension_references() -> None:
     system += field(b'ER', bytes((9, 0, 0, 1)) + b'SHORT') + er(b'EXAMPLE_EXT')
     data = volume((record(b'FILE;1', 23, 0, system=er(b'IGNORED_EXT')),), system=system)
     image, messages = extension_messages(data)
-    assert messages == ['EXAMPLE_EXT', 'Rock Ridge']
+    assert messages == ['EXAMPLE_EXT']
     assert image.metadata['susp_extensions'] == ('EXAMPLE_EXT', 'RRIP_1991A', 'EXAMPLE_EXT')
 
 
@@ -450,7 +450,7 @@ def test_extension_selector(selector: bytes, apple: bool) -> None:
     '''SUSP 1.12 sections 5.6 and 6.2: entries following an ES entry for an unrecognized extension are skipped.'''
     system = field(b'SP', b'\xbe\xef\x00') + er(b'EXAMPLE_EXT') + er(b'RRIP_1991A')
     _, messages = extension_messages(volume((record(b'FILE;1', 23, 0, system=selector + field(b'AA')),), system=system))
-    assert messages == (['Apple'] if apple else []) + ['EXAMPLE_EXT', 'Rock Ridge']
+    assert messages == (['Apple'] if apple else []) + ['EXAMPLE_EXT']
 
 
 @pytest.mark.parametrize(('indicator', 'apple'), (
@@ -500,7 +500,7 @@ def test_small_logical_blocks(block_size: int) -> None:
 
 def test_nonzero_susp_skip_does_not_apply_to_continuation() -> None:
     data = volume(system=field(b'SP', b'\xbe\xef\x02') + field(b'CE', both(30) + both(0) + both(4)))
-    data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
+    data[30 * BLOCK:30 * BLOCK + 4] = field(b'AA')
     with pytest.warns(UserWarning) as caught:
         assert len(ISO9660Image(BytesIO(data)).children) == 0
     assert len(caught) == 1
@@ -524,9 +524,9 @@ def susp_warnings(data: bytes | bytearray) -> tuple[ReadOnly, list[str], list[st
 def test_continuation_spans_blocks() -> None:
     '''SUSP 1.12 measures a Continuation Area from a block without confining it to that block.'''
     data = volume(system=ce(30, 0x7f0, 0x14))
-    data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'PX')
+    data[30 * BLOCK + 0x7f0:31 * BLOCK + 4] = field(b'PD', bytes(12)) + field(b'AA')
     _, extensions, runtime = susp_warnings(data)
-    assert extensions == ['Rock Ridge']
+    assert extensions == ['Apple']
     assert runtime == []
 
 
@@ -554,7 +554,7 @@ def test_continuation_byte_limit() -> None:
 def test_continuation_single_ce_per_area() -> None:
     '''Only the first CE entry in a System Use field is followed, as SUSP 1.12 allows only one.'''
     data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
-    data[30 * BLOCK:30 * BLOCK + 4] = field(b'PX')
+    data[30 * BLOCK:30 * BLOCK + 4] = field(b'AA')
     source, extensions, runtime = susp_warnings(data)
     assert extensions == []
     assert runtime == []
@@ -666,3 +666,244 @@ def test_recording_timestamps() -> None:
         assert child.metadata['recorded'] == '2024-02-29T12:34:56+01:00'
         if isinstance(child, ROMFSDir):
             assert child.metadata['size'] == BLOCK
+
+
+def px(mode: int, links: int = 1, uid: int = 0, gid: int = 0, serial: int | None = None) -> bytes:
+    '''RRIP 1.12 section 4.1.1, figure 1; RRIP 1.10 entries omit the File Serial Number.'''
+    payload = both(mode) + both(links) + both(uid) + both(gid)
+    return field(b'PX', payload + (b'' if serial is None else both(serial)))
+
+
+def sl(flags: int, *components: tuple[int, bytes]) -> bytes:
+    '''RRIP 1.12 sections 4.1.3 and 4.1.3.1, figures 3 and 4.'''
+    return field(b'SL', bytes((flags,)) + b''.join(bytes((component_flags, len(content))) + content for component_flags, content in components))
+
+
+def nm(flags: int, content: bytes = b'') -> bytes:
+    '''RRIP 1.12 section 4.1.4, figure 5.'''
+    return field(b'NM', bytes((flags,)) + content)
+
+
+RRIP_ER: Final = er(b'IEEE_P1282', b'THE IEEE P1282 PROTOCOL PROVIDES SUPPORT FOR POSIX FILE SYSTEM SEMANTICS.')
+RRIP_ROOT: Final = field(b'SP', b'\xbe\xef\x00') + RRIP_ER + px(0o40755, 3)
+
+
+def directory_at(data: bytearray, sector: int, parent: int, entries: tuple[bytes, ...], *, system: bytes = b'',
+                 parent_system: bytes = b'') -> None:
+    content = record(b'\x00', sector, BLOCK, 2, system=system) + record(b'\x01', parent, BLOCK, 2, system=parent_system)
+    content += b''.join(entries)
+    data[sector * BLOCK:sector * BLOCK + len(content)] = content
+
+
+def test_rock_ridge_attributes_and_names() -> None:
+    '''RRIP 1.12 sections 4.1.1, 4.1.4, 4.1.6 and 4.3: attributes, continued Alternate Names, and both TF forms.'''
+    stamps = field(b'TF', bytes((0x83,)) + b'2024022912345600\x04' + b'2025010203040500\x00')
+    short = field(b'TF', bytes((0x0c,)) + bytes((124, 2, 29, 1, 2, 3, 0)) + bytes((124, 3, 1, 4, 5, 6, 0xfc)))
+    system = px(0o100644, 2, 1000, 100, 77) + nm(1, b'Mixed ') + nm(0, 'Café.txt'.encode()) + nm(0, b'ignored') + stamps + short
+    data = volume((record(b'MIXED.TXT;1', 23, 5, system=system), record(b'OLD.;1', 23, 5, system=px(0o100600))),
+                  system=RRIP_ROOT)
+    data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
+    image = ISO9660Image(BytesIO(data))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        assert set(image.children) == {'Mixed Café.txt', 'OLD'}
+    assert not caught
+    assert image.metadata['susp_extensions'] == ('IEEE_P1282',)
+    assert image.metadata['mode'] == 0o40755
+    child = image.children['Mixed Café.txt']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == b'hello'
+    metadata = child.metadata
+    assert (metadata['mode'], metadata['nlink'], metadata['uid'], metadata['gid'], metadata['ino']) == (0o100644, 2, 1000, 100, 77)
+    assert metadata['created'] == '2024-02-29T12:34:56+01:00'
+    assert metadata['modified'] == '2025-01-02T03:04:05+00:00'
+    assert metadata['accessed'] == '2024-02-29T01:02:03+00:00'
+    assert metadata['changed'] == '2024-03-01T04:05:06-01:00'
+    assert 'ino' not in image.children['OLD'].metadata
+
+
+@pytest.mark.parametrize(('flags', 'name'), ((2, 'FILE'), (4, 'FILE'), (0x20, 'FILE'), (0, 'other')))
+def test_rock_ridge_name_flags(flags: int, name: str) -> None:
+    '''RRIP 1.12 section 4.1.4: CURRENT, PARENT and host name Alternate Names carry no name content.'''
+    data = volume((record(b'FILE.;1', 23, 0, system=nm(flags, b'other' if not flags else b'')),), system=RRIP_ROOT)
+    assert set(ISO9660Image(BytesIO(data)).children) == {name}
+
+
+def test_rock_ridge_timestamp_flags() -> None:
+    '''RRIP 1.12 section 4.1.6: every flagged time stamp occupies a slot, and unspecified or truncated ones are omitted.'''
+    system = field(b'TF', bytes((0xf1,)) + bytes(17) + b'2024022912345600\x00' + b'2024022912345600\x00' + b'2024')
+    data = volume((record(b'FILE.;1', 23, 0, system=system),), system=RRIP_ROOT)
+    metadata = ISO9660Image(BytesIO(data)).children['FILE'].metadata
+    assert metadata['backed_up'] == metadata['expires'] == '2024-02-29T12:34:56+00:00'
+    assert not {'created', 'effective', 'modified'} & set(metadata)
+
+
+@pytest.mark.parametrize(('mode', 'device'), ((0o020600, 0x1_0000_0005), (0o060600, 0x1_0000_0005), (0o100600, None)))
+def test_rock_ridge_device_numbers(mode: int, device: int | None) -> None:
+    '''RRIP 1.12 section 4.1.2: PN applies only to character and block devices.'''
+    system = px(mode) + field(b'PN', both(1) + both(5))
+    data = volume((record(b'DEV.;1', 23, 0, system=system),), system=RRIP_ROOT)
+    assert ISO9660Image(BytesIO(data)).children['DEV'].metadata.get('rdev') == device
+
+
+@pytest.mark.parametrize(('entries', 'target'), (
+    ((sl(1, (8, b''), (0, b'usr'), (1, b'li')), sl(0, (0, b'b'), (0, b'x')), sl(0, (0, b'ignored'))), '/usr/lib/x'),
+    ((sl(0, (0, b'usr'), (1, b'li')), sl(0, (0, b'b'))), 'usr/li'),
+    ((sl(0, (4, b''), (2, b''), (0x20, b'host'), (0, b'a')),), '.././a'),
+    ((sl(0, (8, b'')),), '/'),
+    ((sl(0, (0, b'a'), (0x10, b''), (0, b'b')),), '/b'),
+    ((sl(0, (1, b'tail')),), 'tail'),
+))
+def test_rock_ridge_symlinks(entries: tuple[bytes, ...], target: str) -> None:
+    '''RRIP 1.12 sections 4.1.3 and 4.1.3.1: SL entries and Component Records are concatenated until CONTINUE is clear.'''
+    data = volume((record(b'LINK.;1', 23, 5, system=px(0o120777) + b''.join(entries)),
+                   record(b'NOMODE.;1', 23, 5, system=b''.join(entries)),
+                   record(b'REGULAR.;1', 23, 5, system=px(0o100644) + b''.join(entries))), system=RRIP_ROOT)
+    image = ISO9660Image(BytesIO(data))
+    for name in ('LINK', 'NOMODE'):
+        link = image.children[name]
+        assert isinstance(link, ISO9660File)
+        assert link.metadata['symlink_target'] == target
+        assert (link.size, link.read(), link.extent_offset) == (0, b'', None)
+    regular = image.children['REGULAR']
+    assert isinstance(regular, ROMFSFile)
+    assert 'symlink_target' not in regular.metadata
+    assert regular.size == 5
+
+
+def test_rock_ridge_relocated_directories() -> None:
+    '''RRIP 1.12 section 4.1.5, figure 9: CL records stand in for relocated directories, which RE hides at their new location.'''
+    data = volume((record(b'DEEP', 22, BLOCK, 2, system=nm(0, b'deep')),
+                   record(b'RR_MOVED', 24, BLOCK, 2, system=nm(0, b'rr_moved'))), system=RRIP_ROOT)
+    directory_at(data, 22, 20, (record(b'MOVED', 23, 0, system=nm(0, b'moved') + px(0o100644) + field(b'CL', both(25))),))
+    directory_at(data, 24, 20, (record(b'MOVED', 25, BLOCK, 2, system=field(b'RE') + nm(0, b'moved')),))
+    directory_at(data, 25, 24, (record(b'FILE.;1', 26, 0, system=nm(0, b'file')),),
+                 system=px(0o40700, 2, 5), parent_system=field(b'PL', both(22)))
+    image = ISO9660Image(BytesIO(data))
+    deep = image.children['deep']
+    assert isinstance(deep, ROMFSDir)
+    moved = deep.children['moved']
+    assert isinstance(moved, ROMFSDir)
+    assert set(moved.children) == {'file'}
+    assert moved.metadata['mode'] == 0o40700
+    assert moved.metadata['uid'] == 5
+    rr_moved = image.children['rr_moved']
+    assert isinstance(rr_moved, ROMFSDir)
+    assert len(rr_moved.children) == 0
+
+
+@pytest.mark.parametrize('target', (20, 30))
+def test_rock_ridge_invalid_relocation(target: int) -> None:
+    data = volume((record(b'LOOP', 23, 0, system=field(b'CL', both(target))),), system=RRIP_ROOT)
+    image = ISO9660Image(BytesIO(data))
+    with pytest.raises(ValueError, match='ancestor' if target == 20 else 'relocated'):
+        len(image.children)
+
+
+def sf(size: int, depth: int) -> bytes:
+    '''RRIP 1.12 section 4.1.7, figure 11.'''
+    return field(b'SF', both(size >> 32) + both(size & 0xffff_ffff) + bytes((depth,)))
+
+
+def index(*entries: int) -> bytes:
+    '''RRIP 1.12 section 4.1.7.1, table 7: an Index Block of 256 eight-byte Table Entries.'''
+    return b''.join(both(entry) for entry in entries).ljust(BLOCK, b'\x00')
+
+
+EMPTY: Final = 0x8000_0000
+TABLE: Final = 0x4000_0000
+
+
+def sparse_image(entry: bytes, *blocks: bytes, section: int | None = None) -> ISO9660Image:
+    size = len(blocks) * BLOCK if section is None else section
+    data = volume((record(b'SPARSE.;1', 23, size, system=entry),), system=RRIP_ROOT)
+    for number, block in enumerate(blocks):
+        data[(23 + number) * BLOCK:(24 + number) * BLOCK] = block
+    return ISO9660Image(BytesIO(data))
+
+
+def test_rock_ridge_sparse_file() -> None:
+    '''RRIP 1.12 section 4.1.7.1: data and empty regions of 256 bytes at depth 1, with the tail truncated to the virtual size.'''
+    payload = bytes(range(256)) * 2
+    image = sparse_image(sf(0x250, 1), sf(0x250, 1).ljust(BLOCK, b'\x00'), index(16, EMPTY, 17), payload.ljust(BLOCK, b'\x00'))
+    child = image.children['SPARSE']
+    assert isinstance(child, ROMFSFile)
+    assert child.size == 0x250
+    assert child.read() == payload[:0x100] + bytes(0x100) + payload[0x100:0x150]
+
+
+def test_rock_ridge_sparse_file_two_levels() -> None:
+    '''RRIP 1.12 section 4.1.7.1, table 8: depth 2 regions of 64 KiB refer to depth 1 Index Blocks; unindexed space reads as zeros.'''
+    size = 0x1_0000 + 0x200 + 0x100
+    image = sparse_image(sf(size, 2), bytes(BLOCK), index(EMPTY, TABLE | 2), index(24, 25), b'A' * 0x100 + b'B' * 0x100 + bytes(0x600))
+    child = image.children['SPARSE']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == bytes(0x1_0000) + b'A' * 0x100 + b'B' * 0x100 + bytes(0x100)
+
+
+def test_rock_ridge_sparse_file_beyond_table() -> None:
+    '''A virtual size beyond the space described by the First Index Block reads as zeros.'''
+    image = sparse_image(sf(0x1_0100, 1), bytes(BLOCK), index(*(EMPTY,) * 0xff, 16), b'C' * 0x100)
+    child = image.children['SPARSE']
+    assert isinstance(child, ROMFSFile)
+    assert child.read() == bytes(0xff00) + b'C' * 0x100 + bytes(0x100)
+
+
+@pytest.mark.parametrize(('entry', 'table', 'message'), (
+    (sf(0x100, 0), index(16), 'depth'),
+    (sf(0x100, 8), index(16), 'depth'),
+    (sf(0x100, 1), index(TABLE | 1), 'index entry'),
+    (sf(0x10000, 2), index(TABLE | EMPTY), 'index entry'),
+    (sf(0x10000, 2), index(TABLE | 1), 'index block'),
+    (sf(0x10000, 2), index(TABLE | 9), 'index block'),
+    (sf(0x100, 1), index(24), 'outside'),
+))
+def test_rock_ridge_invalid_sparse_file(entry: bytes, table: bytes, message: str) -> None:
+    image = sparse_image(entry, bytes(BLOCK), table, bytes(BLOCK))
+    with pytest.raises(ValueError, match=message):
+        len(image.children)
+
+
+def test_rock_ridge_sparse_interleaved() -> None:
+    data = volume((record(b'SPARSE.;1', 23, BLOCK * 2, system=sf(0x100, 1), unit=1, gap=1),), system=RRIP_ROOT)
+    with pytest.raises(ValueError, match='sparse file layout'):
+        len(ISO9660Image(BytesIO(data)).children)
+
+
+@pytest.mark.parametrize('rock_ridge', (False, True))
+def test_rock_ridge_preferred_to_joliet(rock_ridge: bool) -> None:
+    '''Rock Ridge in the primary hierarchy takes precedence over a Joliet hierarchy; the Joliet volume name is kept.'''
+    data = volume((record(b'FILE.;1', 23, 0, system=nm(0, b'posix name')),),
+                  descriptors=(descriptor(root=20), descriptor(2, joliet=b'%/E', label='JOLIET', root=28)),
+                  system=RRIP_ROOT if rock_ridge else b'')
+    entry = record('joliet name'.encode('utf-16-be'), 23, 0)
+    directory = record(b'\x00', 28, BLOCK, 2) + record(b'\x01', 28, BLOCK, 2) + entry
+    data[28 * BLOCK:28 * BLOCK + len(directory)] = directory
+    image = ISO9660Image(BytesIO(data))
+    assert image.name == 'JOLIET'
+    assert set(image.children) == {'posix name' if rock_ridge else 'joliet name'}
+    assert image.metadata['susp_extensions'] == (('IEEE_P1282',) if rock_ridge else ())
+
+
+def test_joliet_with_unusable_primary_hierarchy() -> None:
+    primary = bytearray(descriptor())
+    primary[0x80:0x84] = both(0x300, 2)
+    data = volume(descriptors=(bytes(primary), descriptor(2, joliet=b'%/E', label='JOLIET')))
+    image = ISO9660Image(BytesIO(data))
+    assert len(image.children) == 0
+    assert image.name == 'JOLIET'
+
+
+def test_rock_ridge_joliet_names() -> None:
+    '''RRIP 1.12 section 3.4.2: name content in a Joliet hierarchy uses its character set.'''
+    root = field(b'SP', b'\xbe\xef\x00') + RRIP_ER
+    entry = record('x'.encode('utf-16-be'), 23, 0, system=nm(0, 'é'.encode('utf-16-be')))
+    data = volume(descriptors=(descriptor(root=28), descriptor(2, joliet=b'%/E', label='JOLIET')))
+    directory = record(b'\x00', 20, BLOCK, 2, system=root) + record(b'\x01', 20, BLOCK, 2) + entry
+    data[20 * BLOCK:20 * BLOCK + len(directory)] = directory
+    assert set(ISO9660Image(BytesIO(data)).children) == {'é'}
+
+
+def test_rock_ridge_latin1_names() -> None:
+    data = volume((record(b'FILE.;1', 23, 0, system=nm(0, b'caf\xe9')),), system=RRIP_ROOT)
+    assert set(ISO9660Image(BytesIO(data)).children) == {'café'}

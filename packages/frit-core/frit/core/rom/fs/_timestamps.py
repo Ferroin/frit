@@ -4,7 +4,7 @@
 '''Decode filesystem timestamps without inventing timezones or missing date fields.
 
    Layouts follow Microsoft's FAT specification (directory entries), ECMA-119
-   section 9.1.5, ECMA-167 part 1 section 7.3, and the ProDOS Technical Reference
+   sections 8.4.26.1 and 9.1.5, ECMA-167 part 1 section 7.3, and the ProDOS Technical Reference
    appendix B. Invalid and unspecified timestamps are omitted rather than making
    otherwise readable files inaccessible.
 '''
@@ -44,14 +44,39 @@ def fat_timestamps(entry: bytes) -> dict[str, object]:
 
 def iso_timestamp(data: bytes) -> dict[str, object]:
     '''Read a seven-byte ISO 9660 directory recording time, including its UTC offset.'''
+    value = iso_short_timestamp(data)
+    return {} if value is None else {'recorded': value}
+
+
+def iso_short_timestamp(data: bytes) -> str | None:
+    '''Read a seven-byte ECMA-119 section 9.1.5 timestamp, including its UTC offset.'''
     try:
         offset = int.from_bytes(data[6:7], 'little', signed=True)
-        if not -48 <= offset <= 52:
-            return {}
+        if len(data) < 7 or not -48 <= offset <= 52:
+            return None
         value = datetime(1900 + data[0], data[1], data[2], data[3], data[4], data[5], tzinfo=timezone(timedelta(minutes=offset * 15)))
     except ValueError:
-        return {}
-    return {'recorded': value.isoformat()}
+        return None
+    return value.isoformat()
+
+
+def iso_long_timestamp(data: bytes) -> str | None:
+    '''Read a seventeen-byte ECMA-119 section 8.4.26.1 timestamp, including its UTC offset.
+
+       All-zero digits denote an unspecified time.'''
+    digits = data[:16]
+    if len(data) < 17 or not digits.isdigit() or not digits.strip(b'0'):
+        return None
+    offset = int.from_bytes(data[16:17], 'little', signed=True)
+    if not -48 <= offset <= 52:
+        return None
+    year, month, day, hour, minute, second, hundredths = (int(digits[start:start + 2]) for start in range(2, 16, 2))
+    year += int(digits[:2]) * 100
+    try:
+        value = datetime(year, month, day, hour, minute, second, hundredths * 10000, tzinfo=timezone(timedelta(minutes=offset * 15)))
+    except ValueError:
+        return None
+    return value.isoformat()
 
 
 def udf_timestamp(data: bytes) -> str | None:

@@ -24,8 +24,10 @@ Directory sizes are `null` when unavailable; they are not calculated recursively
 Additional fields depend on the filesystem, including attributes, file types, addresses, ownership, permissions, and identifiers.
 Recorded timestamps use ISO 8601 strings under `created`, `modified`, `accessed`, `changed`, or `recorded`, as appropriate.
 Timezone offsets and date-only precision are preserved; local times have no timezone suffix. Missing and invalid timestamps are omitted.
-Timestamp parsing covers FAT, ISO 9660 directory recording times, UDF file entries, ProDOS, and CP/M Plus SFCBs.
-Unsupported filesystem extensions, such as Rock Ridge and third-party CP/M timestamp schemes, remain unsupported.
+Timestamp parsing covers FAT, ISO 9660 directory recording times, Rock Ridge time stamps, UDF file entries, ProDOS, and CP/M Plus SFCBs.
+Rock Ridge also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`, `gid`, `ino`, and `rdev`),
+and `symlink_target` for symbolic links. ISO 9660 images list the SUSP extensions they declare as `susp_extensions` on their root.
+Unsupported filesystem extensions, such as third-party CP/M timestamp schemes, remain unsupported.
 
 `ls` and `stat` follow the global `--output-format` setting, including JSON and YAML.
 **`cat` always writes raw file bytes to stdout and ignores the selected output format.** It adds no newline and rejects directories.
