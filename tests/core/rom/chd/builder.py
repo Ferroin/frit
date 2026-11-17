@@ -14,20 +14,13 @@
    the symbol value itself, so each symbol is written as its own value.
 '''
 
-__lazy_modules__: Final = (
-    'binascii',
-    'dataclasses',
-    'struct',
-    'typing',
-    'zlib',
-)
-
-import struct
-import zlib
-
-from binascii import crc_hqx
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+lazy import struct
+lazy import zlib
+
+lazy from binascii import crc_hqx
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

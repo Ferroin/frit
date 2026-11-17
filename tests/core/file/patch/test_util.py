@@ -3,25 +3,17 @@
 
 '''Tests for frit.core.file.patch.util'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.file.patch.util',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch.util import diff_runs, read_padded, read_patch_data
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.util import diff_runs, read_padded, read_patch_data
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def test_read_patch_data_path(tmp_path: Path) -> None:

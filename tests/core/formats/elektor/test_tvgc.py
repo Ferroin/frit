@@ -8,27 +8,17 @@
    Address plausibility checks intentionally allow expanded configurations.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.elektor',
-    'frit.core.formats.elektor.tvgc',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.elektor import TVGamesComputer
-from frit.core.formats.elektor.tvgc import TVCHeader
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.elektor import TVGamesComputer
+lazy from frit.core.formats.elektor.tvgc import TVCHeader
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _program(start: int = 0x900, execution: int = 0x900, size: int = 8) -> bytes:

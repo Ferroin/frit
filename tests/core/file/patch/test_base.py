@@ -3,40 +3,34 @@
 
 '''Tests for shared patch behavior, bounded snapshots, and ownership-aware cleanup.'''
 
-__lazy_modules__: Final = (
-    'dataclasses', 'frit.core.file', 'frit.core.file.patch.base', 'frit.core.file.patch.bps', 'frit.core.file.patch.bsdiff',
-    'frit.core.file.patch.exceptions', 'frit.core.file.patch.ips', 'frit.core.file.patch.rup', 'frit.core.file.patch.ups',
-    'frit.core.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
-    'tests.core.file.patch.helpers', 'tests.helpers', 'typing', 'zipfile', 'zlib',
-    'frit.core.types.format',
-)
-
-import os
-import zlib
-
-from dataclasses import replace
 from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import os
+lazy import zlib
+
+lazy from dataclasses import replace
+lazy from pathlib import Path
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.file.patch.base as base_module
-
-from frit.core.file import open_file
-from frit.core.file.patch.base import DEFAULT_LIMITS, GenerateFlag, Patch, PatchLimits, Reader
-from frit.core.file.patch.bps import BPSPatch
-from frit.core.file.patch.bsdiff import BSDiffPatch
-from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
 from frit.core.file.patch.ips import IPSPatch
-from frit.core.file.patch.rup import RUPPatch
 from frit.core.file.patch.ups import UPSPatch
-from frit.core.file.patch.vcdiff import VCDIFFPatch
 from frit.core.types.format import FormatMatch
 
-from .helpers import bsdiff_encode, rup_entry, rup_header
-from ....helpers import ShortStream
+lazy import frit.core.file.patch.base as base_module
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.base import DEFAULT_LIMITS, GenerateFlag, Patch, PatchLimits, Reader
+lazy from frit.core.file.patch.bps import BPSPatch
+lazy from frit.core.file.patch.bsdiff import BSDiffPatch
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.rup import RUPPatch
+lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
+
+lazy from .helpers import bsdiff_encode, rup_entry, rup_header
+lazy from ....helpers import ShortStream
 
 if TYPE_CHECKING:
     from typing import BinaryIO, Final, Self

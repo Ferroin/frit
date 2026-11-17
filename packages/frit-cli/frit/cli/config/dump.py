@@ -8,26 +8,18 @@ top. Unset values are omitted, as TOML cannot represent them. The output is alwa
 ignores `--output-format`.
 '''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.util',
-    'json',
-    'tomli_w',
-    'typing',
-    'yaml',
-)
-
-import json
-
 from typing import TYPE_CHECKING
 
+lazy import json
+
 import click
-import tomli_w
-import yaml
+
+lazy import tomli_w
+lazy import yaml
 
 from .._group import Group
-from ..util import get_config
+
+lazy from ..util import get_config
 
 if TYPE_CHECKING:
     from typing import Final

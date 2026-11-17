@@ -3,25 +3,13 @@
 
 '''Tests for reading files from MSX CAS images, using the structures documented in helpers.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.microsoft._cas',
-    'io',
-    'pytest',
-    'tests.core.formats.microsoft.helpers',
-    'typing',
-)
+lazy from io import BytesIO
 
-from io import BytesIO
-from typing import TYPE_CHECKING
+lazy import pytest
 
-import pytest
+lazy from frit.core.formats.microsoft._cas import CASFile, CASImage
 
-from frit.core.formats.microsoft._cas import CASFile, CASImage
-
-from .helpers import CAS_HEADER, cas_block, cas_file
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from .helpers import CAS_HEADER, cas_block, cas_file
 
 
 def _cas(data: bytes) -> CASImage:

@@ -3,26 +3,16 @@
 
 '''Tests for frit.core.types.cache'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'contextlib',
-    'concurrent.futures',
-    'frit.core.types.cache',
-    'pytest',
-    'threading',
-    'typing',
-)
+lazy import contextlib
 
-import contextlib
-
-from collections.abc import Hashable
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event, Lock, Thread
-from typing import Final, cast
+lazy from collections.abc import Hashable
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from threading import Barrier, Event, Lock, Thread
+lazy from typing import cast
 
 import pytest
 
-from frit.core.types.cache import Cache, KeyedLock
+lazy from frit.core.types.cache import Cache, KeyedLock
 
 
 @pytest.mark.parametrize('v', (

@@ -3,8 +3,6 @@
 
 '''Format classes for Interton ROMs.'''
 
-__lazy_modules__: Final = ('typing',)
-
 from typing import TYPE_CHECKING
 
 from .vc4000 import VC4000

@@ -3,10 +3,6 @@
 
 '''Format classes for Fairchild ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .channel_f import FAIRCHILD_CHANNEL_F, ChannelF, Videocart, VideocartHeader

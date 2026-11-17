@@ -3,22 +3,15 @@
 
 '''Code for handling of header fields.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'dataclasses',
-    'frit.core.struct',
-    'frit.core.types.frozen',
-    'frit.core.types.info',
-    'typing',
-)
-
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, Self, cast
+
+lazy from typing import Final, Self, cast
 
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
-from ...types.frozen import deepfreeze
 from ...types.info import InfoDict, ObjectInfo
+
+lazy from ...types.frozen import deepfreeze
 
 type HeaderFieldValue = int | float | bytes | CompoundData
 type HeaderFieldSequence = list[Data | dict[str, HeaderFieldValue | dict[str, int | bool]]]

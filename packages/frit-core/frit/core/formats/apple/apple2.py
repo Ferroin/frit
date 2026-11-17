@@ -9,32 +9,16 @@
    WOZ images are decoded to sectors for this, which is only supported for
    16-sector 5.25-inch disks.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'frit.core.formats._platform',
-    'frit.core.formats.apple._filesystem',
-    'frit.core.formats.apple._gcr',
-    'frit.core.rom.base',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.rom.magnetic',
-    'io',
-    're',
-    'typing',
-    'zlib',
-)
-
 import re
-import zlib
 
 from abc import abstractmethod
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
 
+lazy import zlib
+
+lazy from io import BytesIO
+
 from ._filesystem import TRACK_SIZE, DOS33Image, ProDOSImage, dos33_catalog_sectors, probe_prodos, reorder
-from ._gcr import bits_to_nibbles, decode_disk
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -42,6 +26,8 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+
+lazy from ._gcr import bits_to_nibbles, decode_disk
 
 if TYPE_CHECKING:
     from pathlib import Path

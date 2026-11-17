@@ -3,24 +3,15 @@
 
 '''Regression tests for runtime availability of declared public exports.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.atari',
-    'frit.core.formats.atari.a7800',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.atari import a7800 as a78
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.atari import a7800 as a78
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from typing import Final
@@ -28,7 +19,7 @@ if TYPE_CHECKING:
 
     from tests.core.formats.conftest import HeaderFactory
 
-import frit.core.formats.atari.a7800 as format_module
+lazy import frit.core.formats.atari.a7800 as format_module
 
 
 def test_public_format_alias() -> None:

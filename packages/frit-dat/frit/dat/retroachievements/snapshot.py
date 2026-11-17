@@ -33,36 +33,23 @@
    have no entries, and so are not included in snapshots. Snapshots are
    loaded as ROM databases by frit.dat.formats.ra_json.'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'dataclasses',
-    'datetime',
-    'frit.core.types.format',
-    'frit.dat.retroachievements.api',
-    'json',
-    'logging',
-    'os',
-    're',
-    'shutil',
-    'tempfile',
-    'typing',
-)
-
-import json
 import logging
-import os
 import re
-import shutil
 
-from compression import zstd
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
-from tempfile import mkdtemp
 from typing import TYPE_CHECKING
+
+lazy import json
+lazy import os
+lazy import shutil
+
+lazy from compression import zstd
+lazy from datetime import UTC, datetime
+lazy from tempfile import mkdtemp
 
 from frit.core.types.format import InvalidFormat
 
-from .api import Console, Game, GameHash
+lazy from .api import Console, Game, GameHash
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

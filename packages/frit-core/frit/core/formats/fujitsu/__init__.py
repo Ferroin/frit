@@ -3,10 +3,6 @@
 
 '''Format classes for Fujitsu ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .fmtowns import FMTownsD88, FMTownsHDM

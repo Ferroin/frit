@@ -17,24 +17,15 @@
    - Structures are defined using descriptive dataclasses and enumerables
      instead of a terse string format.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'dataclasses',
-    'enum',
-    'itertools',
-    'math',
-    'struct',
-    'typing',
-)
-
-import struct as _struct
-
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dataclass_field
 from enum import Enum, auto, unique
-from itertools import batched
-from math import ceil
-from typing import Any, Final, Self, cast
+
+lazy import struct as _struct
+
+lazy from itertools import batched
+lazy from math import ceil
+lazy from typing import Any, Final, Self, cast
 
 _INT_CHARS: Final = frozendict({
     1: 'B',

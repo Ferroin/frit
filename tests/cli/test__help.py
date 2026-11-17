@@ -3,26 +3,17 @@
 
 '''Tests for help commands of frit command groups.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'click.testing',
-    'frit.cli._group',
-    'frit.cli._help',
-    'frit.cli.util',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import click
 import pytest
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-from frit.cli._group import Group
 from frit.cli._help import HelpTopic
-from frit.cli.util import ExitStatus
+
+lazy from frit.cli._group import Group
+lazy from frit.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from typing import Final

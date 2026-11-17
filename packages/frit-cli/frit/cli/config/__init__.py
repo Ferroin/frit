@@ -3,12 +3,7 @@
 
 '''Configuration handling commands for frit CLI.'''
 
-__lazy_modules__: Final = (
-    'frit.cli._group',
-    'typing',
-)
-
-from typing import Final
+lazy from typing import Final
 
 from .._group import Group
 

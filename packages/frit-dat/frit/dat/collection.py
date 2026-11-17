@@ -3,32 +3,22 @@
 
 '''Collections of ROM databases, including discovery of database files.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'dataclasses',
-    'frit.core.file.node',
-    'frit.core.types.exceptions',
-    'frit.core.types.info',
-    'frit.dat.match',
-    'frit.dat.registry',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, overload
 
-from frit.core.file.node import Archive, get_node
-from frit.core.types.exceptions import FRITException
+lazy from pathlib import Path
+
 from frit.core.types.info import ObjectInfo
 
+lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.types.exceptions import FRITException
+
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
-from .registry import DATABASE_REGISTRY
+
+lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping

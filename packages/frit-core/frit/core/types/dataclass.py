@@ -3,13 +3,8 @@
 
 '''Dataclass protocol for frit.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'typing',
-)
-
 from dataclasses import dataclass
-from typing import Final, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 
 # Freezing this protocol would require __hash__, excluding mutable dataclasses.

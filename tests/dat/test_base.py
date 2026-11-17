@@ -5,52 +5,34 @@
 
    Expected hash values for ROMs are computed independently with hashlib and zlib.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.file.patch.ips',
-    'frit.core.formats.sega.sms',
-    'frit.core.rom.base',
-    'frit.core.types.format',
-    'frit.dat.base',
-    'frit.dat.match',
-    'frit.dat.types',
-    'gzip',
-    'hashlib',
-    'io',
-    'pytest',
-    'shutil',
-    'types',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import gzip
-import hashlib
-import zlib
-
-from io import BytesIO
-from shutil import copyfile
-from types import new_class
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
 
-import pytest
+lazy import gzip
+lazy import hashlib
+lazy import zlib
 
-from frit.core.file import open_file
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.formats.sega.sms import SMSModern
-from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
-from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from io import BytesIO
+lazy from shutil import copyfile
+lazy from types import new_class
+lazy from zipfile import ZipFile
+
+lazy import pytest
+
 from frit.dat import base
-from frit.dat.base import FileDatabase, ROMDatabase
-from frit.dat.match import MatchKind, MatchSubject
-from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.dat.base import FileDatabase, ROMDatabase
+lazy from frit.dat.match import MatchKind, MatchSubject
+lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Self
 
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary

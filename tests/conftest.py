@@ -3,25 +3,17 @@
 
 '''Shared test fixtures for frit tests.'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'pathlib',
-    'platformdirs',
-    'pytest',
-    'shutil',
-    'tests.helpers',
-    'typing',
-)
-
-from compression import zstd
 from pathlib import Path
-from shutil import copyfileobj
 from typing import TYPE_CHECKING
 
-import platformdirs
+lazy from compression import zstd
+lazy from shutil import copyfileobj
+
 import pytest
 
-from .helpers import SYNTHETIC_ROMS
+lazy import platformdirs
+
+lazy from .helpers import SYNTHETIC_ROMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable

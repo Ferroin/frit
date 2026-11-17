@@ -16,25 +16,17 @@
    https://docs.retroachievements.org/developer-docs/game-identification.html
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.coleco',
-    'frit.core.formats.coleco.colecovision',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.coleco import ColecoVision, ColecoVisionHeader
-from frit.core.formats.coleco.colecovision import _parse_title, _parse_year
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.coleco import ColecoVision, ColecoVisionHeader
+lazy from frit.core.formats.coleco.colecovision import _parse_title, _parse_year
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

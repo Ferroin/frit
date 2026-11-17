@@ -3,12 +3,6 @@
 
 '''Look up a ROM in RetroAchievements.'''
 
-__lazy_modules__: Final = (
-    'click', 'frit.cli.container.util', 'frit.cli.patch.util', 'frit.cli.rom.util',
-    'frit.cli.util', 'frit.core.types.exceptions', 'frit.dat.retroachievements.lookup',
-    'logging', 'pathlib', 'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -16,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.types.exceptions import FRITException
-from frit.dat.retroachievements.lookup import lookup as lookup_rom
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.retroachievements.lookup import lookup as lookup_rom
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE

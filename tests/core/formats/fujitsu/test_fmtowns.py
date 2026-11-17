@@ -8,33 +8,20 @@
    descriptor FE, 1 sector per cluster, 2 sectors per FAT, and 192 root directory entries.
    FAT structures follow fatgen103 (see tests/core/formats/microsoft/helpers.py).'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.fujitsu.fmtowns',
-    'frit.core.rom.fs.fat',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'pytest',
-    'tests.core.formats._helpers.d88image',
-    'tests.core.formats.microsoft.helpers',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats import REGISTRY
-from frit.core.formats.fujitsu.fmtowns import HDM_SIZE, FMTownsD88, FMTownsHDM
-from frit.core.rom.fs.fat import FATFile, FATImage
-from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
-from tests.core.formats._helpers.d88image import d88, regular, sector
-from tests.core.formats.microsoft.helpers import Volume, dir_entry
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.fujitsu.fmtowns import HDM_SIZE, FMTownsD88, FMTownsHDM
+lazy from frit.core.rom.fs.fat import FATFile, FATImage
+lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.types.format import FormatMatch
+lazy from tests.core.formats._helpers.d88image import d88, regular, sector
+lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _pc98(*, bpb: bool) -> bytes:

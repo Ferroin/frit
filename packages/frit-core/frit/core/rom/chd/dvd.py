@@ -8,11 +8,6 @@
    metadata tag and sector alignment.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd.file',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .file import METADATA_DVD, CHDLogicalFile

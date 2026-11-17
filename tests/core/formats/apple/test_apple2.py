@@ -3,34 +3,22 @@
 
 '''Tests for detection and parsing of Apple II disk images, using the structures documented in helpers.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.apple.apple2',
-    'frit.core.formats.apple._filesystem',
-    'frit.core.rom.base',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'pytest',
-    'tests.core.formats.apple.helpers',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats import REGISTRY
-from frit.core.formats.apple._filesystem import DOS33Image, ProDOSFile, ProDOSImage
-from frit.core.formats.apple.apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
 from frit.core.rom.base import ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.apple._filesystem import DOS33Image, ProDOSFile, ProDOSImage
+lazy from frit.core.formats.apple.apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
+lazy from frit.core.types.format import FormatMatch
 
 from .helpers import BLOCK, DISK_525, chunk, dos33, nib, prodos, prodos_entry, put_block, swap_order, woz, woz_info
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _write(tmp_path: Path, name: str, data: bytes) -> Path:

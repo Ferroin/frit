@@ -7,43 +7,27 @@
    standard library, intended to provide the required functionality for
    transparent handling of archives and compressed files.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'contextlib',
-    'dataclasses',
-    'errno',
-    'frit.core.registry',
-    'frit.core.types.cache',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'itertools',
-    'logging',
-    'os.path',
-    'pathlib',
-    'threading',
-    'typing',
-    'weakref',
-)
-
 import contextlib
-import errno
 import itertools
 import logging
-import os.path
-import weakref
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from pathlib import Path
-from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 
-from ..registry import CONTAINER_REGISTRY
+lazy import errno
+lazy import os.path
+lazy import weakref
+
+lazy from pathlib import Path
+lazy from threading import Lock, RLock
+
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
-from ..util import PathFingerprint, copy_file_data, path_fingerprint
+
+lazy from ..registry import CONTAINER_REGISTRY
+lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Mapping, Sequence

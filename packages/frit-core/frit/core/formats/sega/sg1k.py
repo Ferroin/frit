@@ -3,26 +3,16 @@
 
 '''ROM format class for Sega SG-1000 ROMs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.formats.sega._heuristics',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 
+if TYPE_CHECKING:
     from ...types.file import ROBinary
 
 

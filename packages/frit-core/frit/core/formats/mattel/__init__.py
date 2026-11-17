@@ -3,10 +3,6 @@
 
 '''Format classes for Mattel ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .intellicart import CuttleCart3, CuttleCart3Header, Intellicart, IntellicartHeader

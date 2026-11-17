@@ -8,17 +8,11 @@
    Undocumented mastering-code syntax is tested as a compatibility behavior.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming.redump',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.file.naming.redump import ReDumpInfo
+lazy from frit.core.file.naming.redump import ReDumpInfo
 
 if TYPE_CHECKING:
     from typing import Final

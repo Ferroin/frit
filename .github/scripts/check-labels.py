@@ -5,15 +5,6 @@
 
 '''Validate GitHub label configuration.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'pathlib',
-    'pydantic',
-    'ruamel.yaml',
-    'sys',
-    'typing',
-)
-
 import sys
 
 from collections.abc import Collection, Mapping, Sequence

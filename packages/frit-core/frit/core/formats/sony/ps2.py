@@ -14,41 +14,25 @@
    File and directory names are matched without regard to ASCII case.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.formats.sony.ps1',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.chd.dvd',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'pathlib',
-    'typing',
-)
-
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
-from ...rom.chd.content import open_chd
-from ...rom.chd.dvd import CHDDVD
 from ...rom.cue import CUETrack, CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.hash import RANotSupported
 from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
                             OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
+lazy from ...file import open_file
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.chd.dvd import CHDDVD
+lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

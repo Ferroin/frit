@@ -13,29 +13,19 @@
    "Amstrad disc formats" (https://www.seasip.info/Cpm/amsform.html), and 16-bit block
    numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.amstrad._cpm',
-    'frit.core.formats.amstrad._dsk',
-    'frit.core.formats.amstrad.cpc',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats import REGISTRY
-from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
-from frit.core.formats.amstrad._dsk import read_dsk
 from frit.core.formats.amstrad.cpc import CPCDSK, CPCExtendedDSK
-from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
+lazy from frit.core.formats.amstrad._dsk import read_dsk
+lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

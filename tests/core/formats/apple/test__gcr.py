@@ -3,23 +3,12 @@
 
 '''Tests for 6-and-2 GCR track decoding, using the encoding documented in helpers.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.apple._gcr',
-    'pytest',
-    'tests.core.formats.apple.helpers',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.apple._gcr import bits_to_nibbles, decode_data_field, decode_disk, decode_track
+lazy from frit.core.formats.apple._gcr import bits_to_nibbles, decode_data_field, decode_disk, decode_track
 
-from .helpers import SECTOR, TRACK, address_field, encode_sector, encode_track, to_bits
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from .helpers import SECTOR, TRACK, address_field, encode_sector, encode_track, to_bits
 
 
 def _image(tracks: int = 2) -> bytes:

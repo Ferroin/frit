@@ -13,38 +13,25 @@
    write them use it, and the remaining tests cover the behavior without
    it.'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'dataclasses',
-    'frit.core.file.container._torrentzip',
-    'frit.core.file.container.zip',
-    'io',
-    'pytest',
-    'random',
-    'struct',
-    'sys',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import random
-import struct
-import sys
-import zlib
-
-from compression import zstd
 from dataclasses import dataclass
-from io import BytesIO
 from typing import TYPE_CHECKING, Final, Self
-from zipfile import ZipFile
+
+lazy import random
+lazy import struct
+lazy import sys
+lazy import zlib
+
+lazy from compression import zstd
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.file.container._torrentzip as torrentzip
-
 from frit.core.file.container._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, Variant
-from frit.core.file.container.zip import Zip
+
+lazy import frit.core.file.container._torrentzip as torrentzip
+
+lazy from frit.core.file.container.zip import Zip
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable

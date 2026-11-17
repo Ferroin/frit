@@ -6,26 +6,18 @@
    Stream operations follow https://docs.python.org/3/library/bz2.html
 '''
 
-__lazy_modules__: Final = (
-    'bz2',
-    'frit.core.file.container.bzip2',
-    'io',
-    'pytest',
-    'typing',
-)
-
-import bz2
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import bz2
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.container.bzip2 import Bzip2
+lazy from frit.core.file.container.bzip2 import Bzip2
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

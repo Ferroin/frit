@@ -12,31 +12,19 @@
    the synthesized cue text against the syntax accepted by frit.core.rom.cue.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.codec',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.chd.file',
-    'frit.core.rom.cue',
-    'hashlib',
-    'io',
-    'pytest',
-    'tests.core.rom.chd.builder',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.chd.cd import CHDCD, CHDTrackType, _needs_parity, _TrackData
-from frit.core.rom.chd.codec import CD_FRAME_SIZE
-from frit.core.rom.chd.content import open_chd
-from frit.core.rom.chd.file import CHDFile
-from frit.core.rom.cue import CUESheet, CUETrackType
+lazy from frit.core.rom.chd.cd import CHDCD, CHDTrackType, _needs_parity, _TrackData
+lazy from frit.core.rom.chd.codec import CD_FRAME_SIZE
+lazy from frit.core.rom.chd.content import open_chd
+lazy from frit.core.rom.chd.file import CHDFile
+lazy from frit.core.rom.cue import CUESheet, CUETrackType
 
 from .builder import RAW_SHA1, TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, build_legacy, chcd, chgd, cht2, chtr, compressed_hunk
 

@@ -9,17 +9,15 @@ Huffman tables, move-to-front lengths, and bijective binary repetition.
 FGK maintains the sibling property with ordered frequency blocks.
 '''
 
-__lazy_modules__: Final = ('dataclasses', 'frit.core.file.patch.exceptions', 'frit.core.file.tempfile', 'typing')
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .exceptions import InvalidPatch
-from ..tempfile import SpooledCompressedTempFile
+lazy from .exceptions import InvalidPatch
+lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from typing import Final, Self
+    from typing import Self
 
     from .vcdiff import _Section
     from ...types.file import RWBinaryFile

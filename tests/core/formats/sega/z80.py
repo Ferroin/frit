@@ -21,11 +21,7 @@
    Opcodes are those of the Zilog Z80 CPU User Manual (UM0080).
 '''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
-from typing import Final
+lazy from typing import Final
 
 # DI; IM 1; LD SP,$C400
 STARTUP: Final = b'\xf3\xed\x56\x31\x00\xc4'

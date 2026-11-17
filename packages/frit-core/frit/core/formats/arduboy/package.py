@@ -10,36 +10,18 @@
    chip of the Arduboy FX, and pictures. Packages whose programs use
    that chip are for the Arduboy FX, and all others for the Arduboy.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'json',
-    'os',
-    're',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import json
-import os
 import re
 import zipfile
 import zlib
 
 from dataclasses import dataclass
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import json
+lazy import os
+
+lazy from io import BytesIO
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -48,7 +30,8 @@ from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...types.format import FormatMatch
+
+lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

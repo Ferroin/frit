@@ -3,10 +3,6 @@
 
 '''Format classes for Sega ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .dreamcast import DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc

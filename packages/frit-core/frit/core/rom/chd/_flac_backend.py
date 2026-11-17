@@ -10,18 +10,12 @@
    process. Every backend produces identical output for valid data.
 '''
 
-__lazy_modules__: Final = (
-    'functools',
-    'importlib',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from functools import cache
-from importlib import import_module
 from typing import TYPE_CHECKING, Protocol
+
+lazy from importlib import import_module
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -3,21 +3,13 @@
 
 '''Shared RetroAchievements lookup and source selection for frontends.'''
 
-__lazy_modules__: Final = (
-    'frit.dat.formats.ra_json',
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.consoles',
-    'frit.dat.retroachievements.database',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from frit.dat.formats.ra_json import RetroAchievementsSnapshot
+lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
 
-from .api import Console, RetroAchievementsClient
-from .consoles import console_id
-from .database import RetroAchievementsLive
+lazy from .api import Console, RetroAchievementsClient
+lazy from .consoles import console_id
+lazy from .database import RetroAchievementsLive
 
 if TYPE_CHECKING:
     from pathlib import Path

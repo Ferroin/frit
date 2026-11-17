@@ -3,33 +3,15 @@
 
 '''ROM classes for Super Nintendo Entertainment System ROMs.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.util',
-    'hashlib',
-    'logging',
-    'os',
-    're',
-    'struct',
-    'typing',
-)
-
-import hashlib
 import logging
-import os
 import re
-import struct
 
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import os
+lazy import struct
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
@@ -40,7 +22,8 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                                 validate_magic_number, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-from ...util import file_size, is_power_of_two
+
+lazy from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
     from collections.abc import Callable

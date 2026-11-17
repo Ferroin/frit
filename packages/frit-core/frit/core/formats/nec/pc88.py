@@ -3,16 +3,6 @@
 
 '''ROM format class for NEC PC-8000 / PC-8800 floppy disk images in D88 format.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._helpers.d88',
-    'frit.core.formats._platform',
-    'frit.core.formats.nec._n88',
-    'frit.core.rom.base',
-    'frit.core.rom.hash',
-    'frit.core.rom.magnetic',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, SECTOR_SIZE, N88Image

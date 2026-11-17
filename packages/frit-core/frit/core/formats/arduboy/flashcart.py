@@ -12,26 +12,12 @@
    that builds the images:
    https://github.com/MrBlinky/Arduboy-Python-Utilities/blob/main/flashcart-builder.py'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.util',
-    'os',
-    're',
-    'typing',
-)
-
-import os
 import re
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+lazy import os
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -40,7 +26,8 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...util import file_size
+
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from typing import Final

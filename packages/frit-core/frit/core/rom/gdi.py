@@ -28,17 +28,11 @@
    common tools.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.cue',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING, Final
 
-from .cue import CUETrack, CUETrackType
+lazy from .cue import CUETrack, CUETrackType
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

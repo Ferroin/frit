@@ -16,14 +16,9 @@
 
    ZLIB_VERSION and ZSTD_VERSION are the versions of the linked libraries.'''
 
-__lazy_modules__: Final = (
-    'frit.native.zip._zip',
-    'typing',
-)
+lazy from typing import Final
 
-from typing import Final
-
-from ._zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, DeflateCompressor, ZstdCompressor
+lazy from ._zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, DeflateCompressor, ZstdCompressor
 
 __all__: Final = (
     'CompressionError',

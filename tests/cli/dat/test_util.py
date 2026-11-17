@@ -3,35 +3,24 @@
 
 '''Tests for DAT CLI utility functions.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.dat.util',
-    'frit.cli.util',
-    'frit.core.types.exceptions',
-    'frit.dat.formats.logiqx',
-    'gzip',
-    'pytest',
-    'typing',
-)
-
-import gzip
-
 from typing import TYPE_CHECKING
 
-import click
-import pytest
+lazy import gzip
 
-import frit.cli.dat.util as dat_util
+lazy import click
+lazy import pytest
 
-from frit.cli.dat.util import get_dat
-from frit.cli.util import ExitStatus
-from frit.core.types.exceptions import FRITException
-from frit.dat.formats.logiqx import LogiqxDAT
 from frit.dat.registry import DATABASE_REGISTRY
+
+lazy import frit.cli.dat.util as dat_util
+
+lazy from frit.cli.dat.util import get_dat
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.formats.logiqx import LogiqxDAT
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def test_get_dat_explicit(dat_file: Path) -> None:

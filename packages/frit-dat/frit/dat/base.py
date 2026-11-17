@@ -3,43 +3,27 @@
 
 '''Base classes for ROM databases.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections',
-    'collections.abc',
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.file.node',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'frit.dat.match',
-    'frit.dat.registry',
-    'frit.dat.types',
-    'functools',
-    'pathlib',
-    'typing',
-)
-
 from abc import ABC, abstractmethod
-from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, overload
 
-from frit.core.file import FileObjectInfo, open_file
-from frit.core.file.node import Archive, get_node
-from frit.core.types.exceptions import FRITException
+lazy from collections import defaultdict
+lazy from pathlib import Path, PurePosixPath
+
 from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from frit.core.types.info import ObjectInfo
-from frit.core.util import has_extension
+
+lazy from frit.core.file import FileObjectInfo, open_file
+lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import has_extension
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
-from .registry import DATABASE_REGISTRY
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+
+lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator

@@ -12,35 +12,23 @@
    written by `database_info_list_iterate_found_match()` in
    `tasks/task_database.c`.'''
 
-__lazy_modules__: Final = (
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'io',
-    'pathlib',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import zlib
-
 from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
+
+lazy import zlib
+
+lazy from pathlib import Path
 
 import pytest
 
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
 from frit.core.rom.cue import CUETrack, CUETrackType
 from frit.core.rom.hash import LibRetroCRC, RAHeaderlessMD5
 from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData,
                                    LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from typing import Final, Self

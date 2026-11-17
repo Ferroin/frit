@@ -3,19 +3,9 @@
 
 '''Patch encoders shared between patch test modules.'''
 
-__lazy_modules__: Final = (
-    'bz2',
-    'hashlib',
-    'typing',
-)
+lazy import bz2
 
-import bz2
-
-from hashlib import md5
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from hashlib import md5
 
 
 def bsdiff_number(value: int) -> bytes:

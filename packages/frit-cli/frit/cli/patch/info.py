@@ -3,24 +3,13 @@
 
 '''Patch information commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.patch.util',
-    'frit.cli.util',
-    'pathlib',
-    'typing',
-)
-
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Final
 
 import click
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-from ..util import emit_output
+
+lazy from ..util import emit_output
 
 
 @click.command()

@@ -3,17 +3,8 @@
 
 '''frit-mcp entry point.'''
 
-__lazy_modules__: Final = (
-    'frit.mcp.cli',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 from .cli import main
-
-if TYPE_CHECKING:
-    from typing import Final
 
 if __name__ == '__main__':
     main()

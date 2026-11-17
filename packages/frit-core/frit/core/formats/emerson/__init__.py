@@ -3,8 +3,6 @@
 
 '''Format classes for Emerson ROMs.'''
 
-__lazy_modules__: Final = ('typing',)
-
 from typing import TYPE_CHECKING
 
 from .arcadia2001 import Arcadia2001

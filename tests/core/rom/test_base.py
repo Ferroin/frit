@@ -3,55 +3,33 @@
 
 '''Tests for ROM byte-size constraints, including copier-header alignment offsets, ROM file wrappers, and ROM format matching.'''
 
-__lazy_modules__: Final = (
-    'bz2',
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.file.container.zip',
-    'frit.core.file.node',
-    'frit.core.file.patch.ips',
-    'frit.core.formats.atari.a2600',
-    'frit.core.formats.sega.sms',
-    'frit.core.types.format',
-    'frit.core.registry',
-    'frit.core.rom',
-    'frit.core.rom.base',
-    'frit.core.rom.exceptions',
-    'frit.core.rom.hash',
-    'gzip',
-    'io',
-    'lzma',
-    'pytest',
-    'tests.helpers',
-    'typing',
-    'zipfile',
-)
-
 import bz2
 import gzip
 import lzma
 
-from dataclasses import replace
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy from dataclasses import replace
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import file_source, open_file
-from frit.core.file.container.zip import Zip
-from frit.core.file.node import Archive, CompressedFile, get_node
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.formats.atari.a2600 import Atari2600
-from frit.core.formats.sega.sms import SMSModern
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom import flat
 from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole
-from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
 
-from ...helpers import ambiguous_archive, undetectable_archive
+lazy from frit.core.file import file_source, open_file
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.node import Archive, CompressedFile, get_node
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.atari.a2600 import Atari2600
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom import flat
+lazy from frit.core.rom.exceptions import ROMTooSmall
+
+lazy from ...helpers import ambiguous_archive, undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable

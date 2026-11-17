@@ -3,17 +3,6 @@
 
 '''Container format commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.container.util',
-    'frit.cli.util',
-    'frit.core.file.container',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -21,11 +10,12 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.file.container import REGISTRY
+lazy from frit.core.file.container import REGISTRY
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS
 from .._group import Group
-from ..util import ExitStatus, dump_yaml, emit_output, log_message
+
+lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

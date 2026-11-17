@@ -3,27 +3,19 @@
 
 '''Tests for frit.core.formats.sega.md'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sega',
-    'frit.core.formats.sega.md',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-import frit.core.formats.sega.md as format_module
-
-from frit.core.file import file_source, open_file
 from frit.core.formats.sega import md
 from frit.core.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.core.types.format import FormatMatch
+
+lazy import frit.core.formats.sega.md as format_module
+
+lazy from frit.core.file import file_source, open_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable

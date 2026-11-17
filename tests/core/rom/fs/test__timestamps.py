@@ -3,17 +3,11 @@
 
 '''Timestamp cases derived from fatgen103, ECMA-119 8.4.26.1 and 9.1.5, ECMA-167 1/7.3, and ProDOS appendix B.'''
 
-__lazy_modules__: Final = ('frit.core.rom.fs._timestamps', 'pytest', 'typing')
-
-from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.fs._timestamps import (cpm_timestamp, fat_timestamps, iso_long_timestamp,
-                                          iso_short_timestamp, iso_timestamp, prodos_timestamps, udf_timestamp)
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.rom.fs._timestamps import (cpm_timestamp, fat_timestamps, iso_long_timestamp,
+                                               iso_short_timestamp, iso_timestamp, prodos_timestamps, udf_timestamp)
 
 
 @pytest.mark.parametrize('fine, expected', ((0, '2024-02-29T12:34:56'), (199, '2024-02-29T12:34:57.990000'), (200, None)))

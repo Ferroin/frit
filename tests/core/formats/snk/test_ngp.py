@@ -20,23 +20,16 @@
    https://docs.retroachievements.org/developer-docs/game-identification.html
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.snk',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.snk import NeoGeoPocket, NeoGeoPocketColor, NeoGeoPocketHeader
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

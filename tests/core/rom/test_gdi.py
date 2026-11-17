@@ -5,25 +5,16 @@
 
    GDI sheets have no formal specification. The offset field, which MAME ignores, is tested as implemented here.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.cue',
-    'frit.core.rom.gdi',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.cue import CUETrackType
-from frit.core.rom.gdi import GDISheet
+lazy from frit.core.rom.cue import CUETrackType
+lazy from frit.core.rom.gdi import GDISheet
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.types.file import ROBinary
 
 

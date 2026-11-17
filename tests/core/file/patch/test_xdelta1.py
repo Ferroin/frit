@@ -8,32 +8,26 @@ Synthetic controls cover the historical compatibility decoder as well as
 modern serialization. These patches operate on generic binary data.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file', 'frit.core.file.patch', 'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions', 'frit.core.file.patch.xdelta1',
-    'frit.core.types.format', 'gzip', 'hashlib', 'io', 'json', 'pathlib', 'pytest', 'typing',
-)
-
-import gzip
-import json
-
-from hashlib import md5
-from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
+
+lazy import gzip
+lazy import json
+
+lazy from hashlib import md5
+lazy from io import BytesIO
+lazy from pathlib import Path
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch import REGISTRY
 from frit.core.file.patch.base import CreatablePatch, PatchLimits
-from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.core.file.patch.xdelta1 import XDelta1Patch
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch import REGISTRY
+lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.xdelta1 import XDelta1Patch
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.types.file import RWBinaryFile
 
 

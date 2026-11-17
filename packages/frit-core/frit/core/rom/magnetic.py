@@ -5,17 +5,9 @@
 
    This covers ROMs for both floppy disk media and cassette/tape media.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'typing',
-)
-
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Never
+from typing import TYPE_CHECKING, Any, ClassVar, Never
 
 from .base import FileSizeConstraint, ROMConverter
 from .flat import FlatROM, _FlatROMMeta

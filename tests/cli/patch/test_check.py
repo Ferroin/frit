@@ -3,31 +3,22 @@
 
 '''Tests for the patch check command.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.patch.check',
-    'frit.cli.util',
-    'frit.core.file.patch.ups',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from click.testing import CliRunner
-
-import frit.cli.patch.check as check_module
+lazy from click.testing import CliRunner
 
 from frit.cli.util import ExitStatus
-from frit.core.file.patch.ups import UPSPatch
+
+lazy import frit.cli.patch.check as check_module
+
+lazy from frit.core.file.patch.ups import UPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('source, status', ((b'abcdef', ExitStatus.SUCCESS), (b'ghijkl', ExitStatus.PATCH_FAILED)))

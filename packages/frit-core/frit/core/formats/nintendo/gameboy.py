@@ -3,34 +3,15 @@
 
 '''ROM classes for Nintendo GameBoy ROMs.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.cache',
-    'frit.core.types.format',
-    'frit.core.util',
-    'logging',
-    're',
-    'struct',
-    'typing',
-)
-
 import logging
 import re
-import struct
 
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
+lazy import struct
+
 from .._platform import Platform
-from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -38,8 +19,10 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
-from ...types.format import FormatMatch
-from ...util import file_size
+
+lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

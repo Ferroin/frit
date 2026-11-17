@@ -3,34 +3,21 @@
 
 '''Shared helpers and base classes for generic optical media formats.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.chd.dvd',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.fs.udf',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'pathlib',
-    'typing',
-)
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ...file import open_file
-from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
-from ...rom.chd.content import open_chd
-from ...rom.chd.dvd import CHDDVD
+lazy from pathlib import Path
+
 from ...rom.cue import CUETrack, CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
-from ...rom.fs.udf import UDFImage
 from ...rom.optical import CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.chd.dvd import CHDDVD
+lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.fs.udf import UDFImage
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

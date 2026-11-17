@@ -3,26 +3,16 @@
 
 '''Sony PlayStation Portable UMD Video disc images.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.media._common',
-    'frit.core.formats.sony.psp',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'typing',
-)
-
 from typing import TYPE_CHECKING, cast
 
 from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, require_single_mode1_data
 from ..sony.psp import PLATFORM, parse_sfo
 from ...rom.base import CompoundROMFormat
-from ...rom.cue import CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.hash import RANotSupported
 from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+
+lazy from ...rom.cue import CUETrackType
+lazy from ...rom.fs.iso9660 import ISO9660Image
 
 if TYPE_CHECKING:
     from typing import Final, Self

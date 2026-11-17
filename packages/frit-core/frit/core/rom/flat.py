@@ -6,33 +6,22 @@
    A flat ROM is one that consists of a single file which is processed
    as is instead of being handled as an archive.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.file.patch',
-    'frit.core.rom.base',
-    'frit.core.rom.header.exceptions',
-    'frit.core.types.format',
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-)
-
 import logging
-import os
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import os
+
+lazy from pathlib import Path
+
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
-from .header.exceptions import BadHeader
-from ..file import FileObjectInfo, open_file
 from ..file.patch import DEFAULT_LIMITS
-from ..types.format import FormatMatch
-from ..util import copy_file_data
+
+lazy from .header.exceptions import BadHeader
+lazy from ..file import FileObjectInfo, open_file
+lazy from ..types.format import FormatMatch
+lazy from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

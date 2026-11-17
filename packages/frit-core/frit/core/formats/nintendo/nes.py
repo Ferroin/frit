@@ -29,35 +29,15 @@
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
    a small handful only available in UNIF format.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.formats._helpers.mos6502',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.format',
-    'frit.core.util',
-    'logging',
-    'os',
-    're',
-    'typing',
-    'zlib',
-)
-
 import logging
-import os
 import re
-import zlib
 
 from dataclasses import dataclass
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
+
+lazy import os
+lazy import zlib
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from .._platform import Platform
@@ -69,8 +49,9 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
                                 parse_direct, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-from ...types.format import FormatMatch
-from ...util import copy_file_data, file_size
+
+lazy from ...types.format import FormatMatch
+lazy from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

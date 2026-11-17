@@ -3,10 +3,6 @@
 
 '''Format classes for Sony ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO

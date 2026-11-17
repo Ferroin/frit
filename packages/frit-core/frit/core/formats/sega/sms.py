@@ -3,34 +3,16 @@
 
 '''ROM classes for Sega Master System / Game Gear ROMs.'''
 
-__lazy_modules__: Final = (
-    'datetime',
-    'enum',
-    'frit.core.formats._platform',
-    'frit.core.formats.sega._heuristics',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.format',
-    'frit.core.util',
-    'logging',
-    'os',
-    're',
-    'typing',
-)
-
 import logging
-import os
 import re
 
-from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
 
-from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
+lazy import os
+
+lazy from datetime import datetime
+
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -38,8 +20,10 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-from ...types.format import FormatMatch
-from ...util import file_size
+
+lazy from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

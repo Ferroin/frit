@@ -9,15 +9,11 @@
    conventions and parses to the same number of fields under each, such as `Legend of No-Intro, The (USA)`, is reported as a Redump name.
    Callers that know the naming convention in use should pass it explicitly as the `fmt` argument.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming._base',
-    'typing',
-)
-
-from typing import Final
+lazy from typing import Final
 
 from . import nointro, redump, tosec
-from ._base import _REGISTRY as REGISTRY
+
+lazy from ._base import _REGISTRY as REGISTRY
 
 __all__: Final = (
     'REGISTRY',

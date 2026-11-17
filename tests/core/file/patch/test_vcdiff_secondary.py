@@ -8,23 +8,17 @@ These formats are not specified by RFC 3284. Integration tests also use
 patches produced independently by the pinned reference encoder.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.patch.exceptions', 'frit.core.file.patch.vcdiff',
-    'frit.core.file.patch.vcdiff_secondary', 'io', 'pytest', 'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.patch.exceptions import InvalidPatch
-from frit.core.file.patch.vcdiff import _Section
-from frit.core.file.patch.vcdiff_secondary import FGKDecoder, _Bits, _Huffman, _mtf_values, decompress_djw
+lazy from frit.core.file.patch.exceptions import InvalidPatch
+lazy from frit.core.file.patch.vcdiff import _Section
+lazy from frit.core.file.patch.vcdiff_secondary import FGKDecoder, _Bits, _Huffman, _mtf_values, decompress_djw
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.types.file import RWBinaryFile
 
 

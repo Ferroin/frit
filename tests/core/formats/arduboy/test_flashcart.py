@@ -14,26 +14,18 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash.c
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.arduboy',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.arduboy import ARDUBOY_FX, ArduboyFXFlashCart, ArduboyFXFlashCartHeader
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

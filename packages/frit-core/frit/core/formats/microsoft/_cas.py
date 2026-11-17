@@ -20,12 +20,6 @@
    that are not part of a file, such as those of custom loaders, are exposed as
    files named `BLOCK~N`, where N is the number of the block.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage

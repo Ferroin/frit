@@ -3,10 +3,6 @@
 
 '''Format classes for Magnavox ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .odyssey2 import Odyssey2

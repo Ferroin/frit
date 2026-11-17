@@ -9,20 +9,13 @@
    uses zlib itself, as later releases reproduce it at the default
    compression level used for TorrentZip archives.'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'frit.native.zip',
-    'pytest',
-    'random',
-    'typing',
-    'zlib',
-)
-
 import random
-import zlib
 
-from compression import zstd
 from typing import TYPE_CHECKING, cast
+
+lazy import zlib
+
+lazy from compression import zstd
 
 import pytest
 

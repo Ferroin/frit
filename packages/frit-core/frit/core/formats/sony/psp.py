@@ -8,44 +8,28 @@
    PSP_GAME/PARAM.SFO and PSP_GAME/SYSDIR/EBOOT.BIN; video and audio UMDs are not supported.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.chd.dvd',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'pathlib',
-    're',
-    'struct',
-    'typing',
-)
-
-import hashlib
 import re
 import struct
 
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+lazy import hashlib
+
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
-from ...rom.chd.content import open_chd
-from ...rom.chd.dvd import CHDDVD
-from ...rom.cue import CUETrack, CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.hash import DeferredHash
 from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_iso)
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.chd.dvd import CHDDVD
+lazy from ...rom.cue import CUETrack, CUETrackType
+lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

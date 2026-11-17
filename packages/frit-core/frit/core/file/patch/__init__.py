@@ -3,26 +3,18 @@
 
 '''Patch support code for frit.core.file.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.node',
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions',
-    'frit.core.registry',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
-from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
+
+lazy from pathlib import Path, PurePath
 
 from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
 from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
-from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
-from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
-from ...registry import PATCH_REGISTRY as REGISTRY
+
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
+lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
+lazy from ...registry import PATCH_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection

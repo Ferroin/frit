@@ -3,20 +3,6 @@
 
 '''ROM classes for Nintendo GameBoy Advance ROMs.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'logging',
-    're',
-    'typing',
-)
-
 import logging
 import re
 

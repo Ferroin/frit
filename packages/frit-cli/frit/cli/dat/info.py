@@ -3,15 +3,6 @@
 
 '''DAT information commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.container.util',
-    'frit.cli.dat.util',
-    'frit.cli.util',
-    'pathlib',
-    'typing',
-)
-
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,11 +10,11 @@ import click
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, get_dat
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import emit_output
+
+lazy from ..util import emit_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Final
 
 
 @click.command()

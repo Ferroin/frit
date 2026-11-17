@@ -3,17 +3,6 @@
 
 '''Utility functions for ROM commands for frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.patch.util',
-    'frit.cli.util',
-    'frit.core.registry',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from typing import TYPE_CHECKING
@@ -21,11 +10,13 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.exceptions import FRITException
-from frit.core.types.format import FormatMatch
 
-from ..patch.util import get_patch
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.types.format import FormatMatch
+
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+
+lazy from ..patch.util import get_patch
 
 _LOGGER: Final = logging.getLogger(__name__)
 

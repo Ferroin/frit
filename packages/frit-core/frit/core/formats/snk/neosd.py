@@ -3,24 +3,11 @@
 
 '''ROM support for the NeoSD cartridge image format shared by AES and MVS.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.util',
-    'hashlib',
-    're',
-    'typing',
-)
-
-import hashlib
 import re
 
 from typing import TYPE_CHECKING
+
+lazy import hashlib
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -29,7 +16,8 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...util import file_size
+
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from typing import Final, Self

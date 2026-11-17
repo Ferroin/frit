@@ -12,16 +12,9 @@
    - Date processing is relatively naive and will also match a number of invalid date formats.
    - Multi Image Sets are not supported, only the first image of the set will have its flags parsed.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming._base',
-    'pycountry',
-    're',
-    'typing',
-)
-
 import re
 
-from typing import Final, Self, cast
+lazy from typing import Final, Self, cast
 
 import pycountry
 

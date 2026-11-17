@@ -3,25 +3,12 @@
 
 '''ROM format classes for Mattel Intellivision ROMs in the Intellicart and Cuttle Cart 3 image formats.'''
 
-__lazy_modules__: Final = (
-    'binascii',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'os',
-    're',
-    'typing',
-)
-
-import binascii
-import os
 import re
 
 from typing import TYPE_CHECKING
+
+lazy import binascii
+lazy import os
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia

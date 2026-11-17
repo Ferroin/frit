@@ -3,22 +3,11 @@
 
 '''Tests for the version command.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.version',
-    'frit.core.version',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
+lazy from click.testing import CliRunner
 
-from click.testing import CliRunner
-
-from frit.cli.version import version
-from frit.core.version import VERSION
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.cli.version import version
+lazy from frit.core.version import VERSION
 
 
 def test_version() -> None:

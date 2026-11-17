@@ -3,23 +3,15 @@
 
 '''Tests for the ROM conversion command.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.rom.convert',
-    'frit.cli.util',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-import frit.cli.rom.convert as convert_module
+lazy import frit.cli.rom.convert as convert_module
 
-from frit.cli.util import ExitStatus
+lazy from frit.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

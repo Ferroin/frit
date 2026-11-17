@@ -5,31 +5,21 @@
 
    The snapshot layout is defined by frit, as documented in the module.'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'datetime',
-    'frit.dat.retroachievements',
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.snapshot',
-    'json',
-    'pytest',
-    'types',
-    'typing',
-)
-
-import json
-
-from compression import zstd
-from datetime import UTC, datetime, timedelta, timezone
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
+
+lazy import json
+
+lazy from compression import zstd
+lazy from datetime import UTC, datetime, timedelta, timezone
+lazy from types import SimpleNamespace
 
 import pytest
 
-from frit.dat.retroachievements import api, snapshot as snapshot_module
 from frit.dat.retroachievements.api import Console, Game, GameHash
 from frit.dat.retroachievements.snapshot import (ENTRIES_PER_FILE, INDEX, IndexFile, InvalidSnapshot, Snapshot, SnapshotEntry, SnapshotIndex,
                                                  chunk_entries, decode_chunk, encode_chunk, prepare_dump, read_snapshot, write_snapshot)
+
+lazy from frit.dat.retroachievements import api, snapshot as snapshot_module
 
 if TYPE_CHECKING:
     from pathlib import Path

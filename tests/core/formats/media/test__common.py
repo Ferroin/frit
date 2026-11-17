@@ -3,29 +3,15 @@
 
 '''Tests for optical media validation and filesystem lookup helpers.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.media._common',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.optical',
-    'io',
-    'pytest',
-    'tests.core.formats.media._builder',
-    'typing',
-)
-
-from io import BytesIO
-from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.media._common import fs_file, require_single_mode1_data
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.formats.media._common import fs_file, require_single_mode1_data
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.rom.optical import OpticalMedia
 
-from ._builder import build_iso9660
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from ._builder import build_iso9660
 
 
 def test_filesystem_lookup() -> None:

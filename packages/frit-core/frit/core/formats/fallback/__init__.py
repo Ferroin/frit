@@ -3,10 +3,6 @@
 
 '''Fallback format classes for file formats shared by ROM formats for several platforms.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .disc import GenericCHD, GenericCUE, GenericISO9660, GenericUDF

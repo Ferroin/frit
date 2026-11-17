@@ -8,29 +8,19 @@ platform-specific user configuration directory for frit. When several exist, the
 `config.yaml`, `config.yml`, `config.toml`, `config.json` is used.
 '''
 
-__lazy_modules__: Final = (
-    'frit.config.model',
-    'json',
-    'pathlib',
-    'platformdirs',
-    'pydantic',
-    'tomllib',
-    'typing',
-    'yaml',
-)
-
-import json
-import tomllib
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-import platformdirs
-import yaml
+lazy import json
+lazy import tomllib
 
-from pydantic import ValidationError
+lazy from pathlib import Path
 
-from .model import BASE_DIR_KEY, Config
+lazy import platformdirs
+lazy import yaml
+
+lazy from pydantic import ValidationError
+
+lazy from .model import BASE_DIR_KEY, Config
 
 if TYPE_CHECKING:
     from typing import Final

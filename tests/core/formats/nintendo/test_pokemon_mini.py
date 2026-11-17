@@ -3,23 +3,15 @@
 
 '''Tests for frit.core.formats.nintendo.pokemon_mini'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo.pokemon_mini',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.nintendo.pokemon_mini import PokemonMini
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.nintendo.pokemon_mini import PokemonMini
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _write_mini(tmp_path: Path, title: bytes, game_id: bytes = b'TEST') -> Path:

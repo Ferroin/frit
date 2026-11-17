@@ -3,30 +3,23 @@
 
 '''Tests for format selection and autodetection.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.types.format',
-    'os',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
-import os
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import os
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import FileObjectInfo, open_file
 from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch,
                                     InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
+
+lazy from frit.core.file import FileObjectInfo, open_file
 
 if TYPE_CHECKING:
     from collections.abc import Sequence, Set
     from pathlib import Path
-    from typing import Any, ClassVar, Final, Self
+    from typing import Any, ClassVar, Self
 
 
 class _FirstFormat(

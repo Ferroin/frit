@@ -3,10 +3,6 @@
 
 '''Format classes for Apple ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader

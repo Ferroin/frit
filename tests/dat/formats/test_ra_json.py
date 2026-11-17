@@ -7,43 +7,27 @@
    frit.dat.retroachievements.snapshot. The RetroAchievements hash of a
    Master System ROM is the MD5 of the whole file, as computed by rcheevos.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sms',
-    'frit.core.types.format',
-    'frit.dat.collection',
-    'frit.dat.formats',
-    'frit.dat.formats.ra_json',
-    'frit.dat.match',
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.snapshot',
-    'frit.dat.types',
-    'hashlib',
-    'io',
-    'pytest',
-    'shutil',
-    'typing',
-    'zipfile',
-)
-
-import hashlib
-
-from io import BytesIO
-from shutil import copyfile
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
 
-import pytest
+lazy import hashlib
 
-from frit.core.formats.sega.sms import SMSModern
-from frit.core.types.format import FormatMatch, InvalidFormat
-from frit.dat.collection import DatabaseCollection
-from frit.dat.formats import ra_json
-from frit.dat.formats.ra_json import RetroAchievementsSnapshot
-from frit.dat.match import MatchKind, MatchSubject
+lazy from io import BytesIO
+lazy from shutil import copyfile
+lazy from zipfile import ZipFile
+
+lazy import pytest
+
 from frit.dat.registry import DATABASE_REGISTRY
 from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.snapshot import INDEX, Snapshot, encode_chunk, write_snapshot
-from frit.dat.types import SupportStatus
+
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.dat.formats import ra_json
+lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
+lazy from frit.dat.match import MatchKind, MatchSubject
+lazy from frit.dat.retroachievements.snapshot import INDEX, Snapshot, encode_chunk, write_snapshot
+lazy from frit.dat.types import SupportStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection

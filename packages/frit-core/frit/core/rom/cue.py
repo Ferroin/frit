@@ -30,14 +30,6 @@
    multi-session disc do not include the gaps between sessions.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.rom.base',
-    're',
-    'typing',
-)
-
 import re
 
 from dataclasses import dataclass, field

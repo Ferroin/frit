@@ -6,27 +6,18 @@
    The RetroAchievements hash of a Master System ROM is the MD5 of the
    whole file, as computed by rcheevos for RC_CONSOLE_MASTER_SYSTEM (11).'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sms',
-    'frit.dat.match',
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.database',
-    'frit.dat.types',
-    'hashlib',
-    'shutil',
-    'typing',
-)
-
-import hashlib
-
-from shutil import copyfile
 from typing import TYPE_CHECKING
 
-from frit.core.formats.sega.sms import SMSModern
-from frit.dat.match import MatchKind, MatchSubject
+lazy import hashlib
+
+lazy from shutil import copyfile
+
 from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.database import RetroAchievementsLive, game_entry, game_support
-from frit.dat.types import SupportStatus
+
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.match import MatchKind, MatchSubject
+lazy from frit.dat.retroachievements.database import RetroAchievementsLive, game_entry, game_support
+lazy from frit.dat.types import SupportStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

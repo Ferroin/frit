@@ -3,29 +3,18 @@
 
 '''Tests for frit.core.file.patch.ppf'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions',
-    'frit.core.file.patch.ppf',
-    'frit.core.file.tempfile',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
+from typing import TYPE_CHECKING
 
-from io import BytesIO
-from typing import TYPE_CHECKING, Final
+lazy from io import BytesIO
 
-import pytest
+lazy import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch.base import PatchLimits, _Snapshot
-from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
-from frit.core.file.patch.ppf import PPFImageType, PPFPatch, PPFVersion
-from frit.core.file.tempfile import SpooledCompressedTempFile
-from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.ppf import PPFImageType, PPFPatch, PPFVersion
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

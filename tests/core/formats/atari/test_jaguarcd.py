@@ -3,32 +3,20 @@
 
 '''Tests for frit.core.formats.atari.jaguarcd.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.atari',
-    'frit.core.registry',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'tests.core.rom.chd.builder',
-    'typing',
-    'zipfile',
-)
-
-import hashlib
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
 
-import pytest
+lazy import hashlib
 
-from frit.core.file import open_file
-from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.optical import OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
-from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+lazy from zipfile import ZipFile
+
+lazy import pytest
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
 
 if TYPE_CHECKING:
     from pathlib import Path

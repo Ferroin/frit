@@ -3,23 +3,17 @@
 
 '''Tests for locating and loading configuration files.'''
 
-__lazy_modules__: Final = (
-    'frit.config.loader',
-    'frit.config.model',
-    'pathlib',
-    'platformdirs',
-    'pytest',
-    'typing',
-)
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-import platformdirs
+lazy from pathlib import Path
+
 import pytest
 
+lazy import platformdirs
+
 from frit.config.loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-from frit.config.model import Config, LoggingConfig
+
+lazy from frit.config.model import Config, LoggingConfig
 
 if TYPE_CHECKING:
     from typing import Final

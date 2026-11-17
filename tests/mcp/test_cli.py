@@ -3,26 +3,17 @@
 
 '''Tests for frit.mcp command-line interface.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.mcp.cli',
-    'mcp.server',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING, Any
 
-import pytest
+lazy import pytest
 
-from click.testing import CliRunner
-from mcp.server import MCPServer
+lazy from click.testing import CliRunner
+lazy from mcp.server import MCPServer
 
-from frit.mcp.cli import main
+lazy from frit.mcp.cli import main
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def test_cli_help() -> None:

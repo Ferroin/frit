@@ -6,10 +6,6 @@
    Provides a deepfreeze() function for recursively converting
    containers into immutable equivalents.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

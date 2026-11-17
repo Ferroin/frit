@@ -3,28 +3,17 @@
 
 '''Core CLI functionality for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.util',
-    'frit.config',
-    'frit.core.formats.nintendo.wii',
-    'importlib.util',
-    'logging.config',
-    'pathlib',
-    'typing',
-)
-
 import importlib.util
-import logging.config
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import logging.config
+
 import click
 
-from frit.config import ConfigError, LoggingConfig, load_config
-from frit.core.formats.nintendo.wii import set_wii_common_key
+lazy from frit.config import ConfigError, LoggingConfig, load_config
+lazy from frit.core.formats.nintendo.wii import set_wii_common_key
 
 from ._group import Group
 from .util import CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat

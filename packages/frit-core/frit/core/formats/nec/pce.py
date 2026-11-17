@@ -16,24 +16,11 @@
    SuperGrafx dumps have exactly the same structure as dumps for the
    other two consoles, and are only told apart by their file extension.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'hashlib',
-    're',
-    'typing',
-)
-
-import hashlib
 import re
 
 from typing import TYPE_CHECKING
+
+lazy import hashlib
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia

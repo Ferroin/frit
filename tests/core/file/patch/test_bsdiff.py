@@ -8,30 +8,25 @@ Controls use sign-magnitude integers and three independent bzip2 streams.
 These generic binary patches do not parse ROM formats.
 '''
 
-__lazy_modules__: Final = (
-    'bz2', 'json', 'pathlib', 'frit.core.file', 'frit.core.file.patch.bsdiff', 'frit.core.file.patch.exceptions',
-    'frit.core.types.format', 'io', 'pytest', 'tests.core.file.patch.helpers', 'typing',
-)
-
 import bz2
-import json
 
-from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
+
+lazy import json
+
+lazy from io import BytesIO
+lazy from pathlib import Path
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch.bsdiff import BSDiffPatch, _add_bytes
-from frit.core.file.patch.exceptions import InvalidPatch
-from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.bsdiff import BSDiffPatch, _add_bytes
+lazy from frit.core.file.patch.exceptions import InvalidPatch
+lazy from frit.core.types.format import FormatMatch
 
 from .helpers import bsdiff_encode as encode, bsdiff_number as number
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.types.file import RWBinaryFile
 
 

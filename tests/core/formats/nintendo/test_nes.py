@@ -3,33 +3,22 @@
 
 '''Tests for frit.core.formats.nintendo.nes'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.nes',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.header.exceptions',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import zlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import zlib
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.nintendo import nes
 from frit.core.formats.nintendo.nes import (_PRG_UNIT, NES, NES2, TNES, UNIF, NESPPUTiming, NESRaw, TNESHeader,
                                             TNESMirroring, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMFile
-from frit.core.rom.header.exceptions import BadHeader
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.header.exceptions import BadHeader
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

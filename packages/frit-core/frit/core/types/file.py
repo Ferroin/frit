@@ -3,13 +3,8 @@
 
 '''File protocols and base classes for frit.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'typing',
-)
-
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Final, Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
 if TYPE_CHECKING:
     from pathlib import Path

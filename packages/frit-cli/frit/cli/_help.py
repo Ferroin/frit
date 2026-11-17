@@ -3,19 +3,12 @@
 
 '''Class used to create help commands for frit command groups.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'dataclasses',
-    'frit.cli.util',
-    'typing',
-)
-
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 import click
 
-from .util import ExitStatus
+lazy from .util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

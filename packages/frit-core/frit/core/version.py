@@ -9,10 +9,6 @@
    looking to check for API compatibility should parse this instead
    of VERSION.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

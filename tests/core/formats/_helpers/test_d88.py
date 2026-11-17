@@ -3,25 +3,13 @@
 
 '''Tests for the D88 container parser, using the layout documented in d88image.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._helpers.d88',
-    'io',
-    'pytest',
-    'tests.core.formats._helpers.d88image',
-    'typing',
-)
-
-from io import BytesIO
-from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats._helpers.d88 import MEDIA_2D, MEDIA_2HD, read_d88
+lazy from frit.core.formats._helpers.d88 import MEDIA_2D, MEDIA_2HD, read_d88
 
-from .d88image import HEADER, d88, sector
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from .d88image import HEADER, d88, sector
 
 
 def test_single_disk() -> None:

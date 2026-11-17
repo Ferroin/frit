@@ -15,16 +15,11 @@
    of any of the formats, and both false positives and false negatives
    are possible.'''
 
-__lazy_modules__: Final = (
-    'itertools',
-    're',
-    'typing',
-)
-
 import re
 
-from itertools import islice
 from typing import TYPE_CHECKING
+
+lazy from itertools import islice
 
 if TYPE_CHECKING:
     from typing import Final

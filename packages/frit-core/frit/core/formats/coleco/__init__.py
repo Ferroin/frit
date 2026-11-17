@@ -3,10 +3,6 @@
 
 '''Format classes for Coleco ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .colecovision import ColecoVision, ColecoVisionHeader

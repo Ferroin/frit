@@ -3,10 +3,9 @@
 
 '''In-memory ROM filesystems with symbolic links, shared between test modules.'''
 
-__lazy_modules__: Final = ('frit.core.rom.base', 'io', 'typing')
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 

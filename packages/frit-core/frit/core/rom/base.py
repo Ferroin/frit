@@ -3,48 +3,30 @@
 
 '''Base ROM type for frit.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections.abc',
-    'dataclasses',
-    'enum',
-    'frit.core.file',
-    'frit.core.file.naming',
-    'frit.core.file.node',
-    'frit.core.registry',
-    'frit.core.rom.convert',
-    'frit.core.rom.exceptions',
-    'frit.core.rom.hash',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'pathlib',
-    'sys',
-    'types',
-    'typing',
-)
-
 import sys
-import types
 
 from abc import ABC, ABCMeta, abstractmethod
 from collections.abc import Collection, Container, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field
 from enum import StrEnum, unique
-from pathlib import Path
-from types import TracebackType
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+
+lazy import types
+
+lazy from pathlib import Path
+lazy from types import TracebackType
 
 from .convert import ROMConverter
-from .exceptions import ROMTooSmall
-from .hash import DeferredHash, FullHash, Hashes
-from ..file import FileObjectInfo, FileSource, file_source
-from ..file.naming import REGISTRY as NAME_REGISTRY
-from ..file.node import Archive, get_node
-from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
-from ..util import has_extension
+
+lazy from .exceptions import ROMTooSmall
+lazy from .hash import DeferredHash, FullHash, Hashes
+lazy from ..file import FileObjectInfo, FileSource, file_source
+lazy from ..file.naming import REGISTRY as NAME_REGISTRY
+lazy from ..file.node import Archive, get_node
+lazy from ..registry import FORMAT_REGISTRY
+lazy from ..util import has_extension
 
 if TYPE_CHECKING:
     from ..file.patch import Patch

@@ -9,18 +9,12 @@
    both initialized to zero, as specified in sections 9.1.8 and 9.3.
 '''
 
-__lazy_modules__: Final = (
-    'struct',
-    'typing',
-)
-
-import struct
-
 from typing import TYPE_CHECKING
+
+lazy import struct
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Final
 
 
 def _crc(data: bytes, polynomial: int, width: int) -> int:

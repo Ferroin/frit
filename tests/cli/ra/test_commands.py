@@ -3,31 +3,24 @@
 
 '''Integration tests for RetroAchievements commands.'''
 
-__lazy_modules__: Final = (
-    'click.testing', 'frit.cli.core', 'frit.cli.rom.info', 'frit.core.formats.sega.sms',
-    'frit.dat.retroachievements.api', 'frit.dat.retroachievements.snapshot',
-    'importlib', 'json', 'pytest', 'typing',
-)
-
-import importlib
-import json
-
 from typing import TYPE_CHECKING
+
+lazy import importlib
+lazy import json
 
 import pytest
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.cli.rom.info import dump
-from frit.core.formats.sega.sms import SMSModern
-from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.cli.core import CLI
+lazy from frit.cli.rom.info import dump
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.retroachievements.api import Console, Game, GameHash
+lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.fixture

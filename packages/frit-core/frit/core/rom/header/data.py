@@ -3,20 +3,14 @@
 
 '''Code for handling of header data items.'''
 
-__lazy_modules__: Final = (
-    'annotationlib',
-    'dataclasses',
-    'frit.core.types.info',
-    'frit.core.util',
-    'typing',
-)
-
-from annotationlib import Format
 from dataclasses import dataclass, field as dataclass_field
-from typing import TYPE_CHECKING, Final, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Self, TypeVar, cast
+
+lazy from annotationlib import Format
 
 from ...types.info import InfoDict, InfoProp, ObjectInfo
-from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
+
+lazy from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 
 if TYPE_CHECKING:
     from collections.abc import Callable

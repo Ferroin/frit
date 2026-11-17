@@ -3,21 +3,14 @@
 
 '''Regression tests for archive-to-archive copying.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container.zip',
-    'frit.core.file.node',
-    'pytest',
-    'typing',
-    'zipfile',
-)
+from typing import TYPE_CHECKING, cast
 
-from typing import TYPE_CHECKING, Final, cast
-from zipfile import ZipFile
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file.container.zip import Zip
-from frit.core.file.node import File
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.node import File
 
 if TYPE_CHECKING:
     from pathlib import Path

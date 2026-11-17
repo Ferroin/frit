@@ -3,12 +3,6 @@
 
 '''Prepare an offline RetroAchievements database.'''
 
-__lazy_modules__: Final = (
-    'click', 'frit.cli.util', 'frit.core.types.exceptions',
-    'frit.dat.retroachievements.lookup', 'frit.dat.retroachievements.snapshot',
-    'logging', 'pathlib', 'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -16,11 +10,11 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.types.exceptions import FRITException
-from frit.dat.retroachievements.lookup import client
-from frit.dat.retroachievements.snapshot import prepare_dump
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.retroachievements.lookup import client
+lazy from frit.dat.retroachievements.snapshot import prepare_dump
 
-from ..util import ExitStatus, get_config, log_message
+lazy from ..util import ExitStatus, get_config, log_message
 
 if TYPE_CHECKING:
     from typing import Final

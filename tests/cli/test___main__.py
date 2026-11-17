@@ -3,27 +3,13 @@
 
 '''Tests for the frit CLI entry point.'''
 
-__lazy_modules__: Final = (
-    'frit.cli.__main__',
-    'frit.core.version',
-    'pytest',
-    'runpy',
-    'sys',
-    'typing',
-)
+lazy import runpy
+lazy import sys
 
-import runpy
-import sys
+lazy import pytest
 
-from typing import TYPE_CHECKING
-
-import pytest
-
-from frit.cli.__main__ import main
-from frit.core.version import VERSION
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.cli.__main__ import main
+lazy from frit.core.version import VERSION
 
 
 def test_main(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

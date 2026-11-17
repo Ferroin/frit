@@ -3,27 +3,17 @@
 
 '''Tests for recursive metadata serialization.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.struct',
-    'frit.core.types.info',
-    'json',
-    'pathlib',
-    'pytest',
-    'typing',
-    'yaml',
-)
-
-import json
-
 from dataclasses import dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-from typing import Final, Self, cast
+
+lazy import json
+
+lazy from typing import Self, cast
 
 import pytest
-import yaml
+
+lazy import yaml
 
 from frit.core.struct import CompoundField, CompoundFieldType, Data, Field, FieldType, Structure
 from frit.core.types.info import InfoDict, InfoProp, ObjectInfo, SafeInfoProp, _prep_serialize

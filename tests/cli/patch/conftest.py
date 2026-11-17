@@ -3,15 +3,12 @@
 
 '''File fixtures for patch command regression tests.'''
 
-__lazy_modules__: Final = ('pytest', 'typing')
-
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.fixture

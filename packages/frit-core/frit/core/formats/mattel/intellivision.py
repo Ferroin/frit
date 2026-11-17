@@ -3,14 +3,6 @@
 
 '''ROM format class for Mattel Intellivision ROMs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .._platform import Platform

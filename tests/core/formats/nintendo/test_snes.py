@@ -3,26 +3,18 @@
 
 '''Tests for frit.core.formats.nintendo.snes'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.snes',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.nintendo import snes
-from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -24,25 +24,17 @@
    https://docs.retroachievements.org/developer-docs/game-identification.html
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.wasm4',
-    'frit.core.formats.wasm4.wasm4',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.wasm4 import WASM4, WASM4Header
-from frit.core.formats.wasm4.wasm4 import _parse_callbacks, _parse_imported_functions, _parse_memory_import
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.wasm4.wasm4 import _parse_callbacks, _parse_imported_functions, _parse_memory_import
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

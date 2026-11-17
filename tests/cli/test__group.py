@@ -3,30 +3,16 @@
 
 '''Tests for lazy command loading with the supported Click command API.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'click.testing',
-    'frit.cli._group',
-    'pytest',
-    'sys',
-    'types',
-    'typing',
-)
+lazy import sys
 
-import sys
-
-from types import ModuleType
-from typing import TYPE_CHECKING
+lazy from types import ModuleType
 
 import click
 import pytest
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-from frit.cli._group import Group
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.cli._group import Group
 
 
 def _callback(ctx: click.Context) -> None:

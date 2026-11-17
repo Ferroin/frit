@@ -3,22 +3,11 @@
 
 '''Tests for the runtime dataclass protocol.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.types.dataclass',
-    'pytest',
-    'typing',
-)
-
-from dataclasses import make_dataclass
-from typing import TYPE_CHECKING
+lazy from dataclasses import make_dataclass
 
 import pytest
 
-from frit.core.types.dataclass import Dataclass
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.types.dataclass import Dataclass
 
 
 @pytest.mark.parametrize('frozen', (False, True))

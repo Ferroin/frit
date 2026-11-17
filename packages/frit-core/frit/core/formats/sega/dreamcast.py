@@ -22,40 +22,26 @@
    are not recognized.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'pathlib',
-    're',
-    'typing',
-)
-
-import hashlib
 import re
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+lazy import hashlib
+
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.optical import (CD_USER_DATA_SIZE, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData, LibRetroSerial,
                             OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_gdi, load_iso)
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence

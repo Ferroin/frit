@@ -3,33 +3,20 @@
 
 '''Pure-Python reader for Dolphin RVZ disc images.'''
 
-__lazy_modules__: Final = (
-    'bisect',
-    'bz2',
-    'compression.zstd',
-    'cryptography.hazmat.primitives.ciphers',
-    'dataclasses',
-    'enum',
-    'hashlib',
-    'io',
-    'lzma',
-    'struct',
-    'typing',
-)
-
-import bisect
-import bz2
-import compression.zstd
-import hashlib
 import io
-import lzma
 import struct
 
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, Self
 
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+lazy import bisect
+lazy import bz2
+lazy import compression.zstd
+lazy import hashlib
+lazy import lzma
+
+lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

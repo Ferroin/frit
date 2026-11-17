@@ -3,11 +3,6 @@
 
 '''Format registry for ROM database files.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.format',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry

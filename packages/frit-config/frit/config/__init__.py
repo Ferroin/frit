@@ -10,17 +10,11 @@ The configuration is described by the Pydantic models in `frit.config.model`, an
 loaded by the functions in `frit.config.loader`. The public names from both are re-exported here.
 '''
 
-__lazy_modules__: Final = (
-    'frit.config.loader',
-    'frit.config.model',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-from .model import (CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LimitsConfig,
-                    LoggingConfig, LogLevel, MCPConfig, PatchLimitsConfig, RetroAchievementsConfig)
+lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
+lazy from .model import (CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LimitsConfig,
+                         LoggingConfig, LogLevel, MCPConfig, PatchLimitsConfig, RetroAchievementsConfig)
 
 if TYPE_CHECKING:
     from typing import Final

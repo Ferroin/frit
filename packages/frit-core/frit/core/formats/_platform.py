@@ -3,11 +3,6 @@
 
 '''Platform names for ROM formats.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'typing',
-)
-
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 

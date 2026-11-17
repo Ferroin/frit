@@ -3,25 +3,16 @@
 
 '''ROM format class for Atari 5200 ROMs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._helpers.mos6502',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING
 
-from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
+
+lazy from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 
 if TYPE_CHECKING:
     from typing import Final

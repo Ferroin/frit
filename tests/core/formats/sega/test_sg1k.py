@@ -6,27 +6,18 @@
    The synthetic dumps are described in tests/core/formats/sega/z80.py.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sg1k',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pytest',
-    'tests.core.formats.sega',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.sega.sg1k import SG1000
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
 from tests.core.formats.sega import z80
+
+lazy from frit.core.formats.sega.sg1k import SG1000
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('size', (0x2000, 0x4000, 0x8000, 0xc000))

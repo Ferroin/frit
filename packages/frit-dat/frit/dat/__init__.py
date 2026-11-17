@@ -10,10 +10,6 @@ Database file formats are registered with `frit.dat.registry.DATABASE_REGISTRY`.
 `frit.dat.base.ROMDatabase`, and `frit.dat.collection.DatabaseCollection` finds and matches against many databases at once.
 '''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 # Imported to register the database formats.

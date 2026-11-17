@@ -3,31 +3,26 @@
 
 '''Tests for MCP filesystem inspection using submitted synthetic FAT volumes.'''
 
-__lazy_modules__: Final = (
-    'anyio', 'base64', 'frit.config', 'frit.core.registry', 'frit.mcp.server', 'frit.mcp.tools',
-    'frit.core.rom.fs.access', 'mcp.server.mcpserver.exceptions', 'mcp.types', 'pytest', 'tests.core.formats.microsoft.helpers',
-    'tests.core.rom.fs.helpers', 'typing',
-)
-
-import base64
-
 from typing import TYPE_CHECKING, cast
 
-import anyio
+lazy import base64
+
 import pytest
 
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import CallToolResult
+lazy import anyio
 
-import frit.mcp.tools as tools_module
+lazy from mcp.server.mcpserver.exceptions import ToolError
+lazy from mcp.types import CallToolResult
 
-from frit.config import Config
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.fs.access import resolve_path
-from frit.mcp.server import create_server
-from frit.mcp.tools import create_tools
-from tests.core.formats.microsoft.helpers import Volume, dir_entry
-from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
+lazy import frit.mcp.tools as tools_module
+
+lazy from frit.config import Config
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.fs.access import resolve_path
+lazy from frit.mcp.server import create_server
+lazy from frit.mcp.tools import create_tools
+lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
+lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 
 if TYPE_CHECKING:
     from pathlib import Path

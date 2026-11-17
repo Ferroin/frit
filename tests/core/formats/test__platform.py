@@ -3,19 +3,9 @@
 
 '''Tests for frit.core.formats._platform.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats._platform',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
-
-from frit.core.formats import REGISTRY
-from frit.core.formats._platform import Platform
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats._platform import Platform
 
 
 def test_formats_use_platform_enum() -> None:

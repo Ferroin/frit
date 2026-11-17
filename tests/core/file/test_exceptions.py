@@ -3,22 +3,11 @@
 
 '''Tests for the ROM file exception contract.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.exceptions',
-    'frit.core.types.exceptions',
-    'pytest',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
+lazy import pytest
 
-import pytest
-
-from frit.core.file.exceptions import ROMFileException
-from frit.core.types.exceptions import FRITException
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.file.exceptions import ROMFileException
+lazy from frit.core.types.exceptions import FRITException
 
 
 def test_rom_file_exception() -> None:

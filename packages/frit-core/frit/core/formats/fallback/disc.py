@@ -8,39 +8,24 @@
    check only the structure of the image itself, and not that it is for any particular platform.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.fs.udf',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'pathlib',
-    'typing',
-)
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
-from ...rom.base import ROMFile, ROMMedia
-from ...rom.chd.cd import CHDCD
-from ...rom.chd.content import open_chd
-from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
 from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
 from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.base import ROMFile, ROMMedia
+lazy from ...rom.chd.cd import CHDCD
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

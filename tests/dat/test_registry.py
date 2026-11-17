@@ -3,24 +3,18 @@
 
 '''Tests for frit.dat.registry, using the test database format from conftest.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.node',
-    'frit.core.types.format',
-    'typing',
-    'zipfile',
-)
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
 
-from frit.core.file.node import Archive, get_node
-from frit.core.types.format import FormatMatch
+lazy from zipfile import ZipFile
+
 from frit.dat import base
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
 
+lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.types.format import FormatMatch
+
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.dat.base import FileDatabase
 

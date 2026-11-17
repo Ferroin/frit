@@ -3,27 +3,19 @@
 
 '''Tests for frit.core.formats.nintendo.gameboy'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.gameboy',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-import frit.core.formats.nintendo.gameboy as format_module
-
-from frit.core.file import file_source, open_file
 from frit.core.formats.nintendo import gameboy as gb
-from frit.core.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
-from frit.core.types.format import FormatMatch
+
+lazy import frit.core.formats.nintendo.gameboy as format_module
+
+lazy from frit.core.file import file_source, open_file
+lazy from frit.core.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

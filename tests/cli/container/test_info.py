@@ -3,37 +3,24 @@
 
 '''Tests for the container information command.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.container.info',
-    'frit.cli.core',
-    'frit.cli.util',
-    'frit.core.file.container.gzip',
-    'frit.core.file.container.zip',
-    'json',
-    'pytest',
-    'typing',
-    'yaml',
-)
-
-import json
-
 from typing import TYPE_CHECKING
 
+lazy import json
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-from frit.cli.container.info import info
-from frit.cli.core import CLI
-from frit.cli.util import ExitStatus
-from frit.core.file.container.gzip import GZip
-from frit.core.file.container.zip import Zip
+lazy from click.testing import CliRunner
+
+lazy from frit.cli.container.info import info
+lazy from frit.cli.core import CLI
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.file.container.gzip import GZip
+lazy from frit.core.file.container.zip import Zip
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('fmt', ((), ('--format', 'zip')))

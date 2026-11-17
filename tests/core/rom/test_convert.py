@@ -3,30 +3,20 @@
 
 '''Regression tests for conversion dispatch and unsupported conversions.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file.patch.ips',
-    'frit.core.formats.nintendo.gameboy',
-    'frit.core.rom.convert',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from dataclasses import replace
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from dataclasses import replace
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.formats.nintendo.gameboy import GameBoyCGBSupported
-from frit.core.rom.convert import ROMConverter
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.nintendo.gameboy import GameBoyCGBSupported
+lazy from frit.core.rom.convert import ROMConverter
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.core.rom.base import ROM
 

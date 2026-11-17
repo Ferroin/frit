@@ -3,25 +3,13 @@
 
 '''Server creation and management for the frit MCP server frontend.'''
 
-__lazy_modules__: Final = (
-    'frit.config',
-    'frit.core.version',
-    'frit.mcp.tools',
-    'mcp.server',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
+lazy from mcp.server import MCPServer
 
-from mcp.server import MCPServer
+lazy from frit.config import Config, load_config
+lazy from frit.core.version import VERSION
 
-from frit.config import Config, load_config
-from frit.core.version import VERSION
-
-from .tools import create_tools
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from .tools import create_tools
 
 
 def create_server(config: Config | None = None) -> MCPServer:

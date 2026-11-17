@@ -9,14 +9,10 @@
    from the canonical ordering used by Deflate.
 '''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Self
 
 
 class BitReader:

@@ -3,14 +3,6 @@
 
 '''Tests for frit.core.struct'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.struct',
-    'itertools',
-    'pytest',
-    'typing',
-)
-
 from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING, Final, cast

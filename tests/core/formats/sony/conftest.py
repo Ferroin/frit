@@ -9,12 +9,6 @@
    since nothing under test reads them.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'pytest',
-    'typing',
-)
-
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Protocol, Self
 

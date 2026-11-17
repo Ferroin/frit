@@ -3,20 +3,6 @@
 
 '''ROM format classes for Amstrad CPC disk images in DSK and extended DSK formats.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.formats.amstrad._cpm',
-    'frit.core.formats.amstrad._dsk',
-    'frit.core.rom.base',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.rom.magnetic',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING

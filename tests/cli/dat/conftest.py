@@ -3,17 +3,10 @@
 
 '''Shared fixtures for frit.cli.dat tests.'''
 
-__lazy_modules__: Final = (
-    'hashlib',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import hashlib
-import zlib
-
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import zlib
 
 import pytest
 

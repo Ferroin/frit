@@ -20,20 +20,6 @@
    given by the file amount block (hidden files) are included as long as valid file
    blocks follow.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.rom.magnetic',
-    're',
-    'typing',
-)
-
 import re
 
 from dataclasses import dataclass

@@ -7,35 +7,22 @@
    written by frit.dat.retroachievements.snapshot, which describes their
    layout. A snapshot is loaded from its `index.json` file.'''
 
-__lazy_modules__: Final = (
-    'bisect',
-    'dataclasses',
-    'frit.core.file',
-    'frit.dat.base',
-    'frit.dat.match',
-    'frit.dat.retroachievements.database',
-    'frit.dat.retroachievements.snapshot',
-    'frit.dat.types',
-    'functools',
-    'itertools',
-    're',
-    'typing',
-)
-
 import re
 
-from bisect import bisect_right
-from dataclasses import replace
 from functools import cached_property
-from itertools import accumulate
 from typing import TYPE_CHECKING, overload
 
-from frit.core.file import open_file
+lazy from bisect import bisect_right
+lazy from dataclasses import replace
+lazy from itertools import accumulate
+
 from frit.dat.base import FileDatabase
 from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 from frit.dat.retroachievements.database import HASH, RetroAchievementsDatabase, game_entry
 from frit.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, SnapshotEntry, SnapshotIndex, decode_chunk
-from frit.dat.types import DatabaseEntry, DatabaseMetadata
+
+lazy from frit.core.file import open_file
+lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

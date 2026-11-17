@@ -3,19 +3,12 @@
 
 '''Base classes for parsed filename information.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'frit.core.types.info',
-    'logging',
-    'typing',
-    'warnings',
-)
-
 import logging
-import warnings
 
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
+
+lazy import warnings
 
 from ...types.info import InfoDict, ObjectInfo
 

@@ -3,25 +3,17 @@
 
 '''Tests for frit.core.file.container.seven_zip'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container.seven_zip',
-    'frit.core.file.node',
-    'frit.core.file.tempfile',
-    'py7zr',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-import py7zr
 import pytest
 
-import frit.core.file.container.seven_zip as seven_zip
+lazy import py7zr
 
-from frit.core.file.container.seven_zip import SevenZip, _factory_type
-from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
-from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy import frit.core.file.container.seven_zip as seven_zip
+
+lazy from frit.core.file.container.seven_zip import SevenZip, _factory_type
+lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from pathlib import Path

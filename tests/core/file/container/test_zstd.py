@@ -6,25 +6,17 @@
    Stream operations follow https://docs.python.org/3/library/compression.zstd.html
 '''
 
-__lazy_modules__: Final = (
-    'compression',
-    'frit.core.file.container.zstd',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from compression import zstd
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from compression import zstd
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.container.zstd import Zstd
+lazy from frit.core.file.container.zstd import Zstd
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

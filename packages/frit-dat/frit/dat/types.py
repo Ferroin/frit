@@ -3,13 +3,6 @@
 
 '''Data types describing the contents of ROM databases.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.types.info',
-    'typing',
-)
-
 from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING

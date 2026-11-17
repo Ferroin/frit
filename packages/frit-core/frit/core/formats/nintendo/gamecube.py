@@ -10,39 +10,25 @@
    and must hold its complete disc header, BI2, apploader header, and the header and segments of its boot DOL.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.rom.rvz',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'pathlib',
-    'struct',
-    'typing',
-)
-
-import hashlib
 import struct
 
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+lazy import hashlib
+
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-from ...rom.rvz import RVZDiscType, RVZError, RVZFile
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.rvz import RVZDiscType, RVZError, RVZFile
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

@@ -9,13 +9,7 @@
    otherwise readable files inaccessible.
 '''
 
-__lazy_modules__: Final = ('datetime', 'typing')
-
-from datetime import date, datetime, timedelta, timezone
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from datetime import date, datetime, timedelta, timezone
 
 
 def fat_timestamps(entry: bytes) -> dict[str, object]:

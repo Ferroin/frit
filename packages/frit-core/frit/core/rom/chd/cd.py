@@ -40,31 +40,21 @@
    checksums of such hunks are therefore not verified.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'enum',
-    'frit.core.rom.chd.codec',
-    'frit.core.rom.chd.file',
-    'frit.core.rom.cue',
-    'io',
-    're',
-    'struct',
-    'sys',
-    'typing',
-)
-
 import re
-import struct
-import sys
 
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from io import BytesIO
 from typing import TYPE_CHECKING
 
-from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
+lazy import struct
+lazy import sys
+
+lazy from io import BytesIO
+
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
+
+lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 
 if TYPE_CHECKING:
     from typing import Final, Self

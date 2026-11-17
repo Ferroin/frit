@@ -3,17 +3,8 @@
 
 '''Regression tests for runtime availability of declared public exports.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
-
-import frit.core.file.naming as export_module
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy import frit.core.file.naming as export_module
 
 
 def test_declared_exports() -> None:

@@ -9,46 +9,28 @@
    `tests/data/iso9660.md` and `tests/data/udf.md`, and CHD files are the fixtures described in `tests/data/chd.md`.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats',
-    'frit.core.formats.fallback',
-    'frit.core.formats.fallback.disc',
-    'frit.core.formats.sega',
-    'frit.core.formats.sony',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.optical',
-    'frit.core.rom.fs.udf',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'shutil',
-    'tests.core.rom.chd.builder',
-    'typing',
-)
-
-import shutil
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import shutil
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats import REGISTRY
 from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
-from frit.core.formats.fallback.disc import _image_filesystem, image_media
-from frit.core.formats.sega import DreamcastCHD
-from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 from frit.core.rom.base import ROMFSDir, ROMMedia, ROMViewRole
-from frit.core.rom.cue import CUETrack
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
-from tests.core.rom.chd.builder import LegacyHunk, build_legacy
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.fallback.disc import _image_filesystem, image_media
+lazy from frit.core.formats.sega import DreamcastCHD
+lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
+lazy from frit.core.rom.cue import CUETrack
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.rom.chd.builder import LegacyHunk, build_legacy
 
 if TYPE_CHECKING:
     from collections.abc import Callable

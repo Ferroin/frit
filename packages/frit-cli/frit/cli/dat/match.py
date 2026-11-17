@@ -3,33 +3,19 @@
 
 '''DAT matching commands for frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.container.util',
-    'frit.cli.dat.util',
-    'frit.cli.patch.util',
-    'frit.cli.rom.util',
-    'frit.cli.util',
-    'frit.core.types.exceptions',
-    'frit.dat.collection',
-    'frit.dat.match',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-)
-
 import logging
-import os
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import os
+
 import click
 
-from frit.core.types.exceptions import FRITException
-from frit.dat.collection import DatabaseCollection
 from frit.dat.match import MatchKind
+
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.collection import DatabaseCollection
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from ..container.util import EXCLUDE_CONTAINER_FORMATS

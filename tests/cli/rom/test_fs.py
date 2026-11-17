@@ -3,34 +3,30 @@
 
 '''Tests for filesystem commands and safe recursive extraction.'''
 
-__lazy_modules__: Final = (
-    'click.testing', 'frit.cli.core', 'frit.cli.rom', 'frit.cli.rom.fs', 'frit.cli.util',
-    'frit.core.rom.fs.fat', 'io', 'os', 'pytest', 'tests.core.formats.microsoft.helpers', 'tests.core.rom.fs.helpers', 'typing',
-    'yaml',
-)
-
-import os
-
-from io import BytesIO
 from typing import TYPE_CHECKING
 
+lazy import os
+
+lazy from io import BytesIO
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.rom.fs as fs_module
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.cli.rom import ROM
 from frit.cli.util import OutputFormat
-from frit.core.rom.fs.fat import FATImage
-from tests.core.formats.microsoft.helpers import Volume, dir_entry
-from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
+
+lazy import frit.cli.rom.fs as fs_module
+
+lazy from frit.cli.core import CLI
+lazy from frit.cli.rom import ROM
+lazy from frit.core.rom.fs.fat import FATImage
+lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
+lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.core.rom.base import ROMFSImage
 

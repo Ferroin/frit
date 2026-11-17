@@ -10,17 +10,9 @@
    it are in the same format, and are told apart from other programs by
    driving the pin that selects that chip.'''
 
-__lazy_modules__: Final = (
-    'collections',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'typing',
-)
-
-from collections import Counter
 from typing import TYPE_CHECKING
+
+lazy from collections import Counter
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia

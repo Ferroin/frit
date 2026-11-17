@@ -6,23 +6,12 @@
    Frames are written by the flac_writer helper following RFC 9639.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._flac',
-    'pytest',
-    'tests.core.rom.chd.flac_writer',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.chd._flac import STREAM_HEADER, _crc16, decode, locate_end
+lazy from frit.core.rom.chd._flac import STREAM_HEADER, _crc16, decode, locate_end
 
 from .flac_writer import footer, header, pack, residual, stereo, subframe, u, utf8, verbatim
-
-if TYPE_CHECKING:
-    from typing import Final
 
 
 def test_independent_verbatim_and_constant() -> None:

@@ -6,19 +6,6 @@
    Header layout: https://wiki.superfamicom.org/bs-x-satellaview-header
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING

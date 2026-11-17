@@ -15,21 +15,13 @@
    https://docs.retroachievements.org/developer-docs/game-identification.html
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.mattel',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.mattel import Intellivision
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.mattel import Intellivision
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

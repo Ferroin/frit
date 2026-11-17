@@ -3,19 +3,15 @@
 
 '''Path resolution beneath the virtual root, including symbolic links confined to their filesystem.'''
 
-__lazy_modules__: Final = ('frit.core.rom.base', 'frit.core.rom.fs.access', 'pytest', 'tests.core.rom.fs.helpers', 'typing')
-
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile
-from frit.core.rom.fs.access import MAX_SYMLINKS, follow_link, list_entries, resolve_entries, resolve_path, stat_entry
-from tests.core.rom.fs.helpers import LINKED_TREE, MemoryFile, MemoryImage
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile
+lazy from frit.core.rom.fs.access import MAX_SYMLINKS, follow_link, list_entries, resolve_entries, resolve_path, stat_entry
+lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryFile, MemoryImage
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.rom.base import ROM
 
 

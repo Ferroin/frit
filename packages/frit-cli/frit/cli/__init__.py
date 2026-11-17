@@ -12,10 +12,6 @@
    in frit.cli.__main__, which is what the `frit` command runs. The CLI
    can also be run with `python -m frit.cli`.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

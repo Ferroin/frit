@@ -3,16 +3,10 @@
 
 '''Model Context Protocol (MCP) frontend for FRIT.'''
 
-__lazy_modules__: Final = (
-    'frit.mcp.cli',
-    'frit.mcp.server',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from .cli import main
-from .server import create_server
+lazy from .cli import main
+lazy from .server import create_server
 
 if TYPE_CHECKING:
     from typing import Final

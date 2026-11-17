@@ -9,43 +9,27 @@
    The image loaders locate and open tracks in BIN/CUE, CHD, GDI, and ISO images. Checking that the tracks have
    the structure a particular platform needs is left to the ROM format using them.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections.abc',
-    'dataclasses',
-    'enum',
-    'frit.core.file',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.cue',
-    'frit.core.rom.gdi',
-    'frit.core.rom.hash',
-    'frit.core.types.exceptions',
-    'logging',
-    'pathlib',
-    'typing',
-    'zlib',
-)
-
 import logging
-import zlib
 
 from abc import abstractmethod
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
+lazy import zlib
+
+lazy from pathlib import Path
+
 from .base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
-from .chd.cd import CHDCD
-from .chd.content import open_chd
 from .cue import CUESheet, CUETrack, CUETrackType
-from .gdi import GDISheet
 from .hash import DeferredHash, FullHash
-from ..file import file_source, open_file
-from ..types.exceptions import FRITException
+
+lazy from .chd.cd import CHDCD
+lazy from .chd.content import open_chd
+lazy from .gdi import GDISheet
+lazy from ..file import file_source, open_file
+lazy from ..types.exceptions import FRITException
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

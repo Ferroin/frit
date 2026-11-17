@@ -9,17 +9,15 @@ https://github.com/vector-man/ninja2
 Already normalized images are also accepted by the RUP checksum matcher.
 '''
 
-__lazy_modules__: Final = ('dataclasses', 'frit.core.file.patch.exceptions', 'typing', 'zlib')
-
-import zlib
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .exceptions import InvalidSource
+lazy import zlib
+
+lazy from .exceptions import InvalidSource
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Self
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -3,27 +3,21 @@
 
 '''Tests for shared RetroAchievements source selection and lookup.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sms', 'frit.core.types.exceptions', 'frit.dat.retroachievements.api', 'frit.dat.retroachievements.lookup',
-    'frit.dat.retroachievements.snapshot', 'importlib', 'pytest', 'typing',
-)
-
-import importlib
-
 from typing import TYPE_CHECKING
+
+lazy import importlib
 
 import pytest
 
-from frit.core.formats.sega.sms import SMSModern
-from frit.core.types.exceptions import FRITException
-from frit.dat.retroachievements.api import Console
-from frit.dat.retroachievements.lookup import client as make_client, default_source, lookup
-from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.retroachievements.api import Console
+lazy from frit.dat.retroachievements.lookup import client as make_client, default_source, lookup
+lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.dat.retroachievements.api import RetroAchievementsClient
 

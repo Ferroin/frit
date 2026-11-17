@@ -3,29 +3,20 @@
 
 '''Patch application commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.patch.util',
-    'frit.cli.util',
-    'frit.core.file.patch',
-    'frit.core.types.file',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path
-from typing import Final, cast
+
+lazy from typing import Final, cast
 
 import click
 
-from frit.core.file.patch import ApplyFailed, InvalidSource
-from frit.core.types.file import ROBinaryFile, RWBinaryFile
+lazy from frit.core.file.patch import ApplyFailed, InvalidSource
+lazy from frit.core.types.file import ROBinaryFile, RWBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-from ..util import ExitStatus, log_message, new_output
+
+lazy from ..util import ExitStatus, log_message, new_output
 
 _LOGGER: Final = logging.getLogger(__name__)
 

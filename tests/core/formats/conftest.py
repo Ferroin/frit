@@ -3,21 +3,14 @@
 
 '''Shared typed header doubles for isolated format parser and validator tests.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'pytest',
-    'typing',
-)
-
-from typing import TYPE_CHECKING, Final, Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
 import pytest
 
 from frit.core.rom.header.core import FixedHeader
-from frit.core.rom.header.data import HeaderData
-from frit.core.rom.header.fields import HeaderFields, ImmutableHeaderFieldMap
+
+lazy from frit.core.rom.header.data import HeaderData
+lazy from frit.core.rom.header.fields import HeaderFields, ImmutableHeaderFieldMap
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

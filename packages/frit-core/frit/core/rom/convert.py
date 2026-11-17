@@ -3,23 +3,15 @@
 
 '''Classes and functions for ROM format conversion.'''
 
-__lazy_modules__: Final = (
-    'frit.core.struct',
-    'frit.core.util',
-    'functools',
-    'os',
-    'types',
-    'typing',
-)
+from typing import TYPE_CHECKING, Self, cast
 
-import os
-import types
+lazy import os
+lazy import types
 
-from functools import partial
-from typing import TYPE_CHECKING, Final, Self, cast
+lazy from functools import partial
 
-from ..struct import byte_order_transform
-from ..util import copy_file_data
+lazy from ..struct import byte_order_transform
+lazy from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

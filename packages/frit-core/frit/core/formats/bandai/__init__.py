@@ -3,10 +3,6 @@
 
 '''Format classes for Bandai ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .sufami_turbo import SUFAMI_TURBO, SufamiTurboCopierHeader, SufamiTurboHeader, SufamiTurboHeadered, SufamiTurboRaw

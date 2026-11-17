@@ -3,39 +3,25 @@
 
 '''Support code for IPS/IPS32 patches.'''
 
-__lazy_modules__: Final = (
-    'bisect',
-    'dataclasses',
-    'enum',
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions',
-    'frit.core.file.patch.util',
-    'frit.core.struct',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-)
-
 import logging
-import os
 
-from bisect import bisect_left
 from dataclasses import dataclass
 from enum import Enum, auto
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
+lazy import os
+
+lazy from bisect import bisect_left
+lazy from pathlib import Path
+
 from .base import CreatablePatch, GenerateFlag, check_limit, read_at
-from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
-from .util import diff_runs, range_overlap, read_patch_data
 from ...struct import Field, FieldType, Structure
-from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data, file_size, read_exact
+
+lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
+lazy from .util import diff_runs, range_overlap, read_patch_data
+lazy from ...types.format import FormatMatch
+lazy from ...util import copy_file_data, file_size, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

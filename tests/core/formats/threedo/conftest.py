@@ -13,12 +13,6 @@
    `AUDIO_SECTORS` sectors of the byte 0x5a, is the source of tests/data/3do-synthetic.chd (see tests/data/3do.md).
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'pytest',
-    'typing',
-)
-
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Protocol, Self
 

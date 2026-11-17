@@ -9,28 +9,19 @@
    2048-byte sectors holding only the user data of each sector of a data track, as written by `chdman extractcd` and
    other ripping tools for single-track discs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.rom.cue',
-    'frit.core.rom.optical',
-    'gzip',
-    'pytest',
-    'shutil',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-import shutil
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import gzip
+lazy import shutil
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.rom.cue import CUETrackType
-from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
+
+lazy from frit.core.file import open_file
+lazy from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
 
 if TYPE_CHECKING:
     from collections.abc import Callable

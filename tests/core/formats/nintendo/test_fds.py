@@ -12,27 +12,17 @@
    The CRC algorithm was also checked by converting real FDS dumps to QD and comparing
    the results with the CRC-32 values of the corresponding No-Intro QD dumps.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.nintendo.fds',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from hashlib import md5
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from hashlib import md5
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats import REGISTRY
-from frit.core.formats.nintendo.fds import FDS, FDSQD, FDSQDTNES, FDSFile, FDSImage, FDSSideDirectory, kermit_crc
-from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.nintendo.fds import FDS, FDSQD, FDSQDTNES, FDSFile, FDSImage, FDSSideDirectory, kermit_crc
+lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

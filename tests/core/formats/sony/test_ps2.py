@@ -7,46 +7,28 @@
    All ROM bytes are synthetic.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sony',
-    'frit.core.formats.sony.ps2',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.chd._native',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'struct',
-    'tests.core.formats.sony.conftest',
-    'tests.core.rom.chd.builder',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import struct
-import zlib
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import struct
+lazy import zlib
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
-from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMViewRole
-from frit.core.rom.chd._native import NativeHunks
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
-from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
+lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.chd._native import NativeHunks
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

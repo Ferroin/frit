@@ -3,19 +3,13 @@
 
 '''Container class for xz-compressed files.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.node',
-    'frit.core.util',
-    'lzma',
-    'typing',
-)
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
-import lzma
-
-from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
+lazy import lzma
 
 from ..node import WritableCompressedFile, get_node
-from ...util import copy_file_data
+
+lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from pathlib import Path

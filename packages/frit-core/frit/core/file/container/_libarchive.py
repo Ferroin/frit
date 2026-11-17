@@ -6,24 +6,17 @@
    libarchive is used through the optional frit.native.archive package.
    Importing this module raises ImportError when it is not installed.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file.node',
-    'frit.core.file.tempfile',
-    'frit.core.util',
-    'typing',
-)
-
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 # This import is intentionally not lazy: frit.native.archive is optional, and its absence MUST be reported when this
 # module is imported so that the libarchive-based container classes are not registered without it.
 from frit.native.archive import ArchiveReader, is_archive
 
 from ..node import Archive, _ContainerMeta
-from ..tempfile import SpooledCompressedTempFile
-from ...util import copy_file_data
+
+lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

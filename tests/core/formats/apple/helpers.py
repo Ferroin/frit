@@ -17,14 +17,9 @@
    - WOZ 1 and WOZ 2 images: https://applesaucefdc.com/woz/reference1/ and
      https://applesaucefdc.com/woz/reference2/.'''
 
-__lazy_modules__: Final = (
-    'typing',
-    'zlib',
-)
-
-import zlib
-
 from typing import TYPE_CHECKING
+
+lazy import zlib
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

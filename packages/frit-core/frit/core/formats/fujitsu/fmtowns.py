@@ -6,16 +6,6 @@
    FM Towns floppy disks use the MS-DOS FAT filesystem, usually on 1.2 MiB 2HD disks
    with 1024-byte sectors like those of the NEC PC-98.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._helpers.d88',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.fat',
-    'frit.core.rom.hash',
-    'frit.core.rom.magnetic',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD

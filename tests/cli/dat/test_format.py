@@ -3,38 +3,27 @@
 
 '''Tests for DAT format information commands.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'errno',
-    'frit.cli.core',
-    'frit.cli.dat.format',
-    'frit.cli.util',
-    'gzip',
-    'pytest',
-    'typing',
-    'yaml',
-)
-
-import errno
-import gzip
-
 from typing import TYPE_CHECKING
 
+lazy import errno
+lazy import gzip
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.dat.format as format_module
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.cli.dat.format import FORMAT_CMD, detect, format_info
-from frit.cli.util import ExitStatus
 from frit.dat.registry import DATABASE_REGISTRY
+
+lazy import frit.cli.dat.format as format_module
+
+lazy from frit.cli.core import CLI
+lazy from frit.cli.dat.format import FORMAT_CMD, detect, format_info
+lazy from frit.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def test_format_info() -> None:

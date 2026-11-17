@@ -21,20 +21,13 @@
    the highest extent number. They are named NAME.EXT, prefixed with `N:` for user numbers
    N other than 0. AMSDOS and +3DOS headers, if present, are left in the file data.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.fs._timestamps',
-    'frit.core.rom.base',
-    'typing',
-)
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
-from ...rom.fs._timestamps import cpm_timestamp
+
+lazy from ...rom.fs._timestamps import cpm_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

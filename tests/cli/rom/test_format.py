@@ -3,38 +3,26 @@
 
 '''Tests for frit.cli.rom.format.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'errno',
-    'frit.cli.rom.format',
-    'frit.cli.util',
-    'frit.core.registry',
-    'pytest',
-    'tests.helpers',
-    'typing',
-    'yaml',
-)
-
-import errno
-
 from typing import TYPE_CHECKING
 
+lazy import errno
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.rom.format as format_module
+lazy from click.testing import CliRunner
 
-from frit.cli.util import ExitStatus
-from frit.core.registry import FORMAT_REGISTRY
+lazy import frit.cli.rom.format as format_module
 
-from ...helpers import undetectable_archive
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.registry import FORMAT_REGISTRY
+
+lazy from ...helpers import undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('arguments, shown', (

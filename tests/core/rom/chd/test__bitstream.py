@@ -8,20 +8,10 @@
    codes are assigned with longer codes taking smaller values.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._bitstream',
-    'pytest',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.chd._bitstream import BitReader, HuffmanDecoder
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.rom.chd._bitstream import BitReader, HuffmanDecoder
 
 
 def bits_of(text: str) -> bytes:

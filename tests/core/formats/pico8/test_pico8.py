@@ -27,26 +27,18 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash.c
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.pico8',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
 import zlib
 
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.pico8 import PICO8, PICO8PNG, PICO8ROM, PICO8PNGHeader, PICO8Text, PICO8TextHeader
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -3,23 +3,12 @@
 
 '''Version command for frit CLI'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.util',
-    'frit.core.version',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Final
 
 import click
 
-from frit.core.version import VERSION
+lazy from frit.core.version import VERSION
 
-from .util import emit_output
+lazy from .util import emit_output
 
 
 @click.command()

@@ -3,22 +3,15 @@
 
 '''Utility functions for DAT commands for the frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.util',
-    'frit.core.types.exceptions',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.types.exceptions import FRITException
 from frit.dat.registry import DATABASE_REGISTRY
+
+lazy from frit.core.types.exceptions import FRITException
 
 from ..util import ExitStatus, exclude_formats_option, log_message
 

@@ -3,47 +3,29 @@
 
 '''Tests for frit.mcp tool implementations.'''
 
-__lazy_modules__: Final = (
-    'base64',
-    'frit.config',
-    'frit.core.formats.nintendo.wii',
-    'frit.mcp',
-    'frit.mcp.tools',
-    'hashlib',
-    'io',
-    'mcp.server.mcpserver.exceptions',
-    'os',
-    'pathlib',
-    'pytest',
-    'tempfile',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import base64
-import hashlib
-import io
-import os
-import tempfile
-import zipfile
-import zlib
-
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+lazy import base64
+lazy import hashlib
+lazy import io
+lazy import os
+lazy import tempfile
+lazy import zipfile
+lazy import zlib
+
+lazy from pathlib import Path
 
 import pytest
 
-from mcp.server.mcpserver.exceptions import ToolError
+lazy from mcp.server.mcpserver.exceptions import ToolError
 
-from frit.config import Config
-from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
-from frit.mcp import tools as tools_module
-from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, create_tools
+lazy from frit.config import Config
+lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
+lazy from frit.mcp import tools as tools_module
+lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final
 
     from frit.core.rom.base import ROM
 

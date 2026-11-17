@@ -29,41 +29,25 @@
    the first four bytes are 0x2E, 0x00, 0x00, 0xEA, and the four bytes at
    offset 0xB0 are 0x44, 0x46, 0x96, 0x00.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.fs.nitro',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.format',
-    'frit.core.util',
-    'hashlib',
-    'logging',
-    're',
-    'typing',
-)
-
-import hashlib
 import logging
 import re
 
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+lazy import hashlib
+
 from .._platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.fs.nitro import NitroROMImage
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...types.format import FormatMatch
-from ...util import file_size
+
+lazy from ...rom.fs.nitro import NitroROMImage
+lazy from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

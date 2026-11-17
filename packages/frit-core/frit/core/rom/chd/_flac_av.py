@@ -11,25 +11,17 @@
    when the caller needs it. FFmpeg does not verify frame CRCs by default.
 '''
 
-__lazy_modules__: Final = (
-    'array',
-    'av',
-    'av.error',
-    'frit.core.rom.chd._flac',
-    'sys',
-    'typing',
-)
-
-import sys
-
-from array import array
 from typing import TYPE_CHECKING
 
-import av
+lazy import sys
 
-from av.error import FFmpegError
+lazy from array import array
 
-from ._flac import STREAMINFO, locate_end
+lazy import av
+
+lazy from av.error import FFmpegError
+
+lazy from ._flac import STREAMINFO, locate_end
 
 if TYPE_CHECKING:
     from collections.abc import Callable

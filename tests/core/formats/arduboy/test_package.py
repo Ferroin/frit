@@ -16,32 +16,22 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash_zip.c
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.arduboy',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'json',
-    'pytest',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import json
 import zipfile
-import zlib
 
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import json
+lazy import zlib
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.arduboy import ARDUBOY, ARDUBOY_FX, ArduboyFXPackage, ArduboyPackage, ArduboyPackageHeader
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

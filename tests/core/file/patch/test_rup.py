@@ -9,29 +9,23 @@ with user-confirmed precedence over the README’s 1024-byte summary.
 Synthetic payloads exercise generic binary transformations, not ROM parsing.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.rup',
-    'frit.core.types.format', 'io', 'json', 'pathlib', 'pytest', 'tests.core.file.patch.helpers', 'typing',
-)
-
-import json
-
-from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
+
+lazy import json
+
+lazy from io import BytesIO
+lazy from pathlib import Path
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.core.file.patch.rup import RUPPatch
-from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.rup import RUPPatch
+lazy from frit.core.types.format import FormatMatch
 
 from .helpers import rup_entry as entry, rup_header as header
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from frit.core.types.file import RWBinaryFile
 
 

@@ -17,25 +17,12 @@
    in the layout of the memory of the console, followed from 0x4300
    by the program, which may be compressed.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'os',
-    're',
-    'typing',
-    'zlib',
-)
-
-import os
 import re
-import zlib
 
 from typing import TYPE_CHECKING
+
+lazy import os
+lazy import zlib
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia

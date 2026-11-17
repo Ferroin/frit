@@ -3,31 +3,17 @@
 
 '''Tests for frit.core.rom.header.core'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.exceptions',
-    'frit.core.rom.header.fields',
-    'io',
-    'pytest',
-    're',
-    'typing',
-)
-
 import re
 
-from io import BytesIO
-from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.rom.header.core import FixedHeader, VariableHeader
 from frit.core.rom.header.data import HeaderDataMeta, parse_direct, validate_magic_number, validate_via_header_regex
-from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.header.fields import FieldType, HeaderFieldMeta
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.rom.header.exceptions import BadHeader
 
 
 class _FixedBCDHeader(

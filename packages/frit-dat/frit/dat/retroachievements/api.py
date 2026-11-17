@@ -22,29 +22,17 @@
    The key is never included in error messages or the representation of
    the client.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.types.exceptions',
-    'frit.core.types.info',
-    'frit.core.version',
-    'http.client',
-    'json',
-    'logging',
-    'threading',
-    'time',
-    'typing',
-    'urllib.parse',
-)
-
-import json
 import logging
-import time
 
 from dataclasses import dataclass
-from http.client import HTTPException, HTTPSConnection
-from threading import BoundedSemaphore, Lock
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
+
+lazy import json
+lazy import time
+
+lazy from http.client import HTTPException, HTTPSConnection
+lazy from threading import BoundedSemaphore, Lock
+lazy from urllib.parse import urlencode
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo

@@ -3,8 +3,6 @@
 
 '''Format classes for Elektor programs.'''
 
-__lazy_modules__: Final = ('typing',)
-
 from typing import TYPE_CHECKING
 
 from .tvgc import TVGamesComputer

@@ -3,19 +3,10 @@
 
 '''Tests for frit.core.version.'''
 
-__lazy_modules__: Final = (
-    'frit.core.version',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
+lazy import frit.core.version as export_module
 
-import frit.core.version as export_module
-
-from frit.core.version import COMPAT, VERSION
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.version import COMPAT, VERSION
 
 
 def test_VERSION() -> None:

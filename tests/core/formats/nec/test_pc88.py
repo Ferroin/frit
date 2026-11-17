@@ -16,31 +16,20 @@
    clusters is illegible; numbering clusters as half tracks in logical track order is
    tested against the implementation.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.nec._n88',
-    'frit.core.formats.nec.pc88',
-    'frit.core.rom.base',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'tests.core.formats._helpers.d88image',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats import REGISTRY
 from frit.core.formats.nec._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, N88File, N88Image, N88Layout
-from frit.core.formats.nec.pc88 import PC88D88
-from frit.core.rom.base import ROMFile
-from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
-from tests.core.formats._helpers.d88image import d88, regular
+
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.nec.pc88 import PC88D88
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.types.format import FormatMatch
+lazy from tests.core.formats._helpers.d88image import d88, regular
 
 if TYPE_CHECKING:
     from pathlib import Path

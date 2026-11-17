@@ -3,17 +3,8 @@
 
 '''Base exceptions for all patch types.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.exceptions',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 from ...types.exceptions import FRITException
-
-if TYPE_CHECKING:
-    from typing import Final
 
 
 class PatchError(FRITException):

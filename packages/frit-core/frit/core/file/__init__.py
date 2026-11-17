@@ -6,41 +6,27 @@
    This provides a high-level interface intended to operate consistently
    with how most emulators would interact with the ROM files.'''
 
-__lazy_modules__: Final = (
-    'contextlib',
-    'dataclasses',
-    'frit.core.file.node',
-    'frit.core.file.tempfile',
-    'frit.core.types.cache',
-    'frit.core.types.exceptions',
-    'frit.core.types.file',
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    'threading',
-    'typing',
-    'weakref',
-)
-
 import contextlib
 import logging
 import os
-import weakref
 
 from dataclasses import dataclass
 from pathlib import Path
-from threading import RLock
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import frit.core.file.tempfile as tempfile
+lazy import weakref
+
+lazy from threading import RLock
+
+lazy import frit.core.file.tempfile as tempfile
 
 from . import container, patch
-from .node import FileBase, Node, get_node
 from ..types.cache import Cache, KeyedLock
-from ..types.exceptions import InvalidPath, SoftPatchFailed
 from ..types.file import ROBinaryFile, ROFileBase
 from ..util import PathFingerprint, path_fingerprint
+
+lazy from .node import FileBase, Node, get_node
+lazy from ..types.exceptions import InvalidPath, SoftPatchFailed
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Sequence

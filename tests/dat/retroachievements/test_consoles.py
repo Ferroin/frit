@@ -6,22 +6,12 @@
    Console IDs are checked against the `RC_CONSOLE_*` values in `rc_consoles.h`
    from RetroAchievements' rcheevos library.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.dat.retroachievements.consoles',
-    'pytest',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.core.formats._platform import Platform
-from frit.dat.retroachievements.consoles import CONSOLE_IDS, console_id
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.dat.retroachievements.consoles import CONSOLE_IDS, console_id
 
 
 @pytest.mark.parametrize('platform, expected', (

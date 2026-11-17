@@ -3,17 +3,11 @@
 
 '''Detection of the system libFLAC for tests that need it.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._flac_libflac',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.chd._flac_libflac import load
+lazy from frit.core.rom.chd._flac_libflac import load
 
 if TYPE_CHECKING:
     from typing import Final

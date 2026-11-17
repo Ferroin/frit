@@ -34,27 +34,17 @@
    installed. available() reports whether it is, and creating a writer
    without it raises RuntimeError before the target file is created.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file.tempfile',
-    'functools',
-    'logging',
-    'os',
-    'struct',
-    'typing',
-    'zlib',
-)
-
 import logging
-import os
 import struct
-import zlib
 
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol, Self
 
-from ..tempfile import SpooledCompressedTempFile
+lazy import os
+lazy import zlib
+
+lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable

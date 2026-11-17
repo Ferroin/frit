@@ -3,17 +3,8 @@
 
 '''Regression tests for runtime availability of declared public exports.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.microsoft',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
-
-import frit.core.formats.microsoft as export_module
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy import frit.core.formats.microsoft as export_module
 
 
 def test_declared_exports() -> None:

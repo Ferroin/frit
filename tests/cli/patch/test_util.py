@@ -3,31 +3,28 @@
 
 '''Tests for patch format selection in CLI commands.'''
 
-__lazy_modules__: Final = (
-    'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.core.file.patch', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups',
-    'frit.core.types.format', 'logging', 'pytest', 'typing',
-)
-
-import logging
-
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
-import click
+lazy import logging
+
+lazy from dataclasses import replace
+
 import pytest
 
-import frit.cli.patch.util as util_module
+lazy import click
 
-from frit.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
-from frit.cli.util import ExitStatus
 from frit.core.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.file.patch.ups import UPSPatch
-from frit.core.types.format import FormatMatch
+
+lazy import frit.cli.patch.util as util_module
+
+lazy from frit.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.file.patch.ups import UPSPatch
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('fmt', ('ips', 'ups', 'bps', 'vcdiff', 'xdelta3'))

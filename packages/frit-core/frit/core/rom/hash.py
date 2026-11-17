@@ -3,28 +3,19 @@
 
 '''Code for handling hashing of ROMs.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections.abc',
-    'frit.core.types.info',
-    'hashlib',
-    'typing',
-    'zlib',
-)
-
-import hashlib
-import zlib
-
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import zlib
 
 from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     import re
 
-    from typing import Any, ClassVar, Final, Self
+    from typing import Any, ClassVar, Self
 
     from .base import ROM
 

@@ -12,37 +12,25 @@
    `rom.sha1` as binary values with the bytes in the order they are
    written in hexadecimal, and `serial` as a binary value.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sms',
-    'frit.core.types.format',
-    'frit.dat.formats.libretro_rdb',
-    'frit.dat.match',
-    'hashlib',
-    'importlib',
-    'pytest',
-    'shutil',
-    'sys',
-    'typing',
-    'zlib',
-)
-
-import hashlib
-import sys
-import zlib
-
 from importlib import import_module, reload
-from shutil import copyfile
 from typing import TYPE_CHECKING, Protocol, cast
+
+lazy import hashlib
+lazy import sys
+lazy import zlib
+
+lazy from shutil import copyfile
 
 import pytest
 
-from frit.core.formats.sega.sms import SMSModern
-from frit.core.types.format import FormatMatch, InvalidFormat
 from frit.dat import formats
 from frit.dat.formats import libretro_rdb
-from frit.dat.formats.libretro_rdb import LibretroRDB
-from frit.dat.match import MatchKind
 from frit.dat.registry import DATABASE_REGISTRY
+
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.dat.formats.libretro_rdb import LibretroRDB
+lazy from frit.dat.match import MatchKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable

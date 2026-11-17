@@ -13,14 +13,9 @@
    copies and linked directly into the extension module; copies provided
    by the system are not used.'''
 
-__lazy_modules__: Final = (
-    'frit.native.chd._chd',
-    'typing',
-)
+lazy from typing import Final
 
-from typing import Final
-
-from ._chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader
+lazy from ._chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader
 
 __all__: Final = (
     'CODECS',

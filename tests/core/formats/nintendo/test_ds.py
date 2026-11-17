@@ -10,36 +10,24 @@
    The RetroAchievements hash follows rc_hash_nintendo_ds() in rcheevos:
    https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.ds',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.nitro',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'tests.helpers',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.nintendo import ds
 from frit.core.formats.nintendo.ds import (NDSHeader, NintendoDS, NintendoDSi, NintendoDSiDigital,
                                            NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
-from frit.core.rom.fs.nitro import NitroARCFile, NitroROMImage
-from frit.core.types.format import FormatMatch
-from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ICON,
-                           SYNTHETIC_NDS_SIZE, gbatek_crc16, synthetic_nds_rom, synthetic_supercard_header)
+
+lazy from frit.core.formats.nintendo import ds
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.fs.nitro import NitroARCFile, NitroROMImage
+lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import (NINTENDO_LOGO, SYNTHETIC_NDS_ARM7, SYNTHETIC_NDS_ARM9, SYNTHETIC_NDS_ICON,
+                                SYNTHETIC_NDS_SIZE, gbatek_crc16, synthetic_nds_rom, synthetic_supercard_header)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

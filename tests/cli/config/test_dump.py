@@ -3,35 +3,23 @@
 
 '''Tests for the configuration dump commands.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.config.dump',
-    'frit.cli.core',
-    'frit.config',
-    'json',
-    'logging.config',
-    'pathlib',
-    'pytest',
-    'tomllib',
-    'typing',
-    'yaml',
-)
-
 import json
-import logging.config
 import tomllib
 
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+lazy import logging.config
+
+lazy from pathlib import Path
 
 import pytest
 import yaml
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-from frit.cli.config.dump import DUMP
-from frit.cli.core import CLI
-from frit.config import Config, load_config_file
+lazy from frit.cli.config.dump import DUMP
+lazy from frit.cli.core import CLI
+lazy from frit.config import Config, load_config_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -3,39 +3,26 @@
 
 '''Commands for accessing filesystems embedded in ROMs.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'logging',
-    'os',
-    'frit.cli._group',
-    'frit.cli.container.util',
-    'frit.cli.patch.util',
-    'frit.cli.rom.util',
-    'frit.cli.util',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.access',
-    'frit.core.types.exceptions',
-    'pathlib',
-    'typing',
-)
-
 import logging
-import os
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+lazy import os
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile
-from frit.core.rom.fs.access import follow_link, list_entries, resolve_entries, stat_entry, symlink_target
-from frit.core.types.exceptions import FRITException
+lazy from pathlib import Path
 
-from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+lazy import click
+
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile
+lazy from frit.core.rom.fs.access import follow_link, list_entries, resolve_entries, stat_entry, symlink_target
+lazy from frit.core.types.exceptions import FRITException
+
 from .._group import Group
-from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import autopatch_option, dump_yaml, emit_output, log_message, new_output
+
+lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
+lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
+lazy from ..util import autopatch_option, dump_yaml, emit_output, log_message, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -3,47 +3,28 @@
 
 '''Tests for CLI utility import behavior.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'click.testing',
-    'errno',
-    'frit.cli.util',
-    'frit.config',
-    'json',
-    'logging',
-    'os',
-    'pathlib',
-    'pytest',
-    'subprocess',
-    'sys',
-    'typing',
-    'yaml',
-)
+lazy import errno
+lazy import json
+lazy import logging
+lazy import os
+lazy import subprocess
+lazy import sys
 
-import errno
-import json
-import logging
-import os
-import subprocess
-import sys
-
-from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import click
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.util
+lazy from click.testing import CliRunner
 
 from frit.cli.util import (OUTPUT_FORMAT_KEY, OutputFormat, autopatch_option, emit_output,
                            exclude_formats_option, get_output_format, log_message, new_output)
-from frit.config import Config
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy import frit.cli.util
+
+lazy from frit.config import Config
 
 
 def test_runtime_imports() -> None:

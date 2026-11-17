@@ -15,16 +15,10 @@
    - tests/data/iso9660-plain.iso.zst
    - packages/frit-native-archive/vendor/libarchive/build/version'''
 
-__lazy_modules__: Final = (
-    'compression',
-    'pathlib',
-    'pytest',
-    'typing',
-)
-
-from compression import zstd
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+lazy from compression import zstd
 
 import pytest
 

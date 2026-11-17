@@ -3,21 +3,18 @@
 
 '''Regression tests for patch creation and conversion output safety.'''
 
-__lazy_modules__: Final = (
-    'click.testing', 'frit.cli.patch.create', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups', 'io', 'pytest', 'typing',
-)
+from typing import TYPE_CHECKING, cast
 
-from io import BytesIO
-from typing import TYPE_CHECKING, Final, cast
+lazy from io import BytesIO
 
 import pytest
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-import frit.cli.patch.create as create_module
+lazy import frit.cli.patch.create as create_module
 
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.file.patch.ups import UPSPatch
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.file.patch.ups import UPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path

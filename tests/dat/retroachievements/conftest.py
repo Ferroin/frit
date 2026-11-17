@@ -8,22 +8,15 @@
    examples in the API documentation (https://api-docs.retroachievements.org/)
    without any network access.'''
 
-__lazy_modules__: Final = (
-    'frit.dat.retroachievements.api',
-    'json',
-    'pytest',
-    'typing',
-    'urllib.parse',
-)
-
-import json
-
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
+
+lazy import json
+
+lazy from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from frit.dat.retroachievements.api import RetroAchievementsClient
+lazy from frit.dat.retroachievements.api import RetroAchievementsClient
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

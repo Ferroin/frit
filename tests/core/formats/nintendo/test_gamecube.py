@@ -14,35 +14,22 @@
    algorithms above.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.gamecube',
-    'frit.core.registry',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'struct',
-    'typing',
-    'zipfile',
-)
-
-import hashlib
-import struct
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import struct
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeISO, GameCubeRVZ
-from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
-                                                 RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.optical import OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeISO, GameCubeRVZ
+lazy from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
+                                                      RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from pathlib import Path

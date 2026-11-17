@@ -3,10 +3,6 @@
 
 '''Generic optical media disc image formats.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from . import bd, cd, dvd, sacd, umd

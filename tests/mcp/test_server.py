@@ -3,29 +3,18 @@
 
 '''Tests for frit.mcp server creation and tool registration.'''
 
-__lazy_modules__: Final = (
-    'anyio',
-    'frit.config',
-    'frit.mcp.server',
-    'importlib.util',
-    'mcp.server.mcpserver.exceptions',
-    'mcp.types',
-    'pytest',
-    'typing',
-)
-
-import importlib.util
-
 from typing import TYPE_CHECKING
 
-import anyio
-import pytest
+lazy import importlib.util
 
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import CallToolResult
+lazy import anyio
+lazy import pytest
 
-from frit.config import Config
-from frit.mcp.server import create_server
+lazy from mcp.server.mcpserver.exceptions import ToolError
+lazy from mcp.types import CallToolResult
+
+lazy from frit.config import Config
+lazy from frit.mcp.server import create_server
 
 if TYPE_CHECKING:
     from typing import Final

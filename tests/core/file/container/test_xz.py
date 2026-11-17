@@ -6,26 +6,18 @@
    Stream operations follow https://docs.python.org/3/library/lzma.html
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container.xz',
-    'io',
-    'lzma',
-    'pytest',
-    'typing',
-)
-
 import lzma
 
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.container.xz import XZ
+lazy from frit.core.file.container.xz import XZ
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))

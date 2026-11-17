@@ -14,50 +14,30 @@
    computed in the tests from the disc contents, following the algorithms above.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.nec',
-    'frit.core.formats.nec.pcecd',
-    'frit.core.formats.sega',
-    'frit.core.formats.sony',
-    'frit.core.formats.threedo',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'shutil',
-    'tests.core.formats.nec.conftest',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import shutil
-import zlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import shutil
+lazy import zlib
+
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.nec import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
-from frit.core.formats.nec.pcecd import RACDROM2Hash, parse_ipl, retroachievements_hash
-from frit.core.formats.sega import MEGA_CD, SATURN
-from frit.core.formats.sony import PLAYSTATION
-from frit.core.formats.threedo import THREEDO
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMPart
-from frit.core.rom.cue import CUESheet, CUETrack
-from frit.core.rom.optical import CDUserData
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.nec.conftest import AUDIO_SECTORS, BLOCK, PROGRAM, RAW_SECTOR, Disc, build_track, ipl_block, user_data
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.nec import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
+lazy from frit.core.formats.nec.pcecd import RACDROM2Hash, parse_ipl, retroachievements_hash
+lazy from frit.core.formats.sega import MEGA_CD, SATURN
+lazy from frit.core.formats.sony import PLAYSTATION
+lazy from frit.core.formats.threedo import THREEDO
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM, ROMPart
+lazy from frit.core.rom.cue import CUESheet, CUETrack
+lazy from frit.core.rom.optical import CDUserData
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -3,39 +3,24 @@
 
 '''Base classes for all patch types.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'dataclasses',
-    'frit.core.file.patch.exceptions',
-    'frit.core.file.tempfile',
-    'frit.core.registry',
-    'frit.core.types.file',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'hashlib',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-)
-
 import logging
 import os
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from hashlib import sha256
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 
-from .exceptions import InvalidPatch, InvalidSource
-from ..tempfile import SpooledCompressedTempFile
-from ...registry import PATCH_REGISTRY
+lazy from hashlib import sha256
+lazy from pathlib import Path
+
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data, file_size, read_exact, write_all
+
+lazy from .exceptions import InvalidPatch, InvalidSource
+lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...registry import PATCH_REGISTRY
+lazy from ...util import copy_file_data, file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

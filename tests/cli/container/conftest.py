@@ -3,18 +3,16 @@
 
 '''File fixtures for container command tests.'''
 
-__lazy_modules__: Final = ('gzip', 'pytest', 'typing', 'zipfile')
-
-import gzip
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import gzip
+
+lazy from zipfile import ZipFile
 
 import pytest
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.fixture

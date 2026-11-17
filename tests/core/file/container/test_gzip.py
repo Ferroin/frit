@@ -3,28 +3,18 @@
 
 '''Regression tests for GZip construction, creation, and extraction.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container.gzip',
-    'frit.core.file.container.zip',
-    'frit.core.file.node',
-    'gzip',
-    'io',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-
-from io import BytesIO
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import gzip
+
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file.container.gzip import GZip
-from frit.core.file.container.zip import Zip
-from frit.core.file.node import Directory, File, Node, get_node
+lazy from frit.core.file.container.gzip import GZip
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.node import Directory, File, Node, get_node
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -8,16 +8,9 @@
    of a subset of the titles in Redump’s database, and thus some names
    may not be matched correctly.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming._base',
-    'pycountry',
-    're',
-    'typing',
-)
-
 import re
 
-from typing import Final, Self, cast
+lazy from typing import Final, Self, cast
 
 import pycountry
 

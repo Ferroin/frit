@@ -15,34 +15,21 @@
    without requiring copyrighted disc images or external programs at test time.
 '''
 
-__lazy_modules__: Final = (
-    'bz2',
-    'compression',
-    'lzma',
-    'sys',
-    'zlib',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.iso9660',
-    'io',
-    'pytest',
-    'typing',
-    'warnings',
-)
-
-import bz2
-import lzma
-import sys
-import warnings
-import zlib
-
-from compression import zstd
-from io import BytesIO
 from typing import TYPE_CHECKING, Final
+
+lazy import bz2
+lazy import lzma
+lazy import sys
+lazy import warnings
+lazy import zlib
+
+lazy from compression import zstd
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image, ISO13490Directory
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image, ISO13490Directory
 
 if TYPE_CHECKING:
     from collections.abc import Callable

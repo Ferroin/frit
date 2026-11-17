@@ -3,44 +3,28 @@
 
 '''Tests for frit.core.file.'''
 
-__lazy_modules__: Final = (
-    'concurrent.futures',
-    'frit.core.file',
-    'frit.core.file.patch',
-    'frit.core.file.patch.bps',
-    'frit.core.file.patch.ips',
-    'frit.core.file.patch.ups',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'gc',
-    'gzip',
-    'io',
-    'os',
-    'pytest',
-    'threading',
-    'typing',
-)
-
-import gc
-import gzip
-import os
-
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
-from threading import Event, Thread
 from typing import TYPE_CHECKING, Final, cast
+
+lazy import gc
+lazy import gzip
+lazy import os
+
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from io import BytesIO
+lazy from threading import Event, Thread
 
 import pytest
 
-import frit.core.file as export_module
-
-from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file
-from frit.core.file.patch import load_patch
 from frit.core.file.patch.bps import BPSPatch
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
-from frit.core.types.exceptions import SoftPatchFailed
-from frit.core.types.format import FormatMatch
+
+lazy import frit.core.file as export_module
+
+lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file
+lazy from frit.core.file.patch import load_patch
+lazy from frit.core.types.exceptions import SoftPatchFailed
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -11,27 +11,18 @@
    end to end against chdman output by the CD and DVD view tests.
 '''
 
-__lazy_modules__: Final = (
-    'compression',
-    'frit.core.rom.chd._ecc',
-    'frit.core.rom.chd.codec',
-    'lzma',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import lzma
-import zlib
-
 from compression import zstd
 from typing import TYPE_CHECKING
 
+lazy import lzma
+lazy import zlib
+
 import pytest
 
-from frit.core.rom.chd._ecc import SYNC, regenerate
 from frit.core.rom.chd.codec import (CD_FRAME_SIZE, CD_SECTOR_SIZE, CODECS, CDLZMACodec, CDZlibCodec, FLACCodec,
                                      HuffmanCodec, LZMACodec, ZlibCodec, ZstdCodec, _lzma_dictionary_size, get_codec)
+
+lazy from frit.core.rom.chd._ecc import SYNC, regenerate
 
 if TYPE_CHECKING:
     from typing import Final

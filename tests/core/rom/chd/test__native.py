@@ -3,30 +3,22 @@
 
 '''Tests for frit.core.rom.chd._native, and for its use by CHDFile.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._native',
-    'frit.core.rom.chd.file',
-    'io',
-    'pytest',
-    'sys',
-    'typing',
-)
-
-import sys
-
-from io import BytesIO
 from typing import TYPE_CHECKING
 
-import pytest
+lazy import sys
 
-import frit.core.rom.chd._native as native_module
+lazy from io import BytesIO
 
-from frit.core.rom.chd._native import NativeHunks
-from frit.core.rom.chd.file import CHDFile, HunkStorage
+lazy import pytest
+
+lazy import frit.core.rom.chd._native as native_module
+
+lazy from frit.core.rom.chd._native import NativeHunks
+lazy from frit.core.rom.chd.file import CHDFile, HunkStorage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import BinaryIO, Final
+    from typing import BinaryIO
 
 
 def open_native(file: BinaryIO, *, hunk_bytes: int = 0x1000, parent: NativeHunks | None = None, has_parent: bool = False) -> NativeHunks | None:

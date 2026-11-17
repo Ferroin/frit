@@ -14,27 +14,17 @@
    implementation, so `get_codec()` raises NotImplementedError for it.
 '''
 
-__lazy_modules__: Final = (
-    'abc',
-    'compression',
-    'frit.core.rom.chd._bitstream',
-    'frit.core.rom.chd._ecc',
-    'frit.core.rom.chd._flac_backend',
-    'lzma',
-    'typing',
-    'zlib',
-)
-
-import lzma
-import zlib
-
 from abc import ABC, abstractmethod
-from compression import zstd
 from typing import TYPE_CHECKING
 
-from ._bitstream import BitReader, HuffmanDecoder
-from ._ecc import SYNC, regenerate_many
-from ._flac_backend import select as select_flac
+lazy import lzma
+lazy import zlib
+
+lazy from compression import zstd
+
+lazy from ._bitstream import BitReader, HuffmanDecoder
+lazy from ._ecc import SYNC, regenerate_many
+lazy from ._flac_backend import select as select_flac
 
 if TYPE_CHECKING:
     from typing import ClassVar, Final, Self

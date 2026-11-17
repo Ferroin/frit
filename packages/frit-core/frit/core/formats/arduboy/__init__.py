@@ -3,11 +3,6 @@
 
 '''Format classes for Arduboy ROMs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.base',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .flashcart import ArduboyFXFlashCart, ArduboyFXFlashCartHeader

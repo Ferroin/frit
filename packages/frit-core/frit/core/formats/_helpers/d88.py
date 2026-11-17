@@ -14,22 +14,14 @@
    code N, number of sectors in the track, density, deleted mark, FDC status, 5 reserved
    bytes, and the length of the data that follows) followed by its data.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'dataclasses',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'frit.core.rom.magnetic',
-    'typing',
-)
-
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom.base import ROMFile
-from ...rom.fs._filesystem import _Extent, _Stream
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
+
+lazy from ...rom.base import ROMFile
+lazy from ...rom.fs._filesystem import _Extent, _Stream
 
 if TYPE_CHECKING:
     from pathlib import Path

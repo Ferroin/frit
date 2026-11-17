@@ -3,15 +3,9 @@
 
 '''Test configuration for frit.core.file.patch tests.'''
 
-__lazy_modules__: Final = (
-    'gzip',
-    'pytest',
-    'typing',
-)
-
-import gzip
-
 from typing import TYPE_CHECKING
+
+lazy import gzip
 
 import pytest
 
@@ -19,7 +13,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from io import BufferedRandom
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.fixture

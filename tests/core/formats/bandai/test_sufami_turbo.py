@@ -16,32 +16,22 @@
    and the hardware's 1 MiB per-slot memory limit.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.bandai',
-    'frit.core.registry',
-    'frit.core.rom.header.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.bandai import SUFAMI_TURBO, SufamiTurboHeader, SufamiTurboHeadered, SufamiTurboRaw
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.header.exceptions import BadHeader
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.header.exceptions import BadHeader
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _build_rom(size: int = 0x8_0000) -> bytes:

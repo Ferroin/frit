@@ -9,35 +9,25 @@
    documented in tests/data/chd.md.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd.dvd',
-    'frit.core.rom.chd.file',
-    'frit.core.types.file',
-    'hashlib',
-    'io',
-    'pytest',
-    'tests.core.rom.chd.builder',
-    'typing',
-)
-
-import hashlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.chd.dvd import CHDDVD
-from frit.core.rom.chd.file import CHDFile
-from frit.core.types.file import ROFileBase
+lazy from frit.core.rom.chd.dvd import CHDDVD
+lazy from frit.core.rom.chd.file import CHDFile
+lazy from frit.core.types.file import ROFileBase
 
-from .builder import CHILD_SHA1, DVD_SHA1, LegacyHunk, build_legacy
+lazy from .builder import CHILD_SHA1, DVD_SHA1, LegacyHunk, build_legacy
 
 pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import BinaryIO, Final
+    from typing import BinaryIO
 
 
 @pytest.mark.parametrize('codec', ['zlib', 'zstd', 'lzma', 'huff', 'flac', 'none'])

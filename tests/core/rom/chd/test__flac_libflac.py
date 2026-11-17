@@ -9,28 +9,20 @@
    produce are simulated with a stand-in for the library.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._flac_libflac',
-    'pytest',
-    'tests.core.rom.chd.flac_writer',
-    'tests.core.rom.chd.libflac',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-import frit.core.rom.chd._flac_libflac as libflac_module
+lazy import frit.core.rom.chd._flac_libflac as libflac_module
 
-from frit.core.rom.chd._flac_libflac import decode, load
+lazy from frit.core.rom.chd._flac_libflac import decode, load
 
 from .flac_writer import sample_stream
 from .libflac import requires_libflac
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final, Self
+    from typing import Self
 
 
 @requires_libflac

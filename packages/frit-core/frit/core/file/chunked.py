@@ -3,27 +3,18 @@
 
 '''Chunked file code.'''
 
-__lazy_modules__: Final = (
-    'collections',
-    'compression',
-    'frit.core.types.file',
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-)
-
 import logging
 import os
 
-from collections import OrderedDict
-from compression import zstd
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, overload
 
+lazy from collections import OrderedDict
+lazy from compression import zstd
+lazy from pathlib import Path
+
 from ..types.file import RWFileBase
-from ..util import is_power_of_two
+
+lazy from ..util import is_power_of_two
 
 if TYPE_CHECKING:
     from types import TracebackType

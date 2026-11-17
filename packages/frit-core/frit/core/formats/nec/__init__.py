@@ -3,10 +3,6 @@
 
 '''Format classes for NEC ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .pc88 import PC88D88

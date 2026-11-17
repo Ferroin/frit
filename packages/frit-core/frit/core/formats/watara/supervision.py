@@ -3,16 +3,6 @@
 
 '''ROM format class for Watara Supervision ROMs.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._helpers.mos6502',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING

@@ -3,25 +3,13 @@
 
 '''Tests for compressed and spooled temporary stream lifecycles.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.tempfile',
-    'os',
-    'pathlib',
-    'pytest',
-    'typing',
-)
+lazy import os
 
-import os
-
-from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 
-from frit.core.file.tempfile import CompressedTempFile, SpooledCompressedTempFile
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.file.tempfile import CompressedTempFile, SpooledCompressedTempFile
 
 
 @pytest.mark.parametrize('spooled', (False, True))

@@ -3,24 +3,15 @@
 
 '''Super Audio CD (SACD) disc images.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.formats.media._common',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from ._common import PRIORITY, SingleTrackMediaDisc, load_dvd_chd, require_single_mode1_data
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
-from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+
+lazy from ...rom.cue import CUETrackType
 
 if TYPE_CHECKING:
     from typing import Final, Self

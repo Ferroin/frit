@@ -8,36 +8,26 @@
    that use the real libFLAC are skipped if it cannot be found.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._flac_backend',
-    'frit.core.rom.chd._flac_libflac',
-    'frit.core.rom.chd.codec',
-    'frit.core.rom.chd.file',
-    'hashlib',
-    'pytest',
-    'tests.core.rom.chd.libflac',
-    'typing',
-)
-
-import hashlib
-
 from typing import TYPE_CHECKING
+
+lazy import hashlib
 
 import pytest
 
-import frit.core.rom.chd._flac_backend as backend_module
-import frit.core.rom.chd._flac_libflac as libflac_module
-import frit.core.rom.chd.codec as codec_module
-
 from frit.core.rom.chd._flac_backend import BACKENDS, select
-from frit.core.rom.chd.file import CHDFile, CHDLogicalFile
+
+lazy import frit.core.rom.chd._flac_backend as backend_module
+lazy import frit.core.rom.chd._flac_libflac as libflac_module
+lazy import frit.core.rom.chd.codec as codec_module
+
+lazy from frit.core.rom.chd.file import CHDFile, CHDLogicalFile
 
 from .libflac import requires_libflac
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from types import ModuleType
-    from typing import BinaryIO, Final
+    from typing import BinaryIO
 
 
 @pytest.fixture

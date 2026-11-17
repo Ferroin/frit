@@ -3,50 +3,30 @@
 
 '''Tool implementations for the frit MCP server frontend.'''
 
-__lazy_modules__: Final = (
-    'base64',
-    'collections',
-    'contextlib',
-    'frit.config.model',
-    'frit.core.file.container',
-    'frit.core.file.patch',
-    'frit.core.formats.nintendo.wii',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.access',
-    'frit.core.types.exceptions',
-    'hashlib',
-    'importlib.util',
-    'mcp.server.mcpserver.exceptions',
-    'os',
-    'pathlib',
-    'tempfile',
-    'threading',
-    'typing',
-)
-
-import base64
 import contextlib
-import hashlib
-import importlib.util
-import os
-import tempfile
 
-from collections import OrderedDict
-from pathlib import Path
-from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any
 
-from mcp.server.mcpserver.exceptions import ToolError
+lazy import base64
+lazy import hashlib
+lazy import importlib.util
+lazy import os
+lazy import tempfile
 
-from frit.config.model import MAX_CAT_SIZE
-from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
-from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-from frit.core.formats.nintendo.wii import set_wii_common_key
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMFSFile
-from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
-from frit.core.types.exceptions import FRITException
+lazy from collections import OrderedDict
+lazy from pathlib import Path
+lazy from threading import Lock, RLock
+
+lazy from mcp.server.mcpserver.exceptions import ToolError
+
+lazy from frit.config.model import MAX_CAT_SIZE
+lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
+lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+lazy from frit.core.formats.nintendo.wii import set_wii_common_key
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFSFile
+lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
+lazy from frit.core.types.exceptions import FRITException
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator

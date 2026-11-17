@@ -3,8 +3,6 @@
 
 '''Format classes for Welback ROMs.'''
 
-__lazy_modules__: Final = ('typing',)
-
 from typing import TYPE_CHECKING
 
 from .megaduck import MegaDuck

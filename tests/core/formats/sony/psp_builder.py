@@ -8,20 +8,13 @@
    no third-party ROM data; no suitably licensed small game UMD fixture was identified.
 '''
 
-__lazy_modules__: Final = (
-    'struct',
-    'tests.core.formats.sony.conftest',
-    'tests.core.rom.chd.builder',
-    'typing',
-)
-
-import struct
-
 from typing import TYPE_CHECKING
 
-from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+lazy import struct
 
-from .conftest import BLOCK, RAW_SECTOR, Disc, build_track
+lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+
+lazy from .conftest import BLOCK, RAW_SECTOR, Disc, build_track
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

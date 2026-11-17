@@ -3,10 +3,6 @@
 
 '''Format classes for TIC-80 ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .tic80 import TIC80

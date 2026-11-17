@@ -3,10 +3,6 @@
 
 '''Format classes for Watara ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .supervision import Supervision

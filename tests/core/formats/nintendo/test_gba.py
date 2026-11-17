@@ -3,23 +3,15 @@
 
 '''Tests for frit.core.formats.nintendo.gba'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.gba',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.nintendo import gba
-from frit.core.formats.nintendo.gba import GameBoyAdvance
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.nintendo import gba
+lazy from frit.core.formats.nintendo.gba import GameBoyAdvance
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

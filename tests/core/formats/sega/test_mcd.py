@@ -14,47 +14,29 @@
    the tests from the synthetic boot sector, following the algorithms above.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sega',
-    'frit.core.formats.sega.md',
-    'frit.core.formats.sega.mcd',
-    'frit.core.formats.sony',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'shutil',
-    'tests.core.formats.sega.conftest',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import shutil
-import zlib
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import shutil
+lazy import zlib
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
 from frit.core.formats.sega.mcd import (LibRetroMegaCDSerial, RAMegaCDHash, libretro_serial, parse_disc_id,
                                         parse_regions, parse_system_id, retroachievements_hash, split_product_code)
 from frit.core.formats.sega.md import MDRegion
-from frit.core.formats.sony import PlayStationCUE, PlayStationISO
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMFSFile, ROMPart
-from frit.core.rom.cue import CUETrack
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, BootSector, boot_sector, build_track, raw_sector
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
+lazy from frit.core.formats.sony import PlayStationCUE, PlayStationISO
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
+lazy from frit.core.rom.cue import CUETrack
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable

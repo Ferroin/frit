@@ -5,23 +5,15 @@
 
    Expected contents are the SHA-1 digests of the fixture source data recorded in tests/data/chd.md.'''
 
-__lazy_modules__: Final = (
-    'frit.native.chd',
-    'hashlib',
-    'io',
-    'pathlib',
-    'pytest',
-    'typing',
-)
-
-from hashlib import sha1
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy from hashlib import sha1
+
 import pytest
 
-from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader
+lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable

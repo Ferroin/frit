@@ -3,31 +3,24 @@
 
 '''Tests for RetroAchievements MCP tools.'''
 
-__lazy_modules__: Final = (
-    'base64', 'frit.config', 'frit.core.formats.sega.sms', 'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.snapshot', 'frit.mcp.tools', 'importlib',
-    'mcp.server.mcpserver.exceptions', 'pytest', 'typing',
-)
-
-import base64
-import importlib
-
 from typing import TYPE_CHECKING
+
+lazy import base64
+lazy import importlib
 
 import pytest
 
-from mcp.server.mcpserver.exceptions import ToolError
+lazy from mcp.server.mcpserver.exceptions import ToolError
 
-from frit.config import Config
-from frit.core.formats.sega.sms import SMSModern
-from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
-from frit.mcp.tools import create_tools
+lazy from frit.config import Config
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.retroachievements.api import Console, Game, GameHash
+lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.mcp.tools import create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
 
 def test_ra_tools(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

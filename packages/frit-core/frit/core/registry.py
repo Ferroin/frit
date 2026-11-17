@@ -7,18 +7,13 @@
    components within frit, as some components need to care about the
    registries of other components.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.format',
-    'frit.core.util',
-    'pathlib',
-    'typing',
-)
-
-from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+lazy from pathlib import Path, PurePosixPath
+
 from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionRegistry
-from .util import has_extension
+
+lazy from .util import has_extension
 
 if TYPE_CHECKING:
     from collections.abc import Collection

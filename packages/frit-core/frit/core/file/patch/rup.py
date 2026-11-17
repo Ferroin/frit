@@ -9,24 +9,20 @@ System-codepage text uses lossless Latin-1; UTF-8 is decoded strictly.
 Entry names are metadata and MUST NOT be interpreted as filesystem paths.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base',
-    'frit.core.file.patch.rup_rom', 'frit.core.file.tempfile', 'frit.core.types.format',
-    'frit.core.util', 'hashlib', 'io', 'pathlib', 'typing',
-)
-
 from dataclasses import dataclass, replace
-from hashlib import md5
-from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy from hashlib import md5
+lazy from io import BytesIO
+lazy from pathlib import Path
+
 from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, _Snapshot, check_limit, read_at
-from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .rup_rom import ROMImage, normalize
-from ..tempfile import SpooledCompressedTempFile
-from ...types.format import FormatMatch
-from ...util import file_size, read_exact, write_all
+
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from .rup_rom import ROMImage, normalize
+lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from typing import Final, Self

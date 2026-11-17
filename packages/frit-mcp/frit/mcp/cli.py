@@ -3,27 +3,17 @@
 
 '''Command-line interface for the frit MCP server frontend.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.config',
-    'frit.mcp.server',
-    'logging.config',
-    'pathlib',
-    'sys',
-    'typing',
-)
-
-import logging.config
-import sys
-
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+lazy import logging.config
+lazy import sys
+
 import click
 
-from frit.config import ConfigError, MCPConfig, load_config
+lazy from frit.config import ConfigError, MCPConfig, load_config
 
-from .server import create_server
+lazy from .server import create_server
 
 if TYPE_CHECKING:
     from typing import Final

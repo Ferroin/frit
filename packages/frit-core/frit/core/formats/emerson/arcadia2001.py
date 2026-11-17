@@ -7,15 +7,6 @@
    Files failing the heuristic remain extension matches.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING

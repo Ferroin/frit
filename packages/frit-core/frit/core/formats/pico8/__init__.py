@@ -3,10 +3,6 @@
 
 '''Format classes for PICO-8 ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .pico8 import PICO8, PICO8PNG, PICO8ROM, PICO8PNGHeader, PICO8Text, PICO8TextHeader

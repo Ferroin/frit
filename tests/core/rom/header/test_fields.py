@@ -3,21 +3,11 @@
 
 '''Regression tests for runtime availability of declared public exports.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.header.fields',
-    'frit.core.struct',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
+lazy import frit.core.rom.header.fields as export_module
 
-import frit.core.rom.header.fields as export_module
-
-from frit.core.rom.header.fields import HeaderFields
-from frit.core.struct import Field, FieldType, Structure
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.rom.header.fields import HeaderFields
+lazy from frit.core.struct import Field, FieldType, Structure
 
 
 def test_declared_exports() -> None:

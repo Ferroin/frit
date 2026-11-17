@@ -3,24 +3,13 @@
 
 '''Container information commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.container.util',
-    'frit.cli.util',
-    'pathlib',
-    'typing',
-)
-
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import click
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
-from ..util import emit_output
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from ..util import emit_output
 
 
 @click.command()

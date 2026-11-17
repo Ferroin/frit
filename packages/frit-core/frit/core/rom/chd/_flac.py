@@ -16,25 +16,17 @@
    hunk end, for decoders that cannot report how much input they consumed.
 '''
 
-__lazy_modules__: Final = (
-    'array',
-    'dataclasses',
-    'functools',
-    'frit.core.rom.chd._bitstream',
-    'struct',
-    'sys',
-    'typing',
-)
-
 import functools
 import struct
-import sys
 
-from array import array
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ._bitstream import BitReader
+lazy import sys
+
+lazy from array import array
+
+lazy from ._bitstream import BitReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

@@ -8,25 +8,22 @@ xdelta3 fixtures additionally exercise its application header, checksum,
 and persistent LZMA secondary streams. Fixtures were produced by xdelta3 3.2.2.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base', 'frit.core.file.patch.vcdiff',
-    'frit.core.types.format', 'hashlib', 'io', 'json', 'pytest', 'typing', 'zlib',
-)
-
-import json
-import zlib
-
 from hashlib import shake_256
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
+
+lazy import json
+lazy import zlib
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.file.patch.base import PatchLimits
-from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.core.file.patch.vcdiff import VCDIFFPatch
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

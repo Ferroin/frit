@@ -9,31 +9,20 @@
    parent references are in units of the header's unit size.
 '''
 
-__lazy_modules__: Final = (
-    'binascii',
-    'compression',
-    'frit.core.rom.chd._native',
-    'frit.core.rom.chd.file',
-    'io',
-    'pytest',
-    'struct',
-    'tests.core.rom.chd.builder',
-    'typing',
-    'zlib',
-)
-
-import struct
-import zlib
-
-from binascii import crc_hqx
-from compression import zstd
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import struct
+lazy import zlib
+
+lazy from binascii import crc_hqx
+lazy from compression import zstd
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.chd._native import NativeHunks
 from frit.core.rom.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CHDLogicalFile, ChecksumType, HunkStorage, read_header
+
+lazy from frit.core.rom.chd._native import NativeHunks
 
 from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain
 

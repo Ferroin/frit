@@ -3,41 +3,25 @@
 
 '''CD-based generic optical media formats.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.formats.media._common',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.codec',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.fs.udf',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'pathlib',
-    'typing',
-)
-
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+lazy from pathlib import Path
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.chd.cd import CHDCD
-from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
-from ...rom.chd.content import open_chd
 from ...rom.cue import CUETrackType
-from ...rom.fs.iso9660 import ISO9660Image
-from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
 from ...rom.optical import (CHD_MAGIC, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.chd.cd import CHDCD
+lazy from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.fs.udf import UDFImage
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

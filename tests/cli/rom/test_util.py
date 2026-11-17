@@ -3,40 +3,27 @@
 
 '''Tests for frit.cli.rom.util.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.rom.util',
-    'frit.cli.util',
-    'frit.core.file.patch.ips',
-    'frit.core.registry',
-    'frit.core.rom.exceptions',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'tests.helpers',
-    'types',
-    'typing',
-    'zipfile',
-)
-
-from io import BytesIO
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
 
-import click
+lazy from io import BytesIO
+lazy from types import SimpleNamespace
+lazy from zipfile import ZipFile
+
 import pytest
 
-import frit.cli.rom.util as util_module
+lazy import click
 
-from frit.cli.rom.util import get_rom
 from frit.cli.util import ExitStatus
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.exceptions import ROMTooSmall
-from frit.core.types.format import FormatMatch
 
-from ...helpers import undetectable_archive
+lazy import frit.cli.rom.util as util_module
+
+lazy from frit.cli.rom.util import get_rom
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
+
+lazy from ...helpers import undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable

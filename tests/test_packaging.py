@@ -3,19 +3,12 @@
 
 '''Tests for consistency of the packaging metadata of the frit distributions.'''
 
-__lazy_modules__: Final = (
-    'frit.core.version',
-    'pathlib',
-    'tomllib',
-    'typing',
-)
-
-import tomllib
-
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from frit.core.version import VERSION
+lazy import tomllib
+
+lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
     from typing import Any, Final

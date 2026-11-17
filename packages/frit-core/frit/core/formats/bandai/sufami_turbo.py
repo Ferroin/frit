@@ -9,21 +9,6 @@
    BIOS ROMs and combined BIOS/game images are not mini-cartridge dumps.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.formats.nintendo.snes',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.util',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING, cast
@@ -37,7 +22,8 @@ from ...rom.hash import LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_decode
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...util import file_size
+
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from typing import Final

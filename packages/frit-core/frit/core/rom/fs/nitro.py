@@ -15,12 +15,6 @@
    `ROMFSFile` and `ROMFSImage`.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream

@@ -7,11 +7,6 @@
    RetroAchievements' rcheevos library, which are also the system IDs used by
    the RetroAchievements web API.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from frit.core.formats._platform import Platform

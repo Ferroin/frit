@@ -16,42 +16,27 @@
    lack them.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'pathlib',
-    're',
-    'struct',
-    'typing',
-)
-
-import hashlib
 import re
 import struct
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+lazy import hashlib
+
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.cue import CUETrackType
-from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 from ...rom.hash import DeferredHash
 from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
                             OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import open_file
+lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

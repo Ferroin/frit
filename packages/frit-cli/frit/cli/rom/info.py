@@ -3,18 +3,6 @@
 
 '''ROM information commands for frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.container.util',
-    'frit.cli.patch.util',
-    'frit.cli.rom.util',
-    'frit.cli.util',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path

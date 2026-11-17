@@ -18,21 +18,14 @@
    as invalid flag values, and `zip` is the default instead. See
    frit.core.file.container._torrentzip for their details.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container._torrentzip',
-    'frit.core.file.node',
-    'frit.core.util',
-    'typing',
-    'zipfile',
-)
+from typing import TYPE_CHECKING, ClassVar, Self, cast
 
-import zipfile
+lazy import zipfile
 
-from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
-
-from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 from ..node import CreateFlag, WritableArchive
-from ...util import copy_file_data
+
+lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
+lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

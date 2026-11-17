@@ -28,42 +28,18 @@
 
    This does not apply to 64DD disk images, which are always native (big endian).'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.convert',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.rom.magnetic',
-    'frit.core.struct',
-    'frit.core.types.cache',
-    'frit.core.types.format',
-    'hashlib',
-    'logging',
-    'os',
-    're',
-    'struct',
-    'typing',
-    'zlib',
-)
-
-import hashlib
 import logging
-import os
 import re
-import struct
-import zlib
 
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, cast
 
+lazy import hashlib
+lazy import os
+lazy import struct
+lazy import zlib
+
 from .._platform import Platform
-from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
@@ -72,9 +48,11 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...struct import CompoundData, byte_order_transform
 from ...types.cache import Cache
-from ...types.format import FormatMatch
+
+lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ...struct import CompoundData, byte_order_transform
+lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

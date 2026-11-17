@@ -3,44 +3,27 @@
 
 '''Tests for frit.core.file.patch'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.file.patch',
-    'frit.core.file.patch.bps',
-    'frit.core.file.patch.bsdiff',
-    'frit.core.file.patch.ips',
-    'frit.core.file.patch.ppf',
-    'frit.core.file.patch.rup',
-    'frit.core.file.patch.ups',
-    'frit.core.file.patch.vcdiff',
-    'frit.core.file.patch.xdelta1',
-    'gzip',
-    'io',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-
-from io import BytesIO
 from typing import TYPE_CHECKING, Final, cast
-from zipfile import ZipFile
+
+lazy import gzip
+
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.file.patch as export_module
+lazy import frit.core.file.patch as export_module
 
-from frit.core.file import open_file
-from frit.core.file.patch import autopatch_candidates, get_autopatches, load_patch
-from frit.core.file.patch.bps import BPSPatch
-from frit.core.file.patch.bsdiff import BSDiffPatch
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.file.patch.ppf import PPFPatch
-from frit.core.file.patch.rup import RUPPatch
-from frit.core.file.patch.ups import UPSPatch
-from frit.core.file.patch.vcdiff import VCDIFFPatch
-from frit.core.file.patch.xdelta1 import XDelta1Patch
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch import autopatch_candidates, get_autopatches, load_patch
+lazy from frit.core.file.patch.bps import BPSPatch
+lazy from frit.core.file.patch.bsdiff import BSDiffPatch
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.file.patch.ppf import PPFPatch
+lazy from frit.core.file.patch.rup import RUPPatch
+lazy from frit.core.file.patch.ups import UPSPatch
+lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
+lazy from frit.core.file.patch.xdelta1 import XDelta1Patch
 
 if TYPE_CHECKING:
     from pathlib import Path

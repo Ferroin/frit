@@ -3,10 +3,6 @@
 
 '''Format classes for Microsoft ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .msx import MSXCartridge, MSXCartridgeHeader, MSXCassette, MSXCassetteHeader, MSXDisk, MSXHardDisk

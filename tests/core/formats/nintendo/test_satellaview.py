@@ -9,23 +9,15 @@
    Synthetic data is used because no suitably licensed homebrew pack is known.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nintendo.satellaview',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.nintendo.satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.nintendo.satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _pack(offset: int, copier: bool = False) -> bytes:

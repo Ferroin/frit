@@ -3,27 +3,19 @@
 
 '''Thread-safe LRU caches and per-key locks for guarding cache entry construction.'''
 
-__lazy_modules__: Final = (
-    'collections',
-    'collections.abc',
-    'contextlib',
-    'frit.core.types.frozen',
-    'threading',
-    'typing',
-)
-
 import contextlib
 
-from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
-from threading import Condition, Lock, RLock, get_ident
 from typing import TYPE_CHECKING, cast
 
-from .frozen import deepfreeze
+lazy from collections import OrderedDict
+lazy from threading import Condition, Lock, RLock, get_ident
+
+lazy from .frozen import deepfreeze
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from typing import Any, Final, Self
+    from typing import Any, Self
 
 
 class KeyedLock[K]:

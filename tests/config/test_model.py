@@ -3,28 +3,15 @@
 
 '''Tests for the configuration models.'''
 
-__lazy_modules__: Final = (
-    'frit.config.model',
-    'pathlib',
-    'pydantic',
-    'pytest',
-    'sys',
-    'typing',
-)
+lazy import sys
 
-import sys
-
-from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 
-from pydantic import ValidationError
+lazy from pydantic import ValidationError
 
-from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig
 
 
 def test_defaults() -> None:

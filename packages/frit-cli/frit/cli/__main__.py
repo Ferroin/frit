@@ -3,17 +3,12 @@
 
 '''frit CLI interface entry point.'''
 
-__lazy_modules__: Final = (
-    'frit.cli',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from . import core
+lazy from . import core
 
 if TYPE_CHECKING:
-    from typing import Any, Final
+    from typing import Any
 
 
 def main() -> Any:

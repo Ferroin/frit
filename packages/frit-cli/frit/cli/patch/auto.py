@@ -3,20 +3,6 @@
 
 '''Autopatching commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.container.util',
-    'frit.cli.patch.util',
-    'frit.cli.util',
-    'frit.core.file.patch',
-    'frit.core.file.tempfile',
-    'frit.core.util',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -24,14 +10,15 @@ from typing import TYPE_CHECKING, Final, cast
 
 import click
 
-from frit.core.file.patch import apply_autopatches, get_autopatches
-from frit.core.file.tempfile import SpooledCompressedTempFile
-from frit.core.util import copy_file_data
+lazy from frit.core.file.patch import apply_autopatches, get_autopatches
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy from frit.core.util import copy_file_data
 
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message, new_output
+
+lazy from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message, new_output
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile

@@ -3,24 +3,20 @@
 
 '''Regression tests for patch application output safety.'''
 
-__lazy_modules__: Final = (
-    'click.testing', 'frit.cli.patch.apply', 'frit.core.file.patch', 'pytest', 'types', 'typing',
-)
-
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
+
+lazy from types import SimpleNamespace
 
 import pytest
 
-from click.testing import CliRunner
-
-import frit.cli.patch.apply as apply_module
+lazy from click.testing import CliRunner
 
 from frit.core.file.patch import ApplyFailed, InvalidSource
 
+lazy import frit.cli.patch.apply as apply_module
+
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.core.types.file import ROBinary, RWBinaryFile
 

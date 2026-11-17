@@ -3,40 +3,26 @@
 
 '''Tests for the DAT matching command.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.core',
-    'frit.cli.dat.match',
-    'frit.cli.util',
-    'frit.core.file.patch.ips',
-    'json',
-    'os',
-    'pytest',
-    'typing',
-    'yaml',
-    'zipfile',
-)
-
 import json
-import os
-import zipfile
 
 from typing import TYPE_CHECKING
+
+lazy import os
+lazy import zipfile
 
 import pytest
 import yaml
 
-from click.testing import CliRunner
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.cli.dat.match import match
-from frit.cli.util import ExitStatus
-from frit.core.file.patch.ips import IPSPatch
+lazy from frit.cli.core import CLI
+lazy from frit.cli.dat.match import match
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.file.patch.ips import IPSPatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
 
 def test_match_file(dat_file: Path, sample_rom: Path) -> None:

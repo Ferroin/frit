@@ -7,22 +7,13 @@
    Expected digests are computed independently with the standard library.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.hash',
-    'hashlib',
-    'io',
-    'pytest',
-    're',
-    'typing',
-    'zlib',
-)
-
-import hashlib
 import re
-import zlib
 
 from io import BytesIO
-from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Self, cast
+
+lazy import hashlib
+lazy import zlib
 
 import pytest
 

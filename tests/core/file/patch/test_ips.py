@@ -3,31 +3,21 @@
 
 '''Tests for frit.core.file.patch.ips'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.bps',
-    'frit.core.types.format',
-    'frit.core.file',
-    'frit.core.file.patch.ips',
-    'frit.core.file.patch.exceptions',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING, Final, cast
+
+lazy from io import BytesIO
 
 import pytest
 
-import frit.core.file.patch.ips as ips_module
-
-from frit.core.file import open_file
 from frit.core.file.patch.base import PatchLimits
-from frit.core.file.patch.bps import BPSPatch
 from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from frit.core.file.patch.ips import IPSPatch, IPSRecord, IPSRLERecord, _avoid_eof_marker, _select_variant
-from frit.core.types.format import FormatMatch
+
+lazy import frit.core.file.patch.ips as ips_module
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.bps import BPSPatch
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

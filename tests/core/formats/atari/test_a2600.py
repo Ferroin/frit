@@ -7,23 +7,15 @@
    the bank switching hotspots documented in Kevin Horton's "Cart
    Information" (bankswitching) notes for the Atari 2600.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.atari.a2600',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.atari.a2600 import Atari2600
-from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.atari.a2600 import Atari2600
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

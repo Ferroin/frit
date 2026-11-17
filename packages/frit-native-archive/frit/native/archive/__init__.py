@@ -14,14 +14,9 @@
    vendored copies and linked directly into the extension module; copies
    provided by the system are not used.'''
 
-__lazy_modules__: Final = (
-    'frit.native.archive._archive',
-    'typing',
-)
+lazy from typing import Final
 
-from typing import Final
-
-from ._archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
+lazy from ._archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
 
 __all__: Final = (
     'FILTERS',

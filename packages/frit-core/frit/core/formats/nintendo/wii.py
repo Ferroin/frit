@@ -3,50 +3,31 @@
 
 '''Format classes for Nintendo Wii Optical Disc images.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'cryptography.hazmat.primitives.ciphers',
-    'dataclasses',
-    'enum',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.formats.nintendo.gamecube',
-    'frit.core.rom.base',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.rom.rvz',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pathlib',
-    'struct',
-    'typing',
-)
-
-import hashlib
 import io
 import struct
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum, unique
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+lazy import hashlib
 
-from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from collections.abc import Mapping
+lazy from pathlib import Path
+
+lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
 from .._platform import Platform
-from ...file import open_file
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import DeferredHash, RARequiresEncryptionKey
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZError, RVZFile
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from ...file import open_file
+lazy from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZError, RVZFile
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

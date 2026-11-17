@@ -3,22 +3,15 @@
 
 '''Custom Click command group class for lazy loading of subcommands.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._help',
-    'functools',
-    'importlib',
-    'typing',
-)
-
 import functools
-import importlib
 
-from typing import TYPE_CHECKING, Concatenate, Final, ParamSpec, Self, TypeVar
+from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar
+
+lazy import importlib
 
 import click
 
-from ._help import HelpCommand, HelpTopic
+lazy from ._help import HelpCommand, HelpTopic
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence

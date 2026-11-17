@@ -10,25 +10,18 @@
    Accepting out-of-order tracks and sorting them is an explicit API relaxation.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.base import ROMPart
-from frit.core.rom.cue import CUESheet, CUETrack, CUETrackType
+lazy from frit.core.rom.base import ROMPart
+lazy from frit.core.rom.cue import CUESheet, CUETrack, CUETrackType
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final, Self
+    from typing import Self
 
     from frit.core.types.file import ROBinary
 

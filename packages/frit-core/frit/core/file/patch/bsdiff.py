@@ -7,23 +7,20 @@ Wire layout and out-of-range source semantics: https://www.daemonology.net/bsdif
 BSDIFF40 has no source size or checksum; verify() cannot confirm contents.
 '''
 
-__lazy_modules__: Final = (
-    'bz2', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base',
-    'frit.core.types.format', 'frit.core.util', 'pathlib', 'typing',
-)
-
-import bz2
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import bz2
+
+lazy from pathlib import Path
+
 from .base import Patch, Reader, check_limit, read_at
-from .exceptions import InvalidPatch
-from ...types.format import FormatMatch
-from ...util import file_size, read_exact, write_all
+
+lazy from .exceptions import InvalidPatch
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Self
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile

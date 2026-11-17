@@ -3,34 +3,18 @@
 
 '''Tests for frit.cli.container.util.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.container.util',
-    'frit.cli.util',
-    'frit.core.file.container',
-    'frit.core.file.container.gzip',
-    'frit.core.file.container.zip',
-    'frit.core.types.format',
-    'pathlib',
-    'pytest',
-    'typing',
-)
+lazy from pathlib import Path
 
-from pathlib import Path
-from typing import TYPE_CHECKING
-
-import click
 import pytest
 
-from frit.cli.container.util import get_container
-from frit.cli.util import ExitStatus
-from frit.core.file.container import REGISTRY
-from frit.core.file.container.gzip import GZip
-from frit.core.file.container.zip import Zip
-from frit.core.types.format import FormatMatch
+lazy import click
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.cli.container.util import get_container
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.file.container import REGISTRY
+lazy from frit.core.file.container.gzip import GZip
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.types.format import FormatMatch
 
 
 @pytest.mark.parametrize('fmt', (None, 'zip'))

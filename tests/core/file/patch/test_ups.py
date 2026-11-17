@@ -3,34 +3,23 @@
 
 '''Tests for frit.core.file.patch.ups'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.bps',
-    'frit.core.file.patch.exceptions',
-    'frit.core.types.format',
-    'frit.core.file',
-    'frit.core.file.patch.ups',
-    'io',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import zlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING, Final, cast
+
+lazy import zlib
+
+lazy from io import BytesIO
 
 import pytest
 
-import frit.core.file.patch.ups as ups_module
-
-from frit.core.file import open_file
 from frit.core.file.patch.base import PatchLimits
-from frit.core.file.patch.bps import BPSPatch
-from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from frit.core.file.patch.ups import UPSPatch
-from frit.core.types.format import FormatMatch
+
+lazy import frit.core.file.patch.ups as ups_module
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.bps import BPSPatch
+lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.ups import UPSPatch
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

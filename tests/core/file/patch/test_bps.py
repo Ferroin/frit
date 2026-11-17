@@ -3,32 +3,20 @@
 
 '''Tests for frit.core.file.patch.bps'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.bps',
-    'frit.core.file',
-    'frit.core.file.patch.exceptions',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'typing',
-    'zlib',
-)
-
-import zlib
-
 from hashlib import shake_256
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
 
+lazy import zlib
+
 import pytest
 
-from frit.core.file import open_file
 from frit.core.file.patch.base import PatchLimits
 from frit.core.file.patch.bps import BPSAction, BPSActionID, BPSPatch
-from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable

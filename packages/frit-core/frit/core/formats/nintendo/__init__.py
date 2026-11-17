@@ -3,10 +3,6 @@
 
 '''Format classes for Nintendo ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .ds import (DSiEnhancedHeader, DSiEnhancedSuperCardHeader, DSiHeader, DSiSuperCardHeader, NDSHeader, NDSSuperCardHeader, NintendoDS,

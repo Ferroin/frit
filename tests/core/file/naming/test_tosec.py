@@ -7,17 +7,11 @@
    https://www.tosecdev.org/tosec-naming-convention
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming.tosec',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.file.naming.tosec import TOSECInfo
+lazy from frit.core.file.naming.tosec import TOSECInfo
 
 if TYPE_CHECKING:
     from typing import Final

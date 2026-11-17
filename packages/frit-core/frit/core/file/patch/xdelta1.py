@@ -8,24 +8,20 @@ libedsio/default.c at https://github.com/jmacd/xdelta/tree/main/xdelta1.
 The compatibility decoder accepts the 1.0, 1.0.4, and 1.1/1.2 encodings.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses', 'frit.core.file.patch.base', 'frit.core.file.patch.exceptions',
-    'frit.core.file.tempfile', 'frit.core.types.format', 'frit.core.util',
-    'hashlib', 'pathlib', 'typing', 'zlib',
-)
-
-import zlib
-
 from dataclasses import dataclass
-from hashlib import md5
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import zlib
+
+lazy from hashlib import md5
+lazy from pathlib import Path
+
 from .base import Patch, Reader, check_limit, read_at
-from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from ..tempfile import SpooledCompressedTempFile
-from ...types.format import FormatMatch
-from ...util import copy_file_data, file_size, write_all
+
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...types.format import FormatMatch
+lazy from ...util import copy_file_data, file_size, write_all
 
 if TYPE_CHECKING:
     from typing import Final, Self

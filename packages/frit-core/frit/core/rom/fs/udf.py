@@ -11,26 +11,19 @@
    raise NotImplementedError. Cooked sectors are required, without raw CD framing.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.fs._timestamps',
-    'binascii',
-    'dataclasses',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-)
-
-from binascii import crc_hqx
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+lazy from binascii import crc_hqx
+
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ._timestamps import udf_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
+
+lazy from ._timestamps import udf_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
-    from typing import ClassVar, Final, Self
+    from typing import ClassVar, Self
 
     from ...types.file import ROBinary
 

@@ -3,32 +3,21 @@
 
 '''Tests for BD-Video disc image formats.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.media',
-    'frit.core.registry',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'pytest',
-    'tests.core.formats.media._builder',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.formats.media import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.optical import OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
 
-from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
+lazy from frit.core.file import open_file
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+
+lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _write_bd(tmp_path: Path, kind: str, data: bytes) -> Path:

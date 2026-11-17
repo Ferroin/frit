@@ -47,7 +47,7 @@ links to `native/AGENTS.md`.
 - The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
   - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public interface MUST instead
     be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub MUST be kept in sync with the implementation;
-  - `__lazy_modules__`, `Final`, and `__slots__` do not apply to `.pyx` and `.pxd` files; `cdef class` types MUST NOT allow instance
+  - explicit lazy imports, `Final`, and `__slots__` do not apply to `.pyx` and `.pxd` files; `cdef class` types MUST NOT allow instance
     dictionaries;
   - compile-time constants MUST be all-caps, with a leading underscore when nonpublic.
 - Extension modules MUST be private (`_name.pyx`) and re-exported from the `__init__.py` of their package, which is ordinary Python code.

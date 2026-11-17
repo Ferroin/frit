@@ -3,29 +3,20 @@
 
 '''Tests for ROM information commands.'''
 
-__lazy_modules__: Final = (
-    'click.testing',
-    'frit.cli.rom.info',
-    'frit.cli.util',
-    'frit.core.formats.nintendo.nes',
-    'pytest',
-    'types',
-    'typing',
-    'yaml',
-)
-
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+lazy from types import SimpleNamespace
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.rom.info as info_module
+lazy from click.testing import CliRunner
 
-from frit.cli.util import ExitStatus
-from frit.core.formats.nintendo.nes import iNES
+lazy import frit.cli.rom.info as info_module
+
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.formats.nintendo.nes import iNES
 
 if TYPE_CHECKING:
     from collections.abc import Callable

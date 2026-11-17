@@ -15,21 +15,14 @@
    https://github.com/RetroAchievements/rcheevos/blob/master/src/rhash/hash.c
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.tic80',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.tic80 import TIC80
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.tic80 import TIC80
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

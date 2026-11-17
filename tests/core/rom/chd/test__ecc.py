@@ -10,22 +10,15 @@
    Description CD-ROM XA), unlike Mode 1 parity, which covers the header.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._ecc',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.file',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from frit.core.rom.chd._ecc import SYNC, regenerate, regenerate_many
-from frit.core.rom.chd.cd import CHDCD
-from frit.core.rom.chd.file import CHDFile
+lazy from frit.core.rom.chd._ecc import SYNC, regenerate, regenerate_many
+lazy from frit.core.rom.chd.cd import CHDCD
+lazy from frit.core.rom.chd.file import CHDFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import BinaryIO, Final
+    from typing import BinaryIO
 
 
 def test_zero_sector() -> None:

@@ -3,21 +3,14 @@
 
 '''Tests for the magnetic-media ROM base class and its format metadata.'''
 
-__lazy_modules__: Final = (
-    'frit.core.registry',
-    'frit.core.rom.hash',
-    'frit.core.rom.magnetic',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

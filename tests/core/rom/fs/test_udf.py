@@ -11,25 +11,16 @@
    fixtures supplement controlled cases for metadata, sparse files, and corruption.
 '''
 
-__lazy_modules__: Final = (
-    'binascii',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.udf',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from binascii import crc_hqx
-from io import BytesIO
 from typing import TYPE_CHECKING, Final
+
+lazy from binascii import crc_hqx
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.fs._filesystem import _Extent
-from frit.core.rom.fs.udf import UDFDirectory, UDFFile, UDFImage, _slice
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.fs._filesystem import _Extent
+lazy from frit.core.rom.fs.udf import UDFDirectory, UDFFile, UDFImage, _slice
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -21,20 +21,13 @@
    the `libretro` extra of frit-dat. This module cannot be imported without
    it, so the format is only defined and registered when it is installed.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.format',
-    'frit.dat.base',
-    'frit.dat.types',
-    'importlib',
-    'typing',
-)
-
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 
-from frit.core.types.format import InvalidFormat
 from frit.dat.base import FileDatabase
-from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
+
+lazy from frit.core.types.format import InvalidFormat
+lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

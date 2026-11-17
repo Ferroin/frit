@@ -3,29 +3,25 @@
 
 '''Tests for patch format information commands.'''
 
-__lazy_modules__: Final = (
-    'click.testing', 'errno', 'frit.cli.core', 'frit.cli.patch.format', 'frit.cli.util', 'frit.core.file.patch', 'pytest', 'typing', 'yaml',
-)
-
-import errno
-
 from typing import TYPE_CHECKING
 
+lazy import errno
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import yaml
 
-import frit.cli.patch.format as format_module
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.cli.patch.format import FORMAT_CMD, detect, format_info
-from frit.cli.util import ExitStatus
-from frit.core.file.patch import REGISTRY
+lazy import frit.cli.patch.format as format_module
+
+lazy from frit.cli.core import CLI
+lazy from frit.cli.patch.format import FORMAT_CMD, detect, format_info
+lazy from frit.cli.util import ExitStatus
+lazy from frit.core.file.patch import REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 @pytest.mark.parametrize('fmt, flags', (

@@ -18,16 +18,9 @@
      if only one of these tags is present, and this behavior favors the more common case in the databases (the
      presence of an ‘Additional’ tag but not a ‘Special’ tag).'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming._base',
-    'pycountry',
-    're',
-    'typing',
-)
-
 import re
 
-from typing import Final, Self, cast
+lazy from typing import Final, Self, cast
 
 import pycountry
 

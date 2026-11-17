@@ -3,34 +3,21 @@
 
 '''ROM format classes for Atari Jaguar CD disc images.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.chd.cd',
-    'frit.core.rom.chd.content',
-    'frit.core.rom.cue',
-    'frit.core.rom.hash',
-    'frit.core.rom.optical',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'pathlib',
-    'typing',
-)
-
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy from pathlib import Path
+
 from .._platform import Platform
-from ...file import FileObjectInfo, open_file
 from ...rom.base import CompoundROMFormat, ROMPart
-from ...rom.chd.cd import CHDCD
-from ...rom.chd.content import open_chd
-from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import DiscSource, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue
-from ...types.exceptions import FRITException
-from ...types.format import FormatMatch, InvalidFormat
+
+lazy from ...file import FileObjectInfo, open_file
+lazy from ...rom.chd.cd import CHDCD
+lazy from ...rom.chd.content import open_chd
+lazy from ...rom.cue import CUETrackType
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

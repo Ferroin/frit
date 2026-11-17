@@ -3,25 +3,11 @@
 
 '''Elektor TV Games Computer programs with a five-byte TVC header.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.format',
-    'frit.core.util',
-    'pathlib',
-    're',
-    'typing',
-)
-
 import re
 
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -30,11 +16,12 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...types.format import FormatMatch
-from ...util import file_size, has_extension
+
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, has_extension
 
 if TYPE_CHECKING:
-    from typing import Any, Final
+    from typing import Any
 
     from ...file import FileObjectInfo
     from ...rom.header.core import BaseHeader

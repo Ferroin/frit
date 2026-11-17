@@ -8,41 +8,25 @@
    detect_system() in tasks/task_database_cue.c. All ROM bytes are synthetic (see psp_builder.py).
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sony',
-    'frit.core.formats.sony.psp',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.chd._native',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'struct',
-    'tests.core.formats.sony.psp_builder',
-    'typing',
-    'zipfile',
-)
-
-import hashlib
-import struct
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import struct
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPDisc, psp
-from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM
-from frit.core.rom.chd._native import NativeHunks
-from frit.core.rom.fs.iso9660 import ISO9660File
-from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM
+lazy from frit.core.rom.chd._native import NativeHunks
+lazy from frit.core.rom.fs.iso9660 import ISO9660File
+lazy from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 from .psp_builder import EXECUTABLE, SFO_ENTRIES, chd, image, sfo
 

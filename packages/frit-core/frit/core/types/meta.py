@@ -11,21 +11,15 @@
       created by simply defining the metadata.
    3. Creation of combined classes that fit both of these criteria.'''
 
-__lazy_modules__: Final = (
-    'collections.abc',
-    'dataclasses',
-    'frit.core.types.info',
-    'typing',
-)
-
-from collections.abc import Sized
 from dataclasses import MISSING, dataclass, fields
 from typing import TYPE_CHECKING
+
+lazy from collections.abc import Sized
 
 from .info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
-    from typing import Any, ClassVar, Final, Self
+    from typing import Any, ClassVar, Self
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

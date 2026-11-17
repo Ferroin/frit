@@ -3,35 +3,22 @@
 
 '''Support code for PPF (PlayStation Patch File) 1.0, 2.0, and 3.0 patches.'''
 
-__lazy_modules__: Final = (
-    'bisect',
-    'dataclasses',
-    'enum',
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions',
-    'frit.core.file.patch.util',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
-from bisect import bisect_left
 from dataclasses import dataclass
 from enum import IntEnum
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
+lazy from bisect import bisect_left
+lazy from pathlib import Path
+
 from .base import Patch, Payload, Reader, check_limit, read_at
-from .exceptions import InvalidPatch, InvalidSource
-from .util import range_overlap
-from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import copy_file_data, file_size, write_all
+
+lazy from .exceptions import InvalidPatch, InvalidSource
+lazy from .util import range_overlap
+lazy from ...types.format import FormatMatch
+lazy from ...util import copy_file_data, file_size, write_all
 
 if TYPE_CHECKING:
     from .. import FileObjectInfo

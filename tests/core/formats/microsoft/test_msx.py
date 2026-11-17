@@ -7,36 +7,23 @@
    heuristic without an authoritative description; its tie-breaking order is tested
    against the implementation.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats',
-    'frit.core.formats.microsoft.msx',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.fat',
-    'frit.core.rom.magnetic',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'tests.core.formats.microsoft.helpers',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats import REGISTRY
-from frit.core.formats.microsoft.msx import MSXCartridge, MSXCassette, MSXDisk, MSXHardDisk, guess_mapper, partitions
-from frit.core.rom.base import ROMFile, ROMMedia
-from frit.core.rom.fs.fat import FATImage
-from frit.core.rom.magnetic import MagneticMedia
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.microsoft.msx import MSXCartridge, MSXCassette, MSXDisk, MSXHardDisk, guess_mapper, partitions
+lazy from frit.core.rom.base import ROMFile, ROMMedia
+lazy from frit.core.rom.fs.fat import FATImage
+lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.types.format import FormatMatch
 
-from .helpers import SECTOR, Volume, cartridge, cas_file, dir_entry, floppy, mbr
+lazy from .helpers import SECTOR, Volume, cartridge, cas_file, dir_entry, floppy, mbr
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.core.types.info import InfoProp
 

@@ -3,22 +3,16 @@
 
 '''Shared fixtures for CHD tests.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.chd._native',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.chd._native import NativeHunks
+lazy from frit.core.rom.chd._native import NativeHunks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
-    from typing import BinaryIO, Final
+    from typing import BinaryIO
 
 
 @pytest.fixture(params=('python', 'libchdr'))

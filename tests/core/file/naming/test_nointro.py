@@ -7,17 +7,11 @@
    https://datomatic.no-intro.org/stuff/The%20Official%20No-Intro%20Convention%20(20071030).pdf
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming.nointro',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.file.naming.nointro import NoIntroInfo
+lazy from frit.core.file.naming.nointro import NoIntroInfo
 
 if TYPE_CHECKING:
     from typing import Final

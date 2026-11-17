@@ -3,10 +3,6 @@
 
 '''Format classes for WASM-4 ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .wasm4 import WASM4, WASM4Header

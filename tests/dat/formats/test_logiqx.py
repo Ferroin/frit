@@ -16,37 +16,24 @@
    No-Intro DAT schema (https://datomatic.no-intro.org/stuff/schema_nointro_datfile_v3.xsd),
    and the Redump `category` element of entries follows Redump DAT files.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.sega.sms',
-    'frit.core.types.format',
-    'frit.dat.formats.logiqx',
-    'frit.dat.match',
-    'frit.dat.types',
-    'gzip',
-    'hashlib',
-    'io',
-    'pytest',
-    'shutil',
-    'typing',
-    'zlib',
-)
-
-import gzip
-import hashlib
-import zlib
-
-from io import BytesIO
-from shutil import copyfile
 from typing import TYPE_CHECKING
+
+lazy import gzip
+lazy import hashlib
+lazy import zlib
+
+lazy from io import BytesIO
+lazy from shutil import copyfile
 
 import pytest
 
-from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch, InvalidFormat
-from frit.dat.formats.logiqx import LogiqxDAT, _elements
-from frit.dat.match import MatchKind
 from frit.dat.registry import DATABASE_REGISTRY
-from frit.dat.types import DumpStatus, ItemKind
+
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.formats.logiqx import LogiqxDAT, _elements
+lazy from frit.dat.match import MatchKind
+lazy from frit.dat.types import DumpStatus, ItemKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -18,11 +18,6 @@
    a whole hunk at once costs little more than regenerating one.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'typing',
-)
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

@@ -3,51 +3,32 @@
 
 '''Tests for node locking and archive paths.'''
 
-__lazy_modules__: Final = (
-    'concurrent.futures',
-    'frit.core.file',
-    'frit.core.file.container.seven_zip',
-    'frit.core.file.container.zip',
-    'frit.core.file.container.zstd',
-    'frit.core.file.node',
-    'frit.core.types.exceptions',
-    'frit.core.types.format',
-    'frit.native.archive',
-    'gzip',
-    'os',
-    'pytest',
-    'shutil',
-    'subprocess',
-    'sys',
-    'threading',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-import os
-import subprocess
-import sys
-
-from concurrent.futures import ThreadPoolExecutor
-from shutil import copyfile
-from threading import Event, Thread
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import gzip
+lazy import os
+lazy import subprocess
+lazy import sys
+
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from shutil import copyfile
+lazy from threading import Event, Thread
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.file.node as node_module
-
-from frit.core.file import open_file
 from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
-from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
-                                 CreateFlag, Directory, File, FileBase, Node, _node_lock, get_node)
-from frit.core.types.exceptions import InvalidPath
-from frit.core.types.format import FormatMatch
-from frit.native.archive import ArchiveReader
+
+lazy import frit.core.file.node as node_module
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
+                                      CreateFlag, Directory, File, FileBase, Node, _node_lock, get_node)
+lazy from frit.core.types.exceptions import InvalidPath
+lazy from frit.core.types.format import FormatMatch
+lazy from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -10,20 +10,12 @@
    from snapshot directories prepared from the API with prepare_dump(), which are
    loaded from their index files as frit.dat.formats.ra_json.RetroAchievementsSnapshot databases.'''
 
-__lazy_modules__: Final = (
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.consoles',
-    'frit.dat.retroachievements.database',
-    'frit.dat.retroachievements.snapshot',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-from .api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
-from .consoles import CONSOLE_IDS, console_id
-from .database import RetroAchievementsDatabase, RetroAchievementsLive
-from .snapshot import Snapshot, prepare_dump, read_snapshot, write_snapshot
+lazy from .api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
+lazy from .consoles import CONSOLE_IDS, console_id
+lazy from .database import RetroAchievementsDatabase, RetroAchievementsLive
+lazy from .snapshot import Snapshot, prepare_dump, read_snapshot, write_snapshot
 
 if TYPE_CHECKING:
     from typing import Final

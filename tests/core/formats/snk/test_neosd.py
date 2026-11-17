@@ -18,34 +18,23 @@
    Minimum payload size and rejection of unsupported versions are implementation policies.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.snk',
-    'frit.core.formats.snk.neosd',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'struct',
-    'typing',
-)
-
-import hashlib
-import struct
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import struct
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.snk import NeoGeoAESNeoSD, NeoSDHeader
-from frit.core.formats.snk.neosd import NeoSDRAHash
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.snk import NeoGeoAESNeoSD, NeoSDHeader
+lazy from frit.core.formats.snk.neosd import NeoSDRAHash
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _image(*, sizes: tuple[int, ...] = (1, 2, 3, 4, 5, 6)) -> bytes:

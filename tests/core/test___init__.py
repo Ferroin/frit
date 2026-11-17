@@ -3,29 +3,15 @@
 
 '''Tests for the minimum supported Python version.'''
 
-__lazy_modules__: Final = (
-    'frit.core',
-    'pathlib',
-    'pytest',
-    'runpy',
-    'subprocess',
-    'sys',
-    'typing',
-)
+lazy import subprocess
+lazy import sys
 
-import subprocess
-import sys
-
-from pathlib import Path
-from runpy import run_path
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
+lazy from runpy import run_path
 
 import pytest
 
-import frit.core as export_module
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy import frit.core as export_module
 
 
 @pytest.mark.parametrize('version', ((3, 13), (3, 14)))

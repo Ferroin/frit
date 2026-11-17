@@ -13,12 +13,7 @@
    The RAR plugin is preferred when both plugins match as it provides
    more comprehensive support for the format.'''
 
-__lazy_modules__: Final = (
-    'rarfile',
-    'typing',
-)
-
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 import rarfile
 

@@ -16,43 +16,27 @@
    in the tests from the synthetic system ID, following the algorithms above.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sega',
-    'frit.core.formats.sega.saturn',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'shutil',
-    'tests.core.formats.sega.conftest',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import shutil
-import zlib
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import shutil
+lazy import zlib
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
 from frit.core.formats.sega.saturn import (LibRetroSaturnSerial, RASaturnHash, libretro_serial,
                                            parse_device_information, parse_system_id, retroachievements_hash)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMFSFile, ROMPart
-from frit.core.rom.cue import CUETrack
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, SaturnSystemID, build_track, raw_sector, saturn_boot_sector
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
+lazy from frit.core.rom.cue import CUETrack
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable

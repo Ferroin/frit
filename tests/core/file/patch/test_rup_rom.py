@@ -10,28 +10,23 @@ homebrew images where available. Small synthetic containers cover UNIF,
 N64, and Lynx representations and malformed input, not commercial ROMs.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file.patch.exceptions', 'frit.core.file.patch.rup', 'frit.core.file.patch.rup_rom',
-    'io', 'pytest', 'tests.core.file.patch.helpers', 'typing', 'zlib',
-)
-
-import zlib
-
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
+
+lazy import zlib
+
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.file.patch.exceptions import InvalidSource
-from frit.core.file.patch.rup import RUPPatch
-from frit.core.file.patch.rup_rom import ROMImage, normalize
+lazy from frit.core.file.patch.exceptions import InvalidSource
+lazy from frit.core.file.patch.rup import RUPPatch
+lazy from frit.core.file.patch.rup_rom import ROMImage, normalize
 
-from .helpers import rup_entry as entry, rup_header as header
+lazy from .helpers import rup_entry as entry, rup_header as header
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.core.types.file import RWBinaryFile
 

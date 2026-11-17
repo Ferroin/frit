@@ -3,31 +3,19 @@
 
 '''Tests for frit.core.formats.atari.jaguar.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.atari',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'struct',
-    'typing',
-    'zlib',
-)
-
-import hashlib
-import struct
-import zlib
-
 from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import struct
+lazy import zlib
 
 import pytest
 
-from frit.core.formats.atari import (ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer,
-                                     JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.core.formats.atari import (ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer,
+                                          JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader)
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from pathlib import Path

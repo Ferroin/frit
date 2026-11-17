@@ -209,11 +209,11 @@ The repository is a uv workspace containing independently publishable distributi
     return types SHOULD remain generic or concrete.
 - Imports from a module MUST be under an `if TYPE_CHECKING:` guard when all of them are used only for type checking, and MUST all remain outside it
   in that file if any is used at runtime. The import of `TYPE_CHECKING` itself counts as a runtime import.
-- Runtime imports at module scope MUST be flagged as lazy using `__lazy_modules__`, except imports required to register formats,
-  containers, or patches. Registration imports MUST remain eager, including imports that transitively populate those registries.
-  `__lazy_modules__` MUST be a tuple of fully qualified module names, resolving relative imports and using the source module for
-  `from` imports. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because
-  Python does not support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST NOT be listed solely for typing.
+- Runtime imports at module scope MUST use explicit Python 3.15 lazy imports (`lazy import` or `lazy from ... import`), except imports used
+  immediately during module initialization and imports required to register formats, containers, or patches. Imports used by module-level
+  expressions, decorators, base classes, or runtime guards MUST remain eager. Registration imports MUST remain eager, including imports that
+  transitively populate those registries. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because
+  Python does not support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
 - Classes MUST use `__slots__` unless doing so would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when
   required by cached properties or another demonstrated runtime requirement; the reason MUST be documented.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a specific need for

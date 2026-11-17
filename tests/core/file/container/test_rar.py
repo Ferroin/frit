@@ -6,30 +6,21 @@
    Tool availability and rarfile are controlled to avoid requiring external
    RAR commands. These test the adapter contract, not RAR decoding.'''
 
-__lazy_modules__: Final = (
-    'importlib.util',
-    'io',
-    'pytest',
-    'rarfile',
-    'sys',
-    'typing',
-    'unittest.mock',
-)
-
-import sys
-
-from importlib.util import module_from_spec, spec_from_file_location
-from io import BytesIO
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+
+lazy import sys
+
+lazy from importlib.util import module_from_spec, spec_from_file_location
+lazy from io import BytesIO
+lazy from unittest.mock import Mock
 
 import pytest
-import rarfile
+
+lazy import rarfile
 
 if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
-    from typing import Final
 
 
 def load_backend(monkeypatch: pytest.MonkeyPatch, *, tools: bool) -> ModuleType:

@@ -28,23 +28,16 @@
    Both formats use the `.chf` extension, so the compound format selects between them by their file headers.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.fairchild',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'io',
-    'pytest',
-    'typing',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING
+
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.fairchild import FAIRCHILD_CHANNEL_F, ChannelF, Videocart, VideocartHeader
-from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -6,25 +6,18 @@
    https://www.chibiakumas.com/6809/vectrex.php
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.gce.vectrex',
-    'io',
-    'pytest',
-    'typing',
-    'yaml',
-)
-
-from io import BytesIO
 from typing import TYPE_CHECKING, Any, cast
 
-import pytest
-import yaml
+lazy from io import BytesIO
 
-from frit.core.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
+import pytest
+
+lazy import yaml
+
+lazy from frit.core.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from tests.core.formats.conftest import HeaderFactory
 

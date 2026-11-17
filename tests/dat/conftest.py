@@ -12,25 +12,15 @@
    preceding entry, where `hashes` is a `;`-separated list of `name=value`
    pairs and empty fields are missing values.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.format',
-    'frit.dat',
-    'frit.dat.base',
-    'frit.dat.registry',
-    'frit.dat.types',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.types.format import InvalidFormat
-from frit.dat import base, collection
-from frit.dat.base import FileDatabase
-from frit.dat.registry import DatabaseRegistry
-from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
+lazy from frit.core.types.format import InvalidFormat
+lazy from frit.dat import base, collection
+lazy from frit.dat.base import FileDatabase
+lazy from frit.dat.registry import DatabaseRegistry
+lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
 
 if TYPE_CHECKING:
     from typing import Final, Self

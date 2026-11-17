@@ -3,31 +3,22 @@
 
 '''Tests for frit.dat.collection, using the test database format from conftest.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.types.exceptions',
-    'frit.dat.collection',
-    'frit.dat.match',
-    'gzip',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
 
-import pytest
+lazy import gzip
 
-from frit.core.types.exceptions import FRITException
+lazy from zipfile import ZipFile
+
+lazy import pytest
+
 from frit.dat import collection
-from frit.dat.collection import DatabaseCollection, ScanError
-from frit.dat.match import MatchKind, MatchSubject
+
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.collection import DatabaseCollection, ScanError
+lazy from frit.dat.match import MatchKind, MatchSubject
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
     from frit.core.rom.base import ROM
     from frit.dat.base import FileDatabase

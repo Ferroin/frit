@@ -3,31 +3,20 @@
 
 '''ROM databases identifying games for RetroAchievements.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'dataclasses',
-    'frit.dat.base',
-    'frit.dat.collection',
-    'frit.dat.match',
-    'frit.dat.retroachievements.api',
-    'frit.dat.retroachievements.consoles',
-    'frit.dat.types',
-    'functools',
-    'typing',
-)
-
 from abc import abstractmethod
-from dataclasses import replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from frit.dat.base import ROMDatabase
-from frit.dat.collection import DatabaseCollection
-from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
-from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
+lazy from dataclasses import replace
 
-from .api import Console, Game, GameHash, RetroAchievementsClient
-from .consoles import CONSOLE_IDS, console_id
+from frit.dat.base import ROMDatabase
+from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
+
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
+
+lazy from .api import Console, Game, GameHash, RetroAchievementsClient
+lazy from .consoles import CONSOLE_IDS, console_id
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

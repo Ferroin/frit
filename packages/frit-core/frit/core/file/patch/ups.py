@@ -3,37 +3,24 @@
 
 '''Support code for UPS patches.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file.patch.base',
-    'frit.core.file.patch.exceptions',
-    'frit.core.file.patch.util',
-    'frit.core.struct',
-    'frit.core.types.format',
-    'frit.core.types.info',
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    'typing',
-    'zlib',
-)
-
 import logging
-import os
-import zlib
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
+lazy import os
+lazy import zlib
+
+lazy from pathlib import Path
+
 from .base import CreatablePatch, check_limit, read_at
-from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .util import diff_runs, file_crc32, read_padded, read_patch_data
 from ...struct import Field, FieldType, Structure
-from ...types.format import FormatMatch
 from ...types.info import InfoDict, ObjectInfo
-from ...util import file_size, read_exact, write_all
+
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from .util import diff_runs, file_crc32, read_padded, read_patch_data
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

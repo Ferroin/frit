@@ -3,20 +3,10 @@
 
 '''Tests for the base parsed filename information classes.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.naming',
-    'pytest',
-    'typing',
-)
-
-from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.file.naming import REGISTRY
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.file.naming import REGISTRY
 
 
 @pytest.mark.parametrize('name, fmt', (

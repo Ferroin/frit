@@ -3,25 +3,7 @@
 
 '''Core header handling code for ROM formats'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections.abc',
-    'dataclasses',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.exceptions',
-    'frit.core.rom.header.fields',
-    'frit.core.struct',
-    'frit.core.types.info',
-    'frit.core.types.meta',
-    'frit.core.util',
-    'functools',
-    'logging',
-    'os',
-    'typing',
-)
-
 import logging
-import os
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
@@ -29,13 +11,16 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
+lazy import os
+
 from .data import HeaderData, HeaderDataMeta
-from .exceptions import BadHeader
-from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
-from ...struct import Structure
 from ...types.info import InfoDict, ObjectInfo
 from ...types.meta import MetaBase, _BaseMetaInfo
-from ...util import file_size
+
+lazy from .exceptions import BadHeader
+lazy from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
+lazy from ...struct import Structure
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     import re

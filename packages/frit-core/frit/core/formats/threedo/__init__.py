@@ -3,10 +3,6 @@
 
 '''Format classes for 3DO ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, ThreeDODisc

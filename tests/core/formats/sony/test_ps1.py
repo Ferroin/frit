@@ -15,41 +15,26 @@
    header, and 8-byte subheader (psx-spx `CDROM Disk Format`).
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.sony',
-    'frit.core.formats.sony.ps1',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'shutil',
-    'tests.core.formats.sony.conftest',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import shutil
-import zlib
-
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import shutil
+lazy import zlib
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
-from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, parse_boot_path,
-                                        parse_executable_header, parse_system_config, serial_from_executable)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, parse_boot_path,
+                                             parse_executable_header, parse_system_config, serial_from_executable)
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable

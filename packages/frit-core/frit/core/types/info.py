@@ -6,26 +6,16 @@
    These are used to provide useful, user-friendly, dumps of information
    about internal objects, as well as providing JSON dumps of metadata.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'dataclasses',
-    'enum',
-    'frit.core.struct',
-    'json',
-    'pathlib',
-    'typing',
-    'yaml',
-)
-
-import json
-
 from abc import ABC, abstractmethod
-from dataclasses import asdict, is_dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, Union, cast, overload
+from typing import TYPE_CHECKING, Self, Union, cast, overload
 
-import yaml
+lazy import json
+
+lazy from dataclasses import asdict, is_dataclass
+
+lazy import yaml
 
 from ..struct import CompoundData, Data
 

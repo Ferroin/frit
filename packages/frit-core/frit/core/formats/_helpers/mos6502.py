@@ -3,10 +3,6 @@
 
 '''Shared helpers for heuristic detection of cartridge dumps for 6502-based platforms.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

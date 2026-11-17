@@ -7,21 +7,13 @@
    documentation for `API_GetConsoleIDs.php`, `API_GetGameList.php`, and
    `API_GetGameHashes.php` (https://api-docs.retroachievements.org/).'''
 
-__lazy_modules__: Final = (
-    'frit.core.version',
-    'frit.dat.retroachievements',
-    'frit.dat.retroachievements.api',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.version import VERSION
-from frit.dat.retroachievements import api
-from frit.dat.retroachievements.api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
+lazy from frit.core.version import VERSION
+lazy from frit.dat.retroachievements import api
+lazy from frit.dat.retroachievements.api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

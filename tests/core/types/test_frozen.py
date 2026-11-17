@@ -3,23 +3,13 @@
 
 '''Tests for frit.core.types.frozen'''
 
-__lazy_modules__: Final = (
-    'collections',
-    'frit.core.types.frozen',
-    'pathlib',
-    'pytest',
-    'types',
-    'typing',
-)
-
 from collections import OrderedDict
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final
 
 import pytest
 
-from frit.core.types.frozen import deepfreeze
+lazy from frit.core.types.frozen import deepfreeze
 
 
 @pytest.mark.parametrize('v', (

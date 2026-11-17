@@ -3,20 +3,12 @@
 
 '''Tests for compressed random-access storage using standard binary stream semantics.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.chunked',
-    'io',
-    'os',
-    'pathlib',
-    'pytest',
-    'typing',
-)
+from typing import TYPE_CHECKING, cast
 
-import os
+lazy import os
 
-from io import BytesIO
-from pathlib import Path
-from typing import TYPE_CHECKING, Final, cast
+lazy from io import BytesIO
+lazy from pathlib import Path
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,9 +16,9 @@ if TYPE_CHECKING:
 
 import pytest
 
-import frit.core.file.chunked as chunked_module
+lazy import frit.core.file.chunked as chunked_module
 
-from frit.core.file.chunked import ChunkedFile, _CFBlockCache, _CFIndexCache
+lazy from frit.core.file.chunked import ChunkedFile, _CFBlockCache, _CFIndexCache
 
 
 @pytest.mark.parametrize('block_size', (0x1, 0x4, 0x10, 0x100000))

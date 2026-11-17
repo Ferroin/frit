@@ -3,10 +3,6 @@
 
 '''Format classes for Atari ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .a2600 import Atari2600

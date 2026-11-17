@@ -3,8 +3,6 @@
 
 '''Shared access to the virtual root of a ROM's named filesystem parts.'''
 
-__lazy_modules__: Final = ('frit.core.rom.base', 'typing')
-
 from typing import TYPE_CHECKING
 
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage

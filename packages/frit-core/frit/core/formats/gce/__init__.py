@@ -3,10 +3,6 @@
 
 '''Format classes for GCE ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .vectrex import Vectrex, VectrexHeader

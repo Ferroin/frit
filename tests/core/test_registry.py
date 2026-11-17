@@ -3,34 +3,23 @@
 
 '''Tests for the format registries, including archive scanning by the ROM format registry.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.file.node',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pathlib',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
-from zipfile import ZipFile
+
+lazy from pathlib import Path
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.registry as export_module
+lazy import frit.core.registry as export_module
 
-from frit.core.file import open_file
-from frit.core.file.node import Archive, get_node
-from frit.core.registry import ROMAutodetectionRegistry
-from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
+lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.registry import ROMAutodetectionRegistry
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from typing import Any, Final
+    from typing import Any
 
     from frit.core.file import FileObjectInfo
     from frit.core.rom.base import ROM

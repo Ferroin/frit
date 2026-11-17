@@ -13,21 +13,14 @@
    provides more complete support for the format as well as being
    marginally faster in a number of cases.'''
 
-__lazy_modules__: Final = (
-    'functools',
-    'frit.core.file.node',
-    'frit.core.file.tempfile',
-    'py7zr',
-    'typing',
-)
-
 from functools import cache
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
-import py7zr
+lazy import py7zr
 
 from ..node import Archive
-from ..tempfile import SpooledCompressedTempFile
+
+lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence

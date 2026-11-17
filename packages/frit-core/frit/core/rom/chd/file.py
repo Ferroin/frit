@@ -19,37 +19,24 @@
    and DVDs, are built on top of CHDFile in other modules.
 '''
 
-__lazy_modules__: Final = (
-    'abc',
-    'binascii',
-    'dataclasses',
-    'enum',
-    'frit.core.rom.chd._bitstream',
-    'frit.core.rom.chd._native',
-    'frit.core.rom.chd.codec',
-    'frit.core.types.cache',
-    'frit.core.types.file',
-    'frit.core.util',
-    'struct',
-    'typing',
-    'zlib',
-)
-
 import struct
-import zlib
 
 from abc import ABC, abstractmethod
-from binascii import crc_hqx
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar
 
-from ._bitstream import BitReader, HuffmanDecoder
-from ._native import NativeHunks
-from .codec import LEGACY_CODECS, get_codec
+lazy import zlib
+
+lazy from binascii import crc_hqx
+
 from ...types.cache import Cache
 from ...types.file import ROFileBase
-from ...util import read_exact
+
+lazy from ._bitstream import BitReader, HuffmanDecoder
+lazy from ._native import NativeHunks
+lazy from .codec import LEGACY_CODECS, get_codec
+lazy from ...util import read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

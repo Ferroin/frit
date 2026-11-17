@@ -3,32 +3,20 @@
 
 '''Utilities for frit CLI commands.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'contextlib',
-    'enum',
-    'frit.config',
-    'json',
-    'logging',
-    'os',
-    'tempfile',
-    'typing',
-    'yaml',
-)
-
-import json
-import logging
-import os
-
 from contextlib import contextmanager
 from enum import Enum, IntEnum, unique
-from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, cast
 
-import click
-import yaml
+lazy import json
+lazy import logging
+lazy import os
 
-from frit.config import Config
+lazy from tempfile import NamedTemporaryFile
+
+lazy import click
+lazy import yaml
+
+lazy from frit.config import Config
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator

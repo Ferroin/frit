@@ -3,14 +3,6 @@
 
 '''Utility functions for container commands for the frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.util',
-    'frit.core.file.container',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from typing import TYPE_CHECKING

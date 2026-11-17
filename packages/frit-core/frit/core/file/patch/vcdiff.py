@@ -8,29 +8,25 @@ bounded transfers and random access to the output for target copies,
 including overlapping copies.
 '''
 
-__lazy_modules__: Final = (
-    'contextlib', 'lzma', 'dataclasses', 'frit.core.file.patch.base', 'frit.core.file.patch.bps', 'frit.core.file.patch.exceptions',
-    'frit.core.file.patch.vcdiff_secondary', 'frit.core.file.tempfile', 'frit.core.types.format', 'frit.core.util',
-    'hashlib', 'io', 'pathlib', 'typing', 'zlib',
-)
-
-import hashlib
-import lzma
-import zlib
-
-from contextlib import ExitStack
 from dataclasses import dataclass
-from io import BytesIO
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
+lazy import hashlib
+lazy import lzma
+lazy import zlib
+
+lazy from contextlib import ExitStack
+lazy from io import BytesIO
+lazy from pathlib import Path
+
 from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
-from .bps import _match_length, _read_at
-from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-from .vcdiff_secondary import FGKDecoder, decompress_djw
-from ..tempfile import SpooledCompressedTempFile
-from ...types.format import FormatMatch
-from ...util import file_size
+
+lazy from .bps import _match_length, _read_at
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from .vcdiff_secondary import FGKDecoder, decompress_djw
+lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

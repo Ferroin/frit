@@ -3,19 +3,16 @@
 
 '''Regression tests for automatic patch output safety.'''
 
-__lazy_modules__: Final = ('click.testing', 'frit.cli.patch.auto', 'gzip', 'typing')
-
-import gzip
-
 from typing import TYPE_CHECKING
 
-from click.testing import CliRunner
+lazy import gzip
 
-from frit.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
+lazy from click.testing import CliRunner
+
+lazy from frit.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def test_auto_preserves_input(source_file: Path, ips_file: Path) -> None:

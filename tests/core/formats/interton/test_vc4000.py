@@ -10,25 +10,16 @@
    exercise the implementation policy rather than a format requirement.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.interton',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.interton import VC4000
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.interton import VC4000
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _rom(hits: int = 32, size: int = 2048) -> bytes:

@@ -3,8 +3,6 @@
 
 '''RetroAchievements commands for frit CLI.'''
 
-__lazy_modules__: Final = ('frit.cli._group', 'importlib.util', 'typing')
-
 import importlib.util
 
 from typing import TYPE_CHECKING

@@ -3,25 +3,17 @@
 
 '''Utility functions for implementing patch types.'''
 
-__lazy_modules__: Final = (
-    'frit.core.util',
-    'logging',
-    'os',
-    'pathlib',
-    're',
-    'typing',
-    'zlib',
-)
-
 import logging
-import os
 import re
-import zlib
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ...util import file_size, read_exact
+lazy import os
+lazy import zlib
+
+lazy from pathlib import Path
+
+lazy from ...util import file_size, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

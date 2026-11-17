@@ -6,31 +6,21 @@
 Pydantic models do not use `__slots__`, as Pydantic stores field values in the instance `__dict__`.
 '''
 
-__lazy_modules__: Final = (
-    'decimal',
-    'frit.core.file.container',
-    'frit.core.file.patch',
-    'frit.core.registry',
-    'pathlib',
-    'platformdirs',
-    'pydantic',
-    're',
-    'typing',
-)
-
 import re
 
-from decimal import Decimal
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-import platformdirs
+lazy from decimal import Decimal
+lazy from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, field_validator
 
-from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
+lazy import platformdirs
+
 from frit.core.file.patch import DEFAULT_LIMITS, REGISTRY as PATCH_REGISTRY, PatchLimits
-from frit.core.registry import FORMAT_REGISTRY
+
+lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

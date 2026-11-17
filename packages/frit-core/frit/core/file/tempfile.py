@@ -3,29 +3,20 @@
 
 '''Custom tempfile types for frit.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.chunked',
-    'frit.core.types.file',
-    'frit.core.util',
-    'io',
-    'logging',
-    'os',
-    'pathlib',
-    'tempfile',
-    'typing',
-)
-
 import logging
-import os
 
-from io import BytesIO
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from .chunked import ChunkedFile
+lazy import os
+
+lazy from io import BytesIO
+lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
+
 from ..types.file import RWFileBase
-from ..util import copy_file_data
+
+lazy from .chunked import ChunkedFile
+lazy from ..util import copy_file_data
 
 if TYPE_CHECKING:
     from typing import Final, Self

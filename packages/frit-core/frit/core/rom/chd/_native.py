@@ -13,12 +13,6 @@
    is installed.
 '''
 
-__lazy_modules__: Final = (
-    'functools',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from functools import cache

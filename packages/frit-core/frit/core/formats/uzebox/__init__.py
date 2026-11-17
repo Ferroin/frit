@@ -3,10 +3,6 @@
 
 '''Format classes for Uzebox ROMs.'''
 
-__lazy_modules__: Final = (
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from .uzebox import Uzebox, UzeboxHeader

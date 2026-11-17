@@ -3,15 +3,6 @@
 
 '''Utility functions for patch commands for the frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.util',
-    'frit.core.file.patch',
-    'frit.core.types.exceptions',
-    'logging',
-    'typing',
-)
-
 import logging
 
 from typing import TYPE_CHECKING
@@ -19,7 +10,8 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
-from frit.core.types.exceptions import FRITException
+
+lazy from frit.core.types.exceptions import FRITException
 
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 

@@ -3,27 +3,15 @@
 
 '''Patch creation commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.patch.util',
-    'frit.cli.util',
-    'frit.core.util',
-    'pathlib',
-    'typing',
-)
-
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Final
 
 import click
 
-from frit.core.util import write_all
+lazy from frit.core.util import write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
-from ..util import new_output
+
+lazy from ..util import new_output
 
 
 @click.command('create')

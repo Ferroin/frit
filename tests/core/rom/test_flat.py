@@ -3,49 +3,31 @@
 
 '''Tests for frit.core.rom.flat.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.file.patch.ips',
-    'frit.core.formats.atari.a2600',
-    'frit.core.formats.atari.a5200',
-    'frit.core.formats.nintendo.gameboy',
-    'frit.core.formats.sega.sms',
-    'frit.core.registry',
-    'frit.core.rom',
-    'frit.core.rom.base',
-    'frit.core.types.format',
-    'gzip',
-    'io',
-    'pytest',
-    'shutil',
-    'typing',
-    'zipfile',
-)
-
-import gzip
-
-from io import BytesIO
-from shutil import copyfile
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy import gzip
+
+lazy from io import BytesIO
+lazy from shutil import copyfile
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.file.patch.ips import IPSPatch
-from frit.core.formats.atari.a2600 import Atari2600
-from frit.core.formats.atari.a5200 import Atari5200
 from frit.core.formats.nintendo.gameboy import GameBoyColor
 from frit.core.formats.sega.sms import SMSModern
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom import flat
-from frit.core.rom.base import ROMViewRole
 from frit.core.types.format import FormatMatch
+
+lazy from frit.core.file import open_file
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.atari.a2600 import Atari2600
+lazy from frit.core.formats.atari.a5200 import Atari5200
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom import flat
+lazy from frit.core.rom.base import ROMViewRole
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.core.rom.flat import FlatROM
 

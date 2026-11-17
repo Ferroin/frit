@@ -3,25 +3,15 @@
 
 '''Types for matching ROMs against ROM databases.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'dataclasses',
-    'enum',
-    'frit.core.rom.base',
-    'frit.core.rom.hash',
-    'frit.core.types.info',
-    'frit.dat.types',
-    'typing',
-)
-
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING
 
-from frit.core.rom.base import ROMViewRole
-from frit.core.rom.hash import CRC32, HashlibHash
 from frit.core.types.info import ObjectInfo
+
+lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.hash import CRC32, HashlibHash
 
 from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 

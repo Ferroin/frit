@@ -3,17 +3,8 @@
 
 '''Tests for frit.dat.types.'''
 
-__lazy_modules__: Final = (
-    'frit.dat.types',
-    'typing',
-)
 
-from typing import TYPE_CHECKING
-
-from frit.dat.types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
-
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.dat.types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
 
 
 def test_file_hashes() -> None:

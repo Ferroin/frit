@@ -3,15 +3,10 @@
 
 '''Helpers shared between test modules.'''
 
-__lazy_modules__: Final = (
-    'io',
-    'typing',
-    'zipfile',
-)
-
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
-from zipfile import ZipFile
+
+lazy from zipfile import ZipFile
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable

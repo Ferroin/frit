@@ -27,12 +27,6 @@
    tests/data/dreamcast-synthetic.chd (see tests/data/dreamcast.md).
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'pytest',
-    'typing',
-)
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol, Self
 

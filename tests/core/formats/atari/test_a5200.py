@@ -8,19 +8,12 @@
    the start address at $BFFE, GTIA at $C000, ANTIC at $D400, and POKEY
    at $E800.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.atari.a5200',
-    'frit.core.types.format',
-    'pytest',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari.a5200 import Atari5200
-from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.atari.a5200 import Atari5200
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path

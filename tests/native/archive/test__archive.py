@@ -3,26 +3,17 @@
 
 '''Tests for frit.native.archive._archive.'''
 
-__lazy_modules__: Final = (
-    'frit.native.archive',
-    'io',
-    'pathlib',
-    'pytest',
-    'tarfile',
-    'typing',
-    'zipfile',
-)
-
-import tarfile
-
-from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+
+lazy import tarfile
+
+lazy from io import BytesIO
+lazy from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 
-from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
+lazy from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRARY_VERSIONS, ArchiveError, ArchiveReader, Entry, is_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable

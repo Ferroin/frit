@@ -13,25 +13,17 @@
    unavailable.
 '''
 
-__lazy_modules__: Final = (
-    'array',
-    'ctypes',
-    'ctypes.util',
-    'frit.core.rom.chd._flac',
-    'functools',
-    'sys',
-    'typing',
-)
-
 import ctypes
-import sys
 
-from array import array
-from ctypes.util import find_library
 from functools import cache
 from typing import TYPE_CHECKING
 
-from ._flac import STREAM_HEADER
+lazy import sys
+
+lazy from array import array
+lazy from ctypes.util import find_library
+
+lazy from ._flac import STREAM_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Callable

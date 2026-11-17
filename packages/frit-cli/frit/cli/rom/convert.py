@@ -3,19 +3,6 @@
 
 '''ROM conversion commands for frit CLI.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli.container.util',
-    'frit.cli.patch.util',
-    'frit.cli.rom.util',
-    'frit.cli.util',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -23,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import CompoundFormat
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import CompoundFormat
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS

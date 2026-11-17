@@ -3,34 +3,23 @@
 
 '''Tests for DVD Video disc image formats.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file',
-    'frit.core.formats.media',
-    'frit.core.registry',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'pytest',
-    'tests.core.formats.media._builder',
-    'typing',
-    'zipfile',
-)
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
 from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.optical import OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
 
-from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
+lazy from frit.core.file import open_file
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+
+lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
 
 
 def _ifo(region_mask: int = 0x00, *, magic: bytes = b'DVDVIDEO-VMG') -> bytes:

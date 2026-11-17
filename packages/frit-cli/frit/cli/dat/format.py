@@ -3,17 +3,6 @@
 
 '''DAT format commands for frit.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'frit.cli._group',
-    'frit.cli.container.util',
-    'frit.cli.dat.util',
-    'frit.cli.util',
-    'logging',
-    'pathlib',
-    'typing',
-)
-
 import logging
 
 from pathlib import Path
@@ -26,7 +15,8 @@ from frit.dat.registry import DATABASE_REGISTRY
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, dump_yaml, emit_output, log_message
+
+lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

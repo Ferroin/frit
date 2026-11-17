@@ -18,26 +18,17 @@
    The libretro database identifies both kinds of dump by the CRC32 of the whole file.
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.formats.nec',
-    'frit.core.formats.nec.pce',
-    'frit.core.registry',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'typing',
-)
-
-import hashlib
-
 from typing import TYPE_CHECKING
+
+lazy import hashlib
 
 import pytest
 
 from frit.core.formats.nec import PC_ENGINE, SUPERGRAFX, PCEngineHeadered, PCEngineRaw, SuperGrafxHeadered, SuperGrafxRaw
-from frit.core.formats.nec.pce import HuCardRAHash
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+
+lazy from frit.core.formats.nec.pce import HuCardRAHash
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

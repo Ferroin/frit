@@ -3,35 +3,21 @@
 
 '''ROM format classes for MSX cartridge, cassette, floppy disk, and hard disk images.'''
 
-__lazy_modules__: Final = (
-    'frit.core.formats._platform',
-    'frit.core.formats.microsoft._cas',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.fs.fat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.rom.magnetic',
-    're',
-    'typing',
-)
-
 import re
 
 from typing import TYPE_CHECKING
 
-from ._cas import CASImage
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.fs.fat import FATImage
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+
+lazy from ._cas import CASImage
+lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
     from pathlib import Path

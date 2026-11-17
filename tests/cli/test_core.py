@@ -3,41 +3,29 @@
 
 '''Tests for the top-level CLI command group.'''
 
-__lazy_modules__: Final = (
-    'click',
-    'click.testing',
-    'frit.cli.core',
-    'frit.core.formats.nintendo.wii',
-    'frit.core.version',
-    'importlib',
-    'importlib.util',
-    'json',
-    'logging.config',
-    'pathlib',
-    'pytest',
-    'typing',
-    'yaml',
-)
-
-import importlib
-import importlib.util
 import json
-import logging.config
 
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-import click
+lazy import importlib
+lazy import importlib.util
+lazy import logging.config
+
+lazy from pathlib import Path
+
 import pytest
-import yaml
 
-from click.testing import CliRunner
+lazy import click
+lazy import yaml
 
-import frit.cli.core as core_module
+lazy from click.testing import CliRunner
 
-from frit.cli.core import CLI
-from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 from frit.core.version import VERSION
+
+lazy import frit.cli.core as core_module
+
+lazy from frit.cli.core import CLI
+lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 
 if TYPE_CHECKING:
     from typing import Final

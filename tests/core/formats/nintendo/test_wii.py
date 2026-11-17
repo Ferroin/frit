@@ -6,43 +6,26 @@
    All disc images and encryption keys used in these tests are purely synthetic.
 '''
 
-__lazy_modules__: Final = (
-    'compression.zstd',
-    'cryptography.hazmat.primitives.ciphers',
-    'frit.core.file',
-    'frit.core.formats.nintendo',
-    'frit.core.formats.nintendo.wii',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.optical',
-    'frit.core.rom.rvz',
-    'frit.core.types.format',
-    'hashlib',
-    'pytest',
-    'struct',
-    'typing',
-)
-
-import compression.zstd
-import hashlib
-import struct
-
 from typing import TYPE_CHECKING, cast
+
+lazy import compression.zstd
+lazy import hashlib
+lazy import struct
 
 import pytest
 
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from frit.core.file import open_file
-from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ
-from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType,
-                                            WiiRegion, get_wii_common_key, libretro_serial, set_wii_common_key)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.optical import OpticalMedia
-from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
-                               WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType)
-from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ
+lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType,
+                                                 WiiRegion, get_wii_common_key, libretro_serial, set_wii_common_key)
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
+                                    WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType)
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

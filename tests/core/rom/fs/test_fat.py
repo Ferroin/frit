@@ -3,26 +3,14 @@
 
 '''Tests for the FAT12/FAT16 reader, using the structures from fatgen103 as built in tests/core/formats/microsoft/helpers.py.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.base',
-    'frit.core.rom.fs.fat',
-    'io',
-    'pytest',
-    'tests.core.formats.microsoft.helpers',
-    'typing',
-)
-
-from io import BytesIO
-from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.base import ROMFSImage
 from frit.core.rom.fs.fat import MEDIA_GEOMETRY, FATDirectory, FATFile, FATImage
-from tests.core.formats.microsoft.helpers import SECTOR, Volume, dir_entry, floppy
 
-if TYPE_CHECKING:
-    from typing import Final
+lazy from frit.core.rom.base import ROMFSImage
+lazy from tests.core.formats.microsoft.helpers import SECTOR, Volume, dir_entry, floppy
 
 
 def _fs(image: bytes, *, media_fallback: bool = False) -> FATImage:

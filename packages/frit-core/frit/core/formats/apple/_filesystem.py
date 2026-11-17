@@ -21,18 +21,12 @@
    are exposed as files holding all of their blocks. GS/OS lowercase flags are
    applied to file and volume names.'''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.fs._timestamps',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ...rom.fs._timestamps import prodos_timestamps
+
+lazy from ...rom.fs._timestamps import prodos_timestamps
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

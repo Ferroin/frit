@@ -7,21 +7,14 @@
    - https://problemkaputt.de/gbatek-ds-cartridge-header.htm
 '''
 
-__lazy_modules__: Final = (
-    'frit.core.rom.base',
-    'frit.core.rom.fs.nitro',
-    'io',
-    'pytest',
-    'typing',
-)
+from typing import TYPE_CHECKING
 
-from io import BytesIO
-from typing import TYPE_CHECKING, Final
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.fs.nitro import NitroARCFile, NitroARCImage, NitroDirectory, NitroFile, NitroROMImage
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.fs.nitro import NitroARCFile, NitroARCImage, NitroDirectory, NitroFile, NitroROMImage
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

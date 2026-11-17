@@ -16,54 +16,34 @@
    computed in the tests from the synthetic system ID and boot file, following the algorithms above.
 '''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.file',
-    'frit.core.formats.sega',
-    'frit.core.formats.sega.dreamcast',
-    'frit.core.registry',
-    'frit.core.rom.base',
-    'frit.core.rom.cue',
-    'frit.core.rom.fs.iso9660',
-    'frit.core.rom.optical',
-    'frit.core.types.format',
-    'hashlib',
-    'io',
-    'pytest',
-    'shutil',
-    'tests.core.formats.sega.conftest',
-    'tests.core.rom.chd.builder',
-    'typing',
-    'zipfile',
-    'zlib',
-)
-
-import hashlib
-import shutil
-import zlib
-
-from dataclasses import replace
-from io import BytesIO
 from typing import TYPE_CHECKING, cast
-from zipfile import ZipFile
+
+lazy import hashlib
+lazy import shutil
+lazy import zlib
+
+lazy from dataclasses import replace
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file import open_file
-from frit.core.formats.sega import (DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, SATURN,
-                                    DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
 from frit.core.formats.sega.dreamcast import (LibRetroDreamcastSerial, RADreamcastHash, libretro_serial,
                                               parse_device_information, parse_system_id, retroachievements_hash)
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ROM, ROMFSFile, ROMPart
-from frit.core.rom.cue import CUETrack, CUETrackType
-from frit.core.rom.fs.iso9660 import ISO9660Image
-from frit.core.rom.optical import CDUserData, OpticalMedia
-from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.sega.conftest import (AUDIO_SECTORS, BLOCK, BOOT_DATA, HIGH_DENSITY_LBA, RAW_SECTOR, WARNING_DATA, DreamcastSystemID,
                                               GDTrack, SaturnSystemID, build_track, directory_records, dreamcast_boot_sector,
                                               dreamcast_checksum, dreamcast_tracks, raw_sector, saturn_boot_sector, volume_sectors)
-from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.sega import (DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, SATURN,
+                                         DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
+lazy from frit.core.rom.cue import CUETrack, CUETrackType
+lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.rom.optical import CDUserData, OpticalMedia
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

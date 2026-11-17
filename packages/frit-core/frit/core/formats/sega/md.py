@@ -3,35 +3,16 @@
 
 '''ROM classes for Sega MegaDrive/Genesis/32X/Pico ROMs.'''
 
-__lazy_modules__: Final = (
-    'enum',
-    'frit.core.file',
-    'frit.core.formats._platform',
-    'frit.core.rom.base',
-    'frit.core.rom.flat',
-    'frit.core.rom.hash',
-    'frit.core.rom.header.core',
-    'frit.core.rom.header.data',
-    'frit.core.rom.header.fields',
-    'frit.core.types.cache',
-    'frit.core.types.format',
-    'logging',
-    'os',
-    're',
-    'struct',
-    'typing',
-)
-
 import logging
-import os
 import re
-import struct
 
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, Self, cast
 
+lazy import os
+lazy import struct
+
 from .._platform import Platform
-from ...file import FileObjectInfo, FileSource, file_source
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
@@ -39,7 +20,9 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
-from ...types.format import FormatMatch
+
+lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

@@ -3,29 +3,20 @@
 
 '''Tests for frit.core.file.container._libarchive.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.container._libarchive',
-    'frit.core.file.container.seven_zip',
-    'frit.native.archive',
-    'pytest',
-    'typing',
-    'zipfile',
-)
-
 from typing import TYPE_CHECKING
-from zipfile import ZipFile
+
+lazy from zipfile import ZipFile
 
 import pytest
 
-import frit.core.file.container._libarchive as libarchive_module
+lazy import frit.core.file.container._libarchive as libarchive_module
 
-from frit.core.file.container.seven_zip import LibArchiveSevenZip
-from frit.native.archive import ArchiveError
+lazy from frit.core.file.container.seven_zip import LibArchiveSevenZip
+lazy from frit.native.archive import ArchiveError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.core.file.tempfile import SpooledCompressedTempFile
 

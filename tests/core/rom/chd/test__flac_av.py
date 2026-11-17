@@ -8,28 +8,20 @@
    selection tests.
 '''
 
-__lazy_modules__: Final = (
-    'av',
-    'av.error',
-    'frit.core.rom.chd._flac_av',
-    'pytest',
-    'tests.core.rom.chd.flac_writer',
-    'typing',
-)
-
 from typing import TYPE_CHECKING
 
-import av
 import pytest
 
-from av.error import InvalidDataError
+lazy import av
 
-from frit.core.rom.chd._flac_av import decode
+lazy from av.error import InvalidDataError
+
+lazy from frit.core.rom.chd._flac_av import decode
 
 from .flac_writer import sample_stream
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Self
 
 
 def test_decode() -> None:

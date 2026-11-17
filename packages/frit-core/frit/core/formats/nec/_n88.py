@@ -27,13 +27,6 @@
    preserved, with trailing spaces and an empty extension removed. There are no
    subdirectories. Only the first of several entries with the same name is exposed.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-)
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

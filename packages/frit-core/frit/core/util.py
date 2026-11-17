@@ -3,28 +3,17 @@
 
 '''Utility classes and functions for frit.'''
 
-__lazy_modules__: Final = (
-    'annotationlib',
-    'errno',
-    'inspect',
-    'logging',
-    'os',
-    'threading',
-    'typing',
-    'warnings',
-    'weakref',
-)
-
-import errno
-import inspect
 import logging
-import os
-import warnings
 
 from annotationlib import Format
 from threading import Lock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 from weakref import WeakKeyDictionary
+
+lazy import errno
+lazy import inspect
+lazy import os
+lazy import warnings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

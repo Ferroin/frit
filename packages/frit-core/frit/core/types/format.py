@@ -3,39 +3,25 @@
 
 '''Base classes for object types that represent files with specific formats.'''
 
-__lazy_modules__: Final = (
-    'abc',
-    'collections.abc',
-    'dataclasses',
-    'enum',
-    'frit.core.types.cache',
-    'frit.core.types.exceptions',
-    'frit.core.types.info',
-    'frit.core.types.meta',
-    'frit.core.util',
-    'itertools',
-    'logging',
-    'pathlib',
-    'typing',
-    'warnings',
-)
-
 import logging
-import warnings
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
-from itertools import chain
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
 
-from .cache import Cache
+lazy import warnings
+
+lazy from itertools import chain
+lazy from pathlib import Path
+
 from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
-from ..util import PathFingerprint, has_extension, path_fingerprint
+
+lazy from .cache import Cache
+lazy from ..util import PathFingerprint, has_extension, path_fingerprint
 
 if TYPE_CHECKING:
     from ..file import FileObjectInfo

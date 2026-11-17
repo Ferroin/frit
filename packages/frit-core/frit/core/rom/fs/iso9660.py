@@ -66,29 +66,18 @@
      installed.
 '''
 
-__lazy_modules__: Final = (
-    'bz2',
-    'dataclasses',
-    'lzma',
-    'zlib',
-    'frit.core.rom.fs._timestamps',
-    'frit.core.rom.fs._filesystem',
-    'frit.core.rom.base',
-    'typing',
-    'warnings',
-)
-
-import bz2
-import lzma
-import warnings
-import zlib
-
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+lazy import bz2
+lazy import lzma
+lazy import warnings
+lazy import zlib
+
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
+
+lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

@@ -17,16 +17,10 @@
    the length of the sector data). The data of the sectors follows in the same order. For
    DSK, every sector holds 128 × 2^N bytes for the size code N of the track.'''
 
-__lazy_modules__: Final = (
-    'dataclasses',
-    'frit.core.rom.fs._filesystem',
-    'typing',
-)
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom.fs._filesystem import _Extent, _Stream
+lazy from ...rom.fs._filesystem import _Extent, _Stream
 
 if TYPE_CHECKING:
     from typing import Final

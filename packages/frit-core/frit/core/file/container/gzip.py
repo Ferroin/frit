@@ -3,17 +3,11 @@
 
 '''Container class for gzip-compressed files.'''
 
-__lazy_modules__: Final = (
-    'frit.core.file.node',
-    'gzip',
-    'shutil',
-    'typing',
-)
+from typing import TYPE_CHECKING, Literal, Self, cast, overload
 
-import gzip
+lazy import gzip
 
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
+lazy from shutil import copyfileobj
 
 from ..node import WritableCompressedFile, get_node
 
