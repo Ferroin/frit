@@ -272,6 +272,8 @@ class MSXDisk(
         '.dsk',
         '.di1',
         '.di2',
+        '.360',
+        '.720',
     }),
     platform=PLATFORM,
     media_types=(MagneticMedia.FLOPPY_35,),

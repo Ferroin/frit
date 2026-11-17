@@ -132,7 +132,7 @@ def test_cassette(tmp_path: Path) -> None:
     assert MSXCassette.file_match(_write(tmp_path, 'bad.cas', bytes(16))) == FormatMatch.BAD_STRUCTURE
 
 
-@pytest.mark.parametrize('ext', ('.dsk', '.di1', '.di2'))
+@pytest.mark.parametrize('ext', ('.dsk', '.di1', '.di2', '.360', '.720'))
 def test_floppy(ext: str, tmp_path: Path) -> None:
     '''Floppy images MUST be heuristic matches when they hold FAT12, and expose the filesystem.'''
     path = _write(tmp_path, f'disk{ext}', bytes(floppy((('HELLO', 'BAS', b'10 END'),), Volume(label='GAMEDISK'))))
@@ -153,7 +153,7 @@ def test_floppy_without_bpb(tmp_path: Path) -> None:
     assert rom.filesystem is not None and not rom.filesystem.has_bpb
 
 
-@pytest.mark.parametrize('ext', ('.dsk', '.di1', '.di2'))
+@pytest.mark.parametrize('ext', ('.dsk', '.di1', '.di2', '.360', '.720'))
 def test_floppy_blank(ext: str, tmp_path: Path) -> None:
     '''Blank 720 KiB images MUST be detected as MSX floppies by extension only.'''
     path = _write(tmp_path, f'blank{ext}', bytes(1440 * SECTOR))
