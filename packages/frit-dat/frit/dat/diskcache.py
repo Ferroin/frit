@@ -244,12 +244,21 @@ class DiskCache:
            Then, if the remaining entries and the `required` new ones would
            exceed `max_entries`, the least recently used entries are removed
            until they would not. Files in the cache directory that no entry
-           refers to are not touched.'''
+           refers to are not touched. A cache directory that does not exist
+           is not created.'''
+        if not self.__directory.exists():
+            return PruneResult(removed=0, freed=0)
+
         with self.__locked() as entries:
             return self.__prune(entries, required)
 
     def stat(self: Self) -> CacheStats:
-        '''Return the number of databases in the cache and the total apparent size of the cache directory.'''
+        '''Return the number of databases in the cache and the total apparent size of the cache directory.
+
+           A cache directory that does not exist is not created.'''
+        if not self.__directory.exists():
+            return CacheStats(entries=0, size=0)
+
         with self.__locked() as entries:
             return CacheStats(entries=len(entries), size=_tree_size(self.__directory))
 

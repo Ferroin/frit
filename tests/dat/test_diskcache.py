@@ -270,8 +270,10 @@ def test_invalid_index(test_format: type[FileDatabase], tmp_path: Path, content:
 
 
 def test_stat_empty(tmp_path: Path) -> None:
-    '''A cache that has not been written to MUST be reported as empty.'''
+    '''A cache that has not been written to MUST be reported as empty, and MUST NOT be created by stat() or prune().'''
     assert DiskCache(tmp_path / 'cache').stat() == CacheStats(entries=0, size=0)
+    assert DiskCache(tmp_path / 'cache').prune() == PruneResult(removed=0, freed=0)
+    assert not (tmp_path / 'cache').exists()
 
 
 def test_scan_with_disk_cache(test_format: type[FileDatabase], tmp_path: Path) -> None:
