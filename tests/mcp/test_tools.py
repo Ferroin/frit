@@ -773,3 +773,29 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
             dat_data=dat_b64,
             dat_filename='custom.dat',
         )
+
+
+def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
+    '''dat_match MUST cache DATs from the configured dats path on disk, and MUST NOT cache submitted DATs.'''
+    from frit.dat.diskcache import DiskCache
+
+    rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
+    rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
+    dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
+    dats_dir = tmp_path / 'dats'
+    dats_dir.mkdir()
+    (dats_dir / 'test.dat').write_bytes(dat_bytes)
+    cache_dir = tmp_path / 'cache'
+    config = Config.model_validate({'version': 0, 'dats': str(dats_dir), 'cache': {'path': str(cache_dir), 'dat': {'mem-entries': 2}}})
+    tools = create_tools(config)
+
+    submitted = tools['dat_match'](data=rom_b64, filename='sample.lnx', dat_data=dat_b64, dat_filename='custom.dat')['result']
+    assert submitted['matched'] is True
+    assert DiskCache(cache_dir / 'dats').stat().entries == 0
+
+    first = tools['dat_match'](data=rom_b64, filename='sample.lnx')['result']
+    second = tools['dat_match'](data=rom_b64, filename='sample.lnx')['result']
+    assert first == second
+    assert first['matched'] is True
+    assert DiskCache(cache_dir / 'dats').stat().entries == 1
+    assert not (cache_home / 'dats').exists()

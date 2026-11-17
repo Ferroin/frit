@@ -63,6 +63,28 @@ and `-1` or `null` disables any limit.
 `dats` specifies a default DAT file or directory of DAT files used by `dat match` when `DATPATH` is omitted. Relative paths resolve
 against the configuration file's directory.
 
+`cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT,
+and relative paths resolve against the configuration file's directory. `cache.dat` configures the [DAT cache](#dat-cache):
+
+```yaml
+cache:
+  path: /var/cache/frit
+  dat:
+    disk-entries: 1000
+    mem-entries: 16
+```
+
+`cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT,
+and relative paths resolve against the configuration file's directory. `cache.dat` configures the [DAT cache](#dat-cache):
+
+```yaml
+cache:
+  path: /var/cache/frit
+  dat:
+    disk-entries: 1000
+    mem-entries: 16
+```
+
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
 take comma-separated IDs.
@@ -111,6 +133,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata (when `frit.dat` is installed). |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
+| `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
+| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -123,6 +147,27 @@ ROM conversion availability depends on the input and output format pair.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.
 
+
+## DAT cache
+
+DAT files loaded from the filesystem by `dat info` and `dat match` are stored in a disk cache in the `dats` subdirectory of
+`cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the cache, which is much faster than parsing the
+original files. DATs inside archives are cached by their path within the archive. A cached DAT is only used while the file it was
+loaded from (or the archive holding it) is no newer than the cache entry; an outdated entry is removed and the DAT is parsed again.
+The cache index records, for each entry, the path and format of the DAT and when the entry was written and last used.
+
+Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries that are missing
+any of their files, and then the least recently used entries, until no more than `cache.dat.disk-entries` DATs (default 1000) remain.
+`cache prune` runs the same steps without making room for a new entry.
+
+`cache.dat.mem-entries` (default 16) limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs from
+the disk cache, keeps at most that many chunks of up to 100 entries in memory, and at most that many other DATs have their entries
+loaded at once. Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
+
+```sh
+frit --output-format json cache stat
+frit cache prune
+```
 
 ## RetroAchievements
 

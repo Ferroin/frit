@@ -19,6 +19,7 @@ lazy from frit.cli.core import CLI
 lazy from frit.cli.dat.match import match
 lazy from frit.cli.util import ExitStatus
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.dat.diskcache import DiskCache
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -205,3 +206,14 @@ def test_match_rejects_directory_rom_and_extra_args(dat_file: Path, sample_rom: 
 
     extra = CliRunner().invoke(CLI, ('dat', 'match', str(dat_file), str(sample_rom), str(sample_rom)))
     assert extra.exit_code == 2
+
+
+def test_match_uses_disk_cache(dat_file: Path, sample_rom: Path, cache_home: Path) -> None:
+    '''Matching MUST cache the DATs it loads, and give the same results when using the cache.'''
+    first = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+    second = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+
+    assert first.exit_code == second.exit_code == ExitStatus.SUCCESS
+    assert json.loads(first.stdout) == json.loads(second.stdout)
+    assert json.loads(second.stdout)['matched'] is True
+    assert DiskCache(cache_home / 'dats').stat().entries == 1

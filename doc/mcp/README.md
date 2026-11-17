@@ -91,7 +91,7 @@ There is no `--output-format` equivalent for MCP tools.
 | `dat_format_info` | `format_id` | DAT format metadata (requires `frit-dat`). |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping (requires `frit-dat`). |
 | `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID.
 File info and filesystem tools accept optional `format` to select a format directly.

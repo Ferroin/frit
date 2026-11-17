@@ -102,6 +102,7 @@ CLI: Final = Group(
     help="Ferroin's ROM Indexing Tool CLI",
     callback=cb,
     lazy_commands=frozendict({
+        **({'cache': 'frit.cli.cache.CACHE'} if importlib.util.find_spec('frit.dat') is not None else {}),
         'config': 'frit.cli.config.CONFIG',
         'container': 'frit.cli.container.CONTAINER',
         **({'dat': 'frit.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),

@@ -17,7 +17,7 @@ from frit.dat.match import MatchKind
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.collection import DatabaseCollection
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -155,6 +155,7 @@ def match(
         datpath = configured_dats
 
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
+    config = get_config()
 
     try:
         collection = DatabaseCollection.scan(
@@ -164,6 +165,8 @@ def match(
             skip_formats=exclude_dat_formats,
             skip_container_formats=exclude_container_formats,
             strict=strict,
+            mem_entries=config.cache.dat.mem_entries,
+            disk_cache=dat_disk_cache(),
         )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')

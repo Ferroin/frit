@@ -60,3 +60,30 @@ def test_info_exclude_container_formats(dat_file: Path, tmp_path: Path) -> None:
 
     excluded = CliRunner().invoke(info, ('--exclude-container-formats', 'gzip', str(gz_dat)))
     assert excluded.exit_code == ExitStatus.AUTODETECTION_FAILED
+
+
+def test_info_uses_disk_cache(dat_file: Path, cache_home: Path) -> None:
+    '''The info command MUST cache the DAT on first use and use the cache afterwards, reporting the source of the cache.'''
+    first = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'info', str(dat_file)))
+    second = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'info', str(dat_file)))
+
+    assert first.exit_code == second.exit_code == ExitStatus.SUCCESS
+    assert json.loads(first.stdout)['format'] == 'Logiqx XML DAT file'
+    cached = json.loads(second.stdout)
+    assert cached['format'] == 'frit DAT cache'
+    assert cached['source'] == {'path': str(dat_file.absolute()), 'format': 'logiqx-xml'}
+    assert cached['metadata'] == json.loads(first.stdout)['metadata']
+    assert cached['entries'] == json.loads(first.stdout)['entries']
+
+
+def test_info_cache_flush_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Failures to record the use of the DAT cache MUST NOT cause the info command to fail.'''
+    from frit.dat.diskcache import DiskCache
+
+    def broken(self: DiskCache) -> None:
+        raise OSError('boom')
+
+    monkeypatch.setattr(DiskCache, 'flush', broken)
+    result = CliRunner().invoke(CLI, ('dat', 'info', str(dat_file)))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output

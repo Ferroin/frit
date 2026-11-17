@@ -12,8 +12,9 @@ import click
 from frit.dat.registry import DATABASE_REGISTRY
 
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.diskcache import DiskCache
 
-from ..util import ExitStatus, exclude_formats_option, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,6 +31,28 @@ DAT_ID_TYPE: Final = click.Choice(sorted({*DATABASE_REGISTRY.keys(), *DATABASE_R
 EXCLUDE_DAT_FORMATS: Final = exclude_formats_option(
     DAT_ID_TYPE.choices, 'dat', lambda config: config.exclude_formats.dat,
 )
+
+
+def dat_disk_cache() -> DiskCache:
+    '''Return the DAT disk cache configured for the current invocation.'''
+    config = get_config()
+    return DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
+
+
+def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = ()) -> FileDatabase:
+    '''Load a DAT as the given format through the configured DAT disk cache.
+
+       Failures to use the cache are logged, and the DAT is then loaded
+       directly. Exceptions raised by loading the DAT itself are passed on.'''
+    cache = dat_disk_cache()
+    database = cache.load(path, fmt, skip_container_formats=skip_container_formats, mem_entries=get_config().cache.dat.mem_entries)
+
+    try:
+        cache.flush()
+    except OSError as exc:
+        _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
+
+    return database
 
 
 def get_dat(
@@ -50,13 +73,16 @@ def get_dat(
        skip_container_formats are never used when detecting or loading
        the DAT.
 
+       DATs on the filesystem are loaded through the configured DAT disk
+       cache, as described for load_dat().
+
        If autodetection fails or the DAT cannot be parsed as a given
        format, exit.'''
     if fmt is not None:
         if fmt in DATABASE_REGISTRY:
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} DAT')
-                return DATABASE_REGISTRY[fmt](path, skip_container_formats=skip_container_formats)
+                return load_dat(DATABASE_REGISTRY[fmt], path, skip_container_formats)
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -85,7 +111,7 @@ def get_dat(
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} DAT')
-            return f(path, skip_container_formats=skip_container_formats)
+            return load_dat(f, path, skip_container_formats)
         except (FRITException, ValueError, IndexError):
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} DAT failed')
             ctx.exit(ExitStatus.BAD_DAT)

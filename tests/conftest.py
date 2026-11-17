@@ -68,3 +68,14 @@ def config_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPa
     path = tmp_path_factory.mktemp('config-home')
     monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def cache_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    '''Point the user cache directory at an empty temporary directory.
+
+    This keeps tests from reading or writing the caches of the user running them.
+    '''
+    path = tmp_path_factory.mktemp('cache-home')
+    monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args, **kwargs: path)
+    return path

@@ -653,6 +653,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
     if importlib.util.find_spec('frit.dat') is not None:
         from frit.dat.collection import DatabaseCollection
+        from frit.dat.diskcache import DiskCache
         from frit.dat.match import MatchKind
         from frit.dat.registry import DATABASE_REGISTRY
         from frit.dat.retroachievements.lookup import lookup as lookup_ra
@@ -803,7 +804,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
             data must be a base64-encoded ROM representation and filename is required.
             To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
-            If both are omitted, the configured `dats` path is used instead.
+            If both are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
             '''
             if (dat_data is None) != (dat_filename is None):
                 raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
@@ -818,6 +819,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             dat_fmt_seq = tuple(dat_formats) if dat_formats is not None else ()
 
             with contextlib.ExitStack() as stack:
+                disk_cache: DiskCache | None = None
+
                 if dat_data is not None and dat_filename is not None:
                     dat_path = stack.enter_context(submissions.file(dat_data, dat_filename))
                     dat_label = dat_filename
@@ -830,6 +833,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         raise ToolError(f'Configured DAT path {config.dats} is not readable')
                     dat_path = config.dats
                     dat_label = str(config.dats)
+                    disk_cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
 
                 try:
                     collection = DatabaseCollection.scan(
@@ -839,6 +843,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         skip_formats=skip_dat,
                         skip_container_formats=skip_container,
                         strict=strict,
+                        mem_entries=config.cache.dat.mem_entries,
+                        disk_cache=disk_cache,
                     )
                 except (FRITException, OSError, ValueError) as e:
                     raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
