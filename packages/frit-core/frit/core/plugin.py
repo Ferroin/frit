@@ -193,8 +193,10 @@ def load_plugin_module(
             pref = plugin(**config.get(pid, dict()))
         except PluginUnavailable as e:
             _LOGGER.info(f'Plugin requested being disabled with reason: {str(e)}')
+            continue
         except Exception:
             _LOGGER.exception('Exception encountered while loading plugin')
+            continue
 
         _UNLOADED_PLUGINS[(modname, pid)] = pref
 
