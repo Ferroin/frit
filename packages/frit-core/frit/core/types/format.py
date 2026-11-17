@@ -390,12 +390,18 @@ class _RegistryBase(Generic[T, M]):
        listing formats, and autodetection. Registering formats does not
        load plugins. No plugins are loaded if `plugin_kind` or
        `plugin_manager` is None, or once the plugin manager has been shut
-       down. `plugin_manager` may be replaced at any time.'''
+       down. `plugin_manager` may be replaced at any time.
+
+       The first time plugins are loaded for a registry, a warning is
+       logged if it holds no formats other than required ones, which are
+       those registered with `required` set and cannot be disabled.'''
     __slots__ = (
         '_aliases',
         '_compound',
         '_formats',
+        '_checked_empty',
         '_plugin_kind',
+        '_required',
         'plugin_manager',
     )
 
@@ -408,7 +414,9 @@ class _RegistryBase(Generic[T, M]):
         self._aliases: dict[str, str] = dict()
         self._compound: dict[str, CompoundFormat[T, M]] = dict()
         self._formats: dict[str, type[T]] = dict()
+        self._checked_empty = False
         self._plugin_kind = plugin_kind
+        self._required: set[str] = set()
         self.plugin_manager = plugin_manager
 
     @property
@@ -422,6 +430,12 @@ class _RegistryBase(Generic[T, M]):
 
         if self._plugin_kind is not None and manager is not None and not manager.closed:
             manager.load_plugins(self._plugin_kind)
+
+            if not self._checked_empty:
+                self._checked_empty = True
+
+                if not (self._formats.keys() | self._compound.keys()) - self._required:
+                    _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
 
     def __len__(self: Self) -> int:
         self._load_plugins()
@@ -673,14 +687,18 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
         raise KeyError
 
-    def register(self: Self, fmt: type[T] | CompoundFormat[T, M]) -> None:
+    def register(self: Self, fmt: type[T] | CompoundFormat[T, M], /, *, required: bool = False) -> None:
         '''Register a format for autodetection.
 
-           This method is idempotent.
+           This method is idempotent. `required` marks formats that are
+           always registered, and cannot be disabled.
 
            Attempting to register a format with the same ID as a format
            that is already registered will issue a warning and then
            override the existing format.'''
+        if required:
+            self._required.add(fmt.META.id)
+
         try:
             existing = self._get(fmt.META.id)
         except KeyError:
@@ -733,14 +751,18 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
         except KeyError:
             return self._formats[self._aliases[key]]
 
-    def register(self: Self, fmt: type[T]) -> None:
+    def register(self: Self, fmt: type[T], /, *, required: bool = False) -> None:
         '''Register a format for autodetection.
 
-           This method is idempotent.
+           This method is idempotent. `required` marks formats that are
+           always registered, and cannot be disabled.
 
            Attempting to register a format with the same ID as a format
            that is already registered will issue a warning and then
            override the existing format.'''
+        if required:
+            self._required.add(fmt.META.id)
+
         try:
             existing = self._get(fmt.META.id)
         except KeyError:

@@ -8,10 +8,10 @@ import logging
 import re
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
-from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
+from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
 
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
@@ -166,6 +166,112 @@ class FritPlugin[ConfigT = None](ABC):
            The default implementation is a no-op.'''
 
 
+class FormatRegistry(Protocol):
+    '''The part of a format registry used by FormatPlugin.'''
+
+    # The types of format accepted differ between registries.
+    def register(self: Self, fmt: Any, /) -> None: ...
+
+
+class FormatPlugin(FritPlugin):
+    '''Base class for plugins that provide formats defined in Python modules.
+
+       Subclasses that are loaded as plugins MUST specify the `kind`,
+       `registry`, and `modules` class parameters together with `name`:
+
+       `class MyFormats(FormatPlugin, name='My Formats', kind=PluginKind.ROM, registry=lambda: FORMAT_REGISTRY, modules=('my.formats',)):`
+
+       `kind` is the kind of formats provided, `registry` is called to get
+       the registry to register them with, and `modules` lists the
+       absolute names of the modules defining them. Each of those modules
+       MUST list its formats in a `FORMATS` sequence. When the plugin is
+       loaded, the modules are imported in order, and their formats are
+       registered in the order they are listed. Formats registered before
+       a failure stay registered, as registries cannot unregister formats.
+
+       Format classes are not registered when they are defined, so only
+       formats provided by loaded plugins are registered. `format_plugin()`
+       creates subclasses for plugin modules that provide many plugins.'''
+    __slots__ = ()
+
+    KIND: ClassVar[PluginKind]
+    REGISTRY: ClassVar[Callable[[], FormatRegistry]]
+    MODULES: ClassVar[tuple[str, ...]]
+
+    def __init_subclass__(
+        cls: type[Self],
+        /, *,
+        name: str | None = None,
+        config: type[object] | None = None,
+        kind: PluginKind | None = None,
+        registry: Callable[[], FormatRegistry] | None = None,
+        modules: Sequence[str] = (),
+    ) -> None:
+        super().__init_subclass__(name=name, config=config)
+
+        if kind is None and registry is None and not modules:
+            if name is not None and not hasattr(cls, 'KIND'):
+                raise PluginException('Format plugins must specify the kind, registry, and modules class parameters.')
+
+            return
+
+        if kind is None or registry is None or not modules:
+            raise PluginException('The kind, registry, and modules class parameters of format plugins must be given together.')
+
+        cls.KIND = kind
+        cls.REGISTRY = registry
+        cls.MODULES = tuple(modules)
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return self.KIND is PluginKind.ROM
+
+    @property
+    def plugin_provides_patch_formats(self: Self) -> bool:
+        return self.KIND is PluginKind.PATCH
+
+    @property
+    def plugin_provides_container_formats(self: Self) -> bool:
+        return self.KIND is PluginKind.CONTAINER
+
+    @property
+    def plugin_provides_dat_formats(self: Self) -> bool:
+        return self.KIND is PluginKind.DAT
+
+    def plugin_load(self: Self) -> None:
+        cls = type(self)
+        registry = cls.REGISTRY()
+
+        for modname in cls.MODULES:
+            for fmt in import_module(modname).FORMATS:
+                registry.register(fmt)
+
+
+def format_plugin(
+    plugin_id: str,
+    /, *,
+    module: str,
+    name: str,
+    kind: PluginKind,
+    registry: Callable[[], FormatRegistry],
+    modules: Sequence[str],
+) -> type[FormatPlugin]:
+    '''Create a FormatPlugin subclass, for use in the `FRIT_PLUGINS` mapping of a plugin module.
+
+       `plugin_id` is only used to name the class, and `module` is the
+       name of the plugin module, which is recorded as the module of the
+       class. The other arguments are the class parameters of FormatPlugin.'''
+    return cast(type[FormatPlugin], type(
+        f'FormatPlugin[{plugin_id}]',
+        (FormatPlugin,),
+        {'__slots__': (), '__module__': module, '__qualname__': f'FormatPlugin[{plugin_id}]'},
+        name=name,
+        kind=kind,
+        registry=registry,
+        modules=tuple(modules),
+    ))
+
+
 @runtime_checkable
 class FritPluginModule(Protocol):
     '''Protocol for modules providing FRIT plugins.
@@ -290,9 +396,17 @@ class PluginManager:
 
        All methods are thread-safe. Most code should use the module-level
        functions, which operate on `PLUGIN_MANAGER`, instead of creating
-       additional instances.'''
+       additional instances.
+
+       Default modules, such as those providing the built-in formats, are
+       added with `add_default_module()`, and are loaded without
+       configuration the first time plugins are loaded, unless they were
+       already loaded explicitly or were disabled with `disable_module()`.
+       This lets frontends configure or disable them first.'''
     __slots__ = (
         '_closed',
+        '_defaults',
+        '_disabled',
         '_load_order',
         '_lock',
         '_modules',
@@ -302,6 +416,8 @@ class PluginManager:
 
     def __init__(self: Self) -> None:
         self._closed = False
+        self._defaults: list[str] = list()
+        self._disabled: set[str] = set()
         self._load_order: list[tuple[str, str]] = list()
         self._lock = RLock()
         self._modules: dict[str, FritPluginModule] = dict()
@@ -325,12 +441,16 @@ class PluginManager:
            PluginException is raised, and nothing from the module is
            registered, if the module is not a valid plugin module. This
            includes any plugin ID or plugin class in `FRIT_PLUGINS` being
-           invalid.'''
+           invalid. It is also raised if the module was disabled with
+           `disable_module()`.'''
         with self._lock:
             self._check_open()
 
             if modname in self._modules:
                 return
+
+            if modname in self._disabled:
+                raise PluginException(f'Plugin module "{modname}" is disabled.')
 
             _LOGGER.info(f'Loading plugin module: {modname}')
 
@@ -384,6 +504,50 @@ class PluginManager:
 
             _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
 
+    @property
+    def default_modules(self: Self) -> tuple[str, ...]:
+        '''The default plugin modules, in the order they were added.'''
+        with self._lock:
+            return tuple(self._defaults)
+
+    def add_default_module(self: Self, modname: str) -> None:
+        '''Add a plugin module to load without configuration when plugins are first loaded.
+
+           Adding a module that was already added does nothing. See the
+           class docstring for when default modules are loaded.'''
+        with self._lock:
+            if modname not in self._defaults:
+                self._defaults.append(modname)
+
+    def disable_module(self: Self, modname: str) -> None:
+        '''Prevent a plugin module from being loaded, including as a default module.
+
+           PluginException is raised if the module is already loaded.'''
+        with self._lock:
+            if modname in self._modules:
+                raise PluginException(f'Plugin module "{modname}" is already loaded.')
+
+            self._disabled.add(modname)
+
+    def load_default_modules(self: Self) -> None:
+        '''Load the default modules that are neither loaded nor disabled, in the order they were added.
+
+           This is called by `load_plugins()`. A default module that
+           cannot be loaded is logged and disabled, so that it is not
+           tried again.'''
+        with self._lock:
+            self._check_open()
+
+            for modname in tuple(self._defaults):
+                if modname in self._modules or modname in self._disabled:
+                    continue
+
+                try:
+                    self.load_plugin_module(modname)
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while loading default plugin module {modname}')
+                    self._disabled.add(modname)
+
     def load_plugins(self: Self, *kinds: PluginKind) -> None:
         '''Load every unloaded plugin that provides any of the given kinds of functionality.
 
@@ -394,9 +558,11 @@ class PluginManager:
            call.
 
            This may be called again from within a `plugin_load()` hook,
-           in which case the plugin being loaded is skipped.'''
+           in which case the plugin being loaded is skipped. Default
+           modules are loaded first, with `load_default_modules()`.'''
         with self._lock:
             self._check_open()
+            self.load_default_modules()
 
             for ident, plugin in tuple(self._plugins.items()):
                 if self._states[ident] is not PluginState.UNLOADED:
@@ -524,6 +690,8 @@ __all__: Final = (
     'PLUGIN_ENTRY_POINT_GROUP',
     'PLUGIN_MANAGER',
     'FritPlugin',
+    'FormatPlugin',
+    'FormatRegistry',
     'FritPluginModule',
     'PluginException',
     'PluginInfo',
@@ -533,6 +701,7 @@ __all__: Final = (
     'PluginState',
     'PluginUnavailable',
     'discover_plugin_modules',
+    'format_plugin',
     'load_plugin_module',
     'load_plugins',
 )

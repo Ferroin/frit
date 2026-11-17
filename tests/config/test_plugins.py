@@ -21,7 +21,7 @@ lazy import frit.config.plugins as plugins_module
 lazy from frit.config import ConfigError
 lazy from frit.config.model import Config
 lazy from frit.config.plugins import load_plugin_modules
-lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginKind, PluginManager
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -150,3 +150,40 @@ def test_default_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager
     load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: True}}))
 
     assert [i.module for i in manager.modules()] == [_FIRST]
+
+
+def test_default_modules_first(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Default modules MUST be loaded first, with their configuration if they are listed, before other modules.'''
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
+    manager.add_default_module(_SECOND)
+
+    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: True, _SECOND: {'configured': {'value': 2}}}}), manager)
+
+    assert [i.module for i in manager.modules()] == [_SECOND, _FIRST, _DISCOVERED]
+    assert _loaded(manager)[(_SECOND, 'configured')] == _Options(value=2)
+
+
+def test_default_module_disabled(manager: PluginManager) -> None:
+    '''A default module set to false MUST be disabled, so that it is not loaded when plugins are loaded later.'''
+    manager.add_default_module(_FIRST)
+
+    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: False}}), manager)
+    manager.load_plugins(PluginKind.ROM)
+
+    assert manager.modules() == ()
+
+
+def test_disable_loaded_module(manager: PluginManager) -> None:
+    '''Disabling a module that is already loaded MUST raise ConfigError.'''
+    manager.load_plugin_module(_FIRST)
+
+    with pytest.raises(ConfigError, match=f'Failed to disable plugin module {_FIRST}: '):
+        load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: False}}), manager)
+
+
+def test_default_module_failure(manager: PluginManager) -> None:
+    '''A default module that cannot be loaded MUST raise ConfigError.'''
+    manager.add_default_module('_frit_test_missing_module')
+
+    with pytest.raises(ConfigError, match='Failed to load plugin module _frit_test_missing_module: '):
+        load_plugin_modules(Config.model_validate({'version': 0}), manager)

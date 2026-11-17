@@ -556,3 +556,41 @@ def test_normalize_excluded_no_kind(caplog: pytest.LogCaptureFixture) -> None:
 
     assert registry.normalize_excluded(('x',)) == ()
     assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == ['Ignoring unknown excluded format IDs: x']
+
+
+def test_registry_empty_warning(caplog: pytest.LogCaptureFixture) -> None:
+    '''A registry holding only required formats once its plugins are loaded MUST warn once.'''
+    caplog.set_level(logging.WARNING)
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_kind=PluginKind.DAT, plugin_manager=PluginManager())
+    registry.register(_FirstFormat, required=True)
+    registry.register(_FirstFormat)
+
+    len(registry)
+    len(registry)
+
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        'No dat formats are available, as no plugins providing them were loaded.',
+    ]
+
+
+@pytest.mark.parametrize('registry_type', (AutodetectionRegistry, LiteAutodetectionRegistry))
+def test_registry_not_empty(caplog: pytest.LogCaptureFixture, registry_type: type[Any]) -> None:
+    '''A registry holding formats that are not required MUST NOT warn about being empty.'''
+    caplog.set_level(logging.WARNING)
+    registry = registry_type(plugin_kind=PluginKind.ROM, plugin_manager=PluginManager())
+    registry.register(_FirstFormat, required=True)
+    registry.register(_SecondFormat)
+
+    len(registry)
+
+    assert [r for r in caplog.records if r.levelname == 'WARNING'] == []
+
+
+def test_registry_empty_without_plugins(caplog: pytest.LogCaptureFixture) -> None:
+    '''A registry that does not load plugins MUST NOT warn about being empty.'''
+    caplog.set_level(logging.WARNING)
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=None)
+
+    len(registry)
+
+    assert [r for r in caplog.records if r.levelname == 'WARNING'] == []

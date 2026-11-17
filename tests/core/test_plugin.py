@@ -15,11 +15,12 @@ lazy from types import ModuleType
 
 import pytest
 
-from frit.core.plugin import FritPlugin, PluginKind, PluginUnavailable
+from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginUnavailable
 
 lazy import frit.core.plugin as export_module
 
-lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo, PluginManager, PluginModuleInfo, PluginState
+lazy from frit.core.plugin import (PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo,
+                                   PluginManager, PluginModuleInfo, PluginState, format_plugin)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -610,3 +611,140 @@ def test_closed_property(manager: PluginManager) -> None:
     assert not manager.closed
     manager.shutdown()
     assert manager.closed
+
+
+def test_default_modules(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Default modules MUST be loaded once, in the order they were added, the first time plugins are loaded.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin}, modname='_frit_test_default_a')
+    _install_module(monkeypatch, {'other': _GoodPlugin}, modname='_frit_test_default_b')
+    manager.add_default_module('_frit_test_default_b')
+    manager.add_default_module('_frit_test_default_a')
+    manager.add_default_module('_frit_test_default_b')
+
+    assert manager.default_modules == ('_frit_test_default_b', '_frit_test_default_a')
+    assert manager.modules() == ()
+
+    manager.load_plugins(PluginKind.ROM)
+    manager.load_plugins(PluginKind.ROM)
+
+    assert [i.module for i in manager.modules()] == ['_frit_test_default_b', '_frit_test_default_a']
+    assert [i.plugin_id for i in manager.plugins()] == ['other', 'good']
+    assert _pids(manager, PluginState.LOADED) == {'other', 'good'}
+
+
+def test_default_modules_explicit_and_disabled(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Default modules that were loaded explicitly or disabled MUST NOT be loaded as default modules.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin, 'rom': _KindPlugin}, modname='_frit_test_default_a')
+    _install_module(monkeypatch, {'good': _GoodPlugin}, modname='_frit_test_default_b')
+    manager.add_default_module('_frit_test_default_a')
+    manager.add_default_module('_frit_test_default_b')
+    manager.load_plugin_module('_frit_test_default_a', config={'rom': {'kinds': (PluginKind.ROM,)}}, exclude=('good',))
+    manager.disable_module('_frit_test_default_b')
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert [i.module for i in manager.modules()] == ['_frit_test_default_a']
+    assert {(i.module, i.plugin_id) for i in manager.plugins()} == {('_frit_test_default_a', 'rom')}
+
+    with pytest.raises(PluginException, match='disabled'):
+        manager.load_plugin_module('_frit_test_default_b')
+
+    with pytest.raises(PluginException, match='already loaded'):
+        manager.disable_module('_frit_test_default_a')
+
+
+def test_default_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''A default module that cannot be loaded MUST be logged and not tried again, without stopping other default modules.'''
+    caplog.set_level(logging.WARNING)
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+    manager.add_default_module('_frit_test_missing_module')
+    manager.add_default_module(_MODNAME)
+
+    manager.load_plugins(PluginKind.ROM)
+    manager.load_plugins(PluginKind.ROM)
+
+    assert [i.module for i in manager.modules()] == [_MODNAME]
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'ERROR'] == [
+        'Exception encountered while loading default plugin module _frit_test_missing_module',
+    ]
+
+
+def test_load_default_modules_closed(manager: PluginManager) -> None:
+    '''Loading default modules with a manager that was shut down MUST raise PluginException.'''
+    manager.shutdown()
+
+    with pytest.raises(PluginException):
+        manager.load_default_modules()
+
+
+class _ListRegistry:
+    '''Registry recording the formats registered with it.'''
+    __slots__ = ('formats',)
+
+    def __init__(self: Self) -> None:
+        self.formats: list[object] = []
+
+    def register(self: Self, fmt: object, /) -> None:
+        self.formats.append(fmt)
+
+
+_REGISTRY: Final = _ListRegistry()
+
+
+@pytest.mark.parametrize('kind', tuple(PluginKind))
+def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, kind: PluginKind) -> None:
+    '''Format plugins MUST provide only their kind, and MUST register the FORMATS of their modules in order when loaded.'''
+    registry = _ListRegistry()
+    for modname, formats in (('_frit_test_formats_a', ('a1', 'a2')), ('_frit_test_formats_b', ('b1',))):
+        module = ModuleType(modname)
+        vars(module).update(FORMATS=formats)
+        monkeypatch.setitem(sys.modules, modname, module)
+
+    plugin_cls = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=kind, registry=lambda: registry,
+        modules=['_frit_test_formats_b', '_frit_test_formats_a'],
+    )
+    _install_module(monkeypatch, {'test': plugin_cls})
+    manager.load_plugin_module(_MODNAME)
+    plugin = _plugin(manager, 'test', FormatPlugin)
+
+    assert plugin_cls.__name__ == plugin_cls.__qualname__ == 'FormatPlugin[test]'
+    assert plugin_cls.__module__ == _MODNAME
+    assert plugin_cls.META.name == 'Test Formats'
+    assert {k for k in PluginKind if getattr(plugin, f'plugin_provides_{k.value}_formats')} == {kind}
+
+    manager.load_plugins(kind)
+
+    assert registry.formats == ['b1', 'a1', 'a2']
+    assert _pids(manager, PluginState.LOADED) == {'test'}
+
+
+class _FormatsBase(FormatPlugin, kind=PluginKind.PATCH, registry=lambda: _REGISTRY, modules=('_frit_test_formats',)):
+    '''Unnamed format plugin base class specifying its formats.'''
+    __slots__ = ()
+
+
+class _NamedFormats(_FormatsBase, name='Named Formats'):
+    '''Format plugin inheriting its formats from its base class.'''
+    __slots__ = ()
+
+
+def test_format_plugin_inherited() -> None:
+    '''Named format plugins MAY inherit the kind, registry, and modules of an unnamed base class.'''
+    assert _NamedFormats.KIND is PluginKind.PATCH
+    assert _NamedFormats.MODULES == ('_frit_test_formats',)
+    assert _NamedFormats.REGISTRY() is _REGISTRY
+    assert 'META' not in vars(_FormatsBase)
+
+
+@pytest.mark.parametrize('params', (
+    pytest.param({'name': 'Missing'}, id='named-without-formats'),
+    pytest.param({'kind': PluginKind.ROM}, id='kind-only'),
+    pytest.param({'kind': PluginKind.ROM, 'registry': lambda: _REGISTRY}, id='no-modules'),
+    pytest.param({'registry': lambda: _REGISTRY, 'modules': ('x',)}, id='no-kind'),
+    pytest.param({'kind': PluginKind.ROM, 'modules': ('x',)}, id='no-registry'),
+))
+def test_format_plugin_invalid(params: dict[str, Any]) -> None:
+    '''Format plugins MUST be rejected unless their kind, registry, and modules are all given or inherited.'''
+    with pytest.raises(PluginException):
+        type('_Invalid', (FormatPlugin,), {'__slots__': ()}, **params)
