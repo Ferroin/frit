@@ -21,6 +21,12 @@ from .types.exceptions import FRITException
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+PLUGIN_API_VERSION: Final = 1
+'''Version of the plugin API provided by this module.
+
+   This is incremented whenever an incompatible change is made to the plugin API. Plugin modules declare the version they were written
+   for in `FRIT_PLUGIN_API_VERSION`, and are only loaded if it matches exactly.'''
+
 
 class PluginException(FRITException):
     '''Raised when there is an issue defining, loading, or unloading a plugin.'''
@@ -144,7 +150,11 @@ class FritPlugin(ABC):
 class FritPluginModule(Protocol):
     '''Protocol for modules providing FRIT plugins.
 
-       Plugin modules are expected to provide three top level variables:
+       Plugin modules are expected to provide four top level variables:
+
+       - `FRIT_PLUGIN_API_VERSION`: The version of the plugin API that
+       the module was written for, as an int. This MUST be equal to
+       `PLUGIN_API_VERSION` for the module to be loaded.
 
        - `FRIT_PLUGINS`: Contains a mapping of plugin IDs to plugin
        classes. Plugin IDs MUST be composed only of ASCII letters,
@@ -158,6 +168,7 @@ class FritPluginModule(Protocol):
        user-friendly string. This is what gets reported to the user when
        they query the loaded plugins.
        '''
+    FRIT_PLUGIN_API_VERSION: int
     FRIT_PLUGINS: Mapping[str, type[FritPlugin]]
     FRIT_PLUGIN_VERSION: str
     FRIT_PLUGIN_MODULE_NAME: str
@@ -289,6 +300,13 @@ class PluginManager:
 
             _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
 
+            api_version = ref.FRIT_PLUGIN_API_VERSION
+
+            if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
+                raise PluginException(
+                    f'Plugin module "{modname}" requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided.',
+                )
+
             for pid, plugin in ref.FRIT_PLUGINS.items():
                 _validate_plugin(modname, pid, plugin)
 
@@ -418,6 +436,7 @@ def load_plugins(*kinds: PluginKind) -> None:
 
 
 __all__: Final = (
+    'PLUGIN_API_VERSION',
     'PLUGIN_MANAGER',
     'FritPlugin',
     'FritPluginModule',

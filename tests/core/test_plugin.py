@@ -15,7 +15,7 @@ from frit.core.plugin import FritPlugin, PluginKind, PluginUnavailable
 
 lazy import frit.core.plugin as export_module
 
-lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginInfo, PluginManager, PluginModuleInfo, PluginState
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo, PluginManager, PluginModuleInfo, PluginState
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -97,10 +97,12 @@ def _install_module(
     monkeypatch: pytest.MonkeyPatch,
     plugins: Mapping[str, type[FritPlugin]],
     modname: str = _MODNAME,
+    api_version: object = None,
 ) -> None:
-    '''Install a synthetic plugin module under the given name.'''
+    '''Install a synthetic plugin module under the given name, targeting the current plugin API version by default.'''
     module = ModuleType(modname)
     vars(module).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION if api_version is None else api_version,
         FRIT_PLUGINS=plugins,
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME='Test Plugins',
@@ -450,3 +452,24 @@ def test_closed_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager)
 
     with pytest.raises(PluginException):
         manager.load_plugins(PluginKind.ROM)
+
+
+@pytest.mark.parametrize('api_version', (0, 2, '1', 1.0, True), ids=repr)
+def test_api_version_mismatch(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, api_version: object) -> None:
+    '''A plugin module MUST be rejected unless it declares exactly the current plugin API version as an int.'''
+    monkeypatch.setattr(export_module, 'PLUGIN_API_VERSION', 1)
+    _install_module(monkeypatch, {'good': _GoodPlugin}, api_version=api_version)
+
+    with pytest.raises(PluginException):
+        manager.load_plugin_module(_MODNAME)
+
+    assert manager.modules() == ()
+
+
+def test_api_version_missing(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A module without FRIT_PLUGIN_API_VERSION MUST NOT be treated as a plugin module.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+    monkeypatch.delattr(sys.modules[_MODNAME], 'FRIT_PLUGIN_API_VERSION')
+
+    with pytest.raises(PluginException):
+        manager.load_plugin_module(_MODNAME)
