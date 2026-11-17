@@ -270,6 +270,8 @@ class MSXDisk(
     }),
     file_extensions=frozenset({
         '.dsk',
+        '.di1',
+        '.di2',
     }),
     platform=PLATFORM,
     media_types=(MagneticMedia.FLOPPY_35,),

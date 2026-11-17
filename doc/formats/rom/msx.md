@@ -33,7 +33,7 @@ custom loaders are exposed individually.
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
-- **File Extensions**: `.dsk`
+- **File Extensions**: `.dsk`, `.di1`, `.di2`
 - **Format ID**: `microsoft-msx-disk`
 
 Images must be a whole number of 512-byte sectors between 160 KiB and 720 KiB. Images are heuristic matches if they hold a FAT12 volume,
