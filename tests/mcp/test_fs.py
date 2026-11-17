@@ -90,6 +90,46 @@ def test_cat(data: str, path: str, expected: bytes) -> None:
     assert result == {'result': base64.b64encode(expected).decode('ascii')}
 
 
+@pytest.mark.parametrize('offset, length, expected', (
+    (0, None, CONTENTS), (2, None, CONTENTS[2:]), (2, 3, CONTENTS[2:5]), (5, 10, CONTENTS[5:]),
+    (len(CONTENTS), None, b''), (100, None, b''), (0, 0, b''),
+))
+def test_cat_range(data: str, offset: int, length: int | None, expected: bytes) -> None:
+    '''Cat MUST return the requested byte range, shortened at the end of the file.'''
+    result = create_tools(Config(version=0))['rom_fs_cat'](
+        data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=offset, length=length,
+    )
+    assert result == {'result': base64.b64encode(expected).decode('ascii')}
+
+
+@pytest.mark.parametrize('offset, length', ((-1, None), (0, -1)))
+def test_cat_negative_range(data: str, offset: int, length: int | None) -> None:
+    '''Cat MUST reject negative offsets and lengths.'''
+    with pytest.raises(ToolError, match='nonnegative'):
+        create_tools(Config(version=0))['rom_fs_cat'](
+            data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=offset, length=length,
+        )
+
+
+def test_cat_limit(data: str) -> None:
+    '''Cat MUST refuse reads larger than mcp.max-cat-size, which ranges can stay within.'''
+    cat = create_tools(Config.model_validate({'version': 0, 'mcp': {'max-cat-size': 4}}))['rom_fs_cat']
+    with pytest.raises(ToolError, match='exceeds the limit of 4 bytes'):
+        cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT)
+    with pytest.raises(ToolError, match='exceeds the limit'):
+        cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, length=5)
+    assert cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, length=4) == {
+        'result': base64.b64encode(CONTENTS[:4]).decode('ascii'),
+    }
+    assert cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=3) == {
+        'result': base64.b64encode(CONTENTS[3:]).decode('ascii'),
+    }
+    unlimited = create_tools(Config.model_validate({'version': 0, 'mcp': {'max-cat-size': -1}}))['rom_fs_cat']
+    assert unlimited(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT) == {
+        'result': base64.b64encode(CONTENTS).decode('ascii'),
+    }
+
+
 @pytest.mark.parametrize('tool', TOOLS)
 @pytest.mark.parametrize('path, message', (
     ('missing', 'No such ROM path'), ('../fs0', 'escapes'),

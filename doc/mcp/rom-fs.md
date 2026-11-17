@@ -78,6 +78,14 @@ If the file contains the five bytes `hello`, the structured result is:
 Decode `result` as Base64 to recover the exact bytes. The server does not decode file contents as text or append a newline.
 An empty file returns `{"result":""}`. This differs from CLI `cat`, which writes raw bytes directly to stdout.
 
+The optional `offset` and `length` arguments select a byte range; by default the whole file is returned. A range that
+extends past the end of the file is shortened, and an `offset` at or past the end returns `{"result":""}`. Reads larger
+than `mcp.max-cat-size` (16 MiB by default) are tool errors, so larger files must be read in ranges:
+
+```json
+{"data":"ROM_BASE64","filename":"image.rom","path":"fs0/file.bin","offset":16777216,"length":16777216}
+```
+
 ## Errors and availability
 
 Missing paths, file paths used as directories, paths above the virtual root, and malformed filesystem data produce tool errors.

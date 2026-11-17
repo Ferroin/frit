@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'collections',
     'contextlib',
     'frit.config',
+    'frit.config.model',
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.formats.nintendo.wii',
@@ -41,6 +42,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from frit.config.model import MAX_CAT_SIZE
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 from frit.core.formats.nintendo.wii import set_wii_common_key
@@ -242,6 +244,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     default_exclude_container = config.exclude_formats.container
     default_exclude_dat = config.exclude_formats.dat
     patch_limits = config.limits.patch.to_patch_limits()
+    max_cat_size = config.mcp.max_cat_size if config.mcp is not None else MAX_CAT_SIZE
     submissions = _SubmissionStore()
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -436,20 +439,33 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        offset: int = 0,
+        length: int | None = None,
     ) -> dict[str, object]:
         '''Return a ROM file's exact bytes as a Base64 string in result; directories are errors.
 
         data is Base64 ROM content; filename is required and does not identify a local file.
         path uses the same virtual root and POSIX path rules as rom_fs_list.
+        offset and length select a byte range, by default the whole file; a range past the end is shortened.
+        Reads larger than the configured mcp.max-cat-size are errors, so large files must be read in ranges.
         The result is always Base64 binary data, without text decoding or an added newline.
         '''
+        if offset < 0 or (length is not None and length < 0):
+            raise ToolError('offset and length must be nonnegative')
+
         with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
             try:
                 _, entry = resolve_path(rom, path)
                 if not isinstance(entry, ROMFSFile):
                     raise ToolError(f'Is a directory: {path}')
-                entry.seek(0)
-                return {'result': base64.b64encode(entry.read()).decode('ascii')}
+                count = max(entry.seek(0, os.SEEK_END) - offset, 0)
+                count = count if length is None else min(count, length)
+                if max_cat_size is not None and count > max_cat_size:
+                    raise ToolError(
+                        f'Reading {count} bytes exceeds the limit of {max_cat_size} bytes; use offset and length to read in parts',
+                    )
+                entry.seek(offset)
+                return {'result': base64.b64encode(entry.read(count)).decode('ascii')}
             except (OSError, ValueError, FRITException, NotImplementedError) as error:
                 raise ToolError(str(error)) from error
 
