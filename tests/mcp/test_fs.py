@@ -7,12 +7,13 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'anyio', 'base64', 'frit.config', 'frit.core.registry', 'frit.mcp.server', 'frit.mcp.tools',
-    'mcp.server.mcpserver.exceptions', 'mcp.types', 'pytest', 'tests.core.formats.microsoft.helpers', 'typing',
+    'frit.core.rom.fs.access', 'mcp.server.mcpserver.exceptions', 'mcp.types', 'pytest', 'tests.core.formats.microsoft.helpers',
+    'tests.core.rom.fs.helpers', 'typing',
 )
 
 import base64
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
@@ -24,9 +25,11 @@ import frit.mcp.tools as tools_module
 
 from frit.config import Config
 from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.fs.access import resolve_path
 from frit.mcp.server import create_server
 from frit.mcp.tools import create_tools
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
+from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -131,7 +134,7 @@ def test_autodetect_and_exclusions(data: str, tool: str) -> None:
 @pytest.mark.parametrize('tool', TOOLS)
 def test_filesystem_errors(data: str, tool: str, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Filesystem parse failures MUST become ToolError for every frontend operation.'''
-    def fail(*args: object) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
         raise ValueError('Malformed filesystem')
 
     monkeypatch.setattr(tools_module, 'resolve_path', fail)
@@ -183,3 +186,14 @@ def test_server_call(data: str) -> None:
             assert 'result' in response.structured_content
 
     anyio.run(run)
+
+
+def test_symlinks(data: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Listing and stat MUST report a final symbolic link itself, and cat MUST follow it.'''
+    rom = cast('ROM', {'fs0': MemoryImage(LINKED_TREE)})
+    monkeypatch.setattr(tools_module, 'resolve_path', lambda _, path, **kwargs: resolve_path(rom, path, **kwargs))
+    tools = create_tools(Config(version=0))
+    arguments = {'data': data, 'filename': 'game.dsk', 'path': 'fs0/rel', 'format': FORMAT}
+    assert tools['rom_fs_list'](**arguments) == {'result': [{'name': 'rel', 'type': 'symlink', 'target': 'dir/f'}]}
+    assert tools['rom_fs_stat'](**arguments)['result']['type'] == 'symlink'
+    assert tools['rom_fs_cat'](**arguments) == {'result': base64.b64encode(b'data').decode('ascii')}

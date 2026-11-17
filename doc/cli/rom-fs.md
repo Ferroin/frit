@@ -14,9 +14,14 @@ The virtual root contains one directory for every named filesystem part of the R
 For example, `fs0/file.txt` accesses `file.txt` in part `fs0`. Non-filesystem parts do not appear.
 Paths use `/` separators and are case-sensitive. A leading `/` is accepted; `/` and `.` select the virtual root.
 `.` and `..` work within the virtual root, but paths cannot escape it. A trailing `/` requires a directory.
+Symbolic links, such as those recorded by Rock Ridge, are followed in intermediate path components and when a path ends with `/`.
+Link targets are resolved within the filesystem containing the link, as if it were the root directory: absolute targets start
+from that filesystem's root, and `..` stops there. Dangling links, and paths that follow more than 40 links, are errors.
+`ls` and `stat` report a final symbolic link itself.
 ROMs without recognized filesystems have an empty virtual root.
 
-`ls` returns a list of mappings with `name` and `type` keys. Types are `file` or `directory`.
+`ls` returns a list of mappings with `name` and `type` keys. Types are `file`, `directory`, or `symlink`; symbolic links
+also have a `target` key holding the recorded link target.
 A directory lists its immediate children; a file lists only itself. Empty directories produce an empty list.
 
 `stat` returns a single mapping with `name`, `type`, and `size` in bytes, plus the filesystem metadata available for that entry.
@@ -31,6 +36,7 @@ Unsupported filesystem extensions, such as third-party CP/M timestamp schemes, r
 
 `ls` and `stat` follow the global `--output-format` setting, including JSON and YAML.
 **`cat` always writes raw file bytes to stdout and ignores the selected output format.** It adds no newline and rejects directories.
+`cat --symlinks resolve` (the default) follows a final symbolic link; `--symlinks contents` writes its target instead.
 
 `cp` copies files or directory trees using `cp -R` destination naming. If the destination is an existing directory (not a symlink), the
 source basename is appended.
@@ -41,6 +47,15 @@ that could escape the
 local destination are rejected. Collisions are checked before copying begins; an I/O failure during copying may leave completed files and
 directories in place. The parent of a new destination must already exist. Copying preserves file contents; it does not preserve host permissions
 or timestamps. Successful copies produce no output.
+
+`cp --symlinks` selects how symbolic links in the copied tree, including a symbolic link being copied, are handled:
+
+- `link` recreates them as symbolic links with their recorded targets, unchanged. It is an error on platforms where frit does not
+  create symbolic links, which currently includes Windows.
+- `resolve` copies what they refer to. Dangling links, links that exceed the link limit, and links to a directory that contains them are
+  skipped with a warning.
+- `contents` writes each link as a regular file holding its target.
+- `auto`, the default, behaves as `link` where symbolic links can be created and as `resolve` elsewhere.
 
 Each command supports the usual ROM options: `--format`, `--patch`, `--patch-format`, `--autopatch`/`--no-autopatch`, and the
 `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` options. See `frit rom fs COMMAND --help` for details.

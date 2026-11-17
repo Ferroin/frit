@@ -7,8 +7,11 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click.testing', 'frit.cli.core', 'frit.cli.rom', 'frit.cli.rom.fs', 'frit.cli.util',
-    'frit.core.rom.fs.fat', 'io', 'pytest', 'tests.core.formats.microsoft.helpers', 'typing', 'yaml',
+    'frit.core.rom.fs.fat', 'io', 'os', 'pytest', 'tests.core.formats.microsoft.helpers', 'tests.core.rom.fs.helpers', 'typing',
+    'yaml',
 )
+
+import os
 
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -25,6 +28,7 @@ from frit.cli.rom import ROM
 from frit.cli.util import OutputFormat
 from frit.core.rom.fs.fat import FATImage
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
+from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -193,10 +197,10 @@ def test_cp_directory_to_file(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path:
 
 def test_filesystem_error(rom: tuple[Path, dict[str, ROMFSImage]], monkeypatch: pytest.MonkeyPatch) -> None:
     '''Malformed filesystem data MUST become a CLI error rather than an uncaught exception.'''
-    def fail(*args: object) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
         raise ValueError('Malformed filesystem')
 
-    monkeypatch.setattr(fs_module, '_resolve', fail)
+    monkeypatch.setattr(fs_module, 'resolve_entries', fail)
     result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), '/'))
     assert result.exit_code != 0
     assert 'Error: Malformed filesystem' in result.output
@@ -211,3 +215,115 @@ def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Pa
     result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/FILE', str(alias / 'output')))
     assert result.exit_code == 0, result.output
     assert (directory / 'output').read_bytes() == b'\x00\xffraw\r\n'
+
+
+@pytest.fixture
+def linked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(fs_module, 'get_rom', lambda *args: {'fs0': MemoryImage(LINKED_TREE)})
+    path = tmp_path / 'linked.rom'
+    path.touch()
+    return path
+
+
+def test_ls_and_stat_symlinks(linked: Path) -> None:
+    '''ls and stat MUST report a final symbolic link itself, and follow intermediate ones.'''
+    result = CliRunner().invoke(fs_module.FS, ('ls', str(linked), 'fs0/dirlink'))
+    assert yaml.safe_load(result.output) == [{'name': 'dirlink', 'type': 'symlink', 'target': 'dir'}]
+    result = CliRunner().invoke(fs_module.FS, ('ls', str(linked), 'fs0/dirlink/'))
+    assert {'name': 'f', 'type': 'file'} in yaml.safe_load(result.output)
+    result = CliRunner().invoke(fs_module.FS, ('stat', str(linked), 'fs0/dirlink/abs'))
+    assert yaml.safe_load(result.output) == {'name': 'abs', 'type': 'symlink', 'target': '/dir/f', 'size': 0}
+
+
+@pytest.mark.parametrize(('options', 'path', 'output'), (
+    ((), 'fs0/chain', b'data'),
+    (('--symlinks', 'resolve'), 'fs0/dir/escape', b'data'),
+    (('--symlinks', 'contents'), 'fs0/chain', b'rel'),
+    (('--symlinks', 'contents'), 'fs0/dir/f', b'data'),
+))
+def test_cat_symlinks(linked: Path, options: tuple[str, ...], path: str, output: bytes) -> None:
+    result = CliRunner().invoke(fs_module.FS, ('cat', *options, str(linked), path))
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == output
+
+
+@pytest.mark.parametrize(('path', 'message'), (('fs0/dangling', 'Dangling'), ('fs0/loop', 'Too many'), ('fs0/dirlink', 'Is a directory')))
+def test_cat_invalid_symlinks(linked: Path, path: str, message: str) -> None:
+    result = CliRunner().invoke(fs_module.FS, ('cat', str(linked), path))
+    assert result.exit_code != 0
+    assert message in result.output
+
+
+@pytest.mark.parametrize('mode', ('auto', 'link'))
+def test_cp_symlinks_as_links(linked: Path, tmp_path: Path, mode: str) -> None:
+    '''Symbolic links MUST be recreated with their recorded targets, even dangling or looping ones.'''
+    target = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', mode, str(linked), 'fs0', str(target)))
+    assert result.exit_code == 0, result.output
+    assert os.readlink(target / 'dir/abs') == '/dir/f'
+    assert os.readlink(target / 'loop') == 'loop'
+    assert (target / 'rel').read_bytes() == b'data'
+    assert (target / 'dir/f').read_bytes() == b'data'
+
+
+def test_cp_symlinks_as_contents(linked: Path, tmp_path: Path) -> None:
+    target = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'contents', str(linked), 'fs0', str(target)))
+    assert result.exit_code == 0, result.output
+    assert not (target / 'rel').is_symlink()
+    assert (target / 'rel').read_bytes() == b'dir/f'
+    assert (target / 'dir/up').read_bytes() == b'..'
+
+
+@pytest.mark.parametrize('unsupported', (False, True))
+def test_cp_symlinks_resolved(linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+                              unsupported: bool) -> None:
+    '''Resolved links MUST be copied as what they refer to; dangling links and links to directories being copied are skipped.'''
+    options: tuple[str, ...] = ('--symlinks', 'resolve')
+    if unsupported:
+        monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: False)
+        options = ()
+    target = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', *options, str(linked), 'fs0', str(target)))
+    assert result.exit_code == 0, result.output
+    for name in ('rel', 'chain', 'dir/abs', 'dir/escape', 'dirlink/f', 'dirlink/abs'):
+        path = target / name
+        assert not path.is_symlink()
+        assert path.read_bytes() == b'data'
+    for name in ('dangling', 'loop', 'root', 'through', 'dir/up', 'dir/self', 'dirlink/up'):
+        assert not (target / name).exists()
+    assert 'Skipping' in caplog.text
+    assert 'Dangling symbolic link: missing' in caplog.text
+    assert 'Too many levels of symbolic links' in caplog.text
+    assert 'symbolic link to a directory being copied' in caplog.text
+
+
+def test_cp_resolved_final_link(linked: Path, tmp_path: Path) -> None:
+    target = tmp_path / 'output'
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'resolve', str(linked), 'fs0/dirlink', str(target)))
+    assert result.exit_code == 0, result.output
+    assert (target / 'f').read_bytes() == b'data'
+
+
+def test_cp_link_collision(linked: Path, tmp_path: Path) -> None:
+    target = tmp_path / 'output'
+    target.mkdir()
+    (target / 'rel').write_bytes(b'preserved')
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'link', str(linked), 'fs0/rel', str(target)))
+    assert result.exit_code != 0
+    assert 'Output already exists' in result.output
+    assert (target / 'rel').read_bytes() == b'preserved'
+
+
+def test_cp_links_unsupported(linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: False)
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'link', str(linked), 'fs0', str(tmp_path / 'output')))
+    assert result.exit_code != 0
+    assert 'cannot be created on this platform' in result.output
+    assert not (tmp_path / 'output').exists()
+
+
+@pytest.mark.parametrize(('name', 'expected'), (('posix', True), ('nt', False)))
+def test_symlinks_supported(monkeypatch: pytest.MonkeyPatch, name: str, expected: bool) -> None:
+    monkeypatch.setattr(fs_module.os, 'name', name)
+    assert fs_module._symlinks_supported() is expected

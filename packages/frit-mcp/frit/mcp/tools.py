@@ -251,7 +251,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         '''
         with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
             try:
-                name, entry = resolve_path(rom, path)
+                name, entry = resolve_path(rom, path, follow=False)
                 return {'result': list_entries(name, entry)}
             except (OSError, ValueError, FRITException, NotImplementedError) as error:
                 raise ToolError(str(error)) from error
@@ -273,7 +273,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         '''
         with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
             try:
-                name, entry = resolve_path(rom, path)
+                name, entry = resolve_path(rom, path, follow=False)
                 return {'result': stat_entry(name, entry)}
             except (OSError, ValueError, FRITException, NotImplementedError) as error:
                 raise ToolError(str(error)) from error

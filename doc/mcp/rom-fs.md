@@ -22,6 +22,8 @@ Each named filesystem part appears as a directory in the virtual root. `fs0/file
 aliases such as `data` may expose the same filesystem. Non-filesystem parts are omitted.
 Paths are case-sensitive, accept a leading `/`, and support `.` and `..` without allowing escape above the root.
 `/` and `.` select the root. A trailing `/` requires a directory. Images without recognized filesystems have an empty root.
+Symbolic links in intermediate path components are followed; see the CLI documentation for how link targets are resolved.
+`rom_fs_list` and `rom_fs_stat` report a final symbolic link itself, and `rom_fs_cat` follows it.
 
 ## Discover parts and list files: `rom_fs_list`
 
@@ -39,7 +41,7 @@ For an image exposing `fs0`, an illustrative structured result is:
 
 Your image may expose more parts or aliases. Submit the ROM data again with `path: "fs0"` to list that filesystem.
 Directories list immediate children. File paths list just the file itself, and empty directories return `{"result":[]}`.
-Entry types are `file` or `directory`.
+Entry types are `file`, `directory`, or `symlink`. Symbolic links also have a `target` key holding the recorded link target.
 
 ## Inspect metadata: `rom_fs_stat`
 
