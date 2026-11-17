@@ -47,6 +47,18 @@ can be found by following the link for that format in the tables below. Formats 
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
 | [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
+| [Commodore 128 cartridge image in CRT format](./rom/commodore.md#commodore-128-cartridge-image-in-crt-format) | ❌ | — |
+| [Commodore 128 raw function ROM dump](./rom/commodore.md#commodore-128-raw-function-rom-dump) | ❌ | — |
+| [Commodore 64 cartridge image in CRT format](./rom/commodore.md#commodore-64-cartridge-image-in-crt-format) | ❌ | — |
+| [Commodore 64 raw cartridge dump](./rom/commodore.md#commodore-64-raw-cartridge-dump) | ❌ | — |
+| [Commodore 64DTV flash ROM dump](./rom/commodore.md#commodore-64dtv-flash-rom-dump) | ❌ | — |
+| [Commodore CBM-II cartridge image in CRT format](./rom/commodore.md#commodore-cbm-ii-cartridge-image-in-crt-format) | ❌ | — |
+| [Commodore CBM-II raw cartridge dump](./rom/commodore.md#commodore-cbm-ii-raw-cartridge-dump) | ❌ | — |
+| [Commodore PET option ROM dump](./rom/commodore.md#commodore-pet-option-rom-dump) | ❌ | — |
+| [Commodore Plus/4 / C16 cartridge image in CRT format](./rom/commodore.md#commodore-plus4--c16-cartridge-image-in-crt-format) | ❌ | — |
+| [Commodore Plus/4 / C16 raw cartridge dump](./rom/commodore.md#commodore-plus4--c16-raw-cartridge-dump) | ❌ | — |
+| [Commodore VIC-20 cartridge image in CRT format](./rom/commodore.md#commodore-vic-20-cartridge-image-in-crt-format) | ❌ | — |
+| [Commodore VIC-20 raw cartridge dump](./rom/commodore.md#commodore-vic-20-raw-cartridge-dump) | ❌ | — |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ✔ | ✔ |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ |
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✔ | ❌ |
@@ -91,12 +103,14 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ |
 | [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ❌ |
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ❌ |
+| [Sinclair ZX Spectrum Interface 2 cartridge dump](./rom/sinclair.md#sinclair-zx-spectrum-interface-2-cartridge-dump) | ❌ | — |
 | [SNK Neo Geo AES cartridge dump in NeoSD format](./rom/snk.md#snk-neo-geo-aes-cartridge-dump-in-neosd-format) | ✔ | ❌ |
 | [SNK Neo Geo Pocket cartridge dump](./rom/snk.md#snk-neo-geo-pocket-cartridge-dump) | ✔ | ✔ |
 | [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✔ | ✔ |
 | [Sony PlayStation Vita game card image in PSV format](./rom/sony.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | — |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ |
+| [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./rom/sinclair.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ❌ | — |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ |
 | [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ✔ | ✔ |
 
@@ -195,6 +209,17 @@ can be found by following the link for that format in the tables below. Formats 
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ❌ |
+| [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./rom/commodore.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | — |
+| [Commodore 1541 flux pulse disk image in P64 format](./rom/commodore.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | — |
+| [Commodore 1541 GCR disk image in G64 format](./rom/commodore.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | — |
+| [Commodore 1571 disk image in D71 format](./rom/commodore.md#commodore-1571-disk-image-in-d71-format) | ❌ | — |
+| [Commodore 1571 GCR disk image in G71 format](./rom/commodore.md#commodore-1571-gcr-disk-image-in-g71-format) | ❌ | — |
+| [Commodore 1581 disk image in D81 format](./rom/commodore.md#commodore-1581-disk-image-in-d81-format) | ❌ | — |
+| [Commodore 8050 disk image in D80 format](./rom/commodore.md#commodore-8050-disk-image-in-d80-format) | ❌ | — |
+| [Commodore 8250 / SFD-1001 disk image in D82 format](./rom/commodore.md#commodore-8250--sfd-1001-disk-image-in-d82-format) | ❌ | — |
+| [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./rom/commodore.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | — |
+| [Commodore CMD HD hard disk image in DHD format](./rom/commodore.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | — |
+| [Commodore disk image in X64 format](./rom/commodore.md#commodore-disk-image-in-x64-format) | ❌ | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✔ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✔ | ❌ |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ❌ | — |
@@ -205,12 +230,34 @@ can be found by following the link for that format in the tables below. Formats 
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✔ | ✔ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✔ | ❌ |
+| [Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT / IMG format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-mgt--img-format) | ❌ | — |
+| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-scl-format) | ❌ | — |
+| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-trd-format) | ❌ | — |
+| [Sinclair ZX Spectrum Didaktik disk image in D40 / D80 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d40--d80-format) | ❌ | — |
+| [Sinclair ZX Spectrum disk image in FDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-fdi-format) | ❌ | — |
+| [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ❌ | — |
+| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ❌ | — |
+| [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ❌ | — |
+| [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ❌ | — |
+| [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./rom/sinclair.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ❌ | — |
 
 ### Tape Formats
 
 | Format | Supported | Verified Against Real Dumps |
 |:--- |:---:|:---:|
+| [Commodore cassette image in T64 format](./rom/commodore.md#commodore-cassette-image-in-t64-format) | ❌ | — |
+| [Commodore raw cassette image in TAP format](./rom/commodore.md#commodore-raw-cassette-image-in-tap-format) | ❌ | — |
 | [MSX cassette image in CAS format](./rom/msx.md#msx-cassette-image-in-cas-format) | ✔ | ❌ |
+| [Sinclair ZX Spectrum cassette image in CSW format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in LTP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-ltp-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in PZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-pzx-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in SPC format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-spc-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in STA format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-sta-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tap-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in TZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tzx-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ❌ | — |
+| [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ❌ | — |
+| [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ❌ | — |
 
 ### Digital Formats
 
@@ -242,6 +289,8 @@ can be found by following the link for that format in the tables below. Formats 
 | [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ✔ | ❌ |
 | [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ✔ | ❌ |
 | [Atari Jaguar executable in raw format](./rom/atari.md#atari-jaguar-executable-in-raw-format) | ❌ | — |
+| [Commodore PC64 file container in P00 / S00 / U00 / R00 format](./rom/commodore.md#commodore-pc64-file-container-in-p00--s00--u00--r00-format) | ❌ | — |
+| [Commodore program file in PRG format](./rom/commodore.md#commodore-program-file-in-prg-format) | ❌ | — |
 | [Elektor TV Games Computer program in PGM format](./rom/elektor.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ |
 | [Generic ISO 9660 filesystem images](./rom/shared.md#generic-iso-9660-filesystem-images) | ✔ | ✔ |
@@ -252,6 +301,13 @@ can be found by following the link for that format in the tables below. Formats 
 | [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ❌ |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ❌ |
+| [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in SNA format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in SNP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-snp-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in SP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sp-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in SZX format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-szx-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in Z80 format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-z80-format) | ❌ | — |
+| [Sinclair ZX Spectrum snapshot in ZXS format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-zxs-format) | ❌ | — |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./rom/sony.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | — |
 
 ## Container Formats
