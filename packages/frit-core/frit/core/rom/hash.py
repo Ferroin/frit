@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'abc',
     'collections.abc',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'hashlib',
     'typing',
@@ -22,7 +21,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
 
-from ..types.frozen import frozendict
 from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:

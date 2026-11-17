@@ -13,7 +13,6 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.struct',
-    'frit.core.types.frozen',
     'json',
     'pathlib',
     'typing',
@@ -30,7 +29,6 @@ from typing import TYPE_CHECKING, Final, Self, Union, cast, overload
 
 import yaml
 
-from .frozen import frozendict
 from ..struct import CompoundData, Data
 
 if TYPE_CHECKING:

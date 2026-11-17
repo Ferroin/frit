@@ -28,7 +28,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.base',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -38,7 +37,6 @@ from typing import TYPE_CHECKING
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
 from ...rom.fs._timestamps import cpm_timestamp
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

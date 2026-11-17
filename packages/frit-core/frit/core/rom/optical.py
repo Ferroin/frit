@@ -24,7 +24,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.gdi',
     'frit.core.rom.hash',
     'frit.core.types.exceptions',
-    'frit.core.types.frozen',
     'logging',
     'pathlib',
     'typing',
@@ -49,7 +48,6 @@ from .gdi import GDISheet
 from .hash import DeferredHash, FullHash
 from ..file import file_source, open_file
 from ..types.exceptions import FRITException
-from ..types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

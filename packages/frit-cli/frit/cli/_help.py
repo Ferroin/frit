@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'click',
     'dataclasses',
     'frit.cli.util',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -17,8 +16,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast
 
 import click
-
-from frit.core.types.frozen import frozendict
 
 from .util import ExitStatus
 

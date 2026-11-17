@@ -10,7 +10,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.sega.sms',
     'frit.core.registry',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'itertools',
     'pytest',
@@ -28,7 +27,6 @@ from frit.core.formats.sega import sms
 from frit.core.formats.sega.sms import SMS, GameGear, SMSLegacy, SMSModern
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 from tests.core.formats.sega import z80
 
 if TYPE_CHECKING:

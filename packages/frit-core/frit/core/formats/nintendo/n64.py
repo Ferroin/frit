@@ -45,7 +45,6 @@ __lazy_modules__: Final = (
     'frit.core.struct',
     'frit.core.types.cache',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'hashlib',
     'logging',
     'os',
@@ -78,7 +77,6 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import CompoundData, byte_order_transform
 from ...types.cache import Cache
 from ...types.format import FormatMatch
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

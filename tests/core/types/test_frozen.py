@@ -14,8 +14,6 @@ __lazy_modules__: Final = (
     'typing',
 )
 
-import sys
-
 from collections import OrderedDict
 from pathlib import Path
 from types import MappingProxyType
@@ -23,19 +21,7 @@ from typing import Final
 
 import pytest
 
-from frit.core.types.frozen import deepfreeze, frozendict
-
-
-def test_frozendict_source() -> None:
-    '''Check that the builtin frozendict type is used when available.'''
-    if sys.version_info >= (3, 15):
-        import builtins
-
-        assert frozendict is builtins.frozendict
-    else:
-        import frozendict as pkg
-
-        assert frozendict is pkg.frozendict
+from frit.core.types.frozen import deepfreeze
 
 
 @pytest.mark.parametrize('v', (

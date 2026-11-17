@@ -5,13 +5,12 @@
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('frit.core.rom.base', 'frit.core.types.frozen', 'io', 'typing')
+__lazy_modules__: Final = ('frit.core.rom.base', 'io', 'typing')
 
 from io import BytesIO
 from typing import TYPE_CHECKING
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

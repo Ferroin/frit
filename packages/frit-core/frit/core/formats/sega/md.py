@@ -17,7 +17,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.fields',
     'frit.core.types.cache',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'logging',
     'os',
     're',
@@ -43,7 +42,6 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, v
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
 from ...types.format import FormatMatch
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

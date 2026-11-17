@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'abc',
     'dataclasses',
-    'frit.core.types.frozen',
     'frit.dat.base',
     'frit.dat.collection',
     'frit.dat.match',
@@ -24,7 +23,6 @@ from dataclasses import replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from frit.core.types.frozen import frozendict
 from frit.dat.base import ROMDatabase
 from frit.dat.collection import DatabaseCollection
 from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject

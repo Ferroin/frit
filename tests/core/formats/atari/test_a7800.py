@@ -10,7 +10,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.atari.a7800',
     'frit.core.registry',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -24,7 +23,6 @@ import pytest
 from frit.core.formats.atari import a7800 as a78
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

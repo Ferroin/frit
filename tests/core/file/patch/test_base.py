@@ -8,7 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses', 'frit.core.file', 'frit.core.file.patch.base', 'frit.core.file.patch.bps', 'frit.core.file.patch.bsdiff',
     'frit.core.file.patch.exceptions', 'frit.core.file.patch.ips', 'frit.core.file.patch.rup', 'frit.core.file.patch.ups',
-    'frit.core.file.patch.vcdiff', 'frit.core.types.frozen', 'io', 'os', 'pathlib', 'pytest',
+    'frit.core.file.patch.vcdiff', 'io', 'os', 'pathlib', 'pytest',
     'tests.core.file.patch.helpers', 'tests.helpers', 'typing', 'zipfile', 'zlib',
     'frit.core.types.format',
 )
@@ -36,7 +36,6 @@ from frit.core.file.patch.rup import RUPPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.file.patch.vcdiff import VCDIFFPatch
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 from .helpers import bsdiff_encode, rup_entry, rup_header
 from ....helpers import ShortStream

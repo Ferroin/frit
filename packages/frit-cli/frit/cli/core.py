@@ -11,7 +11,6 @@ __lazy_modules__: Final = (
     'frit.cli.util',
     'frit.config',
     'frit.core.formats.nintendo.wii',
-    'frit.core.types.frozen',
     'importlib.util',
     'logging.config',
     'pathlib',
@@ -28,7 +27,6 @@ import click
 
 from frit.config import ConfigError, LoggingConfig, load_config
 from frit.core.formats.nintendo.wii import set_wii_common_key
-from frit.core.types.frozen import frozendict
 
 from ._group import Group
 from .util import CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat

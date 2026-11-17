@@ -31,7 +31,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.wasm4.wasm4',
     'frit.core.registry',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -46,7 +45,6 @@ from frit.core.formats.wasm4 import WASM4, WASM4Header
 from frit.core.formats.wasm4.wasm4 import _parse_callbacks, _parse_imported_functions, _parse_memory_import
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

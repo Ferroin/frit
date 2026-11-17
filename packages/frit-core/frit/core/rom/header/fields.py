@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Final, Self, cast
 
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
-from ...types.frozen import deepfreeze, frozendict
+from ...types.frozen import deepfreeze
 from ...types.info import InfoDict, ObjectInfo
 
 type HeaderFieldValue = int | float | bytes | CompoundData

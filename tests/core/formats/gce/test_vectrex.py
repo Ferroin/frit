@@ -10,7 +10,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats.gce.vectrex',
-    'frit.core.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -24,7 +23,6 @@ import pytest
 import yaml
 
 from frit.core.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

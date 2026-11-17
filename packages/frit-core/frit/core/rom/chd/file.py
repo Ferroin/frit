@@ -31,7 +31,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.codec',
     'frit.core.types.cache',
     'frit.core.types.file',
-    'frit.core.types.frozen',
     'frit.core.util',
     'struct',
     'typing',
@@ -52,7 +51,6 @@ from ._native import NativeHunks
 from .codec import LEGACY_CODECS, get_codec
 from ...types.cache import Cache
 from ...types.file import ROFileBase
-from ...types.frozen import frozendict
 from ...util import read_exact
 
 if TYPE_CHECKING:

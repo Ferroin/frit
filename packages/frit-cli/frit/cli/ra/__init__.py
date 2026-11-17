@@ -5,13 +5,11 @@
 
 from __future__ import annotations
 
-__lazy_modules__: Final = ('frit.cli._group', 'frit.core.types.frozen', 'importlib.util', 'typing')
+__lazy_modules__: Final = ('frit.cli._group', 'importlib.util', 'typing')
 
 import importlib.util
 
 from typing import TYPE_CHECKING
-
-from frit.core.types.frozen import frozendict
 
 from .._group import Group
 

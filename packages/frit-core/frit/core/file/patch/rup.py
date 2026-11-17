@@ -14,7 +14,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses', 'frit.core.file.patch.exceptions', 'frit.core.file.patch.base',
     'frit.core.file.patch.rup_rom', 'frit.core.file.tempfile', 'frit.core.types.format',
-    'frit.core.util', 'frit.core.types.frozen', 'hashlib', 'io', 'pathlib', 'typing',
+    'frit.core.util', 'hashlib', 'io', 'pathlib', 'typing',
 )
 
 from dataclasses import dataclass, replace
@@ -28,7 +28,6 @@ from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .rup_rom import ROMImage, normalize
 from ..tempfile import SpooledCompressedTempFile
 from ...types.format import FormatMatch
-from ...types.frozen import frozendict
 from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:

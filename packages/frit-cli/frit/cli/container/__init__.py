@@ -7,13 +7,10 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.cli._group',
-    'frit.core.types.frozen',
     'typing',
 )
 
 from typing import Final
-
-from frit.core.types.frozen import frozendict
 
 from .._group import Group
 

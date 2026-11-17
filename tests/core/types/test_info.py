@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'dataclasses',
     'enum',
     'frit.core.struct',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'json',
     'pathlib',
@@ -29,7 +28,6 @@ import pytest
 import yaml
 
 from frit.core.struct import CompoundField, CompoundFieldType, Data, Field, FieldType, Structure
-from frit.core.types.frozen import frozendict
 from frit.core.types.info import InfoDict, InfoProp, ObjectInfo, SafeInfoProp, _prep_serialize
 
 

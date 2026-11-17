@@ -196,7 +196,8 @@ The repository is a uv workspace containing independently publishable distributi
   definitions using these names MUST still use `Final` where applicable.
 - Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required. Temporary list results from
   APIs such as `sorted()` MAY remain lists when converting them would add an otherwise unnecessary copy.
-- Mappings that are not mutated at runtime SHOULD be frozendict.frozendict instances unless some other mapping type is specifically required.
+- Mappings that are not mutated at runtime SHOULD be instances of the builtin `frozendict` type unless some other mapping type is specifically
+  required.
 - Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis by type checkers.
 - `Any` in type hints SHOULD be avoided, even if it means using `cast()`. It MAY be used:
   - when the only valid alternative annotation would be `object`;

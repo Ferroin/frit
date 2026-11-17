@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
     'frit.core.rom.magnetic',
-    'frit.core.types.frozen',
     're',
     'typing',
 )
@@ -35,7 +34,6 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

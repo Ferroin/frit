@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.types.frozen',
     'pytest',
     'typing',
 )
@@ -21,7 +20,6 @@ import pytest
 from frit.core.rom.header.core import FixedHeader
 from frit.core.rom.header.data import HeaderData
 from frit.core.rom.header.fields import HeaderFields, ImmutableHeaderFieldMap
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -19,7 +19,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'pathlib',
     'typing',
 )
@@ -41,7 +40,6 @@ from ...rom.hash import RANotSupported
 from ...rom.optical import (CHD_MAGIC, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
 from ...types.format import FormatMatch, InvalidFormat
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom.hash',
     'frit.core.rom.magnetic',
-    'frit.core.types.frozen',
     'pytest',
     'typing',
 )
@@ -21,7 +20,6 @@ import pytest
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

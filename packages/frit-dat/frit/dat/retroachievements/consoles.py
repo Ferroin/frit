@@ -11,14 +11,12 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats._platform',
-    'frit.core.types.frozen',
     'typing',
 )
 
 from typing import TYPE_CHECKING
 
 from frit.core.formats._platform import Platform
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

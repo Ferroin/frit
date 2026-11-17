@@ -12,7 +12,6 @@ __lazy_modules__: Final = (
     'frit.core.file.container.zstd',
     'frit.core.file.node',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.native.archive',
     'gzip',
     'io',
@@ -49,7 +48,6 @@ from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberF
                                  CreateFlag, Directory, File, FileBase, Node, _node_lock, get_node)
 from frit.core.types.exceptions import InvalidPath
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:

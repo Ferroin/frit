@@ -19,7 +19,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.hash',
     'frit.core.types.format',
     'frit.core.types.info',
-    'frit.core.types.frozen',
     'frit.core.util',
     'pathlib',
     'sys',
@@ -46,7 +45,6 @@ from ..file.naming import REGISTRY as NAME_REGISTRY
 from ..file.node import Archive, get_node
 from ..registry import FORMAT_REGISTRY
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
-from ..types.frozen import frozendict
 from ..types.info import InfoDict, ObjectInfo
 from ..util import has_extension
 

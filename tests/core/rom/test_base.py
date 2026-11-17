@@ -15,7 +15,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.atari.a2600',
     'frit.core.formats.sega.sms',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.registry',
     'frit.core.rom',
     'frit.core.rom.base',
@@ -54,7 +53,6 @@ from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPa
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
-from frit.core.types.frozen import frozendict
 
 from ...helpers import ambiguous_archive, undetectable_archive
 

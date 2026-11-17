@@ -12,7 +12,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.hash',
     'frit.core.rom.magnetic',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -24,7 +23,6 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

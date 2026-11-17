@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs.fat',
     'frit.core.rom.magnetic',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'pytest',
     'tests.core.formats._helpers.d88image',
     'tests.core.formats.microsoft.helpers',
@@ -32,7 +31,6 @@ from frit.core.formats.fujitsu.fmtowns import HDM_SIZE, FMTownsD88, FMTownsHDM
 from frit.core.rom.fs.fat import FATFile, FATImage
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 from tests.core.formats._helpers.d88image import d88, regular, sector
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
 

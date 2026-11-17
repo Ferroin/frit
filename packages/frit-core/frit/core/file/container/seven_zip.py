@@ -19,7 +19,6 @@ __lazy_modules__: Final = (
     'functools',
     'frit.core.file.node',
     'frit.core.file.tempfile',
-    'frit.core.types.frozen',
     'py7zr',
     'typing',
 )
@@ -31,7 +30,6 @@ import py7zr
 
 from ..node import Archive
 from ..tempfile import SpooledCompressedTempFile
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence

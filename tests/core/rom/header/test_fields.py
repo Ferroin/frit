@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.rom.header.fields',
     'frit.core.struct',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -18,7 +17,6 @@ import frit.core.rom.header.fields as export_module
 
 from frit.core.rom.header.fields import HeaderFields
 from frit.core.struct import Field, FieldType, Structure
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

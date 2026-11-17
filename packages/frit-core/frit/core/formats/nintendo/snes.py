@@ -15,7 +15,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.types.frozen',
     'frit.core.util',
     'hashlib',
     'logging',
@@ -43,7 +42,6 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import (HeaderDataMeta, ValidationStatus, parse_ascii, parse_bool, parse_direct,
                                 validate_magic_number, validate_not_unknown, validate_via_header_regex)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-from ...types.frozen import frozendict
 from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:

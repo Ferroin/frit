@@ -13,7 +13,6 @@ __lazy_modules__: Final = (
     'bisect',
     'dataclasses',
     'frit.core.file',
-    'frit.core.types.frozen',
     'frit.dat.base',
     'frit.dat.match',
     'frit.dat.retroachievements.database',
@@ -34,7 +33,6 @@ from itertools import accumulate
 from typing import TYPE_CHECKING, overload
 
 from frit.core.file import open_file
-from frit.core.types.frozen import frozendict
 from frit.dat.base import FileDatabase
 from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 from frit.dat.retroachievements.database import HASH, RetroAchievementsDatabase, game_entry

@@ -22,7 +22,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'frit.core.rom.magnetic',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -33,7 +32,6 @@ from typing import TYPE_CHECKING
 from ...rom.base import ROMFile
 from ...rom.fs._filesystem import _Extent, _Stream
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

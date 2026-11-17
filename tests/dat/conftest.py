@@ -16,7 +16,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.dat',
     'frit.dat.base',
     'frit.dat.collection',
@@ -31,7 +30,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.types.format import InvalidFormat
-from frit.core.types.frozen import frozendict
 from frit.dat import base, collection
 from frit.dat.base import FileDatabase
 from frit.dat.registry import DatabaseRegistry

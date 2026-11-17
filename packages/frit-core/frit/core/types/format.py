@@ -12,7 +12,6 @@ __lazy_modules__: Final = (
     'enum',
     'frit.core.types.cache',
     'frit.core.types.exceptions',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'frit.core.types.meta',
     'frit.core.util',
@@ -36,7 +35,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
 
 from .cache import Cache
 from .exceptions import FRITException
-from .frozen import frozendict
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
 from ..util import PathFingerprint, has_extension, path_fingerprint

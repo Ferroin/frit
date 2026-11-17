@@ -25,7 +25,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.atari.lynx',
     'frit.core.registry',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'hashlib',
     'io',
     'pytest',
@@ -44,7 +43,6 @@ import pytest
 from frit.core.formats.atari import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader, lynx
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

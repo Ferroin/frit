@@ -21,7 +21,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.hash',
     'frit.core.rom.optical',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'pathlib',
     'pytest',
@@ -44,7 +43,6 @@ from frit.core.rom.hash import LibRetroCRC, RAHeaderlessMD5
 from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData,
                                    LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final, Self

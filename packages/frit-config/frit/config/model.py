@@ -13,7 +13,6 @@ __lazy_modules__: Final = (
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.registry',
-    'frit.core.types.frozen',
     'pathlib',
     'platformdirs',
     'pydantic',
@@ -34,7 +33,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, f
 from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 from frit.core.file.patch import DEFAULT_LIMITS, REGISTRY as PATCH_REGISTRY, PatchLimits
 from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

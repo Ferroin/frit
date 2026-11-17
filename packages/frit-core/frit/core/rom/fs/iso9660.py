@@ -76,7 +76,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs._timestamps',
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
-    'frit.core.types.frozen',
     'typing',
     'warnings',
 )
@@ -92,7 +91,6 @@ from typing import TYPE_CHECKING
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

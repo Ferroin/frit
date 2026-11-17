@@ -23,7 +23,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.file.container._torrentzip',
     'frit.core.file.node',
-    'frit.core.types.frozen',
     'frit.core.util',
     'typing',
     'zipfile',
@@ -35,7 +34,6 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 from ..node import CreateFlag, WritableArchive
-from ...types.frozen import frozendict
 from ...util import copy_file_data
 
 if TYPE_CHECKING:

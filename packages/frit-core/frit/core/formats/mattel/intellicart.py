@@ -14,7 +14,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.core',
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
-    'frit.core.types.frozen',
     'os',
     're',
     'typing',
@@ -33,7 +32,6 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

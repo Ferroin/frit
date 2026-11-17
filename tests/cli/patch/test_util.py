@@ -7,7 +7,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'click', 'dataclasses', 'frit.cli.patch.util', 'frit.cli.util', 'frit.core.file.patch', 'frit.core.file.patch.ips', 'frit.core.file.patch.ups',
-    'frit.core.types.format', 'frit.core.types.frozen', 'logging', 'pytest', 'typing',
+    'frit.core.types.format', 'logging', 'pytest', 'typing',
 )
 
 import logging
@@ -26,7 +26,6 @@ from frit.core.file.patch import REGISTRY, CreatablePatch, GenerateFlag, Invalid
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

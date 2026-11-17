@@ -13,7 +13,6 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.types.file',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'frit.core.util',
     'hashlib',
@@ -37,7 +36,6 @@ from ..tempfile import SpooledCompressedTempFile
 from ...registry import PATCH_REGISTRY
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
-from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 from ...util import copy_file_data, file_size, read_exact, write_all
 

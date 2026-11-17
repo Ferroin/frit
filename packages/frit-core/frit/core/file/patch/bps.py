@@ -13,7 +13,6 @@ __lazy_modules__: Final = (
     'frit.core.file.patch.util',
     'frit.core.struct',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'frit.core.util',
     'logging',
@@ -37,7 +36,6 @@ from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 from .util import file_crc32, read_patch_data
 from ...struct import Field, FieldType, Structure
 from ...types.format import FormatMatch
-from ...types.frozen import frozendict
 from ...types.info import InfoDict, ObjectInfo
 from ...util import file_size, read_exact, write_all
 

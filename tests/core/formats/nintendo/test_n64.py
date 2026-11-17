@@ -17,7 +17,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.magnetic',
     'frit.core.struct',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'hashlib',
     'io',
     'pytest',
@@ -41,7 +40,6 @@ from frit.core.rom.base import ROMMedia
 from frit.core.rom.magnetic import MagneticMedia, MagneticROM
 from frit.core.struct import CompoundData, CompoundField, CompoundFieldType, Field, FieldType
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -11,7 +11,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.flat',
     'frit.core.rom.hash',
-    'frit.core.types.frozen',
     'functools',
     're',
     'typing',
@@ -27,7 +26,6 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final

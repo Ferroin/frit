@@ -17,7 +17,6 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.types.cache',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'frit.core.util',
     'itertools',
@@ -45,7 +44,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, 
 from ..registry import CONTAINER_REGISTRY
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
-from ..types.frozen import frozendict
 from ..types.info import InfoDict, ObjectInfo
 from ..util import PathFingerprint, copy_file_data, path_fingerprint
 

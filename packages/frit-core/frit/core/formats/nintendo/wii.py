@@ -20,7 +20,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.rvz',
     'frit.core.types.exceptions',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'hashlib',
     'io',
     'pathlib',
@@ -50,7 +49,6 @@ from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_d
 from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZError, RVZFile
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

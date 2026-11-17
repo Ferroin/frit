@@ -50,7 +50,6 @@ def test_disc_capacity(size: int) -> None:
     from frit.core.rom.base import ROMFile
     from frit.core.rom.cue import CUETrack, CUETrackType
     from frit.core.rom.optical import DiscSource
-    from frit.core.types.frozen import frozendict
 
     # Capacity checks inspect the declared track size without reading its payload.
     with BytesIO(b'') as file:

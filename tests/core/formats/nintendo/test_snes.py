@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.nintendo',
     'frit.core.formats.nintendo.snes',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'hashlib',
     'io',
     'pytest',
@@ -26,7 +25,6 @@ import pytest
 from frit.core.formats.nintendo import snes
 from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

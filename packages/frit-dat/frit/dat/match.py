@@ -11,7 +11,6 @@ __lazy_modules__: Final = (
     'enum',
     'frit.core.rom.base',
     'frit.core.rom.hash',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'frit.dat.types',
     'typing',
@@ -24,7 +23,6 @@ from typing import TYPE_CHECKING
 
 from frit.core.rom.base import ROMViewRole
 from frit.core.rom.hash import CRC32, HashlibHash
-from frit.core.types.frozen import frozendict
 from frit.core.types.info import ObjectInfo
 
 from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping

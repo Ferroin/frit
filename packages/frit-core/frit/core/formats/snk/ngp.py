@@ -22,7 +22,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.header.data',
     'frit.core.rom.header.fields',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.util',
     're',
     'typing',
@@ -40,7 +39,6 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import FormatMatch
-from ...types.frozen import frozendict
 from ...util import file_size
 
 if TYPE_CHECKING:

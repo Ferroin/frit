@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.file.patch import PatchLimits
-    from frit.core.types.frozen import frozendict
 
 _LOGGER: Final = logging.getLogger(__name__)
 

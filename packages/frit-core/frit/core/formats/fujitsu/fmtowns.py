@@ -15,7 +15,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs.fat',
     'frit.core.rom.hash',
     'frit.core.rom.magnetic',
-    'frit.core.types.frozen',
     'typing',
 )
 
@@ -27,7 +26,6 @@ from ...rom.base import FileSizeConstraint
 from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.optical',
     'frit.core.types.exceptions',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'pathlib',
     'typing',
 )
@@ -34,7 +33,6 @@ from ...rom.fs.udf import UDFImage
 from ...rom.optical import CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...types.exceptions import FRITException
 from ...types.format import FormatMatch, InvalidFormat
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

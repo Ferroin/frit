@@ -23,7 +23,6 @@ __lazy_modules__: Final = (
     'collections.abc',
     'dataclasses',
     'enum',
-    'frit.core.types.frozen',
     'itertools',
     'math',
     'struct',
@@ -38,8 +37,6 @@ from enum import Enum, auto, unique
 from itertools import batched
 from math import ceil
 from typing import Any, Final, Self, cast
-
-from .types.frozen import frozendict
 
 _INT_CHARS: Final = frozendict({
     1: 'B',

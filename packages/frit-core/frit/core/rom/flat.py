@@ -15,7 +15,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'frit.core.rom.header.exceptions',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'frit.core.util',
     'logging',
     'os',
@@ -35,7 +34,6 @@ from .header.exceptions import BadHeader
 from ..file import FileObjectInfo, open_file
 from ..file.patch import DEFAULT_LIMITS
 from ..types.format import FormatMatch
-from ..types.frozen import frozendict
 from ..util import copy_file_data
 
 if TYPE_CHECKING:

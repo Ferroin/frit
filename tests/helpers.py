@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.types.frozen',
     'io',
     'typing',
     'zipfile',
@@ -15,8 +14,6 @@ __lazy_modules__: Final = (
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
 from zipfile import ZipFile
-
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable

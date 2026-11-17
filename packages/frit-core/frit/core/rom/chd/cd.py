@@ -48,7 +48,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.chd.codec',
     'frit.core.rom.chd.file',
     'frit.core.rom.cue',
-    'frit.core.types.frozen',
     'io',
     're',
     'struct',
@@ -68,7 +67,6 @@ from typing import TYPE_CHECKING
 from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import Final, Self

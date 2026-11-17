@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.struct',
-    'frit.core.types.frozen',
     'itertools',
     'pytest',
     'typing',
@@ -25,7 +24,6 @@ from frit.core.struct import (_FIELD_UNPACKERS, CompoundData, CompoundField, Com
                               _pack_pascal_string, _pack_signed_integer, _pack_variable_string, _unpack_beats_integer,
                               _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer, _unpack_packed_bcd,
                               _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable

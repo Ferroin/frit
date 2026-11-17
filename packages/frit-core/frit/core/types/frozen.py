@@ -1,36 +1,24 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Immutable mapping support.
+'''Immutable container support.
 
-   Provides the frozendict type, using the builtin type on Python 3.15
-   and newer and the frozendict package from PyPI on older versions,
-   along with a deepfreeze() function for recursively converting
+   Provides a deepfreeze() function for recursively converting
    containers into immutable equivalents.'''
 
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'builtins',
-    'frozendict',
     'typing',
 )
 
-import sys
-
 from typing import TYPE_CHECKING
-
-if sys.version_info >= (3, 15):
-    from builtins import frozendict
-else:
-    from frozendict import frozendict
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
     'deepfreeze',
-    'frozendict',
 )
 
 

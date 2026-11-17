@@ -6,14 +6,12 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'frit.core.types.frozen',
     'frit.dat.types',
     'typing',
 )
 
 from typing import TYPE_CHECKING
 
-from frit.core.types.frozen import frozendict
 from frit.dat.types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
 
 if TYPE_CHECKING:

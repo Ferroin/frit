@@ -10,7 +10,6 @@ __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.base',
     'typing',
-    'frit.core.types.frozen',
 )
 
 from collections.abc import Iterator, Mapping
@@ -18,7 +17,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage, ROMPart
-from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
     from typing import ClassVar, Final, Self

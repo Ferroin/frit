@@ -16,7 +16,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs.fat',
     'frit.core.rom.magnetic',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -33,7 +32,6 @@ from frit.core.rom.base import ROMFile, ROMMedia
 from frit.core.rom.fs.fat import FATImage
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 from .helpers import SECTOR, Volume, cartridge, cas_file, dir_entry, floppy, mbr
 

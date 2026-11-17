@@ -10,7 +10,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'frit.core.rom.base',
-    'frit.core.types.frozen',
     'frit.dat.match',
     'frit.dat.types',
     'hashlib',
@@ -32,7 +31,6 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
-from frit.core.types.frozen import frozendict
 from frit.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
 from frit.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
 

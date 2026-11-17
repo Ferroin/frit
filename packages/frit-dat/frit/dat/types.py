@@ -8,7 +8,6 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'dataclasses',
     'enum',
-    'frit.core.types.frozen',
     'frit.core.types.info',
     'typing',
 )
@@ -17,7 +16,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 
-from frit.core.types.frozen import frozendict
 from frit.core.types.info import ObjectInfo
 
 if TYPE_CHECKING:

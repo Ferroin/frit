@@ -10,7 +10,6 @@ __lazy_modules__: Final = (
     'frit.core.formats.nintendo.nes',
     'frit.core.registry',
     'frit.core.types.format',
-    'frit.core.types.frozen',
     'io',
     'pytest',
     'typing',
@@ -31,7 +30,6 @@ from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFile
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
-from frit.core.types.frozen import frozendict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
