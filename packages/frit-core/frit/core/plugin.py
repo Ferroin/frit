@@ -145,7 +145,7 @@ class FritPluginModule(Protocol):
        - `FRIT_PLUGIN_VERSION`: The version of the plugin module, as a
        user-friendly string. This is what gets reported to the user when
        they query the loaded plugins.
-       - `FRIT_PLUGIN_NAME`: The name of the plugin module, as a
+       - `FRIT_PLUGIN_MODULE_NAME`: The name of the plugin module, as a
        user-friendly string. This is what gets reported to the user when
        they query the loaded plugins.
        '''
