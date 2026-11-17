@@ -3,17 +3,21 @@
 
 '''Tests for frit.core.plugin.'''
 
-import sys
+from typing import TYPE_CHECKING, Final, Self, cast
 
-from collections.abc import Iterator, Mapping
-from types import ModuleType
-from typing import Self
+lazy import sys
+
+lazy from types import ModuleType
 
 import pytest
 
-import frit.core.plugin as plugin_module
+from frit.core.plugin import (FritPlugin, PluginUnavailable, load_container_plugins, load_dat_plugins,
+                              load_patch_plugins, load_plugin_module, load_rom_plugins)
 
-from frit.core.plugin import FritPlugin, PluginUnavailable, load_plugin_module
+lazy import frit.core.plugin as plugin_module
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
 
 
 class _GoodPlugin(FritPlugin, name='Good Plugin'):
@@ -90,3 +94,58 @@ def test_failed_init_later_plugin(monkeypatch: pytest.MonkeyPatch, failing: type
     load_plugin_module('_frit_test_plugins')
 
     assert set(plugin_module._UNLOADED_PLUGINS) == {('_frit_test_plugins', 'good')}
+
+
+class _KindPlugin(FritPlugin, name='Kind Plugin'):
+    '''Plugin that reports providing a single kind of format and records whether it was loaded.'''
+    __slots__ = ('kind', 'loaded')
+
+    def __init__(self: Self, *, kind: str) -> None:
+        super().__init__(kind=kind)
+        self.kind = kind
+        self.loaded = False
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return self.kind == 'rom'
+
+    @property
+    def plugin_provides_patch_formats(self: Self) -> bool:
+        return self.kind == 'patch'
+
+    @property
+    def plugin_provides_container_formats(self: Self) -> bool:
+        return self.kind == 'container'
+
+    @property
+    def plugin_provides_dat_formats(self: Self) -> bool:
+        return self.kind == 'dat'
+
+    def plugin_load(self: Self) -> bool:
+        self.loaded = True
+        return True
+
+
+_LOADERS: Final = frozendict(
+    rom=load_rom_plugins,
+    patch=load_patch_plugins,
+    container=load_container_plugins,
+    dat=load_dat_plugins,
+)
+
+
+@pytest.mark.parametrize('kind', tuple(_LOADERS))
+def test_load_plugins_by_kind(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    '''Each loader MUST load every unloaded plugin of its kind, and only those plugins.'''
+    pids = tuple(f'{k}{i}' for k in _LOADERS for i in range(2))
+    _install_module(monkeypatch, '_frit_test_plugins', {pid: _KindPlugin for pid in pids})
+
+    load_plugin_module('_frit_test_plugins', config={pid: {'kind': pid[:-1]} for pid in pids})
+    plugins = {pid: plugin_module._UNLOADED_PLUGINS[('_frit_test_plugins', pid)] for pid in pids}
+
+    _LOADERS[kind]()
+
+    expected = {pid for pid in pids if pid.startswith(kind)}
+    assert {ident[1] for ident in plugin_module._LOADED_PLUGINS} == expected
+    assert {ident[1] for ident in plugin_module._UNLOADED_PLUGINS} == set(pids) - expected
+    assert {pid for pid, plugin in plugins.items() if cast(_KindPlugin, plugin).loaded} == expected

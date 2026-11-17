@@ -207,7 +207,7 @@ def load_rom_plugins() -> None:
     '''Load all ROM format plugins that are not currently loaded.'''
     _LOGGER.info('Loading ROM format plugins.')
 
-    for ident, plugin in _UNLOADED_PLUGINS.items():
+    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
         if not plugin.plugin_provides_rom_formats:
             continue
 
@@ -224,7 +224,7 @@ def load_patch_plugins() -> None:
     '''Load all patch format plugins that are not currently loaded.'''
     _LOGGER.info('Loading patch format plugins.')
 
-    for ident, plugin in _UNLOADED_PLUGINS.items():
+    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
         if not plugin.plugin_provides_patch_formats:
             continue
 
@@ -241,7 +241,7 @@ def load_container_plugins() -> None:
     '''Load all container format plugins that are not currently loaded.'''
     _LOGGER.info('Loading container format plugins.')
 
-    for ident, plugin in _UNLOADED_PLUGINS.items():
+    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
         if not plugin.plugin_provides_container_formats:
             continue
 
@@ -258,7 +258,7 @@ def load_dat_plugins() -> None:
     '''Load all dat format plugins that are not currently loaded.'''
     _LOGGER.info('Loading dat format plugins.')
 
-    for ident, plugin in _UNLOADED_PLUGINS.items():
+    for ident, plugin in tuple(_UNLOADED_PLUGINS.items()):
         if not plugin.plugin_provides_dat_formats:
             continue
 
