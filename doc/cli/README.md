@@ -60,6 +60,24 @@ and `-1` or `null` disables any limit.
 
 `keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
 
+`plugins` selects plugin modules, which can provide additional ROM, patch, container, and DAT formats. It maps absolute Python module
+names to the settings for the plugins in that module, keyed by plugin ID:
+
+```yaml
+plugins:
+  example_package.frit_plugins:
+    some-plugin:
+      option: value
+    other-plugin: false
+  unwanted_package.frit_plugins: false
+```
+
+A plugin set to a mapping receives it as its configuration, and plugins that are not listed, or are set to `true` or `{}`, are loaded
+without configuration. Setting a module or plugin to `false` or `null` prevents it from being loaded. A module set to `true` or `{}` has
+all of its plugins loaded without configuration. Plugin modules advertised by installed packages are also loaded unless disabled here.
+Plugin modules are loaded at startup, and FRIT exits with a configuration error if a listed module cannot be loaded; failures to load
+advertised modules that are not listed are logged as warnings. Formats provided by plugins can be used anywhere format IDs are accepted.
+
 `dats` specifies a default DAT file or directory of DAT files used by `dat match` when `DATPATH` is omitted. Relative paths resolve
 against the configuration file's directory.
 

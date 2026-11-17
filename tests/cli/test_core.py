@@ -5,13 +5,15 @@
 
 import json
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 
 lazy import importlib
 lazy import importlib.util
 lazy import logging.config
+lazy import sys
 
 lazy from pathlib import Path
+lazy from types import ModuleType
 
 import pytest
 
@@ -20,16 +22,18 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
+from frit.core.plugin import FritPlugin
 from frit.core.version import VERSION
 
 lazy import frit.cli.core as core_module
+lazy import frit.config.plugins as plugins_module
 
 lazy from frit.cli.core import CLI
 lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
+lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from click import Command, Group
 
 
@@ -314,3 +318,73 @@ def test_dat_command_group_availability(monkeypatch: pytest.MonkeyPatch) -> None
     finally:
         monkeypatch.undo()
         importlib.reload(core_module)
+
+
+class _StartupPlugin(FritPlugin, name='Startup Plugin'):
+    '''ROM plugin recording when it is loaded.'''
+    __slots__ = ()
+
+    LOADS: ClassVar[list[str]] = []
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        self.LOADS.append('rom')
+
+
+_STARTUP_MODULE: Final = '_frit_test_cli_startup_plugins'
+
+
+@pytest.fixture
+def startup_manager(monkeypatch: pytest.MonkeyPatch) -> PluginManager:
+    '''Provide a fresh plugin manager used by the CLI and ROM registry, with a synthetic plugin module installed.'''
+    manager = PluginManager()
+    module = ModuleType(_STARTUP_MODULE)
+    vars(module).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGINS={'startup': _StartupPlugin},
+        FRIT_PLUGIN_VERSION='1.0',
+        FRIT_PLUGIN_MODULE_NAME='Startup Plugins',
+    )
+    monkeypatch.setitem(sys.modules, _STARTUP_MODULE, module)
+    monkeypatch.setattr(plugins_module, 'PLUGIN_MANAGER', manager)
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ())
+    monkeypatch.setattr(FORMAT_REGISTRY, 'plugin_manager', manager)
+    monkeypatch.setattr(_StartupPlugin, 'LOADS', [])
+    return manager
+
+
+def test_plugins_loaded_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
+    '''Configured plugin modules MUST be loaded at startup, and their plugins loaded when a registry of their kind is read.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text(f'version: 0\nplugins:\n  {_STARTUP_MODULE}: true\n')
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'rom', 'format', 'list'))
+
+    assert result.exit_code == 0, result.output
+    assert [i.module for i in startup_manager.modules()] == [_STARTUP_MODULE]
+    assert _StartupPlugin.LOADS == ['rom']
+
+
+def test_plugins_disabled_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
+    '''Plugin modules disabled in the configuration MUST NOT be loaded at startup.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text(f'version: 0\nplugins:\n  {_STARTUP_MODULE}: false\n')
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+
+    assert result.exit_code == 0, result.output
+    assert startup_manager.modules() == ()
+
+
+def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
+    '''A configured plugin module that cannot be loaded MUST be reported as a usage error.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 0\nplugins:\n  _frit_test_missing_module: true\n')
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+
+    assert result.exit_code == 2
+    assert 'Failed to load plugin module _frit_test_missing_module' in result.output

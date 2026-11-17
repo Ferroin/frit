@@ -6,7 +6,7 @@
 
 lazy from mcp.server import MCPServer
 
-lazy from frit.config import Config, load_config
+lazy from frit.config import Config, load_config, load_plugin_modules
 lazy from frit.core.version import VERSION
 
 lazy from .tools import create_tools
@@ -15,9 +15,11 @@ lazy from .tools import create_tools
 def create_server(config: Config | None = None) -> MCPServer:
     '''Create and configure an MCPServer instance for FRIT.
 
-    Tools specified in config.mcp.disabled_tools are excluded from registration.
+    Tools specified in config.mcp.disabled_tools are excluded from registration. The plugin modules selected by the
+    configuration are loaded first, raising ConfigError if a configured module cannot be loaded.
     '''
     resolved_config = config if config is not None else load_config()
+    load_plugin_modules(resolved_config)
     server = MCPServer(
         name='frit',
         title='FRIT MCP Server',

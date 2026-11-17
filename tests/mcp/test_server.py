@@ -13,7 +13,9 @@ lazy import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
-lazy from frit.config import Config
+lazy import frit.mcp.server as server_module
+
+lazy from frit.config import Config, ConfigError
 lazy from frit.mcp.server import create_server
 
 if TYPE_CHECKING:
@@ -101,3 +103,20 @@ def test_create_server_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
     server = create_server()
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _CORE_TOOL_NAMES
+
+
+def test_create_server_loads_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''create_server MUST load the plugin modules selected by the configuration.'''
+    loaded: list[Config] = []
+    monkeypatch.setattr(server_module, 'load_plugin_modules', loaded.append)
+    config = Config.model_validate({'version': 0, 'plugins': {'some_module': False}})
+
+    create_server(config)
+
+    assert loaded == [config]
+
+
+def test_create_server_plugin_failure() -> None:
+    '''create_server MUST raise ConfigError when a configured plugin module cannot be loaded.'''
+    with pytest.raises(ConfigError, match='_frit_test_missing_module'):
+        create_server(Config.model_validate({'version': 0, 'plugins': {'_frit_test_missing_module': True}}))

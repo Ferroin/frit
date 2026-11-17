@@ -12,7 +12,7 @@ lazy import logging.config
 
 import click
 
-lazy from frit.config import ConfigError, LoggingConfig, load_config
+lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugin_modules
 lazy from frit.core.formats.nintendo.wii import set_wii_common_key
 
 from ._group import Group
@@ -95,6 +95,13 @@ def cb(
             },
             'disable_existing_loggers': False,
         })
+
+    # Plugins are loaded once logging is configured, so that messages from loading them are handled, and before the
+    # parameters of the subcommand are processed, so that format IDs provided by plugins are accepted.
+    try:
+        load_plugin_modules(ctx.meta[CONFIG_KEY])
+    except ConfigError as e:
+        raise click.UsageError(str(e), ctx=ctx) from e
 
 
 CLI: Final = Group(

@@ -137,3 +137,14 @@ def test_main_module(monkeypatch: Any) -> None:
     with pytest.raises(SystemExit) as exc:
         runpy.run_module('frit.mcp', run_name='__main__')
     assert exc.value.code == 0
+
+
+def test_cli_plugin_failure(tmp_path: Path) -> None:
+    '''The CLI MUST exit with an error naming the module when a configured plugin module cannot be loaded.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\nplugins:\n  _frit_test_missing_module: true\n')
+
+    result = CliRunner().invoke(main, ['--config-file', str(cfg_path)])
+
+    assert result.exit_code == 1
+    assert 'Failed to load plugin module _frit_test_missing_module' in result.output

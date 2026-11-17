@@ -126,7 +126,10 @@ def main(
 
     _setup_logging(chosen_log_level, chosen_log_file)
 
-    server = create_server(config)
+    try:
+        server = create_server(config)
+    except ConfigError as e:
+        raise click.ClickException(str(e)) from e
 
     if chosen_transport == 'stdio':
         server.run(transport='stdio')

@@ -18,6 +18,8 @@ The default transport is `stdio`. The `http` and `streamable-http` CLI choices b
 Logging defaults to `NONE` and console logs use stderr so stdio protocol output stays separate.
 
 Configuration discovery and file formats are [shared with the CLI](../cli/README.md#output-and-configuration).
+Plugin modules selected by the `plugins` section are loaded when the server starts, as
+[described for the CLI](../cli/README.md#output-and-configuration); the server does not start if a listed module cannot be loaded.
 The configuration `mcp.transport` field accepts only `stdio` or `http`; the extra transport choices are CLI options.
 For example:
 
