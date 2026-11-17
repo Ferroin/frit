@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
+    'functools',
     'frit.core.file.node',
     'frit.core.file.tempfile',
     'frit.core.types.frozen',
@@ -23,6 +24,7 @@ __lazy_modules__: Final = (
     'typing',
 )
 
+from functools import cache
 from typing import TYPE_CHECKING, Final, Self, cast
 
 import py7zr
@@ -32,56 +34,64 @@ from ..tempfile import SpooledCompressedTempFile
 from ...types.frozen import frozendict
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Sequence
     from pathlib import Path
 
 
-class _7zIO(py7zr.Py7zIO):
-    __slots__ = (
-        '__file',
-    )
+@cache
+def _factory_type() -> Callable[[SpooledCompressedTempFile, str], py7zr.WriterFactory]:
+    '''Return the writer factory class used to extract one member.
 
-    def __init__(self: Self, file: SpooledCompressedTempFile) -> None:
-        self.__file = file
+       The classes subclass py7zr's abstract base classes, so they are
+       defined on first use to avoid importing py7zr when no 7-Zip
+       archive is opened.'''
+    class _7zIO(py7zr.Py7zIO):
+        __slots__ = (
+            '__file',
+        )
 
-    def write(self: Self, data: bytes | bytearray) -> int:
-        return self.__file.write(bytes(data))
+        def __init__(self: Self, file: SpooledCompressedTempFile) -> None:
+            self.__file = file
 
-    def read(self: Self, size: int | None = None) -> bytes:
-        if size is None:
-            size = -1
+        def write(self: Self, data: bytes | bytearray) -> int:
+            return self.__file.write(bytes(data))
 
-        return self.__file.read(size)
+        def read(self: Self, size: int | None = None) -> bytes:
+            if size is None:
+                size = -1
 
-    def seek(self: Self, offset: int, whence: int = 0) -> int:
-        return self.__file.seek(offset, whence)
+            return self.__file.read(size)
 
-    def flush(self: Self) -> None:
-        self.__file.flush()
+        def seek(self: Self, offset: int, whence: int = 0) -> int:
+            return self.__file.seek(offset, whence)
 
-    def size(self: Self) -> int:
-        cur = self.__file.tell()
-        ret = self.__file.seek(0, 2)
-        self.__file.seek(cur, 0)
-        return ret
+        def flush(self: Self) -> None:
+            self.__file.flush()
 
+        def size(self: Self) -> int:
+            cur = self.__file.tell()
+            ret = self.__file.seek(0, 2)
+            self.__file.seek(cur, 0)
+            return ret
 
-class _Factory(py7zr.WriterFactory):
-    '''Writer factory that accepts only the requested archive member.'''
-    __slots__ = (
-        '__file',
-        '__member',
-    )
+    class Factory(py7zr.WriterFactory):
+        '''Writer factory that accepts only the requested archive member.'''
+        __slots__ = (
+            '__file',
+            '__member',
+        )
 
-    def __init__(self: Self, file: SpooledCompressedTempFile, member: str) -> None:
-        self.__file = file
-        self.__member = member
+        def __init__(self: Self, file: SpooledCompressedTempFile, member: str) -> None:
+            self.__file = file
+            self.__member = member
 
-    def create(self: Self, filename: str) -> _7zIO:
-        if filename != self.__member:
-            raise RuntimeError(f'Unexpected 7-Zip member extracted: {filename}')
+        def create(self: Self, filename: str) -> py7zr.Py7zIO:
+            if filename != self.__member:
+                raise RuntimeError(f'Unexpected 7-Zip member extracted: {filename}')
 
-        return _7zIO(self.__file)
+            return _7zIO(self.__file)
+
+    return Factory
 
 
 class SevenZip(
@@ -141,7 +151,7 @@ class SevenZip(
 
                 try:
                     archive.reset()
-                    archive.extract(targets=[name], factory=_Factory(ret, name))
+                    archive.extract(targets=[name], factory=_factory_type()(ret, name))
                 finally:
                     # py7zr requires a reset before the archive can be read again.
                     archive.reset()

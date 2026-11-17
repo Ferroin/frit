@@ -21,7 +21,7 @@ import pytest
 
 import frit.core.file.container.seven_zip as seven_zip
 
-from frit.core.file.container.seven_zip import SevenZip, _Factory
+from frit.core.file.container.seven_zip import SevenZip, _factory_type
 from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 from frit.core.file.tempfile import SpooledCompressedTempFile
 
@@ -82,11 +82,11 @@ def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         created.append(SpooledCompressedTempFile())
         return created[-1]
 
-    def fail(self: _Factory, filename: str) -> None:
+    def fail(self: object, filename: str) -> None:
         raise RuntimeError('Unexpected failure')
 
     monkeypatch.setattr(seven_zip, 'SpooledCompressedTempFile', record)
-    monkeypatch.setattr(_Factory, 'create', fail)
+    monkeypatch.setattr(_factory_type(), 'create', fail)
     with pytest.raises(RuntimeError, match='Unexpected failure'):
         archive.open_member('a.txt')
     assert created[0].closed
@@ -99,7 +99,7 @@ def test_factory_rejects_other_members() -> None:
     '''The writer factory MUST refuse members other than the requested one.'''
     with SpooledCompressedTempFile() as file:
         with pytest.raises(RuntimeError, match='Unexpected 7-Zip member'):
-            _Factory(file, 'a.txt').create('b.bin')
+            _factory_type()(file, 'a.txt').create('b.bin')
 
 
 def test_extract_all(tmp_path: Path) -> None:
@@ -143,7 +143,7 @@ def test_member_nodes(tmp_path: Path) -> None:
 
 def test_io_adapter() -> None:
     with SpooledCompressedTempFile() as file:
-        adapter = _Factory(file, 'member').create('member')
+        adapter = _factory_type()(file, 'member').create('member')
         assert adapter.write(bytearray(b'abcdef')) == 6
         adapter.flush()
         assert adapter.seek(2) == 2
