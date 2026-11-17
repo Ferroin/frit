@@ -568,3 +568,40 @@ def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest
     assert export_module.discover_plugin_modules() == ('pkg_a.plugins', 'pkg_b.plugins')
     assert requested == ['frit.plugins']
     assert [r.levelname for r in caplog.records] == ['WARNING']
+
+
+class _ReentrantPlugin(FritPlugin, name='Reentrant Plugin'):
+    '''ROM plugin that loads ROM plugins again from plugin_load(), as a registry read made while registering formats does.'''
+    __slots__ = ()
+
+    MANAGER: PluginManager | None = None
+    STATES: list[PluginState] = []
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        assert self.MANAGER is not None
+        self.STATES.append(next(i.state for i in self.MANAGER.plugins() if i.plugin_id == 'reentrant'))
+        self.MANAGER.load_plugins(PluginKind.ROM)
+
+
+def test_reentrant_load(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Loading plugins from within plugin_load() MUST NOT load the plugin being loaded again, but MUST load other plugins.'''
+    monkeypatch.setattr(_ReentrantPlugin, 'MANAGER', manager)
+    monkeypatch.setattr(_ReentrantPlugin, 'STATES', [])
+    _install_module(monkeypatch, {'reentrant': _ReentrantPlugin, 'good': _GoodPlugin})
+    manager.load_plugin_module(_MODNAME)
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _ReentrantPlugin.STATES == [PluginState.LOADING]
+    assert _pids(manager, PluginState.LOADED) == {'reentrant', 'good'}
+
+
+def test_closed_property(manager: PluginManager) -> None:
+    '''The closed property MUST report whether the manager has been shut down.'''
+    assert not manager.closed
+    manager.shutdown()
+    assert manager.closed

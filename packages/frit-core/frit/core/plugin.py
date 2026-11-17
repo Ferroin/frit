@@ -220,6 +220,8 @@ class PluginState(Enum):
     '''States that an initialized plugin may be in.'''
     UNLOADED = 'unloaded'
     '''Initialized, but `plugin_load()` has not been called.'''
+    LOADING = 'loading'
+    '''`plugin_load()` is currently running.'''
     LOADED = 'loaded'
     '''`plugin_load()` completed successfully.'''
     FAILED = 'failed'
@@ -389,7 +391,10 @@ class PluginManager:
            kinds that were not asked for. Whether a plugin provides a
            given kind is checked each time this is called, so a plugin
            that did not provide a kind earlier may be loaded by a later
-           call.'''
+           call.
+
+           This may be called again from within a `plugin_load()` hook,
+           in which case the plugin being loaded is skipped.'''
         with self._lock:
             self._check_open()
 
@@ -404,6 +409,9 @@ class PluginManager:
                         continue
 
                     _LOGGER.info(f'Loading plugin {pid} from {modname}')
+                    # Mark the plugin first, so that a call made while plugin_load() runs, such as by a registry the
+                    # plugin registers formats with, does not load it again.
+                    self._states[ident] = PluginState.LOADING
                     plugin.plugin_load()
                 except PluginUnavailable as e:
                     _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
@@ -438,6 +446,11 @@ class PluginManager:
                     _LOGGER.exception(f'Exception encountered while unloading plugin {pid} from {modname}')
 
                 self._states[ident] = PluginState.SHUT_DOWN
+
+    @property
+    def closed(self: Self) -> bool:
+        '''Whether `shutdown()` has been called.'''
+        return self._closed
 
     def _check_open(self: Self) -> None:
         '''Raise PluginException if the manager has been shut down.'''
