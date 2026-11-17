@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image
+from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image, ISO13490Directory
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -310,16 +310,18 @@ def test_susp_skip_and_associated_files() -> None:
     assert fork.read() == b'rsc'
 
 
-def test_iso13490_and_apple_system_identifier() -> None:
+def test_iso13490_hybrid() -> None:
+    '''ECMA-168 descriptors accompanying ECMA-119 ones are accepted without warnings; the ECMA-119 hierarchy is used.'''
     primary = bytearray(descriptor())
     primary[8:0x28] = b'APPLE COMPUTER, INC.'.ljust(32)
     extension = bytearray(descriptor())
     extension[1:6] = b'CDW02'
     data = volume(descriptors=(bytes(extension), bytes(primary), bytes(extension)))
     data[20 * BLOCK:21 * BLOCK] = extension
-    with pytest.warns(UserWarning) as caught:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
         image = ISO9660Image(BytesIO(data))
-    assert len(caught) == 1
+    assert not caught
     assert image.name == 'TEST_VOLUME'
 
 
@@ -1165,3 +1167,206 @@ def test_romeo_names(name: bytes) -> None:
     image, messages = extension_messages(volume((record(name, 23, 0),)))
     assert messages == []
     assert set(image.children) == {name.decode('latin-1')}
+
+
+STAMP: Final = bytes((124, 2, 29, 12, 34, 56, 0))
+
+
+def cdw(kind: int, fields: dict[int, bytes] | None = None) -> bytes:
+    '''ECMA-168 part 3 section 10: a volume structure descriptor with fields at their byte positions.'''
+    data = bytearray(BLOCK)
+    data[:7] = bytes((kind,)) + b'CDW02\x02'
+    for offset, value in (fields or {}).items():
+        data[offset:offset + len(value)] = value
+    return bytes(data)
+
+
+def attribute(kind: int, payload: bytes, *, long: bool = False) -> bytes:
+    '''ECMA-168 part 3 tables 27 and 28: short and long form extended attributes.'''
+    if long:
+        return kind.to_bytes(4, 'little') + b'\x01\xff' + both(len(payload) + 0xe) + payload
+    return kind.to_bytes(4, 'little') + bytes((1, len(payload) + 6)) + payload
+
+
+def part3(name: bytes, location: int, size: int, flags: int = 0x20, *, attributes: bytes = b'', unit: int = 0, gap: int = 0,
+          volume_sequence: int = 1) -> bytes:
+    '''ECMA-168 part 3 table 23: a Directory Record, with its Extended Attribute Area and File Version Number.'''
+    area = b'\x00\x00\x00\x00' + attributes
+    data = bytearray(2) + both(location) + both(size) + STAMP + bytes((flags, unit, gap)) + both(volume_sequence, 2)
+    data += bytes((len(name),)) + name + area + bytes((len(area) + len(name) + 1) % 2) + both(1, 2)
+    data[:2] = len(data).to_bytes(2, 'little')
+    return bytes(data)
+
+
+def path_record(name: bytes, location: int, size: int, flags: int, parent: int) -> bytes:
+    '''ECMA-168 part 3 table 26: a Path Table Record without extended attributes.'''
+    data = bytearray(2) + both(location) + both(size) + STAMP + bytes((flags, 0, 0)) + both(parent, 2)
+    data += bytes((len(name),)) + name + bytes((len(name) + 1) % 2)
+    data[:2] = len(data).to_bytes(2, 'little')
+    return bytes(data)
+
+
+def pathname(*components: tuple[int, bytes]) -> bytes:
+    '''ECMA-168 part 3 table 56: Path Components.'''
+    return b''.join(bytes((kind, len(name))) + b'\x00\x00' + name for kind, name in components)
+
+
+def ecma168(root: tuple[bytes, ...] = (), *, charset: int = 2, block_size: int = BLOCK, tables: bool = False,
+            path_table: bytes | None = None) -> bytearray:
+    '''An ECMA-168 volume: a CD-WO Extended Area (part 3 section 9.1.7) at sector 16, an End Transaction Descriptor
+       at 20, a File System Descriptor Set at 21, a path table at 23, and directories at 24 (root), 25 and 26.'''
+    data = bytearray(40 * BLOCK)
+    name = 'VOLUME'.encode('utf-16-be' if charset == 1 else 'latin-1')
+    primary = cdw(1, {8: bytes((charset,)), 0x68: name.ljust(31, b'\x00') + bytes((len(name),)), 0x10c: both(1, 2),
+                      0x110: both(block_size), 0x120: both(20)})
+    ratio = BLOCK // block_size
+    encoding = 'utf-16-be' if charset == 1 else 'latin-1'
+    table = path_table if path_table is not None else (
+        path_record(b'\x00', 24 * ratio, BLOCK, 0x22, 1) + path_record('OLD'.encode(encoding), 25 * ratio, BLOCK, 2, 1)
+        + path_record('Deep'.encode(encoding), 26 * ratio, BLOCK, 0x22, 2))
+    if tables:
+        information = path_record(b'\x00\x00\x00\x00', 28 * ratio, BLOCK, 0x22, 0)
+        listing = part3(b'\x02\x00\x00\x02', 33 * ratio, 0, 0) + part3(b'\x01\x00\x00\x01', 23 * ratio, len(table), 0)
+        data[28 * BLOCK:28 * BLOCK + len(listing)] = listing
+    else:
+        information = part3(b'\x01\x00\x00\x01', 23 * ratio, len(table), 0)
+    transaction = cdw(6, {0x58: both(21), 0x190: information})
+    for sector, block in ((16, b'\x00BEA01\x01'), (17, primary), (18, cdw(0xff)), (19, b'\x00TEA01\x01'), (20, transaction),
+                          (21, cdw(4)), (22, cdw(3, {0x48: bytes((charset,)), 0xa8: both(1, 2)})), (23, table)):
+        data[sector * BLOCK:sector * BLOCK + len(block)] = block
+    directory = part3(b'\x00', 24 * ratio, BLOCK, 0x22) + part3(b'\x01', 24 * ratio, BLOCK, 0x22) + b''.join(root)
+    data[24 * BLOCK:24 * BLOCK + len(directory)] = directory
+    old = record(b'\x00', 25 * ratio, BLOCK, 2) + record(b'\x01', 24 * ratio, BLOCK, 2) + record(b'OLD.TXT;1', 30 * ratio, 5)
+    old += record(b'IGNORED', 26 * ratio, BLOCK, 2)
+    data[25 * BLOCK:25 * BLOCK + len(old)] = old
+    data[30 * BLOCK:30 * BLOCK + 5] = b'hello'
+    return data
+
+
+def test_ecma168() -> None:
+    '''ECMA-168 part 3: path table directories, ECMA-119 and ECMA-168 directories, and file sections.'''
+    alias = pathname((2, b''), (5, b'OLD'), (5, b'OLD.TXT'))
+    root = (
+        part3(b'FILE', 30, 5),
+        part3(b'INLINE', 0, 6, attributes=attribute(1, b'skipped') + attribute(7, b'inline!')),
+        part3(b'LONG', 0, 3, attributes=attribute(7, b'big', long=True)),
+        part3(b'MULTI', 0, 9, 0xa0, attributes=attribute(9, both(1, 2) + both(0xffff_ffff) + both(4) + both(1, 2) + both(30) + both(5)),
+              volume_sequence=0),
+        part3(b'ZERO', 0xffff_ffff, 3),
+        part3(b'ALIAS', 31, len(alias), 0x60),
+        part3(b'RELATIVE', 32, 12, 0x60),
+        part3(b'SUBDIR', 25, BLOCK, 0x22),
+        part3(b'FILE', 30, 5, 0x24),
+    )
+    data = ecma168(root)
+    data[31 * BLOCK:31 * BLOCK + len(alias)] = alias
+    data[32 * BLOCK:32 * BLOCK + 12] = pathname((3, b''), (6, b''), (4, b''))
+    image = ISO9660Image(BytesIO(data))
+    assert image.name == 'VOLUME'
+    assert image.metadata['recorded'] == '2024-02-29T12:34:56+00:00'
+    assert set(image.children) == {'OLD', 'FILE', 'INLINE', 'LONG', 'MULTI', 'ZERO', 'ALIAS', 'RELATIVE'}
+    contents = {'FILE': b'hello', 'INLINE': b'inline', 'LONG': b'big', 'MULTI': bytes(4) + b'hello', 'ZERO': bytes(3)}
+    for name, expected in contents.items():
+        child = image.children[name]
+        assert isinstance(child, ROMFSFile)
+        assert child.read() == expected
+        assert child.metadata['file_version'] == 1
+    assert image.children['ALIAS'].metadata['symlink_target'] == '/OLD/OLD.TXT'
+    assert image.children['RELATIVE'].metadata['symlink_target'] == '../.'
+    old = image.children['OLD']
+    assert isinstance(old, ISO13490Directory)
+    assert set(old.children) == {'Deep', 'OLD.TXT'}
+    assert old.metadata['flags'] == 2
+    text = old.children['OLD.TXT']
+    assert isinstance(text, ROMFSFile)
+    assert text.read() == b'hello'
+    deep = old.children['Deep']
+    assert isinstance(deep, ROMFSDir)
+    assert len(deep.children) == 0
+
+
+@pytest.mark.parametrize('block_size', (0x200, BLOCK))
+def test_ecma168_path_tables_location_directory(block_size: int) -> None:
+    '''ECMA-168 part 3 section 13.3.4: the path table of the first file set, found through the Path Tables Location Directory.'''
+    image = ISO9660Image(BytesIO(ecma168(tables=True, block_size=block_size)))
+    assert set(image.children) == {'OLD'}
+
+
+def test_ecma168_cs1() -> None:
+    image = ISO9660Image(BytesIO(ecma168((part3('Ünï'.encode('utf-16-be'), 30, 5),), charset=1)))
+    assert image.name == 'VOLUME'
+    assert set(image.children) == {'OLD', 'Ünï'}
+    old = image.children['OLD']
+    assert isinstance(old, ROMFSDir)
+    assert set(old.children) == {'Deep', 'OLD.TXT'}
+
+
+def corrupt_ecma168(change: Callable[[bytearray], object]) -> bytearray:
+    data = ecma168()
+    change(data)
+    return data
+
+
+@pytest.mark.parametrize(('data', 'message'), (
+    (corrupt_ecma168(lambda d: d.__setitem__(slice(17 * BLOCK + 0x110, 17 * BLOCK + 0x118), both(0x300))), 'block size'),
+    (corrupt_ecma168(lambda d: d.__setitem__(20 * BLOCK, 5)), 'End Transaction'),
+    (corrupt_ecma168(lambda d: d.__setitem__(slice(22 * BLOCK, 23 * BLOCK), cdw(0xff))), 'File Set Descriptor'),
+    (corrupt_ecma168(lambda d: d.__setitem__(slice(22 * BLOCK, 23 * BLOCK), bytes(BLOCK))), 'File Set Descriptor'),
+    (ecma168(tables=True, path_table=b''), 'Empty'),
+    (ecma168(path_table=path_record(b'\x00', 24, BLOCK, 0x22, 2)), 'parent'),
+    (ecma168(path_table=path_record(b'\x00', 24, BLOCK, 0x22, 1) + path_record(b'A', 25, BLOCK, 2, 3)), 'parent'),
+    (ecma168(path_table=path_record(b'\x00', 24, BLOCK, 0x22, 1)[:-1] + bytes(0x30)), 'path table record'),
+    (ecma168(path_table=path_record(b'\x00', 99, BLOCK, 0x22, 1)), 'outside'),
+))
+def test_ecma168_invalid_volume(data: bytearray, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        ISO9660Image(BytesIO(data))
+
+
+def test_ecma168_missing_path_table() -> None:
+    data = ecma168(tables=True)
+    data[28 * BLOCK:29 * BLOCK] = part3(b'\x02\x00\x00\x02', 33, 0, 0).ljust(BLOCK, b'\x00')
+    with pytest.raises(ValueError, match='Missing ISO 13490 path table'):
+        ISO9660Image(BytesIO(data))
+
+
+@pytest.mark.parametrize(('entry', 'message'), (
+    (part3(b'FILE', 30, 5, volume_sequence=2), 'another volume'),
+    (part3(b'INLINE', 0, 9, attributes=attribute(7, b'short')), 'Truncated'),
+    (b'\x10\x00' + bytes(14), 'directory record'),
+))
+def test_ecma168_invalid_files(entry: bytes, message: str) -> None:
+    image = ISO9660Image(BytesIO(ecma168((entry,))))
+    with pytest.raises(ValueError, match=message):
+        len(image.children)
+
+
+def test_ecma168_extended_attribute_padding() -> None:
+    '''ECMA-168 part 3 figure 7: #00 padding, or a truncated attribute, ends the Extended Attribute Area.'''
+    for attributes in (bytes(8) + attribute(7, b'unseen'), attribute(7, b'cut')[:-3], b'\x07\x00'):
+        image = ISO9660Image(BytesIO(ecma168((part3(b'FILE', 30, 5, attributes=attributes),))))
+        child = image.children['FILE']
+        assert isinstance(child, ROMFSFile)
+        assert child.read() == b'hello'
+
+
+def test_ecma168_after_cd001_terminator_is_ignored() -> None:
+    '''An ECMA-119 volume with a later CD-WO Extended Area keeps using its ECMA-119 hierarchy.'''
+    data = volume((record(b'A.;1', 23, 0),))
+    data[18 * BLOCK:19 * BLOCK] = cdw(1)
+    data[19 * BLOCK:20 * BLOCK] = descriptor(255)
+    assert set(ISO9660Image(BytesIO(data)).children) == {'A'}
+
+
+def test_ecma168_without_terminator() -> None:
+    '''Without CD-WO descriptors, a volume recognition area of other descriptors needs an ECMA-119 terminator.'''
+    with pytest.raises(ValueError, match='terminator'):
+        ISO9660Image(BytesIO(bytes(16 * BLOCK) + b'\x00BEA01\x01'.ljust(BLOCK, b'\x00')))
+
+
+def test_ecma168_directory_filled_by_records() -> None:
+    '''ECMA-168 part 3 figure 4: #00 bytes after the last Directory Record of a sector are optional.'''
+    entry = part3(b'FILE', 30, 5)
+    size = len(part3(b'\x00', 24, BLOCK, 0x22)) * 2 + len(entry)
+    image = ISO9660Image(BytesIO(ecma168((entry,), path_table=path_record(b'\x00', 24, size, 0x22, 1))))
+    assert set(image.children) == {'FILE'}

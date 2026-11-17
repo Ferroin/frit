@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Read-only ISO 9660 (interchange levels 1–3), Joliet, and Rock Ridge filesystems.
+'''Read-only ISO 9660 (interchange levels 1–3), Joliet, Rock Ridge, and ISO 13490 filesystems.
 
    ISO9660Image accepts a seekable binary stream without taking ownership of it.
    Joliet takes precedence over the primary hierarchy, unless the primary hierarchy
@@ -24,6 +24,13 @@
    transparently; zisofs2 LZ4 compression is not supported. Symbolic links
    are files without data whose target is the `symlink_target` metadata; they are
    not resolved. Relocated directories appear only at their original location.
+
+   ISO 13490 (ECMA-168 part 3) volumes without ECMA-119 volume descriptors are read
+   from the file set of the prevailing Primary Volume Descriptor, using its path table,
+   ECMA-119 and ECMA-168 directories, and the FC and MF extended attributes. Alias files
+   are reported as symbolic links, and other extended attributes, associated files, and
+   file sections on other volumes are not supported. When ECMA-119 volume descriptors
+   are also present, the ECMA-119 hierarchy is used.
 
    Deviation from ECMA-119: the Volume Space Size recorded in the volume descriptor
    may exceed the size of the stream. On mixed-mode CDs, where the filesystem is in
@@ -108,6 +115,9 @@ _ZISOFS_MAGIC: Final = bytes.fromhex('37e45396c9dbd607')
 _ZISOFS2_MAGIC: Final = bytes.fromhex('ef2255a1bc1b95a0')
 _ZISOFS2_ALGORITHMS: Final = frozendict({1: 'zlib', 2: 'xz', 3: 'lz4', 4: 'zstd', 5: 'bzip2'})
 _ZISOFS2_NAMES: Final = frozendict({b'PZ': 'zlib', b'XZ': 'xz', b'L4': 'lz4', b'ZD': 'zstd', b'B2': 'bzip2'})
+
+# ECMA-168 part 2 section 8.3 and ECMA-167 part 2 Volume Structure Descriptor identifiers, other than CD001.
+_RECOGNITION: Final = frozenset((b'BEA01', b'TEA01', b'CDW02', b'NSR02', b'NSR03', b'BOOT2'))
 
 # Display names of the extensions identified by recognized SUSP ER Extension Identifiers.
 _EXTENSION_NAMES: Final = frozendict({
@@ -261,6 +271,22 @@ def _zstd_available() -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _PathTableRecord:
+    '''An ECMA-168 Path Table Record, with the number of its parent directory and the extent of its directory.'''
+    record: bytes
+    parent: int
+    extent: _Extent
+
+
+class ISO13490Directory(_Directory['ISO9660Image']):
+    '''A directory of an ECMA-168 file set, identified by its directory number in the path table.'''
+    __slots__ = ()
+
+    def __init__(self: Self, image: ISO9660Image, number: int, name: str) -> None:
+        super().__init__(image, image._ecma168_children(number), name)
+
+
 class ISO9660Directory(_Directory['ISO9660Image']):
     '''A directory whose children are read only when requested.
 
@@ -290,7 +316,7 @@ class ISO9660Image(_Stream, ROMFSImage):
 
     __slots__ = (
         '_block_size', '_joliet', '_warned', '_children_map', '_susp_skip', '_susp_extensions', '_root', '_loaded', '_volume_sequence',
-        '_primary',
+        '_primary', '_path_table', '_charset',
     )
 
     def __init__(self: Self, file: ROBinary, *, session_start: int = 0) -> None:
@@ -302,18 +328,25 @@ class ISO9660Image(_Stream, ROMFSImage):
         self._susp_skip = 0
         primary = None
         joliet = None
+        # ECMA-168 part 3 section 9.1.7: the prevailing Primary Volume Descriptor is that of the last CD-WO Extended Area.
+        prevailing = None
+        terminated = False
         # Volume descriptors always occupy 2048-byte logical sectors, irrespective
         # of the logical block size used for extents.
         for offset in range(session_start + 0x8000, size, 0x800):
             descriptor = self._at(offset, 0x800)
             identifier = descriptor[1:6]
-            if identifier == b'CDW02':
-                self._warn('ISO 13490')
+            if identifier in _RECOGNITION:
+                if identifier == b'CDW02' and descriptor[0] == 1 and descriptor[6] == 2:
+                    prevailing = descriptor
                 continue
             if identifier != b'CD001':
+                if prevailing is not None and primary is None:
+                    break
                 raise ValueError('Invalid ISO 9660 volume descriptor identifier')
             kind = descriptor[0]
             if kind == 0xff:
+                terminated = True
                 break
             if descriptor[6] != 1:
                 continue
@@ -322,26 +355,231 @@ class ISO9660Image(_Stream, ROMFSImage):
             elif kind == 2 and descriptor[0x58:0x5b] in (b'%/@', b'%/C', b'%/E'):
                 if joliet is None or descriptor[0x5a] > joliet[0x5a]:
                     joliet = descriptor
-        else:
+        # A volume recognition area holding only CD-WO Extended Areas has no ECMA-119 terminator.
+        if not terminated and (prevailing is None or primary is not None):
             raise ValueError('Missing ISO 9660 volume descriptor terminator')
+        self._susp_extensions: tuple[str, ...] = ()
+        self._path_table: tuple[_PathTableRecord, ...] = ()
+        self._charset = 0
         if primary is None:
-            raise ValueError('Missing ISO 9660 primary volume descriptor')
+            if prevailing is None:
+                raise ValueError('Missing ISO 9660 primary volume descriptor')
+            self._joliet = False
+            self._loaded = True
+            self._primary = None
+            self._select_ecma168(prevailing)
+            return
         self._joliet = joliet is not None
         self._name = self._decode((joliet or primary)[0x28:0x48]).rstrip(' \x00')
-        self._susp_extensions: tuple[str, ...] = ()
         self._loaded = False
         self._primary = (primary, joliet) if joliet is not None else None
         self._root = self._select(joliet or primary)
         self._children_map = _Children(self._root_children())
-        # ISO 13490 volume recognition descriptors may follow the ISO terminator.
-        offset += 0x800
-        while offset + 0x800 <= size:
+
+    def _select_ecma168(self: Self, primary: bytes) -> None:
+        '''Use the file set of an ECMA-168 part 3 volume, from its prevailing Primary Volume Descriptor.
+
+           The prevailing End Transaction Descriptor identifies the prevailing File System
+           Descriptor Set (ECMA-168 part 3 sections 10.1 and 10.4), whose first File Set
+           Descriptor gives the character set of identifiers (section 12.1), and the path
+           table of that file set, whose first record is the root directory (section 13.3).'''
+        block_size = self._both(primary, 0x110, 4)
+        if block_size < 0x200 or block_size & (block_size - 1) or 0x800 % block_size:
+            raise ValueError('Invalid ISO 13490 logical block size')
+        self._block_size = block_size
+        self._volume_sequence = self._both(primary, 0x10c, 2)
+        self._name = self._dstring(primary[0x68:0x88], primary[8])
+        transaction = self._at(self._both(primary, 0x120, 4) * 0x800, 0x800)
+        if transaction[:7] != b'\x06CDW02\x02':
+            raise ValueError('Invalid ISO 13490 End Transaction Descriptor')
+        offset = self._both(transaction, 0x58, 4) * 0x800
+        while True:
             descriptor = self._at(offset, 0x800)
-            if descriptor[1:6] not in (b'BEA01', b'TEA01', b'CDW02', b'NSR02', b'NSR03', b'BOOT2'):
+            if descriptor[1:7] != b'CDW02\x02' or descriptor[0] == 0xff:
+                raise ValueError('Missing ISO 13490 File Set Descriptor')
+            if descriptor[0] == 3 and self._both(descriptor, 0xa8, 2) == 1:
+                self._charset = descriptor[0x48]
                 break
-            if descriptor[1:6] == b'CDW02':
-                self._warn('ISO 13490')
             offset += 0x800
+        information = transaction[0x190:0x290]
+        location, length = self._both(information, 2, 4), self._both(information, 0xa, 4)
+        if information[0x19] & 2:
+            # Section 13.3.4: a Path Tables Location Directory identifies the path table
+            # of each file set by its File Set Descriptor Sequence Number.
+            for record in self._part3_records(self._block_extent(location, length)):
+                if record[0x20] == 4 and record[0x21:0x25] == b'\x01\x00\x00\x01':
+                    location, length = self._both(record, 2, 4), self._both(record, 0xa, 4)
+                    break
+            else:
+                raise ValueError('Missing ISO 13490 path table')
+        self._path_table = self._read_path_table(self._block_extent(location, length))
+        root = self._path_table[0]
+        self._stat_metadata.update(iso_timestamp(root.record[0x12:0x19]), size=root.extent.size)
+        self._stat_metadata['susp_extensions'] = ()
+        self._root = root.extent
+        self._children_map = _Children(self._ecma168_children(1))
+
+    def _block_extent(self: Self, location: int, size: int) -> _Extent:
+        start = location * self._block_size
+        if start + size > self.size:
+            raise ValueError('ISO 13490 extent outside image')
+        return _Extent(start=start, size=size)
+
+    def _dstring(self: Self, data: bytes, charset: int) -> str:
+        '''Decode a dstring (ECMA-168 part 1 section 7.2.12), whose last byte is the length of its content.'''
+        return self._charspec_decode(data[:min(data[-1], len(data) - 1)], charset)
+
+    @staticmethod
+    def _charspec_decode(data: bytes, charset: int) -> str:
+        '''Decode characters of a charspec Character Set Type (ECMA-168 part 1 section 7.2.1).
+
+           CS1 is decoded as UCS-2 in big-endian byte order, as with Joliet, and all
+           other character sets, which are subsets of ECMA-94, as ISO 8859-1.'''
+        return data.decode('utf-16-be', 'replace') if charset == 1 else data.decode('latin-1')
+
+    def _read_path_table(self: Self, extent: _Extent) -> tuple[_PathTableRecord, ...]:
+        '''Read the Path Table Records of a path table (ECMA-168 part 3 sections 13.3 and 15.2).
+
+           Each record other than the first must have an earlier record as its parent, as
+           section 13.3.1 orders records by level, so the hierarchy cannot contain cycles.'''
+        assert extent.start is not None
+        data = self._at(extent.start, extent.size)
+        records: list[_PathTableRecord] = []
+        offset = 0
+        while offset + 0x22 <= len(data):
+            length = int.from_bytes(data[offset:offset + 2], 'little')
+            record = data[offset:offset + length]
+            if length < 0x22 or len(record) < length or 0x21 + record[0x20] > length:
+                raise ValueError('Invalid ISO 13490 path table record')
+            parent = self._both(record, 0x1c, 2)
+            if not 1 <= parent <= max(len(records), 1) or not records and parent != 1:
+                raise ValueError('Invalid ISO 13490 path table parent')
+            records.append(_PathTableRecord(record=record, parent=parent,
+                                            extent=self._block_extent(self._both(record, 2, 4), self._both(record, 0xa, 4))))
+            offset += length
+        if not records:
+            raise ValueError('Empty ISO 13490 path table')
+        return tuple(records)
+
+    def _ecma168_children(self: Self, number: int) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
+        '''List a directory of an ECMA-168 file set.
+
+           Subdirectories are those identified by the path table, as the Directory Records
+           of directories are not interpreted (ECMA-168 part 3 section 15.1.5). Files are
+           read from ECMA-119 Directory Records if the Version bit of the Path Table Record
+           is clear, and from ECMA-168 Directory Records otherwise (section 13.1).'''
+        directory = self._path_table[number - 1]
+        for index, entry in enumerate(self._path_table[1:], 2):
+            if entry.parent == number:
+                name = self._charspec_decode(entry.record[0x21:0x21 + entry.record[0x20]], self._charset)
+                child = ISO13490Directory(self, index, name)
+                child._stat_metadata.update(iso_timestamp(entry.record[0x12:0x19]), flags=entry.record[0x19], size=entry.extent.size)
+                yield name, child
+        if directory.record[0x19] & 0x20:
+            yield from self._part3_files(directory.extent)
+        else:
+            for name, node in self._children(directory.extent, frozenset()):
+                if isinstance(node, ROMFSFile):
+                    yield name, node
+
+    def _part3_records(self: Self, extent: _Extent) -> Iterator[bytes]:
+        '''Read the Directory Records of a directory file (ECMA-168 part 3 sections 13.2 and 15.1).'''
+        stream = _Stream(self._source, (extent,), '')
+        while stream.tell() < stream.size:
+            block = stream.read(min(0x800, stream.size - stream.tell()))
+            offset = 0
+            while offset + 2 <= len(block):
+                length = int.from_bytes(block[offset:offset + 2], 'little')
+                if not length:
+                    break
+                record = block[offset:offset + length]
+                if length < 0x25 or len(record) < length or 0x25 + record[0x20] > length:
+                    raise ValueError('Invalid ISO 13490 directory record')
+                yield record
+                offset += length
+
+    @staticmethod
+    def _extended_attributes(area: bytes) -> dict[int, bytes]:
+        '''Return the Attribute Data of each extended attribute in an Extended Attribute Area, by Attribute Type.
+
+           ECMA-168 part 3 sections 14.1 and 15.3.1: the area starts with the Standard
+           Defined Extended Attribute Existence field, and short and long form extended
+           attributes follow until the area or its #00 padding ends.'''
+        attributes: dict[int, bytes] = {}
+        offset = 4
+        while offset + 6 <= len(area):
+            kind = int.from_bytes(area[offset:offset + 4], 'little')
+            length, header = area[offset + 5], 6
+            if length == 0xff and offset + 0xe <= len(area):
+                length, header = int.from_bytes(area[offset + 6:offset + 0xa], 'little'), 0xe
+            if not kind or length < header or offset + length > len(area):
+                break
+            attributes.setdefault(kind, area[offset + header:offset + length])
+            offset += length
+        return attributes
+
+    def _part3_files(self: Self, extent: _Extent) -> Iterator[tuple[str, ROMFSFile]]:
+        '''List the files of an ECMA-168 directory (ECMA-168 part 3 sections 13.5 and 15.1).
+
+           Directories, associated files, and the "." and ".." records are omitted. File
+           contents are recorded in an "FC" extended attribute, in the file sections of an
+           "MF" extended attribute, or in a single extent; a location of #FFFFFFFF denotes
+           unrecorded zeros. Alias files are reported as symbolic links. Other extended
+           attributes are ignored.'''
+        for record in self._part3_records(extent):
+            flags = record[0x19]
+            identifier = record[0x21:0x21 + record[0x20]]
+            if identifier in (b'\x00', b'\x01') or flags & 6:
+                continue
+            attributes = self._extended_attributes(record[0x21 + record[0x20]:-4])
+            size = self._both(record, 0xa, 4)
+            unit, gap = record[0x1a] * self._block_size, record[0x1b] * self._block_size
+            if 7 in attributes:
+                contents = attributes[7]
+                if len(contents) < size:
+                    raise ValueError('Truncated ISO 13490 FC extended attribute')
+                extents = [_Extent(start=None, size=size, data=contents[:size])]
+            else:
+                if flags & 0x80:
+                    records = attributes.get(9, b'')
+                    sections = tuple(records[index:index + 0x14] for index in range(0, len(records) - 0x13, 0x14))
+                else:
+                    sections = (record[0x1c:0x20] + record[2:0x12],)
+                extents = []
+                for section in sections:
+                    if self._both(section, 0, 2) != self._volume_sequence:
+                        raise ValueError('ISO 13490 file belongs to another volume')
+                    location, length = self._both(section, 4, 4), self._both(section, 0xc, 4)
+                    start = None if location == 0xffff_ffff else location * self._block_size
+                    extents.append(_Extent(start=start, size=length, unit=unit if start is not None else 0, gap=gap))
+            name = self._charspec_decode(identifier, self._charset)
+            metadata = iso_timestamp(record[0x12:0x19])
+            metadata.update(flags=flags, file_version=self._both(record, len(record) - 4, 2))
+            file = ISO9660File(self, tuple(extents), name)
+            if flags & 0x40:
+                metadata['symlink_target'] = self._pathname(file.read())
+                file = ISO9660File(self, (), name)
+            file._stat_metadata.update(metadata)
+            yield name, file
+
+    def _pathname(self: Self, data: bytes) -> str:
+        '''Decode the Path Components of a pathname (ECMA-168 part 3 sections 13.4 and 15.4) as a POSIX path.
+
+           Components of types 1 and 2 denote the root, and any file version numbers are
+           ignored.'''
+        components: list[str] = []
+        offset = 0
+        while offset + 4 <= len(data):
+            kind, length = data[offset], data[offset + 1]
+            content = data[offset + 4:offset + 4 + length]
+            offset += 4 + length
+            if kind in (1, 2):
+                components = ['']
+            elif kind in (3, 4):
+                components.append('..' if kind == 3 else '.')
+            elif kind == 5:
+                components.append(self._charspec_decode(content, self._charset))
+        return '/' if components == [''] else '/'.join(components)
 
     @property
     def fs_image(self: Self) -> Self:
