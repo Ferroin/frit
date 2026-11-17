@@ -6,7 +6,7 @@
 import logging
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
 
@@ -161,8 +161,8 @@ _UNLOADED_PLUGINS: Final[dict[tuple[str, str], FritPlugin]] = dict()
 
 def load_plugin_module(
     modname: str,
-    config: dict[str, dict[str, Any]] = dict(),
-    exclude: list[str] = [],
+    config: Mapping[str, Mapping[str, Any]] = frozendict(),
+    exclude: Collection[str] = (),
 ) -> None:
     '''Load a plugin module for FRIT.
 
@@ -190,7 +190,7 @@ def load_plugin_module(
         _LOGGER.info(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
 
         try:
-            pref = plugin(**config.get(pid, dict()))
+            pref = plugin(**config.get(pid, frozendict()))
         except PluginUnavailable as e:
             _LOGGER.info(f'Plugin requested being disabled with reason: {str(e)}')
             continue

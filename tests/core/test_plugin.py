@@ -149,3 +149,17 @@ def test_load_plugins_by_kind(monkeypatch: pytest.MonkeyPatch, kind: str) -> Non
     assert {ident[1] for ident in plugin_module._LOADED_PLUGINS} == expected
     assert {ident[1] for ident in plugin_module._UNLOADED_PLUGINS} == set(pids) - expected
     assert {pid for pid, plugin in plugins.items() if cast(_KindPlugin, plugin).loaded} == expected
+
+
+def test_load_plugin_module_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Configuration MUST be passed to plugins, excluded plugins MUST be skipped, and neither argument may be mutated.'''
+    _install_module(monkeypatch, '_frit_test_plugins', {'rom': _KindPlugin, 'good': _GoodPlugin})
+    config = frozendict(rom=frozendict(kind='rom'))
+    exclude = ('good',)
+
+    load_plugin_module('_frit_test_plugins', config=config, exclude=exclude)
+
+    assert set(plugin_module._UNLOADED_PLUGINS) == {('_frit_test_plugins', 'rom')}
+    assert cast(_KindPlugin, plugin_module._UNLOADED_PLUGINS[('_frit_test_plugins', 'rom')]).kind == 'rom'
+    assert config == frozendict(rom=frozendict(kind='rom'))
+    assert exclude == ('good',)
