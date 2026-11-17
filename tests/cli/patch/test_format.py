@@ -3,6 +3,8 @@
 
 '''Tests for patch format information commands.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 
 lazy import errno
@@ -124,10 +126,14 @@ def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: boo
     assert ('ips' not in yaml.safe_load(result.output)) == excluded
 
 
-def test_exclude_formats_config_unknown(tmp_path: Path) -> None:
-    '''Unknown format IDs in the `exclude-formats` configuration key MUST be rejected for every command.'''
+def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Unknown format IDs in the `exclude-formats` configuration key MUST be warned about and ignored.'''
+    caplog.set_level(logging.WARNING)
+    # Other tests may configure logging in a way that disables loggers created before it was configured.
+    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nexclude-formats:\n  container: [bogus]\n')
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
-    assert result.exit_code == 2
-    assert 'Unknown container format IDs: bogus' in result.output
+    config.write_text('version: 0\nexclude-formats:\n  patch: [bogus, IPS]\n')
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert 'ips' not in yaml.safe_load(result.stdout)
+    assert 'Ignoring unknown excluded patch format IDs: bogus' in [r.getMessage() for r in caplog.records]

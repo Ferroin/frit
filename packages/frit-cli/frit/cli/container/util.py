@@ -11,6 +11,7 @@ import click
 
 from frit.core.file.container import REGISTRY
 
+from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, log_message
 
 if TYPE_CHECKING:
@@ -22,11 +23,11 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-CONTAINER_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
+CONTAINER_ID_TYPE: Final = FormatIDType(lambda: REGISTRY, 'container')
 
 #: Decorator adding the `--exclude-container-formats` option to a command.
 EXCLUDE_CONTAINER_FORMATS: Final = exclude_formats_option(
-    CONTAINER_ID_TYPE.choices, 'container', lambda config: config.exclude_formats.container,
+    lambda: REGISTRY, 'container', lambda config: config.exclude_formats.container,
 )
 
 

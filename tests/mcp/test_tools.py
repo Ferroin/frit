@@ -3,6 +3,8 @@
 
 '''Tests for frit.mcp tool implementations.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 
 lazy import base64
@@ -25,7 +27,8 @@ lazy from frit.mcp import tools as tools_module
 lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, create_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
+    from typing import Self
 
     from frit.core.rom.base import ROM
 
@@ -244,6 +247,14 @@ def test_rom_info_dump() -> None:
         tools['rom_info_dump'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
 
 
+class _FakeRegistry(dict[str, object]):
+    '''Mapping standing in for a format registry, passing excluded format IDs through unchanged.'''
+    __slots__ = ()
+
+    def normalize_excluded(self: Self, ids: Iterable[str]) -> tuple[str, ...]:
+        return tuple(ids)
+
+
 def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Loaded ROMs MUST be reused for the same data, filename, and options, and only for those.'''
     tools = create_tools(Config(version=0))
@@ -255,7 +266,7 @@ def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
         loads.append(path)
         return real(path, autopatch=autopatch, skip_container_formats=skip_container_formats)
 
-    monkeypatch.setattr(tools_module, 'FORMAT_REGISTRY', {'atari-lynx-lnx': counting})
+    monkeypatch.setattr(tools_module, 'FORMAT_REGISTRY', _FakeRegistry({'atari-lynx-lnx': counting}))
     for _ in range(2):
         tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')
     assert len(loads) == 1
@@ -799,3 +810,24 @@ def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
     assert first['matched'] is True
     assert DiskCache(cache_dir / 'dats').stat().entries == 1
     assert not (cache_home / 'dats').exists()
+
+
+def test_rom_format_detect_exclusions_normalized(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Excluded format IDs from tool calls and the configuration MUST be matched ignoring case, with unknown IDs warned about.'''
+    caplog.set_level(logging.WARNING)
+    # Other tests may configure logging in a way that disables loggers created before it was configured.
+    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+    configured = create_tools(Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['ATARI-LYNX-LNX', 'bogus']}}))
+
+    assert 'atari-lynx-lnx' not in configured['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
+    assert 'atari-lynx-lnx' in configured['rom_format_detect'](data=rom_data, filename='game.lnx', exclude_rom_formats=[])['result']
+
+    tools = create_tools(Config(version=0))
+    res = tools['rom_format_detect'](data=rom_data, filename='game.lnx', exclude_rom_formats=['Atari-Lynx-LNX', 'other'])['result']
+
+    assert 'atari-lynx-lnx' not in res
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        'Ignoring unknown excluded rom format IDs: bogus',
+        'Ignoring unknown excluded rom format IDs: other',
+    ]

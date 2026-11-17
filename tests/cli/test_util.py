@@ -3,6 +3,8 @@
 
 '''Tests for CLI utility import behavior.'''
 
+from typing import TYPE_CHECKING
+
 lazy import errno
 lazy import json
 lazy import logging
@@ -21,10 +23,16 @@ lazy from click.testing import CliRunner
 
 from frit.cli.util import (OUTPUT_FORMAT_KEY, OutputFormat, autopatch_option, emit_output,
                            exclude_formats_option, get_output_format, log_message, new_output)
+from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 
 lazy import frit.cli.util
 
 lazy from frit.config import Config
+
+if TYPE_CHECKING:
+    from typing import Final, Self
+
+    from frit.core.file import FileObjectInfo
 
 
 def test_runtime_imports() -> None:
@@ -218,8 +226,30 @@ def test_emit_json(data: object, capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(pretty) == json.loads(terse) == data
 
 
+class _AlphaFormat(FormatBase, meta=_FormatMeta, name='Alpha', id='alpha', file_extensions=frozenset({'.alpha'})):
+    '''Format registered in _TEST_REGISTRY.'''
+    __slots__ = ('path',)
+
+    def __init__(self: Self, path: Path) -> None:
+        self.path = path
+
+    @classmethod
+    def _match_format(cls: type[_AlphaFormat], file: Path | FileObjectInfo) -> FormatMatch:
+        return FormatMatch.NO_MATCH
+
+
+class _BetaFormat(_AlphaFormat, meta=_FormatMeta, name='Beta', id='Beta', file_extensions=frozenset({'.beta'})):
+    '''Format registered in _TEST_REGISTRY.'''
+    __slots__ = ()
+
+
+_TEST_REGISTRY: Final[LiteAutodetectionRegistry[_AlphaFormat]] = LiteAutodetectionRegistry(plugin_manager=None)
+_TEST_REGISTRY.register(_AlphaFormat)
+_TEST_REGISTRY.register(_BetaFormat)
+
+
 @click.command()
-@exclude_formats_option(('alpha', 'Beta'), 'Test')
+@exclude_formats_option(lambda: _TEST_REGISTRY, 'Test')
 def _exclude_command(exclude_test_formats: tuple[str, ...]) -> None:
     '''Echo the parsed excluded format IDs.'''
     click.echo(repr(exclude_test_formats))
@@ -240,11 +270,17 @@ def test_exclude_formats(arguments: tuple[str, ...], expected: tuple[str, ...]) 
     assert result.output == f'{expected!r}\n'
 
 
-def test_exclude_formats_unknown() -> None:
-    '''`--exclude-test-formats` MUST reject unknown format IDs as a usage error.'''
+def test_exclude_formats_unknown(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''`--exclude-test-formats` MUST warn about and drop unknown format IDs.'''
+    caplog.set_level(logging.WARNING)
+    # Other tests may configure logging in a way that disables loggers created before it was configured.
+    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     result = CliRunner().invoke(_exclude_command, ('--exclude-test-formats', 'alpha,bogus,other'))
-    assert result.exit_code == 2
-    assert 'Unknown Test format IDs: bogus, other' in result.output
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "('alpha',)\n"
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        'Ignoring unknown excluded format IDs: bogus, other',
+    ]
 
 
 @pytest.mark.parametrize('value', ('none,alpha', 'alpha,NONE', 'none,none'))
@@ -256,21 +292,21 @@ def test_exclude_formats_none_combined(value: str) -> None:
 
 
 @click.command()
-@exclude_formats_option(('alpha', 'Beta'), 'Test', lambda config: config.exclude_formats.rom)
+@exclude_formats_option(lambda: _TEST_REGISTRY, 'Test', lambda config: config.exclude_formats.rom)
 def _exclude_config_command(exclude_test_formats: tuple[str, ...]) -> None:
     '''Echo the parsed excluded format IDs, defaulting to the configured ROM exclusions.'''
     click.echo(repr(exclude_test_formats))
 
 
 @pytest.mark.parametrize(('arguments', 'expected'), (
-    ((), ('gba',)),
+    ((), ('alpha',)),
     (('--exclude-test-formats', 'beta'), ('Beta',)),
     (('--exclude-test-formats', 'none'), ()),
     (('--exclude-test-formats', ''), ()),
 ))
 def test_exclude_formats_config(arguments: tuple[str, ...], expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
     '''The configured exclusions MUST be used only when the option is not given, and `none` or empty MUST override them.'''
-    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['GBA']}})
+    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['ALPHA']}})
     monkeypatch.setattr(frit.cli.util, 'get_config', lambda: config)
     result = CliRunner().invoke(_exclude_config_command, arguments)
     assert result.exit_code == 0, result.output

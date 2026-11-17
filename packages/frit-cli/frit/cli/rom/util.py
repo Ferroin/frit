@@ -14,6 +14,7 @@ from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import FormatMatch
 
+from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 lazy from ..patch.util import get_patch
@@ -27,20 +28,11 @@ if TYPE_CHECKING:
 
     from frit.core.rom.base import ROM
 
-ROM_ID_TYPE: Final = click.Choice(
-    sorted(
-        list(set(
-            list(FORMAT_REGISTRY.formats.keys()) +
-            list(FORMAT_REGISTRY.compound.keys()) +
-            list(FORMAT_REGISTRY.aliases.keys())
-        ))
-    ),
-    case_sensitive=False,
-)
+ROM_ID_TYPE: Final = FormatIDType(lambda: FORMAT_REGISTRY, 'ROM')
 
 #: Decorator adding the `--exclude-rom-formats` option to a command.
 EXCLUDE_ROM_FORMATS: Final = exclude_formats_option(
-    ROM_ID_TYPE.choices, 'ROM', lambda config: config.exclude_formats.rom,
+    lambda: FORMAT_REGISTRY, 'ROM', lambda config: config.exclude_formats.rom,
 )
 
 

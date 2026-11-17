@@ -3,6 +3,8 @@
 
 '''Tests for format selection and autodetection.'''
 
+import logging
+
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 lazy import os
@@ -533,6 +535,7 @@ def test_registry_plugin_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_normalize_excluded(caplog: pytest.LogCaptureFixture) -> None:
     '''Excluded IDs MUST be matched ignoring case against IDs and aliases, keep their order, and unknown IDs MUST be warned about and dropped.'''
+    caplog.set_level(logging.WARNING)
     registry: AutodetectionRegistry[Any, Any] = AutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=None)
     registry.register(_FirstFormat)
     registry.register(_PluginFormat)
@@ -548,6 +551,7 @@ def test_normalize_excluded(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_normalize_excluded_no_kind(caplog: pytest.LogCaptureFixture) -> None:
     '''Unknown excluded IDs MUST be warned about without naming a kind when the registry has none.'''
+    caplog.set_level(logging.WARNING)
     registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry()
 
     assert registry.normalize_excluded(('x',)) == ()

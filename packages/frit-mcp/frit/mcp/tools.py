@@ -34,6 +34,10 @@ if TYPE_CHECKING:
 
     from frit.config import Config
     from frit.core.rom.base import ROM
+    from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
+
+#: A format registry whose excluded format IDs can be normalized.
+type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]
 
 
 #: Number of Base64 characters decoded at once by _decode_chunks(), which MUST be a multiple of four.
@@ -196,6 +200,14 @@ class _SubmissionStore:
                 self.__remove(entry)
 
 
+def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tuple[str, ...]) -> tuple[str, ...]:
+    '''Return the format IDs to exclude, given by a tool call or else taken from the configuration, normalized by the registry.
+
+    Normalizing loads the plugins providing formats for the registry, and logs a warning for and drops unknown IDs.
+    '''
+    return registry.normalize_excluded(default if ids is None else ids)
+
+
 def _sanitize_paths(obj: Any, client_filename: str) -> Any:
     '''Replace temporary paths in serializable metadata dictionaries with the client filename.'''
     if isinstance(obj, dict):
@@ -255,8 +267,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
-            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+            skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, default_exclude_rom)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = FORMAT_REGISTRY.detect_format(
@@ -282,8 +294,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
            ROMs are reused by later calls with the same data, filename, and
            options, and calls using the same ROM are serialized.'''
-        skip_rom = tuple(exclude_rom_formats) if exclude_rom_formats is not None else default_exclude_rom
-        skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, default_exclude_rom)
+        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
         key = (format, skip_rom, skip_container)
 
         with submissions.submission(data, filename) as entry, entry.lock:
@@ -476,7 +488,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_patch = tuple(exclude_patch_formats) if exclude_patch_formats is not None else default_exclude_patch
+            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, default_exclude_patch)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = PATCH_REGISTRY.detect_format(
@@ -503,7 +515,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_patch = tuple(exclude_patch_formats) if exclude_patch_formats is not None else default_exclude_patch
+            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, default_exclude_patch)
             if format is not None:
                 if format not in PATCH_REGISTRY:
                     raise ToolError(f'{format} is not a recognized patch format ID')
@@ -566,7 +578,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = CONTAINER_REGISTRY.detect_format(
@@ -593,7 +605,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
 
             if format is not None:
                 if format not in CONTAINER_REGISTRY:
@@ -717,8 +729,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             data must be a base64-encoded file representation. filename is required.
             '''
             with submissions.file(data, filename) as path:
-                skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
-                skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
+                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
                 fmt_seq = tuple(formats) if formats is not None else ()
                 try:
                     detected = DATABASE_REGISTRY.detect_format(
@@ -747,8 +759,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             data must be a base64-encoded file representation. filename is required.
             '''
             with submissions.file(data, filename) as path:
-                skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
-                skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
+                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
 
                 if format is not None:
                     if format not in DATABASE_REGISTRY:
@@ -814,8 +826,8 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                 raise ToolError(f'{minimum} is not a recognized match kind')
             match_kind = MatchKind[normalized_min]
 
-            skip_dat = tuple(exclude_dat_formats) if exclude_dat_formats is not None else default_exclude_dat
-            skip_container = tuple(exclude_container_formats) if exclude_container_formats is not None else default_exclude_container
+            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
             dat_fmt_seq = tuple(dat_formats) if dat_formats is not None else ()
 
             with contextlib.ExitStack() as stack:

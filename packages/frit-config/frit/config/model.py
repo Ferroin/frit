@@ -8,7 +8,7 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 
 import re
 
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 lazy from decimal import Decimal
 lazy from pathlib import Path
@@ -17,13 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Valida
 
 lazy import platformdirs
 
-from frit.core.file.patch import DEFAULT_LIMITS, REGISTRY as PATCH_REGISTRY, PatchLimits
-
-lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
-lazy from frit.core.registry import FORMAT_REGISTRY
+from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from typing import Final, Self
 
 type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
@@ -75,21 +71,13 @@ class LoggingConfig(_Model):
         return value.upper() if isinstance(value, str) else value
 
 
-def _canonical_ids(value: tuple[str, ...], choices: Iterable[str], kind: str) -> tuple[str, ...]:
-    '''Return `value` with each format ID matched against `choices` ignoring case and replaced by its canonical form.'''
-    lookup = {x.lower(): x for x in choices}
-
-    if unknown := [x for x in value if x.lower() not in lookup]:
-        raise ValueError(f'Unknown {kind} format IDs: {", ".join(unknown)}')
-
-    return tuple(lookup[x.lower()] for x in value)
-
-
 class ExcludeFormatsConfig(_Model):
     '''Formats to never use, corresponding to the `--exclude-*-formats` CLI options.
 
-    Each list holds format IDs, which are matched case-insensitively against the known IDs of that kind of format,
-    including aliases, and normalized to their canonical form. An empty list excludes no formats.
+    Each list holds format IDs or aliases of that kind of format. They are not checked here, as formats may be provided by
+    plugins that are not loaded yet. Instead, frontends normalize them with the `normalize_excluded()` method of the
+    respective format registry, which matches them case-insensitively and warns about unknown IDs. An empty list excludes no
+    formats.
     '''
 
     #: ROM format IDs to exclude, corresponding to the `--exclude-rom-formats` CLI option.
@@ -101,30 +89,16 @@ class ExcludeFormatsConfig(_Model):
     #: DAT format IDs to exclude, corresponding to the `--exclude-dat-formats` CLI option.
     dat: tuple[str, ...] = ()
 
-    @field_validator('rom', mode='after')
-    @classmethod
-    def _check_rom(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
-        return _canonical_ids(value, (*FORMAT_REGISTRY.formats, *FORMAT_REGISTRY.compound, *FORMAT_REGISTRY.aliases), 'ROM')
 
-    @field_validator('patch', mode='after')
-    @classmethod
-    def _check_patch(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
-        return _canonical_ids(value, (*PATCH_REGISTRY, *PATCH_REGISTRY.aliases), 'patch')
+#: Configuration of a single plugin: a mapping of options passed to the plugin, `true` to enable it without options, or
+#: `false` or `null` to disable it.
+type PluginSettings = StrictBool | None | frozendict[str, Any]
 
-    @field_validator('container', mode='after')
-    @classmethod
-    def _check_container(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
-        return _canonical_ids(value, (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases), 'container')
+#: Configuration of a plugin module: a mapping of plugin IDs to `PluginSettings`, `true` to enable all its plugins without
+#: options, or `false` or `null` to disable the module. Plugins that are not listed are enabled without options.
+type PluginModuleSettings = StrictBool | None | frozendict[str, PluginSettings]
 
-    @field_validator('dat', mode='after')
-    @classmethod
-    def _check_dat(cls: type[ExcludeFormatsConfig], value: tuple[str, ...]) -> tuple[str, ...]:
-        try:
-            from frit.dat.registry import DATABASE_REGISTRY
-        except ImportError:
-            return value
-
-        return _canonical_ids(value, (*DATABASE_REGISTRY, *DATABASE_REGISTRY.aliases), 'DAT')
+_MODULE_NAME_RE: Final = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*')
 
 
 _SIZE_RE: Final = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]*)\s*$')
@@ -346,6 +320,23 @@ class Config(_Model):
     cli: CliConfig = CliConfig()
     retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
+    #: Plugin modules to load, as a mapping of absolute module names to `PluginModuleSettings`. Modules advertised by
+    #: installed distributions are also loaded unless they are disabled here. `null` values are normalized to `false`.
+    plugins: frozendict[str, PluginModuleSettings] = frozendict()
+
+    @field_validator('plugins', mode='after')
+    @classmethod
+    def _check_plugins(cls: type[Config], value: frozendict[str, PluginModuleSettings]) -> frozendict[str, PluginModuleSettings]:
+        if invalid := [x for x in value if _MODULE_NAME_RE.fullmatch(x) is None]:
+            raise ValueError(f'Invalid plugin module names: {", ".join(invalid)}')
+
+        # `null` is stored as `false`, which has the same meaning, so that dumps that leave out `None` values keep it.
+        return frozendict({
+            module: False if settings is None else settings if isinstance(settings, bool) else frozendict({
+                pid: False if plugin is None else plugin for pid, plugin in settings.items()
+            })
+            for module, settings in value.items()
+        })
 
     @field_validator('dats', mode='after')
     @classmethod

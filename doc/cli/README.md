@@ -88,7 +88,8 @@ cache:
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
 take comma-separated IDs.
-They default to the corresponding configuration lists; `none` clears the list. ROM exclusions filter detection rather than an explicitly
+They default to the corresponding configuration lists; `none` clears the list. IDs and aliases are matched ignoring case, and unknown IDs,
+whether given on the command line or in the configuration, are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
 ## Commands

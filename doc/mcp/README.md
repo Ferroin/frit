@@ -106,6 +106,7 @@ DAT detection and info accept `exclude_dat_formats` and `exclude_container_forma
 or falls back to the configured `dats` path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`,
 `dat_formats`, `exclude_dat_formats`, `minimum` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
 Omit these exclusion lists or pass `null` to use configuration defaults; pass `[]` to clear a configured exclusion.
+Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a warning and ignored.
 ROM format exclusions filter autodetection, not the explicit `format` selection.
 Tool argument names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
 

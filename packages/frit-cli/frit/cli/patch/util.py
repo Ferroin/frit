@@ -13,6 +13,7 @@ from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
 
 lazy from frit.core.types.exceptions import FRITException
 
+from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 if TYPE_CHECKING:
@@ -25,11 +26,11 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 # Aliases are accepted as for ROM format IDs, so that alias-specific defaults such as xdelta3 can be selected.
-PATCH_ID_TYPE: Final = click.Choice(sorted({*REGISTRY.keys(), *REGISTRY.aliases.keys()}), case_sensitive=False)
+PATCH_ID_TYPE: Final = FormatIDType(lambda: REGISTRY, 'patch')
 
 #: Decorator adding the `--exclude-patch-formats` option to a command.
 EXCLUDE_PATCH_FORMATS: Final = exclude_formats_option(
-    PATCH_ID_TYPE.choices, 'patch', lambda config: config.exclude_formats.patch,
+    lambda: REGISTRY, 'patch', lambda config: config.exclude_formats.patch,
 )
 
 

@@ -3,6 +3,8 @@
 
 '''Tests for frit.core.plugin.'''
 
+import logging
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Self
 
@@ -351,6 +353,7 @@ def test_invalid_plugin_entries(monkeypatch: pytest.MonkeyPatch, manager: Plugin
 
 def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
     '''Configuration or exclusions for plugin IDs that the module does not provide MUST be warned about.'''
+    caplog.set_level(logging.WARNING)
     _install_module(monkeypatch, {'good': _GoodPlugin})
 
     manager.load_plugin_module(_MODNAME, config={'missing': {}}, exclude=('absent',))
@@ -525,6 +528,7 @@ def test_invalid_config(
     values: Mapping[str, object] | None,
 ) -> None:
     '''A plugin with invalid configuration MUST be skipped with an error, without affecting other plugins.'''
+    caplog.set_level(logging.WARNING)
     _install_module(monkeypatch, {'bad': plugin, 'good': _GoodPlugin})
 
     manager.load_plugin_module(_MODNAME, config={} if values is None else {'bad': values})
@@ -550,6 +554,7 @@ def test_config_must_be_dataclass(config: type[object]) -> None:
 
 def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Discovery MUST return the sorted, unique module names from the plugin entry point group, skipping object references.'''
+    caplog.set_level(logging.WARNING)
     group = export_module.PLUGIN_ENTRY_POINT_GROUP
     advertised = (
         EntryPoint(name='b', value='pkg_b.plugins', group=group),

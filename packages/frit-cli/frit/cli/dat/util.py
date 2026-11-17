@@ -14,6 +14,7 @@ from frit.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.diskcache import DiskCache
 
+from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 
 if TYPE_CHECKING:
@@ -25,11 +26,11 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-DAT_ID_TYPE: Final = click.Choice(sorted({*DATABASE_REGISTRY.keys(), *DATABASE_REGISTRY.aliases.keys()}), case_sensitive=False)
+DAT_ID_TYPE: Final = FormatIDType(lambda: DATABASE_REGISTRY, 'dat')
 
 #: Decorator adding the `--exclude-dat-formats` option to a command.
 EXCLUDE_DAT_FORMATS: Final = exclude_formats_option(
-    DAT_ID_TYPE.choices, 'dat', lambda config: config.exclude_formats.dat,
+    lambda: DATABASE_REGISTRY, 'dat', lambda config: config.exclude_formats.dat,
 )
 
 

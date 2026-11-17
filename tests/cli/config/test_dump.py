@@ -71,6 +71,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'limits': DEFAULT_LIMITS_DUMP,
         'keys': {},
         'cli': {'autopatch': True},
+        'plugins': {},
     }
 
 
@@ -89,10 +90,11 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'cache': _default_cache(),
         'dats': str(config_home / 'dats'),
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
-        'exclude-formats': {'rom': ['gba'], 'patch': ['ips'], 'container': [], 'dat': []},
+        'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
         'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
         'cli': {'autopatch': False},
+        'plugins': {},
     }
 
 
@@ -111,6 +113,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'limits': DEFAULT_LIMITS_DUMP,
         'keys': {},
         'cli': {'autopatch': True},
+        'plugins': {},
     }
 
 
@@ -126,6 +129,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
         'keys': {'wii-common-key': '00112233445566778899aabbccddeeff'},
         'cli': {'autopatch': False},
+        'plugins': {'off': None, 'also_off': False},
     }))
     result = CliRunner().invoke(CLI, ('-c', str(source), 'config', 'dump', name))
     assert result.exit_code == 0, result.output
@@ -163,6 +167,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'limits': DEFAULT_LIMITS_DUMP,
         'keys': {},
         'cli': {'autopatch': True},
+        'plugins': {},
     }
 
 

@@ -3,7 +3,6 @@
 
 '''Tests for the configuration models.'''
 
-lazy import sys
 
 lazy from pathlib import Path
 
@@ -24,6 +23,7 @@ def test_defaults() -> None:
     assert config.keys == KeysConfig()
     assert config.mcp is None
     assert config.cli == CliConfig(autopatch=True)
+    assert config.plugins == frozendict()
 
 
 @pytest.mark.parametrize('data', (
@@ -53,11 +53,19 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'exclude-formats': {'unknown': []}},
     {'version': 0, 'exclude-formats': {'rom': 'gba'}},
     {'version': 0, 'exclude-formats': {'rom': [1]}},
-    {'version': 0, 'exclude-formats': {'rom': ['bogus']}},
-    {'version': 0, 'exclude-formats': {'patch': ['bogus']}},
-    {'version': 0, 'exclude-formats': {'container': ['bogus']}},
-    {'version': 0, 'exclude-formats': {'dat': ['bogus']}},
-    {'version': 0, 'exclude-formats': {'rom': ['none']}},
+    {'version': 0, 'plugins': []},
+    {'version': 0, 'plugins': {'mod': 'yes'}},
+    {'version': 0, 'plugins': {'mod': 1}},
+    {'version': 0, 'plugins': {'mod': {'plugin': 'yes'}}},
+    {'version': 0, 'plugins': {'mod': {'plugin': 0}}},
+    {'version': 0, 'plugins': {'mod': {'plugin': []}}},
+    {'version': 0, 'plugins': {'': True}},
+    {'version': 0, 'plugins': {'.mod': True}},
+    {'version': 0, 'plugins': {'mod.': True}},
+    {'version': 0, 'plugins': {'mod..sub': True}},
+    {'version': 0, 'plugins': {'1mod': True}},
+    {'version': 0, 'plugins': {'mod-name': True}},
+    {'version': 0, 'plugins': {'mod:attr': True}},
     {'version': 0, 'cli': {'unknown': 1}},
     {'version': 0, 'cli': {'autopatch': 'false'}},
     {'version': 0, 'cli': {'autopatch': 0}},
@@ -142,25 +150,12 @@ def test_frozen() -> None:
 
 
 def test_exclude_formats() -> None:
-    '''Excluded format IDs MUST be matched case-insensitively, including aliases, and normalized to their canonical form.'''
+    '''Excluded format IDs MUST be kept as given, without being checked against the known formats.'''
     config = Config.model_validate({
         'version': 0,
-        'exclude-formats': {'rom': ['GBA', 'nds'], 'patch': ['IPS'], 'container': ['Zip'], 'dat': ['LOGIQX']},
+        'exclude-formats': {'rom': ['GBA', 'bogus'], 'patch': ['IPS'], 'container': ['none'], 'dat': ['custom-dat']},
     })
-    assert config.exclude_formats == ExcludeFormatsConfig(rom=('gba', 'nds'), patch=('ips',), container=('zip',), dat=('logiqx',))
-
-
-def test_exclude_formats_dat_uninstalled(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Excluded DAT format IDs MUST be accepted without validation when frit.dat is not installed.'''
-    monkeypatch.setitem(sys.modules, 'frit.dat.registry', None)
-    config = Config.model_validate({'version': 0, 'exclude-formats': {'dat': ['custom-dat']}})
-    assert config.exclude_formats.dat == ('custom-dat',)
-
-
-def test_exclude_formats_unknown_message() -> None:
-    '''Unknown excluded format IDs MUST be named in the validation error.'''
-    with pytest.raises(ValidationError, match='Unknown ROM format IDs: bogus, other'):
-        Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['gba', 'bogus', 'other']}})
+    assert config.exclude_formats == ExcludeFormatsConfig(rom=('GBA', 'bogus'), patch=('IPS',), container=('none',), dat=('custom-dat',))
 
 
 def test_exclude_formats_dump() -> None:
@@ -397,3 +392,39 @@ def test_invalid_cache(dat: dict[str, object]) -> None:
     '''Invalid DAT cache limits and unknown keys MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 0, 'cache': {'dat': dat}})
+
+
+def test_plugins() -> None:
+    '''The `plugins` section MUST accept module settings and plugin settings, and MUST store `null` as `false`.'''
+    config = Config.model_validate({'version': 0, 'plugins': {
+        'pkg.plugins': {'a': {'path': '/x', 'nested': {'k': [1, 2]}}, 'b': True, 'c': False, 'd': None, 'e': {}},
+        'other_pkg': True,
+        'disabled': False,
+        'nulled': None,
+        '_private.mod2': {},
+    }})
+
+    assert config.plugins == frozendict({
+        'pkg.plugins': frozendict({'a': frozendict({'path': '/x', 'nested': {'k': [1, 2]}}), 'b': True, 'c': False, 'd': False,
+                                   'e': frozendict()}),
+        'other_pkg': True,
+        'disabled': False,
+        'nulled': False,
+        '_private.mod2': frozendict(),
+    })
+    assert list(config.plugins) == ['pkg.plugins', 'other_pkg', 'disabled', 'nulled', '_private.mod2']
+
+
+def test_plugins_invalid_message() -> None:
+    '''Invalid plugin module names MUST be named in the validation error.'''
+    with pytest.raises(ValidationError, match='Invalid plugin module names: a-b, c:d'):
+        Config.model_validate({'version': 0, 'plugins': {'ok': True, 'a-b': True, 'c:d': True}})
+
+
+def test_plugins_dump() -> None:
+    '''Plugin settings MUST round-trip through a JSON dump that leaves out `None` values, keeping disabled entries.'''
+    config = Config.model_validate({'version': 0, 'plugins': {'mod': {'a': {'x': 1}, 'b': None}, 'off': None}})
+    data = config.model_dump(mode='json', exclude_none=True)
+
+    assert data['plugins'] == {'mod': {'a': {'x': 1}, 'b': False}, 'off': False}
+    assert Config.model_validate(data) == config

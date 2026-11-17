@@ -19,9 +19,11 @@ lazy import yaml
 lazy from frit.config import Config
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Generator
+    from collections.abc import Callable, Generator
     from pathlib import Path
     from typing import IO, Any, Final, TypeVar
+
+    from .format_id import FormatRegistry
 
     _F = TypeVar('_F', bound=Callable[..., Any])
 
@@ -185,7 +187,7 @@ def log_message(log: logging.Logger, level: int, msg: str) -> None:
 
 
 def exclude_formats_option(
-    choices: Collection[str],
+    registry: Callable[[], FormatRegistry],
     kind: str,
     config_default: Callable[[Config], tuple[str, ...]] | None = None,
 ) -> Callable[[_F], _F]:
@@ -194,33 +196,33 @@ def exclude_formats_option(
        The option is named `--exclude-<kind>-formats`, and takes a
        comma-separated list of format IDs, which is passed to the
        command as the `exclude_<kind>_formats` parameter as a tuple of
-       IDs, with `kind` in lower case. Empty items are ignored, and each
-       ID is matched against `choices` ignoring case. The value `none`,
-       matched ignoring case, or an empty value excludes no formats, and
-       `none` cannot be combined with format IDs. `kind` also names the
-       type of format, such as ROM or patch, in messages.
+       IDs, with `kind` in lower case. Empty items are ignored. The value
+       `none`, matched ignoring case, or an empty value excludes no
+       formats, and `none` cannot be combined with format IDs. `kind`
+       also names the type of format, such as ROM or patch, in messages.
 
        When the option is not given, the IDs returned by `config_default`
        for the effective configuration are used, or no formats are
-       excluded if `config_default` is `None`.'''
-    lookup = {x.lower(): x for x in choices}
+       excluded if `config_default` is `None`.
+
+       The IDs are normalized with the `normalize_excluded()` method of
+       the registry returned by `registry`, which matches them ignoring
+       case against the registered formats, including those provided by
+       plugins, and logs a warning for and drops unknown IDs.'''
     name = kind.lower()
 
     def parse(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
         if value is None:
-            return () if config_default is None else config_default(get_config())
+            ids = () if config_default is None else config_default(get_config())
+        else:
+            ids = tuple(x.strip() for x in value.split(',') if x.strip())
 
-        ids = tuple(x.strip() for x in value.split(',') if x.strip())
+            if any(x.lower() == NO_FORMATS for x in ids):
+                if len(ids) > 1:
+                    raise click.BadParameter(f'{NO_FORMATS!r} cannot be combined with {kind} format IDs')
+                return ()
 
-        if any(x.lower() == 'none' for x in ids):
-            if len(ids) > 1:
-                raise click.BadParameter(f'{NO_FORMATS!r} cannot be combined with {kind} format IDs')
-            return ()
-
-        if unknown := [x for x in ids if x.lower() not in lookup]:
-            raise click.BadParameter(f'Unknown {kind} format IDs: {", ".join(unknown)}')
-
-        return tuple(lookup[x.lower()] for x in ids)
+        return registry().normalize_excluded(ids) if ids else ()
 
     return click.option(
         f'--exclude-{name}-formats', f'exclude_{name}_formats', default=None,
