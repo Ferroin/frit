@@ -8,12 +8,12 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 
 import re
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationInfo, field_validator
 
 lazy import platformdirs
 
@@ -30,6 +30,12 @@ type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 
 #: Default for `MCPConfig.max_cat_size`.
 MAX_CAT_SIZE: Final = 16 << 20
+
+#: Default for `DatCacheConfig.disk_entries`.
+DAT_DISK_ENTRIES: Final = 1000
+
+#: Default for `DatCacheConfig.mem_entries`.
+DAT_MEM_ENTRIES: Final = 16
 
 #: Key in the Pydantic validation context holding the directory that relative paths are resolved against.
 BASE_DIR_KEY: Final = 'base_dir'
@@ -293,6 +299,38 @@ class RetroAchievementsConfig(_Model):
         return value if base_dir is None else Path(base_dir) / value
 
 
+class DatCacheConfig(_Model):
+    '''Configuration of the caching of DAT files.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    #: Largest number of DAT files kept in the disk cache. Written as `disk-entries` in configuration files.
+    disk_entries: StrictInt = Field(default=DAT_DISK_ENTRIES, alias='disk-entries', ge=0)
+    #: Largest number of loaded chunks of entries kept in memory for each DAT in the frit DAT cache format, including DATs
+    #: loaded from the disk cache, and largest number of other DATs with their entries loaded at once.
+    #: Written as `mem-entries` in configuration files.
+    mem_entries: StrictInt = Field(default=DAT_MEM_ENTRIES, alias='mem-entries', ge=1)
+
+
+class CacheConfig(_Model):
+    '''Configuration of the caches kept by frit.'''
+
+    #: Directory holding the caches, defaulting to the platformdirs user cache directory.
+    #: Relative paths are resolved against the directory containing the configuration file.
+    path: Path = Field(default_factory=lambda: platformdirs.user_cache_path('frit', None))
+    dat: DatCacheConfig = DatCacheConfig()
+
+    @field_validator('path', mode='after')
+    @classmethod
+    def _resolve_cache_path(cls: type[CacheConfig], value: Path, info: ValidationInfo) -> Path:
+        return cast('Path', _resolve_path(value, info))
+
+    @property
+    def dat_path(self: Self) -> Path:
+        '''The directory of the DAT disk cache, which is the `dats` subdirectory of `path`.'''
+        return self.path / 'dats'
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
@@ -307,6 +345,7 @@ class Config(_Model):
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
     retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)
+    cache: CacheConfig = Field(default_factory=CacheConfig)
 
     @field_validator('dats', mode='after')
     @classmethod

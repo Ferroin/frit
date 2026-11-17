@@ -13,17 +13,19 @@ loaded by the functions in `frit.config.loader`. The public names from both are 
 from typing import TYPE_CHECKING
 
 lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-lazy from .model import (CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LimitsConfig,
-                         LoggingConfig, LogLevel, MCPConfig, PatchLimitsConfig, RetroAchievementsConfig)
+lazy from .model import (CacheConfig, CliConfig, Config, DatCacheConfig, ExcludeFormatsConfig, KeysConfig,
+                         LimitsConfig, LoggingConfig, LogLevel, MCPConfig, PatchLimitsConfig, RetroAchievementsConfig)
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
     'CONFIG_FILE_NAMES',
+    'CacheConfig',
     'CliConfig',
     'Config',
     'ConfigError',
+    'DatCacheConfig',
     'ExcludeFormatsConfig',
     'KeysConfig',
     'LimitsConfig',

@@ -11,7 +11,8 @@ import pytest
 
 lazy from pydantic import ValidationError
 
-lazy from frit.config.model import BASE_DIR_KEY, CliConfig, Config, ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig
+lazy from frit.config.model import (BASE_DIR_KEY, CacheConfig, CliConfig, Config, DatCacheConfig,
+                                    ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig)
 
 
 def test_defaults() -> None:
@@ -357,3 +358,42 @@ def test_ra_default_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     import platformdirs
     monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args: tmp_path)
     assert Config(version=0).retroachievements.local_db == tmp_path / 'ra_db'
+
+
+def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''The cache MUST default to the platformdirs user cache directory, with the documented DAT cache limits.'''
+    import platformdirs
+    monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args: tmp_path)
+    config = Config(version=0)
+
+    assert config.cache == CacheConfig(path=tmp_path, dat=DatCacheConfig.model_validate({'disk-entries': 1000, 'mem-entries': 16}))
+    assert config.cache.dat_path == tmp_path / 'dats'
+
+
+@pytest.mark.parametrize('path', ('cache', '/tmp/frit-cache'))
+def test_cache(path: str, tmp_path: Path) -> None:
+    '''Cache configuration MUST resolve relative paths against the configuration file and preserve aliases.'''
+    config = Config.model_validate(
+        {'version': 0, 'cache': {'path': path, 'dat': {'disk-entries': 0, 'mem-entries': 1}}},
+        context={BASE_DIR_KEY: tmp_path},
+    )
+
+    assert config.cache.path == tmp_path / path
+    assert config.cache.dat_path == tmp_path / path / 'dats'
+    assert (config.cache.dat.disk_entries, config.cache.dat.mem_entries) == (0, 1)
+    dumped = config.model_dump(mode='json')
+    assert dumped['cache']['dat'] == {'disk-entries': 0, 'mem-entries': 1}
+    assert Config.model_validate(dumped, context={BASE_DIR_KEY: tmp_path}) == config
+
+
+@pytest.mark.parametrize('dat', (
+    {'disk-entries': -1},
+    {'mem-entries': 0},
+    {'disk-entries': True},
+    {'mem-entries': '4'},
+    {'unknown': 1},
+))
+def test_invalid_cache(dat: dict[str, object]) -> None:
+    '''Invalid DAT cache limits and unknown keys MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'cache': {'dat': dat}})
