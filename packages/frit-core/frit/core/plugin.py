@@ -9,7 +9,7 @@ import re
 
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, runtime_checkable
 
@@ -45,9 +45,10 @@ class _PluginMeta:
        This is used as the META property on a FritPlugin subclass based on the __init_subclass__ parameters. See the docstring for FritPlugin
        for info on what the properties mean.'''
     name: str
+    config: type[object] | None
 
 
-class FritPlugin(ABC):
+class FritPlugin[ConfigT = None](ABC):
     '''Base class for FRIT plugins.
 
        Plugins should subclass this and implement the required `plugin_load` hook.
@@ -59,11 +60,21 @@ class FritPlugin(ABC):
        The name MAY be omitted on intermediate base classes that are not meant to be loaded directly. Only classes that define their own
        name, and that implement all abstract methods, can be provided by a plugin module.
 
+       Plugins that accept configuration MUST declare it as a dataclass, which SHOULD be frozen and keyword-only, passed as the `config`
+       class parameter alongside the name, and SHOULD parameterize FritPlugin with the same type so the configuration is typed:
+
+       `class MyPlugin(FritPlugin[MyConfig], name='My Custom Plugin', config=MyConfig):`
+
+       Plugins without a `config` class parameter do not accept any configuration, and receive None as their configuration.
+
        The lifecycle of an individual plugin is as follows:
 
-       - The plugin class gets instantiated by passing all the additional keyword arguments passed to `frit.core.plugin.load_plugin_module()`. If
-       the user is using a frontend that utilizes `frit.config`, these are populated from the configuration data located under the plugin
-       entry for the plugin in the `plugins` section of the configuration file. At this stage, the plugin should check its configuration,
+       - The configuration dataclass is constructed from the keyword arguments given for the plugin in the `config` argument of
+       `frit.core.plugin.load_plugin_module()`, and the plugin class is instantiated with it as the only argument. If the user is using a
+       frontend that utilizes `frit.config`, these are populated from the configuration data located under the plugin entry for the plugin
+       in the `plugins` section of the configuration file. If constructing the configuration fails, such as because of unknown or missing
+       options, the plugin is skipped. Values are not type-checked unless the dataclass does so itself, for example in `__post_init__()`.
+       At this stage, the plugin should check its configuration,
        as well as determining whether any required dependencies on the system are present. If the plugin wants to conditionally disable itself,
        then it should raise a PluginUnavailable exception from __init__(). The plugin should not do anything expensive here if it can avoid
        it, and MUST NOT register any new formats at this stage.
@@ -76,10 +87,10 @@ class FritPlugin(ABC):
        Each hook is called at most once per plugin instance, and `plugin_unload()` is only called if `plugin_load()` completed
        successfully. Plugins are never reloaded after being unloaded.
 
-       A default `__init__()` is provided that saves the keyword arguments it gets passed as a dict in `self._config`.
+       A default `__init__()` is provided that saves the configuration it gets passed in `self.config`.
        '''
     __slots__ = (
-        '_config',
+        'config',
     )
 
     META: ClassVar[_PluginMeta]
@@ -88,19 +99,27 @@ class FritPlugin(ABC):
         cls: type[Self],
         /, *,
         name: str | None = None,
+        config: type[object] | None = None,
     ) -> None:
         if name is None:
+            if config is not None:
+                raise PluginException('FRIT plugin configuration can only be declared on plugin classes that define a name.')
+
             return
 
         if not name:
             raise PluginException('FRIT plugin names must not be empty.')
 
+        if config is not None and not (isinstance(config, type) and is_dataclass(config)):
+            raise PluginException('FRIT plugin configuration must be a dataclass type.')
+
         cls.META = _PluginMeta(
             name=name,
+            config=config,
         )
 
-    def __init__(self: Self, **kwargs: Any) -> None:
-        self._config = dict(kwargs)
+    def __init__(self: Self, config: ConfigT) -> None:
+        self.config = config
 
     @property
     def plugin_provides_rom_formats(self: Self) -> bool:
@@ -169,7 +188,8 @@ class FritPluginModule(Protocol):
        they query the loaded plugins.
        '''
     FRIT_PLUGIN_API_VERSION: int
-    FRIT_PLUGINS: Mapping[str, type[FritPlugin]]
+    # The configuration type varies between plugins, and is checked at runtime against META.config.
+    FRIT_PLUGINS: Mapping[str, type[FritPlugin[Any]]]
     FRIT_PLUGIN_VERSION: str
     FRIT_PLUGIN_MODULE_NAME: str
 
@@ -241,6 +261,22 @@ def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
 
     if isabstract(plugin):
         raise PluginException(f'Plugin "{pid}" from "{modname}" does not implement all abstract methods.')
+
+
+def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | None) -> object:
+    '''Construct the configuration for a plugin from the given values.
+
+       Raises PluginException if the plugin does not accept configuration but some was given, and TypeError if the configuration
+       dataclass cannot be constructed from the values.'''
+    schema = plugin.META.config
+
+    if schema is None:
+        if values:
+            raise PluginException('the plugin does not accept any configuration')
+
+        return None
+
+    return schema(**(values if values is not None else frozendict()))
 
 
 class PluginManager:
@@ -323,7 +359,13 @@ class PluginManager:
                 _LOGGER.debug(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
 
                 try:
-                    pref = plugin(**config.get(pid, frozendict()))
+                    plugin_config = _build_config(plugin, config.get(pid))
+                except (PluginException, TypeError) as e:
+                    _LOGGER.error(f'Invalid configuration for plugin {pid} from {modname}: {e}')
+                    continue
+
+                try:
+                    pref = plugin(plugin_config)
                 except PluginUnavailable as e:
                     _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
                     continue

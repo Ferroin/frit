@@ -3,7 +3,8 @@
 
 '''Tests for frit.core.plugin.'''
 
-from typing import TYPE_CHECKING, Final, Self
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final, Self
 
 lazy import sys
 
@@ -39,7 +40,7 @@ class _UnavailablePlugin(FritPlugin, name='Unavailable Plugin'):
     '''Plugin that disables itself during initialization.'''
     __slots__ = ()
 
-    def __init__(self: Self, **kwargs: object) -> None:
+    def __init__(self: Self, config: None) -> None:
         raise PluginUnavailable('not available')
 
     def plugin_load(self: Self) -> None:
@@ -50,20 +51,26 @@ class _BrokenPlugin(FritPlugin, name='Broken Plugin'):
     '''Plugin that fails unexpectedly during initialization.'''
     __slots__ = ()
 
-    def __init__(self: Self, **kwargs: object) -> None:
+    def __init__(self: Self, config: None) -> None:
         raise RuntimeError('broken')
 
     def plugin_load(self: Self) -> None:
         pass
 
 
-class _KindPlugin(FritPlugin, name='Kind Plugin'):
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _KindConfig:
+    '''Configuration for _KindPlugin.'''
+    kinds: tuple[PluginKind, ...]
+
+
+class _KindPlugin(FritPlugin[_KindConfig], name='Kind Plugin', config=_KindConfig):
     '''Plugin whose provided kinds are configurable and can change at runtime, and which records whether it was loaded.'''
     __slots__ = ('kinds', 'loaded')
 
-    def __init__(self: Self, *, kinds: tuple[PluginKind, ...]) -> None:
-        super().__init__(kinds=kinds)
-        self.kinds = kinds
+    def __init__(self: Self, config: _KindConfig) -> None:
+        super().__init__(config)
+        self.kinds = config.kinds
         self.loaded = False
 
     @property
@@ -95,7 +102,7 @@ def manager() -> PluginManager:
 
 def _install_module(
     monkeypatch: pytest.MonkeyPatch,
-    plugins: Mapping[str, type[FritPlugin]],
+    plugins: Mapping[str, type[FritPlugin[Any]]],
     modname: str = _MODNAME,
     api_version: object = None,
 ) -> None:
@@ -110,7 +117,7 @@ def _install_module(
     monkeypatch.setitem(sys.modules, modname, module)
 
 
-def _plugin[T: FritPlugin](manager: PluginManager, pid: str, cls: type[T]) -> T:
+def _plugin[T: FritPlugin[Any]](manager: PluginManager, pid: str, cls: type[T]) -> T:
     '''Fetch an initialized plugin instance from a manager.'''
     plugin = manager._plugins[(_MODNAME, pid)]
     assert isinstance(plugin, cls)
@@ -123,7 +130,7 @@ def _pids(manager: PluginManager, state: PluginState | None = None) -> set[str]:
 
 
 @pytest.mark.parametrize('failing', (_UnavailablePlugin, _BrokenPlugin))
-def test_failed_init_first_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin]) -> None:
+def test_failed_init_first_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin[Any]]) -> None:
     '''A plugin that fails to initialize as the first in its module MUST be skipped without error.'''
     _install_module(monkeypatch, {'failing': failing, 'good': _GoodPlugin})
 
@@ -134,7 +141,7 @@ def test_failed_init_first_plugin(monkeypatch: pytest.MonkeyPatch, manager: Plug
 
 
 @pytest.mark.parametrize('failing', (_UnavailablePlugin, _BrokenPlugin))
-def test_failed_init_later_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin]) -> None:
+def test_failed_init_later_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: type[FritPlugin[Any]]) -> None:
     '''A plugin that fails to initialize MUST NOT be registered using the instance of an earlier plugin.'''
     _install_module(monkeypatch, {'good': _GoodPlugin, 'failing': failing})
 
@@ -272,7 +279,8 @@ def test_default_provides() -> None:
         def plugin_load(self: Self) -> None:
             pass
 
-    plugin = _Default()
+    plugin = _Default(None)
+    assert plugin.config is None
     assert not plugin.plugin_provides_rom_formats
     assert not plugin.plugin_provides_patch_formats
     assert not plugin.plugin_provides_container_formats
@@ -324,12 +332,12 @@ def test_valid_plugin_ids(monkeypatch: pytest.MonkeyPatch, manager: PluginManage
     pytest.param({'a\n': _GoodPlugin}, id='trailing-newline-id'),
     pytest.param({1: _GoodPlugin}, id='non-str-id'),
     pytest.param({'x': object}, id='not-plugin'),
-    pytest.param({'x': _GoodPlugin()}, id='instance'),
+    pytest.param({'x': _GoodPlugin(None)}, id='instance'),
     pytest.param({'x': _AbstractBase}, id='unnamed-abstract'),
     pytest.param({'x': _UnnamedConcrete}, id='unnamed-concrete'),
     pytest.param({'x': _NamedAbstract}, id='named-abstract'),
 ))
-def test_invalid_plugin_entries(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, plugins: Mapping[str, type[FritPlugin]]) -> None:
+def test_invalid_plugin_entries(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, plugins: Mapping[str, type[FritPlugin[Any]]]) -> None:
     '''An invalid plugin ID or class MUST cause the whole module to be rejected.'''
     _install_module(monkeypatch, {'good': _GoodPlugin, **plugins})
 
@@ -352,32 +360,33 @@ def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: Plugi
     }
 
 
-class _EventPlugin(FritPlugin, name='Event Plugin'):
-    '''ROM plugin that records lifecycle events, optionally failing in plugin_load() or plugin_unload().'''
-    __slots__ = ('events', 'fail_load', 'fail_unload', 'pid')
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _EventConfig:
+    '''Configuration for _EventPlugin.'''
+    events: list[tuple[str, str]]
+    pid: str
+    fail_load: Exception | None = None
+    fail_unload: bool = False
 
-    def __init__(self: Self, *, events: list[tuple[str, str]], pid: str, fail_load: Exception | None = None,
-                 fail_unload: bool = False) -> None:
-        super().__init__()
-        self.events = events
-        self.pid = pid
-        self.fail_load = fail_load
-        self.fail_unload = fail_unload
+
+class _EventPlugin(FritPlugin[_EventConfig], name='Event Plugin', config=_EventConfig):
+    '''ROM plugin that records lifecycle events, optionally failing in plugin_load() or plugin_unload().'''
+    __slots__ = ()
 
     @property
     def plugin_provides_rom_formats(self: Self) -> bool:
         return True
 
     def plugin_load(self: Self) -> None:
-        self.events.append(('load', self.pid))
+        self.config.events.append(('load', self.config.pid))
 
-        if self.fail_load is not None:
-            raise self.fail_load
+        if self.config.fail_load is not None:
+            raise self.config.fail_load
 
     def plugin_unload(self: Self) -> None:
-        self.events.append(('unload', self.pid))
+        self.config.events.append(('unload', self.config.pid))
 
-        if self.fail_unload:
+        if self.config.fail_unload:
             raise RuntimeError('unload failed')
 
 
@@ -473,3 +482,66 @@ def test_api_version_missing(monkeypatch: pytest.MonkeyPatch, manager: PluginMan
 
     with pytest.raises(PluginException):
         manager.load_plugin_module(_MODNAME)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _OptionsConfig:
+    '''Configuration with a required and an optional option.'''
+    path: str
+    level: int = 1
+
+
+class _OptionsPlugin(FritPlugin[_OptionsConfig], name='Options Plugin', config=_OptionsConfig):
+    '''Plugin with configuration options.'''
+    __slots__ = ()
+
+    def plugin_load(self: Self) -> None:
+        pass
+
+
+def test_config_constructed(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Plugins MUST receive their configuration as an instance of their declared configuration dataclass.'''
+    _install_module(monkeypatch, {'full': _OptionsPlugin, 'partial': _OptionsPlugin, 'none': _GoodPlugin})
+
+    manager.load_plugin_module(_MODNAME, config={'full': {'path': '/a', 'level': 3}, 'partial': {'path': '/b'}, 'none': {}})
+
+    assert _plugin(manager, 'full', _OptionsPlugin).config == _OptionsConfig(path='/a', level=3)
+    assert _plugin(manager, 'partial', _OptionsPlugin).config == _OptionsConfig(path='/b')
+    assert _plugin(manager, 'none', _GoodPlugin).config is None
+
+
+@pytest.mark.parametrize(('plugin', 'values'), (
+    pytest.param(_OptionsPlugin, None, id='missing-config'),
+    pytest.param(_OptionsPlugin, {'level': 2}, id='missing-option'),
+    pytest.param(_OptionsPlugin, {'path': '/a', 'bogus': 1}, id='unknown-option'),
+    pytest.param(_GoodPlugin, {'path': '/a'}, id='no-config-accepted'),
+))
+def test_invalid_config(
+    monkeypatch: pytest.MonkeyPatch,
+    manager: PluginManager,
+    caplog: pytest.LogCaptureFixture,
+    plugin: type[FritPlugin[Any]],
+    values: Mapping[str, object] | None,
+) -> None:
+    '''A plugin with invalid configuration MUST be skipped with an error, without affecting other plugins.'''
+    _install_module(monkeypatch, {'bad': plugin, 'good': _GoodPlugin})
+
+    manager.load_plugin_module(_MODNAME, config={} if values is None else {'bad': values})
+
+    assert _pids(manager) == {'good'}
+    assert any(r.levelname == 'ERROR' and 'Invalid configuration for plugin bad' in r.getMessage() for r in caplog.records)
+
+
+def test_config_requires_name() -> None:
+    '''Declaring configuration on an unnamed plugin class MUST raise PluginException.'''
+    with pytest.raises(PluginException):
+        class _Unnamed(FritPlugin[_OptionsConfig], config=_OptionsConfig):
+            __slots__ = ()
+
+
+@pytest.mark.parametrize('config', (dict, _OptionsConfig(path='/a')), ids=('not-dataclass', 'instance'))
+def test_config_must_be_dataclass(config: type[object]) -> None:
+    '''Declaring configuration that is not a dataclass type MUST raise PluginException.'''
+    with pytest.raises(PluginException):
+        class _Bad(FritPlugin[object], name='Bad', config=config):
+            __slots__ = ()
