@@ -47,14 +47,14 @@ class FritPlugin(ABC):
 
        - The plugin class gets instantiated by passing all the additional keyword arguments passed to `frit.core.plugin.load_plugin()`. If
        the user is using a frontend that utilizes `frit.config`, these are populated from the configuration data located under the plugin
-       entry for the plugin in the `plugins` section of the configuration file. At this stage, the plugin should check it's configuration,
+       entry for the plugin in the `plugins` section of the configuration file. At this stage, the plugin should check its configuration,
        as well as determining whether any required dependencies on the system are present. If the plugin wants to conditionally disable itself,
        then it should raise a PluginUnavailable exception from __init__(). The plugin should not do anything expensive here if it can avoid
        it, and MUST NOT register any new formats at this stage.
        - When FRIT determines it needs a given plugin, it will invoke the `plugin_load()` hook for that plugin with no arguments. This
        determination is based on what functionality the plugin reports it provides via the `plugin_provides_*` properties.
        - If FRIT determines at runtime that the plugin's functionality should be disabled, it will call the `plugin_unload()` hook. This
-       SHOULD unregister any formats that were registered by `plugin_load()`, and generaly perform any cleanup.
+       SHOULD unregister any formats that were registered by `plugin_load()`, and generally perform any cleanup.
        - During teardown of the class when the interpreter exits, `plugin_unload()` will be automatically called.
 
        FRIT will track when a plugin has been explicitly loaded or unloaded and call the `plugin_load()`/`plugin_unload()` methods only if
