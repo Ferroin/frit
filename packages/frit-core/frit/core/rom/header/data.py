@@ -93,10 +93,10 @@ class HeaderDataMeta[HD](ObjectInfo):
     def __post_init__(self: Self) -> None:
         if self.type is None:
             if self.parser is not None:
-                sig = get_sig(self.parser, annotation_format=Format.VALUE)
+                sig = get_sig(self.parser, annotation_format=Format.FORWARDREF)
                 t = sig.return_annotation
             elif self.validator is not None:
-                sig = get_sig(self.validator, annotation_format=Format.VALUE)
+                sig = get_sig(self.validator, annotation_format=Format.FORWARDREF)
                 n = next(iter(sig.parameters))
                 t = sig.parameters[n].annotation
             else:

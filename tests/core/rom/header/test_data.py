@@ -35,6 +35,18 @@ def test_validator_type_inference() -> None:
     assert HeaderDataMeta(name='value', validator=validator).type is int
 
 
+def test_type_inference_with_type_checking_annotations() -> None:
+    '''Type inference MUST succeed when non-inferred annotations are TYPE_CHECKING-only.'''
+    def parser(header: BaseHeader) -> int:
+        return 1
+
+    def validator(value: int, header: BaseHeader, file: object) -> ValidationStatus:
+        return (True, '')
+
+    assert HeaderDataMeta(name='value', parser=parser).type is int
+    assert HeaderDataMeta(name='value', validator=validator).type is int
+
+
 def test_explicit_type_skips_inference() -> None:
     '''An explicit type MUST be retained without type inference.'''
     assert HeaderDataMeta(name='value', type=int).type is int
