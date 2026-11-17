@@ -26,11 +26,13 @@ from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, Sup
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Callable, Collection, Iterator
     from typing import Any, ClassVar, Final, Self
 
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
+
+    from .lru import LRUCache
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -92,6 +94,38 @@ class _DatabaseIndex:
             serials=dict(serials),
             names=dict(names),
         )
+
+    def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
+        '''Return the indexes of the entries that ROMDatabase.match_subject() may match `subject` against.
+
+           These are the entries that one of the lookups done when matching
+           finds, so matching only needs to read these entries.'''
+        ret: set[int] = set()
+
+        for view in subject.views:
+            if not self.unsized and view.size not in self.sizes:
+                continue
+
+            for name in FILE_HASHES:
+                if name in self.hash_names:
+                    ret.update(e for e, _ in self.hashes.get((name, view.hashes[name]), ()))
+
+        for name in IDENTIFIERS:
+            if name not in self.hash_names:
+                continue
+
+            value = subject.identifier(name)
+
+            if value is not None:
+                ret.update(e for e, _ in self.hashes.get((name, value.lower()), ()))
+
+        if subject.serial is not None:
+            ret.update(self.serials.get(subject.serial.casefold(), ()))
+
+        if minimum <= MatchKind.NAME:
+            ret.update(self.names.get(subject.rom.path.stem.casefold(), ()))
+
+        return frozenset(ret)
 
 
 class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
@@ -169,7 +203,21 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
 
            Matches are returned strongest first, and in the order of the
            entries when equally strong.'''
-        index = self._index
+        return self._match_entries(subject, minimum, self._index, self._entry)
+
+    def _entry(self: Self, index: int, /) -> DatabaseEntry:
+        '''Return the entry at a nonnegative index, as used for matching.'''
+        return self._entries[index]
+
+    def _match_entries(
+        self: Self,
+        subject: MatchSubject,
+        minimum: MatchKind,
+        index: _DatabaseIndex,
+        entry_at: Callable[[int], DatabaseEntry],
+        /,
+    ) -> tuple[DatabaseMatch, ...]:
+        '''Match a prepared ROM as described for match_subject(), using `index` to find entries and `entry_at` to read them.'''
         by_data: defaultdict[int, list[ItemMatch]] = defaultdict(list)
         identified: defaultdict[int, set[str]] = defaultdict(set)
 
@@ -188,7 +236,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                         continue
 
                     checked.add((e, i))
-                    item = self._entries[e].items[i]
+                    item = entry_at(e).items[i]
                     matched = item_matches_view(item, view)
 
                     if matched is not None:
@@ -204,7 +252,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 continue
 
             for e, i in index.hashes.get((name, value.lower()), ()):
-                by_data[e].append(ItemMatch(item=self._entries[e].items[i], view=None, matched=frozenset({name})))
+                by_data[e].append(ItemMatch(item=entry_at(e).items[i], view=None, matched=frozenset({name})))
                 identified[e].add(name)
 
         if subject.serial is not None:
@@ -215,7 +263,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         ret = []
 
         for e in sorted(by_data.keys() | identified.keys() | named):
-            entry = self._entries[e]
+            entry = entry_at(e)
             items = tuple(by_data.get(e, ()))
             kind = entry_kind(entry, items, subject.unreproducible)
 
@@ -268,11 +316,18 @@ class FileDatabase(
        to load all of the databases in an archive.
 
        Only the metadata of the database is read when it is loaded. The
-       entries are read the first time they are needed.
+       entries are read the first time they are needed. They are then kept
+       for the life of the database, unless an `entry_cache` is given, in
+       which case they are kept in that cache, keyed by the database, and
+       read again if the cache has discarded them. Sharing one
+       frit.dat.lru.LRUCache between databases limits how many of them
+       have their entries loaded at once.
 
        Subclasses must implement _probe(), _load_metadata(), and
        _load_entries().'''
     __slots__ = (
+        '__entry_cache',
+        '__loaded',
         '__metadata',
         '__path',
         '__skip_container_formats',
@@ -282,10 +337,19 @@ class FileDatabase(
     PROBE_SIZE: ClassVar[int] = 0x1000
     '''The number of bytes at the start of a file passed to _probe().'''
 
-    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+    def __init__(
+        self: Self,
+        path: Path,
+        /, *,
+        skip_container_formats: Collection[str] = (),
+        entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None,
+        **kwargs: Any,
+    ) -> None:
         if kwargs.get('patches') or kwargs.get('autopatch'):
             raise TypeError('ROM databases cannot be patched')
 
+        self.__entry_cache = entry_cache
+        self.__loaded: tuple[DatabaseEntry, ...] | None = None
         self.__path = path
         self.__skip_container_formats = frozenset(skip_container_formats)
 
@@ -343,8 +407,17 @@ class FileDatabase(
     def metadata(self: Self) -> DatabaseMetadata:
         return self.__metadata
 
-    @cached_property
+    @property
     def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        if self.__entry_cache is not None:
+            return self.__entry_cache.get(self, self.__read_entries)
+
+        if self.__loaded is None:
+            self.__loaded = self.__read_entries()
+
+        return self.__loaded
+
+    def __read_entries(self: Self) -> tuple[DatabaseEntry, ...]:
         with self.__open() as info:
             return self._load_entries(info.file)
 

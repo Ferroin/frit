@@ -26,6 +26,7 @@ lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.base import FileDatabase, ROMDatabase
+lazy from frit.dat.lru import LRUCache
 lazy from frit.dat.match import MatchKind, MatchSubject
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 
@@ -350,3 +351,55 @@ def test_rom_database() -> None:
     assert database.name == 'In Memory'
     assert database[0] is entries[0]
     assert database.info == {'name': 'In Memory', 'metadata': DatabaseMetadata().info, 'entries': 1}
+
+
+def test_entry_cache(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Databases given an entry cache MUST keep their entries in it, and read them again if it discards them.'''
+    calls: list[str] = []
+    load = test_format._load_entries
+
+    def counted(self: FileDatabase, file: ROBinary) -> tuple[DatabaseEntry, ...]:
+        calls.append(self.name)
+        return load(self, file)
+
+    monkeypatch.setattr(test_format, '_load_entries', counted)
+    cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] = LRUCache(1)
+    first = test_format(_write(tmp_path / 'a.testdb', 'name=A', 'entry|Game A|||'), entry_cache=cache)
+    second = test_format(_write(tmp_path / 'b.testdb', 'name=B', 'entry|Game B|||'), entry_cache=cache)
+
+    assert first[0].name == 'Game A'
+    assert first[0].name == 'Game A'
+    assert second[0].name == 'Game B'
+    assert first in cache or second in cache
+    assert first[0].name == 'Game A'
+    assert calls == ['A', 'B', 'A']
+
+
+def test_index_candidates(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The candidates of a match MUST be exactly the entries the lookups of matching find.'''
+    path = _rom(get_test_data, tmp_path)
+    rom = SMSModern(path)
+    data = path.read_bytes()
+    hashes = _hashes(data)
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|By hash|||', f'item|x.sms|{len(data)}|crc32={hashes["crc32"]}|||',
+        'entry|Wrong size|||', f'item|x.sms|1|crc32={hashes["crc32"]}|||',
+        'entry|By RA hash|||', f'item|x.sms||retroachievements_hash={hashes["md5"]}|||',
+        'entry|game|||', 'item|y.sms|1|crc32=00000000|||',
+        'entry|Unrelated|||', 'item|z.sms|1|crc32=00000000|||',
+    ))
+    subject = MatchSubject(rom)
+
+    assert database._index.candidates(subject, MatchKind.IDENTIFIER) == frozenset({0, 1, 2})
+    assert database._index.candidates(subject, MatchKind.NAME) == frozenset({0, 1, 2, 3})
+
+    sized = test_format(_write(tmp_path / 'sized.testdb', 'entry|Wrong size|||', f'item|x.sms|1|crc32={hashes["crc32"]}|||'))
+    assert sized._index.candidates(subject, MatchKind.IDENTIFIER) == frozenset()
+
+    serial = MatchSubject(cast('ROM', _FakeROM(tmp_path / 'other.iso')))
+    by_serial = test_format(_write(tmp_path / 'serial.testdb', 'entry|S||SLUS-00001|', 'item|x.bin|1|crc32=00000000|||'))
+    assert by_serial._index.candidates(serial, MatchKind.IDENTIFIER) == frozenset({0})
+
+    unidentified = test_format(_write(tmp_path / 'ra.testdb', 'entry|RA|||', 'item|x.bin||retroachievements_hash=0|||'))
+    assert unidentified._index.candidates(serial, MatchKind.IDENTIFIER) == frozenset()

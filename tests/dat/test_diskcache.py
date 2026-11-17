@@ -1,0 +1,364 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.dat.diskcache, using the test database format from conftest.py.'''
+
+import json
+
+from typing import TYPE_CHECKING, cast
+
+lazy import os
+
+lazy from zipfile import ZipFile
+
+import pytest
+
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.dat.diskcache import INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
+lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache, chunk_name
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from frit.dat.base import FileDatabase
+
+
+def _write(path: Path, name: str, *entries: str) -> Path:
+    lines = ['FRITTESTDB', f'name={name}']
+
+    for entry in entries:
+        lines += [f'entry|{entry}|||', f'item|{entry}.bin|1|crc32=00000000|||']
+
+    path.write_text('\n'.join(lines) + '\n')
+    return path
+
+
+def _index(directory: Path) -> list[dict[str, object]]:
+    return cast('list[dict[str, object]]', json.loads((directory / INDEX_FILE).read_text())['entries'])
+
+
+def _age(path: Path, seconds: float) -> None:
+    '''Move the modification time of a file `seconds` into the future.'''
+    st = path.stat()
+    os.utime(path, (st.st_atime, st.st_mtime + seconds))
+
+
+def test_source_file(tmp_path: Path) -> None:
+    '''Database paths MUST resolve to the file on the filesystem holding them.'''
+    file = tmp_path / 'a.zip'
+    file.write_bytes(b'')
+
+    assert source_file(file) == file
+    assert source_file(file / 'member.dat') == file
+    assert source_file(file / 'dir' / 'member.dat') == file
+    assert source_file(tmp_path) is None
+    assert source_file(tmp_path / 'missing.dat') is None
+    assert source_file(tmp_path / 'missing' / 'missing.dat') is None
+
+
+def test_load_and_reuse(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Loading MUST cache a database on a miss, and use the cache on a later hit while the file is unchanged.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game 1', 'Game 2')
+    cache = DiskCache(tmp_path / 'cache')
+
+    first = cache.load(dat, test_format)
+    assert isinstance(first, test_format)
+
+    entries = _index(tmp_path / 'cache')
+    assert [(e['path'], e['format']) for e in entries] == [(str(dat.absolute()), 'frit-test-db')]
+    assert entries[0]['modified'] == entries[0]['read']
+
+    second = cache.load(dat, test_format, mem_entries=3)
+    assert isinstance(second, DATCache)
+    assert second.mem_entries == 3
+    assert tuple(second) == tuple(first)
+    assert second.name == 'A'
+    assert second.source == {'path': str(dat.absolute()), 'format': 'frit-test-db'}
+
+    before = _index(tmp_path / 'cache')[0]['read']
+    cache.flush()
+    assert cast('float', _index(tmp_path / 'cache')[0]['read']) >= cast('float', before)
+    cache.flush()
+
+    assert cache.stat() == CacheStats(entries=1, size=cache.stat().size)
+    assert cache.stat().size > 0
+    assert cache.directory == tmp_path / 'cache'
+    assert cache.max_entries == 1000
+
+
+def test_outdated_entry(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''An entry older than its file MUST be removed and treated as a miss.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+    old_dir = _index(tmp_path / 'cache')[0]['dir']
+
+    _write(dat, 'A', 'Changed')
+    _age(dat, 60)
+
+    assert cache.lookup(dat, 'frit-test-db') is None
+    assert _index(tmp_path / 'cache') == []
+    assert not (tmp_path / 'cache' / cast('str', old_dir)).exists()
+
+    reloaded = cache.load(dat, test_format)
+    assert [entry.name for entry in reloaded] == ['Changed']
+    assert len(_index(tmp_path / 'cache')) == 1
+
+
+def test_formats_cached_separately(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Entries MUST be specific to the format a database was loaded as, and caches themselves MUST NOT be cached.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+
+    assert cache.lookup(dat, 'other-format') is None
+    assert cache.lookup(dat, 'frit-test-db') is not None
+
+    header = tmp_path / 'cache' / cast('str', _index(tmp_path / 'cache')[0]['dir']) / HEADER
+    assert isinstance(cache.load(header, DATCache), DATCache)
+    assert len(_index(tmp_path / 'cache')) == 1
+
+
+def test_archive_members(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases in archives MUST be cached by their member path, and be outdated by changes to the archive.'''
+    archive = tmp_path / 'pack.zip'
+
+    with ZipFile(archive, 'w') as output:
+        output.writestr('d.testdb', 'FRITTESTDB\nname=D\nentry|Game|||\n')
+
+    cache = DiskCache(tmp_path / 'cache')
+    member = archive / 'd.testdb'
+    cache.load(member, test_format)
+
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(member.absolute())]
+    assert isinstance(cache.load(member, test_format), DATCache)
+
+    _age(archive, 60)
+    assert cache.lookup(member, 'frit-test-db') is None
+
+
+def test_not_on_filesystem(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Databases that are not on the filesystem MUST be loaded directly and never cached.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    database = test_format(dat)
+    cache = DiskCache(tmp_path / 'cache')
+
+    monkeypatch.setattr('frit.dat.diskcache.source_file', lambda path: None)
+
+    assert cache.lookup(dat, 'frit-test-db') is None
+    assert isinstance(cache.load(dat, test_format), test_format)
+
+    with pytest.raises(ValueError, match='not on the filesystem'):
+        cache.store(database)
+
+    assert not (tmp_path / 'cache' / INDEX_FILE).exists()
+
+
+def test_load_failures(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Failures to use or write the cache MUST be logged and fall back to loading the database directly.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+    header = tmp_path / 'cache' / cast('str', _index(tmp_path / 'cache')[0]['dir']) / HEADER
+    header.write_text('{"format":"frit-dat-cache-v0"}')
+
+    assert isinstance(cache.load(dat, test_format), test_format)
+    assert 'Could not load the cached copy' in caplog.text
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise OSError('boom')
+
+    monkeypatch.setattr(DiskCache, 'lookup', broken)
+    monkeypatch.setattr(DiskCache, 'store', broken)
+    assert isinstance(cache.load(dat, test_format), test_format)
+    assert 'Could not read the DAT cache' in caplog.text
+    assert 'Could not cache' in caplog.text
+
+
+def test_store_failure_cleans_up(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A cache that fails to be written MUST NOT be left behind.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+
+    def broken(*args: object, **kwargs: object) -> None:
+        (tmp_path / 'cache' / 'partial').mkdir(parents=True)
+        raise ValueError('cannot cache')
+
+    monkeypatch.setattr('frit.dat.diskcache.write_cache', broken)
+    monkeypatch.setattr('frit.dat.diskcache.uuid.uuid4', lambda: type('U', (), {'hex': 'partial'})())
+
+    with pytest.raises(ValueError, match='cannot cache'):
+        cache.store(test_format(dat))
+
+    assert not (tmp_path / 'cache' / 'partial').exists()
+
+
+def test_zero_limit(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A cache limited to no entries MUST NOT store anything, and negative limits MUST be rejected.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache', max_entries=0)
+
+    with pytest.raises(ValueError, match='limited to 0'):
+        cache.store(test_format(dat))
+
+    assert isinstance(cache.load(dat, test_format), test_format)
+
+    with pytest.raises(ValueError, match='must not be negative'):
+        DiskCache(tmp_path / 'cache', max_entries=-1)
+
+
+def test_prune(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Pruning MUST remove entries for missing files, then incomplete entries, then the least recently used entries over the limit.'''
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), 'Game') for n in range(6)]
+    cache = DiskCache(tmp_path / 'cache', max_entries=10)
+
+    for dat in dats:
+        cache.store(test_format(dat))
+
+    entries = _index(tmp_path / 'cache')
+    dirs = {cast('str', e['path']): tmp_path / 'cache' / cast('str', e['dir']) for e in entries}
+
+    # Make the read times distinct and in a known order: 5 is the oldest, then 4, then 3.
+    for n, entry in enumerate(entries):
+        entry['read'] = 1000.0 - n
+
+    (tmp_path / 'cache' / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': entries}))
+
+    dats[0].unlink()
+    (dirs[str(dats[1].absolute())] / chunk_name(0)).unlink()
+    (dirs[str(dats[2].absolute())] / INDEX).unlink()
+    size = cache.stat().size
+
+    result = cache.prune()
+    assert result.removed == 3
+    assert result.freed > 0
+    # The index also shrinks, so the cache shrinks by at least the size of the removed cache directories.
+    assert cache.stat().entries == 3
+    assert cache.stat().size <= size - result.freed
+
+    limited = DiskCache(tmp_path / 'cache', max_entries=2)
+    assert limited.prune().removed == 1
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(dats[3].absolute()), str(dats[4].absolute())]
+
+    result = limited.prune(required=1)
+    assert result.removed == 1 and result.freed > 0
+    assert limited.prune() == PruneResult(removed=0, freed=0)
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(dats[3].absolute())]
+
+
+def test_store_frees_space(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Storing MUST replace any existing entry for the database, and free space for itself first.'''
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), 'Game') for n in range(3)]
+    cache = DiskCache(tmp_path / 'cache', max_entries=2)
+
+    for dat in dats:
+        cache.store(test_format(dat))
+
+    cache.store(test_format(dats[2]))
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(dats[1].absolute()), str(dats[2].absolute())]
+    assert len([p for p in (tmp_path / 'cache').iterdir() if p.is_dir()]) == 2
+
+
+@pytest.mark.parametrize('content', ('not json', '[]', '{"version":1,"entries":[]}', '{"version":0,"entries":[{"path":1}]}',
+                                     '{"version":0,"entries":[1]}'))
+def test_invalid_index(test_format: type[FileDatabase], tmp_path: Path, content: str, caplog: pytest.LogCaptureFixture) -> None:
+    '''Invalid indexes and index entries MUST be ignored.'''
+    (tmp_path / 'cache').mkdir()
+    (tmp_path / 'cache' / INDEX_FILE).write_text(content)
+
+    assert DiskCache(tmp_path / 'cache').stat().entries == 0
+
+
+def test_stat_empty(tmp_path: Path) -> None:
+    '''A cache that has not been written to MUST be reported as empty.'''
+    assert DiskCache(tmp_path / 'cache').stat() == CacheStats(entries=0, size=0)
+
+
+def test_scan_with_disk_cache(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Scanning with a disk cache MUST load databases through it, and record their use.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    _write(root / 'a.testdb', 'A', 'Game')
+    _write(root / 'b.testdb', 'B', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+
+    first = DatabaseCollection.scan(root, disk_cache=cache, mem_entries=1)
+    second = DatabaseCollection.scan(root, disk_cache=cache, mem_entries=1)
+
+    assert [type(d) for d in first] == [test_format, test_format]
+    assert [type(d) for d in second] == [DATCache, DATCache]
+    assert [d.name for d in second] == ['A', 'B']
+    assert all(cast('DATCache', d).mem_entries == 1 for d in second)
+    assert cache.stat().entries == 2
+
+
+def test_scan_flush_failure(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                            caplog: pytest.LogCaptureFixture) -> None:
+    '''Failures to record the use of cached databases MUST be logged and otherwise ignored.'''
+    _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+
+    def broken(self: DiskCache) -> None:
+        raise OSError('boom')
+
+    monkeypatch.setattr(DiskCache, 'flush', broken)
+
+    assert len(DatabaseCollection.scan(tmp_path / 'a.testdb', disk_cache=cache)) == 1
+    assert 'Could not update the DAT cache' in caplog.text
+
+
+def test_incomplete_header(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Entries whose headers are unreadable MUST be pruned as incomplete.'''
+    cache = DiskCache(tmp_path / 'cache')
+    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+    (tmp_path / 'cache' / cast('str', _index(tmp_path / 'cache')[0]['dir']) / HEADER).write_text('{}')
+
+    assert cache.prune().removed == 1
+
+
+def test_size_ignores_vanished_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files removed while the size of the cache is measured MUST be ignored.'''
+    (tmp_path / 'cache').mkdir()
+    (tmp_path / 'cache' / 'gone').write_bytes(b'x')
+    lstat = os.lstat
+
+    def vanishing(path: str, *args: object, **kwargs: object) -> os.stat_result:
+        if str(path).endswith('gone'):
+            raise FileNotFoundError(path)
+        return lstat(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'lstat', vanishing)
+        stats = DiskCache(tmp_path / 'cache').stat()
+
+    assert stats.entries == 0
+    assert stats.size == 0
+
+
+def test_without_locking(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The cache MUST work on platforms without advisory locks.'''
+    monkeypatch.setattr('frit.dat.diskcache.os.name', 'nt')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+
+    assert cache.stat().entries == 1
+
+
+def test_flush_skips_stale_reads(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Recorded times of use MUST NOT move times of use backwards, or apply to entries that were replaced.'''
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), 'Game') for n in range(2)]
+    cache = DiskCache(tmp_path / 'cache')
+
+    for dat in dats:
+        cache.store(test_format(dat))
+
+    assert cache.lookup(dats[0], 'frit-test-db') is not None
+    assert cache.lookup(dats[1], 'frit-test-db') is not None
+
+    entries = _index(tmp_path / 'cache')
+    entries[0]['read'] = 1e12
+    entries[1]['dir'] = 'replaced'
+    (tmp_path / 'cache' / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': entries}))
+    cache.flush()
+
+    assert [e['read'] for e in _index(tmp_path / 'cache')] == [1e12, entries[1]['read']]

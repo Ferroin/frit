@@ -18,6 +18,7 @@ lazy from frit.core.types.exceptions import FRITException
 
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 
+lazy from .lru import LRUCache
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
@@ -27,6 +28,8 @@ if TYPE_CHECKING:
     from frit.core.types.info import InfoDict
 
     from .base import FileDatabase, ROMDatabase
+    from .diskcache import DiskCache
+    from .types import DatabaseEntry
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -70,6 +73,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         skip_container_formats: Collection[str] = (),
         ignore_extensions: bool = False,
         strict: bool = False,
+        mem_entries: int | None = None,
+        disk_cache: DiskCache | None = None,
     ) -> DatabaseCollection:
         '''Load all of the recognized ROM databases in a directory, archive, or file.
 
@@ -83,7 +88,17 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            Files that are detected as a database but cannot be loaded are
            recorded in `errors`, or cause the exception to be raised if
-           `strict` is True.'''
+           `strict` is True.
+
+           If `mem_entries` is not None, at most that many of the databases
+           have their entries loaded in memory at once, as described for
+           frit.dat.base.FileDatabase, and databases in the frit DAT cache
+           format keep at most that many chunks of entries in memory, as
+           described for frit.dat.formats.frit_cache.DATCache.
+
+           If `disk_cache` is given, databases loaded from the filesystem
+           are loaded through it as described for
+           frit.dat.diskcache.DiskCache.load().'''
         detect: dict[str, Any] = {
             'formats': formats,
             'skip_formats': skip_formats,
@@ -92,6 +107,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         }
         databases: list[ROMDatabase] = []
         errors: list[ScanError] = []
+        entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
 
         for file in _files(path, recursive):
             try:
@@ -104,13 +120,26 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                 target = file / member if member else file
 
                 try:
-                    databases.append(fmt(target, skip_container_formats=skip_container_formats))
+                    if disk_cache is None:
+                        database = fmt(target, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
+                    else:
+                        database = disk_cache.load(
+                            target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
+                        )
+
+                    databases.append(database)
                 except (FRITException, OSError, ValueError) as exc:
                     if strict:
                         raise
 
                     _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
                     errors.append(ScanError(path=target, error=exc))
+
+        if disk_cache is not None:
+            try:
+                disk_cache.flush()
+            except OSError as exc:
+                _LOGGER.warning(f'Could not update the DAT cache in {disk_cache.directory}: {exc}')
 
         return cls(databases, errors=errors)
 
