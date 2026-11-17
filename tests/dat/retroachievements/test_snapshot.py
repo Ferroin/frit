@@ -8,8 +8,9 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'compression.zstd',
+    'compression',
     'datetime',
+    'frit.dat.retroachievements',
     'frit.dat.retroachievements.api',
     'frit.dat.retroachievements.snapshot',
     'json',

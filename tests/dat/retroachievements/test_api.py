@@ -11,6 +11,7 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.version',
+    'frit.dat.retroachievements',
     'frit.dat.retroachievements.api',
     'pytest',
     'typing',

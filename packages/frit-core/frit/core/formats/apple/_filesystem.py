@@ -28,7 +28,6 @@ __lazy_modules__: Final = (
     'frit.core.rom.fs._filesystem',
     'frit.core.rom.base',
     'typing',
-    'frit.core.types.frozen',
 )
 
 from typing import TYPE_CHECKING

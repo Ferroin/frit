@@ -9,6 +9,8 @@ __lazy_modules__: Final = (
     'frit.core.formats.nintendo',
     'frit.core.formats.nintendo.nes',
     'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.header.exceptions',
     'frit.core.types.format',
     'io',
     'pytest',

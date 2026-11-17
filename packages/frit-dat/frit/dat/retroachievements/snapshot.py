@@ -36,7 +36,7 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'compression.zstd',
+    'compression',
     'dataclasses',
     'datetime',
     'frit.core.types.format',

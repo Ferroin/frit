@@ -7,14 +7,15 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'concurrent.futures',
+    'frit.core.file',
     'frit.core.file.container.seven_zip',
     'frit.core.file.container.zip',
     'frit.core.file.container.zstd',
     'frit.core.file.node',
+    'frit.core.types.exceptions',
     'frit.core.types.format',
     'frit.native.archive',
     'gzip',
-    'io',
     'os',
     'pytest',
     'shutil',

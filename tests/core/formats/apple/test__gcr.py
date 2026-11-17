@@ -8,6 +8,7 @@ from __future__ import annotations
 __lazy_modules__: Final = (
     'frit.core.formats.apple._gcr',
     'pytest',
+    'tests.core.formats.apple.helpers',
     'typing',
 )
 

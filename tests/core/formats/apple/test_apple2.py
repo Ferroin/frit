@@ -13,6 +13,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.magnetic',
     'frit.core.types.format',
     'pytest',
+    'tests.core.formats.apple.helpers',
     'typing',
 )
 

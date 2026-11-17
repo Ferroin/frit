@@ -7,7 +7,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats.atari',
-    'frit.core.formats.atari.jaguar',
     'frit.core.registry',
     'frit.core.rom.base',
     'frit.core.types.format',

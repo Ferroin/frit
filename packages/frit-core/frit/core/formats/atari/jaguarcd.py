@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 __lazy_modules__: Final = (
-    'collections.abc',
     'frit.core.file',
     'frit.core.formats._platform',
     'frit.core.rom.base',

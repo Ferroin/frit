@@ -5,6 +5,19 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'bz2',
+    'compression.zstd',
+    'cryptography.hazmat.primitives.ciphers',
+    'frit.core.rom.rvz',
+    'hashlib',
+    'io',
+    'lzma',
+    'pytest',
+    'struct',
+    'typing',
+)
+
 import bz2
 import compression.zstd
 import hashlib
@@ -12,12 +25,17 @@ import io
 import lzma
 import struct
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from frit.core.rom.rvz import (_LFG, RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
                                WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType, RVZError, RVZFile)
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def _compress_payload(data: bytes, codec: RVZCompression, compr_data: bytes = b'') -> bytes:

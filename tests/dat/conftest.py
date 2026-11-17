@@ -18,7 +18,6 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'frit.dat',
     'frit.dat.base',
-    'frit.dat.collection',
     'frit.dat.registry',
     'frit.dat.types',
     'pytest',

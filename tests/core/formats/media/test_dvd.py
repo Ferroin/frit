@@ -14,6 +14,7 @@ __lazy_modules__: Final = (
     'pytest',
     'tests.core.formats.media._builder',
     'typing',
+    'zipfile',
 )
 
 from typing import TYPE_CHECKING

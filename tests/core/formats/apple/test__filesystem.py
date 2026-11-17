@@ -10,6 +10,7 @@ __lazy_modules__: Final = (
     'frit.core.rom.base',
     'io',
     'pytest',
+    'tests.core.formats.apple.helpers',
     'typing',
 )
 

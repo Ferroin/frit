@@ -22,7 +22,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'frit.core.formats.atari',
-    'frit.core.formats.atari.lynx',
     'frit.core.registry',
     'frit.core.types.format',
     'hashlib',

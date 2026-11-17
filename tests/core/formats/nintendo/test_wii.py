@@ -8,6 +8,23 @@
 
 from __future__ import annotations
 
+__lazy_modules__: Final = (
+    'compression.zstd',
+    'cryptography.hazmat.primitives.ciphers',
+    'frit.core.file',
+    'frit.core.formats.nintendo',
+    'frit.core.formats.nintendo.wii',
+    'frit.core.registry',
+    'frit.core.rom.base',
+    'frit.core.rom.optical',
+    'frit.core.rom.rvz',
+    'frit.core.types.format',
+    'hashlib',
+    'pytest',
+    'struct',
+    'typing',
+)
+
 import compression.zstd
 import hashlib
 import struct

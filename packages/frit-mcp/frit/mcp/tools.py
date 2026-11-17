@@ -9,7 +9,6 @@ __lazy_modules__: Final = (
     'base64',
     'collections',
     'contextlib',
-    'frit.config',
     'frit.config.model',
     'frit.core.file.container',
     'frit.core.file.patch',

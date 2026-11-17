@@ -11,6 +11,7 @@ __lazy_modules__: Final = (
     'frit.core.file.patch.exceptions',
     'frit.core.file.patch.ppf',
     'frit.core.file.tempfile',
+    'frit.core.types.format',
     'io',
     'pytest',
     'typing',

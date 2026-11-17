@@ -9,6 +9,7 @@ __lazy_modules__: Final = (
     'frit.core.formats._helpers.d88',
     'io',
     'pytest',
+    'tests.core.formats._helpers.d88image',
     'typing',
 )
 

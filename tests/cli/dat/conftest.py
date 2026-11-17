@@ -7,7 +7,6 @@ from __future__ import annotations
 
 __lazy_modules__: Final = (
     'hashlib',
-    'pathlib',
     'pytest',
     'typing',
     'zlib',

@@ -18,6 +18,7 @@ __lazy_modules__: Final = (
     'frit.core.types.format',
     'io',
     'pytest',
+    'tests.core.formats.microsoft.helpers',
     'typing',
 )
 

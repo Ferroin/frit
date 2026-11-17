@@ -18,7 +18,6 @@ __lazy_modules__: Final = (
     'frit.core.registry',
     'frit.core.rom',
     'frit.core.rom.base',
-    'frit.core.rom.flat',
     'frit.core.rom.exceptions',
     'frit.core.rom.hash',
     'gzip',
