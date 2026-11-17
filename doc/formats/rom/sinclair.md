@@ -179,3 +179,44 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.zxs`
+
+## Timex Sinclair 1510 Command Cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.rom`, `.bin`
+
+Headerless dumps require real ROMs to establish detection heuristics.
+
+## Sinclair ZX80 program in O format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.o`, `.80`
+
+Headerless dumps of memory from 0x4000; the system variables provide pointers that are used for heuristic detection.
+
+## Sinclair ZX81 program in P format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.p`, `.81`
+
+Headerless dumps of memory from 0x4009; the system variables provide pointers that are used for heuristic detection. Also used by the
+TS1000, TS1500, Lambda 8300, and Ringo R470.
+
+## Sinclair ZX81 program in P81 format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.p81`
+
+P format programs prefixed by the program name in the ZX81 character set, terminated by a byte with bit 7 set.
+
+## Sinclair ZX80 / ZX81 cassette image in TZX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.tzx`
+
+Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x19 or 0x35).

@@ -126,3 +126,163 @@ Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the
 - **Format ID**: `atari-jaguar-cd-chd`
 
 Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+
+## Atari 8-bit computer cartridge image in CAR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.car`
+
+Images start with the `CART` signature followed by a cartridge type and checksum.
+
+## Atari 8-bit computer raw cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.rom`, `.bin`
+
+Headerless dumps whose bank switching scheme can only be inferred from size and contents.
+
+## Atari 5200 cartridge image in CAR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.car`
+
+Images start with the `CART` signature and use the 5200-specific cartridge types.
+
+## Atari 8-bit computer disk image in ATR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.atr`
+
+Images start with the 0x0296 signature followed by the image size and sector size.
+
+## Atari 8-bit computer disk image in XFD format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.xfd`
+
+Headerless images that can only be distinguished by size and boot sector contents.
+
+## Atari 8-bit computer disk image in ATX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.atx`
+
+Images start with the `AT8X` signature and record per-sector timing and copy protection data.
+
+## Atari 8-bit computer disk image in DCM format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dcm`
+
+DiskComm archives start with a 0xF9 or 0xFA pass type byte.
+
+## Atari 8-bit computer disk image in PRO format
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.pro`
+
+No authoritative description of the APE ProSystem layout or its phantom sector records is available.
+
+## Atari 8-bit computer cassette image in CAS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cas`
+
+Images start with a `FUJI` chunk followed by `baud` and `data` chunks.
+
+## Atari 8-bit computer executable in XEX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.xex`, `.com`, `.exe`
+
+Executables start with the 0xFFFF binary load signature followed by segment address ranges.
+
+## Atari 8-bit computer tokenized BASIC program
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bas`
+
+Headerless programs that can only be identified heuristically from their table pointers.
+
+## Atari ST cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.img`, `.stc`
+
+Application and diagnostic cartridges start with the 0xABCDEF42 or 0xFA52235F signature.
+
+## Atari ST disk image in ST format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.st`
+
+Headerless images hold a FAT12 volume described by the boot sector BIOS parameter block.
+
+## Atari ST disk image in MSA format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.msa`
+
+Images start with the 0x0E0F signature followed by the geometry, and tracks may be run-length encoded.
+
+## Atari ST disk image in DIM format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dim`
+
+FastCopy Pro images start with the 0x4242 signature followed by a 32-byte header.
+
+## Atari ST disk image in Pasti STX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.stx`
+
+Images start with the `RSY\0` signature followed by per-track sector and timing records.
+
+## Atari ST disk image in IPF format
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.ipf`, `.ctr`
+
+The Software Preservation Society has not published a complete specification of the IPF and CTRaw formats.
+
+## Atari ST / TT / Falcon hard disk image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.img`, `.hd`
+
+Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root sector, or an MBR.
+
+## Atari ST TOS firmware image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.img`, `.rom`
+
+Images start with a branch instruction followed by the TOS version, and are 192, 256, or 512 KiB in size.
+
+## Atari ST executable in GEMDOS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.prg`, `.tos`, `.ttp`, `.app`
+
+Executables start with the 0x601A signature followed by the text, data, BSS, and symbol table sizes.

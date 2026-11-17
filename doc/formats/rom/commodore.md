@@ -177,3 +177,139 @@ Raw SCSI hard disk images lack a fixed header; real images are needed to verify 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p00`, `.s00`, `.u00`, `.r00`
+
+## Commodore Amiga disk image in ADF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.adf`
+
+Headerless 880 KiB or 1760 KiB images; AmigaDOS volumes carry the `DOS` signature in the boot block.
+
+## Commodore Amiga disk image in extended ADF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.adf`
+
+Images start with the `UAE-1ADF` or `UAE--ADF` signature followed by a track table.
+
+## Commodore Amiga disk image in DMS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dms`
+
+DiskMasher archives start with the `DMS!` signature followed by a header with a CRC.
+
+## Commodore Amiga disk image in IPF format
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.ipf`
+
+The Software Preservation Society has not published a complete specification of the IPF format.
+
+## Commodore Amiga disk image in FDI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.fdi`
+
+Disk2FDI images start with the `Formatted Disk Image file` signature.
+
+## Commodore Amiga flux disk image in SCP format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.scp`
+
+SuperCard Pro images start with the `SCP` signature followed by the disk type and track offsets.
+
+## Commodore Amiga hard disk image in HDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.hdf`, `.hdz`
+
+Images hold either a Rigid Disk Block, identified by the `RDSK` signature, or a single partition with an AmigaDOS boot block.
+
+## Commodore Amiga CD32 disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`, `.bin`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+## Commodore Amiga CD32 disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+## Commodore Amiga CD32 disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+## Commodore CDTV disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`, `.bin`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+## Commodore CDTV disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+## Commodore CDTV disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+## Commodore Amiga WHDLoad package in LHA format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.lha`
+
+Packages are LHA archives holding a WHDLoad slave, identified by the `WHDLOADS` signature at offset 4 of its first hunk.
+
+## Commodore Amiga executable in hunk format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.exe`
+
+Executables start with the 0x000003F3 `HUNK_HEADER` signature. Amiga executables usually have no file extension.
+
+## Commodore Amiga Kickstart firmware image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.rom`
+
+Images are 256 KiB or 512 KiB, start with 0x1111 or 0x1114, and end with a checksum that sums to 0xFFFFFFFF.
+
+## Commodore Amiga encrypted Kickstart firmware image
+
+- **Supported**: No
+- **Support Planned**: No
+- **File Extensions**: `.rom`
+
+Images start with the `AMIROMTYPE1` signature and can only be decrypted with a key file that must not be distributed with frit.
