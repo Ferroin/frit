@@ -406,6 +406,38 @@ partition filesystems (`fsX` parts) and RetroAchievements hashing from the decry
 - **Support Planned**: Yes
 - **File Extensions**: `.wad`
 
+## Nintendo Wii U disc image in WUD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wud`
+
+This is a raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U optical disc.
+
+## Nintendo Wii U disc image in WUX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wux`
+
+This is a compressed image of an encrypted Wii U optical disc, omitting unused sectors.
+
+## Nintendo Wii U game archive in WUA format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wua`
+
+This is a ZArchive-compressed container combining decrypted Wii U base game, update, and DLC contents into a single file.
+
+## Nintendo Wii U homebrew bundle in WUHB format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wuhb`
+
+This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadata and assets into a single file.
+
 ## Super Nintendo Entertainment System / Super Famicom raw cartridge dump
 
 - **Supported**: Yes

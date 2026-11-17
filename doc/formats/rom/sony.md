@@ -95,6 +95,26 @@ CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9
 points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Parent CHDs and GD-ROMs are
 unsupported.
 
+## Sony PlayStation 3 disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+## Sony PlayStation 3 disc dump in JB folder format
+
+- **Supported**: No
+- **Support Planned**: Yes
+
+JB folder dumps are a directory tree containing `PS3_GAME/USRDIR/EBOOT.BIN` rather than a single file, and are usually distributed inside an
+archive.
+
+## Sony PlayStation 3 package in PKG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.pkg`
+
 ## Sony PlayStation Portable disc image in ISO format
 
 - **Supported**: Yes

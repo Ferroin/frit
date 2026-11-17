@@ -146,6 +146,8 @@ can be found by following the link for that format in the tables below. Formats 
 | [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |
 | [Generic BIN/CUE disc images](./rom/shared.md#generic-bincue-disc-images) | ✔ | ✔ |
 | [Generic CHD disc images](./rom/shared.md#generic-chd-disc-images) | ✔ | ✔ |
+| [Microsoft Xbox 360 disc image in ISO format](./rom/microsoft.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | — |
+| [Microsoft Xbox 360 disc image in XISO format](./rom/microsoft.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
 | [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
@@ -157,6 +159,8 @@ can be found by following the link for that format in the tables below. Formats 
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✔ | ❌ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✔ | ❌ |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✔ | ❌ |
+| [Nintendo Wii U disc image in WUD format](./rom/nintendo.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | — |
+| [Nintendo Wii U disc image in WUX format](./rom/nintendo.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | — |
 | [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ❌ | — |
 | [Philips CD-i disc image in CHD format](./rom/philips.md#philips-cd-i-disc-image-in-chd-format) | ❌ | — |
 | [Photo CD Disc Image (BIN/CUE)](./rom/media.md#photo-cd-disc-image-bincue) | ✔ | ❌ |
@@ -179,6 +183,7 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✔ | ❌ |
+| [Sony PlayStation 3 disc image in ISO format](./rom/sony.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ❌ |
@@ -273,9 +278,11 @@ can be found by following the link for that format in the tables below. Formats 
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✔ | ❌ |
 | [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
+| [Nintendo Wii U homebrew bundle in WUHB format](./rom/nintendo.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | — |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
+| [Sony PlayStation 3 package in PKG format](./rom/sony.md#sony-playstation-3-package-in-pkg-format) | ❌ | — |
 | [Sony PlayStation Vita package in VPK format](./rom/sony.md#sony-playstation-vita-package-in-vpk-format) | ❌ | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |
@@ -297,8 +304,11 @@ can be found by following the link for that format in the tables below. Formats 
 | [Generic UDF filesystem images](./rom/shared.md#generic-udf-filesystem-images) | ✔ | ✔ |
 | [Interton VC 4000 program in PGM format](./rom/interton.md#interton-vc-4000-program-in-pgm-format) | ❌ | — |
 | [Interton VC 4000 program in TVC format](./rom/interton.md#interton-vc-4000-program-in-tvc-format) | ❌ | — |
+| [Microsoft Xbox 360 executable in XEX format](./rom/microsoft.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | — |
+| [Microsoft Xbox 360 game archive in ZAR format](./rom/microsoft.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | — |
 | [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✔ | ❌ |
 | [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ❌ |
+| [Nintendo Wii U game archive in WUA format](./rom/nintendo.md#nintendo-wii-u-game-archive-in-wua-format) | ❌ | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ❌ | — |
@@ -308,6 +318,7 @@ can be found by following the link for that format in the tables below. Formats 
 | [Sinclair ZX Spectrum snapshot in SZX format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-szx-format) | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in Z80 format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-z80-format) | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in ZXS format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-zxs-format) | ❌ | — |
+| [Sony PlayStation 3 disc dump in JB folder format](./rom/sony.md#sony-playstation-3-disc-dump-in-jb-folder-format) | ❌ | — |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./rom/sony.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | — |
 
 ## Container Formats
