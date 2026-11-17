@@ -11,6 +11,7 @@ from frit.dat import base
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
 
 lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.plugin import PLUGIN_MANAGER, PluginKind
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -23,6 +24,12 @@ def test_global_registry() -> None:
     '''The global registry MUST be a DatabaseRegistry, and only content matches MUST be loaded.'''
     assert isinstance(DATABASE_REGISTRY, DatabaseRegistry)
     assert MINIMUM_MATCH is FormatMatch.STRUCTURE_MATCH
+
+
+def test_global_registry_plugins() -> None:
+    '''The global registry MUST load DAT plugins from PLUGIN_MANAGER by default.'''
+    assert DATABASE_REGISTRY.plugin_kind is PluginKind.DAT
+    assert DATABASE_REGISTRY.plugin_manager is PLUGIN_MANAGER
 
 
 def test_best_format(test_format: type[FileDatabase], tmp_path: Path) -> None:

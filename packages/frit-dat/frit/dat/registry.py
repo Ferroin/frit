@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 
+from frit.core.plugin import PluginKind
 from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
@@ -58,7 +59,7 @@ class DatabaseRegistry(_RegistryBase):
         return tuple(ret)
 
 
-DATABASE_REGISTRY: Final = DatabaseRegistry()
+DATABASE_REGISTRY: Final = DatabaseRegistry(plugin_kind=PluginKind.DAT)
 
 __all__: Final = (
     'DATABASE_REGISTRY',

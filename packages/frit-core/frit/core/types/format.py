@@ -6,7 +6,7 @@
 import logging
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping, Sequence, Set
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
@@ -19,6 +19,7 @@ lazy from pathlib import Path
 from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
+from ..plugin import PLUGIN_MANAGER, PluginKind, PluginManager
 
 lazy from .cache import Cache
 lazy from ..util import PathFingerprint, has_extension, path_fingerprint
@@ -380,25 +381,62 @@ def _format_name(fmt: type[FormatBase] | CompoundFormat[Any, Any]) -> str:
 
 
 class _RegistryBase(Generic[T, M]):
-    '''Base class for autodetection registries.'''
+    '''Base class for autodetection registries.
+
+       A registry created with a `plugin_kind` loads the plugins of that
+       kind from its `plugin_manager` whenever it is read, so that formats
+       provided by plugins are registered before they are needed. Reads
+       include lookups, membership tests, iteration, the properties
+       listing formats, and autodetection. Registering formats does not
+       load plugins. No plugins are loaded if `plugin_kind` or
+       `plugin_manager` is None, or once the plugin manager has been shut
+       down. `plugin_manager` may be replaced at any time.'''
     __slots__ = (
         '_aliases',
         '_compound',
         '_formats',
+        '_plugin_kind',
+        'plugin_manager',
     )
 
-    def __init__(self: Self) -> None:
+    def __init__(
+        self: Self,
+        *,
+        plugin_kind: PluginKind | None = None,
+        plugin_manager: PluginManager | None = PLUGIN_MANAGER,
+    ) -> None:
         self._aliases: dict[str, str] = dict()
         self._compound: dict[str, CompoundFormat[T, M]] = dict()
         self._formats: dict[str, type[T]] = dict()
+        self._plugin_kind = plugin_kind
+        self.plugin_manager = plugin_manager
+
+    @property
+    def plugin_kind(self: Self) -> PluginKind | None:
+        '''The kind of plugins loaded when the registry is read, or None if the registry does not load plugins.'''
+        return self._plugin_kind
+
+    def _load_plugins(self: Self) -> None:
+        '''Load the plugins providing formats for this registry, if a plugin kind and plugin manager are set.'''
+        manager = self.plugin_manager
+
+        if self._plugin_kind is not None and manager is not None and not manager.closed:
+            manager.load_plugins(self._plugin_kind)
 
     def __len__(self: Self) -> int:
+        self._load_plugins()
         return len(self._formats) + len(self._compound)
 
     def __iter__(self: Self) -> Iterator[str]:
+        self._load_plugins()
         return chain(self._formats, self._compound)
 
     def __contains__(self: Self, key: Any) -> bool:
+        self._load_plugins()
+        return self._contains(key)
+
+    def _contains(self: Self, key: Any) -> bool:
+        '''Check membership as `in` does, without loading plugins.'''
         return any((
             key in {x for x in self._formats.keys()},
             key in {x for x in self._compound.keys()},
@@ -408,6 +446,7 @@ class _RegistryBase(Generic[T, M]):
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
         '''A frozendict mapping file extensions to tuples of registered formats for those extensions.'''
+        self._load_plugins()
         ret: dict[str, tuple[type[T], ...]] = dict()
 
         for f in self._formats.values():
@@ -422,16 +461,19 @@ class _RegistryBase(Generic[T, M]):
     @property
     def formats(self: Self) -> frozendict[str, type[T]]:
         '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
+        self._load_plugins()
         return frozendict(self._formats)
 
     @property
     def compound(self: Self) -> frozendict[str, CompoundFormat[T, M]]:
         '''A frozendict mapping format IDs to registered compound formats.'''
+        self._load_plugins()
         return frozendict(self._compound)
 
     @property
     def aliases(self: Self) -> frozendict[str, str]:
         '''A frozendict mapping aliases for registered formats to format IDs.'''
+        self._load_plugins()
         return frozendict(self._aliases)
 
     def resolve(self: Self, fmt: str) -> str:
@@ -450,8 +492,26 @@ class _RegistryBase(Generic[T, M]):
 
         return fmt
 
+    def normalize_excluded(self: Self, ids: Iterable[str]) -> tuple[str, ...]:
+        '''Normalize a collection of format IDs to exclude from use.
+
+           Each ID is matched ignoring case against the IDs and aliases of
+           the registered formats, and replaced with the matching ID or
+           alias as it was registered. IDs that do not match are logged as
+           a warning and dropped. The result keeps the order of `ids`.'''
+        self._load_plugins()
+        lookup = {x.lower(): x for x in chain(self._formats, self._compound, self._aliases)}
+        ids = tuple(ids)
+
+        if unknown := [x for x in ids if x.lower() not in lookup]:
+            kind = '' if self._plugin_kind is None else f'{self._plugin_kind.value} '
+            _LOGGER.warning(f'Ignoring unknown excluded {kind}format IDs: {", ".join(unknown)}')
+
+        return tuple(lookup[x.lower()] for x in ids if x.lower() in lookup)
+
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
+        self._load_plugins()
         extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
 
         return has_extension(Path(name).name, extensions)
@@ -526,6 +586,7 @@ class _RegistryBase(Generic[T, M]):
 
            Registered CompoundFormat types will be skipped during
            autodetection.'''
+        self._load_plugins()
         ret: list[tuple[type[T], FormatMatch]] = []
         undetectable: list[tuple[type[T], FormatMatch]] = []
         best_match = FormatMatch.POSSIBLE_MATCH
@@ -593,6 +654,11 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
     __slots__ = ()
 
     def __getitem__(self: Self, key: str) -> type[T] | CompoundFormat[T, M]:
+        self._load_plugins()
+        return self._get(key)
+
+    def _get(self: Self, key: str) -> type[T] | CompoundFormat[T, M]:
+        '''Look up a format as indexing does, without loading plugins.'''
         if key in self._formats:
             return self._formats[key]
         elif key in self._compound:
@@ -616,7 +682,7 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
            that is already registered will issue a warning and then
            override the existing format.'''
         try:
-            existing = self[fmt.META.id]
+            existing = self._get(fmt.META.id)
         except KeyError:
             _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:
@@ -657,6 +723,11 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
     __slots__ = ()
 
     def __getitem__(self: Self, key: str) -> type[T]:
+        self._load_plugins()
+        return self._get(key)
+
+    def _get(self: Self, key: str) -> type[T]:
+        '''Look up a format as indexing does, without loading plugins.'''
         try:
             return self._formats[key]
         except KeyError:
@@ -671,7 +742,7 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
            that is already registered will issue a warning and then
            override the existing format.'''
         try:
-            existing = self[fmt.META.id]
+            existing = self._get(fmt.META.id)
         except KeyError:
             _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
         else:

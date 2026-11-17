@@ -3,23 +3,27 @@
 
 '''Tests for format selection and autodetection.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 lazy import os
+lazy import sys
 
+lazy from types import ModuleType
 lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.core.plugin import FritPlugin, PluginManager
 from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch,
                                     InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
 
 lazy from frit.core.file import FileObjectInfo, open_file
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState
+lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Sequence, Set
     from pathlib import Path
-    from typing import Any, ClassVar, Self
 
 
 class _FirstFormat(
@@ -391,3 +395,160 @@ def test_compound_info() -> None:
         'name': 'Compound', 'id': 'compound-test',
         'aliases': frozenset(), 'file_extensions': frozenset({'.test'}),
     }
+
+
+class _RecordingManager(PluginManager):
+    '''Plugin manager that records the kinds of plugins it was asked to load.'''
+    __slots__ = ('requests',)
+
+    def __init__(self: Self) -> None:
+        super().__init__()
+        self.requests: list[tuple[PluginKind, ...]] = []
+
+    def load_plugins(self: Self, *kinds: PluginKind) -> None:
+        self.requests.append(kinds)
+        super().load_plugins(*kinds)
+
+
+_REGISTRY_READS: Final = frozendict({
+    'len': lambda r, p: len(r),
+    'iter': lambda r, p: list(r),
+    'contains': lambda r, p: 'compound-test-first' in r,
+    'getitem': lambda r, p: r['compound-test-first'],
+    'extensions': lambda r, p: r.extensions,
+    'formats': lambda r, p: r.formats,
+    'compound': lambda r, p: r.compound,
+    'aliases': lambda r, p: r.aliases,
+    'resolve': lambda r, p: r.resolve('compound-test-first'),
+    'extension_match': lambda r, p: r.extension_match('a.test'),
+    'normalize_excluded': lambda r, p: r.normalize_excluded(()),
+    'detect_format': lambda r, p: r.detect_format(p / 'source.test'),
+})
+
+
+@pytest.mark.parametrize('registry_type', (AutodetectionRegistry, LiteAutodetectionRegistry))
+@pytest.mark.parametrize('read', tuple(_REGISTRY_READS))
+def test_registry_reads_load_plugins(
+    registry_type: type[AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]], read: str, tmp_path: Path,
+) -> None:
+    '''Every read of a registry with a plugin kind MUST load the plugins of that kind from its plugin manager.'''
+    manager = _RecordingManager()
+    registry = registry_type(plugin_kind=PluginKind.PATCH, plugin_manager=manager)
+    registry.register(_FirstFormat)
+    assert manager.requests == []
+
+    _REGISTRY_READS[read](registry, tmp_path)
+
+    assert manager.requests and set(manager.requests) == {(PluginKind.PATCH,)}
+
+
+@pytest.mark.parametrize('read', tuple(_REGISTRY_READS))
+def test_registry_without_plugins(read: str, tmp_path: Path) -> None:
+    '''A registry without a plugin kind or plugin manager, or whose manager is shut down, MUST NOT load plugins.'''
+    manager = _RecordingManager()
+    closed = _RecordingManager()
+    closed.shutdown()
+    registries: tuple[LiteAutodetectionRegistry[_FirstFormat], ...] = (
+        LiteAutodetectionRegistry(plugin_manager=manager),
+        LiteAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=None),
+        LiteAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=closed),
+    )
+
+    for registry in registries:
+        registry.register(_FirstFormat)
+        _REGISTRY_READS[read](registry, tmp_path)
+
+    assert manager.requests == []
+    assert closed.requests == []
+
+
+def test_registry_default_manager() -> None:
+    '''Registries MUST default to PLUGIN_MANAGER, and the attached manager MUST be replaceable.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry(plugin_kind=PluginKind.ROM)
+    assert registry.plugin_manager is PLUGIN_MANAGER
+    assert registry.plugin_kind is PluginKind.ROM
+
+    manager = _RecordingManager()
+    registry.plugin_manager = manager
+    len(registry)
+
+    assert manager.requests == [(PluginKind.ROM,)]
+
+
+def test_global_registries() -> None:
+    '''The global registries MUST load plugins of their respective kinds from PLUGIN_MANAGER by default.'''
+    assert FORMAT_REGISTRY.plugin_kind is PluginKind.ROM
+    assert PATCH_REGISTRY.plugin_kind is PluginKind.PATCH
+    assert CONTAINER_REGISTRY.plugin_kind is PluginKind.CONTAINER
+
+    for registry in (FORMAT_REGISTRY, PATCH_REGISTRY, CONTAINER_REGISTRY):
+        assert registry.plugin_manager is PLUGIN_MANAGER
+
+
+class _PluginFormat(
+    FormatBase, meta=_FormatMeta, name='Plugin Format', id='plugin-test', file_extensions=frozenset({'.plug'}),
+    aliases=frozenset({'plugin-test-alias'}),
+):
+    __slots__ = ()
+
+    @classmethod
+    def _match_format(cls: type[_PluginFormat], file: Path | FileObjectInfo) -> FormatMatch:
+        return FormatMatch.NO_MATCH
+
+
+class _RegisteringPlugin(FritPlugin, name='Registering Plugin'):
+    '''Patch plugin that registers _PluginFormat with the registry in REGISTRY when loaded.'''
+    __slots__ = ()
+
+    REGISTRY: ClassVar[LiteAutodetectionRegistry[Any] | None] = None
+
+    @property
+    def plugin_provides_patch_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        assert self.REGISTRY is not None
+        assert 'plugin-test' not in self.REGISTRY
+        self.REGISTRY.register(_PluginFormat)
+
+
+def test_registry_plugin_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Formats registered by a plugin while it loads MUST be available from the read that loaded it.'''
+    manager = PluginManager()
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_kind=PluginKind.PATCH, plugin_manager=manager)
+    monkeypatch.setattr(_RegisteringPlugin, 'REGISTRY', registry)
+    module = ModuleType('_frit_test_registry_plugins')
+    vars(module).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGINS={'registering': _RegisteringPlugin},
+        FRIT_PLUGIN_VERSION='1.0',
+        FRIT_PLUGIN_MODULE_NAME='Test Plugins',
+    )
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    manager.load_plugin_module(module.__name__)
+
+    assert registry['plugin-test'] is _PluginFormat
+    assert [i.state for i in manager.plugins()] == [PluginState.LOADED]
+
+
+def test_normalize_excluded(caplog: pytest.LogCaptureFixture) -> None:
+    '''Excluded IDs MUST be matched ignoring case against IDs and aliases, keep their order, and unknown IDs MUST be warned about and dropped.'''
+    registry: AutodetectionRegistry[Any, Any] = AutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=None)
+    registry.register(_FirstFormat)
+    registry.register(_PluginFormat)
+    registry.register(CompoundFormat(meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat)))
+
+    result = registry.normalize_excluded(['PLUGIN-TEST-ALIAS', 'bogus', 'Compound-Test', 'compound-test-FIRST', 'Other'])
+
+    assert result == ('plugin-test-alias', 'compound-test', 'compound-test-first')
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        'Ignoring unknown excluded rom format IDs: bogus, Other',
+    ]
+
+
+def test_normalize_excluded_no_kind(caplog: pytest.LogCaptureFixture) -> None:
+    '''Unknown excluded IDs MUST be warned about without naming a kind when the registry has none.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry()
+
+    assert registry.normalize_excluded(('x',)) == ()
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == ['Ignoring unknown excluded format IDs: x']

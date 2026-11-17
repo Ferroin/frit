@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 lazy from pathlib import Path, PurePosixPath
 
+from .plugin import PluginKind
 from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionRegistry
 
 lazy from .util import has_extension
@@ -189,9 +190,9 @@ def _archive(file: Path | FileObjectInfo, skip_container_formats: Collection[str
     return node if isinstance(node, Archive) else None
 
 
-CONTAINER_REGISTRY: Final[LiteAutodetectionRegistry[Container]] = LiteAutodetectionRegistry()
-FORMAT_REGISTRY: Final = ROMAutodetectionRegistry()
-PATCH_REGISTRY: Final[LiteAutodetectionRegistry[CreatablePatch | Patch]] = LiteAutodetectionRegistry()
+CONTAINER_REGISTRY: Final[LiteAutodetectionRegistry[Container]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.CONTAINER)
+FORMAT_REGISTRY: Final = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM)
+PATCH_REGISTRY: Final[LiteAutodetectionRegistry[CreatablePatch | Patch]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.PATCH)
 
 __all__: Final = (
     'CONTAINER_REGISTRY',
