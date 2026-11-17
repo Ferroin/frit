@@ -3,6 +3,7 @@
 
 '''Plugin API and support code for FRIT.'''
 
+import atexit
 import logging
 import re
 
@@ -61,13 +62,13 @@ class FritPlugin(ABC):
        then it should raise a PluginUnavailable exception from __init__(). The plugin should not do anything expensive here if it can avoid
        it, and MUST NOT register any new formats at this stage.
        - When FRIT determines it needs a given plugin, it will invoke the `plugin_load()` hook for that plugin with no arguments. This
-       determination is based on what functionality the plugin reports it provides via the `plugin_provides_*` properties.
-       - If FRIT determines at runtime that the plugin's functionality should be disabled, it will call the `plugin_unload()` hook. This
-       SHOULD unregister any formats that were registered by `plugin_load()`, and generally perform any cleanup.
-       - During teardown of the class when the interpreter exits, `plugin_unload()` will be automatically called.
+       determination is based on what functionality the plugin reports it provides via the `plugin_provides_*` properties, which are
+       checked again each time FRIT looks for plugins to load. If `plugin_load()` raises an exception, the plugin is marked as failed and
+       is never loaded again.
+       - When the interpreter exits, `plugin_unload()` is called on every loaded plugin, in the reverse of the order they were loaded in.
 
-       FRIT will track when a plugin has been explicitly loaded or unloaded and call the `plugin_load()`/`plugin_unload()` methods only if
-       the plugin is unloaded/loaded respectively.
+       Each hook is called at most once per plugin instance, and `plugin_unload()` is only called if `plugin_load()` completed
+       successfully. Plugins are never reloaded after being unloaded.
 
        A default `__init__()` is provided that saves the keyword arguments it gets passed as a dict in `self._config`.
        '''
@@ -116,30 +117,25 @@ class FritPlugin(ABC):
         return False
 
     @abstractmethod
-    def plugin_load(self: Self) -> bool:
-        '''Perform any required setup of the plugin.
+    def plugin_load(self: Self) -> None:
+        '''Perform any required setup of the plugin, such as registering its formats.
 
-           This gets called during initialization once it is determined
-           the plugin should be enabled.
+           This gets called once it is determined that the functionality
+           of the plugin is needed, and is called at most once per
+           instance.
 
-           This method is guaranteed to be called only if it has never been called on a given instance or the `plugin_unload()` hook has been
-           called since the last time `plugin_load()` was called.'''
+           Failure MUST be signaled by raising an exception, preferably
+           PluginUnavailable if the plugin determined that it cannot
+           operate. The plugin SHOULD undo any partial setup before
+           raising, as `plugin_unload()` will not be called for it.'''
 
     def plugin_unload(self: Self) -> None:
         '''Perform any required teardown of the plugin.
 
-           This is called by the default `__del__()` implementation for
-           FritPlugin, but may also be called in other cases.
-
-           After this is called, the functionality provided by the
-           plugin MUST become unavailable until the `plugin_load()`
-           hook is called again.
-
-           If the plugin registered any formats, then calling this should
-           unregister those formats.
-
-           This method is guaranteed to be called only if `plugin_load()` has been called on the plugin and `plugin_unload()` has not already
-           been called since the last time `plugin_load()` was called.
+           This is called when the interpreter exits, and only if
+           `plugin_load()` completed successfully. It is called at most
+           once per instance. Exceptions raised from it are logged and
+           otherwise ignored.
 
            The default implementation is a no-op.'''
 
@@ -188,7 +184,13 @@ _PROVIDES_PROPERTIES: Final = frozendict({
 class PluginState(Enum):
     '''States that an initialized plugin may be in.'''
     UNLOADED = 'unloaded'
+    '''Initialized, but `plugin_load()` has not been called.'''
     LOADED = 'loaded'
+    '''`plugin_load()` completed successfully.'''
+    FAILED = 'failed'
+    '''`plugin_load()` raised an exception. The plugin will not be loaded again.'''
+    SHUT_DOWN = 'shut down'
+    '''The plugin manager was shut down after the plugin was loaded, and `plugin_unload()` has been called.'''
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -237,6 +239,8 @@ class PluginManager:
        functions, which operate on `PLUGIN_MANAGER`, instead of creating
        additional instances.'''
     __slots__ = (
+        '_closed',
+        '_load_order',
         '_lock',
         '_modules',
         '_plugins',
@@ -244,6 +248,8 @@ class PluginManager:
     )
 
     def __init__(self: Self) -> None:
+        self._closed = False
+        self._load_order: list[tuple[str, str]] = list()
         self._lock = RLock()
         self._modules: dict[str, FritPluginModule] = dict()
         self._plugins: dict[tuple[str, str], FritPlugin] = dict()
@@ -268,6 +274,8 @@ class PluginManager:
            includes any plugin ID or plugin class in `FRIT_PLUGINS` being
            invalid.'''
         with self._lock:
+            self._check_open()
+
             if modname in self._modules:
                 return
 
@@ -319,17 +327,58 @@ class PluginManager:
            that did not provide a kind earlier may be loaded by a later
            call.'''
         with self._lock:
+            self._check_open()
+
             for ident, plugin in tuple(self._plugins.items()):
                 if self._states[ident] is not PluginState.UNLOADED:
                     continue
 
-                if not any(getattr(plugin, _PROVIDES_PROPERTIES[kind]) for kind in kinds):
-                    continue
+                modname, pid = ident
 
-                _LOGGER.info(f'Loading plugin {ident[1]} from {ident[0]}')
+                try:
+                    if not any(getattr(plugin, _PROVIDES_PROPERTIES[kind]) for kind in kinds):
+                        continue
 
-                plugin.plugin_load()
-                self._states[ident] = PluginState.LOADED
+                    _LOGGER.info(f'Loading plugin {pid} from {modname}')
+                    plugin.plugin_load()
+                except PluginUnavailable as e:
+                    _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
+                    self._states[ident] = PluginState.FAILED
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
+                    self._states[ident] = PluginState.FAILED
+                else:
+                    self._states[ident] = PluginState.LOADED
+                    self._load_order.append(ident)
+
+    def shutdown(self: Self) -> None:
+        '''Unload every loaded plugin, in the reverse of the order they were loaded in.
+
+           This is called automatically for `PLUGIN_MANAGER` when the
+           interpreter exits. Once it has been called, no further plugin
+           modules or plugins can be loaded with this manager, and calling
+           it again does nothing.'''
+        with self._lock:
+            if self._closed:
+                return
+
+            self._closed = True
+
+            for ident in reversed(self._load_order):
+                modname, pid = ident
+                _LOGGER.debug(f'Unloading plugin {pid} from {modname}')
+
+                try:
+                    self._plugins[ident].plugin_unload()
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while unloading plugin {pid} from {modname}')
+
+                self._states[ident] = PluginState.SHUT_DOWN
+
+    def _check_open(self: Self) -> None:
+        '''Raise PluginException if the manager has been shut down.'''
+        if self._closed:
+            raise PluginException('The plugin manager has been shut down.')
 
     def modules(self: Self) -> tuple[PluginModuleInfo, ...]:
         '''Return information about every loaded plugin module, in the order they were loaded.'''
@@ -349,7 +398,9 @@ class PluginManager:
 
 
 PLUGIN_MANAGER: Final = PluginManager()
-'''The plugin manager used by the module-level functions.'''
+'''The plugin manager used by the module-level functions. It is shut down automatically when the interpreter exits.'''
+
+atexit.register(PLUGIN_MANAGER.shutdown)
 
 
 def load_plugin_module(

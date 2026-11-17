@@ -31,8 +31,8 @@ class _GoodPlugin(FritPlugin, name='Good Plugin'):
     def plugin_provides_rom_formats(self: Self) -> bool:
         return True
 
-    def plugin_load(self: Self) -> bool:
-        return True
+    def plugin_load(self: Self) -> None:
+        pass
 
 
 class _UnavailablePlugin(FritPlugin, name='Unavailable Plugin'):
@@ -42,8 +42,8 @@ class _UnavailablePlugin(FritPlugin, name='Unavailable Plugin'):
     def __init__(self: Self, **kwargs: object) -> None:
         raise PluginUnavailable('not available')
 
-    def plugin_load(self: Self) -> bool:
-        return True
+    def plugin_load(self: Self) -> None:
+        pass
 
 
 class _BrokenPlugin(FritPlugin, name='Broken Plugin'):
@@ -53,8 +53,8 @@ class _BrokenPlugin(FritPlugin, name='Broken Plugin'):
     def __init__(self: Self, **kwargs: object) -> None:
         raise RuntimeError('broken')
 
-    def plugin_load(self: Self) -> bool:
-        return True
+    def plugin_load(self: Self) -> None:
+        pass
 
 
 class _KindPlugin(FritPlugin, name='Kind Plugin'):
@@ -82,10 +82,9 @@ class _KindPlugin(FritPlugin, name='Kind Plugin'):
     def plugin_provides_dat_formats(self: Self) -> bool:
         return PluginKind.DAT in self.kinds
 
-    def plugin_load(self: Self) -> bool:
+    def plugin_load(self: Self) -> None:
         assert not self.loaded
         self.loaded = True
-        return True
 
 
 @pytest.fixture
@@ -268,8 +267,8 @@ def test_default_provides() -> None:
     class _Default(FritPlugin, name='Default'):
         __slots__ = ()
 
-        def plugin_load(self: Self) -> bool:
-            return True
+        def plugin_load(self: Self) -> None:
+            pass
 
     plugin = _Default()
     assert not plugin.plugin_provides_rom_formats
@@ -292,8 +291,8 @@ class _FromBase(_AbstractBase, name='From Base'):
     '''Plugin derived from an unnamed intermediate base class.'''
     __slots__ = ()
 
-    def plugin_load(self: Self) -> bool:
-        return True
+    def plugin_load(self: Self) -> None:
+        pass
 
 
 class _UnnamedConcrete(_FromBase):
@@ -349,3 +348,105 @@ def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: Plugi
         f'Plugin module "{_MODNAME}" does not provide a plugin with ID "missing".',
         f'Plugin module "{_MODNAME}" does not provide a plugin with ID "absent".',
     }
+
+
+class _EventPlugin(FritPlugin, name='Event Plugin'):
+    '''ROM plugin that records lifecycle events, optionally failing in plugin_load() or plugin_unload().'''
+    __slots__ = ('events', 'fail_load', 'fail_unload', 'pid')
+
+    def __init__(self: Self, *, events: list[tuple[str, str]], pid: str, fail_load: Exception | None = None,
+                 fail_unload: bool = False) -> None:
+        super().__init__()
+        self.events = events
+        self.pid = pid
+        self.fail_load = fail_load
+        self.fail_unload = fail_unload
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        self.events.append(('load', self.pid))
+
+        if self.fail_load is not None:
+            raise self.fail_load
+
+    def plugin_unload(self: Self) -> None:
+        self.events.append(('unload', self.pid))
+
+        if self.fail_unload:
+            raise RuntimeError('unload failed')
+
+
+class _BrokenProvidesPlugin(FritPlugin, name='Broken Provides Plugin'):
+    '''Plugin whose plugin_provides_* check raises.'''
+    __slots__ = ()
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        raise RuntimeError('broken')
+
+    def plugin_load(self: Self) -> None:
+        raise AssertionError('must not be called')
+
+
+def _event_config(events: list[tuple[str, str]], **extra: Mapping[str, object]) -> dict[str, Mapping[str, object]]:
+    '''Build the configuration for event plugins named a, b, and c.'''
+    return {pid: {'events': events, 'pid': pid, **extra.get(pid, {})} for pid in ('a', 'b', 'c')}
+
+
+@pytest.mark.parametrize('error', (PluginUnavailable('unavailable'), RuntimeError('broken')), ids=('unavailable', 'exception'))
+def test_load_failure_isolated(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, error: Exception) -> None:
+    '''A plugin whose plugin_load() raises MUST be marked failed, MUST NOT be retried, and MUST NOT stop other plugins loading.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {pid: _EventPlugin for pid in ('a', 'b', 'c')})
+    manager.load_plugin_module(_MODNAME, config=_event_config(events, b={'fail_load': error}))
+
+    manager.load_plugins(PluginKind.ROM)
+    manager.load_plugins(PluginKind.ROM)
+
+    assert events == [('load', 'a'), ('load', 'b'), ('load', 'c')]
+    assert _pids(manager, PluginState.LOADED) == {'a', 'c'}
+    assert _pids(manager, PluginState.FAILED) == {'b'}
+
+
+def test_provides_failure_isolated(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin whose plugin_provides_* check raises MUST be marked failed without stopping other plugins loading.'''
+    _install_module(monkeypatch, {'broken': _BrokenProvidesPlugin, 'good': _GoodPlugin})
+    manager.load_plugin_module(_MODNAME)
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _pids(manager, PluginState.FAILED) == {'broken'}
+    assert _pids(manager, PluginState.LOADED) == {'good'}
+
+
+def test_shutdown(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Shutdown MUST unload only successfully loaded plugins, in reverse load order, once, despite unload errors.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {pid: _EventPlugin for pid in ('a', 'b', 'c')} | {'dat': _KindPlugin})
+    config = _event_config(events, a={'fail_unload': True}, b={'fail_load': RuntimeError('broken')})
+    manager.load_plugin_module(_MODNAME, config=config | {'dat': {'kinds': (PluginKind.DAT,)}})
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.shutdown()
+    manager.shutdown()
+
+    assert events == [('unload', 'c'), ('unload', 'a')]
+    assert _pids(manager, PluginState.SHUT_DOWN) == {'a', 'c'}
+    assert _pids(manager, PluginState.FAILED) == {'b'}
+    assert _pids(manager, PluginState.UNLOADED) == {'dat'}
+
+
+def test_closed_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A manager that has been shut down MUST refuse to load modules or plugins.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+    manager.shutdown()
+
+    with pytest.raises(PluginException):
+        manager.load_plugin_module(_MODNAME)
+
+    with pytest.raises(PluginException):
+        manager.load_plugins(PluginKind.ROM)
