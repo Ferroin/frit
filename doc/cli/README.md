@@ -92,17 +92,6 @@ cache:
     mem-entries: 16
 ```
 
-`cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT,
-and relative paths resolve against the configuration file's directory. `cache.dat` configures the [DAT cache](#dat-cache):
-
-```yaml
-cache:
-  path: /var/cache/frit
-  dat:
-    disk-entries: 1000
-    mem-entries: 16
-```
-
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
 take comma-separated IDs.
