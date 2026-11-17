@@ -13,7 +13,8 @@
    The SUSP framework (IEEE P1281 1.12) is interpreted in full. Rock Ridge (IEEE
    P1282 1.12, and the PX entries of RRIP 1.10) provides Alternate Names, POSIX
    attributes as `mode`, `nlink`, `uid`, `gid`, `ino` and `rdev` metadata, TF time
-   stamps, symbolic links, relocated directories, and sparse files. Symbolic links
+   stamps, symbolic links, relocated directories, and sparse files. Amiga Rock Ridge
+   AS entries provide `amiga_protection` and `amiga_comment` metadata. Symbolic links
    are files without data whose target is the `symlink_target` metadata; they are
    not resolved. Relocated directories appear only at their original location.
 
@@ -417,7 +418,8 @@ class ISO9660Image(_Stream, ROMFSImage):
         metadata = result.metadata
         name: list[bytes] | None = None
         link: list[bytes] | None = None
-        named = linked = False
+        comment: list[bytes] = []
+        named = linked = commented = False
         device = None
         for signature, entry in entries:
             length = len(entry)
@@ -443,16 +445,40 @@ class ISO9660Image(_Stream, ROMFSImage):
                 self._timestamps(entry, metadata)
             elif signature == b'SF' and length == 21:
                 result.sparse = entry
+            elif signature == b'AS' and length >= 5 and not commented:
+                commented = self._amiga(entry, metadata, comment)
         mode = metadata.get('mode')
         file_type = mode & 0o170000 if isinstance(mode, int) else None
         if device is not None and file_type in (0o020000, 0o060000):
             metadata['rdev'] = device
+        if comment:
+            metadata['amiga_comment'] = b''.join(comment).decode('latin-1')
         if name is not None:
             result.name = self._rr_decode(b''.join(name))
         if link is not None and file_type in (None, 0o120000):
             result.symlink = self._symlink(b''.join(link))
             metadata['symlink_target'] = result.symlink
         return result
+
+    @staticmethod
+    def _amiga(entry: bytes, metadata: dict[str, object], comment: list[bytes]) -> bool:
+        '''Decode an Amiga Rock Ridge AS entry, returning whether the file comment is complete.
+
+           After the flags, the AmigaOS protection bits are recorded as a big-endian
+           32-bit number if bit 0 is set, followed if bit 1 is set by part of the file
+           comment, preceded by its length including the length byte. Bit 2 indicates
+           that the comment continues in the next AS entry.'''
+        flags = entry[4]
+        position = 5
+        if flags & 1:
+            if len(entry) < 9:
+                return False
+            metadata['amiga_protection'] = int.from_bytes(entry[5:9], 'big')
+            position = 9
+        if not flags & 2 or position >= len(entry):
+            return False
+        comment.append(entry[position + 1:position + max(entry[position], 1)])
+        return not flags & 4
 
     @staticmethod
     def _timestamps(entry: bytes, metadata: dict[str, object]) -> None:

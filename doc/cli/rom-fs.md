@@ -31,7 +31,8 @@ Recorded timestamps use ISO 8601 strings under `created`, `modified`, `accessed`
 Timezone offsets and date-only precision are preserved; local times have no timezone suffix. Missing and invalid timestamps are omitted.
 Timestamp parsing covers FAT, ISO 9660 directory recording times, Rock Ridge time stamps, UDF file entries, ProDOS, and CP/M Plus SFCBs.
 Rock Ridge also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`, `gid`, `ino`, and `rdev`),
-and `symlink_target` for symbolic links. ISO 9660 images list the SUSP extensions they declare as `susp_extensions` on their root.
+and `symlink_target` for symbolic links. Amiga Rock Ridge records `amiga_protection` (the AmigaOS protection bits) and `amiga_comment`.
+ISO 9660 images list the SUSP extensions they declare as `susp_extensions` on their root.
 Unsupported filesystem extensions, such as third-party CP/M timestamp schemes, remain unsupported.
 
 `ls` and `stat` follow the global `--output-format` setting, including JSON and YAML.

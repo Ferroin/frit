@@ -907,3 +907,27 @@ def test_rock_ridge_joliet_names() -> None:
 def test_rock_ridge_latin1_names() -> None:
     data = volume((record(b'FILE.;1', 23, 0, system=nm(0, b'caf\xe9')),), system=RRIP_ROOT)
     assert set(ISO9660Image(BytesIO(data)).children) == {'café'}
+
+
+def amiga(flags: int, protection: bytes = b'', comment: bytes | None = None) -> bytes:
+    '''Amiga Rock Ridge AS entry: flags, optional protection bits, then a comment preceded by its length including the length byte.
+
+       No published specification was found; the layout follows Get_RR_File_Comment in src/rock.c of CDVDFS:
+       https://aminet.net/disk/cdrom/CDVDFS.lha
+    '''
+    return field(b'AS', bytes((flags,)) + protection + (b'' if comment is None else bytes((len(comment) + 1,)) + comment))
+
+
+@pytest.mark.parametrize(('entries', 'protection', 'comment'), (
+    ((amiga(1, b'\x00\x00\x01\x05'),), 0x105, None),
+    ((amiga(3, b'\x80\x00\x00\x0f', b'A comment'),), 0x8000_000f, 'A comment'),
+    ((amiga(6, comment=b'Split '), amiga(2, comment=b'caf\xe9'), amiga(2, comment=b'ignored')), None, 'Split café'),
+    ((amiga(1, b'\x00\x00\x01\x05'), amiga(2, comment=b'later')), 0x105, 'later'),
+    ((amiga(1, b'\x00\x01'), amiga(2)), None, None),
+    ((field(b'AS', b'\x02\x00'),), None, ''),
+))
+def test_amiga_rock_ridge(entries: tuple[bytes, ...], protection: int | None, comment: str | None) -> None:
+    data = volume((record(b'FILE.;1', 23, 0, system=px(0o100644) + b''.join(entries)),), system=RRIP_ROOT)
+    metadata = ISO9660Image(BytesIO(data)).children['FILE'].metadata
+    assert metadata.get('amiga_protection') == protection
+    assert metadata.get('amiga_comment') == comment
