@@ -126,11 +126,9 @@ def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: boo
     assert ('ips' not in yaml.safe_load(result.output)) == excluded
 
 
-def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''Unknown format IDs in the `exclude-formats` configuration key MUST be warned about and ignored.'''
     caplog.set_level(logging.WARNING)
-    # Other tests may configure logging in a way that disables loggers created before it was configured.
-    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     config = tmp_path / 'config.yaml'
     config.write_text('version: 0\nexclude-formats:\n  patch: [bogus, IPS]\n')
     result = CliRunner().invoke(CLI, ('-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))

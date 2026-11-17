@@ -63,6 +63,8 @@ def _setup_logging(log_level: str, log_file: Path | None) -> None:
             'level': root_level,
             'handlers': root_handlers,
         },
+        # Loggers of modules imported before logging is configured, such as those of frit.core, MUST keep working.
+        'disable_existing_loggers': False,
     })
 
 

@@ -270,11 +270,9 @@ def test_exclude_formats(arguments: tuple[str, ...], expected: tuple[str, ...]) 
     assert result.output == f'{expected!r}\n'
 
 
-def test_exclude_formats_unknown(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_exclude_formats_unknown(caplog: pytest.LogCaptureFixture) -> None:
     '''`--exclude-test-formats` MUST warn about and drop unknown format IDs.'''
     caplog.set_level(logging.WARNING)
-    # Other tests may configure logging in a way that disables loggers created before it was configured.
-    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     result = CliRunner().invoke(_exclude_command, ('--exclude-test-formats', 'alpha,bogus,other'))
     assert result.exit_code == 0, result.output
     assert result.stdout == "('alpha',)\n"

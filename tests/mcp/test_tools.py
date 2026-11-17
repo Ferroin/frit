@@ -812,11 +812,9 @@ def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
     assert not (cache_home / 'dats').exists()
 
 
-def test_rom_format_detect_exclusions_normalized(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixture) -> None:
     '''Excluded format IDs from tool calls and the configuration MUST be matched ignoring case, with unknown IDs warned about.'''
     caplog.set_level(logging.WARNING)
-    # Other tests may configure logging in a way that disables loggers created before it was configured.
-    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     configured = create_tools(Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['ATARI-LYNX-LNX', 'bogus']}}))
 

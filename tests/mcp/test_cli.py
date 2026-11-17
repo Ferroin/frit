@@ -5,7 +5,9 @@
 
 from typing import TYPE_CHECKING, Any
 
-lazy import pytest
+lazy import logging
+
+import pytest
 
 lazy from click.testing import CliRunner
 lazy from mcp.server import MCPServer
@@ -148,3 +150,17 @@ def test_cli_plugin_failure(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert 'Failed to load plugin module _frit_test_missing_module' in result.output
+
+
+@pytest.mark.parametrize('log_file', (False, True), ids=('console', 'file'))
+def test_cli_logging_keeps_existing_loggers(tmp_path: Path, monkeypatch: Any, log_file: bool) -> None:
+    '''Configuring logging MUST NOT disable loggers that already exist.'''
+    monkeypatch.setattr(MCPServer, 'run', lambda self, *args, **kwargs: None)
+    existing = logging.getLogger('frit.test.existing_logger')
+    monkeypatch.setattr(existing, 'disabled', False)
+
+    args = ['--log-level', 'WARNING', *(('--log-file', str(tmp_path / 'server.log')) if log_file else ())]
+    result = CliRunner().invoke(main, args)
+
+    assert result.exit_code == 0, result.output
+    assert not existing.disabled

@@ -103,11 +103,9 @@ def test_detect_exclude_formats(excluded: str, zip_file: Path) -> None:
     assert not {'zip', 'gzip'} & set(yaml.safe_load(result.output))
 
 
-def test_detect_exclude_unknown_format(zip_file: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_detect_exclude_unknown_format(zip_file: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''Unknown IDs in --exclude-container-formats MUST be warned about and ignored.'''
     caplog.set_level(logging.WARNING)
-    # Other tests may configure logging in a way that disables loggers created before it was configured.
-    monkeypatch.setattr(logging.getLogger('frit.core.types.format'), 'disabled', False)
     result = CliRunner().invoke(detect, ('--exclude-container-formats', 'bogus', str(zip_file)))
     assert result.exit_code == 0, result.output
     assert 'Ignoring unknown excluded container format IDs: bogus' in [r.getMessage() for r in caplog.records]
