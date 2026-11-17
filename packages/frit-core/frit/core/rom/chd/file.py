@@ -74,6 +74,9 @@ METADATA_DVD: Final = b'DVD '
 METADATA_HARD_DISK: Final = b'GDDD'
 METADATA_AV: Final = b'AVAV'
 
+# Number of decoded hunk maps kept by CHDHeader.read_map().
+MAP_CACHE_SIZE: Final = 4
+
 
 @unique
 class HunkStorage(IntEnum):
@@ -147,9 +150,28 @@ class CHDHeader(ABC):
     def parse(cls: type[Self], data: bytes) -> Self:
         '''Parse a header of LENGTH bytes, including the common prefix.'''
 
-    @abstractmethod
     def read_map(self: Self, file: ROBinary) -> tuple[HunkEntry, ...]:
-        '''Read and normalize the hunk map.'''
+        '''Read and normalize the hunk map.
+
+           Decoded maps are cached by header and raw map contents, so that
+           opening the same CHD repeatedly, as format detection does, only
+           decodes its map once. Only the raw map is read on a cache hit.'''
+        key = (self, self._read_map_data(file))
+        try:
+            return _MAP_CACHE[key]
+        except KeyError:
+            pass
+        entries = self._decode_map(key[1])
+        _MAP_CACHE[key] = entries
+        return entries
+
+    @abstractmethod
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
+        '''Read the raw, still encoded hunk map.'''
+
+    @abstractmethod
+    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
+        '''Decode a raw hunk map returned by _read_map_data().'''
 
     @property
     def has_parent(self: Self) -> bool:
@@ -184,9 +206,11 @@ class _LegacyHeader(CHDHeader):
             raise ValueError(f'Unknown CHD compression type: {compression}')
         return (LEGACY_CODECS[compression],)
 
-    def read_map(self: Self, file: ROBinary) -> tuple[HunkEntry, ...]:
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
         file.seek(self.LENGTH)
-        data = read_exact(file, self.hunk_count * self._ENTRY.size)
+        return read_exact(file, self.hunk_count * self._ENTRY.size)
+
+    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
         entries = []
         for offset, crc, length_low, length_high, flags in self._ENTRY.iter_unpack(data):
             if (flags & 0xf) not in self._STORAGE:
@@ -286,19 +310,24 @@ class CHDHeaderV5(CHDHeader):
             parent_md5=None, map_offset=map_offset,
         )
 
-    def read_map(self: Self, file: ROBinary) -> tuple[HunkEntry, ...]:
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
         file.seek(self.map_offset)
+        if not self.codecs:
+            return read_exact(file, self.hunk_count * 4)
+        header = read_exact(file, 0x10)
+        return header + read_exact(file, int.from_bytes(header[0:4], 'big'))
+
+    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
         if not self.codecs:
             return tuple(
                 HunkEntry(storage=HunkStorage.UNCOMPRESSED, offset=block * self.hunk_bytes, length=self.hunk_bytes) if block
                 else HunkEntry(storage=HunkStorage.PARENT if self.has_parent else HunkStorage.UNALLOCATED, offset=index * self.hunk_bytes)
-                for index, (block,) in enumerate(struct.iter_unpack('>I', read_exact(file, self.hunk_count * 4)))
+                for index, (block,) in enumerate(struct.iter_unpack('>I', data))
             )
-        header = read_exact(file, 0x10)
-        length = int.from_bytes(header[0:4], 'big')
+        header = data[:0x10]
         offset = int.from_bytes(header[4:10], 'big')
         length_bits, self_bits, parent_bits = header[12:15]
-        bits = BitReader(read_exact(file, length))
+        bits = BitReader(data, 0x10)
         decoder = HuffmanDecoder(16, 8)
         decoder.import_tree_rle(bits)
         codes = []
@@ -373,6 +402,8 @@ class CHDHeaderV5(CHDHeader):
             raise ValueError('Corrupt CHD map')
         return tuple(entries)
 
+
+_MAP_CACHE: Final[Cache[tuple[CHDHeader, bytes], tuple[HunkEntry, ...]]] = Cache(maxsize=MAP_CACHE_SIZE)
 
 HEADER_VERSIONS: Final = frozendict({
     header.VERSION: header for header in (CHDHeaderV3, CHDHeaderV4, CHDHeaderV5)

@@ -330,6 +330,26 @@ def test_partial_reads_libchdr(chd_fixture: Callable[[str], BinaryIO]) -> None:
         assert CHDFile(chd_fixture('raw-cdzl')).read_hunk(0) == partial
 
 
+@pytest.mark.parametrize('name', ('raw-cdzl', 'dvd-zlib'))
+def test_map_cache(chd_fixture: Callable[[str], BinaryIO], name: str) -> None:
+    '''Opening a CHD again reuses its decoded map, while other contents are decoded on their own.'''
+    first = CHDFile(chd_fixture(name))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(CHDHeaderV5, '_decode_map', lambda *_args: pytest.fail('map decoded again'))
+        assert CHDFile(chd_fixture(name)).hunk_map is first.hunk_map
+
+
+def test_map_cache_contents() -> None:
+    '''Maps that differ only in contents are not confused by the cache.'''
+    one = CHDFile(BytesIO(build_v5_uncompressed(hunk_bytes=0x400, blocks=[1, 0], data=b'1' * 0x400)))
+    two = CHDFile(BytesIO(build_v5_uncompressed(hunk_bytes=0x400, blocks=[0, 1], data=b'1' * 0x400)))
+    assert one.hunk_map[0].storage is HunkStorage.UNCOMPRESSED
+    assert two.hunk_map[0].storage is HunkStorage.UNALLOCATED
+    for legacy_version in (3, 4):
+        assert legacy(legacy_version, [plain(A)]).hunk_map == legacy(legacy_version, [plain(A)]).hunk_map
+
+
 def test_partial_parent_and_self_references() -> None:
     '''Partial reads through parent and self references return the same data.'''
     parent_data = bytes(range(256)) * 4
