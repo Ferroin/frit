@@ -14,8 +14,10 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.dsk`
 
-Track 0 uses single density 128-byte sectors and the remaining tracks double density 256-byte sectors, but the Disk BASIC and CP/M directory
-layouts are not documented in enough detail.
+Headerless images are 172,032 bytes for single-sided 40-track disks or 346,112 bytes for double-sided 40-track or single-sided 80-track
+disks. Side 0 of track 0 holds 18 single density 128-byte sectors, and every other track side holds 17 double density 256-byte sectors. This
+layout is taken from the disk image handling in blueMSX (`Src/IoDevice/Disk.c`). The Disk BASIC and CP/M directory layouts are not
+described there, and other documentation for them is still required.
 
 ## Spectravideo SVI-318 / SVI-328 cassette image in CAS format
 
