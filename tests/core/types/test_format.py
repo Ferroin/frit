@@ -288,6 +288,66 @@ def test_same_priority_conflict() -> None:
     assert registry.registrations(None) == ('compound-test-first', 'compound-test-first')
 
 
+@pytest.mark.parametrize('lite', (False, True))
+def test_register_priority_override(lite: bool) -> None:
+    '''Formats MUST be registered under an explicitly given priority, and otherwise under their own priority.'''
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+
+    assert registry.priority(_FirstFormat) == 100
+
+    registry.register(_FirstFormat, priority=10)
+    registry.register(_DuplicateFormat)
+    registry.register(_SecondFormat)
+
+    assert registry['compound-test-first'] is _FirstFormat
+    assert registry.priority(_FirstFormat) == 10
+    assert registry.priority(_DuplicateFormat) == _DuplicateFormat.META.priority
+    assert registry.priority(_SecondFormat) == 100
+    assert _FirstFormat.META.priority == 100
+
+
+def test_register_priority_override_conflicts() -> None:
+    '''Registered priorities MUST be used to detect conflicts, and a format MUST NOT be registered under two priorities.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_FirstFormat, priority=200)
+
+    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 200'):
+        registry.register(_LowFormat)
+
+    registry.register(_SamePriorityFormat)
+
+    assert registry['compound-test-first'] is _SamePriorityFormat
+
+    with pytest.raises(FormatConflict, match='already registered with priority 200'):
+        registry.register(_FirstFormat, owner=object())
+
+    registry.register(_FirstFormat, owner=object(), priority=200)
+
+    assert registry.priority(_FirstFormat) == 200
+
+
+@pytest.mark.parametrize('priority', ('10', 1.5, True))
+def test_register_priority_invalid(priority: Any) -> None:
+    '''Registering a format under a priority that is not an integer MUST raise TypeError.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+
+    with pytest.raises(TypeError):
+        registry.register(_FirstFormat, priority=priority)
+
+    assert len(registry._registrations) == 0
+
+
+def test_detect_format_registered_priority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Equally good matches MUST be narrowed by the priority formats were registered under.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    monkeypatch.setattr(_PreferredFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat, priority=50)
+    registry.register(_PreferredFormat)
+
+    assert registry.detect_format(tmp_path / 'source.test') == [(_FirstFormat, FormatMatch.FULL_MATCH)]
+
+
 def test_compound_shadowing() -> None:
     '''Compound formats and format classes claiming the same ID MUST be resolved by priority.'''
     registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()

@@ -227,10 +227,32 @@ class FormatRegistry(TrackedRegistry, Protocol):
     '''The part of a format registry used by FormatPlugin.'''
 
     # The types of format accepted differ between registries.
-    def register(self: Self, fmt: Any, /, *, owner: object = None) -> None: ...
+    def register(self: Self, fmt: Any, /, *, owner: object = None, priority: int | None = None) -> None: ...
 
 
-class FormatPlugin(FritPlugin):
+@dataclass(kw_only=True, frozen=True, slots=True)
+class FormatPluginConfig:
+    '''Configuration accepted by format plugins that do not declare their own configuration.'''
+    priorities: Mapping[str, int] = frozendict()
+    '''Maps the IDs of formats provided by the plugin to the priorities to register them under.
+
+       Formats that are not listed are registered under the priority they define in `META.priority`.'''
+
+    def __post_init__(self: Self) -> None:
+        if not isinstance(self.priorities, Mapping):
+            raise TypeError(f'priorities must be a mapping of format IDs to integers, not {self.priorities!r}')
+
+        for fmt_id, priority in self.priorities.items():
+            if not isinstance(fmt_id, str):
+                raise TypeError(f'priorities must be keyed by format ID, not {fmt_id!r}')
+
+            if isinstance(priority, bool) or not isinstance(priority, int):
+                raise TypeError(f'the priority of format {fmt_id} must be an integer, not {priority!r}')
+
+        object.__setattr__(self, 'priorities', frozendict(self.priorities))
+
+
+class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
     '''Base class for plugins that provide formats defined in Python modules.
 
        Subclasses that are loaded as plugins MUST specify the `kind`,
@@ -249,6 +271,17 @@ class FormatPlugin(FritPlugin):
        owner. If loading fails part way through, the formats registered
        before the failure are unregistered again. When the plugin is
        unloaded, all formats it registered are unregistered.
+
+       Format plugins accept a `priorities` configuration option, mapping
+       the IDs of formats provided by the plugin to the priorities to
+       register them under instead of the priority each format defines in
+       `META.priority`. Formats are matched by ID only, not by alias. If
+       it lists an ID that is not the ID of a format provided by the
+       plugin, loading the plugin fails with PluginException. Subclasses
+       that do not declare their own configuration use FormatPluginConfig.
+       Subclasses that declare their own configuration MAY support the
+       option by giving their configuration dataclass a `priorities` field
+       holding a mapping of format IDs to ints.
 
        Format classes are not registered when they are defined, so only
        formats provided by loaded plugins are registered. `format_plugin()`
@@ -269,6 +302,9 @@ class FormatPlugin(FritPlugin):
         registry: Callable[[], FormatRegistry] | None = None,
         modules: Sequence[str] = (),
     ) -> None:
+        if name is not None and config is None:
+            config = FormatPluginConfig
+
         super().__init_subclass__(name=name, config=config, requires=requires)
 
         if kind is None and registry is None and not modules:
@@ -303,11 +339,20 @@ class FormatPlugin(FritPlugin):
     def plugin_load(self: Self) -> None:
         cls = type(self)
         registry = cls.REGISTRY()
+        priorities: Mapping[str, int] = getattr(self.config, 'priorities', frozendict())
+        unused = set(priorities)
 
         try:
             for modname in cls.MODULES:
                 for fmt in import_module(modname).FORMATS:
-                    registry.register(fmt, owner=self)
+                    if priorities:
+                        unused.discard(fmt.META.id)
+                        registry.register(fmt, owner=self, priority=priorities.get(fmt.META.id))
+                    else:
+                        registry.register(fmt, owner=self)
+
+            if unused:
+                raise PluginException(f'Priorities given for formats not provided by the plugin: {", ".join(sorted(unused))}')
         except BaseException:
             registry.unregister_owner(self)
             raise
@@ -1347,6 +1392,7 @@ __all__: Final = (
     'PLUGIN_MANAGER',
     'FritPlugin',
     'FormatPlugin',
+    'FormatPluginConfig',
     'FormatRegistry',
     'FritPluginModule',
     'PluginException',

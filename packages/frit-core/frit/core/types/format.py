@@ -393,6 +393,8 @@ class _Registration:
     owners: list[object]
     '''The owners that registered the format, in the order they registered it. None stands for direct registration.'''
     required: bool
+    priority: int
+    '''The priority the format is registered under, which is `META.priority` unless another priority was given when registering it.'''
 
 
 class _RegistryBase(Generic[T, M]):
@@ -414,9 +416,15 @@ class _RegistryBase(Generic[T, M]):
        format registered by several owners is kept until each of them has
        unregistered it.
 
+       Each format is registered under a priority, which defaults to its
+       `META.priority` value but may be overridden when registering it,
+       for example from the configuration of the plugin providing it. The
+       registered priority is used in place of `META.priority` for
+       everything the registry does with priorities.
+
        More than one format may claim the same ID or alias, as long as
        they have different priorities. The one with the highest priority,
-       which is the lowest `META.priority` value, is active for that name;
+       which is the lowest registered priority value, is active for that name;
        the others are shadowed, and become active again when the formats
        shadowing them are unregistered. A format whose ID is shadowed is not
        available at all, including through its aliases. Registering a
@@ -508,11 +516,11 @@ class _RegistryBase(Generic[T, M]):
     def _order_key(self: Self, reg: _Registration) -> tuple[int, int]:
         '''Return the sort key deciding which of several formats claiming a name is active, smallest first.
 
-           Formats with a higher priority, which is a lower `META.priority`
-           value, come first. As formats claiming the same name cannot have
+           Formats with a higher priority, which is a lower registered
+           priority value, come first. As formats claiming the same name cannot have
            the same priority, the registration order only matters for
            formats that do not share any names.'''
-        return (reg.fmt.META.priority, reg.seq)
+        return (reg.priority, reg.seq)
 
     def _resolve(self: Self) -> dict[str, _Registration]:
         '''Work out which registration is active for each ID and alias.
@@ -577,7 +585,15 @@ class _RegistryBase(Generic[T, M]):
 
         return next((reg for reg in self._registrations if reg.fmt is fmt), None)
 
-    def _check_conflicts(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool) -> None:
+    def priority(self: Self, fmt: type[T] | CompoundFormat[T, M], /) -> int:
+        '''Return the priority a registered format is registered under.
+
+           Formats that are not registered fall back to their `META.priority` value.'''
+        reg = self._active.get(fmt.META.id)
+        reg = reg if reg is not None and reg.fmt is fmt else self._find(fmt)
+        return reg.priority if reg is not None else fmt.META.priority
+
+    def _check_conflicts(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, priority: int) -> None:
         '''Raise FormatConflict if registering a format would break the guarantees given for register().'''
         meta = fmt.META
         names = {meta.id} | meta.aliases
@@ -598,10 +614,10 @@ class _RegistryBase(Generic[T, M]):
                     f'over {", ".join(sorted(shared))}, and required formats cannot be shadowed.',
                 )
 
-            if other_meta.priority == meta.priority:
+            if other.priority == priority:
                 raise FormatConflict(
                     f'Format {meta.id} ({_format_name(fmt)}) and format {other_meta.id} ({_format_name(other.fmt)}) both claim '
-                    f'{", ".join(sorted(shared))} with priority {meta.priority}.',
+                    f'{", ".join(sorted(shared))} with priority {priority}.',
                 )
 
     def _log_shadowing(self: Self, reg: _Registration, before: dict[str, _Registration]) -> None:
@@ -630,23 +646,34 @@ class _RegistryBase(Generic[T, M]):
                 # The aliases of a format whose ID is shadowed are not available, so they are not reported separately.
                 break
 
-    def _register(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, owner: object) -> None:
+    def _register(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, owner: object, priority: int | None) -> None:
         '''Register a format, as described for register().'''
+        if priority is not None and (isinstance(priority, bool) or not isinstance(priority, int)):
+            raise TypeError(f'Format priorities must be integers, not {priority!r}.')
+
+        priority = fmt.META.priority if priority is None else priority
+
         with self._lock:
             reg = self._find(fmt)
 
             if reg is not None:
+                if reg.priority != priority:
+                    raise FormatConflict(
+                        f'Format {fmt.META.id} ({_format_name(fmt)}) is already registered with priority {reg.priority}, '
+                        f'and cannot also be registered with priority {priority}.',
+                    )
+
                 if required and not reg.required:
-                    self._check_conflicts(fmt, required)
+                    self._check_conflicts(fmt, required, priority)
                     reg.required = True
 
                 if not any(x is owner for x in reg.owners):
                     reg.owners.append(owner)
             else:
-                self._check_conflicts(fmt, required)
-                _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
+                self._check_conflicts(fmt, required, priority)
+                _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection with priority {priority}')
                 self._seq += 1
-                reg = _Registration(fmt=fmt, seq=self._seq, owners=[owner], required=required)
+                reg = _Registration(fmt=fmt, seq=self._seq, owners=[owner], required=required, priority=priority)
                 self._registrations.append(reg)
                 self._log_shadowing(reg, self._update())
 
@@ -827,9 +854,9 @@ class _RegistryBase(Generic[T, M]):
     def _detection_order(self: Self) -> list[type[T]]:
         '''Return the registered formats in the order they are checked by detect_format().
 
-           Formats are ordered by priority, and formats with the same
-           priority keep the order they were registered in.'''
-        return sorted(self._formats.values(), key=lambda x: x.META.priority)
+           Formats are ordered by their registered priority, and formats
+           with the same priority keep the order they were registered in.'''
+        return sorted(self._formats.values(), key=self.priority)
 
     def match(
         self: Self,
@@ -876,7 +903,7 @@ class _RegistryBase(Generic[T, M]):
 
            If `return_all` is False (the default), then only the
            best matches will be returned. When several formats share the
-           best match, only those with the lowest priority among them
+           best match, only those with the lowest registered priority among them
            are returned. Otherwise, results from all registered formats
            will be returned.
 
@@ -938,8 +965,8 @@ class _RegistryBase(Generic[T, M]):
                     ret.append((f, r))
 
         if ret and not return_all:
-            top = min(map(lambda x: x[0].META.priority, ret))
-            ret = list(filter(lambda x: x[0].META.priority == top, ret))
+            top = min(map(lambda x: self.priority(x[0]), ret))
+            ret = list(filter(lambda x: self.priority(x[0]) == top, ret))
 
         return ret if ret or return_all else undetectable
 
@@ -981,20 +1008,32 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
         raise KeyError
 
-    def register(self: Self, fmt: type[T] | CompoundFormat[T, M], /, *, required: bool = False, owner: object = None) -> None:
+    def register(
+        self: Self,
+        fmt: type[T] | CompoundFormat[T, M],
+        /, *,
+        required: bool = False,
+        owner: object = None,
+        priority: int | None = None,
+    ) -> None:
         '''Register a format for autodetection on behalf of `owner`.
 
            This method is idempotent for each owner. `required` marks
            formats that are always registered, and cannot be disabled or
            unregistered.
 
+           `priority` overrides the priority the format is registered
+           under, which defaults to its `META.priority` value. TypeError is
+           raised if it is not an integer, and FormatConflict if the format
+           is already registered under a different priority.
+
            A format may claim the same ID or alias as another registered
-           format. The one with the higher priority (the lower
-           `META.priority` value) is active for that name, and shadows the
+           format. The one with the higher priority (the lower registered
+           priority value) is active for that name, and shadows the
            other, as described for the class. FormatConflict is raised if
            both have the same priority, or if either is required and the
            shared name is its ID.'''
-        self._register(fmt, required, owner)
+        self._register(fmt, required, owner, priority)
 
 
 class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type[T]]):
@@ -1016,17 +1055,29 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
         except KeyError:
             return self._formats[self._aliases[key]]
 
-    def register(self: Self, fmt: type[T], /, *, required: bool = False, owner: object = None) -> None:
+    def register(
+        self: Self,
+        fmt: type[T],
+        /, *,
+        required: bool = False,
+        owner: object = None,
+        priority: int | None = None,
+    ) -> None:
         '''Register a format for autodetection on behalf of `owner`.
 
            This method is idempotent for each owner. `required` marks
            formats that are always registered, and cannot be disabled or
            unregistered.
 
+           `priority` overrides the priority the format is registered
+           under, which defaults to its `META.priority` value. TypeError is
+           raised if it is not an integer, and FormatConflict if the format
+           is already registered under a different priority.
+
            A format may claim the same ID or alias as another registered
-           format. The one with the higher priority (the lower
-           `META.priority` value) is active for that name, and shadows the
+           format. The one with the higher priority (the lower registered
+           priority value) is active for that name, and shadows the
            other, as described for the class. FormatConflict is raised if
            both have the same priority, or if either is required and the
            shared name is its ID.'''
-        self._register(fmt, required, owner)
+        self._register(fmt, required, owner, priority)

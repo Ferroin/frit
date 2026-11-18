@@ -91,6 +91,20 @@ FRIT's built-in formats are also provided by plugins, which are loaded unless di
 | `frit.core.file.container` | Container | One per format module: `bzip2`, `gzip`, `rar`, `seven_zip`, `xz`, `zip`, `zstd` |
 | `frit.dat.formats` | DAT | One per format module: `clrmamepro`, `logiqx`, `ra_json`, `libretro_rdb` |
 
+Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of formats provided by
+the plugin to the autodetection priorities they use instead of the priority they normally have. Formats must be given by their
+canonical ID, not an alias, and the plugin fails to load if an ID it does not provide is listed. Formats with a lower priority are
+checked first, are preferred when several formats match a file equally well, and take precedence when several formats share an ID or
+alias. If formats sharing an ID or alias end up with the same priority, the plugin that is loaded later fails to load. For example:
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_nes:
+      priorities:
+        nintendo-entertainment-system-ines: 10
+```
+
 For example, this disables the Sony PlayStation 2 formats and all built-in patch formats:
 
 ```yaml

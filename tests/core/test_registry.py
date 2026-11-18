@@ -96,6 +96,19 @@ def test_detection_order() -> None:
     assert [fmt.META.id for fmt in registry._detection_order()] == ['multi', 'multi-late', 'single-early', 'single', 'single-late']
 
 
+def test_detection_order_registered_priority() -> None:
+    '''Formats MUST be checked by the priority they were registered under, not the priority they define.'''
+    registry = ROMAutodetectionRegistry()
+    late = _fake('late', frozenset({'.a'}), priority=50)
+    early = _fake('early', frozenset({'.a'}), priority=200)
+    multi = _fake('multi', frozenset({'.a'}), priority=10, multi_file=True)
+    registry.register(late, priority=300)
+    registry.register(early, priority=1)
+    registry.register(multi, priority=500)
+
+    assert [fmt.META.id for fmt in registry._detection_order()] == ['multi', 'early', 'late']
+
+
 def test_archive_candidates(tmp_path: Path) -> None:
     '''Members MUST be filtered and ordered as described for archive_candidates(), skipping extensions no format claims.'''
     registry = ROMAutodetectionRegistry()

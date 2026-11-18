@@ -12,7 +12,7 @@ lazy import gc
 lazy import sys
 
 lazy from importlib.metadata import EntryPoint
-lazy from types import ModuleType
+lazy from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -20,8 +20,8 @@ from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, Pl
 
 lazy import frit.core.plugin as export_module
 
-lazy from frit.core.plugin import (KEEP, PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo,
-                                   PluginManager, PluginModuleInfo, PluginState, format_plugin)
+lazy from frit.core.plugin import (KEEP, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPluginConfig, PluginException,
+                                   PluginInfo, PluginManager, PluginModuleInfo, PluginState, format_plugin)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -682,16 +682,18 @@ def test_load_default_modules_closed(manager: PluginManager) -> None:
 
 class _ListRegistry:
     '''Registry recording the formats registered with it.'''
-    __slots__ = ('formats',)
+    __slots__ = ('formats', 'priorities')
 
     def __init__(self: Self) -> None:
         self.formats: list[object] = []
+        self.priorities: list[int | None] = []
 
-    def register(self: Self, fmt: object, /, *, owner: object = None) -> None:
+    def register(self: Self, fmt: object, /, *, owner: object = None, priority: int | None = None) -> None:
         if fmt == 'fail':
             raise RuntimeError('cannot register')
 
         self.formats.append(fmt)
+        self.priorities.append(priority)
 
     def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
         removed = tuple(reversed(self.formats))
@@ -727,7 +729,131 @@ def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, 
     manager.load_plugins(kind)
 
     assert registry.formats == ['b1', 'a1', 'a2']
+    assert registry.priorities == [None, None, None]
     assert _pids(manager, PluginState.LOADED) == {'test'}
+
+
+class _IdFormat:
+    '''Stand-in for a format class, providing only an ID.'''
+    __slots__ = ('META',)
+
+    def __init__(self: Self, fmt_id: str) -> None:
+        self.META = SimpleNamespace(id=fmt_id)
+
+
+def _id_formats(monkeypatch: pytest.MonkeyPatch, modname: str, *ids: str) -> tuple[_IdFormat, ...]:
+    '''Install a module named `modname` whose FORMATS have the given IDs, and return them.'''
+    formats = tuple(map(_IdFormat, ids))
+    module = ModuleType(modname)
+    vars(module).update(FORMATS=formats)
+    monkeypatch.setitem(sys.modules, modname, module)
+    return formats
+
+
+@pytest.mark.parametrize('config, expected', (
+    pytest.param(None, [None, None], id='unconfigured'),
+    pytest.param({}, [None, None], id='empty'),
+    pytest.param({'priorities': {}}, [None, None], id='no-priorities'),
+    pytest.param({'priorities': {'a2': 5}}, [None, 5], id='one-format'),
+    pytest.param({'priorities': {'a1': 7, 'a2': -3}}, [7, -3], id='all-formats'),
+))
+def test_format_plugin_priorities(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, config: dict[str, Any] | None, expected: list[int | None],
+) -> None:
+    '''Format plugins MUST register each format under the priority configured for its ID, and otherwise under its own priority.'''
+    registry = _ListRegistry()
+    formats = _id_formats(monkeypatch, '_frit_test_formats_a', 'a1', 'a2')
+    plugin_cls = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=PluginKind.PATCH, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )
+    _install_module(monkeypatch, {'test': plugin_cls})
+    manager.load_plugin_module(_MODNAME, {} if config is None else {'test': config})
+    manager.load_plugins(PluginKind.PATCH)
+
+    assert plugin_cls.META.config is FormatPluginConfig
+    assert registry.formats == list(formats)
+    assert registry.priorities == expected
+    assert _pids(manager, PluginState.LOADED) == {'test'}
+
+
+def test_format_plugin_priorities_frozen() -> None:
+    '''The configured priorities MUST be stored as a frozendict.'''
+    config = FormatPluginConfig(priorities={'a1': 1})
+
+    assert config.priorities == frozendict({'a1': 1})
+    assert isinstance(config.priorities, frozendict)
+
+
+def test_format_plugin_priorities_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Format plugins MUST fail to load, unregistering their formats, when priorities are given for IDs they do not provide.'''
+    registry = _ListRegistry()
+    _id_formats(monkeypatch, '_frit_test_formats_a', 'a1', 'a2')
+    plugin = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=PluginKind.PATCH, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )(FormatPluginConfig(priorities={'a1': 1, 'zz': 2, 'b9': 3}))
+
+    with pytest.raises(PluginException, match='not provided by the plugin: b9, zz'):
+        plugin.plugin_load()
+
+    assert registry.formats == []
+
+
+@pytest.mark.parametrize('config', (
+    pytest.param({'priorities': 5}, id='not-mapping'),
+    pytest.param({'priorities': {'a1': '5'}}, id='string'),
+    pytest.param({'priorities': {'a1': True}}, id='bool'),
+    pytest.param({'priorities': {1: 5}}, id='non-string-id'),
+    pytest.param({'priority': 5}, id='global-priority'),
+))
+def test_format_plugin_priorities_invalid(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture, config: dict[str, Any],
+) -> None:
+    '''Format plugins MUST be skipped when their configuration holds invalid priorities or unknown options.'''
+    plugin_cls = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=PluginKind.PATCH, registry=lambda: _ListRegistry(), modules=('x',),
+    )
+    _install_module(monkeypatch, {'test': plugin_cls})
+    manager.load_plugin_module(_MODNAME, {'test': config})
+
+    assert _pids(manager, PluginState.LOADED) == set()
+    assert any('Invalid configuration for plugin test' in r.getMessage() for r in caplog.records)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _CustomFormatsConfig:
+    '''Custom configuration for a format plugin, with a priorities option.'''
+    priorities: Mapping[str, int] = frozendict()
+    other: str = ''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _OtherFormatsConfig:
+    '''Custom configuration for a format plugin, without a priorities option.'''
+    other: str = ''
+
+
+def test_format_plugin_custom_config_priorities(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Format plugins with their own configuration MUST use its priorities field, and MUST NOT need one.'''
+    registry = _ListRegistry()
+
+    class _Custom(
+        FormatPlugin[_CustomFormatsConfig], name='Custom', config=_CustomFormatsConfig, kind=PluginKind.PATCH, registry=lambda: registry,
+        modules=('_frit_test_formats_custom',),
+    ):
+        __slots__ = ()
+
+    class _NoPriority(
+        FormatPlugin[_OtherFormatsConfig], name='No Priority', config=_OtherFormatsConfig, kind=PluginKind.PATCH,
+        registry=lambda: registry, modules=('_frit_test_formats_custom',),
+    ):
+        __slots__ = ()
+
+    assert _Custom.META.config is _CustomFormatsConfig
+    _id_formats(monkeypatch, '_frit_test_formats_custom', 'c1', 'c2')
+    _Custom(_CustomFormatsConfig(priorities={'c2': 7})).plugin_load()
+    _NoPriority(_OtherFormatsConfig()).plugin_load()
+
+    assert registry.priorities == [None, 7, None, None]
 
 
 class _FormatsBase(FormatPlugin, kind=PluginKind.PATCH, registry=lambda: _REGISTRY, modules=('_frit_test_formats',)):
