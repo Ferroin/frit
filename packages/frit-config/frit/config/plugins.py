@@ -7,16 +7,34 @@ import logging
 
 from typing import TYPE_CHECKING
 
-lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, discover_plugin_modules
+lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, PluginState, discover_plugin_modules
 
 lazy from .loader import ConfigError
 
 if TYPE_CHECKING:
-    from typing import Final
+    from collections.abc import Mapping
+    from typing import Any, Final
+
+    from frit.core.plugin import PluginRef
 
     from .model import Config
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+type _ModuleArgs = tuple[Mapping[str, Mapping[str, Any]], tuple[str, ...]]
+
+
+def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
+    '''Return the plugin configuration and excluded plugin IDs for a module, or None if the module is disabled.'''
+    settings = config.plugins.get(modname, True)
+
+    if settings is False or settings is None:
+        return None
+
+    plugins = {} if settings is True else settings
+    plugin_config = {pid: value for pid, value in plugins.items() if not isinstance(value, bool) and value is not None}
+    exclude = tuple(pid for pid, value in plugins.items() if value is False or value is None)
+    return (plugin_config, exclude)
 
 
 def load_plugin_modules(config: Config, manager: PluginManager | None = None) -> None:
@@ -41,9 +59,9 @@ def load_plugin_modules(config: Config, manager: PluginManager | None = None) ->
     modules = dict.fromkeys((*defaults, *configured, *discover_plugin_modules()))
 
     for modname in modules:
-        settings = configured.get(modname, True)
+        args = _module_args(config, modname)
 
-        if settings is False or settings is None:
+        if args is None:
             _LOGGER.info(f'Plugin module {modname} is disabled by the configuration.')
 
             try:
@@ -53,12 +71,8 @@ def load_plugin_modules(config: Config, manager: PluginManager | None = None) ->
 
             continue
 
-        plugins = {} if settings is True else settings
-        plugin_config = {pid: value for pid, value in plugins.items() if not isinstance(value, bool) and value is not None}
-        exclude = tuple(pid for pid, value in plugins.items() if value is False or value is None)
-
         try:
-            manager.load_plugin_module(modname, plugin_config, exclude)
+            manager.load_plugin_module(modname, *args)
         except Exception as e:
             if modname in configured or modname in defaults:
                 raise ConfigError(f'Failed to load plugin module {modname}: {e}') from e
@@ -66,6 +80,109 @@ def load_plugin_modules(config: Config, manager: PluginManager | None = None) ->
             _LOGGER.warning(f'Failed to load advertised plugin module {modname}: {e}')
 
 
+def _warn_dependents(manager: PluginManager, modname: str, plugin_id: str | None) -> None:
+    '''Warn about the plugins that require a plugin, or a plugin of a module, that is being unloaded.
+
+    Plugins of the module itself are not listed when a whole module is being unloaded.
+    '''
+    def targeted(ref: PluginRef) -> bool:
+        return ref.module == modname and (plugin_id is None or ref.plugin_id == plugin_id)
+
+    dependents = sorted(
+        f'{info.module}:{info.plugin_id}' for info in manager.plugins()
+        if info.state not in (PluginState.FAILED, PluginState.REMOVED) and not (plugin_id is None and info.module == modname)
+        and any(map(targeted, info.requires))
+    )
+
+    if dependents:
+        target = modname if plugin_id is None else f'{modname}:{plugin_id}'
+        _LOGGER.warning(f'Disabling {target}, which is required by plugins that will be blocked: {", ".join(dependents)}')
+
+
+def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | None = None) -> None:
+    '''Apply the changes between the `plugins` sections of `old` and `new` to the plugin modules loaded in `manager`.
+
+    `old` MUST be the configuration the modules were last loaded or reloaded with, and `manager` defaults to `PLUGIN_MANAGER`.
+    The modules advertised by installed distributions are discovered again first, and the modules considered are those that
+    `load_plugin_modules()` would consider for either configuration. The changes are then applied in this order:
+
+    - Modules that are disabled by `new` but were not by `old` are unloaded, if loaded, and disabled.
+    - Modules that are enabled by `new` and are not loaded, such as modules that were disabled by `old` or are newly listed,
+      are enabled and loaded with their configuration from `new`.
+    - Plugins of modules that stay loaded that are enabled by `new`, and whose configuration differs from `old` or that were
+      disabled by `old`, are reloaded with their configuration from `new` with a single `PluginManager.reload_plugins()` call.
+    - Plugins of modules that stay loaded that are disabled by `new` but were not by `old` are unloaded.
+
+    Plugins requiring a module or plugin that is unloaded are BLOCKED, and are listed in a warning. This is not an error.
+
+    Raises ConfigError if a default module or a module listed in the `plugins` section of `new` cannot be loaded, or if a plugin
+    of such a module cannot be reloaded. Failures of other modules and plugins are logged as warnings instead.
+    '''
+    manager = PLUGIN_MANAGER if manager is None else manager
+    manager.refresh_advertised_modules()
+    defaults = manager.default_modules
+    required = {*defaults, *new.plugins}
+    modules = dict.fromkeys((*defaults, *old.plugins, *new.plugins, *discover_plugin_modules()))
+    loaded = {info.module for info in manager.modules()}
+    changes: dict[tuple[str, str], Mapping[str, Any] | None] = {}
+    removed: list[tuple[str, str]] = []
+
+    for modname in modules:
+        if _module_args(new, modname) is None and (modname in loaded or _module_args(old, modname) is not None):
+            _LOGGER.info(f'Plugin module {modname} is disabled by the configuration.')
+            _warn_dependents(manager, modname, None)
+            manager.unload_plugin_module(modname, disable=True)
+            loaded.discard(modname)
+
+    for modname in modules:
+        args = _module_args(new, modname)
+
+        if args is None:
+            continue
+
+        if modname not in loaded:
+            manager.enable_module(modname)
+
+            try:
+                manager.load_plugin_module(modname, *args)
+            except Exception as e:
+                if modname in required:
+                    raise ConfigError(f'Failed to load plugin module {modname}: {e}') from e
+
+                _LOGGER.warning(f'Failed to load advertised plugin module {modname}: {e}')
+
+            continue
+
+        old_config, old_exclude = _module_args(old, modname) or ({}, ())
+        new_config, new_exclude = args
+
+        for pid in dict.fromkeys((*old_config, *old_exclude, *new_config, *new_exclude)):
+            if pid in new_exclude:
+                if pid not in old_exclude:
+                    removed.append((modname, pid))
+            elif pid in old_exclude or old_config.get(pid) != new_config.get(pid):
+                changes[(modname, pid)] = new_config.get(pid)
+
+    if changes:
+        try:
+            manager.reload_plugins(changes)
+        except PluginException as e:
+            if any(modname in required for modname, _ in changes):
+                raise ConfigError(str(e)) from e
+
+            _LOGGER.warning(str(e))
+
+    for modname, pid in removed:
+        _LOGGER.info(f'Plugin {pid} from {modname} is disabled by the configuration.')
+        _warn_dependents(manager, modname, pid)
+
+        try:
+            manager.unload_plugin(modname, pid)
+        except PluginException as e:
+            _LOGGER.warning(f'Failed to unload plugin {pid} from {modname}: {e}')
+
+
 __all__: Final = (
     'load_plugin_modules',
+    'reload_plugin_modules',
 )

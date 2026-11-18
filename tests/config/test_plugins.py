@@ -14,14 +14,14 @@ lazy from types import ModuleType
 
 import pytest
 
-from frit.core.plugin import FritPlugin
+from frit.core.plugin import FritPlugin, PluginRef
 
 lazy import frit.config.plugins as plugins_module
 
 lazy from frit.config import ConfigError
 lazy from frit.config.model import Config
-lazy from frit.config.plugins import load_plugin_modules
-lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginKind, PluginManager
+lazy from frit.config.plugins import load_plugin_modules, reload_plugin_modules
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginException, PluginKind, PluginManager, PluginState
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -187,3 +187,170 @@ def test_default_module_failure(manager: PluginManager) -> None:
 
     with pytest.raises(ConfigError, match='Failed to load plugin module _frit_test_missing_module: '):
         load_plugin_modules(Config.model_validate({'version': 0}), manager)
+
+
+class _DependentPlugin(FritPlugin, name='Dependent', requires=(PluginRef(module=_FIRST, plugin_id='plain'),)):
+    '''Plugin requiring the plain plugin of the first module.'''
+    __slots__ = ()
+
+    def plugin_load(self: Self) -> None:
+        pass
+
+
+def _config(plugins: Mapping[str, object]) -> Config:
+    '''Build a configuration with the given plugins section.'''
+    return Config.model_validate({'version': 0, 'plugins': plugins})
+
+
+def _reload(manager: PluginManager, old: Mapping[str, object], new: Mapping[str, object]) -> None:
+    '''Load the plugin modules for `old`, and then apply the changes to `new`.'''
+    load_plugin_modules(_config(old), manager)
+    reload_plugin_modules(_config(old), _config(new), manager)
+
+
+def _states(manager: PluginManager) -> dict[tuple[str, str], PluginState]:
+    '''Return the state of each plugin, keyed by module and plugin ID.'''
+    return {(i.module, i.plugin_id): i.state for i in manager.plugins()}
+
+
+def test_reload_plugin_config(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Plugins whose configuration changed, or that were enabled, MUST be reloaded and loaded with a single reload_plugins() call.'''
+    calls: list[dict[tuple[str, str], object]] = []
+    reload_plugins = PluginManager.reload_plugins
+
+    def record(self: PluginManager, changes: Mapping[tuple[str, str], Any]) -> None:
+        calls.append(dict(changes))
+        reload_plugins(self, changes)
+
+    monkeypatch.setattr(PluginManager, 'reload_plugins', record)
+    load_plugin_modules(_config({_FIRST: {'configured': {'value': 1}}, _SECOND: {'plain': False}}), manager)
+    plain = manager._plugins[(_FIRST, 'plain')]
+
+    reload_plugin_modules(
+        _config({_FIRST: {'configured': {'value': 1}}, _SECOND: {'plain': False}}),
+        _config({_FIRST: {'configured': {'value': 2}}, _SECOND: {'plain': True}}),
+        manager,
+    )
+
+    assert calls == [{(_FIRST, 'configured'): {'value': 2}, (_SECOND, 'plain'): None}]
+    assert _loaded(manager)[(_FIRST, 'configured')] == _Options(value=2)
+    assert manager._plugins[(_FIRST, 'plain')] is plain
+    assert _states(manager) == {
+        (_FIRST, 'configured'): PluginState.LOADED,
+        (_FIRST, 'plain'): PluginState.UNLOADED,
+        (_SECOND, 'configured'): PluginState.UNLOADED,
+        (_SECOND, 'plain'): PluginState.LOADED,
+    }
+
+
+def test_reload_nothing_changed(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading with an unchanged configuration MUST NOT change any plugins.'''
+    monkeypatch.setattr(PluginManager, 'reload_plugins', lambda self, changes: pytest.fail('must not be called'))
+    settings = {_FIRST: {'configured': {'value': 1}, 'plain': False}, _SECOND: False}
+
+    _reload(manager, settings, settings)
+
+    assert _states(manager) == {(_FIRST, 'configured'): PluginState.UNLOADED}
+
+
+def test_reload_disable_module(manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''A module disabled by the new configuration MUST be unloaded and disabled, and plugins requiring it MUST be warned about.'''
+    with pytest.MonkeyPatch.context() as mp:
+        _install(mp, _SECOND, {'dependent': _DependentPlugin, 'plain': _PlainPlugin})
+        _reload(manager, {_FIRST: True, _SECOND: True}, {_FIRST: False, _SECOND: True})
+
+    assert [i.module for i in manager.modules()] == [_SECOND]
+    assert _states(manager)[(_SECOND, 'dependent')] is PluginState.BLOCKED
+    assert f'Disabling {_FIRST}, which is required by plugins that will be blocked: {_SECOND}:dependent' in caplog.text
+
+    with pytest.raises(PluginException, match='is disabled'):
+        manager.load_plugin_module(_FIRST)
+
+
+def test_reload_disable_unloaded_module(manager: PluginManager) -> None:
+    '''A module disabled by the new configuration that is not loaded MUST still be disabled.'''
+    reload_plugin_modules(_config({_FIRST: True}), _config({_FIRST: False}), manager)
+
+    with pytest.raises(PluginException, match='is disabled'):
+        manager.load_plugin_module(_FIRST)
+
+
+def test_reload_enable_module(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Modules that are disabled by the old configuration, newly listed, or newly advertised MUST be loaded with their configuration.'''
+    _reload(manager, {_FIRST: False}, {_FIRST: {'configured': {'value': 4}}, _SECOND: True})
+
+    assert [i.module for i in manager.modules()] == [_FIRST, _SECOND]
+    assert _loaded(manager)[(_FIRST, 'configured')] == _Options(value=4)
+
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
+    reload_plugin_modules(_config({_FIRST: True, _SECOND: True}), _config({_FIRST: True, _SECOND: True}), manager)
+
+    assert [i.module for i in manager.modules()] == [_FIRST, _SECOND, _DISCOVERED]
+
+
+def test_reload_unblocks(manager: PluginManager) -> None:
+    '''Enabling a module again MUST unblock the plugins requiring it.'''
+    with pytest.MonkeyPatch.context() as mp:
+        _install(mp, _SECOND, {'dependent': _DependentPlugin})
+        _reload(manager, {_FIRST: True, _SECOND: True}, {_FIRST: False, _SECOND: True})
+        reload_plugin_modules(_config({_FIRST: False, _SECOND: True}), _config({_FIRST: True, _SECOND: True}), manager)
+
+    assert _states(manager)[(_SECOND, 'dependent')] is PluginState.UNLOADED
+
+
+def test_reload_disable_plugin(manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Plugins disabled by the new configuration MUST be unloaded, and plugins requiring them MUST be warned about.'''
+    with pytest.MonkeyPatch.context() as mp:
+        _install(mp, _SECOND, {'dependent': _DependentPlugin})
+        _reload(manager, {_FIRST: True, _SECOND: True}, {_FIRST: {'plain': False, 'configured': None}, _SECOND: True})
+
+    assert _states(manager) == {
+        (_FIRST, 'configured'): PluginState.REMOVED,
+        (_FIRST, 'plain'): PluginState.REMOVED,
+        (_SECOND, 'dependent'): PluginState.BLOCKED,
+    }
+    assert f'Disabling {_FIRST}:plain, which is required by plugins that will be blocked: {_SECOND}:dependent' in caplog.text
+    assert f'Disabling {_FIRST}:configured' not in caplog.text
+
+
+def test_reload_unknown_plugin(manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Disabling a plugin that the module does not provide MUST only be warned about.'''
+    _reload(manager, {_FIRST: True}, {_FIRST: {'missing': False}})
+
+    assert f'Failed to unload plugin missing from {_FIRST}: ' in caplog.text
+
+
+def test_reload_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''A listed module that cannot be loaded MUST raise ConfigError, and an advertised one MUST only be warned about.'''
+    with pytest.raises(ConfigError, match='Failed to load plugin module _frit_test_missing_module: '):
+        reload_plugin_modules(_config({}), _config({'_frit_test_missing_module': True}), manager)
+
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ('_frit_test_missing_module',))
+    reload_plugin_modules(_config({}), _config({}), manager)
+
+    assert 'Failed to load advertised plugin module _frit_test_missing_module: ' in caplog.text
+
+
+def test_reload_plugin_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''A listed plugin that cannot be reloaded MUST raise ConfigError, and one of an advertised module MUST only be warned about.'''
+    with pytest.raises(ConfigError, match='Failed to reload plugins: '):
+        _reload(manager, {_FIRST: True}, {_FIRST: {'configured': {'unknown': 1}}})
+
+    def fail(self: PluginManager, changes: Mapping[tuple[str, str], Any]) -> None:
+        raise PluginException('Failed to reload plugins: broken')
+
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
+    monkeypatch.setattr(PluginManager, 'reload_plugins', fail)
+    load_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), manager)
+    reload_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), _config({}), manager)
+
+    assert 'Failed to reload plugins: broken' in caplog.text
+
+
+def test_reload_default_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Changes MUST be applied to PLUGIN_MANAGER when no manager is given.'''
+    monkeypatch.setattr(plugins_module, 'PLUGIN_MANAGER', manager)
+
+    reload_plugin_modules(_config({}), _config({_FIRST: True}))
+
+    assert [i.module for i in manager.modules()] == [_FIRST]
