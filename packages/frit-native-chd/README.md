@@ -7,6 +7,11 @@ Indexing Tool) fast decompression of MAME CHD (Compressed Hunks of Data) files t
 It is an optional accelerator for [`frit-core`](https://pypi.org/project/frit-core/), installed through the
 `frit-core[libchdr]` extra. The API is tailored to FRIT and is not a general purpose libchdr binding.
 
+Besides decompressing single hunks, it decompresses batches of hunks on several threads at once, each with a libchdr
+handle of its own, and provides native versions of the parts of reading CHDs that FRIT otherwise does in Python:
+decoding the compressed hunk maps of version 5 CHDs, computing the CRC-16 of hunks, and extracting sector data from
+CD frames.
+
 It requires Python 3.15 or newer.
 
 ## Building

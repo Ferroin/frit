@@ -9,11 +9,15 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+lazy import struct
+
+lazy from binascii import crc_hqx
 lazy from hashlib import sha1
+lazy from typing import cast
 
 import pytest
 
-lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader
+lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, extract_frames
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -288,3 +292,219 @@ def test_reentrant_use(chd_data: Callable[[str], Path]) -> None:
 
         parent_source.attempt = None
         assert sha1(logical(child)).hexdigest() == CHILD_SHA1
+
+
+@pytest.mark.parametrize('name', ('dvd-flac', 'dvd-zlib', 'raw-cdlz', 'cd-cdzs'))
+@pytest.mark.parametrize('threads', (1, 3, 64))
+def test_read_hunks(name: str, threads: int, chd_data: Callable[[str], Path]) -> None:
+    '''Batch reads MUST return the same hunks as single reads, in the order requested, with any number of threads.'''
+    with ChdReader(chd_data(name)) as reader:
+        expected = [reader.read_hunk(i) for i in range(reader.hunk_count)]
+        order = [*range(reader.hunk_count - 1, -1, -2), 0, 0]
+
+        assert reader.read_hunks(range(reader.hunk_count), threads=threads) == expected
+        assert reader.read_hunks(order, threads=threads) == [expected[i] for i in order]
+        assert reader.read_hunks([], threads=threads) == []
+        assert reader.read_hunk(1) == expected[1]
+
+
+def test_read_hunks_checksums(chd_data: Callable[[str], Path]) -> None:
+    '''Hunks that do not match their expected CRC-16 MUST be returned as None.'''
+    with ChdReader(chd_data('dvd-zlib')) as reader:
+        expected = [reader.read_hunk(i) for i in range(4)]
+        checksums: list[int | None] = [crc_hqx(data, 0xffff) for data in expected]
+        checksums[1] = None
+        checksums[2] = crc_hqx(expected[2], 0xffff) ^ 1
+
+        assert reader.read_hunks(range(4), checksums=checksums, threads=2) == [expected[0], expected[1], None, expected[3]]
+
+
+def test_read_hunks_corrupt(chd_data: Callable[[str], Path]) -> None:
+    '''Hunks that libchdr cannot decode MUST be returned as None, without affecting the others.'''
+    data = bytearray(chd_data('dvd-zlib').read_bytes())
+    # Compressed hunk data directly follows the 124-byte header of a version 5 CHD.
+    data[0x80:0x90] = bytes(0x10)
+
+    with ChdReader(chd_data('dvd-zlib')) as reference:
+        expected = [reference.read_hunk(i) for i in range(reference.hunk_count)]
+
+    with ChdReader(BytesIO(bytes(data))) as reader:
+        results = reader.read_hunks(range(reader.hunk_count), threads=4)
+
+    assert None in results
+    assert all(result is None or result == expected[i] for i, result in enumerate(results))
+
+
+def test_read_hunks_parent(chd_data: Callable[[str], Path]) -> None:
+    '''Batch reads MUST read hunks stored in a parent through private handles of the parent on every thread.'''
+    with ChdReader(chd_data('dvd-parent')) as parent, ChdReader(chd_data('dvd-child'), parent=parent) as child:
+        data = b''.join(hunk or b'' for hunk in child.read_hunks(range(child.hunk_count), threads=4))
+        assert len(data) == child.hunk_count * child.hunk_bytes
+        assert sha1(data[:child.logical_bytes]).hexdigest() == CHILD_SHA1
+        assert sha1(logical(parent)).hexdigest() == DVD_SHA1
+
+
+def test_read_hunks_invalid(chd_data: Callable[[str], Path]) -> None:
+    '''Invalid batch reads MUST be rejected before any hunk is read.'''
+    reader = ChdReader(chd_data('dvd-zlib'))
+
+    for indices in ([0, -1], [reader.hunk_count]):
+        with pytest.raises(IndexError):
+            reader.read_hunks(indices)
+
+    with pytest.raises(TypeError):
+        reader.read_hunks(cast('list[int]', [1.0]))
+
+    with pytest.raises(ValueError, match='at least one'):
+        reader.read_hunks([0], threads=0)
+
+    with pytest.raises(ValueError, match='one checksum'):
+        reader.read_hunks([0, 1], checksums=[None])
+
+    with pytest.raises(ValueError, match='out of range'):
+        reader.read_hunks([0], checksums=[0x1_0000])
+
+    reader.read_hunks([0, 1], threads=2)
+    reader.close()
+
+    with pytest.raises(ValueError, match='closed CHD'):
+        reader.read_hunks([0])
+
+
+@pytest.mark.parametrize('threads', (1, 4))
+def test_read_hunks_source_failure(chd_data: Callable[[str], Path], threads: int) -> None:
+    '''Exceptions raised by the source on any thread MUST propagate from batch reads, which MUST keep working afterwards.'''
+    source = FailingSource(chd_data('dvd-zlib').read_bytes())
+
+    with ChdReader(source) as reader:
+        expected = [reader.read_hunk(i) for i in range(reader.hunk_count)]
+        source.fail_read = True
+
+        with pytest.raises(LookupError, match='simulated read failure'):
+            reader.read_hunks(range(reader.hunk_count), threads=threads)
+
+        source.fail_read = False
+        assert reader.read_hunks(range(reader.hunk_count), threads=threads) == expected
+
+
+def test_read_hunks_reentrant_use(chd_data: Callable[[str], Path]) -> None:
+    '''Using a reader while a batch read on it is in progress MUST raise instead of corrupting its state.'''
+    source = FailingSource(chd_data('dvd-zlib').read_bytes())
+
+    with ChdReader(source) as reader:
+        source.attempt = lambda: reader.read_hunks([0])
+
+        with pytest.raises(RuntimeError, match='already in use'):
+            reader.read_hunks(range(4), threads=2)
+
+        source.attempt = None
+        assert len(reader.read_hunks(range(4), threads=2)) == 4
+
+
+@pytest.mark.parametrize('data', (b'', b'123456789', bytes(range(256)) * 17, bytearray(b'abc'), memoryview(b'abcdef')[1:4]))
+def test_crc16(data: bytes) -> None:
+    '''The CRC-16 of hunks MUST be the CRC-16/CCITT-FALSE used by CHD files.'''
+    assert crc16(data) == crc_hqx(data, 0xffff)
+
+
+def test_crc16_check_value() -> None:
+    '''The CRC-16/CCITT-FALSE check value MUST be produced for the standard check input.'''
+    assert crc16(b'123456789') == 0x29b1
+
+
+def test_extract_frames() -> None:
+    '''The given part of every frame MUST be extracted, and layouts that do not fit the data MUST be rejected.'''
+    data = bytes(range(12))
+
+    assert extract_frames(data, 4, 1, 2) == bytes((1, 2, 5, 6, 9, 10))
+    assert extract_frames(bytearray(data), 6, 0, 6) == data
+    assert extract_frames(data, 3, 2, 0) == b''
+    assert extract_frames(b'', 4, 0, 4) == b''
+
+    for frame_size, offset, size in ((0, 0, 0), (4, -1, 1), (4, 0, -1), (4, 3, 2)):
+        with pytest.raises(ValueError, match='frame layout'):
+            extract_frames(data, frame_size, offset, size)
+
+    with pytest.raises(ValueError, match='whole frames'):
+        extract_frames(data, 5, 0, 1)
+
+
+def read_map(path: Path) -> tuple[bytes, int, int, int, int]:
+    '''Return the compressed map of a version 5 CHD, its number of hunks, hunk size, unit size, and number of codecs.'''
+    data = path.read_bytes()
+    # The header layout is given in MAME's src/lib/util/chd.h.
+    compressors = struct.unpack_from('>4s4s4s4s', data, 0x10)
+    logical_bytes, map_offset, _meta, hunk_bytes, unit_bytes = struct.unpack_from('>QQQII', data, 0x20)
+    (length,) = struct.unpack_from('>I', data, map_offset)
+    codecs = sum(map(any, compressors))
+    return data[map_offset:map_offset + 0x10 + length], -(-logical_bytes // hunk_bytes), hunk_bytes, unit_bytes, codecs
+
+
+@pytest.mark.parametrize('name', ('cd', 'dvd-flac', 'dvd-huff', 'dvd-lzma', 'dvd-zlib', 'dvd-zstd', 'raw-cdzl'))
+def test_decode_map_v5(name: str, chd_data: Callable[[str], Path]) -> None:
+    '''Decoded maps MUST describe every hunk as libchdr reads it.'''
+    decoded = decode_map_v5(*read_map(chd_data(name)))
+    assert decoded is not None
+    types, lengths, offsets, crcs = decoded
+    data = chd_data(name).read_bytes()
+
+    with ChdReader(chd_data(name)) as reader:
+        assert len(types) == len(lengths) == len(offsets) == len(crcs) == reader.hunk_count
+
+        for index in range(reader.hunk_count):
+            hunk = reader.read_hunk(index)
+
+            if types[index] == 5:
+                assert hunk == reader.read_hunk(offsets[index])
+            elif types[index] == 4:
+                assert hunk == data[offsets[index]:offsets[index] + lengths[index]]
+                assert crcs[index] == crc_hqx(hunk, 0xffff)
+            else:
+                assert types[index] < 4
+                assert 0 < lengths[index] and offsets[index] + lengths[index] <= len(data)
+                assert crcs[index] == crc_hqx(hunk, 0xffff)
+
+
+def test_decode_map_v5_parent(chd_data: Callable[[str], Path]) -> None:
+    '''References to the parent MUST give the offset of their data in the parent in units.'''
+    decoded = decode_map_v5(*read_map(chd_data('dvd-child')))
+    assert decoded is not None
+    types, _lengths, offsets, _crcs = decoded
+
+    with ChdReader(chd_data('dvd-parent')) as parent, ChdReader(chd_data('dvd-child'), parent=parent) as child:
+        parent_data = logical(parent)
+        references = [index for index in range(child.hunk_count) if types[index] == 6]
+        assert references
+
+        for index in references:
+            start = offsets[index] * child.unit_bytes
+            assert child.read_hunk(index) == parent_data[start:start + child.hunk_bytes]
+
+
+def test_decode_map_v5_invalid(chd_data: Callable[[str], Path]) -> None:
+    '''Invalid maps and layouts MUST be rejected, and maps MAME could not hold in memory MUST be left to the caller.'''
+    data, hunks, hunk_bytes, unit_bytes, codecs = read_map(chd_data('dvd-zlib'))
+
+    for layout in ((-1, hunk_bytes, unit_bytes, codecs), (hunks, 0, unit_bytes, codecs), (hunks, hunk_bytes, 0, codecs),
+                   (hunks, hunk_bytes, 0x300, codecs), (hunks, hunk_bytes, unit_bytes, -1)):
+        with pytest.raises(ValueError, match='layout'):
+            decode_map_v5(data, *layout)
+
+    with pytest.raises(ValueError, match='Truncated'):
+        decode_map_v5(data[:0xf], hunks, hunk_bytes, unit_bytes, codecs)
+
+    with pytest.raises(ValueError, match='undefined codec'):
+        decode_map_v5(data, hunks, hunk_bytes, unit_bytes, 0)
+
+    corrupt = bytearray(data)
+    corrupt[0xa] ^= 1
+    with pytest.raises(ValueError, match='Corrupt'):
+        decode_map_v5(bytes(corrupt), hunks, hunk_bytes, unit_bytes, codecs)
+
+    with pytest.raises(ValueError, match='Corrupt'):
+        decode_map_v5(data[:-1], hunks, hunk_bytes, unit_bytes, codecs)
+
+    for field in (0xc, 0xd, 0xe):
+        wide = bytearray(data)
+        wide[field] = 33
+        assert decode_map_v5(bytes(wide), hunks, hunk_bytes, unit_bytes, codecs) is None

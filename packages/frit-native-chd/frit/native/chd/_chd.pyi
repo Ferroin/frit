@@ -3,6 +3,7 @@
 
 '''Type information for the frit.native.chd._chd extension module.'''
 
+from collections.abc import Buffer, Iterable
 from os import PathLike
 from types import TracebackType
 from typing import Final, Protocol, Self, final
@@ -15,6 +16,12 @@ CODECS: Final[frozenset[str]]
 LIBCHDR_VERSION: Final[str]
 
 class ChdError(OSError): ...
+
+def crc16(data: Buffer, /) -> int: ...
+def decode_map_v5(
+    data: Buffer, hunk_count: int, hunk_bytes: int, unit_bytes: int, codec_count: int, /,
+) -> tuple[memoryview[int], memoryview[int], memoryview[int], memoryview[int]] | None: ...
+def extract_frames(data: Buffer, frame_size: int, offset: int, size: int, /) -> bytes: ...
 
 @final
 class ChdReader:
@@ -41,4 +48,7 @@ class ChdReader:
     @property
     def unit_bytes(self: Self) -> int: ...
     def read_hunk(self: Self, index: int, /) -> bytes: ...
+    def read_hunks(
+        self: Self, indices: Iterable[int], /, *, checksums: Iterable[int | None] | None = None, threads: int = 1,
+    ) -> list[bytes | None]: ...
     def close(self: Self) -> None: ...
