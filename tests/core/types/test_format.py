@@ -191,40 +191,155 @@ def test_undetectable_is_worst_match() -> None:
 
 
 class _DuplicateFormat(
-    _FirstFormat, meta=_FormatMeta, name='Duplicate', id='compound-test-first', file_extensions=frozenset({'.test'}),
+    _FirstFormat, meta=_FormatMeta, name='Duplicate', id='compound-test-first', file_extensions=frozenset({'.test'}), priority=50,
 ):
     __slots__ = ()
 
 
+class _LowFormat(
+    _FirstFormat, meta=_FormatMeta, name='Low', id='compound-test-first', file_extensions=frozenset({'.test'}), priority=200,
+):
+    __slots__ = ()
+
+
+class _SamePriorityFormat(
+    _FirstFormat, meta=_FormatMeta, name='Same Priority', id='compound-test-first', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+def _info(caplog: pytest.LogCaptureFixture) -> list[str]:
+    '''Return the INFO messages logged by frit.core.types.format.'''
+    return [r.getMessage() for r in caplog.records if r.name == 'frit.core.types.format' and r.levelno == logging.INFO]
+
+
+_FIRST: Final = f'compound-test-first ({__name__}._FirstFormat)'
+_DUPLICATE: Final = f'compound-test-first ({__name__}._DuplicateFormat)'
+_LOW: Final = f'compound-test-first ({__name__}._LowFormat)'
+
+
 @pytest.mark.parametrize('lite', (False, True))
-def test_duplicate_format_warning(lite: bool) -> None:
-    '''Duplicate format IDs MUST be reported with the names of both formats, and the new format MUST win.'''
+@pytest.mark.parametrize('reverse', (False, True))
+def test_shadowing_by_priority(caplog: pytest.LogCaptureFixture, lite: bool, reverse: bool) -> None:
+    '''The format with the highest priority MUST be active whatever the registration order, and the shadowing MUST be logged.'''
+    caplog.set_level(logging.INFO)
     registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
-    registry.register(_FirstFormat)
-    registry.register(_FirstFormat)
+    order = (_DuplicateFormat, _FirstFormat) if reverse else (_FirstFormat, _DuplicateFormat)
 
-    with pytest.warns(RuntimeWarning) as caught:
-        registry.register(_DuplicateFormat)
+    for fmt in order:
+        registry.register(fmt)
 
-    assert str(caught[0].message) == (
-        f'Duplicate format ID compound-test-first: {__name__}._DuplicateFormat and {__name__}._FirstFormat'
-    )
     assert registry['compound-test-first'] is _DuplicateFormat
+    assert tuple(registry.formats.values()) == (_DuplicateFormat,)
+    assert _info(caplog) == [
+        f'Format {_FIRST} is shadowed by higher-priority format {_DUPLICATE}' if reverse
+        else f'Format {_FIRST} is now shadowed by higher-priority format {_DUPLICATE}',
+    ]
 
 
-def test_duplicate_compound_format_warning() -> None:
-    '''Replacing a compound format with a format class MUST warn rather than raise KeyError.'''
+def test_shadowing_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+    '''A format that is already shadowed MUST NOT be reported again when a third format shadows the active one.'''
+    caplog.set_level(logging.INFO)
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_LowFormat)
+    registry.register(_FirstFormat)
+    registry.register(_DuplicateFormat)
+
+    assert _info(caplog) == [
+        f'Format {_LOW} is now shadowed by higher-priority format {_FIRST}',
+        f'Format {_FIRST} is now shadowed by higher-priority format {_DUPLICATE}',
+    ]
+
+    caplog.clear()
+    registry.register(_FirstFormat, owner=object())
+    registry.unregister(_DuplicateFormat)
+
+    assert _info(caplog) == []
+    assert registry['compound-test-first'] is _FirstFormat
+
+
+def test_shadowing_below_active(caplog: pytest.LogCaptureFixture) -> None:
+    '''A format registered below the active one MUST only be reported itself.'''
+    caplog.set_level(logging.INFO)
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_DuplicateFormat)
+    registry.register(_LowFormat)
+    registry.register(_FirstFormat)
+
+    assert _info(caplog) == [
+        f'Format {_LOW} is shadowed by higher-priority format {_DUPLICATE}',
+        f'Format {_FIRST} is shadowed by higher-priority format {_DUPLICATE}',
+    ]
+
+
+def test_same_priority_conflict() -> None:
+    '''Formats claiming the same ID with the same priority MUST conflict, even when the existing one is shadowed.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_FirstFormat)
+
+    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 100'):
+        registry.register(_SamePriorityFormat)
+
+    registry.register(_DuplicateFormat)
+
+    with pytest.raises(FormatConflict):
+        registry.register(_SamePriorityFormat)
+
+    assert registry.registrations(None) == ('compound-test-first', 'compound-test-first')
+
+
+def test_compound_shadowing() -> None:
+    '''Compound formats and format classes claiming the same ID MUST be resolved by priority.'''
     registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
     compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
-        meta=_FormatMeta, name='Compound', id='compound-test-first', formats=(_SecondFormat,),
+        meta=_FormatMeta, name='Compound', id='compound-test-first', formats=(_SecondFormat,), priority=50,
     )
     registry.register(compound)
+    registry.register(_FirstFormat)
 
-    with pytest.warns(RuntimeWarning) as caught:
-        registry.register(_FirstFormat)
+    assert registry['compound-test-first'] is compound
+    assert 'compound-test-first' not in registry.formats
 
-    assert str(caught[0].message) == f"Duplicate format ID compound-test-first: {__name__}._FirstFormat and compound format 'Compound'"
+    registry.unregister(compound)
+
     assert registry['compound-test-first'] is _FirstFormat
+    assert 'compound-test-first' not in registry.compound
+
+
+@pytest.mark.parametrize('first, second, required', (
+    pytest.param(_FirstFormat, _DuplicateFormat, (True, False), id='over-required'),
+    pytest.param(_FirstFormat, _LowFormat, (True, False), id='under-required'),
+    pytest.param(_FirstFormat, _DuplicateFormat, (False, True), id='required-over'),
+))
+def test_required_cannot_be_shadowed(first: type[_FirstFormat], second: type[_FirstFormat], required: tuple[bool, bool]) -> None:
+    '''A required format MUST NOT share its ID with any other format, whatever their priorities.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(first, required=required[0])
+
+    with pytest.raises(FormatConflict, match='required formats cannot be shadowed'):
+        registry.register(second, required=required[1])
+
+    assert registry['compound-test-first'] is first
+
+
+def test_required_upgrade_conflict() -> None:
+    '''Registering a shadowing or shadowed format again as required MUST conflict.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_DuplicateFormat)
+
+    with pytest.raises(FormatConflict):
+        registry.register(_FirstFormat, required=True)
+
+    assert registry._required == set()
+
+    registry.unregister(_DuplicateFormat)
+    registry.register(_FirstFormat, required=True)
+
+    assert registry._required == {'compound-test-first'}
+
+    with pytest.raises(FormatConflict):
+        registry.unregister(_FirstFormat)
 
 
 class _CountingFormat(
@@ -657,9 +772,7 @@ def test_unregister_restores_shadowed() -> None:
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     owner = object()
     registry.register(_FirstFormat)
-
-    with pytest.warns(RuntimeWarning):
-        registry.register(_DuplicateFormat, owner=owner)
+    registry.register(_DuplicateFormat, owner=owner)
 
     assert registry['compound-test-first'] is _DuplicateFormat
 
@@ -739,32 +852,60 @@ def test_registry_empty_warning_repeats(caplog: pytest.LogCaptureFixture) -> Non
 
 class _AliasClashFormat(
     _FirstFormat, meta=_FormatMeta, name='Alias Clash', id='compound-test-clash', aliases=frozenset({'aliased'}),
-    file_extensions=frozenset({'.test'}),
+    file_extensions=frozenset({'.test'}), priority=50,
 ):
     __slots__ = ()
 
 
-def test_alias_shadowing() -> None:
-    '''An alias claimed by several formats MUST resolve to the active claim, and removing a shadowed claim MUST NOT change anything.'''
+class _IDClashFormat(
+    _FirstFormat, meta=_FormatMeta, name='ID Clash', id='aliased', file_extensions=frozenset({'.test'}), priority=200,
+):
+    __slots__ = ()
+
+
+def test_alias_shadowing(caplog: pytest.LogCaptureFixture) -> None:
+    '''Aliases MUST be resolved by priority like IDs, and removing a shadowed claim MUST NOT change anything.'''
+    caplog.set_level(logging.INFO)
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     registry.register(_AliasedFormat)
     registry.register(_AliasClashFormat)
+    registry.register(_IDClashFormat)
 
     assert registry['aliased'] is _AliasClashFormat
     assert registry['compound-test-aliased'] is _AliasedFormat
+    assert registry.aliases == {'aliased': 'compound-test-clash'}
+    assert _info(caplog) == [
+        f'Format alias aliased of compound-test-aliased ({__name__}._AliasedFormat) is now shadowed by higher-priority format '
+        f'compound-test-clash ({__name__}._AliasClashFormat)',
+        f'Format aliased ({__name__}._IDClashFormat) is shadowed by higher-priority format compound-test-clash ({__name__}._AliasClashFormat)',
+    ]
 
-    registry.register(_FirstFormat)
-
-    with pytest.warns(RuntimeWarning):
-        registry.register(_DuplicateFormat)
-
-    generation = registry.generation
-    registry.unregister(_FirstFormat)
-
-    assert registry.generation == generation
-    assert registry['compound-test-first'] is _DuplicateFormat
-
+    caplog.clear()
     registry.unregister(_AliasClashFormat)
+    generation = registry.generation
+    registry.unregister(_IDClashFormat)
 
     assert registry['aliased'] is _AliasedFormat
-    assert registry.generation > generation
+    assert registry.generation == generation
+    assert _info(caplog) == []
+
+    registry.register(_AliasClashFormat)
+
+    assert _info(caplog) == [
+        f'Format alias aliased of compound-test-aliased ({__name__}._AliasedFormat) is now shadowed by higher-priority format '
+        f'compound-test-clash ({__name__}._AliasClashFormat)',
+    ]
+
+
+def test_alias_shadowed_on_registration(caplog: pytest.LogCaptureFixture) -> None:
+    '''An alias of a newly registered format that is claimed by a higher-priority format MUST be reported.'''
+    caplog.set_level(logging.INFO)
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_AliasClashFormat)
+    registry.register(_AliasedFormat)
+
+    assert registry['aliased'] is _AliasClashFormat
+    assert _info(caplog) == [
+        f'Format alias aliased of compound-test-aliased ({__name__}._AliasedFormat) is shadowed by higher-priority format '
+        f'compound-test-clash ({__name__}._AliasClashFormat)',
+    ]
