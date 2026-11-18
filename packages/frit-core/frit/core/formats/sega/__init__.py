@@ -5,10 +5,11 @@
 
 from typing import TYPE_CHECKING
 
-from .dreamcast import DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc
-from .mcd import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
+from .dreamcast import (DREAMCAST, MIL_CD, MILCDCCD, MILCDCHD, MILCDCUE, MILCDISO, MILCDMDS,
+                        DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
+from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
-from .saturn import SATURN, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
+from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS
 from .sg1k import SG1000
 from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
@@ -28,11 +29,15 @@ __all__: Final = (
     'MEGA_CD',
     'MILCDCHD',
     'MILCDCUE',
+    'MILCDCCD',
+    'MILCDMDS',
     'MILCDDisc',
     'MILCDISO',
     'MIL_CD',
     'MegaCDCHD',
     'MegaCDCUE',
+    'MegaCDCCD',
+    'MegaCDMDS',
     'MegaCDDisc',
     'MegaCDISO',
     'MegaDrive',
@@ -44,6 +49,8 @@ __all__: Final = (
     'SG1000',
     'SaturnCHD',
     'SaturnCUE',
+    'SaturnCCD',
+    'SaturnMDS',
     'SaturnDisc',
     'SaturnISO',
     'SMSHeader',

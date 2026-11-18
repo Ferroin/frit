@@ -9,7 +9,8 @@ from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, open
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical import (OPTICAL_MEDIA_TYPES, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso, load_mds)
 
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -139,12 +140,33 @@ class DVDVideoISO(
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
 
 
+class DVDVideoMDS(
+    _DVDVideoDisc,
+    meta=_OpticalROMMeta,
+    name='DVD Video Disc Image (MDS/MDF)',
+    id='media-dvd-video-mds',
+    file_extensions=frozenset({'.mds'}),
+    priority=PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_DVD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''DVD Video disc images in Alcohol 120% MDS/MDF format, loaded as DVDs by frit.core.rom.optical.load_mds().'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[DVDVideoMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file, dvd=True)
+
+
 DVD_VIDEO: Final = CompoundROMFormat(
     name='DVD Video Disc Image',
     id='media-dvd-video',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(DVDVideoCUE, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO),
+    formats=(DVDVideoCUE, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS),
 )
 
 
@@ -154,5 +176,6 @@ FORMATS: Final = (
     DVDVideoCHD,
     DVDVideoCHDCD,
     DVDVideoISO,
+    DVDVideoMDS,
     DVD_VIDEO,
 )

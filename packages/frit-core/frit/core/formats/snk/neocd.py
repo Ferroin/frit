@@ -11,11 +11,12 @@ from .._helpers._bootable_cd import BootableCD, BootableCDHash
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
-from ...rom.optical import LibRetroSerial, OpticalMedia, _OpticalROMMeta
+from ...rom.hash import RANotSupported
+from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 
 lazy from ...rom.base import ROMFSFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
-lazy from ...rom.optical import CDUserData, load_chd, load_cue
+lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,6 +89,50 @@ class NeoGeoCDCUE(
         return load_cue(file)
 
 
+class NeoGeoCDCCD(
+    NeoGeoCDDisc,
+    meta=_OpticalROMMeta,
+    name='SNK Neo Geo CD Disc Image (CloneCD)',
+    id='snk-neo-geo-cd-ccd',
+    file_extensions=frozenset({'.ccd'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''SNK Neo Geo CD disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[NeoGeoCDCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class NeoGeoCDMDS(
+    NeoGeoCDDisc,
+    meta=_OpticalROMMeta,
+    name='SNK Neo Geo CD Disc Image (MDS/MDF)',
+    id='snk-neo-geo-cd-mds',
+    file_extensions=frozenset({'.mds'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''SNK Neo Geo CD disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[NeoGeoCDMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class NeoGeoCDCHD(
     NeoGeoCDDisc,
     meta=_OpticalROMMeta,
@@ -112,7 +157,7 @@ DISC: Final = CompoundROMFormat(
     id='snk-neo-geo-cd',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(NeoGeoCDCUE, NeoGeoCDCHD),
+    formats=(NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD),
 )
 
-FORMATS: Final = (NeoGeoCDCUE, NeoGeoCDCHD, DISC)
+FORMATS: Final = (NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD, DISC)

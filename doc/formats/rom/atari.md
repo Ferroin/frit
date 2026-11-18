@@ -95,6 +95,30 @@ The 28-byte GEMDOS/DRI header is parsed and validated against the file size; fil
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
+### Atari Jaguar CD disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **File Extensions**: `.ccd`
+- **Format ID**: `atari-jaguar-cd-ccd`
+
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Atari Jaguar CD disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **File Extensions**: `.mds`
+- **Format ID**: `atari-jaguar-cd-mds`
+
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Atari Jaguar CD disc image in CHD format
 
 - **Supported**: Yes

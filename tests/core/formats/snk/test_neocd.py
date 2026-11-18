@@ -10,10 +10,11 @@ lazy import struct
 
 import pytest
 
-lazy from frit.core.formats.snk.neocd import NeoGeoCDCHD, NeoGeoCDCUE
+lazy from frit.core.formats.snk.neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
 lazy from tests.core.rom.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,3 +50,12 @@ def test_disc(tmp_path: Path, suffix: str, bootable: bool) -> None:
         assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
         with pytest.raises(InvalidFormat):
             fmt(path)
+
+
+def test_ccd_mds(tmp_path: Path) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    raw = build_track(Disc(files={'IPL.TXT': b'GAME.PRG,0,0\r\n', 'GAME.PRG': b'example program'}, mode=1, license=False))
+    (tmp_path / 'disc.bin').write_bytes(raw)
+    cue = tmp_path / 'disc.cue'
+    cue.write_text('FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    check_descriptor_formats(cue, NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS)

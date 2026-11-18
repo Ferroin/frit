@@ -31,12 +31,14 @@ from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RA
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
+lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS
 lazy from frit.core.formats.sony import PlayStationCUE, PlayStationISO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.cue import CUETrack
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -210,7 +212,7 @@ def test_registry_ids() -> None:
     for alias in ('sega-mega-cd-iso', 'sega-cd-iso', 'mcd-iso', 'scd-iso'):
         assert FORMAT_REGISTRY[alias] is MegaCDISO
 
-    assert MEGA_CD.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
+    assert MEGA_CD.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd', '.iso'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:
@@ -440,3 +442,8 @@ def test_parse_disc_id() -> None:
 
     with pytest.raises(ValueError, match='too short'):
         parse_disc_id(boot_sector()[:0x1ff])
+
+
+def test_ccd_mds(write_disc: DiscWriter) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    check_descriptor_formats(write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), MegaCDCUE, MegaCDCCD, MegaCDMDS)

@@ -26,9 +26,9 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.hash import DeferredHash
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia,
-                            OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_raw_mode1)
+from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_mds, load_raw_mode1)
 
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
@@ -408,6 +408,64 @@ class ThreeDOCUE(
         return load_cue(file)
 
 
+class ThreeDOCCD(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (CloneCD)',
+    id='3do-3do-ccd',
+    aliases=frozenset({
+        '3do-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''3DO disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class ThreeDOMDS(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (MDS/MDF)',
+    id='3do-3do-mds',
+    aliases=frozenset({
+        '3do-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''3DO disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class ThreeDOCHD(
     ThreeDODisc,
     meta=_OpticalROMMeta,
@@ -474,6 +532,8 @@ THREEDO: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         ThreeDOCUE,
+        ThreeDOCCD,
+        ThreeDOMDS,
         ThreeDOCHD,
         ThreeDOISO,
     ),
@@ -483,6 +543,8 @@ THREEDO: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     ThreeDOCUE,
+    ThreeDOCCD,
+    ThreeDOMDS,
     ThreeDOCHD,
     ThreeDOISO,
     THREEDO,

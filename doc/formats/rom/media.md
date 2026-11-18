@@ -63,6 +63,30 @@ layer estimation are the same as for BIN/CUE.
 
 Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 
+### Audio CD Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-audio-cd-ccd`
+
+Detection requires a valid CCD file whose tracks are all `AUDIO` tracks.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as having subcodes when its R-W channels hold data.
+
+### Audio CD Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-audio-cd-mds`
+
+Detection requires a valid MDS file whose tracks are all `AUDIO` tracks.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Audio CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -83,6 +107,32 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended Graphics (Mode 2) R-W
 subchannel packs.
+
+### CD+EG Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-cdeg-ccd`
+
+Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended Graphics (Mode 2) R-W
+subchannel packs.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as having subcodes when its R-W channels hold data.
+
+### CD+EG Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-cdeg-mds`
+
+Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended Graphics (Mode 2) R-W
+subchannel packs.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### CD+EG Disc Image (CHD)
 
@@ -106,6 +156,32 @@ containing Extended Graphics (Mode 2) packs.
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended Graphics (Mode 2) R-W
 subchannel packs.
 
+### CD+G Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-cdg-ccd`
+
+Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended Graphics (Mode 2) R-W
+subchannel packs.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as having subcodes when its R-W channels hold data.
+
+### CD+G Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-cdg-mds`
+
+Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended Graphics (Mode 2) R-W
+subchannel packs.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### CD+G Disc Image (CHD)
 
 - **Supported**: Yes
@@ -127,6 +203,32 @@ and no Extended Graphics (Mode 2) packs.
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one data track. If the data
 track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
+
+### Enhanced CD Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-enhanced-cd-ccd`
+
+Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one data track. If the data
+track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Enhanced CD Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-enhanced-cd-mds`
+
+Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one data track. If the data
+track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### Enhanced CD Disc Image (CHD)
 
@@ -150,6 +252,32 @@ the same as for BIN/CUE.
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `PHOTO_CD/INFO.PCD`, and whose remaining
 tracks (if any) are data or `AUDIO` tracks.
 
+### Photo CD Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-pcd-ccd`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `PHOTO_CD/INFO.PCD`, and whose remaining
+tracks (if any) are data or `AUDIO` tracks.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Photo CD Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-pcd-mds`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `PHOTO_CD/INFO.PCD`, and whose remaining
+tracks (if any) are data or `AUDIO` tracks.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Photo CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -171,6 +299,32 @@ Detection requires a CD-style CHD (`chdman createcd`) matching the same track an
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD` and `SVCD/ENTRIES.SVD`, and
 whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
+### Super Video CD Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-svcd-ccd`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD` and `SVCD/ENTRIES.SVD`, and
+whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Super Video CD Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-svcd-mds`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD` and `SVCD/ENTRIES.SVD`, and
+whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Super Video CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -191,6 +345,32 @@ Detection requires a CD-style CHD (`chdman createcd`) matching the same track an
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD` and `VCD/ENTRIES.VCD`, and
 whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+### Video CD Disc Image (CloneCD)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-vcd-ccd`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD` and `VCD/ENTRIES.VCD`, and
+whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Video CD Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-vcd-mds`
+
+Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD` and `VCD/ENTRIES.VCD`, and
+whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### Video CD Disc Image (CHD)
 
@@ -248,6 +428,19 @@ regions, size constraints, and layer estimation are the same as for BIN/CUE.
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem. Detection, parsed regions, size
 constraints, and layer estimation are the same as for BIN/CUE.
+
+### DVD Video Disc Image (MDS/MDF)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-dvd-video-mds`
+
+Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem. Detection, parsed regions, size
+constraints, and layer estimation are the same as for BIN/CUE.
+
+The MDS file must record a DVD-ROM or DVD-R medium. The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ## `media_sacd` plugin
 

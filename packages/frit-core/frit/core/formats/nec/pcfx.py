@@ -11,9 +11,10 @@ from .._helpers._bootable_cd import BootableCD, BootableCDHash
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
-from ...rom.optical import LibRetroSerial, OpticalMedia, _OpticalROMMeta
+from ...rom.hash import RANotSupported
+from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 
-lazy from ...rom.optical import CDUserData, load_chd, load_cue
+lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -83,6 +84,50 @@ class PCFXCUE(
         return load_cue(file)
 
 
+class PCFXCCD(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (CloneCD)',
+    id='nec-pc-fx-ccd',
+    file_extensions=frozenset({'.ccd'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''NEC PC-FX disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class PCFXMDS(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (MDS/MDF)',
+    id='nec-pc-fx-mds',
+    file_extensions=frozenset({'.mds'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''NEC PC-FX disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class PCFXCHD(
     PCFXDisc,
     meta=_OpticalROMMeta,
@@ -107,7 +152,7 @@ DISC: Final = CompoundROMFormat(
     id='nec-pc-fx',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(PCFXCUE, PCFXCHD),
+    formats=(PCFXCUE, PCFXCCD, PCFXMDS, PCFXCHD),
 )
 
-FORMATS: Final = (PCFXCUE, PCFXCHD, DISC)
+FORMATS: Final = (PCFXCUE, PCFXCCD, PCFXMDS, PCFXCHD, DISC)

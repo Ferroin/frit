@@ -20,6 +20,34 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
 boot executable are parsed.
 
+### Sony PlayStation disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `sony-playstation-1-ccd`
+
+Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
+pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
+boot executable are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Sony PlayStation disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `sony-playstation-1-mds`
+
+Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF file
+pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
+boot executable are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Sony PlayStation disc image in CHD format
 
 - **Supported**: Yes
@@ -69,6 +97,32 @@ boot metadata, and subsequent discs expose their data and filesystems in package
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must contain a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed.
+
+### Sony PlayStation 2 disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `sony-playstation-2-ccd`
+
+Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must contain a SYSTEM.CNF file
+whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Sony PlayStation 2 disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `sony-playstation-2-mds`
+
+Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must contain a SYSTEM.CNF file
+whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported. Images of DVD-ROMs are supported, with the layer count estimated from the size of track 1.
 
 ### Sony PlayStation 2 disc image in ISO format
 

@@ -131,12 +131,17 @@ can be found by following the link for that format in the tables below. Supporte
 |:--- |:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
+| [3DO Interactive Multiplayer disc image in CloneCD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✔ | ✔ |
-| [3DO Interactive Multiplayer disc image in ISO format](./UNSUPPORTED.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
+| [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✔ | ❌ |
+| [Atari Jaguar CD disc image in CloneCD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [Atari Jaguar CD disc image in MDS/MDF format](./rom/atari.md#atari-jaguar-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Audio CD Disc Image (BIN/CUE)](./rom/media.md#audio-cd-disc-image-bincue) | ✔ | ❌ |
 | [Audio CD Disc Image (CHD)](./rom/media.md#audio-cd-disc-image-chd) | ✔ | ❌ |
+| [Audio CD Disc Image (CloneCD)](./rom/media.md#audio-cd-disc-image-clonecd) | ✔ | ❌ |
+| [Audio CD Disc Image (MDS/MDF)](./rom/media.md#audio-cd-disc-image-mdsmdf) | ✔ | ❌ |
 | [Bandai Playdia disc image in BIN/CUE format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | — |
 | [Bandai Playdia disc image in CHD format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-chd-format) | ❌ | — |
 | [BD-Video Disc Image (BIN/CUE)](./rom/media.md#bd-video-disc-image-bincue) | ✔ | ❌ |
@@ -145,8 +150,12 @@ can be found by following the link for that format in the tables below. Supporte
 | [BD-Video Disc Image (ISO)](./rom/media.md#bd-video-disc-image-iso) | ✔ | ❌ |
 | [CD+EG Disc Image (BIN/CUE)](./rom/media.md#cdeg-disc-image-bincue) | ✔ | ❌ |
 | [CD+EG Disc Image (CHD)](./rom/media.md#cdeg-disc-image-chd) | ✔ | ❌ |
+| [CD+EG Disc Image (CloneCD)](./rom/media.md#cdeg-disc-image-clonecd) | ✔ | ❌ |
+| [CD+EG Disc Image (MDS/MDF)](./rom/media.md#cdeg-disc-image-mdsmdf) | ✔ | ❌ |
 | [CD+G Disc Image (BIN/CUE)](./rom/media.md#cdg-disc-image-bincue) | ✔ | ❌ |
 | [CD+G Disc Image (CHD)](./rom/media.md#cdg-disc-image-chd) | ✔ | ❌ |
+| [CD+G Disc Image (CloneCD)](./rom/media.md#cdg-disc-image-clonecd) | ✔ | ❌ |
+| [CD+G Disc Image (MDS/MDF)](./rom/media.md#cdg-disc-image-mdsmdf) | ✔ | ❌ |
 | [Commodore Amiga CD32 disc image in BIN/CUE format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-bincue-format) | ❌ | — |
 | [Commodore Amiga CD32 disc image in CHD format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-chd-format) | ❌ | — |
 | [Commodore Amiga CD32 disc image in ISO format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-iso-format) | ❌ | — |
@@ -157,13 +166,18 @@ can be found by following the link for that format in the tables below. Supporte
 | [DVD Video Disc Image (CD-style CHD)](./rom/media.md#dvd-video-disc-image-cd-style-chd) | ✔ | ❌ |
 | [DVD Video Disc Image (CHD)](./rom/media.md#dvd-video-disc-image-chd) | ✔ | ❌ |
 | [DVD Video Disc Image (ISO)](./rom/media.md#dvd-video-disc-image-iso) | ✔ | ❌ |
+| [DVD Video Disc Image (MDS/MDF)](./rom/media.md#dvd-video-disc-image-mdsmdf) | ✔ | ❌ |
 | [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✔ | ❌ |
 | [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✔ | ❌ |
+| [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✔ | ❌ |
+| [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ✔ | ❌ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | — |
 | [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | — |
 | [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | — |
 | [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✔ | ✔ |
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✔ | ✔ |
+| [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✔ | ❌ |
+| [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ✔ | ❌ |
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | — |
 | [Microsoft Xbox disc image in CCI format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
@@ -171,8 +185,12 @@ can be found by following the link for that format in the tables below. Supporte
 | [Microsoft Xbox disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✔ | ❌ |
+| [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✔ | ✔ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✔ | ❌ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✔ | ❌ |
@@ -183,28 +201,42 @@ can be found by following the link for that format in the tables below. Supporte
 | [Philips CD-i disc image in CHD format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-chd-format) | ❌ | — |
 | [Photo CD Disc Image (BIN/CUE)](./rom/media.md#photo-cd-disc-image-bincue) | ✔ | ❌ |
 | [Photo CD Disc Image (CHD)](./rom/media.md#photo-cd-disc-image-chd) | ✔ | ❌ |
+| [Photo CD Disc Image (CloneCD)](./rom/media.md#photo-cd-disc-image-clonecd) | ✔ | ❌ |
+| [Photo CD Disc Image (MDS/MDF)](./rom/media.md#photo-cd-disc-image-mdsmdf) | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-bincue-format) | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ✔ | ✔ |
+| [Sega CD / Mega CD disc images in CloneCD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-clonecd-format) | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✔ | ❌ |
+| [Sega CD / Mega CD disc images in MDS/MDF format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-mdsmdf-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in CHD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-chd-format) | ✔ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in CloneCD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in ISO format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-iso-format) | ✔ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in MDS/MDF format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sega Saturn disc image in CloneCD format](./rom/sega.md#sega-saturn-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✔ | ❌ |
+| [Sega Saturn disc image in MDS/MDF format](./rom/sega.md#sega-saturn-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✔ | ❌ |
 | [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in CloneCD format](./rom/sony.md#sony-playstation-2-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in MDS/MDF format](./rom/sony.md#sony-playstation-2-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ❌ |
+| [Sony PlayStation disc image in MDS/MDF format](./rom/sony.md#sony-playstation-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CD-style CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✔ | ✔ |
@@ -218,12 +250,16 @@ can be found by following the link for that format in the tables below. Supporte
 | [Super Audio CD Disc Image (ISO)](./rom/media.md#super-audio-cd-disc-image-iso) | ✔ | ❌ |
 | [Super Video CD Disc Image (BIN/CUE)](./rom/media.md#super-video-cd-disc-image-bincue) | ✔ | ❌ |
 | [Super Video CD Disc Image (CHD)](./rom/media.md#super-video-cd-disc-image-chd) | ✔ | ❌ |
+| [Super Video CD Disc Image (CloneCD)](./rom/media.md#super-video-cd-disc-image-clonecd) | ✔ | ❌ |
+| [Super Video CD Disc Image (MDS/MDF)](./rom/media.md#super-video-cd-disc-image-mdsmdf) | ✔ | ❌ |
 | [UMD Video Disc Image (BIN/CUE)](./rom/media.md#umd-video-disc-image-bincue) | ✔ | ❌ |
 | [UMD Video Disc Image (CD-style CHD)](./rom/media.md#umd-video-disc-image-cd-style-chd) | ✔ | ❌ |
 | [UMD Video Disc Image (CHD)](./rom/media.md#umd-video-disc-image-chd) | ✔ | ❌ |
 | [UMD Video Disc Image (ISO)](./rom/media.md#umd-video-disc-image-iso) | ✔ | ❌ |
 | [Video CD Disc Image (BIN/CUE)](./rom/media.md#video-cd-disc-image-bincue) | ✔ | ❌ |
 | [Video CD Disc Image (CHD)](./rom/media.md#video-cd-disc-image-chd) | ✔ | ❌ |
+| [Video CD Disc Image (CloneCD)](./rom/media.md#video-cd-disc-image-clonecd) | ✔ | ❌ |
+| [Video CD Disc Image (MDS/MDF)](./rom/media.md#video-cd-disc-image-mdsmdf) | ✔ | ❌ |
 
 ### Magnetic Disk Formats
 

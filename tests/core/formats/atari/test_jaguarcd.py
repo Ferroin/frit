@@ -13,10 +13,12 @@ lazy import pytest
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
+lazy from frit.core.formats.atari.jaguarcd import AtariJaguarCDCCD, AtariJaguarCDMDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -164,3 +166,9 @@ def test_jaguar_cd_invalid(tmp_path: Path) -> None:
 
     with pytest.raises(NotImplementedError), open_file(single_cue) as opened:
         AtariJaguarCDDisc._load(opened)
+
+
+def test_ccd_mds(tmp_path: Path) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    cue = _write_cue(tmp_path, 'jagcd', [('AUDIO', _audio_sector(0x11) * 2), ('AUDIO', _jaguar_data_track(2))])
+    check_descriptor_formats(cue, AtariJaguarCDCUE, AtariJaguarCDCCD, AtariJaguarCDMDS)

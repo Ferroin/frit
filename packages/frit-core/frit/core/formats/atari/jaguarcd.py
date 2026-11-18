@@ -10,7 +10,7 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMPart
 from ...rom.hash import RANotSupported
-from ...rom.optical import DiscSource, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue
+from ...rom.optical import DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds
 
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.chd.cd import CHDCD
@@ -176,6 +176,60 @@ class AtariJaguarCDCUE(
         return load_cue(file)
 
 
+class AtariJaguarCDCCD(
+    AtariJaguarCDDisc,
+    meta=_OpticalROMMeta,
+    name='Atari Jaguar CD Disc Image (CloneCD)',
+    id='atari-jaguar-cd-ccd',
+    aliases=frozenset({
+        'jaguar-cd-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Atari Jaguar CD disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[AtariJaguarCDCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class AtariJaguarCDMDS(
+    AtariJaguarCDDisc,
+    meta=_OpticalROMMeta,
+    name='Atari Jaguar CD Disc Image (MDS/MDF)',
+    id='atari-jaguar-cd-mds',
+    aliases=frozenset({
+        'jaguar-cd-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Atari Jaguar CD disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[AtariJaguarCDMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class AtariJaguarCDCHD(
     AtariJaguarCDDisc,
     meta=_OpticalROMMeta,
@@ -214,6 +268,8 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         AtariJaguarCDCUE,
+        AtariJaguarCDCCD,
+        AtariJaguarCDMDS,
         AtariJaguarCDCHD,
     ),
 )
@@ -222,6 +278,8 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     AtariJaguarCDCUE,
+    AtariJaguarCDCCD,
+    AtariJaguarCDMDS,
     AtariJaguarCDCHD,
     ATARI_JAGUAR_CD,
 )

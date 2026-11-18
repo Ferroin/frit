@@ -25,6 +25,30 @@ Detection requires a valid CUE sheet whose referenced files all exist and match 
 ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the CUE sheet places tracks in the
 high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise. Filename structure is parsed.
 
+### Generic CloneCD disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `unknown-ccd`
+
+Detection requires a valid CCD file and an IMG file next to it with the same name that holds every track it describes. Data tracks holding an
+ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs. The SUB file is not read. Filename structure is
+parsed.
+
+### Generic MDS/MDF disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `unknown-mds`
+
+Detection requires a valid MDS version 1 file whose tracks are each stored in the single data file it names, which must hold every track it
+describes. Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs, or as single or
+dual layer DVD-ROMs, estimated from the size of the image, when the MDS file records a DVD. Filename structure is parsed.
+
 ### Generic CHD disc images
 
 - **Supported**: Yes

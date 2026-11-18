@@ -29,12 +29,13 @@ from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, 
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sony.ps1 import (RAPlayStationHash, libretro_serial, parse_boot_path,
+lazy from frit.core.formats.sony.ps1 import (PlayStationCCD, PlayStationMDS, RAPlayStationHash, libretro_serial, parse_boot_path,
                                              parse_executable_header, parse_system_config, serial_from_executable)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -214,7 +215,7 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-iso', 'sony-psx-iso', 'sony-ps1-iso'):
         assert FORMAT_REGISTRY[alias] is PlayStationISO
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.chd', '.iso', '.pbp'})
+    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd', '.iso', '.pbp'})
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:
@@ -549,3 +550,19 @@ def test_match_opened_file(write_disc: DiscWriter) -> None:
 def test_base_load_not_implemented(write_disc: DiscWriter) -> None:
     with open_file(write_disc(_bootable())) as opened, pytest.raises(NotImplementedError):
         PlayStationDisc._load(opened)
+
+
+def test_ccd_mds(write_disc: DiscWriter) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.
+
+       DuckStation, which is approved for hardcore mode, reads both formats, so they have the same RetroAchievements
+       hash.'''
+    cue = write_disc(_bootable(audio=(b'\x01' * RAW_SECTOR * 2,)))
+    check_descriptor_formats(cue, PlayStationCUE, PlayStationCCD, PlayStationMDS, ra_hash=True)
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize('name', REAL_DISCS)
+def test_real_disc_ccd_mds(name: str, real_disc: Callable[[str, str], Path]) -> None:
+    '''Real discs converted to CloneCD and MDS/MDF images have the RetroAchievements hash of the BIN/CUE image.'''
+    check_descriptor_formats(real_disc(name, 'cue'), PlayStationCUE, PlayStationCCD, PlayStationMDS, ra_hash=True)

@@ -34,8 +34,9 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.hash import DeferredHash
-from ...rom.optical import CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue
+from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_mds)
 
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
@@ -397,6 +398,80 @@ class CDROM2CUE(
         return load_cue(file)
 
 
+class CDROM2CCD(
+    CDROM2Disc,
+    meta=_OpticalROMMeta,
+    name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (CloneCD)',
+    id='nec-pc-engine-cd-ccd',
+    aliases=frozenset({
+        'nec-cd-rom2-ccd',
+        'nec-super-cd-rom2-ccd',
+        'nec-turbografx-cd-ccd',
+        'cd-rom2-ccd',
+        'pc-engine-cd-ccd',
+        'pce-cd-ccd',
+        'super-cd-rom2-ccd',
+        'tg-cd-ccd',
+        'turbografx-cd-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD-ROM² disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[CDROM2CCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class CDROM2MDS(
+    CDROM2Disc,
+    meta=_OpticalROMMeta,
+    name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (MDS/MDF)',
+    id='nec-pc-engine-cd-mds',
+    aliases=frozenset({
+        'nec-cd-rom2-mds',
+        'nec-super-cd-rom2-mds',
+        'nec-turbografx-cd-mds',
+        'cd-rom2-mds',
+        'pc-engine-cd-mds',
+        'pce-cd-mds',
+        'super-cd-rom2-mds',
+        'tg-cd-mds',
+        'turbografx-cd-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD-ROM² disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[CDROM2MDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class CDROM2CHD(
     CDROM2Disc,
     meta=_OpticalROMMeta,
@@ -448,6 +523,8 @@ CD_ROM2: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         CDROM2CUE,
+        CDROM2CCD,
+        CDROM2MDS,
         CDROM2CHD,
     ),
 )
@@ -456,6 +533,8 @@ CD_ROM2: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     CDROM2CUE,
+    CDROM2CCD,
+    CDROM2MDS,
     CDROM2CHD,
     CD_ROM2,
 )

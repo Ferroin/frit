@@ -14,6 +14,30 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
+### SNK Neo Geo CD disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: ISO 9660 startup file
+- **File Extensions**: `.ccd`
+- **Format ID**: `snk-neo-geo-cd-ccd`
+
+Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### SNK Neo Geo CD disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: ISO 9660 startup file
+- **File Extensions**: `.mds`
+- **Format ID**: `snk-neo-geo-cd-mds`
+
+Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### SNK Neo Geo CD disc image in CHD format
 
 - **Supported**: Yes

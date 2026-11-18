@@ -33,8 +33,8 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_iso, load_mds)
 
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
@@ -660,6 +660,66 @@ class PlayStationCUE(
         return load_cue(file)
 
 
+class PlayStationCCD(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (CloneCD)',
+    id='sony-playstation-1-ccd',
+    aliases=frozenset({
+        'sony-ps1-ccd',
+        'sony-psx-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class PlayStationMDS(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (MDS/MDF)',
+    id='sony-playstation-1-mds',
+    aliases=frozenset({
+        'sony-ps1-mds',
+        'sony-psx-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class PlayStationCHD(
     PlayStationDisc,
     meta=_OpticalROMMeta,
@@ -860,6 +920,8 @@ PLAYSTATION: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         PlayStationCUE,
+        PlayStationCCD,
+        PlayStationMDS,
         PlayStationCHD,
         PlayStationISO,
         PlayStationPBP,
@@ -870,6 +932,8 @@ PLAYSTATION: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     PlayStationCUE,
+    PlayStationCCD,
+    PlayStationMDS,
     PlayStationCHD,
     PlayStationISO,
     PlayStationPBP,

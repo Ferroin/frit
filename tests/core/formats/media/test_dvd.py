@@ -5,16 +5,19 @@
 
 from typing import TYPE_CHECKING
 
+lazy import zlib
+
 lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO
+from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS
 
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import DescriptorTrack, write_mds
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
@@ -130,3 +133,19 @@ def test_dvd_video_edge_cases(tmp_path: Path) -> None:
     # Hash data access
     iso = _write_dvd(tmp_path, 'iso', build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo()}))
     assert DVDVideoISO(iso).hashes['sha1']
+
+
+def test_dvd_video_mds(tmp_path: Path) -> None:
+    '''MDS files recording a DVD holding a DVD Video filesystem are DVD Video discs, and those recording a CD are not.'''
+    iso = build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo(0xfe)})
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=iso, lba=0, sector_size=2048),), name='movie', dvd=True)
+
+    assert DVDVideoMDS in DVD_VIDEO.formats
+    assert DVDVideoMDS.file_match(mds) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(mds) == [(DVDVideoMDS, FormatMatch.FULL_MATCH)]
+    rom = DVDVideoMDS(mds)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(mds.read_bytes()):08X}|crc'
+
+    cd = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=iso, lba=0, sector_size=2048),), name='cd')
+    assert DVDVideoMDS.file_match(cd) is FormatMatch.BAD_STRUCTURE

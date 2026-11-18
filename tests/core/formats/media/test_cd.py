@@ -3,26 +3,32 @@
 
 '''Tests for CD-based generic optical media formats.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+lazy import zlib
 
 lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.media import (AUDIO_CD, CDEG, CDEGCHD, CDEGCUE, CDG, CDGCHD, CDGCUE, ENHANCED_CD, PHOTO_CD,
-                                     SUPER_VIDEO_CD, VIDEO_CD, AudioCDCHD, AudioCDCUE, EnhancedCDCHD, EnhancedCDCUE,
-                                     PhotoCDCHD, PhotoCDCUE, SuperVideoCDCHD, SuperVideoCDCUE, VideoCDCHD, VideoCDCUE)
+from frit.core.formats.media import (AUDIO_CD, CDEG, CDEGCCD, CDEGCHD, CDEGCUE, CDEGMDS, CDG, CDGCCD, CDGCHD, CDGCUE, CDGMDS,
+                                     ENHANCED_CD, PHOTO_CD, SUPER_VIDEO_CD, VIDEO_CD, AudioCDCCD, AudioCDCHD, AudioCDCUE, EnhancedCDCHD,
+                                     EnhancedCDCUE, PhotoCDCHD, PhotoCDCUE, SuperVideoCDCHD, SuperVideoCDCUE, VideoCDCHD, VideoCDCUE)
 
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.media import cd
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds
 
 lazy from ._builder import CHD_FRAME_SIZE, RAW_SECTOR_SIZE, build_cd_chd, build_iso9660, write_cue
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
+
+    from frit.core.formats.media.cd import _CDMediaDisc
 
 _ALL_CD_FORMATS: Final = (
     (AudioCDCUE, AudioCDCHD, AUDIO_CD, 'Audio CD'),
@@ -61,7 +67,7 @@ def test_cd_format_metadata() -> None:
         assert chd_fmt.META.fallback is False
         assert cue_fmt.META.platform == platform
         assert chd_fmt.META.platform == platform
-        assert set(compound.formats) == {cue_fmt, chd_fmt}
+        assert {cue_fmt, chd_fmt} < set(compound.formats)
 
 
 def test_audio_cd(tmp_path: Path) -> None:
@@ -203,3 +209,82 @@ def test_cd_edge_cases(tmp_path: Path) -> None:
     # Enhanced CD rejects < 2 tracks
     one_track_cue = write_cue(tmp_path, [('AUDIO', audio)], cue_name='one.cue')
     assert EnhancedCDCUE.file_match(one_track_cue) is FormatMatch.BAD_STRUCTURE
+
+
+def _mode1_raw_from_iso(iso: bytes) -> bytes:
+    return b''.join(b'\x00' + b'\xff' * 10 + b'\x00\x00\x02\x00\x01' + iso[off:off + 2048] + bytes(288) for off in range(0, len(iso), 2048))
+
+
+def _descriptor_tracks(kind: str) -> list[tuple[str, bytes]]:
+    '''The tracks of a BIN/CUE image of each kind of disc converted to CloneCD and MDS/MDF images.'''
+    audio = ('AUDIO', bytes(4 * RAW_SECTOR_SIZE))
+    files = {
+        'vcd': {'VCD/INFO.VCD': b'VIDEO_VCD', 'VCD/ENTRIES.VCD': b'ENTRIES'},
+        'svcd': {'SVCD/INFO.SVD': b'SUPERVCD', 'SVCD/ENTRIES.SVD': b'ENTRIES'},
+        'pcd': {'PHOTO_CD/INFO.PCD': b'PCD_IPI'},
+    }
+    if kind == 'audio':
+        return [audio, audio]
+    if kind == 'enhanced':
+        return [audio, ('MODE1/2352', _mode1_raw_from_iso(build_iso9660({'README.TXT': b'Bonus content'})))]
+    return [('MODE2/2352', _mode2_raw_from_iso(build_iso9660(files[kind]))), audio]
+
+
+@pytest.mark.parametrize(('kind', 'names'), (
+    ('audio', ('AudioCDCUE', 'AudioCDCCD', 'AudioCDMDS')),
+    ('vcd', ('VideoCDCUE', 'VideoCDCCD', 'VideoCDMDS')),
+    ('svcd', ('SuperVideoCDCUE', 'SuperVideoCDCCD', 'SuperVideoCDMDS')),
+    ('pcd', ('PhotoCDCUE', 'PhotoCDCCD', 'PhotoCDMDS')),
+    ('enhanced', ('EnhancedCDCUE', 'EnhancedCDCCD', 'EnhancedCDMDS')),
+))
+def test_ccd_mds(tmp_path: Path, kind: str, names: tuple[str, str, str]) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    cue_fmt, ccd_fmt, mds_fmt = cast('tuple[type[_CDMediaDisc], type[_CDMediaDisc], type[_CDMediaDisc]]', tuple(getattr(cd, name) for name in names))
+    assert {ccd_fmt, mds_fmt} < set(FORMAT_REGISTRY.compound[cue_fmt.META.id.rsplit('-', 1)[0]].formats)
+    check_descriptor_formats(write_cue(tmp_path, _descriptor_tracks(kind)), cue_fmt, ccd_fmt, mds_fmt)
+
+
+def _linear(interleaved: bytes) -> bytes:
+    '''Subcode data with 12 bytes for each of the P through W channels, as stored in CloneCD SUB files.'''
+    result = bytearray()
+    for base in range(0, len(interleaved), 96):
+        for channel in range(8):
+            for byte in range(12):
+                value = 0
+                for bit in range(8):
+                    value |= ((interleaved[base + byte * 8 + bit] >> (7 - channel)) & 1) << (7 - bit)
+                result.append(value)
+    return bytes(result)
+
+
+@pytest.mark.parametrize(('mode', 'ccd_fmt', 'mds_fmt', 'other_ccd', 'other_mds'), (
+    (1, CDGCCD, CDGMDS, CDEGCCD, CDEGMDS),
+    (2, CDEGCCD, CDEGMDS, CDGCCD, CDGMDS),
+))
+def test_cdg_ccd_mds(
+    tmp_path: Path, mode: int, ccd_fmt: type[_CDMediaDisc], mds_fmt: type[_CDMediaDisc], other_ccd: type[_CDMediaDisc],
+    other_mds: type[_CDMediaDisc],
+) -> None:
+    '''Tracks whose subcode data holds R-W packs are CD+G or CD+EG tracks, and others are plain audio tracks.
+
+       Subcode data with only P and Q channel data, as stored for every disc, does not make a disc a CD+G disc.'''
+    audio = bytes(4 * RAW_SECTOR_SIZE)
+    q_only = b'\x40' * 96 * 4
+    graphics = (_subcode_pack(mode=mode, item=1) * 4) * 4
+    tracks = (
+        DescriptorTrack(number=1, mode='AUDIO', data=audio, lba=0, subcode=q_only),
+        DescriptorTrack(number=2, mode='AUDIO', data=audio, lba=4, subcode=graphics),
+    )
+    ccd = write_ccd(tmp_path, tracks, name='karaoke', sub=_linear(q_only + graphics))
+    mds = write_mds(tmp_path, tracks, name='karaoke')
+
+    for path, fmt, other in ((ccd, ccd_fmt, other_ccd), (mds, mds_fmt, other_mds)):
+        assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+        assert other.file_match(path) is FormatMatch.BAD_STRUCTURE
+        assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+        assert fmt(path).hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+
+    (tmp_path / 'karaoke.sub').write_bytes(_linear(q_only * 2))
+    assert AudioCDCCD(ccd).media is OpticalMedia.CD
+    (tmp_path / 'karaoke.sub').unlink()
+    assert AudioCDCCD(ccd).media is OpticalMedia.CD

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from .pc88 import PC88D88
 from .pce import PC_ENGINE, SUPERGRAFX, HuCardCopierHeader, PCEngineHeadered, PCEngineRaw, SuperGrafxHeadered, SuperGrafxRaw
-from .pcecd import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
+from .pcecd import CD_ROM2, CDROM2CCD, CDROM2CHD, CDROM2CUE, CDROM2MDS, CDROM2Disc
 
 if TYPE_CHECKING:
     from typing import Final
@@ -16,6 +16,8 @@ __all__: Final = (
     'CD_ROM2',
     'CDROM2CHD',
     'CDROM2CUE',
+    'CDROM2CCD',
+    'CDROM2MDS',
     'CDROM2Disc',
     'HuCardCopierHeader',
     'PC88D88',

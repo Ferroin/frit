@@ -16,8 +16,8 @@ from .._platform import Platform
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
-from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
-                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
+from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC,
+                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds)
 from ...types.exceptions import FRITException
 
 lazy from ...file import open_file
@@ -371,6 +371,160 @@ class GenericCHD(
         return frozendict({'whole_disc': (self._parts['track01'],)})
 
 
+class _GenericDescriptorImage(
+    OpticalROM,
+    meta=_OpticalROMMeta,
+    base=True,
+):
+    '''Base class for disc images described by a descriptor file that do not match any more specific format.
+
+       Any image that `_load()` can load matches. In addition to the parts required by OpticalROM, `file01` and
+       onwards are the data files of the image, and the `data` part is the data of those files joined in order,
+       which is also the data hashed by the standard hashes. Tracks are exposed as described for GenericCUE.
+
+       Raises frit.core.types.format.InvalidFormat if the file cannot be loaded.'''
+    __slots__ = (
+        '__source',
+    )
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
+
+        try:
+            # The opened file backs the parts of the ROM, so it is not closed here.
+            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
+            self._disc_source = self.__source
+        except _ERRORS as exc:
+            raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
+
+        self._parts['raw'] = self.__source.raw
+
+        for index, (name, stream) in enumerate(self.__source.files.items(), 1):
+            self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+
+        self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
+        self._parts |= _track_parts(self.__source.tracks)
+
+    @classmethod
+    def _load(cls: type[_GenericDescriptorImage], file: FileObjectInfo) -> DiscSource:
+        '''Load the tracks of a disc image from a file opened by frit.core.file.open_file().'''
+        raise NotImplementedError
+
+    @classmethod
+    def _match_format(
+        cls: type[_GenericDescriptorImage],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_container_formats: Collection[str] = (),
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        base_match = super()._match_format(
+            file,
+            skip_container_formats=skip_container_formats,
+            ignore_extensions=ignore_extensions,
+        )
+
+        if base_match is FormatMatch.UNDETECTABLE:
+            return base_match
+
+        try:
+            if isinstance(file, Path):
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
+                    cls._load(opened)
+            else:
+                cls._load(file)
+        except _ERRORS:
+            return FormatMatch.BAD_STRUCTURE
+
+        return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['data']
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        '''CD-ROM, or for DVD images, the smallest DVD-ROM that the image fits on.'''
+        if not self.__source.dvd:
+            return OpticalMedia.CD
+
+        size = self.__source.tracks[0].size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+    @property
+    def serial(self: Self) -> None:
+        '''Always None, as serial numbers are specific to each platform.'''
+        return None
+
+    @property
+    def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
+        '''All tracks as `whole_disc`.'''
+        return _regions(self._parts, self.__source.tracks, self.__source.lbas, False)
+
+
+class GenericCCD(
+    _GenericDescriptorImage,
+    meta=_OpticalROMMeta,
+    name='Generic CloneCD disc image',
+    id='unknown-ccd',
+    aliases=frozenset({
+        'ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    fallback=True,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''CloneCD (CCD/IMG) disc images, loaded by frit.core.rom.optical.load_ccd(), that do not match any more specific
+       format. `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GenericCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class GenericMDS(
+    _GenericDescriptorImage,
+    meta=_OpticalROMMeta,
+    name='Generic MDS/MDF disc image',
+    id='unknown-mds',
+    aliases=frozenset({
+        'mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    fallback=True,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Alcohol 120% MDS/MDF CD-ROM and DVD-ROM disc images, loaded by frit.core.rom.optical.load_mds(), that do not
+       match any more specific format. `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GenericMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file, dvd=None)
+
+
 class _GenericFilesystemImage(
     OpticalROM,
     meta=_OpticalROMMeta,
@@ -521,6 +675,8 @@ class GenericUDF(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     GenericCUE,
+    GenericCCD,
+    GenericMDS,
     GenericCHD,
     GenericISO9660,
     GenericUDF,

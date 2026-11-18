@@ -23,8 +23,8 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
 from ...rom.cue import CUETrack, CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
+from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_iso, load_mds)
 
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
@@ -279,6 +279,86 @@ class PlayStation2CUE(
         return load_cue(file)
 
 
+class PlayStation2CCD(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (CloneCD)',
+    id='sony-playstation-2-ccd',
+    aliases=frozenset({
+        'sony-ps2-ccd',
+        'ps2-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation 2 CD-ROM disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2CCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class PlayStation2MDS(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (MDS/MDF)',
+    id='sony-playstation-2-mds',
+    aliases=frozenset({
+        'sony-ps2-mds',
+        'ps2-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation 2 CD-ROM and DVD-ROM disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file. The medium
+       recorded in the MDS file selects between CD-ROM and DVD-ROM, and the layer count of DVD-ROMs is estimated from
+       the size of track 1.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2MDS], file: FileObjectInfo) -> DiscSource:
+        source = load_mds(file, dvd=None)
+
+        if source.dvd and source.tracks[0].size > OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size:
+            raise ValueError('DVD image exceeds disc capacity')
+
+        return source
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        source = self._disc_source
+        assert source is not None
+
+        if not source.dvd:
+            return OpticalMedia.CD
+
+        size = source.tracks[0].size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
 class PlayStation2CHD(
     PlayStation2Disc,
     meta=_OpticalROMMeta,
@@ -419,6 +499,8 @@ PLAYSTATION_2: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         PlayStation2CUE,
+        PlayStation2CCD,
+        PlayStation2MDS,
         PlayStation2CHD,
         PlayStation2CHDCD,
         PlayStation2ISO,
@@ -429,6 +511,8 @@ PLAYSTATION_2: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     PlayStation2CUE,
+    PlayStation2CCD,
+    PlayStation2MDS,
     PlayStation2CHD,
     PlayStation2CHDCD,
     PlayStation2ISO,

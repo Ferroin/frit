@@ -10,9 +10,10 @@ lazy import struct
 
 import pytest
 
-lazy from frit.core.formats.nec.pcfx import PCFXCHD, PCFXCUE
+lazy from frit.core.formats.nec.pcfx import PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,3 +49,23 @@ def test_disc(tmp_path: Path, suffix: str, bootable: bool) -> None:
         assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
         with pytest.raises(InvalidFormat):
             fmt(path)
+
+
+def _raw_cue(tmp_path: Path, sectors: list[bytes]) -> Path:
+    '''Write sectors of 2048 bytes as a raw Mode 1 BIN/CUE image (ECMA-130 section 14).'''
+    raw = b''
+    for lba, sector in enumerate(sectors):
+        minutes, rest = divmod(lba + 150, 75 * 60)
+        msf = bytes(int(f'{value:02}', 16) for value in (minutes, *divmod(rest, 75)))
+        raw += b'\x00' + b'\xff' * 10 + b'\x00' + msf + b'\x01' + sector + bytes(288)
+    (tmp_path / 'raw.bin').write_bytes(raw)
+    path = tmp_path / 'raw.cue'
+    path.write_text('FILE "raw.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    return path
+
+
+def test_ccd_mds(tmp_path: Path) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    header = bytes(32) + struct.pack('<II', 2, 1) + bytes(88)
+    sectors = [b'PC-FX:Hu_CD-ROM'.ljust(2048, b'\0'), header.ljust(2048, b'\0'), b'example program'.ljust(2048, b'\0')]
+    check_descriptor_formats(_raw_cue(tmp_path, sectors), PCFXCUE, PCFXCCD, PCFXMDS)

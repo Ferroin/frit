@@ -7,6 +7,7 @@
    (https://wiki.hydrogenaud.io/index.php?title=Cue_sheet), with the `REM HIGH-DENSITY AREA` remark used by Redump
    for GD-ROM images. ISO 9660 and UDF images are the independently generated fixtures described in
    `tests/data/iso9660.md` and `tests/data/udf.md`, and CHD files are the fixtures described in `tests/data/chd.md`.
+   CloneCD and MDS/MDF images are written as described in `tests/disc_descriptors.py`.
 '''
 
 from typing import TYPE_CHECKING
@@ -17,7 +18,7 @@ lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISO9660, GenericUDF
+from frit.core.formats.fallback import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS, GenericUDF
 from frit.core.rom.base import ROMFSDir, ROMMedia, ROMViewRole
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
@@ -25,12 +26,13 @@ from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.fallback.disc import _image_filesystem, image_media
+lazy from frit.core.formats.fallback.disc import _GenericDescriptorImage, _image_filesystem, image_media
 lazy from frit.core.formats.sega import DreamcastCHD
 lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 lazy from frit.core.rom.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.chd.builder import LegacyHunk, build_legacy
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -61,6 +63,8 @@ def test_metadata() -> None:
         (GenericISO9660, 'unknown-iso9660', 'iso9660', {'.iso'}),
         (GenericUDF, 'unknown-udf', 'udf', {'.iso', '.img'}),
         (GenericCHD, 'unknown-chd', 'chd', {'.chd'}),
+        (GenericCCD, 'unknown-ccd', 'ccd', {'.ccd'}),
+        (GenericMDS, 'unknown-mds', 'mds', {'.mds'}),
     )
 
     for fmt, format_id, alias, extensions in expected:
@@ -225,6 +229,8 @@ def test_undetectable_archive(tmp_path: Path) -> None:
     assert GenericISO9660.file_match(archive) is FormatMatch.UNDETECTABLE
     assert GenericCUE.file_match(archive) is FormatMatch.UNDETECTABLE
     assert GenericCUE._match_format(archive) is FormatMatch.UNDETECTABLE
+    assert GenericCCD._match_format(archive) is FormatMatch.UNDETECTABLE
+    assert GenericMDS._match_format(archive) is FormatMatch.UNDETECTABLE
 
 
 @pytest.mark.parametrize('size, expected', (
@@ -390,3 +396,72 @@ def test_chd_dvd_filesystem(get_test_data: Callable[[str], Path], tmp_path: Path
     assert isinstance(rom['fs0'], parser)
     assert rom['fs0'] is rom['track01']
     assert 'fs1' not in rom
+
+
+def _mode1_raw(iso: bytes) -> bytes:
+    '''The raw Mode 1 sectors (ECMA-130 section 14) holding `iso`, with zero sector headers after the sync pattern.'''
+    sync = b'\x00' + b'\xff' * 10 + b'\x00'
+    return b''.join(sync + b'\x00\x02\x00\x01' + iso[offset:offset + 2048] + bytes(288) for offset in range(0, len(iso), 2048))
+
+
+def _write_raw_cue(tmp_path: Path, iso: bytes) -> Path:
+    (tmp_path / 'data.bin').write_bytes(_mode1_raw(iso))
+    (tmp_path / 'audio.bin').write_bytes(bytes(AUDIO_SECTOR * 4))
+    path = tmp_path / 'disc.cue'
+    path.write_text(
+        'FILE "data.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+        'FILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n'
+    )
+    return path
+
+
+def test_ccd_mds(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CloneCD and MDS/MDF images matching no other format describe the same disc as their BIN/CUE image.'''
+    cue = _write_raw_cue(tmp_path, get_test_data('iso9660-plain.iso').read_bytes())
+    check_descriptor_formats(cue, GenericCUE, GenericCCD, GenericMDS)
+
+    rom = GenericCCD(tmp_path / 'disc.ccd')
+    assert REGISTRY.detect_format(tmp_path / 'disc.ccd') == [(GenericCCD, FormatMatch.FULL_MATCH)]
+    assert REGISTRY.detect_format(tmp_path / 'disc.mds') == [(GenericMDS, FormatMatch.FULL_MATCH)]
+    assert rom.serial is None
+    assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
+    assert rom['file01'].name == 'disc.img'
+
+
+def test_mds_dvd(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''MDS files recording a DVD are DVD-ROMs, with the layer count estimated from their size.'''
+    udf = get_test_data('udf-102.img').read_bytes()
+    path = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=udf, lba=0, sector_size=2048),), dvd=True)
+    rom = GenericMDS(path)
+
+    assert rom.media is OpticalMedia.DVD_5
+    assert isinstance(rom['track01'], UDFImage)
+
+    media = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5])
+    monkeypatch.setattr(
+        'frit.core.formats.fallback.disc.OPTICAL_MEDIA_TYPES',
+        OPTICAL_MEDIA_TYPES | {OpticalMedia.DVD_5: media(max_size=len(udf) - 1, sector_size=2048)},
+    )
+    assert rom.media is OpticalMedia.DVD_9
+
+
+def test_ccd_mds_invalid(tmp_path: Path) -> None:
+    for name in ('disc.ccd', 'disc.mds'):
+        path = tmp_path / name
+        path.write_bytes(b'not a disc image')
+        fmt = GenericCCD if name.endswith('.ccd') else GenericMDS
+
+        assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
+        with open_file(path) as opened:
+            assert fmt.file_match(opened) is FormatMatch.BAD_STRUCTURE
+        with pytest.raises(InvalidFormat):
+            fmt(path)
+
+
+def test_descriptor_image_base(tmp_path: Path) -> None:
+    '''The shared base class of GenericCCD and GenericMDS does not load images itself.'''
+    path = tmp_path / 'disc.ccd'
+    path.write_bytes(b'')
+
+    with open_file(path) as opened, pytest.raises(NotImplementedError):
+        _GenericDescriptorImage._load(opened)

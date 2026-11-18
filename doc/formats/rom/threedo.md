@@ -15,6 +15,32 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
 are parsed.
 
+### 3DO Interactive Multiplayer disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `3do-3do-ccd`
+
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
+are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### 3DO Interactive Multiplayer disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `3do-3do-mds`
+
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
+are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### 3DO Interactive Multiplayer disc image in CHD format
 
 - **Supported**: Yes

@@ -32,12 +32,13 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, ThreeDODisc, ThreeDOISO
-lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, parse_volume_header, retroachievements_hash
+lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
 lazy from frit.core.rom.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.rom.optical import CDUserData
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -196,7 +197,7 @@ def test_registry_ids() -> None:
     for alias in ('3do-3do', '3do'):
         assert FORMAT_REGISTRY[alias] is THREEDO
 
-    assert THREEDO.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
+    assert THREEDO.META.file_extensions == frozenset({'.cue', '.ccd', '.chd', '.iso', '.mds'})
 
 
 def test_separate_files_and_cooked_tracks(write_disc: DiscWriter) -> None:
@@ -356,3 +357,8 @@ def test_parse_volume_header() -> None:
     for data in (user_data()[0][:131], b'\x01\x5a\x5a\x5a\x5a\x5b\x01' + bytes(200)):
         with pytest.raises(ValueError, match='volume header'):
             parse_volume_header(data)
+
+
+def test_ccd_mds(write_disc: DiscWriter) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    check_descriptor_formats(write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), ThreeDOCUE, ThreeDOCCD, ThreeDOMDS)

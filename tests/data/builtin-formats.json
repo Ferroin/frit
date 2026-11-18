@@ -20,6 +20,8 @@
    "atari-jaguar-server",
    "atari-jaguar-dri",
    "atari-jaguar-cd-cue",
+   "atari-jaguar-cd-ccd",
+   "atari-jaguar-cd-mds",
    "atari-jaguar-cd-chd",
    "atari-lynx-lnx",
    "atari-lynx-raw",
@@ -66,6 +68,8 @@
    "fairchild-channel-f-raw",
    "fairchild-channel-f-chf",
    "unknown-cue",
+   "unknown-ccd",
+   "unknown-mds",
    "unknown-chd",
    "unknown-iso9660",
    "unknown-udf",
@@ -83,32 +87,51 @@
    "media-bd-video-chd-cd",
    "media-bd-video-iso",
    "media-audio-cd-cue",
+   "media-audio-cd-ccd",
+   "media-audio-cd-mds",
    "media-audio-cd-chd",
    "media-cdg-cue",
+   "media-cdg-ccd",
+   "media-cdg-mds",
    "media-cdg-chd",
    "media-cdeg-cue",
+   "media-cdeg-ccd",
+   "media-cdeg-mds",
    "media-cdeg-chd",
    "media-vcd-cue",
+   "media-vcd-ccd",
+   "media-vcd-mds",
    "media-vcd-chd",
    "media-svcd-cue",
+   "media-svcd-ccd",
+   "media-svcd-mds",
    "media-svcd-chd",
    "media-pcd-cue",
+   "media-pcd-ccd",
+   "media-pcd-mds",
    "media-pcd-chd",
    "media-enhanced-cd-cue",
+   "media-enhanced-cd-ccd",
+   "media-enhanced-cd-mds",
    "media-enhanced-cd-chd",
    "media-dvd-video-cue",
    "media-dvd-video-chd",
    "media-dvd-video-chd-cd",
    "media-dvd-video-iso",
+   "media-dvd-video-mds",
    "media-sacd-cue",
    "media-sacd-chd",
    "media-sacd-chd-cd",
    "media-sacd-iso",
    "sony-playstation-1-cue",
+   "sony-playstation-1-ccd",
+   "sony-playstation-1-mds",
    "sony-playstation-1-chd",
    "sony-playstation-1-iso",
    "sony-playstation-1-pbp",
    "sony-playstation-2-cue",
+   "sony-playstation-2-ccd",
+   "sony-playstation-2-mds",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-iso",
@@ -133,8 +156,12 @@
    "nec-supergrafx-copier",
    "nec-supergrafx-raw",
    "nec-pc-engine-cd-cue",
+   "nec-pc-engine-cd-ccd",
+   "nec-pc-engine-cd-mds",
    "nec-pc-engine-cd-chd",
    "nec-pc-fx-cue",
+   "nec-pc-fx-ccd",
+   "nec-pc-fx-mds",
    "nec-pc-fx-chd",
    "pico8-pico8-p8",
    "pico8-pico8-png",
@@ -143,6 +170,8 @@
    "sega-dreamcast-cue",
    "sega-dreamcast-chd",
    "media-mil-cd-cue",
+   "media-mil-cd-ccd",
+   "media-mil-cd-mds",
    "media-mil-cd-chd",
    "media-mil-cd-iso",
    "sega-tmss",
@@ -153,9 +182,13 @@
    "sega-tera-drive-m68k",
    "sega-tera-drive-x86",
    "sega-mega-cd-cue",
+   "sega-mega-cd-ccd",
+   "sega-mega-cd-mds",
    "sega-mega-cd-chd",
    "sega-mega-cd-iso",
    "sega-saturn-cue",
+   "sega-saturn-ccd",
+   "sega-saturn-mds",
    "sega-saturn-chd",
    "sega-saturn-iso",
    "sega-sg-1000",
@@ -163,11 +196,15 @@
    "sega-master-system-legacy",
    "sega-game-gear",
    "snk-neo-geo-cd-cue",
+   "snk-neo-geo-cd-ccd",
+   "snk-neo-geo-cd-mds",
    "snk-neo-geo-cd-chd",
    "snk-neo-geo-aes-neosd",
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
    "3do-3do-cue",
+   "3do-3do-ccd",
+   "3do-3do-mds",
    "3do-3do-chd",
    "3do-3do-iso",
    "tic80-tic80",
@@ -197,6 +234,8 @@
    ],
    "atari-jaguar-cd": [
     "atari-jaguar-cd-cue",
+    "atari-jaguar-cd-ccd",
+    "atari-jaguar-cd-mds",
     "atari-jaguar-cd-chd"
    ],
    "atari-lynx": [
@@ -251,37 +290,52 @@
    ],
    "media-audio-cd": [
     "media-audio-cd-cue",
+    "media-audio-cd-ccd",
+    "media-audio-cd-mds",
     "media-audio-cd-chd"
    ],
    "media-cdg": [
     "media-cdg-cue",
+    "media-cdg-ccd",
+    "media-cdg-mds",
     "media-cdg-chd"
    ],
    "media-cdeg": [
     "media-cdeg-cue",
+    "media-cdeg-ccd",
+    "media-cdeg-mds",
     "media-cdeg-chd"
    ],
    "media-vcd": [
     "media-vcd-cue",
+    "media-vcd-ccd",
+    "media-vcd-mds",
     "media-vcd-chd"
    ],
    "media-svcd": [
     "media-svcd-cue",
+    "media-svcd-ccd",
+    "media-svcd-mds",
     "media-svcd-chd"
    ],
    "media-pcd": [
     "media-pcd-cue",
+    "media-pcd-ccd",
+    "media-pcd-mds",
     "media-pcd-chd"
    ],
    "media-enhanced-cd": [
     "media-enhanced-cd-cue",
+    "media-enhanced-cd-ccd",
+    "media-enhanced-cd-mds",
     "media-enhanced-cd-chd"
    ],
    "media-dvd-video": [
     "media-dvd-video-cue",
     "media-dvd-video-chd",
     "media-dvd-video-chd-cd",
-    "media-dvd-video-iso"
+    "media-dvd-video-iso",
+    "media-dvd-video-mds"
    ],
    "media-sacd": [
     "media-sacd-cue",
@@ -291,12 +345,16 @@
    ],
    "sony-playstation-1": [
     "sony-playstation-1-cue",
+    "sony-playstation-1-ccd",
+    "sony-playstation-1-mds",
     "sony-playstation-1-chd",
     "sony-playstation-1-iso",
     "sony-playstation-1-pbp"
    ],
    "sony-playstation-2": [
     "sony-playstation-2-cue",
+    "sony-playstation-2-ccd",
+    "sony-playstation-2-mds",
     "sony-playstation-2-chd",
     "sony-playstation-2-chd-cd",
     "sony-playstation-2-iso"
@@ -326,10 +384,14 @@
    ],
    "nec-pc-engine-cd": [
     "nec-pc-engine-cd-cue",
+    "nec-pc-engine-cd-ccd",
+    "nec-pc-engine-cd-mds",
     "nec-pc-engine-cd-chd"
    ],
    "nec-pc-fx": [
     "nec-pc-fx-cue",
+    "nec-pc-fx-ccd",
+    "nec-pc-fx-mds",
     "nec-pc-fx-chd"
    ],
    "pico8-pico8": [
@@ -344,6 +406,8 @@
    ],
    "media-mil-cd": [
     "media-mil-cd-cue",
+    "media-mil-cd-ccd",
+    "media-mil-cd-mds",
     "media-mil-cd-chd",
     "media-mil-cd-iso"
    ],
@@ -353,11 +417,15 @@
    ],
    "sega-mega-cd": [
     "sega-mega-cd-cue",
+    "sega-mega-cd-ccd",
+    "sega-mega-cd-mds",
     "sega-mega-cd-chd",
     "sega-mega-cd-iso"
    ],
    "sega-saturn": [
     "sega-saturn-cue",
+    "sega-saturn-ccd",
+    "sega-saturn-mds",
     "sega-saturn-chd",
     "sega-saturn-iso"
    ],
@@ -367,12 +435,16 @@
    ],
    "snk-neo-geo-cd": [
     "snk-neo-geo-cd-cue",
+    "snk-neo-geo-cd-ccd",
+    "snk-neo-geo-cd-mds",
     "snk-neo-geo-cd-chd"
    ],
    "3do-3do": [
     "3do-3do-cue",
+    "3do-3do-ccd",
     "3do-3do-chd",
-    "3do-3do-iso"
+    "3do-3do-iso",
+    "3do-3do-mds"
    ]
   },
   "aliases": [
@@ -385,6 +457,10 @@
     "3do-3do"
    ],
    [
+    "3do-ccd",
+    "3do-3do-ccd"
+   ],
+   [
     "3do-chd",
     "3do-3do-chd"
    ],
@@ -395,6 +471,10 @@
    [
     "3do-iso",
     "3do-3do-iso"
+   ],
+   [
+    "3do-mds",
+    "3do-3do-mds"
    ],
    [
     "64dd",
@@ -505,8 +585,16 @@
     "mattel-intellivision-cuttle-cart-3"
    ],
    [
+    "ccd",
+    "unknown-ccd"
+   ],
+   [
     "cd-rom2",
     "nec-pc-engine-cd"
+   ],
+   [
+    "cd-rom2-ccd",
+    "nec-pc-engine-cd-ccd"
    ],
    [
     "cd-rom2-chd",
@@ -515,6 +603,10 @@
    [
     "cd-rom2-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "cd-rom2-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "cgb",
@@ -801,12 +893,20 @@
     "atari-jaguar-cd"
    ],
    [
+    "jaguar-cd-ccd",
+    "atari-jaguar-cd-ccd"
+   ],
+   [
     "jaguar-cd-chd",
     "atari-jaguar-cd-chd"
    ],
    [
     "jaguar-cd-cue",
     "atari-jaguar-cd-cue"
+   ],
+   [
+    "jaguar-cd-mds",
+    "atari-jaguar-cd-mds"
    ],
    [
     "jaguar-dri",
@@ -873,6 +973,10 @@
     "sega-mcd-boot"
    ],
    [
+    "mcd-ccd",
+    "sega-mega-cd-ccd"
+   ],
+   [
     "mcd-chd",
     "sega-mega-cd-chd"
    ],
@@ -883,6 +987,14 @@
    [
     "mcd-iso",
     "sega-mega-cd-iso"
+   ],
+   [
+    "mcd-mds",
+    "sega-mega-cd-mds"
+   ],
+   [
+    "mds",
+    "unknown-mds"
    ],
    [
     "mega-drive",
@@ -969,6 +1081,10 @@
     "nec-pc-engine-cd"
    ],
    [
+    "nec-cd-rom2-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "nec-cd-rom2-chd",
     "nec-pc-engine-cd-chd"
    ],
@@ -977,8 +1093,16 @@
     "nec-pc-engine-cd-cue"
    ],
    [
+    "nec-cd-rom2-mds",
+    "nec-pc-engine-cd-mds"
+   ],
+   [
     "nec-super-cd-rom2",
     "nec-pc-engine-cd"
+   ],
+   [
+    "nec-super-cd-rom2-ccd",
+    "nec-pc-engine-cd-ccd"
    ],
    [
     "nec-super-cd-rom2-chd",
@@ -987,6 +1111,10 @@
    [
     "nec-super-cd-rom2-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "nec-super-cd-rom2-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "nec-turbografx-16",
@@ -1005,12 +1133,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "nec-turbografx-cd-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "nec-turbografx-cd-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "nec-turbografx-cd-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "nec-turbografx-cd-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "neo-geo-aes-neosd",
@@ -1165,12 +1301,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "pc-engine-cd-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "pc-engine-cd-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "pc-engine-cd-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "pc-engine-cd-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "pc-engine-copier",
@@ -1193,12 +1337,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "pce-cd-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "pce-cd-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "pce-cd-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "pce-cd-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "pce-copier",
@@ -1261,6 +1413,10 @@
     "sony-playstation-2"
    ],
    [
+    "ps2-ccd",
+    "sony-playstation-2-ccd"
+   ],
+   [
     "ps2-chd",
     "sony-playstation-2-chd"
    ],
@@ -1275,6 +1431,10 @@
    [
     "ps2-iso",
     "sony-playstation-2-iso"
+   ],
+   [
+    "ps2-mds",
+    "sony-playstation-2-mds"
    ],
    [
     "psp",
@@ -1309,6 +1469,10 @@
     "sega-saturn"
    ],
    [
+    "saturn-ccd",
+    "sega-saturn-ccd"
+   ],
+   [
     "saturn-chd",
     "sega-saturn-chd"
    ],
@@ -1319,6 +1483,10 @@
    [
     "saturn-iso",
     "sega-saturn-iso"
+   ],
+   [
+    "saturn-mds",
+    "sega-saturn-mds"
    ],
    [
     "sc-3000",
@@ -1333,6 +1501,10 @@
     "sega-mega-cd"
    ],
    [
+    "scd-ccd",
+    "sega-mega-cd-ccd"
+   ],
+   [
     "scd-chd",
     "sega-mega-cd-chd"
    ],
@@ -1345,8 +1517,16 @@
     "sega-mega-cd-iso"
    ],
    [
+    "scd-mds",
+    "sega-mega-cd-mds"
+   ],
+   [
     "sega-cd",
     "sega-mega-cd"
+   ],
+   [
+    "sega-cd-ccd",
+    "sega-mega-cd-ccd"
    ],
    [
     "sega-cd-chd",
@@ -1359,6 +1539,10 @@
    [
     "sega-cd-iso",
     "sega-mega-cd-iso"
+   ],
+   [
+    "sega-cd-mds",
+    "sega-mega-cd-mds"
    ],
    [
     "sega-genesis",
@@ -1481,6 +1665,10 @@
     "sony-playstation-1"
    ],
    [
+    "sony-ps1-ccd",
+    "sony-playstation-1-ccd"
+   ],
+   [
     "sony-ps1-chd",
     "sony-playstation-1-chd"
    ],
@@ -1493,8 +1681,16 @@
     "sony-playstation-1-iso"
    ],
    [
+    "sony-ps1-mds",
+    "sony-playstation-1-mds"
+   ],
+   [
     "sony-ps2",
     "sony-playstation-2"
+   ],
+   [
+    "sony-ps2-ccd",
+    "sony-playstation-2-ccd"
    ],
    [
     "sony-ps2-chd",
@@ -1511,6 +1707,10 @@
    [
     "sony-ps2-iso",
     "sony-playstation-2-iso"
+   ],
+   [
+    "sony-ps2-mds",
+    "sony-playstation-2-mds"
    ],
    [
     "sony-psp",
@@ -1541,6 +1741,10 @@
     "sony-playstation-1"
    ],
    [
+    "sony-psx-ccd",
+    "sony-playstation-1-ccd"
+   ],
+   [
     "sony-psx-chd",
     "sony-playstation-1-chd"
    ],
@@ -1553,8 +1757,16 @@
     "sony-playstation-1-iso"
    ],
    [
+    "sony-psx-mds",
+    "sony-playstation-1-mds"
+   ],
+   [
     "ss",
     "sega-saturn"
+   ],
+   [
+    "ss-ccd",
+    "sega-saturn-ccd"
    ],
    [
     "ss-chd",
@@ -1567,6 +1779,10 @@
    [
     "ss-iso",
     "sega-saturn-iso"
+   ],
+   [
+    "ss-mds",
+    "sega-saturn-mds"
    ],
    [
     "sufami-turbo",
@@ -1585,12 +1801,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "super-cd-rom2-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "super-cd-rom2-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "super-cd-rom2-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "super-cd-rom2-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "super-famicom",
@@ -1649,12 +1873,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "tg-cd-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "tg-cd-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "tg-cd-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "tg-cd-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "tg16",
@@ -1705,12 +1937,20 @@
     "nec-pc-engine-cd"
    ],
    [
+    "turbografx-cd-ccd",
+    "nec-pc-engine-cd-ccd"
+   ],
+   [
     "turbografx-cd-chd",
     "nec-pc-engine-cd-chd"
    ],
    [
     "turbografx-cd-cue",
     "nec-pc-engine-cd-cue"
+   ],
+   [
+    "turbografx-cd-mds",
+    "nec-pc-engine-cd-mds"
    ],
    [
     "tvgc",
@@ -1819,28 +2059,65 @@
   ],
   "detection_order": [
    "atari-jaguar-cd-cue",
+   "atari-jaguar-cd-ccd",
+   "atari-jaguar-cd-mds",
    "unknown-cue",
+   "unknown-ccd",
+   "unknown-mds",
    "arcade",
    "sony-playstation-1-cue",
+   "sony-playstation-1-ccd",
+   "sony-playstation-1-mds",
    "sony-playstation-2-cue",
+   "sony-playstation-2-ccd",
+   "sony-playstation-2-mds",
    "nec-pc-engine-cd-cue",
+   "nec-pc-engine-cd-ccd",
+   "nec-pc-engine-cd-mds",
    "nec-pc-fx-cue",
+   "nec-pc-fx-ccd",
+   "nec-pc-fx-mds",
    "sega-dreamcast-gdi",
    "sega-dreamcast-cue",
    "sega-mega-cd-cue",
+   "sega-mega-cd-ccd",
+   "sega-mega-cd-mds",
    "sega-saturn-cue",
+   "sega-saturn-ccd",
+   "sega-saturn-mds",
    "snk-neo-geo-cd-cue",
+   "snk-neo-geo-cd-ccd",
+   "snk-neo-geo-cd-mds",
    "3do-3do-cue",
+   "3do-3do-ccd",
+   "3do-3do-mds",
    "media-mil-cd-cue",
+   "media-mil-cd-ccd",
+   "media-mil-cd-mds",
    "media-bd-video-cue",
    "media-audio-cd-cue",
+   "media-audio-cd-ccd",
+   "media-audio-cd-mds",
    "media-cdg-cue",
+   "media-cdg-ccd",
+   "media-cdg-mds",
    "media-cdeg-cue",
+   "media-cdeg-ccd",
+   "media-cdeg-mds",
    "media-vcd-cue",
+   "media-vcd-ccd",
+   "media-vcd-mds",
    "media-svcd-cue",
+   "media-svcd-ccd",
+   "media-svcd-mds",
    "media-pcd-cue",
+   "media-pcd-ccd",
+   "media-pcd-mds",
    "media-enhanced-cd-cue",
+   "media-enhanced-cd-ccd",
+   "media-enhanced-cd-mds",
    "media-dvd-video-cue",
+   "media-dvd-video-mds",
    "media-sacd-cue",
    "media-umd-video-cue",
    "apple-ii-dos-order",
@@ -2087,6 +2364,47 @@
     "snk-neo-geo-cd-cue",
     "3do-3do-cue"
    ],
+   ".ccd": [
+    "atari-jaguar-cd-ccd",
+    "unknown-ccd",
+    "media-audio-cd-ccd",
+    "media-cdg-ccd",
+    "media-cdeg-ccd",
+    "media-vcd-ccd",
+    "media-svcd-ccd",
+    "media-pcd-ccd",
+    "media-enhanced-cd-ccd",
+    "sony-playstation-1-ccd",
+    "sony-playstation-2-ccd",
+    "nec-pc-engine-cd-ccd",
+    "nec-pc-fx-ccd",
+    "media-mil-cd-ccd",
+    "sega-mega-cd-ccd",
+    "sega-saturn-ccd",
+    "snk-neo-geo-cd-ccd",
+    "3do-3do-ccd"
+   ],
+   ".mds": [
+    "atari-jaguar-cd-mds",
+    "unknown-mds",
+    "media-audio-cd-mds",
+    "media-cdg-mds",
+    "media-cdeg-mds",
+    "media-vcd-mds",
+    "media-svcd-mds",
+    "media-pcd-mds",
+    "media-enhanced-cd-mds",
+    "media-dvd-video-mds",
+    "sony-playstation-1-mds",
+    "sony-playstation-2-mds",
+    "nec-pc-engine-cd-mds",
+    "nec-pc-fx-mds",
+    "media-mil-cd-mds",
+    "sega-mega-cd-mds",
+    "sega-saturn-mds",
+    "snk-neo-geo-cd-mds",
+    "3do-3do-mds"
+   ],
    ".chd": [
     "atari-jaguar-cd-chd",
     "unknown-chd",
@@ -2141,15 +2459,15 @@
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted-supercard"
    ],
+   ".ndsi": [
+    "nintendo-dsi-decrypted",
+    "nintendo-dsi-decrypted-supercard"
+   ],
    ".dsi": [
     "nintendo-dsi-decrypted",
     "nintendo-dsi-digital-decrypted",
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted-supercard"
-   ],
-   ".ndsi": [
-    "nintendo-dsi-decrypted",
-    "nintendo-dsi-decrypted-supercard"
    ],
    ".fds": [
     "nintendo-fds"
@@ -2158,11 +2476,11 @@
     "nintendo-fds-qd",
     "nintendo-fds-qd-tnes"
    ],
-   ".sgb": [
+   ".gb": [
     "nintendo-gameboy-cgb-unsupported",
     "nintendo-gameboy-cgb-supported"
    ],
-   ".gb": [
+   ".sgb": [
     "nintendo-gameboy-cgb-unsupported",
     "nintendo-gameboy-cgb-supported"
    ],
@@ -2191,22 +2509,19 @@
     "nintendo-gamecube-rvz",
     "nintendo-wii-rvz"
    ],
-   ".wad": [
-    "nintendo-wii-wad"
+   ".gba": [
+    "nintendo-gameboy-advance"
    ],
    ".agb": [
     "nintendo-gameboy-advance"
    ],
-   ".gba": [
-    "nintendo-gameboy-advance"
+   ".z64": [
+    "nintendo-64-native"
    ],
    ".n64": [
     "nintendo-64-native",
     "nintendo-64-little-endian",
     "nintendo-64-byte-swapped"
-   ],
-   ".z64": [
-    "nintendo-64-native"
    ],
    ".v64": [
     "nintendo-64-byte-swapped"
@@ -2224,10 +2539,10 @@
    ".tnes": [
     "nintendo-entertainment-system-tnes"
    ],
-   ".unif": [
+   ".unf": [
     "nintendo-entertainment-system-unif"
    ],
-   ".unf": [
+   ".unif": [
     "nintendo-entertainment-system-unif"
    ],
    ".mini": [
@@ -2236,17 +2551,17 @@
    ".min": [
     "nintendo-pokemon-mini"
    ],
-   ".swc": [
+   ".fig": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
+   ],
+   ".sfc": [
     "super-nintendo-entertainment-system-swc",
     "super-nintendo-entertainment-system-raw",
     "nintendo-satellaview-swc",
     "nintendo-satellaview-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".fig": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
     "bandai-sufami-turbo-copier",
     "bandai-sufami-turbo-raw"
    ],
@@ -2258,7 +2573,7 @@
     "bandai-sufami-turbo-copier",
     "bandai-sufami-turbo-raw"
    ],
-   ".sfc": [
+   ".swc": [
     "super-nintendo-entertainment-system-swc",
     "super-nintendo-entertainment-system-raw",
     "nintendo-satellaview-swc",
@@ -2272,6 +2587,9 @@
    ],
    ".vb": [
     "nintendo-virtual-boy"
+   ],
+   ".wad": [
+    "nintendo-wii-wad"
    ],
    ".st": [
     "bandai-sufami-turbo-copier",
@@ -2320,6 +2638,12 @@
    ".int": [
     "mattel-intellivision-raw"
    ],
+   ".7z": [
+    "arcade"
+   ],
+   ".zip": [
+    "arcade"
+   ],
    ".pbp": [
     "sony-playstation-1-pbp",
     "sony-playstation-portable-pbp",
@@ -2329,13 +2653,13 @@
    ".cso": [
     "sony-playstation-portable-cso"
    ],
-   ".ri": [
+   ".mx1": [
     "microsoft-msx-cartridge"
    ],
    ".mx2": [
     "microsoft-msx-cartridge"
    ],
-   ".mx1": [
+   ".ri": [
     "microsoft-msx-cartridge"
    ],
    ".cas": [
@@ -2373,11 +2697,7 @@
    ".gdi": [
     "sega-dreamcast-gdi"
    ],
-   ".gen": [
-    "sega-mega-drive",
-    "sega-pico"
-   ],
-   ".mdx": [
+   ".md": [
     "sega-mega-drive",
     "sega-pico"
    ],
@@ -2391,11 +2711,15 @@
     "sega-pico",
     "sega-tera-drive-m68k"
    ],
-   ".md": [
+   ".mdx": [
     "sega-mega-drive",
     "sega-pico"
    ],
    ".smd": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
+   ".gen": [
     "sega-mega-drive",
     "sega-pico"
    ],
@@ -2405,11 +2729,11 @@
    ".sgd": [
     "sega-sg-1000"
    ],
-   ".bms": [
+   ".sms": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
    ],
-   ".sms": [
+   ".bms": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
    ],
@@ -2439,12 +2763,6 @@
    ],
    ".cb": [
     "welback-megaduck"
-   ],
-   ".7z": [
-    "arcade"
-   ],
-   ".zip": [
-    "arcade"
    ]
   }
  },

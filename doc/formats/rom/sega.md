@@ -58,6 +58,34 @@ Detection requires a CUE sheet whose tracks before the last track (if any) are `
 with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
 last track are parsed.
 
+### Sega Dreamcast MIL-CD disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `media-mil-cd-ccd`
+
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
+with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
+last track are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Sega Dreamcast MIL-CD disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: ❌
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `media-mil-cd-mds`
+
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
+with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
+last track are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
 - **Supported**: Yes
@@ -91,6 +119,32 @@ system ID, and any readable ISO 9660 filesystem are parsed.
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
 not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+
+### Sega CD / Mega CD disc images in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `sega-mega-cd-ccd`
+
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
+not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Sega CD / Mega CD disc images in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc structure
+- **File Extensions**: `.mds`
+- **Format ID**: `sega-mega-cd-mds`
+
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
+not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### Sega CD / Mega CD disc images in CHD format
 
@@ -218,6 +272,32 @@ size. Filename structure and most header fields that look correct are parsed.
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
 `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+### Sega Saturn disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `sega-saturn-ccd`
+
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
+`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### Sega Saturn disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `sega-saturn-mds`
+
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
+`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### Sega Saturn disc image in CHD format
 

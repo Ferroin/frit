@@ -81,6 +81,34 @@ Detection requires the first data track to be a Mode 1 data track whose second s
 `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
 discs are not recognized. Filename structure and IPL information data block fields are parsed.
 
+### NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ccd`
+- **Format ID**: `nec-pc-engine-cd-ccd`
+
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
+`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
+discs are not recognized. Filename structure and IPL information data block fields are parsed.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.mds`
+- **Format ID**: `nec-pc-engine-cd-mds`
+
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
+`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
+discs are not recognized. Filename structure and IPL information data block fields are parsed.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
 - **Supported**: Yes
@@ -104,6 +132,30 @@ discs are not recognized. Filename structure and IPL information data block fiel
 - **Format ID**: `nec-pc-fx-cue`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
+
+### NEC PC-FX disc image in CloneCD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Boot signature
+- **File Extensions**: `.ccd`
+- **Format ID**: `nec-pc-fx-ccd`
+
+Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
+
+The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+
+### NEC PC-FX disc image in MDS/MDF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Boot signature
+- **File Extensions**: `.mds`
+- **Format ID**: `nec-pc-fx-mds`
+
+Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
+
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
 
 ### NEC PC-FX disc image in CHD format
 

@@ -29,7 +29,7 @@ from tests.core.formats.nec.conftest import AUDIO_SECTORS, BLOCK, PROGRAM, RAW_S
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nec import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
-lazy from frit.core.formats.nec.pcecd import RACDROM2Hash, parse_ipl, retroachievements_hash
+lazy from frit.core.formats.nec.pcecd import CDROM2CCD, CDROM2MDS, RACDROM2Hash, parse_ipl, retroachievements_hash
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO
@@ -38,6 +38,7 @@ lazy from frit.core.rom.base import ROM, ROMPart
 lazy from frit.core.rom.cue import CUESheet, CUETrack
 lazy from frit.core.rom.optical import CDUserData
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -201,7 +202,7 @@ def test_registry_ids() -> None:
         assert FORMAT_REGISTRY[f'{name}-chd'] is CDROM2CHD
         assert FORMAT_REGISTRY[name] is CD_ROM2
 
-    assert CD_ROM2.META.file_extensions == frozenset({'.cue', '.chd'})
+    assert CD_ROM2.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd'})
 
 
 def test_data_track_first_and_cooked(write_disc: DiscWriter) -> None:
@@ -394,3 +395,9 @@ def test_parse_ipl() -> None:
     for data in (ipl_block()[:0x7f], ipl_block(Disc(system_id=b'PC-FX:Hu_CD-ROM'))):
         with pytest.raises(ValueError, match='IPL information data block'):
             parse_ipl(data)
+
+
+def test_ccd_mds(write_disc: DiscWriter) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    cue = write_disc((('AUDIO', AUDIO), ('MODE1/2352', build_track()), ('AUDIO', AUDIO)))
+    check_descriptor_formats(cue, CDROM2CUE, CDROM2CCD, CDROM2MDS)

@@ -21,7 +21,7 @@ from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_trac
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
-lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE
+lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2MDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.chd._native import NativeHunks
@@ -29,6 +29,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -380,3 +381,39 @@ def test_invalid_edge_cases(tmp_path: Path, write_disc: DiscWriter) -> None:
     # Unimplemented _load on base class.
     with pytest.raises(NotImplementedError):
         PlayStation2Disc._load(open_file(empty_iso))
+
+
+def test_ccd_mds(write_disc: DiscWriter) -> None:
+    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
+    cue = write_disc(Disc(files=DEFAULT_FILES), name='game')
+    check_descriptor_formats(cue, PlayStation2CUE, PlayStation2CCD, PlayStation2MDS)
+
+
+def test_mds_dvd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''MDS files recording a DVD hold a single track of 2048-byte sectors, and the layer count follows its size.'''
+    iso_data = _cooked_iso()
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=iso_data, lba=0, sector_size=BLOCK),), dvd=True)
+
+    assert PlayStation2MDS.file_match(mds) is FormatMatch.FULL_MATCH
+    rom = PlayStation2MDS(mds)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial == PlayStation2ISO(_write_iso(tmp_path, iso_data)).serial
+
+    media = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5])
+    monkeypatch.setattr(ps2, 'OPTICAL_MEDIA_TYPES', OPTICAL_MEDIA_TYPES | {
+        OpticalMedia.DVD_5: media(max_size=len(iso_data) - 1, sector_size=BLOCK),
+        OpticalMedia.DVD_9: media(max_size=len(iso_data) + 1024, sector_size=BLOCK),
+    })
+    assert PlayStation2MDS(mds).media is OpticalMedia.DVD_9
+
+    monkeypatch.setattr(ps2, 'OPTICAL_MEDIA_TYPES', OPTICAL_MEDIA_TYPES | {
+        OpticalMedia.DVD_9: media(max_size=len(iso_data) - 1, sector_size=BLOCK),
+    })
+    with pytest.raises(InvalidFormat):
+        PlayStation2MDS(mds)
+
+
+def _write_iso(tmp_path: Path, data: bytes) -> Path:
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(data)
+    return path

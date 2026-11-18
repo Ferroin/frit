@@ -31,9 +31,9 @@ from .md import MDRegion
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
-from ...rom.hash import DeferredHash
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia,
-                            OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_chd, load_cue, load_iso)
+from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia,
+                            OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_ccd, load_chd, load_cue, load_iso, load_mds)
 
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -535,6 +535,68 @@ class MegaCDCUE(
         return load_cue(file)
 
 
+class MegaCDCCD(
+    MegaCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Mega CD / Sega CD Disc Image (CloneCD)',
+    id='sega-mega-cd-ccd',
+    aliases=frozenset({
+        'sega-cd-ccd',
+        'mcd-ccd',
+        'scd-ccd',
+    }),
+    file_extensions=frozenset({
+        '.ccd',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Mega CD disc images in CloneCD (CCD/IMG) format.
+
+       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MegaCDCCD], file: FileObjectInfo) -> DiscSource:
+        return load_ccd(file)
+
+
+class MegaCDMDS(
+    MegaCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Mega CD / Sega CD Disc Image (MDS/MDF)',
+    id='sega-mega-cd-mds',
+    aliases=frozenset({
+        'sega-cd-mds',
+        'mcd-mds',
+        'scd-mds',
+    }),
+    file_extensions=frozenset({
+        '.mds',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Mega CD disc images in Alcohol 120% MDS/MDF format.
+
+       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MegaCDMDS], file: FileObjectInfo) -> DiscSource:
+        return load_mds(file)
+
+
 class MegaCDCHD(
     MegaCDDisc,
     meta=_OpticalROMMeta,
@@ -611,6 +673,8 @@ MEGA_CD: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         MegaCDCUE,
+        MegaCDCCD,
+        MegaCDMDS,
         MegaCDCHD,
         MegaCDISO,
     ),
@@ -620,6 +684,8 @@ MEGA_CD: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     MegaCDCUE,
+    MegaCDCCD,
+    MegaCDMDS,
     MegaCDCHD,
     MegaCDISO,
     MEGA_CD,

@@ -3,6 +3,8 @@
 
 '''CD-based generic optical media formats.'''
 
+import io
+
 from typing import TYPE_CHECKING
 
 lazy from pathlib import Path
@@ -12,8 +14,8 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (CHD_MAGIC, CDUserData, ConcatenatedROMPart, DiscSource,
-                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_cue)
+from ...rom.optical import (CHD_MAGIC, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
+                            OpticalMedia, OpticalROM, SiblingFiles, _OpticalROMMeta, load_ccd, load_cue, load_mds)
 
 lazy from ...file import open_file
 lazy from ...rom.chd.cd import CHDCD
@@ -21,6 +23,7 @@ lazy from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 lazy from ...rom.chd.content import open_chd
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.mds import InterleavedTrack
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -66,6 +69,57 @@ def _load_cd_chd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBi
         lbas=view.lbas,
     )
     return source, frozendict(view.subcodes)
+
+
+def _deinterleaved_to_interleaved(data: bytes) -> bytes:
+    '''Convert subcode data stored as 12 bytes for each of the P through W channels, as in CloneCD SUB files, to the
+       interleaved form holding one bit of each channel in each byte, with P in the most significant bit.'''
+    result = bytearray(len(data) // CD_SUBCODE_SIZE * CD_SUBCODE_SIZE)
+    for base in range(0, len(result), CD_SUBCODE_SIZE):
+        for index in range(CD_SUBCODE_SIZE):
+            byte, bit = divmod(index, 8)
+            value = 0
+            for channel in range(8):
+                value |= ((data[base + channel * 12 + byte] >> (7 - bit)) & 1) << (7 - channel)
+            result[base + index] = value
+    return bytes(result)
+
+
+def _graphics_subcodes(subcodes: Mapping[int, bytes]) -> frozendict[int, ROBinary]:
+    '''The interleaved subcode data of the tracks whose R-W channels hold any data, as streams.
+
+       CloneCD and MDS/MDF images store subcode data whether or not a disc has CD+G graphics, so only tracks with
+       data in the channels CD+G uses are treated as having subcodes.'''
+    return frozendict({number: io.BytesIO(data) for number, data in subcodes.items() if any(byte & 0x3F for byte in data)})
+
+
+def _load_ccd_cd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+    '''Load a CloneCD image, returning its DiscSource and the subcodes of the start of each track with CD+G data.
+
+       The subcodes are read from the SUB file next to the CCD file with the same name, if there is one.'''
+    source = load_ccd(file)
+
+    try:
+        sub = SiblingFiles(file.path.parent, file.node.skip_container_formats)[f'{file.path.stem}.sub']
+    except KeyError:
+        return source, frozendict()
+
+    subcodes = {}
+    for track in source.tracks:
+        sub.seek(track.start // CD_SECTOR_SIZE * CD_SUBCODE_SIZE)
+        sectors = min(_SUBCODE_SCAN_SECTORS, track.size // CD_SECTOR_SIZE)
+        subcodes[track.number] = _deinterleaved_to_interleaved(sub.read(sectors * CD_SUBCODE_SIZE))
+    return source, _graphics_subcodes(subcodes)
+
+
+def _load_mds_cd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+    '''Load an MDS/MDF CD image, returning its DiscSource and the subcodes of the start of each track with CD+G data.'''
+    source = load_mds(file)
+    subcodes = {
+        track.number: track.read_skipped(_SUBCODE_SCAN_SECTORS)
+        for track in source.tracks if isinstance(track, InterleavedTrack) and track.skip == CD_SUBCODE_SIZE
+    }
+    return source, _graphics_subcodes(subcodes)
 
 
 def _has_extended_graphics(tracks: Sequence[CUETrack], subcodes: Mapping[int, ROBinary]) -> bool:
@@ -239,6 +293,24 @@ class _CUECDMixin:
         return load_cue(file), frozendict()
 
 
+class _CCDCDMixin:
+    '''Mixin loading CloneCD images for _CDMediaDisc subclasses.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[_CCDCDMixin], file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+        return _load_ccd_cd(file)
+
+
+class _MDSCDMixin:
+    '''Mixin loading MDS/MDF CD images for _CDMediaDisc subclasses.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[_MDSCDMixin], file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+        return _load_mds_cd(file)
+
+
 class _CHDCDMixin:
     '''Mixin loading CD-style CHD images for _CDMediaDisc subclasses.'''
     __slots__ = ()
@@ -266,6 +338,26 @@ class AudioCDCUE(
     __slots__ = ()
 
 
+class AudioCDCCD(
+    _CCDCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
+    name='Audio CD Disc Image (CloneCD)', id='media-audio-cd-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Audio CD disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class AudioCDMDS(
+    _MDSCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
+    name='Audio CD Disc Image (MDS/MDF)', id='media-audio-cd-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Audio CD disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class AudioCDCHD(
     _CHDCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
     name='Audio CD Disc Image (CHD)', id='media-audio-cd-chd',
@@ -278,7 +370,7 @@ class AudioCDCHD(
 
 AUDIO_CD: Final = CompoundROMFormat(
     name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform=Platform.AUDIO_CD,
-    formats=(AudioCDCUE, AudioCDCHD),
+    formats=(AudioCDCUE, AudioCDCCD, AudioCDMDS, AudioCDCHD),
 )
 
 
@@ -300,6 +392,26 @@ class CDGCUE(
     __slots__ = ()
 
 
+class CDGCCD(
+    _CCDCDMixin, _CDGDisc, meta=_OpticalROMMeta,
+    name='CD+G Disc Image (CloneCD)', id='media-cdg-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD+G disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class CDGMDS(
+    _MDSCDMixin, _CDGDisc, meta=_OpticalROMMeta,
+    name='CD+G Disc Image (MDS/MDF)', id='media-cdg-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD+G disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class CDGCHD(
     _CHDCDMixin, _CDGDisc, meta=_OpticalROMMeta,
     name='CD+G Disc Image (CHD)', id='media-cdg-chd',
@@ -311,7 +423,7 @@ class CDGCHD(
 
 
 CDG: Final = CompoundROMFormat(
-    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGCHD),
+    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGCCD, CDGMDS, CDGCHD),
 )
 
 
@@ -333,6 +445,26 @@ class CDEGCUE(
     __slots__ = ()
 
 
+class CDEGCCD(
+    _CCDCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
+    name='CD+EG Disc Image (CloneCD)', id='media-cdeg-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD+EG disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class CDEGMDS(
+    _MDSCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
+    name='CD+EG Disc Image (MDS/MDF)', id='media-cdeg-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''CD+EG disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class CDEGCHD(
     _CHDCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
     name='CD+EG Disc Image (CHD)', id='media-cdeg-chd',
@@ -344,7 +476,7 @@ class CDEGCHD(
 
 
 CDEG: Final = CompoundROMFormat(
-    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGCHD),
+    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGCCD, CDEGMDS, CDEGCHD),
 )
 
 
@@ -366,6 +498,26 @@ class VideoCDCUE(
     __slots__ = ()
 
 
+class VideoCDCCD(
+    _CCDCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
+    name='Video CD Disc Image (CloneCD)', id='media-vcd-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Video CD disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class VideoCDMDS(
+    _MDSCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
+    name='Video CD Disc Image (MDS/MDF)', id='media-vcd-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Video CD disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class VideoCDCHD(
     _CHDCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
     name='Video CD Disc Image (CHD)', id='media-vcd-chd',
@@ -378,7 +530,7 @@ class VideoCDCHD(
 
 VIDEO_CD: Final = CompoundROMFormat(
     name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform=Platform.VIDEO_CD,
-    formats=(VideoCDCUE, VideoCDCHD),
+    formats=(VideoCDCUE, VideoCDCCD, VideoCDMDS, VideoCDCHD),
 )
 
 
@@ -400,6 +552,26 @@ class SuperVideoCDCUE(
     __slots__ = ()
 
 
+class SuperVideoCDCCD(
+    _CCDCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
+    name='Super Video CD Disc Image (CloneCD)', id='media-svcd-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Super Video CD disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class SuperVideoCDMDS(
+    _MDSCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
+    name='Super Video CD Disc Image (MDS/MDF)', id='media-svcd-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Super Video CD disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class SuperVideoCDCHD(
     _CHDCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
     name='Super Video CD Disc Image (CHD)', id='media-svcd-chd',
@@ -412,7 +584,7 @@ class SuperVideoCDCHD(
 
 SUPER_VIDEO_CD: Final = CompoundROMFormat(
     name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform=Platform.SUPER_VIDEO_CD,
-    formats=(SuperVideoCDCUE, SuperVideoCDCHD),
+    formats=(SuperVideoCDCUE, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDCHD),
 )
 
 
@@ -434,6 +606,26 @@ class PhotoCDCUE(
     __slots__ = ()
 
 
+class PhotoCDCCD(
+    _CCDCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
+    name='Photo CD Disc Image (CloneCD)', id='media-pcd-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Photo CD disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class PhotoCDMDS(
+    _MDSCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
+    name='Photo CD Disc Image (MDS/MDF)', id='media-pcd-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Photo CD disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class PhotoCDCHD(
     _CHDCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
     name='Photo CD Disc Image (CHD)', id='media-pcd-chd',
@@ -446,7 +638,7 @@ class PhotoCDCHD(
 
 PHOTO_CD: Final = CompoundROMFormat(
     name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform=Platform.PHOTO_CD,
-    formats=(PhotoCDCUE, PhotoCDCHD),
+    formats=(PhotoCDCUE, PhotoCDCCD, PhotoCDMDS, PhotoCDCHD),
 )
 
 
@@ -468,6 +660,26 @@ class EnhancedCDCUE(
     __slots__ = ()
 
 
+class EnhancedCDCCD(
+    _CCDCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
+    name='Enhanced CD Disc Image (CloneCD)', id='media-enhanced-cd-ccd',
+    file_extensions=frozenset({'.ccd'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Enhanced CD (CD-Extra / Blue Book) disc images in CloneCD (CCD/IMG) format.'''
+    __slots__ = ()
+
+
+class EnhancedCDMDS(
+    _MDSCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
+    name='Enhanced CD Disc Image (MDS/MDF)', id='media-enhanced-cd-mds',
+    file_extensions=frozenset({'.mds'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Enhanced CD (CD-Extra / Blue Book) disc images in Alcohol 120% MDS/MDF format.'''
+    __slots__ = ()
+
+
 class EnhancedCDCHD(
     _CHDCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
     name='Enhanced CD Disc Image (CHD)', id='media-enhanced-cd-chd',
@@ -480,31 +692,45 @@ class EnhancedCDCHD(
 
 ENHANCED_CD: Final = CompoundROMFormat(
     name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
-    formats=(EnhancedCDCUE, EnhancedCDCHD),
+    formats=(EnhancedCDCUE, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDCHD),
 )
 
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     AudioCDCUE,
+    AudioCDCCD,
+    AudioCDMDS,
     AudioCDCHD,
     AUDIO_CD,
     CDGCUE,
+    CDGCCD,
+    CDGMDS,
     CDGCHD,
     CDG,
     CDEGCUE,
+    CDEGCCD,
+    CDEGMDS,
     CDEGCHD,
     CDEG,
     VideoCDCUE,
+    VideoCDCCD,
+    VideoCDMDS,
     VideoCDCHD,
     VIDEO_CD,
     SuperVideoCDCUE,
+    SuperVideoCDCCD,
+    SuperVideoCDMDS,
     SuperVideoCDCHD,
     SUPER_VIDEO_CD,
     PhotoCDCUE,
+    PhotoCDCCD,
+    PhotoCDMDS,
     PhotoCDCHD,
     PHOTO_CD,
     EnhancedCDCUE,
+    EnhancedCDCCD,
+    EnhancedCDMDS,
     EnhancedCDCHD,
     ENHANCED_CD,
 )
