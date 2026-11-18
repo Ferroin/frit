@@ -33,24 +33,25 @@ def test_declared_exports() -> None:
 
 
 def test_registration_and_lazy_exports() -> None:
-    '''A fresh import MUST register supported files while deferring ordinary exports.'''
+    '''A fresh import MUST defer ordinary exports, and reading the registries MUST register the built-in formats.'''
     script = '''
 import sys
 import types
 
 import frit.core
 
-from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
-
-assert {'.a26', '.a52', '.a78', '.vec', '.gb', '.gba', '.n64', '.nes', '.min', '.sfc', '.md', '.sg', '.sms'} <= FORMAT_REGISTRY.extensions.keys()
-assert {'.bz2', '.gz', '.7z', '.xz', '.zip', '.zst'} <= CONTAINER_REGISTRY.extensions.keys()
-assert {'.bdf', '.bps', '.bsdiff', '.ips', '.ppf', '.rup', '.ups', '.vcd', '.vcdiff', '.xdelta', '.xdelta3'} == PATCH_REGISTRY.extensions.keys()
-
 assert isinstance(vars(frit.core)['__version__'], types.LazyImportType)
 assert 'frit.core.version' not in sys.modules
 
 assert isinstance(frit.core.__version__, str)
 assert 'frit.core.version' in sys.modules
+
+# Reading the registries loads the plugins providing the built-in formats.
+from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
+
+assert {'.a26', '.a52', '.a78', '.vec', '.gb', '.gba', '.n64', '.nes', '.min', '.sfc', '.md', '.sg', '.sms'} <= FORMAT_REGISTRY.extensions.keys()
+assert {'.bz2', '.gz', '.7z', '.xz', '.zip', '.zst'} <= CONTAINER_REGISTRY.extensions.keys()
+assert {'.bdf', '.bps', '.bsdiff', '.ips', '.ppf', '.rup', '.ups', '.vcd', '.vcdiff', '.xdelta', '.xdelta3'} == PATCH_REGISTRY.extensions.keys()
 '''
     result = subprocess.run((sys.executable, '-c', script), capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr

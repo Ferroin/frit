@@ -346,9 +346,6 @@ class Container(
             **kwargs,
         )
 
-        if not base:
-            CONTAINER_REGISTRY.register(cls)
-
     @property
     def info(self: Self) -> InfoDict:
         return super().info | {

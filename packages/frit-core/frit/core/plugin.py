@@ -665,8 +665,18 @@ def discover_plugin_modules() -> tuple[str, ...]:
     return tuple(sorted(modules))
 
 
+#: The plugin modules providing the built-in formats of frit.core, in the order they are loaded.
+BUILTIN_MODULES: Final = (
+    'frit.core.file.container',
+)
+
 PLUGIN_MANAGER: Final = PluginManager()
-'''The plugin manager used by the module-level functions. It is shut down automatically when the interpreter exits.'''
+'''The plugin manager used by the module-level functions. It is shut down automatically when the interpreter exits.
+
+   The plugin modules in `BUILTIN_MODULES` are added to it as default modules.'''
+
+for _modname in BUILTIN_MODULES:
+    PLUGIN_MANAGER.add_default_module(_modname)
 
 atexit.register(PLUGIN_MANAGER.shutdown)
 
@@ -686,6 +696,7 @@ def load_plugins(*kinds: PluginKind) -> None:
 
 
 __all__: Final = (
+    'BUILTIN_MODULES',
     'PLUGIN_API_VERSION',
     'PLUGIN_ENTRY_POINT_GROUP',
     'PLUGIN_MANAGER',

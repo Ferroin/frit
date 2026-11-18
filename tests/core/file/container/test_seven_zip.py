@@ -149,12 +149,7 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     import sys
 
     from importlib.util import module_from_spec, spec_from_file_location
-    from unittest.mock import Mock
 
-    from frit.core.registry import CONTAINER_REGISTRY
-
-    register = Mock()
-    monkeypatch.setattr(type(CONTAINER_REGISTRY), 'register', register)
     monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
     name = 'frit.core.file.container._seven_zip_test'
     assert seven_zip.__file__ is not None
@@ -165,4 +160,4 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     spec.loader.exec_module(module)
     assert module.SevenZip.META.id == '7z-py7zr'
     assert not hasattr(module, 'LibArchiveSevenZip')
-    register.assert_called_once_with(module.SevenZip)
+    assert module.FORMATS == (module.SevenZip,)

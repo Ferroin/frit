@@ -17,6 +17,8 @@ lazy import pkgutil
 
 import pytest
 
+lazy from frit.core.file.node import Archive
+lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
 lazy from frit.dat.registry import DATABASE_REGISTRY
@@ -94,3 +96,37 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
     assert len(declared) == len({id(x) for x in declared})
     assert {x.META.id for x in declared} == {*registry.formats, *registry.compound}
     assert all(registry[x.META.id] is x for x in declared)
+
+
+#: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
+_BUILTIN_PLUGINS: Final = {
+    'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
+}
+
+
+def test_builtin_modules() -> None:
+    '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER, in order.'''
+    assert BUILTIN_MODULES == tuple(_BUILTIN_PLUGINS)
+    assert PLUGIN_MANAGER.default_modules[:len(BUILTIN_MODULES)] == BUILTIN_MODULES
+
+
+@pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))
+def test_builtin_plugins(modname: str) -> None:
+    '''The built-in plugin modules MUST provide one valid format plugin for each format module, in order.'''
+    module = importlib.import_module(modname)
+
+    assert isinstance(module, FritPluginModule)
+    assert module.FRIT_PLUGIN_API_VERSION == PLUGIN_API_VERSION
+    assert tuple(module.FRIT_PLUGINS) == _BUILTIN_PLUGINS[modname]
+
+    for pid, plugin in module.FRIT_PLUGINS.items():
+        assert issubclass(plugin, FormatPlugin)
+        assert plugin.MODULES == (f'{modname}.{pid}',)
+
+
+def test_container_definition_not_registered() -> None:
+    '''Defining a container format class MUST NOT register it.'''
+    class _Unregistered(Archive, name='Unregistered', id='unregistered-test-container', file_extensions=frozenset({'.unreg'})):
+        __slots__ = ()
+
+    assert 'unregistered-test-container' not in CONTAINER_REGISTRY
