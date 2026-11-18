@@ -84,7 +84,7 @@ def format_info(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,

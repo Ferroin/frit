@@ -1,0 +1,270 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''MAME and FinalBurn Neo arcade ROM sets.'''
+
+import re
+
+from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import os
+
+lazy from collections import defaultdict
+lazy from io import BytesIO
+lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
+
+from .._platform import Platform
+from ...rom.base import ROM, ROMMedia, ROMPart
+from ...rom.hash import DeferredHash
+
+lazy from ...file.container import _torrentzip
+lazy from ...file.node import Archive, Directory, get_node
+lazy from ...rom.base import ROMView, ROMViewRole
+lazy from ...rom.hash import CRC32, HashlibHash, update_hashes
+lazy from ...types.format import FormatMatch, InvalidFormat
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+    from typing import Any, Final, Self
+
+    from ...file import FileObjectInfo
+    from ...types.file import ROBinaryFile
+    from ...types.info import InfoDict
+
+_SOCKET: Final = re.compile(r'.+\.((?:u|ic)[0-9]+|[a-z][0-9]{1,2}|[0-9]{1,2}[a-z])')
+_BANK: Final = re.compile(r'(.*[^0-9])([0-9]+)\.(bin|rom)')
+_ROLE: Final = re.compile(r'(.+)[._-]([pcmsv])([0-9]+)[a-z0-9]*\.\2\3')
+_SUBSYSTEMS: Final = frozenset((
+    'nes', 'fds', 'sms', 'msx', 'ngp', 'pce', 'chf', 'sgx', 'tg16', 'msx1', 'neocd', 'coleco', 'sg1000', 'genesis',
+    'gamegear', 'megadriv', 'pcengine', 'channelf', 'spectrum', 'megadrive', 'supergrafx', 'zxspectrum', 'mastersystem', 'colecovision',
+))
+
+
+def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
+    sockets: defaultdict[str, set[str]] = defaultdict(set)
+    banks: defaultdict[tuple[str, str, str], set[int]] = defaultdict(set)
+    roles: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    for member in names:
+        parent, _, name = member.rpartition('/')
+        name = name.lower()
+        if match := _ROLE.fullmatch(name):
+            roles[parent, match[1]].add(match[2])
+        if match := _SOCKET.fullmatch(name):
+            sockets[parent].add(match[1])
+        if match := _BANK.fullmatch(name):
+            digits = match[2].lstrip('0') or '0'
+            if len(digits) <= 18:
+                banks[parent, match[1], match[3]].add(int(digits))
+
+    if any({'p', 'c'} <= group and group & {'m', 's', 'v'} for group in roles.values()):
+        return FormatMatch.HEURISTIC_MATCH, 'SNK Neo Geo'
+    if any(len(group) >= 3 for group in sockets.values()):
+        return FormatMatch.HEURISTIC_MATCH, Platform.ARCADE
+    if any(i + 1 in group and i + 2 in group for group in banks.values() for i in group):
+        return FormatMatch.POSSIBLE_MATCH, Platform.ARCADE
+    return FormatMatch.NO_MATCH, Platform.ARCADE
+
+
+def _entries(node: Archive | Directory) -> tuple[str, ...]:
+    if isinstance(node, Archive):
+        return tuple(node.members)
+    names = []
+    for path in node.path.rglob('*'):
+        if path.is_symlink():
+            continue
+        name = path.relative_to(node.path).as_posix()
+        if path.is_dir():
+            names.append(name + '/')
+        elif path.is_file():
+            names.append(name)
+    return tuple(sorted(names))
+
+
+class ArcadeRAHash(DeferredHash, name='Arcade set name'):
+    '''The filename-based identifier from rcheevos rc_hash_arcade().'''
+    __slots__ = ('__value',)
+
+    def update(self: Self, rom: ROM) -> None:
+        name = os.fsencode(rom.path.name)
+        stem, dot, extension = name.rpartition(b'.')
+        if dot and extension:
+            name = stem
+            parent = rom.path.parent.name.lower()
+            if parent in _SUBSYSTEMS and len(parent) + 1 + len(name) < 128:
+                name = parent.encode('ascii') + b'_' + name
+        self.__value = hashlib.md5(name, usedforsecurity=False).hexdigest()
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
+class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
+    '''Hash the same canonical ZIP representation for packed and extracted sets.'''
+    __slots__ = ('__value',)
+
+    def update(self: Self, rom: ROM) -> None:
+        if not _torrentzip.available():
+            self.__value = 'Not Supported'
+            return
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / 'set.zip'
+            writer = _torrentzip.TorrentZipWriter(target, _torrentzip.TORRENTZIP)
+            try:
+                assert isinstance(rom, ArcadeROM)
+                for name in rom.directory_entries:
+                    writer.add(name, BytesIO())
+                for name, part in rom.items():
+                    assert isinstance(part, _SetFile)
+                    with part.open() as stream:
+                        writer.add(name, stream)
+            finally:
+                writer.close()
+            crc = CRC32()
+            with target.open('rb') as stream:
+                update_hashes(stream, (crc,))
+            self.__value = f'{crc.value.upper()}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
+class _SetFile(ROMPart):
+    '''An independently seekable part. Open its stream on demand and release it at EOF.'''
+    __slots__ = ('__archive', '__name', '__offset', '__path', '__size', '__stream')
+
+    def __init__(self: Self, path: Path, name: str, archive: Archive | None = None) -> None:
+        self.__archive = archive
+        self.__name = name
+        self.__path = path
+        self.__offset = 0
+        self.__size: int | None = None
+        self.__stream: ROBinaryFile | None = None
+
+    def open(self: Self) -> ROBinaryFile:
+        if self.__archive is not None:
+            return self.__archive.open_member(self.__name)
+        return self.__path.open('rb')
+
+    @property
+    def name(self: Self) -> str:
+        return self.__name
+
+    @property
+    def size(self: Self) -> int:
+        if self.__size is None:
+            with self.open() as stream:
+                self.__size = stream.seek(0, os.SEEK_END)
+        return self.__size
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence == os.SEEK_CUR:
+            offset += self.__offset
+        elif whence == os.SEEK_END:
+            offset += self.size
+        elif whence != os.SEEK_SET:
+            raise ValueError('Invalid seek origin')
+        if offset < 0:
+            raise ValueError('Negative seek position')
+        self.__offset = offset
+        return offset
+
+    def tell(self: Self) -> int:
+        return self.__offset
+
+    def read(self: Self, size: int = -1) -> bytes:
+        if size == 0 or self.__size is not None and self.__offset >= self.__size:
+            return b''
+        if self.__stream is None:
+            self.__stream = self.open()
+        stream = self.__stream
+        stream.seek(self.__offset)
+        data = stream.read(size)
+        self.__offset += len(data)
+        if size < 0 or len(data) < size:
+            self.__size = stream.seek(0, os.SEEK_END)
+            stream.close()
+            self.__stream = None
+        return data
+
+
+class ArcadeROM(
+    ROM,
+    name='Arcade ROM set in FinalBurn Neo / MAME format',
+    id='arcade',
+    aliases=frozenset(('mame', 'fbneo')),
+    file_extensions=frozenset(('.zip', '.7z')),
+    platform=Platform.ARCADE,
+    media_types=(ROMMedia.DIGITAL_DIR, ROMMedia.DIGITAL_ARCHIVE),
+    supports_softpatching=False,
+    ra_hash=ArcadeRAHash,
+    lr_crc=ArcadeLibretroCRC,
+    multi_file=True,
+):
+    '''An arcade board dump composed of individually named files.'''
+    __slots__ = ('__archive', '__platform', 'directory_entries')
+    directory_entries: tuple[str, ...]
+    whole_set = True
+
+    @classmethod
+    def _match_format(
+        cls: type[ArcadeROM], file: Path | FileObjectInfo, *args: Any, skip_container_formats: Collection[str] = (), **kwargs: Any,
+    ) -> FormatMatch:
+        node = get_node(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file.node
+        if isinstance(node, Archive):
+            return _classify(node.members)[0]
+        if isinstance(node, Directory):
+            # A physical directory may be a collection of separate games. Inspect the root or a single wrapper.
+            entries = [p for p in node.path.iterdir() if not p.is_symlink()]
+            roots = [p for p in entries if p.is_dir()]
+            match, _ = _classify(p.name for p in entries if p.is_file())
+            if len(roots) == 1:
+                wrapper, _ = _classify(p.name for p in roots[0].iterdir() if not p.is_symlink() and p.is_file())
+                return max(match, wrapper)
+            return match
+        return FormatMatch.NO_MATCH
+
+    def __init__(self: Self, path: Path, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        node = get_node(path, skip_container_formats=self.skip_container_formats)
+        if not isinstance(node, (Directory, Archive)):
+            raise InvalidFormat('An arcade ROM set requires an archive or directory')
+        entries = _entries(node)
+        self.directory_entries = tuple(name for name in entries if name.endswith('/'))
+        names = tuple(name for name in entries if not name.endswith('/'))
+        if len(set(names)) != len(names):
+            raise InvalidFormat('Arcade ROM set contains duplicate member paths')
+        _, self.__platform = _classify(names)
+        self.__archive = _SetFile(path, path.name) if isinstance(node, Archive) else None
+        archive = node if isinstance(node, Archive) else None
+        for name in names:
+            self._parts[name] = _SetFile(path / name, name, archive)
+
+    @property
+    def _hash_data(self: Self) -> ROMPart | None:
+        return self.__archive
+
+    @property
+    def media(self: Self) -> str:
+        return ROMMedia.DIGITAL_ARCHIVE if self.__archive else ROMMedia.DIGITAL_DIR
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        return tuple(ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name) for name, part in self.items())
+
+    @property
+    def info(self: Self) -> InfoDict:
+        files: InfoDict = {}
+        for name, part in self.items():
+            assert isinstance(part, _SetFile)
+            with part.open() as stream:
+                digests = {'crc32': CRC32(), **{algorithm: HashlibHash(algorithm) for algorithm in ('md5', 'sha1', 'sha256')}}
+                update_hashes(stream, digests.values())
+                files[name] = {'size': stream.tell(), 'hashes': {key: digest.value for key, digest in digests.items()}}
+        return super().info | {'platform': self.__platform, 'file_count': len(self), 'files': files}
+
+
+FORMATS: Final = (ArcadeROM,)

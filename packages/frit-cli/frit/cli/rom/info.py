@@ -54,7 +54,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -121,7 +121,7 @@ def dump(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -192,7 +192,7 @@ def crc(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -263,7 +263,7 @@ def md5(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -334,7 +334,7 @@ def sha1(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -405,7 +405,7 @@ def sha256(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -483,7 +483,7 @@ def rahash(
 @click.argument('ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,

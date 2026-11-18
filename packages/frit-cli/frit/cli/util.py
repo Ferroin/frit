@@ -141,7 +141,7 @@ def get_config() -> Config:
     return Config(version=0) if config is None else cast(Config, config)
 
 
-def emit_output(data: Any, human: str) -> None:
+def emit_output(data: Any, human: str | None) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as

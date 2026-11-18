@@ -150,7 +150,7 @@ def test_hashes_populate() -> None:
     assert 'md5' in hashes
     assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
     assert hashes.info['libretro_crc'] == f'{hashes["crc32"]}|crc'
-    assert hashes['crc32'].lower() == crc
+    assert hashes['crc32'] == crc
     assert set(hashes) == set(hashes.info)
 
 

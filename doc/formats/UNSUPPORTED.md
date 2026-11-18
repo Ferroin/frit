@@ -69,14 +69,6 @@ available.
 
 Images start with the `UEF File!` signature and may be GZip-compressed.
 
-### Arcade
-
-#### Arcade ROM set in FinalBurn Neo / MAME format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.zip`, `.7z`
-
 ### Atari 5200
 
 #### Atari 5200 cartridge image in CAR format

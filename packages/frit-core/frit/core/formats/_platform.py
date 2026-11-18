@@ -22,6 +22,7 @@ class Platform(StrEnum):
     THREEDO = '3DO Interactive Multiplayer'
     AMSTRAD_CPC = 'Amstrad CPC'
     APPLE_II = 'Apple II'
+    ARCADE = 'Arcade'
     ARDUBOY = 'Arduboy'
     ARDUBOY_FX = 'Arduboy FX'
     ATARI_2600 = 'Atari 2600'

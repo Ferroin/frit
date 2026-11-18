@@ -63,6 +63,7 @@ _MODULES: Final = (
     ('magnavox', 'odyssey2'),
     ('mattel', 'intellicart'),
     ('mattel', 'intellivision'),
+    ('media', 'arcade'),
     ('media', 'bd'),
     ('media', 'cd'),
     ('media', 'dvd'),

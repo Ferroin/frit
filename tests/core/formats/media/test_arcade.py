@@ -1,0 +1,139 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Arcade set matching based on the MAME and FinalBurn Neo chip naming conventions.'''
+
+import hashlib
+import zipfile
+
+from pathlib import Path
+
+import pytest
+
+from frit.core.formats.media.arcade import ArcadeROM
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.types.format import FormatMatch
+
+
+@pytest.mark.parametrize(('names', 'expected'), (
+    (('861m01.k18', '861m02.k16', '861d01.d9'), FormatMatch.HEURISTIC_MATCH),
+    (('PROGRAM.U2', 'chip.IC12', 'other.12B'), FormatMatch.HEURISTIC_MATCH),
+    (('a.u2', 'b.U2', 'c.u3'), FormatMatch.NO_MATCH),
+    (('prog09.bin', 'PROG10.BIN', 'prog11.bin'), FormatMatch.POSSIBLE_MATCH),
+    (('prog01.bin', 'prog02.rom', 'prog03.bin'), FormatMatch.NO_MATCH),
+    (('a.bin', 'b.rom', 'extensionless'), FormatMatch.NO_MATCH),
+    (('parent/a.u1', 'clone/b.u2', 'clone/c.u3'), FormatMatch.NO_MATCH),
+))
+def test_directory_match(tmp_path: Path, names: tuple[str, ...], expected: FormatMatch) -> None:
+    for name in names:
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+    assert FORMAT_REGISTRY.match(ArcadeROM, tmp_path) == expected
+
+
+def test_archive_parts(tmp_path: Path) -> None:
+    path = tmp_path / 'Test.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name in ('201-p1.p1', '201-c1.c1', '201-m1.m1'):
+            archive.writestr('wrapper/' + name, name.encode())
+        archive.writestr('empty', b'')
+    assert FORMAT_REGISTRY['mame'] is FORMAT_REGISTRY['fbneo'] is ArcadeROM
+    assert FORMAT_REGISTRY.detect_format(path, formats=('arcade',)) == [(ArcadeROM, FormatMatch.HEURISTIC_MATCH)]
+    rom = ArcadeROM(path)
+    assert rom.info['platform'] == 'SNK Neo Geo'
+    assert rom.info['file_count'] == 4
+    assert rom['wrapper/201-c1.c1'].read() == b'201-c1.c1'
+    assert rom['empty'].size == 0
+    assert rom.hashes['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'Test', usedforsecurity=False).hexdigest()
+
+
+def test_hash_scopes(tmp_path: Path) -> None:
+    directory = tmp_path / 'board'
+    directory.mkdir()
+    payload = b'abc'
+    for name in ('a.u1', 'b.u2', 'c.u3'):
+        (directory / name).write_bytes(payload)
+    archive_path = tmp_path / 'board.zip'
+    with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_STORED) as archive:
+        for path in directory.iterdir():
+            archive.write(path, path.name)
+    extracted = ArcadeROM(directory)
+    archived = ArcadeROM(archive_path)
+    assert FORMAT_REGISTRY.detect_format(directory) == [(ArcadeROM, FormatMatch.HEURISTIC_MATCH)]
+    assert extracted.info['files'] == archived.info['files'] == {
+        name: {'size': 3, 'hashes': {
+            'crc32': '352441c2', 'md5': hashlib.md5(payload, usedforsecurity=False).hexdigest(),
+            'sha1': hashlib.sha1(payload, usedforsecurity=False).hexdigest(), 'sha256': hashlib.sha256(payload).hexdigest(),
+        }} for name in extracted
+    }
+    for key in ('crc32', 'md5', 'sha1', 'sha256'):
+        assert extracted.hashes[key] is None
+        assert archived.hashes[key] is not None
+    assert archived.hashes['retroachievements_hash'] == extracted.hashes['retroachievements_hash']
+    assert archived.hashes['libretro_crc'] == extracted.hashes['libretro_crc']
+
+
+def test_wrapper_and_collection(tmp_path: Path) -> None:
+    for folder in ('first', 'second'):
+        root = tmp_path / folder
+        root.mkdir()
+        for name in ('x.ic1', 'y.ic2', 'z.ic3'):
+            (root / name).touch()
+        assert ArcadeROM.file_match(root) == FormatMatch.HEURISTIC_MATCH
+        expected = FormatMatch.HEURISTIC_MATCH if folder == 'first' else FormatMatch.NO_MATCH
+        assert ArcadeROM.file_match(tmp_path) == expected
+
+
+def test_part_access_and_hash_position(tmp_path: Path) -> None:
+    (tmp_path / 'chip').write_bytes(b'abcdef')
+    rom = ArcadeROM(tmp_path)
+    part = rom['chip']
+    assert part.name == 'chip' and part.size == 6
+    assert part.read(2) == b'ab'
+    assert part.seek(1, 1) == 3
+    assert part.read(0) == b''
+    assert part.seek(-2, 2) == 4
+    assert rom.info['file_count'] == 1
+    assert part.tell() == 4
+    assert part.read() == b'ef'
+    assert part.read() == b''
+    assert part.seek(0) == 0 and part.read(20) == b'abcdef'
+    with pytest.raises(ValueError):
+        part.seek(-1)
+    with pytest.raises(ValueError):
+        part.seek(0, 3)
+    assert [view.part for view in rom.match_views] == ['chip']
+
+
+def test_optional_compressor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.file.container import _torrentzip
+    monkeypatch.setattr(_torrentzip, 'available', lambda: False)
+    assert ArcadeROM(tmp_path).hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_canonical_id(tmp_path: Path) -> None:
+    import zlib
+
+    from frit.core.file.container import _torrentzip
+    from frit.core.file.container.zip import Zip
+
+    if _torrentzip.available():
+        directory = tmp_path / 'set'
+        directory.mkdir()
+        (directory / 'chip').write_bytes(b'test')
+        canonical = tmp_path / 'canonical.zip'
+        Zip.create(directory, canonical, {'type': 'torrentzip'})
+        expected = f'{zlib.crc32(canonical.read_bytes()):08X}|crc'
+        assert ArcadeROM(directory).hashes['libretro_crc'] == expected
+
+
+def test_subsystem_ra_hash(tmp_path: Path) -> None:
+    directory = tmp_path / 'MSX'
+    directory.mkdir()
+    path = directory / 'Mixed.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('chip', b'')
+    expected = hashlib.md5(b'msx_Mixed', usedforsecurity=False).hexdigest()
+    assert ArcadeROM(path).hashes['retroachievements_hash'] == expected

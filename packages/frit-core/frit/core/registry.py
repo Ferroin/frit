@@ -15,7 +15,6 @@ from .plugin import PluginKind
 from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
     from typing import Any, Final, Self
 
     from .file import FileObjectInfo
@@ -63,15 +62,20 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            Container formats listed in the `skip_container_formats`
            keyword argument are excluded when checking whether the file
            is an archive, as described for frit.core.file.node.get_node().'''
-        archive = _archive(file, kwargs.get('skip_container_formats', ()))
+        from .file.node import Archive, DirectoryBase, get_node
+
+        node = get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ())) if isinstance(file, Path) else file.node
+
+        if isinstance(node, DirectoryBase) and not isinstance(node, Archive) and not fmt.whole_set:
+            return FormatMatch.NO_MATCH
 
         if ignore_extensions:
             kwargs['ignore_extensions'] = True
 
-        if archive is None or fmt.META.multi_file:
+        if not isinstance(node, Archive) or fmt.META.multi_file:
             return fmt.file_match(file, *args, **kwargs)
 
-        return self.scan_archive(fmt, archive, *args, **kwargs)[1]
+        return self.scan_archive(fmt, node, *args, **kwargs)[1]
 
     def archive_candidates(
         self: Self,
@@ -196,16 +200,6 @@ def _suffixes(name: str) -> frozenset[str]:
        extensions '.p8.png' and '.png'.'''
     lowered = name.lower()
     return frozenset(lowered[i:] for i in range(1, len(lowered)) if lowered[i] == '.')
-
-
-def _archive(file: Path | FileObjectInfo, skip_container_formats: Collection[str] = ()) -> Archive | None:
-    '''Return the archive a path refers to as a whole, or None if it does not refer to one.'''
-    # Imported here because frit.core.file depends on this module.
-    from .file.node import Archive, get_node
-
-    node = get_node(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file.node
-
-    return node if isinstance(node, Archive) else None
 
 
 CONTAINER_REGISTRY: Final[LiteAutodetectionRegistry[Container]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.CONTAINER)

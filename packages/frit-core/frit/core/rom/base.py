@@ -490,7 +490,7 @@ class ROM(
        _match_format() hooks report FormatMatch.UNDETECTABLE for an
        archive as a whole. For multi-file formats, file_match() checks
        the primary file of the ROM within an archive instead, as found by
-       _primary_member().
+       _primary_member(). Whole-set formats keep the archive or directory itself and inspect its member listing.
        '''
     __slots__ = (
         '_parts',
@@ -500,6 +500,8 @@ class ROM(
     )
 
     META: ClassVar[_ROMMeta]
+    #: Whole-set formats consume a directory or archive as one ROM.
+    whole_set: ClassVar[bool] = False
 
     def __init__(
         self: Self,
@@ -573,8 +575,8 @@ class ROM(
 
     @property
     @abstractmethod
-    def _hash_data(self: Self) -> ROMPart:
-        '''Provides a ROMPart that presents the data to actually be hashed when hashing the ROM.'''
+    def _hash_data(self: Self) -> ROMPart | None:
+        '''The bytes used for standard digests, or None for a ROM with no single byte stream.'''
 
     @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
@@ -692,9 +694,9 @@ class ROM(
         '''Return the path of the file to load a ROM in this format from, given the path it was instantiated with.
 
            Paths that do not refer to an archive as a whole are returned
-           unchanged.
+           unchanged. Whole-set formats also preserve the archive path.
 
-           For multi-file formats, the path of the member found by
+           For other multi-file formats, the path of the member found by
            _primary_member() is returned. For other formats, the members
            of the archive are checked with the scan_archive() method of
            frit.core.registry.FORMAT_REGISTRY, passing `kwargs` on to the
@@ -707,6 +709,9 @@ class ROM(
            described for frit.core.file.node.get_node().
 
            Raises InvalidFormat if no member of the archive can be used.'''
+        if cls.whole_set:
+            return path
+
         node = get_node(path, skip_container_formats=kwargs.get('skip_container_formats', ()))
 
         if not isinstance(node, Archive):
@@ -726,12 +731,17 @@ class ROM(
     def file_match(cls: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         '''Check a given file against the format, as described for FormatBase.file_match().
 
-           For multi-file formats, an archive is checked by checking the
+           Whole-set formats inspect the archive or directory directly.
+           For other multi-file formats, an archive is checked by checking the
            member found by _primary_member() instead, and is reported as
            FormatMatch.UNDETECTABLE if there is no such member. Container
            formats listed in the `skip_container_formats` keyword argument
            are excluded when looking up the file, as described for
            frit.core.file.node.get_node().'''
+        if cls.whole_set:
+            # A nested directory listing can change without changing the root fingerprint.
+            return cls._match_format(file, *args, **kwargs)
+
         if cls.META.multi_file and isinstance(file, Path):
             node = get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
 

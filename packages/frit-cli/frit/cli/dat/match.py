@@ -138,9 +138,6 @@ def match(
         case _:
             raise click.UsageError(f'Got unexpected extra arguments ({", ".join(str(p) for p in args[2:])})', ctx=ctx)
 
-    if romfile.is_dir():
-        raise click.BadParameter(f"Path '{romfile}' is a directory.", ctx=ctx, param_hint="'ROMFILE'")
-
     if datpath is None:
         configured_dats = get_config().dats
         if configured_dats is None:

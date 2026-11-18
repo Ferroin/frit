@@ -76,6 +76,7 @@
    "mattel-intellivision-intellicart",
    "mattel-intellivision-cuttle-cart-3",
    "mattel-intellivision-raw",
+   "arcade",
    "media-bd-video-cue",
    "media-bd-video-chd",
    "media-bd-video-chd-cd",
@@ -657,6 +658,10 @@
     "nintendo-entertainment-system-unif"
    ],
    [
+    "fbneo",
+    "arcade"
+   ],
+   [
     "fds",
     "nintendo-fds"
    ],
@@ -819,6 +824,10 @@
    [
     "lynx-raw",
     "atari-lynx-raw"
+   ],
+   [
+    "mame",
+    "arcade"
    ],
    [
     "mark-iii",
@@ -1772,6 +1781,7 @@
   "detection_order": [
    "atari-jaguar-cd-cue",
    "unknown-cue",
+   "arcade",
    "sony-playstation-1-cue",
    "sony-playstation-2-cue",
    "nec-pc-engine-cd-cue",
@@ -2378,6 +2388,12 @@
    ],
    ".cb": [
     "welback-megaduck"
+   ],
+   ".7z": [
+    "arcade"
+   ],
+   ".zip": [
+    "arcade"
    ]
   }
  },

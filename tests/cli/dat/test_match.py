@@ -199,10 +199,10 @@ def test_match_configured_dats_unreadable(dat_file: Path, sample_rom: Path, conf
     assert result.exit_code == ExitStatus.BAD_CONFIGURATION
 
 
-def test_match_rejects_directory_rom_and_extra_args(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
-    '''Passing a directory as ROMFILE or more than two arguments MUST fail with usage error.'''
+def test_match_rejects_unrecognized_directory_and_extra_args(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
+    '''An unrecognized directory must fail detection, and extra arguments must fail argument parsing.'''
     dir_rom = CliRunner().invoke(CLI, ('dat', 'match', str(dat_file), str(tmp_path)))
-    assert dir_rom.exit_code == 2
+    assert dir_rom.exit_code == ExitStatus.AUTODETECTION_FAILED
 
     extra = CliRunner().invoke(CLI, ('dat', 'match', str(dat_file), str(sample_rom), str(sample_rom)))
     assert extra.exit_code == 2

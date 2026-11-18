@@ -5,7 +5,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 lazy import hashlib
 lazy import zlib
@@ -15,9 +15,11 @@ from ..types.info import InfoDict, ObjectInfo
 if TYPE_CHECKING:
     import re
 
-    from typing import Any, ClassVar, Self
+    from collections.abc import Collection
+    from typing import Any, ClassVar, Literal, Self
 
     from .base import ROM
+    from ..types.file import ROBinary
 
 
 class _ROMHash(ABC):
@@ -130,7 +132,9 @@ class RAFullMD5(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        self.__value = rom.hashes['md5']
+        value = rom.hashes['md5']
+        assert value is not None
+        self.__value = value
 
     @property
     def value(self: Self) -> str:
@@ -305,14 +309,23 @@ class LibRetroCRC(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        self.__value = rom.hashes['crc32']
+        value = rom.hashes['crc32']
+        assert value is not None
+        self.__value = value
 
     @property
     def value(self: Self) -> str:
         return f'{self.__value}|crc'
 
 
-class Hashes(ObjectInfo, Mapping[str, str]):
+def update_hashes(stream: ROBinary, hashes: Collection[FullHash]) -> None:
+    '''Update all supplied digests in a single pass from the current position.'''
+    while block := stream.read(1024 * 1024):
+        for digest in hashes:
+            digest.update(block)
+
+
+class Hashes(ObjectInfo, Mapping[str, str | None]):
     '''Class for representing a collection of ROM hashes.
 
        Provides a mapping interface for accessing the individual
@@ -337,7 +350,7 @@ class Hashes(ObjectInfo, Mapping[str, str]):
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
         self.__rom = rom
-        self.__computed: dict[str, ROMHash] = {}
+        self.__computed: dict[str, ROMHash | None] = {}
         self.__in_progress: set[str] = set()
         self.__factories = frozendict({
             'crc32': CRC32,
@@ -357,11 +370,18 @@ class Hashes(ObjectInfo, Mapping[str, str]):
     def __iter__(self: Self) -> Iterator[str]:
         return iter(self.__factories)
 
-    def __getitem__(self: Self, key: str) -> str:
+    @overload
+    def __getitem__(self: Self, key: Literal['retroachievements_hash', 'libretro_crc']) -> str: ...
+
+    @overload
+    def __getitem__(self: Self, key: str) -> str | None: ...
+
+    def __getitem__(self: Self, key: str) -> str | None:
         if key not in self.__computed:
             self.__compute(key)
 
-        return self.__computed[key].value
+        result = self.__computed[key]
+        return result.value if result is not None else None
 
     def __compute(self: Self, key: str) -> None:
         if key in self.__in_progress:
@@ -387,11 +407,12 @@ class Hashes(ObjectInfo, Mapping[str, str]):
     def __compute_full(self: Self) -> None:
         '''Compute every FullHash in a single pass over the data of the ROM.'''
         full = {k: h for k, h in ((k, f()) for k, f in self.__factories.items()) if isinstance(h, FullHash)}
-        self.__rom._hash_data.seek(0, 0)
-
-        while block := self.__rom._hash_data.read(1024 * 1024):
-            for fh in full.values():
-                fh.update(block)
+        part = self.__rom._hash_data
+        if part is None:
+            self.__computed.update(dict.fromkeys(full))
+            return
+        part.seek(0)
+        update_hashes(part, full.values())
 
         self.__computed.update(full)
 

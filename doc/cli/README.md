@@ -120,6 +120,10 @@ frit --output-format json cache stat
 frit cache prune
 ```
 
+Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and `ra lookup`.
+The four standard digests cover the supplied archive bytes and are null for directory inputs. The information dump includes the same four
+digests and the size for every file. With the `frit-core[zip]` extra, the libretro ID uses the CRC32 of a canonical TorrentZip for either input.
+
 ## RetroAchievements
 
 Install the `dat` extra (`frit-cli[dat]`) to enable `ra lookup` and `ra offline`.

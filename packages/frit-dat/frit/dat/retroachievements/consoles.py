@@ -18,6 +18,7 @@ CONSOLE_IDS: Final = frozendict({
     Platform.THREEDO: 43,
     Platform.AMSTRAD_CPC: 37,
     Platform.APPLE_II: 38,
+    Platform.ARCADE: 27,
     Platform.ARDUBOY: 71,
     Platform.ARDUBOY_FX: 71,
     Platform.ATARI_2600: 25,
