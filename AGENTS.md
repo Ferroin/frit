@@ -132,8 +132,13 @@ The repository is a uv workspace containing independently publishable distributi
   them, including compound formats, in a `FORMATS` tuple in the order they are registered, and MUST be provided by a plugin in the
   `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`, `frit.core.file.patch`, `frit.core.file.container`, or
   `frit.dat.formats`), except for the frit DAT cache format, which `frit.dat.formats` registers directly as a required format so that it
-  cannot be disabled. A new ROM platform module MUST get a plugin whose ID is the manufacturer package and the module name joined with
-  an underscore. Format modules MUST NOT be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be
+  cannot be disabled.
+- New formats of every kind (ROM, patch, container, and DAT) MUST be defined as plugins: they MUST be listed in the `FORMATS` tuple of the
+  module defining them, and that module MUST be provided by a plugin in the `FRIT_PLUGINS` mapping of the built-in plugin module for that
+  kind of format. New formats MUST NOT be registered directly or as required formats. A new ROM platform module MUST get a plugin whose ID
+  is the manufacturer package and the module name joined with an underscore, and a new patch, container, or DAT format module MUST get a
+  plugin whose ID is the module name. New formats added to an existing module are provided by that module's existing plugin. Format modules
+  MUST NOT be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be
   updated when built-in formats are added, removed, or reordered.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
