@@ -24,6 +24,7 @@ dependencies = [
     "mcp (>=1.0.0)",
     "starlette",
     "uvicorn",
+    "watchfiles",
 ]
 
 [project.urls]

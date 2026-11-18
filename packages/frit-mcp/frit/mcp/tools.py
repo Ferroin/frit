@@ -5,6 +5,7 @@
 
 import contextlib
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 lazy import base64
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.config import Config
+    from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
@@ -214,6 +216,21 @@ class _SubmissionStore:
             if remove:
                 self.__remove(entry)
 
+    def clear(self: Self) -> None:
+        '''Evict all stored submissions, removing unused ones immediately.'''
+        with self.__lock:
+            evicted = list(self.__entries.values())
+            self.__entries.clear()
+            removed: list[_Submission] = []
+
+            for entry in evicted:
+                entry.evicted = True
+                if not entry.users:
+                    removed.append(entry)
+
+        for entry in removed:
+            self.__remove(entry)
+
 
 def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tuple[str, ...]) -> tuple[str, ...]:
     '''Return the format IDs to exclude, given by a tool call or else taken from the configuration, normalized by the registry.
@@ -240,17 +257,55 @@ def _sanitize_paths(obj: Any, client_filename: str) -> Any:
     return obj
 
 
-def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _ToolSnapshot:
+    '''Immutable snapshot of configuration values used by MCP tools.'''
+
+    config: Config
+    default_exclude_rom: tuple[str, ...]
+    default_exclude_patch: tuple[str, ...]
+    default_exclude_container: tuple[str, ...]
+    default_exclude_dat: tuple[str, ...]
+    patch_limits: PatchLimits
+    max_cat_size: int | None
+
+    @classmethod
+    def from_config(cls: type[_ToolSnapshot], config: Config) -> _ToolSnapshot:
+        '''Build a _ToolSnapshot from `config`.'''
+        return cls(
+            config=config,
+            default_exclude_rom=config.exclude_formats.rom,
+            default_exclude_patch=config.exclude_formats.patch,
+            default_exclude_container=config.exclude_formats.container,
+            default_exclude_dat=config.exclude_formats.dat,
+            patch_limits=config.limits.patch.to_patch_limits(),
+            max_cat_size=config.mcp.max_cat_size if config.mcp is not None else MAX_CAT_SIZE,
+        )
+
+
+class ToolState:
+    '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.'''
+
+    __slots__ = ('snapshot', 'submissions')
+
+    def __init__(self: Self, config: Config) -> None:
+        self.submissions = _SubmissionStore()
+        self.snapshot = _ToolSnapshot.from_config(config)
+        set_wii_common_key(config.keys.wii_common_key)
+        set_max_threads(config.max_threads)
+
+    def update(self: Self, config: Config) -> None:
+        '''Apply `config` to core settings and tool snapshots, and clear cached submissions.'''
+        set_wii_common_key(config.keys.wii_common_key)
+        set_max_threads(config.max_threads)
+        self.snapshot = _ToolSnapshot.from_config(config)
+        self.submissions.clear()
+
+
+def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
-    set_wii_common_key(config.keys.wii_common_key)
-    set_max_threads(config.max_threads)
-    default_exclude_rom = config.exclude_formats.rom
-    default_exclude_patch = config.exclude_formats.patch
-    default_exclude_container = config.exclude_formats.container
-    default_exclude_dat = config.exclude_formats.dat
-    patch_limits = config.limits.patch.to_patch_limits()
-    max_cat_size = config.mcp.max_cat_size if config.mcp is not None else MAX_CAT_SIZE
-    submissions = _SubmissionStore()
+    state = ToolState(config) if state is None else state
+    submissions = state.submissions
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported ROM formats.
@@ -283,8 +338,9 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, default_exclude_rom)
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+            snap = state.snapshot
+            skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = FORMAT_REGISTRY.detect_format(
@@ -310,8 +366,9 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
 
            ROMs are reused by later calls with the same data, filename, and
            options, and calls using the same ROM are serialized.'''
-        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, default_exclude_rom)
-        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+        snap = state.snapshot
+        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
+        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
         key = (format, skip_rom, skip_container)
 
         with submissions.submission(data, filename) as entry, entry.lock:
@@ -465,6 +522,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                     raise ToolError(f'Is a directory: {path}')
                 count = max(entry.seek(0, os.SEEK_END) - offset, 0)
                 count = count if length is None else min(count, length)
+                max_cat_size = state.snapshot.max_cat_size
                 if max_cat_size is not None and count > max_cat_size:
                     raise ToolError(
                         f'Reading {count} bytes exceeds the limit of {max_cat_size} bytes; use offset and length to read in parts',
@@ -504,7 +562,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, default_exclude_patch)
+            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = PATCH_REGISTRY.detect_format(
@@ -531,12 +589,13 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, default_exclude_patch)
+            snap = state.snapshot
+            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
             if format is not None:
                 if format not in PATCH_REGISTRY:
                     raise ToolError(f'{format} is not a recognized patch format ID')
                 try:
-                    patch = PATCH_REGISTRY[format](path, limits=patch_limits)
+                    patch = PATCH_REGISTRY[format](path, limits=snap.patch_limits)
                 except (OSError, IOError) as e:
                     raise ToolError(f'Failed to open file {filename}: {e}') from e
                 except (FRITException, ValueError) as e:
@@ -552,7 +611,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         raise ToolError(f'Could not determine format of {filename}')
                     case [(matched_fmt, _)]:
                         try:
-                            patch = matched_fmt(path, limits=patch_limits)
+                            patch = matched_fmt(path, limits=snap.patch_limits)
                         except (OSError, IOError) as e:
                             raise ToolError(f'Failed to open file {filename}: {e}') from e
                         except (FRITException, ValueError) as e:
@@ -594,7 +653,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             fmt_seq = tuple(formats) if formats is not None else ()
             try:
                 detected = CONTAINER_REGISTRY.detect_format(
@@ -621,7 +680,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
         data must be a base64-encoded file representation. filename is required.
         '''
         with submissions.file(data, filename) as path:
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
 
             if format is not None:
                 if format not in CONTAINER_REGISTRY:
@@ -705,10 +764,11 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             Automatic patch discovery is disabled, as for rom_info_dump.
             '''
             with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+                ra_cfg = state.snapshot.config.retroachievements
                 try:
                     matches = lookup_ra(
-                        rom, local_db=config.retroachievements.local_db, source=source,
-                        api_key=config.retroachievements.api_key if api_key is None else api_key,
+                        rom, local_db=ra_cfg.local_db, source=source,
+                        api_key=ra_cfg.api_key if api_key is None else api_key,
                     )
                     return {'result': {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}}
                 except (FRITException, OSError, ValueError) as error:
@@ -745,8 +805,9 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             data must be a base64-encoded file representation. filename is required.
             '''
             with submissions.file(data, filename) as path:
-                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
-                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+                snap = state.snapshot
+                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
+                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
                 fmt_seq = tuple(formats) if formats is not None else ()
                 try:
                     detected = DATABASE_REGISTRY.detect_format(
@@ -775,8 +836,9 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
             data must be a base64-encoded file representation. filename is required.
             '''
             with submissions.file(data, filename) as path:
-                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
-                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+                snap = state.snapshot
+                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
+                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
 
                 if format is not None:
                     if format not in DATABASE_REGISTRY:
@@ -842,8 +904,10 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                 raise ToolError(f'{minimum} is not a recognized match kind')
             match_kind = MatchKind[normalized_min]
 
-            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, default_exclude_dat)
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, default_exclude_container)
+            snap = state.snapshot
+            cfg = snap.config
+            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
             dat_fmt_seq = tuple(dat_formats) if dat_formats is not None else ()
 
             with contextlib.ExitStack() as stack:
@@ -853,15 +917,15 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                     dat_path = stack.enter_context(submissions.file(dat_data, dat_filename))
                     dat_label = dat_filename
                 else:
-                    if config.dats is None:
+                    if cfg.dats is None:
                         raise ToolError('No DAT file specified and no default `dats` path configured')
-                    if not config.dats.exists():
-                        raise ToolError(f'Configured DAT path {config.dats} does not exist')
-                    if not os.access(config.dats, os.R_OK):
-                        raise ToolError(f'Configured DAT path {config.dats} is not readable')
-                    dat_path = config.dats
-                    dat_label = str(config.dats)
-                    disk_cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
+                    if not cfg.dats.exists():
+                        raise ToolError(f'Configured DAT path {cfg.dats} does not exist')
+                    if not os.access(cfg.dats, os.R_OK):
+                        raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
+                    dat_path = cfg.dats
+                    dat_label = str(cfg.dats)
+                    disk_cache = DiskCache(cfg.cache.dat_path, max_entries=cfg.cache.dat.disk_entries)
 
                 try:
                     collection = DatabaseCollection.scan(
@@ -871,7 +935,7 @@ def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
                         skip_formats=skip_dat,
                         skip_container_formats=skip_container,
                         strict=strict,
-                        mem_entries=config.cache.dat.mem_entries,
+                        mem_entries=cfg.cache.dat.mem_entries,
                         disk_cache=disk_cache,
                     )
                 except (FRITException, OSError, ValueError) as e:

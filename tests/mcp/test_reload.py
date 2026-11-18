@@ -1,0 +1,362 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for live configuration/plugin reloading and log file reopening in frit.mcp.'''
+
+import sys
+
+from typing import TYPE_CHECKING, Any
+
+lazy import base64
+lazy import logging
+lazy import os
+lazy import signal
+
+import pytest
+
+lazy import anyio
+
+lazy import frit.mcp.server as server_module
+
+lazy from frit.config import Config
+lazy from frit.mcp.logging import LogManager
+lazy from frit.mcp.server import (MCPServerController, _available_signals, _is_relevant_change, _SessionTracker,
+                                  _watch_config, _watch_signals, _watch_targets, create_server_controller)
+lazy from frit.mcp.tools import _SubmissionStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final
+
+_MINIMAL_NES_ROM: Final = b'NES\x1a\x01\x01\x00\x00' + (b'\x00' * 8) + (b'\xff' * (16384 + 8192))
+
+
+def _file_handlers(tmp_path: Path) -> list[logging.FileHandler]:
+    prefix = os.path.abspath(tmp_path)
+    return [h for h in logging.getLogger().handlers if isinstance(h, logging.FileHandler) and h.baseFilename.startswith(prefix)]
+
+
+def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> None:
+    '''LogManager MUST keep an unchanged log file open, switch on path change, and close on NONE.'''
+    log1 = tmp_path / 'one.log'
+    log2 = tmp_path / 'two.log'
+    manager = LogManager()
+
+    try:
+        cfg1 = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log1)}})
+        manager.configure(cfg1)
+
+        file_handlers = _file_handlers(tmp_path)
+        assert len(file_handlers) == 1
+        first_handler = file_handlers[0]
+        first_stream = first_handler.stream
+        assert first_stream is not None
+        assert not getattr(first_stream, 'closed')
+
+        # Reconfiguring with the same log file path keeps the handler and stream open.
+        cfg1_debug = Config.model_validate({'version': 0, 'logging': {'level': 'DEBUG', 'file': str(log1)}})
+        manager.configure(cfg1_debug)
+        assert first_handler.stream is first_stream
+        assert not getattr(first_stream, 'closed')
+        assert first_handler.level == logging.DEBUG
+
+        # Switching to a different log file closes the old stream and opens the new one.
+        cfg2 = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log2)}})
+        manager.configure(cfg2)
+        assert getattr(first_stream, 'closed')
+        file_handlers = _file_handlers(tmp_path)
+        assert first_handler not in file_handlers
+        assert len(file_handlers) == 1
+        second_handler = file_handlers[0]
+        second_stream = second_handler.stream
+        assert second_handler is not first_handler
+        assert second_stream is not None
+        assert not getattr(second_stream, 'closed')
+
+        # Switching level to NONE closes the active log file.
+        cfg_none = Config.model_validate({'version': 0, 'logging': {'level': 'NONE', 'file': str(log2)}})
+        manager.configure(cfg_none)
+        assert getattr(second_stream, 'closed')
+        assert not _file_handlers(tmp_path)
+    finally:
+        manager.close()
+
+
+def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
+    '''LogManager.reopen MUST reopen the active file handle and honor CLI overrides.'''
+    cli_log = tmp_path / 'cli.log'
+    cfg_log = tmp_path / 'cfg.log'
+    manager = LogManager(cli_level='INFO', cli_file=cli_log)
+
+    try:
+        manager.reopen()  # No-op before a file handler is configured.
+
+        cfg = Config.model_validate({'version': 0, 'logging': {'level': 'NONE', 'file': str(cfg_log)}})
+        manager.configure(cfg)
+
+        file_handlers = _file_handlers(tmp_path)
+        assert len(file_handlers) == 1
+        handler = file_handlers[0]
+        assert handler.baseFilename == os.path.abspath(cli_log)
+        old_stream = handler.stream
+        assert old_stream is not None
+
+        manager.reopen()
+        assert old_stream.closed
+        assert handler.stream is not None
+        assert handler.stream is not old_stream
+        assert not handler.stream.closed
+
+        # Switching config to no file closes when no CLI override was passed.
+        plain_manager = LogManager()
+        plain_manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(cfg_log)}}))
+        plain_handlers = _file_handlers(tmp_path)
+        plain_stream = plain_handlers[-1].stream
+        plain_manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': None}}))
+        assert plain_stream is not None and plain_stream.closed
+        plain_manager.close()
+    finally:
+        manager.close()
+
+
+def test_submission_store_clear() -> None:
+    '''_SubmissionStore.clear MUST evict stored entries and remove unused temp directories.'''
+    store = _SubmissionStore()
+    b64 = base64.b64encode(b'test-data').decode('ascii')
+
+    with store.submission(b64, 'test.bin') as entry:
+        entry_dir = entry.path.parent
+        assert entry_dir.exists()
+        # Clearing while in use defers directory cleanup until exit.
+        store.clear()
+        assert entry.evicted
+        assert entry_dir.exists()
+
+    assert not entry_dir.exists()
+
+    # Clearing when unused removes immediately.
+    with store.submission(b64, 'test2.bin') as entry2:
+        entry2_dir = entry2.path.parent
+    assert entry2_dir.exists()
+    store.clear()
+    assert not entry2_dir.exists()
+
+
+def test_controller_reload_config_plugins_tools_and_sessions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''MCPServerController.reload MUST reload config & plugins together, update tools, notify sessions, and log at INFO.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\nmcp:\n  disabled-tools:\n    - rom_info_dump\n')
+
+    reload_calls: list[tuple[Config, Config]] = []
+
+    def fake_reload_plugins(old: Config, new: Config, manager: Any = None) -> None:
+        reload_calls.append((old, new))
+
+    monkeypatch.setattr(server_module, 'reload_plugin_modules', fake_reload_plugins)
+
+    controller = create_server_controller(config_file=cfg_path)
+    registered = {t.name for t in controller.server._tool_manager.list_tools()}
+    assert 'rom_info_dump' not in registered
+    assert 'patch_info' in registered
+
+    class _FakeSession:
+        def __init__(self: Any, *, fail: bool = False) -> None:
+            self.notified = 0
+            self.fail = fail
+
+        async def send_tool_list_changed(self: Any) -> None:
+            if self.fail:
+                raise RuntimeError('closed')
+            self.notified += 1
+
+    good_session = _FakeSession()
+    bad_session = _FakeSession(fail=True)
+    # Track sessions through the middleware path.
+    tracker = controller._MCPServerController__sessions  # type: ignore[attr-defined]
+    assert isinstance(tracker, _SessionTracker)
+    tracker.sessions.add(good_session)  # type: ignore[arg-type]
+    tracker.sessions.add(bad_session)  # type: ignore[arg-type]
+
+    cfg_path.write_text(
+        'version: 0\n'
+        'mcp:\n'
+        '  transport: http\n'
+        '  host: 0.0.0.0\n'
+        '  port: 9001\n'
+        '  disabled-tools:\n'
+        '    - patch_info\n'
+    )
+
+    with caplog.at_level(logging.INFO, logger='frit.mcp.server'):
+        ok = anyio.run(controller.reload)
+
+    assert ok is True
+    assert len(reload_calls) == 1
+    assert 'Reloading configuration and plugins' in caplog.text
+    assert 'mcp.transport' in caplog.text
+    assert 'mcp.host' in caplog.text
+    assert 'mcp.port' in caplog.text
+
+    updated_tools = {t.name for t in controller.server._tool_manager.list_tools()}
+    assert 'rom_info_dump' in updated_tools
+    assert 'patch_info' not in updated_tools
+    assert good_session.notified == 1
+
+
+def test_controller_reload_errors_preserve_state(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Failed config or plugin reloads MUST log an error and preserve existing configuration.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\n')
+    controller = create_server_controller(config_file=cfg_path)
+    original_config = controller.config
+
+    # Invalid config file
+    cfg_path.write_text('version: 99\n')
+    with caplog.at_level(logging.ERROR, logger='frit.mcp.server'):
+        assert anyio.run(controller.reload) is False
+    assert controller.config is original_config
+    assert 'Failed to reload configuration' in caplog.text
+
+    # Valid config file, failing plugin reload
+    cfg_path.write_text('version: 0\nplugins:\n  _missing_mod: true\n')
+    with caplog.at_level(logging.ERROR, logger='frit.mcp.server'):
+        assert anyio.run(controller.reload) is False
+    assert controller.config is original_config
+    assert 'Failed to reload plugins' in caplog.text
+
+
+def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_watch_targets MUST resolve missing config directories to an existing ancestor and include symlink targets.'''
+    missing_dir = tmp_path / 'does' / 'not' / 'exist'
+    monkeypatch.setattr(server_module, 'config_dir', lambda: missing_dir)
+
+    watch_dirs, desired_dirs, target_paths = _watch_targets(None)
+    assert watch_dirs == (tmp_path,)
+    assert missing_dir in desired_dirs
+    assert (missing_dir / 'config.yaml') in target_paths
+    assert _is_relevant_change(tmp_path / 'does', desired_dirs, target_paths)
+    assert not _is_relevant_change(tmp_path / 'unrelated.txt', desired_dirs, target_paths)
+
+    if sys.platform != 'win32':
+        real_dir = tmp_path / 'real'
+        link_dir = tmp_path / 'link'
+        real_dir.mkdir()
+        link_dir.mkdir()
+        real_cfg = real_dir / 'target.yaml'
+        real_cfg.write_text('version: 0\n')
+        link_cfg = link_dir / 'config.yaml'
+        link_cfg.symlink_to(real_cfg)
+
+        w_dirs, _, t_paths = _watch_targets(link_cfg)
+        assert link_dir in w_dirs
+        assert real_dir in w_dirs
+        assert link_cfg in t_paths
+        assert real_cfg in t_paths
+
+
+def test_watch_config_triggers_reload_on_change(tmp_path: Path) -> None:
+    '''_watch_config MUST trigger controller.reload when the watched config file changes.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\n')
+    controller = create_server_controller(config_file=cfg_path)
+
+    async def _run() -> None:
+        stop_event = anyio.Event()
+
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(_watch_config, controller, cfg_path, stop_event)
+            await anyio.sleep(0.2)
+            cfg_path.write_text('version: 0\nmcp:\n  max-cat-size: 4096\n')
+
+            for _ in range(40):
+                if controller.config.mcp is not None and controller.config.mcp.max_cat_size == 4096:
+                    break
+                await anyio.sleep(0.1)
+
+            stop_event.set()
+            tg.cancel_scope.cancel()
+
+        assert controller.config.mcp is not None
+        assert controller.config.mcp.max_cat_size == 4096
+
+    anyio.run(_run)
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='POSIX signals SIGHUP and SIGUSR1 are not available on Windows')
+def test_watch_signals_sighup_and_sigusr1(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_watch_signals MUST reopen log files on SIGHUP and reload config on SIGUSR1 on UNIX-like systems.'''
+    cfg_path = tmp_path / 'config.yaml'
+    log_path = tmp_path / 'server.log'
+    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {log_path}\n')
+
+    log_manager = LogManager()
+    cfg = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log_path)}})
+    log_manager.configure(cfg)
+    controller = create_server_controller(cfg, config_file=cfg_path, log_manager=log_manager)
+
+    reloaded: list[bool] = []
+    orig_reload = MCPServerController.reload
+
+    async def tracked_reload(self: MCPServerController) -> bool:
+        res = await orig_reload(self)
+        reloaded.append(res)
+        return res
+
+    monkeypatch.setattr(MCPServerController, 'reload', tracked_reload)
+
+    try:
+        async def _run() -> None:
+            signals = _available_signals()
+            assert signal.SIGHUP in signals
+            assert signal.SIGUSR1 in signals
+
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(_watch_signals, controller, log_manager, signals)
+                await anyio.sleep(0.05)
+
+                handler = _file_handlers(tmp_path)[0]
+                old_stream = handler.stream
+                os.kill(os.getpid(), signal.SIGHUP)
+                for _ in range(20):
+                    if handler.stream is not old_stream:
+                        break
+                    await anyio.sleep(0.05)
+                assert old_stream is not None and old_stream.closed
+                assert handler.stream is not None and not handler.stream.closed
+
+                cfg_path.write_text(f'version: 0\nlogging:\n  level: DEBUG\n  file: {log_path}\n')
+                os.kill(os.getpid(), signal.SIGUSR1)
+                for _ in range(20):
+                    if reloaded:
+                        break
+                    await anyio.sleep(0.05)
+                assert reloaded == [True]
+                tg.cancel_scope.cancel()
+
+        anyio.run(_run)
+    finally:
+        log_manager.close()
+
+
+def test_controller_run_async_cancels_background_tasks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''MCPServerController.run_async MUST run the transport and cancel watcher/signal tasks on exit.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\n')
+    controller = create_server_controller(config_file=cfg_path)
+    ran: list[str] = []
+
+    async def fake_stdio() -> None:
+        ran.append('stdio')
+        await anyio.sleep(0.05)
+
+    monkeypatch.setattr(controller.server, 'run_stdio_async', fake_stdio)
+    anyio.run(lambda: controller.run_async(transport='stdio'))
+    assert ran == ['stdio']

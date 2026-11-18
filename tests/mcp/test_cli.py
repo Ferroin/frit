@@ -9,10 +9,12 @@ lazy import logging
 
 import pytest
 
+lazy import anyio
+
 lazy from click.testing import CliRunner
-lazy from mcp.server import MCPServer
 
 lazy from frit.mcp.cli import main
+lazy from frit.mcp.server import MCPServerController
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,13 +34,14 @@ def test_cli_help() -> None:
 
 
 def test_cli_stdio_transport(monkeypatch: Any) -> None:
-    '''The CLI MUST invoke server.run with transport='stdio' when selected.'''
+    '''The CLI MUST invoke controller.run_async with transport='stdio' when selected.'''
     calls: list[dict[str, Any]] = []
 
-    def mock_run(self: MCPServer, transport: str = 'stdio', **kwargs: Any) -> None:
+    async def mock_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
         calls.append({'transport': transport, **kwargs})
 
-    monkeypatch.setattr(MCPServer, 'run', mock_run)
+    monkeypatch.setattr(MCPServerController, 'run_async', mock_run)
 
     runner = CliRunner()
     result = runner.invoke(main, ['--transport', 'stdio'])
@@ -48,13 +51,14 @@ def test_cli_stdio_transport(monkeypatch: Any) -> None:
 
 
 def test_cli_http_transport(monkeypatch: Any) -> None:
-    '''The CLI MUST invoke server.run with streamable-http and custom host/port.'''
+    '''The CLI MUST invoke controller.run_async with streamable-http and custom host/port.'''
     calls: list[dict[str, Any]] = []
 
-    def mock_run(self: MCPServer, transport: str = 'stdio', **kwargs: Any) -> None:
+    async def mock_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
         calls.append({'transport': transport, **kwargs})
 
-    monkeypatch.setattr(MCPServer, 'run', mock_run)
+    monkeypatch.setattr(MCPServerController, 'run_async', mock_run)
 
     runner = CliRunner()
     result = runner.invoke(main, ['--transport', 'http', '--host', '0.0.0.0', '--port', '9090'])
@@ -64,13 +68,14 @@ def test_cli_http_transport(monkeypatch: Any) -> None:
 
 
 def test_cli_sse_transport(monkeypatch: Any) -> None:
-    '''The CLI MUST invoke server.run with sse transport when specified.'''
+    '''The CLI MUST invoke controller.run_async with sse transport when specified.'''
     calls: list[dict[str, Any]] = []
 
-    def mock_run(self: MCPServer, transport: str = 'stdio', **kwargs: Any) -> None:
+    async def mock_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
         calls.append({'transport': transport, **kwargs})
 
-    monkeypatch.setattr(MCPServer, 'run', mock_run)
+    monkeypatch.setattr(MCPServerController, 'run_async', mock_run)
 
     runner = CliRunner()
     result = runner.invoke(main, ['--transport', 'sse', '--host', '127.0.0.2', '--port', '8081'])
@@ -92,10 +97,11 @@ def test_cli_config_file(tmp_path: Path, monkeypatch: Any) -> None:
 
     calls: list[dict[str, Any]] = []
 
-    def mock_run(self: MCPServer, transport: str = 'stdio', **kwargs: Any) -> None:
+    async def mock_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
         calls.append({'transport': transport, **kwargs})
 
-    monkeypatch.setattr(MCPServer, 'run', mock_run)
+    monkeypatch.setattr(MCPServerController, 'run_async', mock_run)
 
     runner = CliRunner()
     result = runner.invoke(main, ['--config-file', str(cfg_path)])
@@ -114,10 +120,14 @@ def test_cli_invalid_config(tmp_path: Path) -> None:
     assert result.exit_code != 0
 
 
+async def _noop_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+    await anyio.lowlevel.checkpoint()
+
+
 def test_cli_logging_options(tmp_path: Path, monkeypatch: Any) -> None:
     '''The CLI MUST configure logging without error when log options are specified.'''
     log_file = tmp_path / 'server.log'
-    monkeypatch.setattr(MCPServer, 'run', lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(MCPServerController, 'run_async', _noop_run)
 
     runner = CliRunner()
     result_console = runner.invoke(main, ['--log-level', 'DEBUG'])
@@ -134,7 +144,7 @@ def test_main_module(monkeypatch: Any) -> None:
     '''Invoking frit.mcp.__main__ MUST execute the CLI.'''
     import runpy
 
-    monkeypatch.setattr(MCPServer, 'run', lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(MCPServerController, 'run_async', _noop_run)
     monkeypatch.setattr('sys.argv', ['frit-mcp', '--transport', 'stdio'])
     with pytest.raises(SystemExit) as exc:
         runpy.run_module('frit.mcp', run_name='__main__')
@@ -155,7 +165,7 @@ def test_cli_plugin_failure(tmp_path: Path) -> None:
 @pytest.mark.parametrize('log_file', (False, True), ids=('console', 'file'))
 def test_cli_logging_keeps_existing_loggers(tmp_path: Path, monkeypatch: Any, log_file: bool) -> None:
     '''Configuring logging MUST NOT disable loggers that already exist.'''
-    monkeypatch.setattr(MCPServer, 'run', lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(MCPServerController, 'run_async', _noop_run)
     existing = logging.getLogger('frit.test.existing_logger')
     monkeypatch.setattr(existing, 'disabled', False)
 

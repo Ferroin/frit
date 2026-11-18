@@ -6,66 +6,20 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-lazy import logging.config
-lazy import sys
-
 import click
+
+lazy import anyio
 
 lazy from frit.config import ConfigError, MCPConfig, load_config
 
-lazy from .server import create_server
+lazy from .logging import LogManager
+lazy from .server import create_server_controller
 
 if TYPE_CHECKING:
     from typing import Final
 
 _TRANSPORT_CHOICES: Final = ('stdio', 'http', 'sse', 'streamable-http')
 _LOG_LEVEL_CHOICES: Final = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE')
-
-
-def _setup_logging(log_level: str, log_file: Path | None) -> None:
-    '''Configure logging for the MCP server process.'''
-    normalized_level = log_level.upper()
-    if normalized_level == 'NONE':
-        return
-
-    handlers: dict[str, dict[str, object]] = {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'stream': sys.stderr,
-            'formatter': 'basic',
-            'level': 'ERROR' if log_file is not None else normalized_level,
-        },
-    }
-    root_handlers = ['console']
-    root_level = normalized_level
-
-    if log_file is not None:
-        handlers['file'] = {
-            'class': 'logging.FileHandler',
-            'filename': str(log_file),
-            'formatter': 'basic',
-            'level': normalized_level,
-        }
-        root_handlers.append('file')
-        if normalized_level == 'CRITICAL':
-            root_level = 'ERROR'
-
-    logging.config.dictConfig({
-        'version': 1,
-        'formatters': {
-            'basic': {
-                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                'datefmt': '%Y-%m-%d %H:%M:%S',
-            },
-        },
-        'handlers': handlers,
-        'root': {
-            'level': root_level,
-            'handlers': root_handlers,
-        },
-        # Loggers of modules imported before logging is configured, such as those of frit.core, MUST keep working.
-        'disable_existing_loggers': False,
-    })
 
 
 @click.command('frit-mcp')
@@ -123,18 +77,21 @@ def main(
     chosen_transport = transport.lower() if transport is not None else mcp_cfg.transport
     chosen_host = host if host is not None else mcp_cfg.host
     chosen_port = port if port is not None else mcp_cfg.port
-    chosen_log_level = log_level.upper() if log_level is not None else config.logging.level
-    chosen_log_file = log_file if log_file is not None else config.logging.file
 
-    _setup_logging(chosen_log_level, chosen_log_file)
+    log_manager = LogManager(cli_level=log_level, cli_file=log_file)
+    log_manager.configure(config)
 
     try:
-        server = create_server(config)
+        controller = create_server_controller(config, config_file=config_file, log_manager=log_manager)
     except ConfigError as e:
+        log_manager.close()
         raise click.ClickException(str(e)) from e
 
-    if chosen_transport == 'stdio':
-        server.run(transport='stdio')
-    else:
-        actual_transport: Literal['sse', 'streamable-http'] = 'sse' if chosen_transport == 'sse' else 'streamable-http'
-        server.run(transport=actual_transport, host=chosen_host, port=chosen_port)
+    actual_transport: Literal['stdio', 'sse', 'streamable-http'] = (
+        'stdio' if chosen_transport == 'stdio' else 'sse' if chosen_transport == 'sse' else 'streamable-http'
+    )
+
+    try:
+        anyio.run(lambda: controller.run_async(transport=actual_transport, host=chosen_host, port=chosen_port))
+    finally:
+        log_manager.close()
