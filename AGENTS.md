@@ -104,7 +104,7 @@ The repository is a uv workspace containing independently publishable distributi
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.cli`, `tests/native/` for `frit.native` |
-| `doc/` | Documentation for user-facing APIs (currently only the CLI) |
+| `doc/` | User-facing documentation (see [User documentation](#user-documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
@@ -144,6 +144,21 @@ The repository is a uv workspace containing independently publishable distributi
   MUST NOT be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be
   updated when built-in formats are added, removed, or reordered.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
+
+## User documentation
+
+- User-facing documentation MUST be kept in `doc/`, split between the following files by topic:
+  - `doc/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the options of the `cli` and
+    `mcp` sections. Configuration options MUST NOT be described in detail in other documents, which SHOULD link to `doc/CONFIG.md` instead.
+  - `doc/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins. How plugins are configured
+    MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
+  - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.cli`.
+  - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.mcp`.
+  - `doc/formats/`: the formats FRIT supports or does not support, as described in `packages/frit-core/AGENTS.md`.
+- Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the same commit. This
+  includes adding, removing, or changing configuration options, their defaults, or their semantics (`doc/CONFIG.md`); adding, removing, or
+  renaming built-in plugin modules or plugins, or changing how plugins are found, loaded, or configured (`doc/PLUGINS.md` and, for
+  configuration, `doc/CONFIG.md`); and changing commands, options, tools, arguments, or output of a frontend (`doc/cli/` or `doc/mcp/`).
 
 ## Licensing
 
