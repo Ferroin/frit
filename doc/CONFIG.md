@@ -53,6 +53,9 @@ cache:
 retroachievements:
   api-key: null
   local-db: ra_db
+libretro:
+  local-db: lr_db
+  db-source: https://buildbot.libretro.com/assets/frontend/database-rdb.zip
 cli:
   autopatch: true
 mcp:
@@ -136,6 +139,16 @@ The DAT cache is kept in its `dats` subdirectory.
   state directory returned by `platformdirs` for FRIT.
 
 See the [CLI RetroAchievements documentation](cli/README.md#retroachievements) for how they are used.
+
+### `libretro`
+
+- `libretro.local-db`: the directory holding the local libretro RDB database files. By default, FRIT checks common RetroArch database
+  directories for the current user (including the Flatpak configuration path on Linux) and uses the first one that exists, falling back
+  to `lr_db` beneath the user state directory returned by `platformdirs` for FRIT.
+- `libretro.db-source`: the URL used to download libretro RDB database archives. Defaults to RetroArch's default database archive URL,
+  `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`.
+
+See the [CLI Libretro documentation](cli/README.md#libretro) for how they are used.
 
 ### `plugins`
 

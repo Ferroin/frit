@@ -115,6 +115,7 @@ CLI: Final = Group(
         **({'dat': 'frit.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
         'patch': 'frit.cli.patch.PATCH',
         'rom': 'frit.cli.rom.ROM',
+        'lr': 'frit.cli.lr.LR',
         'ra': 'frit.cli.ra.RA',
         'version': 'frit.cli.version.version',
     }),

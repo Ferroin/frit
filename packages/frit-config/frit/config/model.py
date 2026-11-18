@@ -10,6 +10,8 @@ import re
 
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+lazy import sys
+
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
@@ -32,6 +34,9 @@ DAT_DISK_ENTRIES: Final = 1000
 
 #: Default for `DatCacheConfig.mem_entries`.
 DAT_MEM_ENTRIES: Final = 16
+
+#: Default source URL for downloading libretro database files, matching RetroArch.
+LIBRETRO_DB_SOURCE: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
 
 #: Key in the Pydantic validation context holding the directory that relative paths are resolved against.
 BASE_DIR_KEY: Final = 'base_dir'
@@ -255,6 +260,47 @@ class RetroAchievementsConfig(_Model):
         return value if base_dir is None else Path(base_dir) / value
 
 
+def _retroarch_db_candidates() -> tuple[Path, ...]:
+    '''Return candidate RetroArch libretro database directories for the current platform.'''
+    if sys.platform == 'win32':
+        return (
+            platformdirs.user_config_path('RetroArch', None, roaming=True) / 'database' / 'rdb',
+            Path('C:/RetroArch-Win64/database/rdb'),
+        )
+    if sys.platform == 'darwin':
+        return (
+            Path.home() / 'Library' / 'Application Support' / 'RetroArch' / 'database' / 'rdb',
+        )
+    return (
+        platformdirs.user_config_path('retroarch', None) / 'database' / 'rdb',
+        Path.home() / '.var' / 'app' / 'org.libretro.RetroArch' / 'config' / 'retroarch' / 'database' / 'rdb',
+    )
+
+
+def _default_libretro_db() -> Path:
+    '''Return the first existing RetroArch database directory, or `lr_db` under the user state directory.'''
+    for candidate in _retroarch_db_candidates():
+        if candidate.is_dir():
+            return candidate
+    return platformdirs.user_state_path('frit', None) / 'lr_db'
+
+
+class LibretroConfig(_Model):
+    '''Libretro database location and download source.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    #: Local libretro database directory; relative configured paths resolve against the configuration file.
+    local_db: Path = Field(default_factory=_default_libretro_db, alias='local-db')
+    #: Source URL for downloading libretro database files.
+    db_source: str = Field(default=LIBRETRO_DB_SOURCE, alias='db-source')
+
+    @field_validator('local_db', mode='after')
+    @classmethod
+    def _resolve_local_db(cls: type[LibretroConfig], value: Path, info: ValidationInfo) -> Path:
+        return cast('Path', _resolve_path(value, info))
+
+
 class DatCacheConfig(_Model):
     '''Configuration of the caching of DAT files.'''
 
@@ -302,6 +348,7 @@ class Config(_Model):
     limits: LimitsConfig = LimitsConfig()
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
+    libretro: LibretroConfig = Field(default_factory=LibretroConfig)
     retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
     #: Plugin modules to load, as a mapping of absolute module names to `PluginModuleSettings`. Modules advertised by

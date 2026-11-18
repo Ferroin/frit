@@ -362,6 +362,64 @@ def test_ra_default_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     assert Config(version=0).retroachievements.local_db == tmp_path / 'ra_db'
 
 
+@pytest.mark.parametrize('path', ('lr_db', '/tmp/frit-lr-db'))
+def test_libretro(path: str, tmp_path: Path) -> None:
+    '''Libretro configuration MUST resolve paths and preserve aliases.'''
+    config = Config.model_validate(
+        {'version': 0, 'libretro': {'local-db': path, 'db-source': 'https://example.com/db.zip'}},
+        context={BASE_DIR_KEY: tmp_path},
+    )
+    assert config.libretro.local_db == tmp_path / path
+    assert config.libretro.db_source == 'https://example.com/db.zip'
+    dumped = config.model_dump(mode='json')
+    assert dumped['libretro']['db-source'] == 'https://example.com/db.zip'
+    assert Config.model_validate(dumped) == config
+
+
+def test_libretro_default_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''The default libretro database MUST fall back to lr_db in the user state directory.'''
+    import sys
+
+    import platformdirs
+
+    home = tmp_path / 'home'
+    state = tmp_path / 'state'
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(Path, 'home', lambda: home)
+    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: tmp_path / 'config' / args[0])
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: state)
+    config = Config(version=0)
+    assert config.libretro.local_db == state / 'lr_db'
+    assert config.libretro.db_source == 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
+
+
+@pytest.mark.parametrize(('platform', 'rel_path'), (
+    ('linux', ('config', 'retroarch', 'database', 'rdb')),
+    ('linux', ('home', '.var', 'app', 'org.libretro.RetroArch', 'config', 'retroarch', 'database', 'rdb')),
+    ('darwin', ('home', 'Library', 'Application Support', 'RetroArch', 'database', 'rdb')),
+    ('win32', ('config', 'RetroArch', 'database', 'rdb')),
+))
+def test_libretro_autodetect(
+    platform: str,
+    rel_path: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    '''The default libretro database MUST autodetect existing RetroArch directories.'''
+    import sys
+
+    import platformdirs
+
+    home = tmp_path / 'home'
+    target = tmp_path.joinpath(*rel_path)
+    target.mkdir(parents=True)
+    monkeypatch.setattr(sys, 'platform', platform)
+    monkeypatch.setattr(Path, 'home', lambda: home)
+    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: tmp_path / 'config' / args[0])
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: tmp_path / 'state')
+    assert Config(version=0).libretro.local_db == target
+
+
 def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''The cache MUST default to the platformdirs user cache directory, with the documented DAT cache limits.'''
     import platformdirs

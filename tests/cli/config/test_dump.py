@@ -64,6 +64,10 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'libretro': {
+            'local-db': str(Config(version=0).libretro.local_db),
+            'db-source': Config(version=0).libretro.db_source,
+        },
         'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'cache': _default_cache(),
         'logging': {'level': 'NONE'},
@@ -86,6 +90,10 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'libretro': {
+            'local-db': str(Config(version=0).libretro.local_db),
+            'db-source': Config(version=0).libretro.db_source,
+        },
         'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'cache': _default_cache(),
         'dats': str(config_home / 'dats'),
@@ -105,6 +113,10 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'libretro': {
+            'local-db': str(Config(version=0).libretro.local_db),
+            'db-source': Config(version=0).libretro.db_source,
+        },
         'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'cache': _default_cache(),
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
@@ -158,6 +170,10 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'libretro': {
+            'local-db': str(Config(version=0).libretro.local_db),
+            'db-source': Config(version=0).libretro.db_source,
+        },
         'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'cache': _default_cache(),
         'logging': {'level': 'NONE'},

@@ -88,6 +88,9 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
+| `lr crc ROMFILE` | Print the libretro ID. |
+| `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.dat` is installed). |
+| `lr fetch [PATH]` | Download libretro database files to the local database directory (when `frit.dat` is installed). |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -154,3 +157,23 @@ A full dump can take a long time. The command prints nothing on success.
 Without `--source`, lookup uses `local` when the configured database contains at least one numerical console directory;
 otherwise it uses `remote`. Explicit `--source local` never falls back to the network. A missing console snapshot returns no matches;
 an absent database directory or invalid snapshot produces an error.
+
+## Libretro
+
+Install the `dat` extra (`frit-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB parsing).
+`lr crc ROMFILE` is equivalent to `rom info lrid ROMFILE` and is available without the extra.
+
+```sh
+frit lr crc game.nes
+frit lr fetch
+frit lr fetch --force /path/to/lr_db
+frit lr lookup game.nes
+```
+
+`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`.
+It scans `libretro.local-db` for `libretro-rdb` databases using the DAT disk cache and returns the `dat match` structure:
+`matched`, `matches`, and `errors`.
+
+`lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or `libretro.local-db` when `PATH`
+is omitted). If files already exist in the target directory, it prompts before updating them unless `--force` is given. See the
+[`libretro`](../CONFIG.md#libretro) configuration section for details.
