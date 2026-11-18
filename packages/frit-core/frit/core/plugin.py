@@ -8,7 +8,8 @@ import logging
 import re
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
@@ -17,6 +18,7 @@ lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract
 lazy from threading import RLock
+lazy from weakref import ref as weakref
 
 from .types.exceptions import FRITException
 
@@ -39,6 +41,21 @@ class PluginUnavailable(PluginException):
     __slots__ = ()
 
 
+_PLUGIN_ID: Final = re.compile(r'[A-Za-z0-9_-]+')
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class PluginRef:
+    '''Reference to a plugin provided by a plugin module, used to declare dependencies between plugins.'''
+    module: str
+    '''Absolute name of the plugin module providing the plugin.'''
+    plugin_id: str
+    '''ID of the plugin in the `FRIT_PLUGINS` mapping of that module.'''
+
+    def __str__(self: Self) -> str:
+        return f'{self.module}:{self.plugin_id}'
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _PluginMeta:
     '''Metadata for a FRIT plugin.
@@ -47,6 +64,7 @@ class _PluginMeta:
        for info on what the properties mean.'''
     name: str
     config: type[object] | None
+    requires: tuple[PluginRef, ...] = ()
 
 
 class FritPlugin[ConfigT = None](ABC):
@@ -68,6 +86,13 @@ class FritPlugin[ConfigT = None](ABC):
 
        Plugins without a `config` class parameter do not accept any configuration, and receive None as their configuration.
 
+       Plugins that need other plugins to be loaded before them MUST list them in the `requires` class parameter alongside the name:
+
+       `class MyPlugin(FritPlugin, name='My Custom Plugin', requires=(PluginRef(module='other.plugins', plugin_id='other'),)):`
+
+       Required plugins are always loaded before the plugin, whatever functionality they provide, and a plugin is unloaded whenever any
+       plugin it requires is unloaded. See `PluginManager` for how dependencies are resolved.
+
        The lifecycle of an individual plugin is as follows:
 
        - The configuration dataclass is constructed from the keyword arguments given for the plugin in the `config` argument of
@@ -81,12 +106,15 @@ class FritPlugin[ConfigT = None](ABC):
        it, and MUST NOT register any new formats at this stage.
        - When FRIT determines it needs a given plugin, it will invoke the `plugin_load()` hook for that plugin with no arguments. This
        determination is based on what functionality the plugin reports it provides via the `plugin_provides_*` properties, which are
-       checked again each time FRIT looks for plugins to load. If `plugin_load()` raises an exception, the plugin is marked as failed and
-       is never loaded again.
-       - When the interpreter exits, `plugin_unload()` is called on every loaded plugin, in the reverse of the order they were loaded in.
+       checked again each time FRIT looks for plugins to load, or on another plugin requiring it. Every plugin listed in `requires` is
+       loaded before `plugin_load()` is called. If `plugin_load()` raises an exception, the plugin is marked as failed, any formats it
+       registered are unregistered, and it is not loaded again unless it is reloaded.
+       - When the plugin is unloaded, `plugin_unload()` is called. This happens when the plugin, or a plugin it requires, is unloaded or
+       reloaded, and when the interpreter exits, in which case plugins are unloaded in the reverse of the order they were loaded in.
 
        Each hook is called at most once per plugin instance, and `plugin_unload()` is only called if `plugin_load()` completed
-       successfully. Plugins are never reloaded after being unloaded.
+       successfully. The same plugin class may be instantiated again after an earlier instance is unloaded, for example to apply new
+       configuration or after a plugin it requires is reloaded. At most one instance per plugin ID is live at any time.
 
        A default `__init__()` is provided that saves the configuration it gets passed in `self.config`.
        '''
@@ -101,10 +129,14 @@ class FritPlugin[ConfigT = None](ABC):
         /, *,
         name: str | None = None,
         config: type[object] | None = None,
+        requires: Sequence[PluginRef] = (),
     ) -> None:
         if name is None:
             if config is not None:
                 raise PluginException('FRIT plugin configuration can only be declared on plugin classes that define a name.')
+
+            if requires:
+                raise PluginException('FRIT plugin dependencies can only be declared on plugin classes that define a name.')
 
             return
 
@@ -114,9 +146,21 @@ class FritPlugin[ConfigT = None](ABC):
         if config is not None and not (isinstance(config, type) and is_dataclass(config)):
             raise PluginException('FRIT plugin configuration must be a dataclass type.')
 
+        for ref in requires:
+            if not isinstance(ref, PluginRef):
+                raise PluginException(f'FRIT plugin dependencies must be PluginRef instances, not {ref!r}.')
+
+            if not isinstance(ref.module, str) or not ref.module or not isinstance(ref.plugin_id, str) \
+                    or _PLUGIN_ID.fullmatch(ref.plugin_id) is None:
+                raise PluginException(f'Invalid FRIT plugin dependency: {ref!r}')
+
+        if len(set(requires)) != len(requires):
+            raise PluginException('FRIT plugin dependencies must not be listed more than once.')
+
         cls.META = _PluginMeta(
             name=name,
             config=config,
+            requires=tuple(requires),
         )
 
     def __init__(self: Self, config: ConfigT) -> None:
@@ -148,31 +192,42 @@ class FritPlugin[ConfigT = None](ABC):
 
            This gets called once it is determined that the functionality
            of the plugin is needed, and is called at most once per
-           instance.
+           instance. Every plugin listed in `requires` is loaded when it
+           is called.
 
            Failure MUST be signaled by raising an exception, preferably
            PluginUnavailable if the plugin determined that it cannot
            operate. The plugin SHOULD undo any partial setup before
-           raising, as `plugin_unload()` will not be called for it.'''
+           raising, as `plugin_unload()` will not be called for it. Formats
+           it registered with itself as their owner are unregistered from
+           the registries the plugin manager tracks either way.'''
 
     def plugin_unload(self: Self) -> None:
         '''Perform any required teardown of the plugin.
 
-           This is called when the interpreter exits, and only if
-           `plugin_load()` completed successfully. It is called at most
-           once per instance. Exceptions raised from it are logged and
-           otherwise ignored.
+           This is called when the plugin is unloaded, which happens when it
+           or a plugin it requires is unloaded or reloaded, and when the
+           interpreter exits. It is only called if `plugin_load()` completed
+           successfully, and at most once per instance. It MUST undo
+           everything `plugin_load()` did. Exceptions raised from it are
+           logged and otherwise ignored, and formats the plugin registered
+           with itself as their owner are unregistered from the registries
+           the plugin manager tracks afterwards either way.
 
            The default implementation is a no-op.'''
 
 
-class FormatRegistry(Protocol):
+class TrackedRegistry(Protocol):
+    '''The part of a format registry used by PluginManager to clean up after plugins.'''
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]: ...
+
+
+class FormatRegistry(TrackedRegistry, Protocol):
     '''The part of a format registry used by FormatPlugin.'''
 
     # The types of format accepted differ between registries.
     def register(self: Self, fmt: Any, /, *, owner: object = None) -> None: ...
-
-    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]: ...
 
 
 class FormatPlugin(FritPlugin):
@@ -182,6 +237,8 @@ class FormatPlugin(FritPlugin):
        `registry`, and `modules` class parameters together with `name`:
 
        `class MyFormats(FormatPlugin, name='My Formats', kind=PluginKind.ROM, registry=lambda: FORMAT_REGISTRY, modules=('my.formats',)):`
+
+       `requires` MAY also be given, as for FritPlugin.
 
        `kind` is the kind of formats provided, `registry` is called to get
        the registry to register them with, and `modules` lists the
@@ -207,11 +264,12 @@ class FormatPlugin(FritPlugin):
         /, *,
         name: str | None = None,
         config: type[object] | None = None,
+        requires: Sequence[PluginRef] = (),
         kind: PluginKind | None = None,
         registry: Callable[[], FormatRegistry] | None = None,
         modules: Sequence[str] = (),
     ) -> None:
-        super().__init_subclass__(name=name, config=config)
+        super().__init_subclass__(name=name, config=config, requires=requires)
 
         if kind is None and registry is None and not modules:
             if name is not None and not hasattr(cls, 'KIND'):
@@ -266,6 +324,7 @@ def format_plugin(
     kind: PluginKind,
     registry: Callable[[], FormatRegistry],
     modules: Sequence[str],
+    requires: Sequence[PluginRef] = (),
 ) -> type[FormatPlugin]:
     '''Create a FormatPlugin subclass, for use in the `FRIT_PLUGINS` mapping of a plugin module.
 
@@ -277,6 +336,7 @@ def format_plugin(
         (FormatPlugin,),
         {'__slots__': (), '__module__': module, '__qualname__': f'FormatPlugin[{plugin_id}]'},
         name=name,
+        requires=tuple(requires),
         kind=kind,
         registry=registry,
         modules=tuple(modules),
@@ -323,8 +383,6 @@ class PluginKind(Enum):
 PLUGIN_ENTRY_POINT_GROUP: Final = 'frit.plugins'
 '''Entry point group used by installed distributions to advertise plugin modules. See `discover_plugin_modules()`.'''
 
-_PLUGIN_ID: Final = re.compile(r'[A-Za-z0-9_-]+')
-
 _PROVIDES_PROPERTIES: Final = frozendict({
     PluginKind.ROM: 'plugin_provides_rom_formats',
     PluginKind.PATCH: 'plugin_provides_patch_formats',
@@ -334,17 +392,38 @@ _PROVIDES_PROPERTIES: Final = frozendict({
 
 
 class PluginState(Enum):
-    '''States that an initialized plugin may be in.'''
+    '''States that a plugin known to a plugin manager may be in.'''
     UNLOADED = 'unloaded'
     '''Initialized, but `plugin_load()` has not been called.'''
     LOADING = 'loading'
     '''`plugin_load()` is currently running.'''
     LOADED = 'loaded'
     '''`plugin_load()` completed successfully.'''
+    UNLOADING = 'unloading'
+    '''`plugin_unload()` is currently running.'''
     FAILED = 'failed'
-    '''`plugin_load()` raised an exception. The plugin will not be loaded again.'''
+    '''The plugin failed in a way that retrying cannot fix: `plugin_load()` raised an exception, the plugin is part of a dependency cycle,
+       it requires a plugin that does not exist, or it could not be initialized when it was reloaded. It is only loaded again if it is
+       reloaded.'''
+    BLOCKED = 'blocked'
+    '''A plugin the plugin requires is not available. The plugin becomes UNLOADED again once all of them are available.'''
+    REMOVED = 'removed'
+    '''The plugin was unloaded with `PluginManager.unload_plugin()`. It is only loaded again if it is reloaded, or if its module is
+       unloaded and loaded again.'''
     SHUT_DOWN = 'shut down'
     '''The plugin manager was shut down after the plugin was loaded, and `plugin_unload()` has been called.'''
+
+
+class _Keep(Enum):
+    '''Type of KEEP.'''
+    KEEP = 'keep'
+
+
+KEEP: Final = _Keep.KEEP
+'''Passed as the configuration of a plugin being reloaded to keep the configuration it was last given.'''
+
+type _Ident = tuple[str, str]
+type _ConfigValues = Mapping[str, Any] | None
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -360,7 +439,7 @@ class PluginModuleInfo:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class PluginInfo:
-    '''Information about an initialized plugin.'''
+    '''Information about a plugin known to a plugin manager.'''
     module: str
     '''Absolute name of the Python module that provides the plugin.'''
     plugin_id: str
@@ -369,6 +448,14 @@ class PluginInfo:
     '''User-friendly name of the plugin.'''
     state: PluginState
     '''Current state of the plugin.'''
+    config: object = None
+    '''The configuration of the current instance of the plugin, or None if it has none.'''
+    requires: tuple[PluginRef, ...] = ()
+    '''The plugins the plugin requires.'''
+    required_by: tuple[PluginRef, ...] = ()
+    '''The plugins with a current instance that require the plugin.'''
+    blocked_on: tuple[PluginRef, ...] = ()
+    '''The required plugins the plugin is waiting for, which is empty unless the plugin is BLOCKED.'''
 
 
 def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
@@ -384,6 +471,9 @@ def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
 
     if isabstract(plugin):
         raise PluginException(f'Plugin "{pid}" from "{modname}" does not implement all abstract methods.')
+
+    if PluginRef(module=modname, plugin_id=pid) in plugin.META.requires:
+        raise PluginException(f'Plugin "{pid}" from "{modname}" requires itself.')
 
 
 def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | None) -> object:
@@ -402,6 +492,33 @@ def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | Non
     return schema(**(values if values is not None else frozendict()))
 
 
+def _ref(ident: _Ident) -> PluginRef:
+    '''Return a PluginRef for a plugin identifier.'''
+    return PluginRef(module=ident[0], plugin_id=ident[1])
+
+
+def _ident(ref: PluginRef) -> _Ident:
+    '''Return the plugin identifier for a PluginRef.'''
+    return (ref.module, ref.plugin_id)
+
+
+class _ConfigError(PluginException):
+    '''Raised when the configuration of a plugin cannot be constructed.'''
+    __slots__ = ()
+
+
+class _Result(Enum):
+    '''Outcome of resolving a dependency of a plugin being loaded.'''
+    LOADED = 'loaded'
+    '''The dependency is loaded.'''
+    DEFERRED = 'deferred'
+    '''The dependency is still loading, because its `plugin_load()` hook led to the dependent being loaded.'''
+    BLOCKED = 'blocked'
+    '''The dependency is not available.'''
+    MISSING = 'missing'
+    '''The module of the dependency is loaded, but does not provide it.'''
+
+
 class PluginManager:
     '''Tracks plugin modules and the plugins they provide.
 
@@ -413,27 +530,207 @@ class PluginManager:
        added with `add_default_module()`, and are loaded without
        configuration the first time plugins are loaded, unless they were
        already loaded explicitly or were disabled with `disable_module()`.
-       This lets frontends configure or disable them first.'''
+       This lets frontends configure or disable them first.
+
+       When a plugin is loaded, every plugin it requires is loaded first.
+       A required plugin whose module is not loaded causes the module to
+       be loaded without configuration if it is a default module or is
+       advertised by an installed distribution (see
+       `discover_plugin_modules()`), and is not disabled. Otherwise, or if
+       the required plugin is not available for any other reason, such as
+       being excluded, removed, failed, or blocked itself, the plugin is
+       marked BLOCKED. A BLOCKED plugin becomes UNLOADED again once all the
+       plugins it requires are available, which is checked whenever a
+       plugin gets a new instance, a module is loaded or enabled, or the
+       advertised modules are refreshed. If it had been loaded before it
+       was blocked, it is then loaded immediately; otherwise it is loaded
+       when it is next needed. Plugins in a dependency cycle are marked
+       FAILED, and plugins requiring a plugin that its module does not
+       provide are marked FAILED.
+
+       Unloading or reloading a plugin first unloads every plugin that
+       requires it, directly or indirectly, in the reverse of the order they
+       were loaded in. Those plugins get new instances with their previous
+       configuration, which are BLOCKED until the plugins they require are
+       available again.
+
+       Registries passed to `track_registry()` are used to clean up after
+       plugins: after a plugin fails to load or is unloaded, every format
+       it registered with itself as the owner is unregistered from them.
+       The registries in frit track themselves with the manager they load
+       plugins from.
+
+       Plugins MUST NOT unload or reload plugins, or refresh the
+       advertised modules, from their `plugin_load()` or `plugin_unload()`
+       hooks, which raises PluginException.'''
     __slots__ = (
+        '_advertised',
+        '_blocked_on',
         '_closed',
+        '_configs',
         '_defaults',
+        '_depth',
         '_disabled',
+        '_hooks',
         '_load_order',
         '_lock',
         '_modules',
+        '_pending',
         '_plugins',
+        '_registries',
+        '_resume',
         '_states',
     )
 
     def __init__(self: Self) -> None:
+        self._advertised: frozenset[str] | None = None
+        self._blocked_on: dict[_Ident, tuple[PluginRef, ...]] = dict()
         self._closed = False
+        self._configs: dict[_Ident, _ConfigValues] = dict()
         self._defaults: list[str] = list()
+        self._depth = 0
         self._disabled: set[str] = set()
-        self._load_order: list[tuple[str, str]] = list()
+        self._hooks = 0
+        self._load_order: list[_Ident] = list()
         self._lock = RLock()
         self._modules: dict[str, FritPluginModule] = dict()
-        self._plugins: dict[tuple[str, str], FritPlugin] = dict()
-        self._states: dict[tuple[str, str], PluginState] = dict()
+        self._pending: list[_Ident] = list()
+        self._plugins: dict[_Ident, FritPlugin] = dict()
+        self._registries: dict[int, weakref[TrackedRegistry]] = dict()
+        self._resume: set[_Ident] = set()
+        self._states: dict[_Ident, PluginState] = dict()
+
+    @contextmanager
+    def _operation(self: Self) -> Iterator[None]:
+        '''Hold the lock for a public operation, loading the plugins queued by it once the outermost operation completes.'''
+        with self._lock:
+            self._depth += 1
+
+            try:
+                yield
+
+                if self._depth == 1:
+                    while self._pending:
+                        ident = self._pending.pop(0)
+
+                        if self._states.get(ident) is PluginState.UNLOADED:
+                            self._load(ident, (), immediate=True)
+            finally:
+                self._depth -= 1
+
+    def _check_not_in_hook(self: Self) -> None:
+        '''Raise PluginException if a plugin hook is running.'''
+        if self._hooks:
+            raise PluginException('Plugins cannot be unloaded or reloaded from plugin_load() or plugin_unload().')
+
+    def _check_plugin(self: Self, ident: _Ident) -> type[FritPlugin[Any]]:
+        '''Return the class of a plugin of a loaded module, raising PluginException if there is no such plugin.'''
+        modname, pid = ident
+
+        if modname not in self._modules:
+            raise PluginException(f'Plugin module "{modname}" is not loaded.')
+
+        plugins = self._modules[modname].FRIT_PLUGINS
+
+        if pid not in plugins:
+            raise PluginException(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
+
+        return plugins[pid]
+
+    def track_registry(self: Self, registry: TrackedRegistry) -> None:
+        '''Clean up after plugins in `registry`, as described for the class.
+
+           Registries are tracked through weak references, so tracking a
+           registry does not keep it alive.'''
+        with self._lock:
+            # Registries are mappings, which are not hashable, so they are keyed by identity.
+            self._registries[id(registry)] = weakref(registry)
+
+    def untrack_registry(self: Self, registry: TrackedRegistry) -> None:
+        '''Stop tracking a registry passed to `track_registry()`. Untracking a registry that is not tracked does nothing.'''
+        with self._lock:
+            self._registries.pop(id(registry), None)
+
+    def _cleanup(self: Self, plugin: FritPlugin) -> None:
+        '''Unregister every format registered by a plugin from the tracked registries.'''
+        for key, ref in tuple(self._registries.items()):
+            registry = ref()
+
+            if registry is None:
+                del self._registries[key]
+                continue
+
+            try:
+                registry.unregister_owner(plugin)
+            except Exception:
+                _LOGGER.exception(f'Exception encountered while unregistering the formats of plugin {plugin.META.name}')
+
+    def _instantiate(self: Self, ident: _Ident, values: _ConfigValues) -> None:
+        '''Create a new instance of a plugin, which becomes UNLOADED.
+
+           The configuration values are recorded even if creating the
+           instance fails. Errors from building the configuration raise
+           _ConfigError, and errors from initializing the plugin are passed
+           on, with nothing changed other than the recorded configuration.'''
+        plugin = self._check_plugin(ident)
+        self._configs[ident] = values
+
+        try:
+            config = _build_config(plugin, values)
+        except (PluginException, TypeError) as e:
+            raise _ConfigError(str(e)) from e
+
+        pref = plugin(config)
+        self._plugins[ident] = pref
+        self._states[ident] = PluginState.UNLOADED
+        self._blocked_on.pop(ident, None)
+
+    def _available(self: Self, ref: PluginRef) -> bool:
+        '''Return whether a required plugin can be loaded without being reloaded.'''
+        modname = ref.module
+
+        if modname not in self._modules:
+            return modname not in self._disabled and (modname in self._defaults or modname in self._advertised_modules())
+
+        return self._states.get(_ident(ref)) in (PluginState.UNLOADED, PluginState.LOADING, PluginState.LOADED)
+
+    def _retry_blocked(self: Self) -> None:
+        '''Make BLOCKED plugins whose required plugins are all available UNLOADED again, queueing those to be loaded immediately.'''
+        changed = True
+
+        # Unblocking a plugin may make plugins requiring it available, so this is repeated until nothing changes.
+        while changed:
+            changed = False
+
+            for ident, state in tuple(self._states.items()):
+                if state is not PluginState.BLOCKED or not all(self._available(ref) for ref in self._plugins[ident].META.requires):
+                    continue
+
+                _LOGGER.debug(f'Plugin {ident[1]} from {ident[0]} is no longer blocked')
+                self._states[ident] = PluginState.UNLOADED
+                del self._blocked_on[ident]
+                changed = True
+
+                if ident in self._resume:
+                    self._resume.discard(ident)
+                    self._pending.append(ident)
+
+    def _advertised_modules(self: Self) -> frozenset[str]:
+        '''Return the modules advertised by installed distributions, discovering them the first time.'''
+        if self._advertised is None:
+            self._advertised = frozenset(discover_plugin_modules())
+
+        return self._advertised
+
+    def refresh_advertised_modules(self: Self) -> None:
+        '''Discover the plugin modules advertised by installed distributions again.
+
+           Plugins whose required plugins become available as a result are
+           unblocked, as described for the class.'''
+        with self._operation():
+            self._check_not_in_hook()
+            self._advertised = None
+            self._retry_blocked()
 
     def load_plugin_module(
         self: Self,
@@ -453,8 +750,11 @@ class PluginManager:
            registered, if the module is not a valid plugin module. This
            includes any plugin ID or plugin class in `FRIT_PLUGINS` being
            invalid. It is also raised if the module was disabled with
-           `disable_module()`.'''
-        with self._lock:
+           `disable_module()`.
+
+           Plugins waiting for plugins from the module are unblocked once
+           it is loaded, as described for the class.'''
+        with self._operation():
             self._check_open()
 
             if modname in self._modules:
@@ -496,23 +796,15 @@ class PluginManager:
                 _LOGGER.debug(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
 
                 try:
-                    plugin_config = _build_config(plugin, config.get(pid))
-                except (PluginException, TypeError) as e:
+                    self._instantiate((modname, pid), config.get(pid))
+                except _ConfigError as e:
                     _LOGGER.error(f'Invalid configuration for plugin {pid} from {modname}: {e}')
-                    continue
-
-                try:
-                    pref = plugin(plugin_config)
                 except PluginUnavailable as e:
                     _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
-                    continue
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while initializing plugin {pid} from {modname}')
-                    continue
 
-                self._plugins[(modname, pid)] = pref
-                self._states[(modname, pid)] = PluginState.UNLOADED
-
+            self._retry_blocked()
             _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
 
     @property
@@ -526,12 +818,13 @@ class PluginManager:
 
            Adding a module that was already added does nothing. See the
            class docstring for when default modules are loaded.'''
-        with self._lock:
+        with self._operation():
             if modname not in self._defaults:
                 self._defaults.append(modname)
+                self._retry_blocked()
 
     def disable_module(self: Self, modname: str) -> None:
-        '''Prevent a plugin module from being loaded, including as a default module.
+        '''Prevent a plugin module from being loaded, including as a default module or to provide a required plugin.
 
            PluginException is raised if the module is already loaded.'''
         with self._lock:
@@ -540,13 +833,22 @@ class PluginManager:
 
             self._disabled.add(modname)
 
+    def enable_module(self: Self, modname: str) -> None:
+        '''Undo `disable_module()`. Enabling a module that is not disabled does nothing.
+
+           Plugins whose required plugins become available as a result are
+           unblocked, as described for the class.'''
+        with self._operation():
+            self._disabled.discard(modname)
+            self._retry_blocked()
+
     def load_default_modules(self: Self) -> None:
         '''Load the default modules that are neither loaded nor disabled, in the order they were added.
 
            This is called by `load_plugins()`. A default module that
            cannot be loaded is logged and disabled, so that it is not
            tried again.'''
-        with self._lock:
+        with self._operation():
             self._check_open()
 
             for modname in tuple(self._defaults):
@@ -559,8 +861,100 @@ class PluginManager:
                     _LOGGER.exception(f'Exception encountered while loading default plugin module {modname}')
                     self._disabled.add(modname)
 
+    def _resolve(self: Self, dep: _Ident, stack: tuple[_Ident, ...]) -> _Result:
+        '''Load a plugin required by the plugin on top of `stack`, which lists the plugins being loaded, outermost first.'''
+        modname, pid = dep
+
+        if modname not in self._modules:
+            if modname in self._disabled or not (modname in self._defaults or modname in self._advertised_modules()):
+                return _Result.BLOCKED
+
+            try:
+                self.load_plugin_module(modname)
+            except Exception as e:
+                _LOGGER.warning(f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}')
+                return _Result.BLOCKED
+
+        if pid not in self._modules[modname].FRIT_PLUGINS:
+            return _Result.MISSING
+
+        if dep in stack:
+            cycle = stack[stack.index(dep):]
+            _LOGGER.error(f'Plugin dependency cycle: {" -> ".join(str(_ref(x)) for x in (*cycle, dep))}')
+
+            for ident in cycle:
+                self._states[ident] = PluginState.FAILED
+
+            return _Result.BLOCKED
+
+        if self._states.get(dep) is PluginState.UNLOADED:
+            self._load(dep, stack, immediate=False)
+
+        match self._states.get(dep):
+            case PluginState.LOADED:
+                return _Result.LOADED
+            case PluginState.LOADING:
+                return _Result.DEFERRED
+            case _:
+                return _Result.BLOCKED
+
+    def _load(self: Self, ident: _Ident, stack: tuple[_Ident, ...], *, immediate: bool) -> None:
+        '''Load an UNLOADED plugin, loading the plugins it requires first.
+
+           `stack` lists the plugins whose dependencies are being loaded,
+           outermost first. If `immediate` is True and the plugin ends up
+           BLOCKED, it is loaded as soon as it is unblocked.'''
+        modname, pid = ident
+        plugin = self._plugins[ident]
+        stack = (*stack, ident)
+        results = {ref: self._resolve(_ident(ref), stack) for ref in plugin.META.requires}
+
+        if self._states[ident] is not PluginState.UNLOADED:
+            # The plugin is part of a dependency cycle, or was loaded while resolving its dependencies.
+            return
+
+        if missing := [str(ref) for ref, result in results.items() if result is _Result.MISSING]:
+            _LOGGER.error(f'Plugin {pid} from {modname} requires plugins that do not exist: {", ".join(missing)}')
+            self._states[ident] = PluginState.FAILED
+            return
+
+        if blocked := tuple(ref for ref, result in results.items() if result is _Result.BLOCKED):
+            _LOGGER.info(f'Plugin {pid} from {modname} is blocked on {", ".join(map(str, blocked))}')
+            self._states[ident] = PluginState.BLOCKED
+            self._blocked_on[ident] = blocked
+
+            if immediate:
+                self._resume.add(ident)
+
+            return
+
+        if _Result.DEFERRED in results.values():
+            return
+
+        _LOGGER.info(f'Loading plugin {pid} from {modname}')
+        # Mark the plugin first, so that a call made while plugin_load() runs, such as by a registry the plugin registers formats with,
+        # does not load it again.
+        self._states[ident] = PluginState.LOADING
+        self._hooks += 1
+
+        try:
+            plugin.plugin_load()
+        except PluginUnavailable as e:
+            _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
+            self._states[ident] = PluginState.FAILED
+            self._cleanup(plugin)
+        except Exception:
+            _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
+            self._states[ident] = PluginState.FAILED
+            self._cleanup(plugin)
+        else:
+            self._states[ident] = PluginState.LOADED
+            self._load_order.append(ident)
+        finally:
+            self._hooks -= 1
+
     def load_plugins(self: Self, *kinds: PluginKind) -> None:
-        '''Load every unloaded plugin that provides any of the given kinds of functionality.
+        '''Load every unloaded plugin that provides any of the given kinds of functionality, and the plugins they require.
 
            A plugin is loaded completely, including functionality of
            kinds that were not asked for. Whether a plugin provides a
@@ -569,36 +963,236 @@ class PluginManager:
            call.
 
            This may be called again from within a `plugin_load()` hook,
-           in which case the plugin being loaded is skipped. Default
-           modules are loaded first, with `load_default_modules()`.'''
-        with self._lock:
+           in which case the plugin being loaded is skipped, and plugins
+           requiring it are loaded by a later call. Default modules are
+           loaded first, with `load_default_modules()`.'''
+        with self._operation():
             self._check_open()
             self.load_default_modules()
 
-            for ident, plugin in tuple(self._plugins.items()):
+            for ident in tuple(self._states):
+                # Plugins loaded earlier in the loop may have loaded this one, or made it BLOCKED.
                 if self._states[ident] is not PluginState.UNLOADED:
                     continue
 
                 modname, pid = ident
 
                 try:
-                    if not any(getattr(plugin, _PROVIDES_PROPERTIES[kind]) for kind in kinds):
-                        continue
-
-                    _LOGGER.info(f'Loading plugin {pid} from {modname}')
-                    # Mark the plugin first, so that a call made while plugin_load() runs, such as by a registry the
-                    # plugin registers formats with, does not load it again.
-                    self._states[ident] = PluginState.LOADING
-                    plugin.plugin_load()
-                except PluginUnavailable as e:
-                    _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
-                    self._states[ident] = PluginState.FAILED
+                    provides = any(getattr(self._plugins[ident], _PROVIDES_PROPERTIES[kind]) for kind in kinds)
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
                     self._states[ident] = PluginState.FAILED
+                    continue
+
+                if provides:
+                    self._load(ident, (), immediate=False)
+
+    def _unload_instance(self: Self, ident: _Ident, state: PluginState) -> None:
+        '''Unload the current instance of a LOADED plugin, leaving it in `state`.'''
+        modname, pid = ident
+        plugin = self._plugins[ident]
+        _LOGGER.debug(f'Unloading plugin {pid} from {modname}')
+        self._states[ident] = PluginState.UNLOADING
+        self._hooks += 1
+
+        try:
+            plugin.plugin_unload()
+        except Exception:
+            _LOGGER.exception(f'Exception encountered while unloading plugin {pid} from {modname}')
+        finally:
+            self._hooks -= 1
+
+        self._cleanup(plugin)
+        self._load_order.remove(ident)
+        self._states[ident] = state
+
+    def _dependents(self: Self, targets: Collection[_Ident]) -> set[_Ident]:
+        '''Return the plugins with a current instance that require any of `targets`, directly or indirectly, excluding `targets`.'''
+        found = set(targets)
+        changed = True
+
+        while changed:
+            changed = False
+
+            for ident, plugin in self._plugins.items():
+                if ident not in found and any(_ident(ref) in found for ref in plugin.META.requires):
+                    found.add(ident)
+                    changed = True
+
+        return found - set(targets)
+
+    def _unload(self: Self, targets: Collection[_Ident]) -> None:
+        '''Unload `targets` and the plugins requiring them, as described for the class, leaving `targets` REMOVED.'''
+        dependents = self._dependents(targets)
+        closure = dependents | set(targets)
+        previous = {ident: self._states[ident] for ident in closure if ident in self._plugins}
+
+        for ident in reversed(tuple(self._load_order)):
+            if ident in closure:
+                self._unload_instance(ident, PluginState.UNLOADED)
+
+        for ident in [x for x in self._states if x in targets]:
+            self._plugins.pop(ident, None)
+            self._states[ident] = PluginState.REMOVED
+            self._blocked_on.pop(ident, None)
+            self._resume.discard(ident)
+
+        for ident in [x for x in self._states if x in dependents]:
+            if previous[ident] is PluginState.FAILED:
+                continue
+
+            if previous[ident] is PluginState.LOADED:
+                try:
+                    self._instantiate(ident, self._configs.get(ident))
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while initializing plugin {ident[1]} from {ident[0]} again')
+                    self._plugins.pop(ident, None)
+                    self._states[ident] = PluginState.FAILED
+                    continue
+
+                self._resume.add(ident)
+
+            self._states[ident] = PluginState.BLOCKED
+
+        # Recorded once every plugin affected has its new state.
+        for ident in dependents:
+            if self._states.get(ident) is PluginState.BLOCKED:
+                self._blocked_on[ident] = tuple(ref for ref in self._plugins[ident].META.requires if not self._available(ref))
+
+    def unload_plugin(self: Self, modname: str, plugin_id: str) -> None:
+        '''Unload a plugin and discard its instance, leaving it REMOVED.
+
+           Plugins requiring it are unloaded first, as described for the
+           class. A plugin that was never loaded is just discarded.
+           PluginException is raised if the module is not loaded or does not
+           provide the plugin.'''
+        with self._operation():
+            self._check_open()
+            self._check_not_in_hook()
+            ident = (modname, plugin_id)
+            self._check_plugin(ident)
+            _LOGGER.info(f'Unloading plugin {plugin_id} from {modname}')
+            self._unload((ident,))
+
+    def reload_plugins(self: Self, changes: Mapping[tuple[str, str], _ConfigValues | _Keep]) -> None:
+        '''Reload several plugins as one operation, giving them new configuration.
+
+           `changes` maps (module name, plugin ID) pairs to the keyword
+           arguments used to configure the new instance of each plugin, or
+           to None for no configuration, or to KEEP to reuse the
+           configuration it was last given. Any plugin provided by a loaded
+           module may be reloaded, whatever its state, including plugins
+           that were excluded or failed.
+
+           The plugins, and the plugins requiring them, are unloaded once,
+           as described for the class. The plugins then get new instances,
+           and are loaded immediately, along with the plugins they require.
+           Plugins requiring them that were loaded before are loaded again
+           immediately, with their previous configuration; those that were
+           not loaded are left to be loaded when needed.
+
+           If any of the plugins cannot be initialized or loaded, it ends up
+           FAILED or BLOCKED, and once all the others have been handled,
+           PluginException is raised listing every such failure. Failures of
+           plugins requiring them are only logged. PluginException is also
+           raised, before anything is changed, if a module is not loaded or
+           does not provide the plugin.'''
+        errors: list[str] = []
+
+        with self._operation():
+            self._check_open()
+            self._check_not_in_hook()
+
+            for ident in changes:
+                self._check_plugin(ident)
+
+            _LOGGER.info(f'Reloading plugins: {", ".join(str(_ref(x)) for x in changes)}')
+            self._unload(tuple(changes))
+            loaded: list[_Ident] = []
+
+            for ident, values in changes.items():
+                try:
+                    self._instantiate(ident, self._configs.get(ident) if values is KEEP else values)
+                except Exception as e:
+                    _LOGGER.error(f'Failed to initialize plugin {ident[1]} from {ident[0]}: {e}')
+                    errors.append(f'{_ref(ident)}: {e}')
+                    self._states[ident] = PluginState.FAILED
                 else:
-                    self._states[ident] = PluginState.LOADED
-                    self._load_order.append(ident)
+                    loaded.append(ident)
+
+            self._retry_blocked()
+
+            for ident in loaded:
+                if self._states[ident] is PluginState.UNLOADED:
+                    self._load(ident, (), immediate=True)
+
+                if self._states[ident] is not PluginState.LOADED:
+                    errors.append(f'{_ref(ident)}: {self._states[ident].value}')
+
+        # Raised once the operation has completed, so that the plugins requiring the reloaded plugins are still loaded again.
+        if errors:
+            raise PluginException(f'Failed to reload plugins: {"; ".join(errors)}')
+
+    def reload_plugin(self: Self, modname: str, plugin_id: str, config: _ConfigValues | _Keep = KEEP) -> None:
+        '''Reload one plugin, as `reload_plugins({(modname, plugin_id): config})` does.'''
+        self.reload_plugins({(modname, plugin_id): config})
+
+    def unload_plugin_module(self: Self, modname: str, *, disable: bool = False) -> None:
+        '''Unload every plugin from a plugin module, and forget the module.
+
+           Plugins from other modules requiring them are unloaded first, as
+           described for the class. The Python module itself stays
+           imported, and `load_plugin_module()` can load it again later. If
+           `disable` is True, the module is also disabled with
+           `disable_module()`, in which case the module MAY already be
+           unloaded. Otherwise PluginException is raised if it is not
+           loaded.'''
+        with self._operation():
+            self._check_open()
+            self._check_not_in_hook()
+
+            if modname not in self._modules:
+                if not disable:
+                    raise PluginException(f'Plugin module "{modname}" is not loaded.')
+            else:
+                _LOGGER.info(f'Unloading plugin module: {modname}')
+                targets = tuple(ident for ident in self._states if ident[0] == modname)
+                self._unload(targets)
+
+                for ident in targets:
+                    del self._states[ident]
+                    self._configs.pop(ident, None)
+
+                del self._modules[modname]
+
+            if disable:
+                self._disabled.add(modname)
+
+    def reload_plugin_module(
+        self: Self,
+        modname: str,
+        config: Mapping[str, Mapping[str, Any]] = frozendict(),
+        exclude: Collection[str] = (),
+    ) -> None:
+        '''Unload a plugin module, and load it again with new arguments as one operation.
+
+           This is `unload_plugin_module()` followed by
+           `load_plugin_module()`, except that every plugin of the module
+           that is initialized, and every plugin requiring them that was
+           loaded before, is loaded immediately. A module that is not
+           loaded is just loaded.'''
+        with self._operation():
+            self._check_open()
+            self._check_not_in_hook()
+
+            if modname in self._modules:
+                self.unload_plugin_module(modname)
+
+            self.load_plugin_module(modname, config, exclude)
+
+            for ident, state in tuple(self._states.items()):
+                if ident[0] == modname and state is PluginState.UNLOADED:
+                    self._load(ident, (), immediate=True)
 
     def shutdown(self: Self) -> None:
         '''Unload every loaded plugin, in the reverse of the order they were loaded in.
@@ -613,16 +1207,8 @@ class PluginManager:
 
             self._closed = True
 
-            for ident in reversed(self._load_order):
-                modname, pid = ident
-                _LOGGER.debug(f'Unloading plugin {pid} from {modname}')
-
-                try:
-                    self._plugins[ident].plugin_unload()
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while unloading plugin {pid} from {modname}')
-
-                self._states[ident] = PluginState.SHUT_DOWN
+            for ident in reversed(tuple(self._load_order)):
+                self._unload_instance(ident, PluginState.SHUT_DOWN)
 
     @property
     def closed(self: Self) -> bool:
@@ -643,12 +1229,28 @@ class PluginManager:
             )
 
     def plugins(self: Self) -> tuple[PluginInfo, ...]:
-        '''Return information about every initialized plugin, in the order they were initialized.'''
+        '''Return information about every plugin of a loaded module that has been initialized, in the order they were first initialized.'''
         with self._lock:
-            return tuple(
-                PluginInfo(module=ident[0], plugin_id=ident[1], name=plugin.META.name, state=self._states[ident])
-                for ident, plugin in self._plugins.items()
-            )
+            ret = []
+
+            for ident, state in self._states.items():
+                cls = self._modules[ident[0]].FRIT_PLUGINS[ident[1]]
+                instance = self._plugins.get(ident)
+                ret.append(PluginInfo(
+                    module=ident[0],
+                    plugin_id=ident[1],
+                    name=cls.META.name,
+                    state=state,
+                    config=None if instance is None else instance.config,
+                    requires=cls.META.requires,
+                    required_by=tuple(
+                        _ref(other) for other, plugin in self._plugins.items()
+                        if any(_ident(ref) == ident for ref in plugin.META.requires)
+                    ),
+                    blocked_on=self._blocked_on.get(ident, ()),
+                ))
+
+            return tuple(ret)
 
 
 def discover_plugin_modules() -> tuple[str, ...]:
@@ -708,8 +1310,38 @@ def load_plugins(*kinds: PluginKind) -> None:
     PLUGIN_MANAGER.load_plugins(*kinds)
 
 
+def unload_plugin(modname: str, plugin_id: str) -> None:
+    '''Unload a plugin using `PLUGIN_MANAGER`. See `PluginManager.unload_plugin()`.'''
+    PLUGIN_MANAGER.unload_plugin(modname, plugin_id)
+
+
+def reload_plugin(modname: str, plugin_id: str, config: _ConfigValues | _Keep = KEEP) -> None:
+    '''Reload a plugin using `PLUGIN_MANAGER`. See `PluginManager.reload_plugin()`.'''
+    PLUGIN_MANAGER.reload_plugin(modname, plugin_id, config)
+
+
+def reload_plugins(changes: Mapping[tuple[str, str], _ConfigValues | _Keep]) -> None:
+    '''Reload plugins using `PLUGIN_MANAGER`. See `PluginManager.reload_plugins()`.'''
+    PLUGIN_MANAGER.reload_plugins(changes)
+
+
+def unload_plugin_module(modname: str, *, disable: bool = False) -> None:
+    '''Unload a plugin module using `PLUGIN_MANAGER`. See `PluginManager.unload_plugin_module()`.'''
+    PLUGIN_MANAGER.unload_plugin_module(modname, disable=disable)
+
+
+def reload_plugin_module(
+    modname: str,
+    config: Mapping[str, Mapping[str, Any]] = frozendict(),
+    exclude: Collection[str] = (),
+) -> None:
+    '''Reload a plugin module using `PLUGIN_MANAGER`. See `PluginManager.reload_plugin_module()`.'''
+    PLUGIN_MANAGER.reload_plugin_module(modname, config, exclude)
+
+
 __all__: Final = (
     'BUILTIN_MODULES',
+    'KEEP',
     'PLUGIN_API_VERSION',
     'PLUGIN_ENTRY_POINT_GROUP',
     'PLUGIN_MANAGER',
@@ -722,10 +1354,17 @@ __all__: Final = (
     'PluginKind',
     'PluginManager',
     'PluginModuleInfo',
+    'PluginRef',
     'PluginState',
     'PluginUnavailable',
+    'TrackedRegistry',
     'discover_plugin_modules',
     'format_plugin',
     'load_plugin_module',
     'load_plugins',
+    'reload_plugin',
+    'reload_plugin_module',
+    'reload_plugins',
+    'unload_plugin',
+    'unload_plugin_module',
 )

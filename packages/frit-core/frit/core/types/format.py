@@ -405,7 +405,9 @@ class _RegistryBase(Generic[T, M]):
        listing formats, and autodetection. Registering formats does not
        load plugins. No plugins are loaded if `plugin_kind` or
        `plugin_manager` is None, or once the plugin manager has been shut
-       down. `plugin_manager` may be replaced at any time.
+       down. `plugin_manager` may be replaced at any time. The plugin
+       manager tracks the registry, so that formats registered by plugins
+       it unloads are unregistered.
 
        Every registration records its owner, which is the plugin that
        registered the format, or None for formats registered directly. A
@@ -437,10 +439,12 @@ class _RegistryBase(Generic[T, M]):
         '_generation',
         '_lock',
         '_plugin_kind',
+        '_plugin_manager',
         '_registrations',
         '_required',
         '_seq',
-        'plugin_manager',
+        # Plugin managers track registries through weak references.
+        '__weakref__',
     )
 
     def __init__(
@@ -460,7 +464,23 @@ class _RegistryBase(Generic[T, M]):
         self._registrations: list[_Registration] = list()
         self._required: set[str] = set()
         self._seq = 0
+        self._plugin_manager: PluginManager | None = None
         self.plugin_manager = plugin_manager
+
+    @property
+    def plugin_manager(self: Self) -> PluginManager | None:
+        '''The plugin manager plugins are loaded from, which also tracks the registry with `PluginManager.track_registry()`.'''
+        return self._plugin_manager
+
+    @plugin_manager.setter
+    def plugin_manager(self: Self, manager: PluginManager | None) -> None:
+        if self._plugin_manager is not None:
+            self._plugin_manager.untrack_registry(self)
+
+        self._plugin_manager = manager
+
+        if manager is not None:
+            manager.track_registry(self)
 
     @property
     def plugin_kind(self: Self) -> PluginKind | None:

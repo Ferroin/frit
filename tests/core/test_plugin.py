@@ -6,8 +6,9 @@
 import logging
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
+lazy import gc
 lazy import sys
 
 lazy from importlib.metadata import EntryPoint
@@ -15,11 +16,11 @@ lazy from types import ModuleType
 
 import pytest
 
-from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginUnavailable
+from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, PluginUnavailable
 
 lazy import frit.core.plugin as export_module
 
-lazy from frit.core.plugin import (PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo,
+lazy from frit.core.plugin import (KEEP, PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginException, PluginInfo,
                                    PluginManager, PluginModuleInfo, PluginState, format_plugin)
 
 if TYPE_CHECKING:
@@ -241,7 +242,9 @@ def test_query(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     assert manager.modules() == (PluginModuleInfo(module=_MODNAME, name='Test Plugins', version='1.0'),)
     assert manager.plugins() == (
         PluginInfo(module=_MODNAME, plugin_id='good', name='Good Plugin', state=PluginState.LOADED),
-        PluginInfo(module=_MODNAME, plugin_id='dat', name='Kind Plugin', state=PluginState.UNLOADED),
+        PluginInfo(
+            module=_MODNAME, plugin_id='dat', name='Kind Plugin', state=PluginState.UNLOADED, config=_KindConfig(kinds=(PluginKind.DAT,)),
+        ),
     )
 
 
@@ -787,3 +790,689 @@ def test_format_plugin_unload(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
         bad.plugin_load()
 
     assert registry.formats == []
+
+
+_DEPMOD: Final = '_frit_test_plugins_dep'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _DepConfig:
+    '''Configuration for plugins created by _dep().'''
+    events: list[tuple[str, str]]
+    pid: str
+    rom: bool = True
+    fail_load: bool = False
+    fail_unload: bool = False
+    fail_init: bool = False
+    value: int = 0
+
+
+class _DepBase(FritPlugin[_DepConfig]):
+    '''Base class for plugins created by _dep(), which record their lifecycle events.'''
+    __slots__ = ()
+
+    def __init__(self: Self, config: _DepConfig) -> None:
+        if config.fail_init:
+            raise PluginUnavailable('not available')
+
+        super().__init__(config)
+        config.events.append(('init', config.pid))
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return self.config.rom
+
+    def plugin_load(self: Self) -> None:
+        self.config.events.append(('load', self.config.pid))
+
+        if self.config.fail_load:
+            raise RuntimeError('load failed')
+
+    def plugin_unload(self: Self) -> None:
+        self.config.events.append(('unload', self.config.pid))
+
+        if self.config.fail_unload:
+            raise RuntimeError('unload failed')
+
+
+def _ref(spec: str) -> PluginRef:
+    '''Parse a plugin reference written as `module:plugin_id`, or just `plugin_id` for the main test module.'''
+    module, _, pid = spec.rpartition(':')
+    return PluginRef(module=module or _MODNAME, plugin_id=pid)
+
+
+def _dep(*requires: str, base: type[_DepBase] = _DepBase) -> type[_DepBase]:
+    '''Create a plugin class requiring the given plugins, written as for _ref().'''
+    return cast(type[_DepBase], type(
+        '_Dep', (base,), {'__slots__': ()}, name='Dep', config=_DepConfig, requires=tuple(map(_ref, requires)),
+    ))
+
+
+def _deps(events: list[tuple[str, str]], *pids: str, **extra: Mapping[str, object]) -> dict[str, Mapping[str, object]]:
+    '''Build the configuration for plugins created by _dep().'''
+    return {pid: {'events': events, 'pid': pid, **extra.get(pid, {})} for pid in pids}
+
+
+def _state(manager: PluginManager, spec: str) -> PluginState:
+    '''Return the state of a plugin, written as for _ref().'''
+    ref = _ref(spec)
+    return next(i.state for i in manager.plugins() if i.module == ref.module and i.plugin_id == ref.plugin_id)
+
+
+def _info(manager: PluginManager, spec: str) -> PluginInfo:
+    '''Return the information about a plugin, written as for _ref().'''
+    ref = _ref(spec)
+    return next(i for i in manager.plugins() if i.module == ref.module and i.plugin_id == ref.plugin_id)
+
+
+def test_plugin_ref_str() -> None:
+    '''PluginRef MUST be shown as the module name and plugin ID.'''
+    assert str(PluginRef(module='a.b', plugin_id='c')) == 'a.b:c'
+
+
+@pytest.mark.parametrize('params', (
+    pytest.param({'requires': (_ref('a'),)}, id='unnamed'),
+    pytest.param({'name': 'X', 'requires': ('a',)}, id='not-ref'),
+    pytest.param({'name': 'X', 'requires': (PluginRef(module='', plugin_id='a'),)}, id='empty-module'),
+    pytest.param({'name': 'X', 'requires': (PluginRef(module='m', plugin_id='a b'),)}, id='bad-id'),
+    pytest.param({'name': 'X', 'requires': (PluginRef(module=cast(str, 1), plugin_id='a'),)}, id='module-type'),
+    pytest.param({'name': 'X', 'requires': (_ref('a'), _ref('a'))}, id='duplicate'),
+))
+def test_requires_invalid(params: dict[str, Any]) -> None:
+    '''Invalid dependency declarations MUST be rejected when the class is defined.'''
+    with pytest.raises(PluginException):
+        type('_Invalid', (_GoodPlugin,), {'__slots__': ()}, **params)
+
+
+def test_requires_self(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin requiring itself MUST be rejected when its module is loaded.'''
+    _install_module(monkeypatch, {'a': _dep('a')})
+
+    with pytest.raises(PluginException, match='requires itself'):
+        manager.load_plugin_module(_MODNAME)
+
+
+def test_format_plugin_requires() -> None:
+    '''format_plugin() MUST pass on the dependencies of the plugin.'''
+    plugin_cls = format_plugin(
+        'test', module=_MODNAME, name='Test', kind=PluginKind.ROM, registry=lambda: _REGISTRY, modules=('x',), requires=(_ref('a'),),
+    )
+
+    assert plugin_cls.META.requires == (_ref('a'),)
+
+
+def test_dependencies_loaded_first(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Required plugins MUST be loaded before the plugins requiring them, across modules and whatever kinds they provide.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep('b', f'{_DEPMOD}:c'), 'b': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _dep()}, _DEPMOD)
+    manager.load_plugin_module(_DEPMOD, config=_deps(events, 'c', c={'rom': False}))
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', b={'rom': False}))
+    events.clear()
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert events == [('load', 'c'), ('load', 'b'), ('load', 'a')]
+    assert _info(manager, 'a').requires == (_ref('b'), _ref(f'{_DEPMOD}:c'))
+    assert _info(manager, f'{_DEPMOD}:c').required_by == (_ref('a'), _ref('b'))
+
+
+def test_dependency_module_default(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''The module of a required plugin MUST be loaded without configuration if it is a default module.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD)
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.add_default_module(_DEPMOD)
+
+    manager.reload_plugin(_MODNAME, 'a')
+
+    assert _state(manager, 'a') is PluginState.LOADED
+    assert _state(manager, f'{_DEPMOD}:c') is PluginState.LOADED
+
+
+def test_dependency_module_advertised(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''The module of a required plugin MUST be loaded if it is advertised by an installed distribution.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: (_DEPMOD,))
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD)
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.LOADED
+    assert _state(manager, f'{_DEPMOD}:c') is PluginState.LOADED
+
+
+def test_dependency_module_unknown(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin requiring a plugin from a module that is neither loaded, default, nor advertised MUST be BLOCKED until the module loads.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: ())
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD)
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.BLOCKED
+    assert _info(manager, 'a').blocked_on == (_ref(f'{_DEPMOD}:c'),)
+    assert _DEPMOD not in {m.module for m in manager.modules()}
+
+    manager.load_plugin_module(_DEPMOD)
+
+    assert _state(manager, 'a') is PluginState.UNLOADED
+    assert _info(manager, 'a').blocked_on == ()
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.LOADED
+
+
+def test_dependency_module_disabled(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin requiring a plugin from a disabled module MUST be BLOCKED until the module is enabled.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: (_DEPMOD,))
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD)
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.disable_module(_DEPMOD)
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.BLOCKED
+
+    manager.enable_module(_DEPMOD)
+
+    assert _state(manager, 'a') is PluginState.UNLOADED
+
+
+def test_dependency_module_fails(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''A required plugin whose module fails to load MUST leave the plugin BLOCKED, without disabling the module.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: (_DEPMOD,))
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD, api_version=0)
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.BLOCKED
+    assert _DEPMOD not in manager._disabled
+    assert any(r.levelname == 'WARNING' and _DEPMOD in r.getMessage() for r in caplog.records)
+
+
+def test_dependency_missing(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin requiring a plugin that its module does not provide MUST be FAILED.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep('missing')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.FAILED
+    assert events == [('init', 'a')]
+
+
+@pytest.mark.parametrize('extra, exclude', (
+    pytest.param({'b': {'fail_load': True}}, (), id='failed'),
+    pytest.param({'b': {'fail_init': True}}, (), id='unavailable'),
+    pytest.param({}, ('b',), id='excluded'),
+))
+def test_dependency_unavailable(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, extra: dict[str, Mapping[str, object]], exclude: tuple[str, ...],
+) -> None:
+    '''A plugin requiring a plugin that failed, was excluded, or could not be initialized MUST be BLOCKED.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep('b'), 'b': _dep(), 'c': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c', **extra), exclude=exclude)
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.BLOCKED
+    assert _state(manager, 'c') is PluginState.BLOCKED
+    assert _info(manager, 'a').blocked_on == (_ref('b'),)
+    assert _info(manager, 'c').blocked_on == (_ref('a'),)
+    assert ('load', 'a') not in events
+
+
+def test_dependency_cycle(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Plugins in a dependency cycle MUST be FAILED, and plugins requiring them MUST be BLOCKED.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'c': _dep('a'), 'a': _dep('b'), 'b': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c'))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.FAILED
+    assert _state(manager, 'b') is PluginState.FAILED
+    assert _state(manager, 'c') is PluginState.BLOCKED
+    assert ('load', 'a') not in events
+    assert f'Plugin dependency cycle: {_MODNAME}:a -> {_MODNAME}:b -> {_MODNAME}:a' in [r.getMessage() for r in caplog.records]
+
+
+class _DeferringPlugin(_DepBase, name='Deferring', config=_DepConfig):
+    '''ROM plugin that loads patch plugins from plugin_load().'''
+    __slots__ = ()
+
+    MANAGER: PluginManager | None = None
+
+    def plugin_load(self: Self) -> None:
+        super().plugin_load()
+        assert self.MANAGER is not None
+        self.MANAGER.load_plugins(PluginKind.PATCH)
+
+
+class _PatchDep(_DepBase, name='Patch', config=_DepConfig, requires=(_ref('a'),)):
+    '''Patch plugin requiring plugin a.'''
+    __slots__ = ()
+
+    @property
+    def plugin_provides_patch_formats(self: Self) -> bool:
+        return True
+
+
+def test_dependency_still_loading(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin requiring a plugin that is still loading MUST be left UNLOADED, and be loaded by a later call.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(_DeferringPlugin, 'MANAGER', manager)
+    _install_module(monkeypatch, {'a': _DeferringPlugin, 'b': _PatchDep})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', b={'rom': False}))
+
+    manager.load_plugins(PluginKind.ROM)
+
+    assert _state(manager, 'a') is PluginState.LOADED
+    assert _state(manager, 'b') is PluginState.UNLOADED
+
+    manager.load_plugins(PluginKind.PATCH)
+
+    assert _state(manager, 'b') is PluginState.LOADED
+
+
+def test_unload_cascades(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Unloading a plugin MUST unload the plugins requiring it first, which MUST get new BLOCKED instances.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a'), 'c': _dep('b'), 'd': _dep('a'), 'e': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c', 'd', 'e', d={'rom': False}, e={'fail_load': True}))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.unload_plugin(_MODNAME, 'a')
+
+    assert events == [('unload', 'c'), ('unload', 'b'), ('unload', 'a'), ('init', 'b'), ('init', 'c')]
+    assert _state(manager, 'a') is PluginState.REMOVED
+    assert _info(manager, 'a').config is None
+    assert {pid: _state(manager, pid) for pid in 'bcde'} == {
+        'b': PluginState.BLOCKED, 'c': PluginState.BLOCKED, 'd': PluginState.BLOCKED, 'e': PluginState.FAILED,
+    }
+    assert _info(manager, 'c').blocked_on == (_ref('b'),)
+
+    manager.unload_plugin(_MODNAME, 'a')
+
+    assert _state(manager, 'a') is PluginState.REMOVED
+
+
+def test_unload_unknown(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Unloading a plugin of a module that is not loaded, or that the module does not provide, MUST raise PluginException.'''
+    _install_module(monkeypatch, {'good': _GoodPlugin})
+
+    with pytest.raises(PluginException, match='is not loaded'):
+        manager.unload_plugin(_MODNAME, 'good')
+
+    manager.load_plugin_module(_MODNAME)
+
+    with pytest.raises(PluginException, match='does not provide'):
+        manager.unload_plugin(_MODNAME, 'missing')
+
+
+def test_reload_loads_immediately(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading MUST load the new instance immediately with its new configuration, and reload loaded dependents immediately.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a'), 'c': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c', c={'rom': False}))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.reload_plugin(_MODNAME, 'a', {'events': events, 'pid': 'a', 'value': 1})
+
+    assert events == [('unload', 'b'), ('unload', 'a'), ('init', 'b'), ('init', 'a'), ('load', 'a'), ('load', 'b')]
+    assert _info(manager, 'a').config == _DepConfig(events=events, pid='a', value=1)
+    assert {pid: _state(manager, pid) for pid in 'abc'} == {'a': PluginState.LOADED, 'b': PluginState.LOADED, 'c': PluginState.UNLOADED}
+
+    events.clear()
+    manager.reload_plugin(_MODNAME, 'a')
+
+    assert _info(manager, 'a').config == _DepConfig(events=events, pid='a', value=1)
+
+
+def test_reload_batch(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading several plugins MUST unload and load each affected plugin once.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b'))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.reload_plugins({(_MODNAME, 'b'): KEEP, (_MODNAME, 'a'): KEEP})
+
+    assert events == [('unload', 'b'), ('unload', 'a'), ('init', 'b'), ('init', 'a'), ('load', 'a'), ('load', 'b')]
+
+
+def test_reload_failures(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reload failures MUST be raised together once every plugin has been handled, leaving the plugins FAILED or BLOCKED.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a'), 'c': _dep(), 'd': _dep(), 'e': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c', 'd', 'e'))
+    manager.load_plugins(PluginKind.ROM)
+
+    with pytest.raises(PluginException) as caught:
+        manager.reload_plugins({
+            (_MODNAME, 'a'): {'unknown': 1},
+            (_MODNAME, 'c'): {'events': events, 'pid': 'c', 'fail_load': True},
+            (_MODNAME, 'd'): {'events': events, 'pid': 'd', 'fail_init': True},
+            (_MODNAME, 'e'): KEEP,
+        })
+
+    message = str(caught.value)
+    assert f'{_MODNAME}:a:' in message and f'{_MODNAME}:c: failed' in message and f'{_MODNAME}:d:' in message
+    assert f'{_MODNAME}:e' not in message
+    assert {pid: _state(manager, pid) for pid in 'abcde'} == {
+        'a': PluginState.FAILED, 'b': PluginState.BLOCKED, 'c': PluginState.FAILED, 'd': PluginState.FAILED, 'e': PluginState.LOADED,
+    }
+
+    manager.reload_plugin(_MODNAME, 'a', {'events': events, 'pid': 'a'})
+
+    assert _state(manager, 'a') is PluginState.LOADED
+    assert _state(manager, 'b') is PluginState.LOADED
+
+
+def test_reload_blocked(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading a plugin that cannot load because a plugin it requires is unavailable MUST raise PluginException.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep('b'), 'b': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'), exclude=('b',))
+
+    with pytest.raises(PluginException, match='blocked'):
+        manager.reload_plugin(_MODNAME, 'a')
+
+    manager.reload_plugin(_MODNAME, 'b', {'events': events, 'pid': 'b'})
+
+    assert _state(manager, 'a') is PluginState.LOADED
+
+
+def test_reload_unknown(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading a plugin that does not exist MUST raise PluginException without changing anything.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    with pytest.raises(PluginException):
+        manager.reload_plugins({(_MODNAME, 'a'): KEEP, (_MODNAME, 'missing'): KEEP})
+
+    assert events == []
+
+
+class _InitOncePlugin(_DepBase, name='Init Once', config=_DepConfig, requires=(_ref('a'),)):
+    '''Plugin requiring plugin a, which can only be initialized once.'''
+    __slots__ = ()
+
+    COUNT: ClassVar[list[int]] = [0]
+
+    def __init__(self: Self, config: _DepConfig) -> None:
+        self.COUNT[0] += 1
+
+        if self.COUNT[0] > 1:
+            raise RuntimeError('initialized twice')
+
+        super().__init__(config)
+
+
+def test_cascade_reinit_fails(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin that cannot be initialized again after a plugin it requires is unloaded MUST be FAILED.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(_InitOncePlugin, 'COUNT', [0])
+    _install_module(monkeypatch, {'a': _dep(), 'b': _InitOncePlugin})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b'))
+    manager.load_plugins(PluginKind.ROM)
+
+    manager.unload_plugin(_MODNAME, 'a')
+
+    assert _state(manager, 'b') is PluginState.FAILED
+    assert _info(manager, 'b').config is None
+
+
+def test_unload_module(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Unloading a module MUST unload its plugins and those requiring them, and forget it.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: (_DEPMOD,))
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _dep(), 'd': _dep()}, _DEPMOD)
+    manager.load_plugin_module(_DEPMOD, config=_deps(events, 'c', 'd'))
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.unload_plugin_module(_DEPMOD)
+
+    assert events == [('unload', 'a'), ('unload', 'd'), ('unload', 'c'), ('init', 'a')]
+    assert manager.modules() == (PluginModuleInfo(module=_MODNAME, name='Test Plugins', version='1.0'),)
+    assert [i.plugin_id for i in manager.plugins()] == ['a']
+
+    with pytest.raises(PluginException, match='is not loaded'):
+        manager.unload_plugin_module(_DEPMOD)
+
+    # The module is advertised, so the blocked plugin is loaded again as soon as it is retried, loading the module without configuration.
+    assert _state(manager, 'a') is PluginState.BLOCKED
+
+    _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD)
+    manager.refresh_advertised_modules()
+
+    assert _state(manager, 'a') is PluginState.LOADED
+    assert _state(manager, f'{_DEPMOD}:c') is PluginState.LOADED
+
+    manager.unload_plugin_module(_DEPMOD, disable=True)
+    manager.unload_plugin_module(_DEPMOD, disable=True)
+    manager.refresh_advertised_modules()
+
+    assert _state(manager, 'a') is PluginState.BLOCKED
+
+    with pytest.raises(PluginException, match='is disabled'):
+        manager.load_plugin_module(_DEPMOD)
+
+
+def test_reload_module(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Reloading a module MUST load its plugins with the new arguments immediately, and reload plugins requiring them that were loaded.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    _install_module(monkeypatch, {'c': _dep(), 'd': _dep()}, _DEPMOD)
+    manager.reload_plugin_module(_DEPMOD, config=_deps(events, 'c', 'd'))
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.reload_plugin_module(_DEPMOD, config=_deps(events, 'c', c={'value': 2}), exclude=('d',))
+
+    assert events == [('unload', 'a'), ('unload', 'd'), ('unload', 'c'), ('init', 'a'), ('init', 'c'), ('load', 'c'), ('load', 'a')]
+    assert _info(manager, f'{_DEPMOD}:c').config == _DepConfig(events=events, pid='c', value=2)
+    assert [i.plugin_id for i in manager.plugins() if i.module == _DEPMOD] == ['c']
+
+
+def test_blocked_by_default_module(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Adding the module of a required plugin as a default module MUST unblock the plugin.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: ())
+    _install_module(monkeypatch, {'a': _dep(f'{_DEPMOD}:c')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
+    manager.load_plugins(PluginKind.ROM)
+
+    manager.add_default_module(_DEPMOD)
+    manager.add_default_module(_DEPMOD)
+
+    assert _state(manager, 'a') is PluginState.UNLOADED
+
+
+class _UnloadingPlugin(_DepBase, name='Unloading', config=_DepConfig):
+    '''Plugin that tries to unload another plugin from its hooks.'''
+    __slots__ = ()
+
+    MANAGER: PluginManager | None = None
+    ERRORS: list[Exception] = []
+
+    def _try(self: Self) -> None:
+        assert self.MANAGER is not None
+
+        for call in (
+            lambda: self.MANAGER.unload_plugin(_MODNAME, 'b'),
+            lambda: self.MANAGER.reload_plugin(_MODNAME, 'b'),
+            lambda: self.MANAGER.unload_plugin_module(_MODNAME),
+            lambda: self.MANAGER.reload_plugin_module(_MODNAME),
+            lambda: self.MANAGER.refresh_advertised_modules(),
+        ):
+            try:
+                call()
+            except PluginException as e:
+                self.ERRORS.append(e)
+
+    def plugin_load(self: Self) -> None:
+        super().plugin_load()
+        self._try()
+
+    def plugin_unload(self: Self) -> None:
+        super().plugin_unload()
+        self._try()
+
+
+def test_unload_from_hook(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Unloading or reloading plugins from a plugin hook MUST raise PluginException.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(_UnloadingPlugin, 'MANAGER', manager)
+    monkeypatch.setattr(_UnloadingPlugin, 'ERRORS', [])
+    _install_module(monkeypatch, {'a': _UnloadingPlugin, 'b': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b'))
+    manager.load_plugins(PluginKind.ROM)
+    manager.unload_plugin(_MODNAME, 'a')
+
+    assert len(_UnloadingPlugin.ERRORS) == 10
+    assert all('plugin_load() or plugin_unload()' in str(e) for e in _UnloadingPlugin.ERRORS)
+    assert _state(manager, 'b') is PluginState.LOADED
+
+
+class _CleanupRegistry:
+    '''Tracked registry recording the owners it was asked to unregister formats for.'''
+    __slots__ = ('__weakref__', 'fail', 'owners')
+
+    def __init__(self: Self, fail: bool = False) -> None:
+        self.fail = fail
+        self.owners: list[object] = []
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
+        self.owners.append(owner)
+
+        if self.fail:
+            raise RuntimeError('cleanup failed')
+
+        return ()
+
+
+def test_tracked_registry_cleanup(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Tracked registries MUST be cleaned up after plugins that fail to load or are unloaded, even if plugin_unload() raises.'''
+    events: list[tuple[str, str]] = []
+    registry, failing, dropped, untracked = _CleanupRegistry(), _CleanupRegistry(fail=True), _CleanupRegistry(), _CleanupRegistry()
+
+    for reg in (registry, failing, dropped, untracked):
+        manager.track_registry(reg)
+
+    manager.untrack_registry(untracked)
+    manager.untrack_registry(untracked)
+    del dropped
+    gc.collect()
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', a={'fail_load': True}, b={'fail_unload': True}))
+    manager.load_plugins(PluginKind.ROM)
+    failed = _plugin(manager, 'a', _DepBase)
+    unloaded = _plugin(manager, 'b', _DepBase)
+
+    manager.unload_plugin(_MODNAME, 'b')
+
+    assert registry.owners == [failed, unloaded]
+    assert failing.owners == [failed, unloaded]
+    assert untracked.owners == []
+    assert len(manager._registries) == 2
+    assert 'Exception encountered while unloading plugin b' in caplog.text
+    assert 'Exception encountered while unregistering the formats of plugin Dep' in caplog.text
+
+
+def test_shutdown_after_unload(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Shutdown MUST only unload plugins that are still loaded, in reverse load order.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep(), 'c': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c'))
+    manager.load_plugins(PluginKind.ROM)
+    manager.unload_plugin(_MODNAME, 'b')
+    manager.reload_plugin(_MODNAME, 'a')
+    events.clear()
+
+    manager.shutdown()
+
+    assert events == [('unload', 'a'), ('unload', 'c')]
+
+    for call in (
+        lambda: manager.unload_plugin(_MODNAME, 'a'),
+        lambda: manager.reload_plugin(_MODNAME, 'a'),
+        lambda: manager.unload_plugin_module(_MODNAME),
+        lambda: manager.reload_plugin_module(_MODNAME),
+    ):
+        with pytest.raises(PluginException, match='shut down'):
+            call()
+
+
+def test_unload_module_functions(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The module-level unload and reload functions MUST operate on PLUGIN_MANAGER.'''
+    events: list[tuple[str, str]] = []
+    default = PluginManager()
+    monkeypatch.setattr(export_module, 'PLUGIN_MANAGER', default)
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep()})
+    export_module.reload_plugin_module(_MODNAME, config=_deps(events, 'a', 'b'))
+
+    export_module.unload_plugin(_MODNAME, 'a')
+    export_module.reload_plugins({(_MODNAME, 'b'): KEEP})
+
+    assert _pids(default, PluginState.REMOVED) == {'a'}
+
+    export_module.reload_plugin(_MODNAME, 'a')
+
+    assert _pids(default, PluginState.LOADED) == {'a', 'b'}
+
+    export_module.unload_plugin_module(_MODNAME)
+
+    assert default.modules() == ()
+
+
+def test_reload_dependent_order(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Dependents reloaded after a reload MUST each be loaded once, after the plugins they require, whatever order they were added in.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'c': _dep('b'), 'b': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c'))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.reload_plugin(_MODNAME, 'a')
+
+    assert [e for e in events if e[0] == 'load'] == [('load', 'a'), ('load', 'b'), ('load', 'c')]
+
+
+def test_reload_dependent_loaded_by_other(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A dependent queued to be loaded again that another dependent loads first MUST NOT be loaded twice.'''
+    events: list[tuple[str, str]] = []
+    monkeypatch.setattr(_DeferringPlugin, 'MANAGER', manager)
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a', base=_DeferringPlugin), 'c': _PatchDep})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c', c={'rom': False}))
+    manager.load_plugins(PluginKind.ROM)
+    events.clear()
+
+    manager.reload_plugin(_MODNAME, 'a')
+
+    assert [e for e in events if e[0] == 'load'] == [('load', 'a'), ('load', 'b'), ('load', 'c')]
+    assert _pids(manager, PluginState.LOADED) == {'a', 'b', 'c'}

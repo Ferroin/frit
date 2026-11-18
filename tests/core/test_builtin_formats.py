@@ -241,3 +241,29 @@ def test_container_definition_not_registered() -> None:
         __slots__ = ()
 
     assert 'unregistered-test-container' not in CONTAINER_REGISTRY
+
+
+def test_builtin_modules_reload() -> None:
+    '''Unloading and reloading every built-in plugin module MUST leave the global registries holding exactly the recorded formats.'''
+    for kind in ('rom', 'patch', 'container', 'dat'):
+        len(_registry(kind))
+
+    modules = tuple(m.module for m in PLUGIN_MANAGER.modules())
+    assert set(BUILTIN_MODULES) | {'frit.dat.formats'} <= set(modules)
+
+    for modname in modules:
+        PLUGIN_MANAGER.unload_plugin_module(modname)
+
+    for kind in ('rom', 'patch', 'container'):
+        assert _registry(kind)._formats == {}
+
+    assert set(DATABASE_REGISTRY._formats) == {'frit-dat-cache-v0'}
+
+    for modname in modules:
+        PLUGIN_MANAGER.reload_plugin_module(modname)
+
+    snapshot = json.loads(_SNAPSHOT.read_text(encoding='utf-8'))
+
+    for kind in ('rom', 'patch', 'container', 'dat'):
+        registry = _registry(kind)
+        assert _snapshot(registry) == _without_unavailable(snapshot[kind], registry)
