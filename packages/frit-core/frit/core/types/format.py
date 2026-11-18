@@ -146,7 +146,7 @@ class FormatBase(
        - `priority`: Specifies the priority of the format for
          autodetection. Formats with a lower priority will be tested
          first. Formats with the same priority will be tested in the
-         order they are defined. When several formats match a file
+         order they are registered. When several formats match a file
          equally well, only those with the lowest priority among them
          are reported by autodetection. Defaults to 100.
 

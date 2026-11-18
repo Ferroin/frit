@@ -559,9 +559,6 @@ class ROM(
             **kwargs,
         )
 
-        if not base:
-            FORMAT_REGISTRY.register(cls)
-
     def __contains__(self: Self, key: Any) -> bool:
         return key in self._parts
 
@@ -815,7 +812,8 @@ class _CompoundROMMeta(_FormatMeta):
 class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
     '''CompoundFormat class for ROM formats.
 
-       This will auto-register the format on creation.'''
+       Compound formats are not registered when they are created; they are
+       registered by the plugins providing them.'''
     __slots__ = ()
 
     def __init__(
@@ -842,8 +840,6 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
             platform=platform,
             supports_softpatching=supports_softpatching,
         )
-
-        FORMAT_REGISTRY.register(self)
 
     def _format_match(self: Self, fmt: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
         '''Check a file against one of the formats with frit.core.registry.FORMAT_REGISTRY.match().

@@ -669,6 +669,7 @@ def discover_plugin_modules() -> tuple[str, ...]:
 BUILTIN_MODULES: Final = (
     'frit.core.file.container',
     'frit.core.file.patch',
+    'frit.core.formats',
 )
 
 PLUGIN_MANAGER: Final = PluginManager()

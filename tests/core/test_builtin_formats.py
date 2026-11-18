@@ -12,16 +12,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 lazy import importlib
+lazy import importlib.util
 lazy import json
 lazy import pkgutil
+lazy import sys
 
 import pytest
 
+lazy import frit.core.formats.nintendo.nes as nes
 lazy import frit.dat.formats as dat_formats
 
 lazy from frit.core.file.node import Archive
 lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, PluginUnavailable
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
+lazy from frit.core.rom.base import CompoundROMFormat
 lazy from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
 lazy from frit.dat.formats.frit_cache import DATCache
 lazy from frit.dat.registry import DATABASE_REGISTRY
@@ -105,6 +109,69 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
 _BUILTIN_PLUGINS: Final = {
     'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
     'frit.core.file.patch': ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
+    'frit.core.formats': (
+        'amstrad_cpc',
+        'apple_apple2',
+        'arduboy_arduboy',
+        'atari_a2600',
+        'atari_a5200',
+        'atari_a7800',
+        'atari_jaguar',
+        'atari_jaguarcd',
+        'atari_lynx',
+        'nintendo_ds',
+        'nintendo_fds',
+        'nintendo_gameboy',
+        'nintendo_gamecube',
+        'nintendo_gba',
+        'nintendo_n64',
+        'nintendo_nes',
+        'nintendo_pokemon_mini',
+        'nintendo_snes',
+        'nintendo_satellaview',
+        'nintendo_virtual_boy',
+        'nintendo_wii',
+        'bandai_sufami_turbo',
+        'bandai_wonderswan',
+        'coleco_colecovision',
+        'elektor_tvgc',
+        'emerson_arcadia2001',
+        'fairchild_channel_f',
+        'fallback_disc',
+        'fujitsu_fmtowns',
+        'gce_vectrex',
+        'interton_vc4000',
+        'magnavox_odyssey2',
+        'mattel_intellicart',
+        'mattel_intellivision',
+        'media_bd',
+        'media_cd',
+        'media_dvd',
+        'media_sacd',
+        'sony_ps1',
+        'sony_ps2',
+        'sony_psp',
+        'media_umd',
+        'microsoft_msx',
+        'nec_pc88',
+        'nec_pce',
+        'nec_pcecd',
+        'pico8_pico8',
+        'sega_dreamcast',
+        'sega_md',
+        'sega_mcd',
+        'sega_saturn',
+        'sega_sg1k',
+        'sega_sms',
+        'snk_neosd',
+        'snk_ngp',
+        'threedo_threedo',
+        'tic80_tic80',
+        'uzebox_uzebox',
+        'wasm4_wasm4',
+        'watara_supervision',
+        'welback_megaduck',
+    ),
     'frit.dat.formats': ('clrmamepro', 'logiqx', 'ra_json', 'libretro_rdb'),
 }
 
@@ -127,8 +194,11 @@ def test_builtin_plugins(modname: str) -> None:
     assert tuple(module.FRIT_PLUGINS) == _BUILTIN_PLUGINS[modname]
 
     for pid, plugin in module.FRIT_PLUGINS.items():
+        # ROM plugin IDs join the manufacturer package and the platform module with an underscore.
+        module = pid.replace('_', '.', 1) if modname == 'frit.core.formats' else pid
+
         assert issubclass(plugin, FormatPlugin)
-        assert plugin.MODULES == (f'{modname}.{pid}',)
+        assert plugin.MODULES == (f'{modname}.{module}',)
 
 
 def test_required_dat_format() -> None:
@@ -146,6 +216,23 @@ def test_libretro_rdb_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(dat_formats, 'LIBRETRO_RDB_AVAILABLE', True)
     assert dat_formats.FRIT_PLUGINS['libretro_rdb'](None).config is None
+
+
+def test_rom_definition_not_registered(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Defining ROM format classes or creating compound ROM formats MUST NOT register them.'''
+    registered: list[object] = []
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'register', lambda self, fmt, /, **kwargs: registered.append(fmt))
+    # A copy of a platform module defining both format classes and a compound format, executed under another name.
+    name = 'frit.core.formats.nintendo._nes_registration_test'
+    spec = importlib.util.spec_from_file_location(name, nes.__file__)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+
+    spec.loader.exec_module(module)
+
+    assert any(isinstance(x, CompoundROMFormat) for x in module.FORMATS)
+    assert registered == []
 
 
 def test_container_definition_not_registered() -> None:

@@ -42,7 +42,7 @@ import frit.core
 assert isinstance(frit.core.__version__, str)
 
 # Format modules are only imported when the plugins providing them are loaded.
-assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips')) for name in sys.modules)
+assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips', 'frit.core.formats.')) for name in sys.modules)
 
 # Reading the registries loads the plugins providing the built-in formats.
 from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
