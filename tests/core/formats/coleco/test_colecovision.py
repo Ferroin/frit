@@ -9,6 +9,11 @@
    https://cdn.hackaday.io/files/1959548383695936/COLECOVISION%20CODING%20GUIDE.pdf
    https://8bitworkshop.com/docs/platforms/coleco/
 
+   MegaCart maps the final 16 KiB bank at $8000 and supports up to 1 MiB:
+   https://adamarchive.org/archive/Technical/MegaCart%20PCB%20FAQ%20v1.02%20(2013)%20(CollectorVision).pdf
+   Activision maps the initial 16 KiB bank at $8000:
+   https://github.com/libretro/blueMSX-libretro/blob/master/Src/Memory/romMapperActivisionPcb.c
+
    The plausibility check of the vectors is not a documented property of the format, so its tests are based on
    the implementation.
 
@@ -169,8 +174,68 @@ def test_vector_plausibility(vectors: tuple[bytes, ...], expected: FormatMatch, 
     (0x24, True),
     (0x2000, True),
     (0x8000, True),
-    (0x8001, False),
+    (0x8001, True),
+    (0x100000, True),
+    (0x100001, False),
 ))
 def test_size_limits(size: int, expected: bool) -> None:
-    '''Dumps MUST hold a whole header and fit in the 32 KiB cartridge address space.'''
+    '''Dumps MUST hold a whole header and stay within the 1 MiB MegaCart limit.'''
     assert (size in ColecoVision.META.file_size) is expected
+
+
+@pytest.mark.parametrize('size', (0x10000, 0x20000, 0x40000, 0x80000, 0x100000))
+@pytest.mark.parametrize('last_bank', (False, True))
+@pytest.mark.parametrize('signature', (_TITLE_SCREEN, _NO_TITLE_SCREEN))
+def test_banked_detection(size: int, last_bank: bool, signature: bytes, tmp_path: Path) -> None:
+    '''Banked dumps MUST parse the BIOS header and title from the bank mapped at $8000.'''
+    offset = size - 0x4000 if last_bank else 0
+    data = bytearray(b'\x3f') * size
+    bank = _build_rom(size=0x4000, signature=signature)
+    data[offset:offset + len(bank)] = bank
+    path = tmp_path / 'banked.col'
+    path.write_bytes(data)
+    assert ColecoVision.file_match(path) == FormatMatch.FULL_MATCH
+    rom = ColecoVision(path)
+    header = rom.headers[ColecoVisionHeader.META.name]
+    assert header.offset == offset
+    assert header.raw == bank[:0x24]
+    assert header['Start Address'].value == 0x8040
+    assert header['Title'].value == ('FRIT TEST™ PRESENTS' if signature == _TITLE_SCREEN else None)
+    assert header['Year'].value == ('1984' if signature == _TITLE_SCREEN else None)
+    assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
+    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+
+
+def test_initial_header_precedence(tmp_path: Path) -> None:
+    '''An initial header MUST take precedence over a signature in the final bank.'''
+    data = bytearray(_build_rom(size=0x20000))
+    data[-0x4000:] = _build_rom(size=0x4000, title=b'OTHER/LAST BANK/2026')
+    path = tmp_path / 'banked.col'
+    path.write_bytes(data)
+    assert ColecoVision.file_match(path) == FormatMatch.FULL_MATCH
+    header = ColecoVision(path).headers[ColecoVisionHeader.META.name]
+    assert header.offset == 0
+    assert header['Title'].value == 'FRIT TEST™ PRESENTS'
+
+
+@pytest.mark.parametrize('size, offset, signature, vectors, start, expected', (
+    (0x20000, 0x4000, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x8000, 0x4000, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x8001, 0, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x20001, 0x1c001, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x20000, 0x1c000, b'XX', (_JP,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x20000, 0x1c000, _TITLE_SCREEN, (_NOT_A_VECTOR,) * 8, 0x8040, FormatMatch.BAD_STRUCTURE),
+    (0x20000, 0x1c000, _TITLE_SCREEN, (_JP,) * 8, 0x7fff, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (0x100001, 0, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.INVALID),
+    (0x104000, 0x100000, _TITLE_SCREEN, (_JP,) * 8, 0x8040, FormatMatch.INVALID),
+))
+def test_banked_constraints(
+    size: int, offset: int, signature: bytes, vectors: tuple[bytes, ...], start: int, expected: FormatMatch, tmp_path: Path,
+) -> None:
+    '''Banked detection MUST retain header validation, bank alignment, supported locations, and the size cap.'''
+    data = bytearray(b'\x3f') * size
+    header = _build_rom(signature=signature, vectors=vectors, start=start, size=0x100)
+    data[offset:offset + len(header)] = header
+    path = tmp_path / 'banked.col'
+    path.write_bytes(data)
+    assert ColecoVision.file_match(path) == expected

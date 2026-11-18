@@ -275,16 +275,6 @@ Executables start with the 0x601A signature followed by the text, data, BSS, and
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
-### Coleco ColecoVision
-
-#### Coleco ColecoVision MegaCart cartridge dump
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.col`, `.rom`
-
-Bank-switched images larger than 32 KiB; the last 16 KiB bank is mapped at 0x8000 and carries the BIOS signature.
-
 ### Commodore 128
 
 #### Commodore 128 cartridge image in CRT format

@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 lazy import os
 
+lazy from typing import cast
+
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -18,6 +20,7 @@ from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 lazy from ...types.format import FormatMatch
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -36,9 +39,10 @@ _TITLE_SCREEN_SIGNATURE: Final = b'\xaa\x55'
 # The address at which a cartridge is mapped.
 _CARTRIDGE_BASE: Final = 0x8000
 
-# The size of the largest cartridge that fits in the cartridge address
-# space without additional hardware.
-_MAX_ROM_SIZE: Final = 32 * 1024
+# MegaCart uses up to 64 banks of 16 KiB.
+_BANK_SIZE: Final = 0x4000
+_UNBANKED_SIZE: Final = 0x8000
+_MAX_ROM_SIZE: Final = 1024 * 1024
 
 # The names of the fields holding the instructions that the BIOS jumps
 # to for restarts and interrupts.
@@ -95,7 +99,7 @@ def _read_title(header: BaseHeader, file: ROBinary) -> re.Match[bytes] | None:
     if header.fields.get_value(bytes, 'Signature') != _TITLE_SCREEN_SIGNATURE:
         return None
 
-    file.seek(ColecoVisionHeader.META.size, os.SEEK_SET)
+    file.seek(cast(FixedHeader, header).offset + ColecoVisionHeader.META.size, os.SEEK_SET)
 
     return _TITLE.match(file.read(_MAX_TITLE_SIZE))
 
@@ -152,7 +156,7 @@ class ColecoVisionHeader(
     FixedHeader,
     name='ColecoVision cartridge header',
     regex=COLECOVISION_HEADER_REGEX,
-    offset=0,
+    offset=(0, -_BANK_SIZE),
     required=True,
     fields=(
         HeaderFieldMeta(
@@ -196,7 +200,8 @@ class ColecoVisionHeader(
 
        The header is part of the cartridge itself, and is what the BIOS
        of the console uses to start the cartridge. It is the first 36
-       bytes of the cartridge, which are mapped at $8000, and consists
+       bytes mapped at $8000, at the start of the dump or in its final
+       16 KiB bank for MegaCart cartridges, and consists
        of:
 
        - a two byte signature, which is either 0xAA 0x55 for the BIOS
@@ -256,11 +261,11 @@ class ColecoVision(
        All ColecoVision cartridges start with a header that the BIOS
        uses to start them, which begins with one of two signatures.
 
-       Cartridges are at most 32 KiB in size, which is all that fits in
-       the cartridge address space ($8000-$FFFF). Dumps of cartridges
-       with bank switching hardware, such as the MegaCart, keep their
-       header in their last 16 KiB instead of at their start, and are
-       not supported.
+       Unbanked cartridges fit in the 32 KiB cartridge address space
+       ($8000-$FFFF). Banked dumps can contain up to 1 MiB in whole
+       16 KiB banks. MegaCart keeps its header in the last bank;
+       Activision-style cartridges keep it at the start of the dump.
+       The initial header takes precedence if both locations match.
 
        The signature is only two bytes, and cartridges for other
        consoles can start with the same bytes, so the vectors of the
@@ -278,7 +283,16 @@ class ColecoVision(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        fields = headers[ColecoVisionHeader.META.name].fields
+        header = headers[ColecoVisionHeader.META.name]
+        size = file_size(file.file)
+
+        if size > _UNBANKED_SIZE and size % _BANK_SIZE:
+            return FormatMatch.BAD_STRUCTURE
+
+        if header.offset and size <= _UNBANKED_SIZE:
+            return FormatMatch.BAD_STRUCTURE
+
+        fields = header.fields
 
         if sum(map(lambda x: fields.get_value(bytes, x)[0] in _VECTOR_OPCODES, _VECTORS)) < _MIN_VECTOR_HITS:
             return FormatMatch.BAD_STRUCTURE

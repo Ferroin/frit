@@ -53,8 +53,7 @@ can be found by following the link for that format in the tables below. Supporte
 | [Bandai Sufami Turbo raw cartridge dump](./rom/bandai.md#bandai-sufami-turbo-raw-cartridge-dump) | ✔ | ❌ |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✔ | ✔ |
-| [Coleco ColecoVision cartridge dump](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
-| [Coleco ColecoVision MegaCart cartridge dump](./UNSUPPORTED.md#coleco-colecovision-megacart-cartridge-dump) | ❌ | — |
+| [Coleco ColecoVision cartridge dump (including MegaCart and banked dumps)](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✔ | ✔ |
 | [Commodore 128 cartridge image in CRT format](./UNSUPPORTED.md#commodore-128-cartridge-image-in-crt-format) | ❌ | — |
 | [Commodore 128 raw function ROM dump](./UNSUPPORTED.md#commodore-128-raw-function-rom-dump) | ❌ | — |
 | [Commodore 64 cartridge image in CRT format](./UNSUPPORTED.md#commodore-64-cartridge-image-in-crt-format) | ❌ | — |
