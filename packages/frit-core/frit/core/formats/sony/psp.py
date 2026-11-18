@@ -17,12 +17,15 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
+from ._pbp import LibRetroPBP, RAPSPPBPHash
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
+from ...rom.base import ROM, CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.hash import DeferredHash
 from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_iso)
 
+lazy from ._lzrc import decompress_lzrc
+lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
 lazy from ...rom.chd.content import open_chd
 lazy from ...rom.chd.dvd import CHDDVD
@@ -37,10 +40,12 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
-    from ...rom.base import ROM, ROMPart
+    from ...rom.base import ROMPart
+    from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_PORTABLE
+_NPUMD_BLOCK: Final = struct.Struct('<8I')
 _SFO_HEADER: Final = struct.Struct('<4s4I')
 _SFO_ENTRY: Final = struct.Struct('<HHIII')
 _SFO_PATH: Final = ('PSP_GAME', 'PARAM.SFO')
@@ -342,10 +347,137 @@ class PSPCHDCD(
         return load_chd(file)
 
 
+class PSPPBP(
+    PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (PBP)',
+    id='sony-playstation-portable-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP,
+):
+    '''PSP PBP with a plaintext NPUMDIMG header and unencrypted ISO blocks.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PSPPBP], file: FileObjectInfo) -> DiscSource:
+        psar = sections(file.file)[-1]
+        header = read_at(psar, 0, 0x100)
+        if header[:8] != b'NPUMDIMG':
+            raise ValueError('PBP has no NPUMDIMG archive')
+
+        # The plaintext fields and the table's XOR layout follow PPSSPP's NPDRMDemoBlockDevice.
+        sectors_per_block, = struct.unpack_from('<I', header, 0x0c)
+        first, = struct.unpack_from('<I', header, 0x54)
+        last, = struct.unpack_from('<I', header, 0x64)
+        table_offset, = struct.unpack_from('<I', header, 0x6c)
+        sectors = last - first + 1
+        size = sectors * 0x800
+        if not 0 < size <= OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size or not 0 < sectors_per_block <= 4096:
+            raise ValueError('Invalid or encrypted NPUMDIMG header')
+
+        block_size = sectors_per_block * 0x800
+        table_size = ((sectors + sectors_per_block - 1) // sectors_per_block) * _NPUMD_BLOCK.size
+        if table_offset < len(header) or table_offset + table_size > psar.size:
+            raise ValueError('Invalid NPUMDIMG block table offset')
+
+        blocks = []
+        table = read_at(psar, table_offset, table_size)
+        for mac0, mac1, mac2, mac3, offset, length, flags, reserved in _NPUMD_BLOCK.iter_unpack(table):
+            offset ^= mac2 ^ mac3
+            length ^= mac1 ^ mac2
+            flags ^= mac0 ^ mac3
+            reserved ^= mac0 ^ mac1
+            if reserved or not flags & 4:
+                raise ValueError('Unsupported or encrypted NPUMDIMG block')
+            if offset < table_offset + table_size or not 0 < length <= block_size or offset + length > psar.size:
+                raise ValueError('Invalid NPUMDIMG block extent')
+            blocks.append((offset, length))
+
+        name = file.path.name
+        image = BlockImage(psar, tuple(blocks), block_size=block_size, size=size, decode=decompress_lzrc, name=name)
+        track = CUETrack(image, start=0, size=size, number=1, track_type=CUETrackType.MODE1_2048, file_name=name)
+        return DiscSource(
+            raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
+            tracks=(track,), libretro_source=str(file.path), lbas=(0,),
+        )
+
+
+def _homebrew_sections(file: ROBinary) -> tuple[tuple[ROMFile, ...], frozendict[str, str | int | bytes]]:
+    parts = sections(file)
+    sfo, executable, archive = parts[0], parts[6], parts[7]
+    if sfo.size > _MAX_SFO_SIZE or executable.read(4) != b'\x7fELF':
+        raise ValueError('PBP has no unencrypted PSP ELF executable')
+    if archive.read(12).startswith((b'NPUMDIMG', b'PSISOIMG', b'PSTITLEIMG', b'\0PGD')):
+        raise ValueError('PBP contains a disc or encrypted archive')
+
+    parameters = parse_sfo(sfo.read())
+    if parameters.get('CATEGORY') != 'MG':
+        raise ValueError('PARAM.SFO does not describe a PSP memory stick game')
+
+    sfo.seek(0)
+    executable.seek(0)
+    archive.seek(0)
+    return parts, parameters
+
+
+class PSPEbootPBP(
+    ROM, name='Sony PlayStation Portable Homebrew (EBOOT.PBP)',
+    id='sony-playstation-portable-eboot-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP, supports_softpatching=False,
+):
+    '''An EBOOT.PBP containing an unencrypted ELF homebrew executable.'''
+    __slots__ = ('__parameters',)
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats)
+        try:
+            with_file = open_file(path, skip_container_formats=skip_container_formats)
+            try:
+                parts, self.__parameters = _homebrew_sections(with_file.file)
+                self._parts['raw'] = raw_part(with_file)
+                self._parts['data'] = raw_part(with_file)
+            except (FRITException, OSError, ValueError):
+                with_file.close()
+                raise
+        except (FRITException, OSError, ValueError) as exc:
+            raise InvalidFormat(f'{path} is not a PSP homebrew EBOOT.PBP: {exc}') from exc
+
+        self._parts.update((part.name, part) for part in parts if part.size)
+
+    @classmethod
+    def _match_format(
+        cls: type[PSPEbootPBP], file: Path | FileObjectInfo, *args: Any,
+        skip_container_formats: Collection[str] = (), ignore_extensions: bool = False, **kwargs: Any,
+    ) -> FormatMatch:
+        match = super()._match_format(file, skip_container_formats=skip_container_formats, ignore_extensions=ignore_extensions)
+        if match is FormatMatch.UNDETECTABLE:
+            return match
+
+        try:
+            if isinstance(file, Path):
+                with open_file(file, skip_container_formats=skip_container_formats) as opened:
+                    _homebrew_sections(opened.file)
+            else:
+                _homebrew_sections(file.file)
+        except (FRITException, OSError, ValueError):
+            return FormatMatch.BAD_STRUCTURE
+        return FormatMatch.FULL_MATCH if match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['data']
+
+    @property
+    def parameters(self: Self) -> frozendict[str, str | int | bytes]:
+        '''Typed entries from the package PARAM.SFO.'''
+        return self.__parameters
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {'parameters': cast('InfoProp', self.parameters)}
+
+
 PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     name='Sony PlayStation Portable Disc Image', id='sony-playstation-portable',
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
-    formats=(PSPCHD, PSPCHDCD, PSPISO),
+    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPPBP, PSPEbootPBP),
 )
 
 
@@ -354,5 +486,7 @@ FORMATS: Final = (
     PSPISO,
     PSPCHD,
     PSPCHDCD,
+    PSPPBP,
+    PSPEbootPBP,
     PLAYSTATION_PORTABLE,
 )

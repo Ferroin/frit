@@ -204,10 +204,11 @@ can be found by following the link for that format in the tables below. Supporte
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ❌ |
-| [Sony PlayStation disc image in PBP format](./UNSUPPORTED.md#sony-playstation-disc-image-in-pbp-format) | ❌ | — |
+| [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CD-style CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✔ | ✔ |
+| [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✔ | ❌ |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✔ | ❌ |
 | [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ✔ | ❌ |
 | [Super Audio CD Disc Image (CHD)](./rom/media.md#super-audio-cd-disc-image-chd) | ✔ | ❌ |
@@ -338,6 +339,7 @@ can be found by following the link for that format in the tables below. Supporte
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | — |
+| [Sony PlayStation Portable homebrew in EBOOT.PBP format](./rom/sony.md#sony-playstation-portable-homebrew-in-ebootpbp-format) | ✔ | ❌ |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ |

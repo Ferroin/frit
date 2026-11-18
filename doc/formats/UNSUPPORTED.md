@@ -1104,14 +1104,6 @@ P format programs prefixed by the program name in the ZX81 character set, termin
 
 Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x19 or 0x35).
 
-### Sony PlayStation
-
-#### Sony PlayStation disc image in PBP format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.pbp`
-
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in ISO format

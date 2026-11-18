@@ -214,7 +214,7 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-iso', 'sony-psx-iso', 'sony-ps1-iso'):
         assert FORMAT_REGISTRY[alias] is PlayStationISO
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
+    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.chd', '.iso', '.pbp'})
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:

@@ -45,6 +45,18 @@ Detection requires that it contains an ISO 9660 filesystem image, which must con
 executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are parsed. A majority of
 commercial Sony PlayStation game discs utilized more than one track, and this format cannot represent them accurately.
 
+### Sony PlayStation disc image in PBP format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: PBP header, disc table, and disc structure
+- **File Extensions**: `.pbp`
+- **Format ID**: `sony-playstation-1-pbp`
+
+Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and DEFLATE-compressed
+2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table with data tracks. The first disc supplies
+boot metadata, and subsequent discs expose their data and filesystems in package order.
+
 ## `sony_ps2` plugin
 
 ### Sony PlayStation 2 disc image in BIN/CUE format
@@ -131,3 +143,25 @@ images. Parent CHDs are unsupported.
 
 CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed fields, size constraints,
 and layer estimation are the same as for ISO images. Parent CHDs, GD-ROMs, and images with extra tracks are unsupported.
+
+### Sony PlayStation Portable disc image in PBP format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: PBP header, NPUMDIMG block table, and disc structure
+- **File Extensions**: `.pbp`
+- **Format ID**: `sony-playstation-portable-pbp`
+
+NPUMDIMG archives with plaintext headers and unencrypted blocks are supported. Stored and LZRC-compressed blocks are decoded.
+Game detection, parsed fields, size constraints, and layer estimation follow the ISO format.
+
+### Sony PlayStation Portable homebrew in EBOOT.PBP format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: PBP header, PARAM.SFO, and ELF signature
+- **File Extensions**: `.pbp`
+- **Format ID**: `sony-playstation-portable-eboot-pbp`
+
+Packages must contain a memory stick game PARAM.SFO and an unencrypted ELF payload in DATA.PSP. Typed PARAM.SFO entries are parsed
+and nonempty package sections are exposed by name.

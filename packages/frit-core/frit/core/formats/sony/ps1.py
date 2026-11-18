@@ -23,9 +23,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 lazy import hashlib
+lazy import zlib
 
+lazy from itertools import takewhile
 lazy from pathlib import Path
 
+from ._pbp import LibRetroPBP
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.cue import CUETrackType
@@ -33,7 +36,9 @@ from ...rom.hash import DeferredHash
 from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial,
                             OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_iso)
 
+lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
+lazy from ...rom.cue import CUETrack
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -45,11 +50,13 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION
 
+_PBP_BLOCK: Final = struct.Struct('<IH26x')
+_PBP_SECTOR_SIZE: Final = 2352
+_PBP_BLOCK_SIZE: Final = 16 * _PBP_SECTOR_SIZE
 _SECTOR_SIZE: Final = 0x800
 _EXE_MAGIC: Final = b'PS-X EXE'
 
@@ -484,10 +491,10 @@ class PlayStationDisc(
 
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
-
-            self.__disc = _analyze(self.__source.tracks)
+            sources = self._load_sources(open_file(path, skip_container_formats=skip_container_formats))
+            self.__source = self._disc_source = sources[0]
+            discs = tuple(_analyze(source.tracks) for source in sources)
+            self.__disc = discs[0]
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a PlayStation disc image: {exc}') from exc
 
@@ -497,11 +504,21 @@ class PlayStationDisc(
             for index, (name, stream) in enumerate(self.__source.files.items(), 1):
                 self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
 
-        self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
+        self._parts['data'] = ConcatenatedROMPart(tuple(stream for source in sources for stream in source.files.values()), name='ROM data')
 
         self._parts['fs0'] = self.__disc.filesystem
         for track in self.__disc.tracks:
             self._parts[f'track{track.number:02}'] = self.__disc.filesystem if track.number == 1 else track
+
+        for index, (source, disc) in enumerate(zip(sources[1:], discs[1:], strict=True), 2):
+            self._parts[f'disc{index:02}'] = ConcatenatedROMPart(tuple(source.files.values()), name=f'Disc {index}')
+            self._parts[f'fs{index - 1}'] = disc.filesystem
+            for track in disc.tracks:
+                self._parts[f'disc{index:02}_track{track.number:02}'] = disc.filesystem if track.number == 1 else track
+
+    @classmethod
+    def _load_sources(cls: type[PlayStationDisc], file: FileObjectInfo) -> tuple[DiscSource, ...]:
+        return (cls._load(file),)
 
     @classmethod
     def _load(cls: type[PlayStationDisc], file: FileObjectInfo) -> DiscSource:
@@ -534,9 +551,11 @@ class PlayStationDisc(
         try:
             if isinstance(file, Path):
                 with open_file(file, skip_container_formats=skip_container_formats) as opened:
-                    _analyze(cls._load(opened).tracks)
+                    for source in cls._load_sources(opened):
+                        _analyze(source.tracks)
             else:
-                _analyze(cls._load(file).tracks)
+                for source in cls._load_sources(file):
+                    _analyze(source.tracks)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError):
             return FormatMatch.BAD_STRUCTURE
 
@@ -707,6 +726,128 @@ class PlayStationISO(
         return None
 
 
+def _pbp_bcd(value: int) -> int:
+    tens, ones = divmod(value, 16)
+    if tens > 9 or ones > 9:
+        raise ValueError('Invalid BCD in PBP table of contents')
+    return tens * 10 + ones
+
+
+def _pbp_frames(msf: bytes) -> int:
+    minutes, seconds, frames = map(_pbp_bcd, msf)
+    if seconds >= 60 or frames >= 75:
+        raise ValueError('Invalid time in PBP table of contents')
+    return (60 * minutes + seconds) * 75 + frames
+
+
+def _inflate_pbp(data: bytes, size: int) -> bytes:
+    # Popstation blocks use raw DEFLATE. Some writers use the zlib wrapper instead.
+    for window in (-15, 15):
+        decoder = zlib.decompressobj(window)
+        try:
+            decoded = decoder.decompress(data, size + 1)
+        except zlib.error:
+            continue
+        if decoder.eof and len(decoded) == size:
+            return decoded
+    raise ValueError('Invalid compressed PlayStation PBP block')
+
+
+def _pbp_disc(file: FileObjectInfo, disc: ROMFile) -> DiscSource:
+    # PSISOIMG layout and TOC fields follow DuckStation's CDImagePBP.
+    if read_at(disc, 0, 12) != b'PSISOIMG0000' or read_at(disc, 0x400, 4) == b'\0PGD':
+        raise ValueError('Invalid or encrypted PlayStation PBP disc')
+
+    toc = read_at(disc, 0x800, 30)
+    if toc[2:23:10] != b'\xa0\xa1\xa2' or toc[7] != 1:
+        raise ValueError('Invalid PlayStation PBP table of contents')
+    track_count = _pbp_bcd(toc[17])
+    if not track_count:
+        raise ValueError('PlayStation PBP has no tracks')
+
+    data_start, = struct.unpack('<I', read_at(disc, 0xbfc, 4))
+    if not 0x4000 < data_start <= disc.size:
+        raise ValueError('Invalid PlayStation PBP block table')
+
+    table_size = min(32256, (data_start - 0x4000) // _PBP_BLOCK.size) * _PBP_BLOCK.size
+    table = read_at(disc, 0x4000, table_size)
+    blocks = []
+    for offset, length in takewhile(lambda entry: entry[1] != 0, _PBP_BLOCK.iter_unpack(table)):
+        if not 0 < length <= _PBP_BLOCK_SIZE or data_start + offset + length > disc.size:
+            raise ValueError('Invalid PlayStation PBP block extent')
+        blocks.append((data_start + offset, length))
+
+    # The A2 entry may include the 150-sector lead-in. PSXPackager writes a file-relative
+    # lead-out instead. The populated block count distinguishes the two conventions.
+    leadout = _pbp_frames(toc[27:30])
+    sectors = leadout - 150
+    relative_toc = (leadout + 15) // 16 == len(blocks)
+    if relative_toc:
+        sectors = leadout
+    if sectors <= 0 or (sectors + 15) // 16 != len(blocks):
+        raise ValueError('PlayStation PBP lead-out does not match its block table')
+
+    tracks_data = read_at(disc, 0x81e, track_count * 10)
+    tracks = []
+    for number in range(1, track_count + 1):
+        entry = tracks_data[(number - 1) * 10:number * 10]
+        if _pbp_bcd(entry[2]) != number:
+            raise ValueError('Invalid PlayStation PBP track number')
+        start = _pbp_frames(entry[7:10]) - 150
+        pregap = start if relative_toc else _pbp_frames(entry[3:6]) - 150
+        tracks.append((CUETrackType.AUDIO if entry[0] == 1 else CUETrackType.MODE2_2352, pregap, start))
+
+    # A first-track pregap of 00:00:00 is the usual unstored lead-in.
+    first_start = tracks[0][2]
+    stored_pregap = first_start - max(0, min(tracks[0][1], first_start))
+    size = sectors * _PBP_SECTOR_SIZE
+    name = disc.name
+    image = BlockImage(disc, tuple(blocks), block_size=_PBP_BLOCK_SIZE, size=size, decode=_inflate_pbp, name=name)
+    sectors_tracks = []
+    lbas = []
+    for index, (kind, pregap, start) in enumerate(tracks):
+        end = tracks[index + 1][1] if index + 1 < track_count else sectors + stored_pregap
+        if not 0 <= start - stored_pregap < end - stored_pregap <= sectors or (index and not 0 <= pregap <= start):
+            raise ValueError('Invalid PlayStation PBP track extent')
+        sectors_tracks.append(CUETrack(
+            image, start=(start - stored_pregap) * _PBP_SECTOR_SIZE, size=(end - start) * _PBP_SECTOR_SIZE,
+            number=index + 1, track_type=kind, file_name=name,
+        ))
+        lbas.append(start)
+
+    return DiscSource(
+        raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
+        tracks=tuple(sectors_tracks), libretro_source=str(file.path), lbas=tuple(lbas),
+    )
+
+
+class PlayStationPBP(
+    PlayStationDisc, meta=_OpticalROMMeta, name='Sony PlayStation Disc Image (PBP)',
+    id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
+    media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
+):
+    '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load_sources(cls: type[PlayStationPBP], file: FileObjectInfo) -> tuple[DiscSource, ...]:
+        psar = sections(file.file)[-1]
+        if read_at(psar, 0, 16) == b'PSTITLEIMG000000':
+            entries = struct.unpack('<5I', read_at(psar, 0x200, 20))
+            starts = tuple(offset for offset in entries if offset)
+            if not starts or entries[:len(starts)] != starts or starts[0] < 0x214 or starts[-1] >= psar.size:
+                raise ValueError('Invalid or encrypted PlayStation PBP disc table')
+            if any(start >= end for start, end in zip(starts, starts[1:])):
+                raise ValueError('Invalid PlayStation PBP disc order')
+        else:
+            starts = (0,)
+
+        return tuple(
+            _pbp_disc(file, ROMFile(file=psar, name=f'Disc {index}', start=start, size=end - start))
+            for index, (start, end) in enumerate(zip(starts, (*starts[1:], psar.size), strict=True), 1)
+        )
+
+
 PLAYSTATION: Final = CompoundROMFormat(
     name='Sony PlayStation Disc Image',
     id='sony-playstation-1',
@@ -721,6 +862,7 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationCUE,
         PlayStationCHD,
         PlayStationISO,
+        PlayStationPBP,
     ),
 )
 
@@ -730,5 +872,6 @@ FORMATS: Final = (
     PlayStationCUE,
     PlayStationCHD,
     PlayStationISO,
+    PlayStationPBP,
     PLAYSTATION,
 )

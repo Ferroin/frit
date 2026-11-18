@@ -105,6 +105,7 @@
    "sony-playstation-1-cue",
    "sony-playstation-1-chd",
    "sony-playstation-1-iso",
+   "sony-playstation-1-pbp",
    "sony-playstation-2-cue",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
@@ -112,6 +113,8 @@
    "sony-playstation-portable-iso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
+   "sony-playstation-portable-pbp",
+   "sony-playstation-portable-eboot-pbp",
    "media-umd-video-cue",
    "media-umd-video-chd",
    "media-umd-video-chd-cd",
@@ -284,7 +287,8 @@
    "sony-playstation-1": [
     "sony-playstation-1-cue",
     "sony-playstation-1-chd",
-    "sony-playstation-1-iso"
+    "sony-playstation-1-iso",
+    "sony-playstation-1-pbp"
    ],
    "sony-playstation-2": [
     "sony-playstation-2-cue",
@@ -295,7 +299,9 @@
    "sony-playstation-portable": [
     "sony-playstation-portable-chd",
     "sony-playstation-portable-chd-cd",
-    "sony-playstation-portable-iso"
+    "sony-playstation-portable-iso",
+    "sony-playstation-portable-pbp",
+    "sony-playstation-portable-eboot-pbp"
    ],
    "media-umd-video": [
     "media-umd-video-cue",
@@ -1863,12 +1869,15 @@
    "mattel-intellivision-raw",
    "sony-playstation-1-chd",
    "sony-playstation-1-iso",
+   "sony-playstation-1-pbp",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-iso",
    "sony-playstation-portable-iso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
+   "sony-playstation-portable-pbp",
+   "sony-playstation-portable-eboot-pbp",
    "microsoft-msx-cartridge",
    "microsoft-msx-cas",
    "microsoft-msx-hdd",
@@ -2253,6 +2262,11 @@
    ],
    ".int": [
     "mattel-intellivision-raw"
+   ],
+   ".pbp": [
+    "sony-playstation-1-pbp",
+    "sony-playstation-portable-pbp",
+    "sony-playstation-portable-eboot-pbp"
    ],
    ".ri": [
     "microsoft-msx-cartridge"

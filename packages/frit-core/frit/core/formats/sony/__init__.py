@@ -5,9 +5,9 @@
 
 from typing import TYPE_CHECKING
 
-from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
-from .ps2 import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO
-from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPDisc
+lazy from .ps1 import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO, PlayStationPBP
+lazy from .ps2 import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO
+lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPPBP, PSPDisc, PSPEbootPBP
 
 if TYPE_CHECKING:
     from typing import Final
@@ -19,7 +19,9 @@ __all__: Final = (
     'PSPCHD',
     'PSPCHDCD',
     'PSPDisc',
+    'PSPEbootPBP',
     'PSPISO',
+    'PSPPBP',
     'PlayStation2CHD',
     'PlayStation2CHDCD',
     'PlayStation2CUE',
@@ -29,4 +31,5 @@ __all__: Final = (
     'PlayStationCUE',
     'PlayStationDisc',
     'PlayStationISO',
+    'PlayStationPBP',
 )

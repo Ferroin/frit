@@ -1,0 +1,175 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Shared PBP header and seekable disc block access.'''
+
+import struct
+
+from typing import TYPE_CHECKING
+
+lazy import hashlib
+lazy import zlib
+
+from ...rom.base import ROM, ROMFile, ROMPart
+from ...rom.hash import DeferredHash
+
+lazy from ...rom.optical import libretro_disc_suffix
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Final, Self
+
+    from ...file import FileObjectInfo
+    from ...types.file import ROBinary
+
+_HEADER: Final = struct.Struct('<4sI8I')
+_SECTION_NAMES: Final = ('PARAM.SFO', 'ICON0.PNG', 'ICON1.PMF', 'PIC0.PNG', 'PIC1.PNG', 'SND0.AT3', 'DATA.PSP', 'DATA.PSAR')
+
+
+def read_at(file: ROBinary, offset: int, size: int) -> bytes:
+    file.seek(offset)
+    data = file.read(size)
+    if len(data) != size:
+        raise ValueError('Truncated PBP data')
+    return data
+
+
+def sections(file: ROBinary) -> tuple[ROMFile, ...]:
+    '''Read the eight PBP section offsets, following PPSSPP Core/ELF/PBPReader.cpp.'''
+    size = file.seek(0, 2)
+    magic, _, *offsets = _HEADER.unpack(read_at(file, 0, _HEADER.size))
+    if magic != b'\0PBP' or offsets[0] < _HEADER.size or offsets[-1] > size or offsets != sorted(offsets):
+        raise ValueError('Invalid PBP header or section offsets')
+
+    return tuple(
+        ROMFile(file=file, name=name, start=start, size=end - start)
+        for name, start, end in zip(_SECTION_NAMES, offsets, (*offsets[1:], size), strict=True)
+    )
+
+
+def raw_part(file: FileObjectInfo) -> ROMFile:
+    return ROMFile(file=file.unpatched_file, name=file.path.name)
+
+
+class BlockImage(ROMPart):
+    '''A decoded disc image with one cached block and the exact logical image size.'''
+    __slots__ = ('_file', '_blocks', '_block_size', '_size', '_decode', '_name', '_position', '_cache')
+
+    def __init__(
+        self: Self, file: ROBinary, blocks: tuple[tuple[int, int], ...], *,
+        block_size: int, size: int, decode: Callable[[bytes, int], bytes], name: str,
+    ) -> None:
+        self._file = file
+        self._blocks = blocks
+        self._block_size = block_size
+        self._size = size
+        self._decode = decode
+        self._name = name
+        self._position = 0
+        self._cache = (-1, b'')
+
+    def read(self: Self, size: int = -1) -> bytes:
+        end = self._size if size < 0 else min(self._size, self._position + size)
+        chunks = []
+        while self._position < end:
+            index, start = divmod(self._position, self._block_size)
+            if index != self._cache[0]:
+                offset, stored_size = self._blocks[index]
+                data = read_at(self._file, offset, stored_size)
+                if stored_size != self._block_size:
+                    data = self._decode(data, self._block_size)
+                self._cache = (index, data)
+
+            length = min(end - self._position, self._block_size - start)
+            chunks.append(self._cache[1][start:start + length])
+            self._position += length
+        return b''.join(chunks)
+
+    def tell(self: Self) -> int:
+        return self._position
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self._position + offset
+            case 2:
+                position = self._size + offset
+            case _:
+                raise ValueError('Invalid seek mode')
+
+        if position < 0:
+            raise ValueError('Negative seek position')
+        self._position = position
+        return position
+
+    @property
+    def size(self: Self) -> int:
+        return self._size
+
+    @property
+    def name(self: Self) -> str:
+        return self._name
+
+
+class RAPSPPBPHash(DeferredHash, name='MD5 of the first 64 MiB of the PBP'):
+    '''rcheevos rc_hash_psp() hashes PBP files using rc_hash_whole_file().'''
+    __slots__ = ('_value',)
+
+    def __init__(self: Self) -> None:
+        self._value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        raw = rom['raw']
+        raw.seek(0)
+        digest = hashlib.md5(usedforsecurity=False)
+        remaining = min(raw.size, 64 * 1024 * 1024)
+        while remaining:
+            chunk = raw.read(min(remaining, 0x10_0000))
+            if not chunk:
+                self._value = 'Hashing failed: truncated PBP'
+                return
+            digest.update(chunk)
+            remaining -= len(chunk)
+        self._value = digest.hexdigest()
+
+    @property
+    def value(self: Self) -> str:
+        return self._value
+
+
+class LibRetroPBP(DeferredHash, name='PBP serial or CRC32'):
+    '''RetroArch scans the package PARAM.SFO and falls back to CRC32 of the PBP.'''
+    __slots__ = ('_value',)
+
+    def __init__(self: Self) -> None:
+        self._value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        from .psp import parse_sfo
+
+        raw = rom['raw']
+        sfo = sections(raw)[0]
+        parameters = frozendict()
+        if 0 < sfo.size <= 0x1_0000:
+            try:
+                parameters = parse_sfo(sfo.read())
+            except ValueError:
+                pass
+
+        for key, value in parameters.items():
+            if key in ('DISC_ID', 'TITLE_ID') and isinstance(value, str) and len(value) >= 9:
+                serial = ''.join(f'{value[:4]}-{value[4:9]}'.split())
+                self._value = f'{serial}{libretro_disc_suffix(str(rom.path))}|serial'
+                return
+
+        crc = 0
+        raw.seek(0)
+        while block := raw.read(0x10_0000):
+            crc = zlib.crc32(block, crc)
+        self._value = f'{crc:08X}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self._value
