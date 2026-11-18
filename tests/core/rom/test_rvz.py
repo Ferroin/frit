@@ -74,11 +74,13 @@ def _build_rvz(
             blob.append(0)
 
     for reg_off, reg_data, use_zero, use_lfg in raw_regions:
+        # The stored data starts at reg_off rounded down to a multiple of 0x8000; the bytes before reg_off are filler here.
+        stored = b'\xEE' * (reg_off % 0x8000) + reg_data
         start_grp = len(groups)
-        n_grp = (len(reg_data) + chunk_size - 1) // chunk_size
+        n_grp = (len(stored) + chunk_size - 1) // chunk_size
 
         for g in range(n_grp):
-            chunk = reg_data[g * chunk_size:(g + 1) * chunk_size]
+            chunk = stored[g * chunk_size:(g + 1) * chunk_size]
 
             if use_zero:
                 groups.append((0, 0, 0))
@@ -246,7 +248,8 @@ def test_rvz_codecs_and_stream(codec: RVZCompression, compr_data: bytes) -> None
     assert rvz.file_header.version == RVZ_VERSION
     assert rvz.disc_header.dhead == dhead
     assert len(rvz.raw_data) == 1
-    assert len(rvz.groups) == 1
+    # The region's stored data starts at offset 0, so it spans two chunks.
+    assert len(rvz.groups) == 2
 
     stream = rvz.open_disc()
     assert stream.tell() == 0
@@ -393,20 +396,22 @@ def test_rvz_packed_raw_group() -> None:
     # rvz_packed_size is the size of the packed data, which decodes to the full chunk.
     seed = bytes(range(68))
     packed = struct.pack('>I', 0x100) + b'\x42' * 0x100 + struct.pack('>I', 0x80000000 | (RVZ_MIN_CHUNK_SIZE - 0x100)) + seed
-    raw = bytearray(_build_rvz(iso_file_size=0x10000, raw_regions=[(0x80, bytes(RVZ_MIN_CHUNK_SIZE), False, False)]))
+    raw = bytearray(_build_rvz(iso_file_size=0x10000, raw_regions=[(0x8000, bytes(RVZ_MIN_CHUNK_SIZE), False, False)]))
     rvz = RVZFile(io.BytesIO(bytes(raw)))
     group = rvz.groups[0]
     raw[group.data_off:group.data_off + len(packed)] = packed
     rvz = RVZFile(io.BytesIO(bytes(raw)))
     object.__setattr__(rvz.groups[0], 'data_size', len(packed))
     object.__setattr__(rvz.groups[0], 'rvz_packed_size', len(packed))
-    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80)
+    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x8000)
     assert data[:0x100] == b'\x42' * 0x100
-    # The junk data starts at offset 0x180 of the disc, so the generator is advanced by 0x180 bytes first.
-    assert data[0x100:] == _reference_lfg(seed, 0x180 + RVZ_MIN_CHUNK_SIZE - 0x100)[0x180:]
+    # The junk data starts 0x100 bytes past a multiple of 32 KiB, so the generator is advanced by 0x100 bytes first.
+    assert data[0x100:] == _reference_lfg(seed, RVZ_MIN_CHUNK_SIZE)[0x100:]
+    stream = rvz.open_disc()
+    stream.seek(0x8000)
+    assert stream.read(RVZ_MIN_CHUNK_SIZE) == data
 
-    # Junk data restarts every 32 KiB of the disc.
-    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x18080)
+    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80)
     assert data[0x100:] == _reference_lfg(seed, 0x180 + RVZ_MIN_CHUNK_SIZE - 0x100)[0x180:]
 
     object.__setattr__(rvz.groups[0], 'rvz_packed_size', len(packed) - 1)
@@ -415,7 +420,7 @@ def test_rvz_packed_raw_group() -> None:
 
 
 def test_rvz_group_size_mismatch_raises() -> None:
-    raw = _build_rvz(iso_file_size=0x10000, raw_regions=[(0x80, b'\x5A' * RVZ_MIN_CHUNK_SIZE, False, False)])
+    raw = _build_rvz(iso_file_size=0x10000, raw_regions=[(0x8000, b'\x5A' * RVZ_MIN_CHUNK_SIZE, False, False)])
     rvz = RVZFile(io.BytesIO(raw))
     assert rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80) == b'\x5A' * RVZ_MIN_CHUNK_SIZE
 

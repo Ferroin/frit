@@ -251,7 +251,8 @@ def _wrap_gc_in_rvz(disc_data: bytes, disc_type: int = 1) -> bytes:
 
     chunk_size = RVZ_MIN_CHUNK_SIZE
     dhead = disc_data[:0x80]
-    rem = disc_data[0x80:]
+    # The raw data entry covers the disc from 0x80, but its stored data starts at 0, as RVZ rounds the offset down to 0x8000.
+    rem = disc_data
     blob = bytearray(0x48 + 0xDC)
     groups: list[tuple[int, int, int]] = []
     n_grp = (len(rem) + chunk_size - 1) // chunk_size
@@ -265,7 +266,7 @@ def _wrap_gc_in_rvz(disc_data: bytes, disc_type: int = 1) -> bytes:
         blob.extend(comp)
         groups.append((off >> 2, len(comp) | 0x80000000, 0))
 
-    raw_table = struct.pack('>QQII', 0x80, len(rem), 0, n_grp)
+    raw_table = struct.pack('>QQII', 0x80, len(rem) - 0x80, 0, n_grp)
     raw_comp = compression.zstd.compress(raw_table)
     while len(blob) % 4:
         blob.append(0)

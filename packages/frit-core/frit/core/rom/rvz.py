@@ -333,6 +333,16 @@ def _decompress(data: bytes, codec: RVZCompression, compr_data: bytes) -> bytes:
         raise RVZError(f'Unsupported RVZ compression codec: {codec}')
 
 
+def _raw_data_start(entry: RVZRawDataEntry) -> int:
+    '''Return the offset on the disc at which the data stored for a raw data entry starts.
+
+       The stored data starts at `raw_data_off` rounded down to a multiple
+       of 0x8000, as described in Dolphin's WIA/RVZ documentation. For
+       example, the first entry normally has a `raw_data_off` of 0x80, but
+       its data starts at offset 0 of the disc.'''
+    return entry.raw_data_off - entry.raw_data_off % WII_SECTOR_SIZE
+
+
 def _aes_cbc_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
     '''Encrypt ``data`` using AES-128-CBC.'''
     encryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
@@ -789,23 +799,23 @@ class RVZDiscStream:
         self.__group_cache: dict[tuple[str, int, int], bytes] = {}
 
         regions: list[tuple[int, int, str, int, int]] = []
-        # (start, end, kind, index, extra)
+        # (start, end, kind, index, offset on the disc of the start of the data stored in the region's groups)
         regions.append((0, min(RVZ_DHEAD_SIZE, self.__size), 'dhead', 0, 0))
 
         for idx, rd in enumerate(rvz.raw_data):
             if rd.raw_data_size > 0:
-                regions.append((rd.raw_data_off, rd.raw_data_off + rd.raw_data_size, 'raw', idx, 0))
+                regions.append((rd.raw_data_off, rd.raw_data_off + rd.raw_data_size, 'raw', idx, _raw_data_start(rd)))
 
         for p_idx, part in enumerate(rvz.partitions):
             if part.pd0.n_sectors > 0:
                 s0 = part.pd0.first_sector * WII_SECTOR_SIZE
                 e0 = s0 + part.pd0.n_sectors * WII_SECTOR_SIZE
-                regions.append((s0, e0, 'pd0', p_idx, 0))
+                regions.append((s0, e0, 'pd0', p_idx, s0))
 
             if part.pd1.n_sectors > 0:
                 s1 = part.pd1.first_sector * WII_SECTOR_SIZE
                 e1 = s1 + part.pd1.n_sectors * WII_SECTOR_SIZE
-                regions.append((s1, e1, 'pd1', p_idx, 0))
+                regions.append((s1, e1, 'pd1', p_idx, s1))
 
         regions.sort(key=lambda r: r[0])
         self.__regions = regions
@@ -841,11 +851,9 @@ class RVZDiscStream:
 
         if kind == 'raw':
             rd = self.__rvz.raw_data[idx]
-            rem = rd.raw_data_size - grp_off_idx * self.__chunk_size
-            expected = min(self.__chunk_size, rem)
-            data = self.__rvz.read_group_payload(
-                rd.group_index + grp_off_idx, expected, data_offset=rd.raw_data_off + grp_off_idx * self.__chunk_size,
-            )
+            data_offset = _raw_data_start(rd) + grp_off_idx * self.__chunk_size
+            expected = min(self.__chunk_size, rd.raw_data_off + rd.raw_data_size - data_offset)
+            data = self.__rvz.read_group_payload(rd.group_index + grp_off_idx, expected, data_offset=data_offset)
         elif kind == 'pd0':
             pd0 = self.__rvz.partitions[idx].pd0
             rem = pd0.n_sectors * WII_SECTOR_SIZE - grp_off_idx * self.__chunk_size
@@ -878,14 +886,14 @@ class RVZDiscStream:
             idx = bisect.bisect_right(self.__region_starts, pos) - 1
 
             if idx >= 0 and self.__regions[idx][0] <= pos < self.__regions[idx][1]:
-                r_start, r_end, kind, r_idx, _ = self.__regions[idx]
+                _, r_end, kind, r_idx, data_start = self.__regions[idx]
                 take_end = min(end, r_end)
 
                 if kind == 'dhead':
                     out.extend(self.__rvz.dhead[pos:take_end])
                     pos = take_end
                 else:
-                    rel = pos - r_start
+                    rel = pos - data_start
                     grp_off_idx = rel // self.__chunk_size
                     in_grp = rel % self.__chunk_size
                     chunk = self.__read_region_chunk(kind, r_idx, grp_off_idx)
