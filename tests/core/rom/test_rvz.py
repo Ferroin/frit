@@ -346,6 +346,28 @@ def test_rvz_wii_partitions_and_reencryption() -> None:
     assert dat_plain == sec0_dec
 
 
+def test_rvz_group_size_mismatch_raises() -> None:
+    raw = _build_rvz(iso_file_size=0x10000, raw_regions=[(0x80, b'\x5A' * RVZ_MIN_CHUNK_SIZE, False, False)])
+    rvz = RVZFile(io.BytesIO(raw))
+    assert rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE) == b'\x5A' * RVZ_MIN_CHUNK_SIZE
+
+    with pytest.raises(RVZError, match='holds 32768 bytes of data instead of 32769'):
+        rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE + 1)
+
+    # A partition group holding less data than its sectors require must raise instead of looping forever.
+    raw = _build_rvz(
+        disc_type=RVZDiscType.WII,
+        chunk_size=2 * WII_SECTOR_SIZE,
+        iso_file_size=0x200000,
+        partitions=[(bytes(16), 0, b'', 4, [b'\x11' * WII_SECTOR_DATA_SIZE], [])],
+    )
+    rvz = RVZFile(io.BytesIO(raw))
+    object.__setattr__(rvz.partitions[0].pd1, 'n_sectors', 2)
+
+    with pytest.raises(RVZError, match='partition group 0 holds 31744 bytes of data instead of 63488'):
+        rvz.open_partition_decrypted(0).read(2 * WII_SECTOR_DATA_SIZE)
+
+
 def test_rvz_cache_eviction() -> None:
     # Write 10 raw regions of 1 chunk each so cache eviction (>8 entries) triggers
     regions = [(0x80 + i * RVZ_MIN_CHUNK_SIZE, bytes([i]) * RVZ_MIN_CHUNK_SIZE, False, False) for i in range(10)]

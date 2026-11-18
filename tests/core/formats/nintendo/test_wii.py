@@ -179,11 +179,12 @@ def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size:
     # pd0: 2 sectors at PART_OFFSET (0x50000..0x60000)
     pd0_start_grp = len(groups)
     pd0_data = iso_bytes[PART_OFFSET:PART_OFFSET + PART_DATA_REL_OFF]
-    comp_pd0 = compression.zstd.compress(pd0_data)
-    _align4()
-    off = len(blob)
-    blob.extend(comp_pd0)
-    groups.append((off >> 2, len(comp_pd0) | 0x80000000, 0))
+    for g in range(len(pd0_data) // chunk_size):
+        comp_pd0 = compression.zstd.compress(pd0_data[g * chunk_size:(g + 1) * chunk_size])
+        _align4()
+        off = len(blob)
+        blob.extend(comp_pd0)
+        groups.append((off >> 2, len(comp_pd0) | 0x80000000, 0))
 
     # pd1: 2 sectors at 0x60000 (1 group since chunk_size=0x8000 -> wait: 2 sectors = 0x10000 = 2 groups!)
     pd1_start_grp = len(groups)
@@ -197,7 +198,7 @@ def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size:
 
     part_entry = (
         DUMMY_TITLE_KEY
-        + struct.pack('>IIII', PART_OFFSET // WII_SECTOR_SIZE, 2, pd0_start_grp, 1)
+        + struct.pack('>IIII', PART_OFFSET // WII_SECTOR_SIZE, 2, pd0_start_grp, 2)
         + struct.pack('>IIII', (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE, 2, pd1_start_grp, 2)
     )
     _align4()

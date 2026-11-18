@@ -655,7 +655,10 @@ class RVZFile:
             raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
 
         if grp.rvz_packed_size:
-            return _unpack_rvz(raw, grp.rvz_packed_size)
+            raw = _unpack_rvz(raw, grp.rvz_packed_size)
+
+        if len(raw) != expected_size:
+            raise RVZError(f'RVZ group {group_index} holds {len(raw)} bytes of data instead of {expected_size}')
 
         return raw
 
@@ -704,6 +707,11 @@ class RVZFile:
 
         if grp.rvz_packed_size:
             payload = _unpack_rvz(payload, grp.rvz_packed_size)
+
+        if len(payload) != n_sectors * WII_SECTOR_DATA_SIZE:
+            raise RVZError(
+                f'RVZ partition group {grp_idx} holds {len(payload)} bytes of data instead of {n_sectors * WII_SECTOR_DATA_SIZE}'
+            )
 
         return payload, exceptions, n_sectors
 
