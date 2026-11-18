@@ -787,14 +787,6 @@ This is the native Xbox 360 executable format. Extracted disc dumps are typicall
 - **Support Planned**: Yes
 - **File Extensions**: `.tad`
 
-### Nintendo Wii
-
-#### Nintendo Wii digital distribution archive in WAD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.wad`
-
 ### Nintendo Wii U
 
 #### Nintendo Wii U disc image in WUD format

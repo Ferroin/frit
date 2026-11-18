@@ -17,10 +17,12 @@ lazy from pathlib import Path
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from .wad import WiiFooter, WiiTMD, _ContentFS
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
+from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSImage, ROMMedia
+from ...rom.flat import FlatROM
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ...rom.hash import DeferredHash, RARequiresEncryptionKey
+from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
@@ -643,6 +645,56 @@ class WiiRVZ(
         return result
 
 
+class _WADHash(DeferredHash, name='RetroAchievements'):
+    '''Compute the rcheevos WiiWare hash over the padded TMD and encrypted content blocks.'''
+    __slots__ = ('_value',)
+
+    def __init__(self: Self) -> None:
+        self._value = 'Not Supported'
+
+    def update(self: Self, rom: ROM) -> None:
+        if not isinstance(rom, WiiWAD):
+            raise TypeError('WAD hashing requires a Wii WAD')
+        source = rom['patched']
+        if _read_at(source, 4, 2) != b'Is':
+            return
+        tmd = cast(WiiTMD, rom.headers['Title Metadata'])
+        digest = hashlib.md5(usedforsecurity=False)
+        digest.update(_read_at(source, tmd.offset, tmd.layout.data - tmd.offset))
+        offset = tmd.layout.data
+        for item in tmd.fields.get_sequence('Contents'):
+            size = item.get_value(int, 'Size')
+            encrypted = (size + 15) & -16
+            digest.update(_read_at(source, offset, min(encrypted, 64 * 1024 * 1024)))
+            offset += (size + 63) & -64
+        self._value = digest.hexdigest()
+
+    @property
+    def value(self: Self) -> str:
+        return self._value
+
+
+class WiiWAD(
+    FlatROM, name='Nintendo Wii digital distribution archive in WAD format', id='nintendo-wii-wad',
+    aliases=frozenset({'wii-wad'}), file_extensions=frozenset({'.wad'}), platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,), headers=(WiiTMD, WiiFooter), ra_hash=_WADHash, lr_crc=LibRetroCRC,
+):
+    '''Installable Wii titles with optional encrypted content access.'''
+    __slots__ = ()
+    _keys: ClassVar[tuple[bytes | None, ...]] = ()
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        tmd = cast(WiiTMD, self.headers['Title Metadata'])
+        file = self._parts['patched']
+        ticket = _read_at(file, tmd.layout.ticket, 0x1F2)
+        index = ticket[0x1F1]
+        if index < len(self._keys) and (key := self._keys[index]) is not None:
+            iv = ticket[0x1DC:0x1E4] + bytes(8)
+            title_key = _aes_cbc_decrypt(key, iv, ticket[0x1BF:0x1CF])
+            self._parts['fs0'] = _ContentFS(file, tmd, title_key)
+
+
 NINTENDO_WII: Final = CompoundROMFormat(
     name='Nintendo Wii Optical Disc Image',
     id='nintendo-wii',
@@ -661,5 +713,6 @@ NINTENDO_WII: Final = CompoundROMFormat(
 FORMATS: Final = (
     WiiISO,
     WiiRVZ,
+    WiiWAD,
     NINTENDO_WII,
 )

@@ -333,7 +333,7 @@ can be found by following the link for that format in the tables below. Supporte
 | [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✔ | ✔ |
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✔ | ❌ |
 | [Nintendo DSi digital distribution archive in TAD format](./UNSUPPORTED.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | — |
-| [Nintendo Wii digital distribution archive in WAD format](./UNSUPPORTED.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ❌ | — |
+| [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✔ | ✔ |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | — |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ❌ |

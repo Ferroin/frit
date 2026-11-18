@@ -184,7 +184,12 @@ plugins:
   frit.core.formats:
     nintendo_wii:
       wii_common_key: null
+      wii_korean_common_key: null
+      vwii_common_key: null
 ```
+
+For WAD archives, ticket indices 0, 1, and 2 select `wii_common_key`, `wii_korean_common_key`, and `vwii_common_key` respectively.
+All three settings accept the same hexadecimal encoding. Reopen a WAD to use updated keys.
 
 The key is installed when the plugin loads and cleared when it unloads. Configuration reloads replace the key through the plugin
 lifecycle. The format classes and their configured key are shared across the process.

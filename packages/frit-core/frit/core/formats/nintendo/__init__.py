@@ -17,7 +17,7 @@ from .pokemon_mini import MiniHeader, PokemonMini
 from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
 from .snes import SNES
 from .virtual_boy import VirtualBoy, VirtualBoyHeader
-from .wii import NINTENDO_WII, WiiISO, WiiRVZ
+from .wii import NINTENDO_WII, WiiISO, WiiRVZ, WiiWAD
 
 if TYPE_CHECKING:
     from typing import Final
@@ -77,4 +77,5 @@ __all__: Final = (
     'VirtualBoyHeader',
     'WiiISO',
     'WiiRVZ',
+    'WiiWAD',
 )

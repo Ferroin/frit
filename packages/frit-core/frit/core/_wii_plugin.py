@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
 
-lazy from .formats.nintendo.wii import WiiISO
+lazy from .formats.nintendo.wii import WiiISO, WiiWAD
 lazy from .registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -21,28 +21,31 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class WiiPluginConfig(FormatPluginConfig):
-    '''Wii format options, including an optional hexadecimal common key for encrypted ISO partitions.'''
+    '''Wii format options, including optional common keys for encrypted Wii titles.'''
 
     wii_common_key: str | None = field(default=None, repr=False)
+    wii_korean_common_key: str | None = field(default=None, repr=False)
+    vwii_common_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self: Self) -> None:
         # Explicit super arguments avoid the replacement class created by dataclass(slots=True).
         super(WiiPluginConfig, self).__post_init__()
-        value = self.wii_common_key
-        if value is None:
-            return
+        for name in ('wii_common_key', 'wii_korean_common_key', 'vwii_common_key'):
+            value = getattr(self, name)
+            if value is None:
+                continue
 
-        try:
-            if not isinstance(value, str):
-                raise ValueError('expected a hexadecimal string')
-            raw = bytes.fromhex(value.strip())
-            if len(raw) != 16:
-                raise ValueError('expected 16 bytes')
-        except ValueError:
-            _LOGGER.warning('Invalid Wii Common Key: expected a 32-character hexadecimal string; proceeding without a key.')
-            object.__setattr__(self, 'wii_common_key', None)
-        else:
-            object.__setattr__(self, 'wii_common_key', raw.hex())
+            try:
+                if not isinstance(value, str):
+                    raise ValueError('expected a hexadecimal string')
+                raw = bytes.fromhex(value.strip())
+                if len(raw) != 16:
+                    raise ValueError('expected 16 bytes')
+            except ValueError:
+                _LOGGER.warning('Invalid Wii Common Key: expected a 32-character hexadecimal string; proceeding without a key.')
+                object.__setattr__(self, name, None)
+            else:
+                object.__setattr__(self, name, raw.hex())
 
 
 class WiiPlugin(
@@ -53,7 +56,7 @@ class WiiPlugin(
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.nintendo.wii',),
 ):
-    '''Own the common key for newly constructed Wii ISO objects while the plugin is loaded.
+    '''Own the common keys for newly constructed Wii ISO and WAD objects while the plugin is loaded.
 
        Format classes and their key are process-wide. Reloading or unloading does not revoke the title keys or partition
        streams already held by existing ROM objects. Reopen a ROM to apply a changed key or to gain access to encrypted partitions.
@@ -63,8 +66,11 @@ class WiiPlugin(
 
     def plugin_load(self: Self) -> None:
         super().plugin_load()
-        WiiISO._common_key = None if self.config.wii_common_key is None else bytes.fromhex(self.config.wii_common_key)
+        keys = (self.config.wii_common_key, self.config.wii_korean_common_key, self.config.vwii_common_key)
+        WiiWAD._keys = tuple(bytes.fromhex(key) if key is not None else None for key in keys)
+        WiiISO._common_key = WiiWAD._keys[0]
 
     def plugin_unload(self: Self) -> None:
+        WiiWAD._keys = ()
         WiiISO._common_key = None
         super().plugin_unload()

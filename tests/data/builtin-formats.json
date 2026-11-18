@@ -55,6 +55,7 @@
    "nintendo-virtual-boy",
    "nintendo-wii-iso",
    "nintendo-wii-rvz",
+   "nintendo-wii-wad",
    "bandai-sufami-turbo-copier",
    "bandai-sufami-turbo-raw",
    "bandai-wonderswan",
@@ -1758,6 +1759,10 @@
     "nintendo-wii-rvz"
    ],
    [
+    "wii-wad",
+    "nintendo-wii-wad"
+   ],
+   [
     "wonderswan",
     "bandai-wonderswan"
    ],
@@ -1858,6 +1863,7 @@
    "nintendo-virtual-boy",
    "nintendo-wii-iso",
    "nintendo-wii-rvz",
+   "nintendo-wii-wad",
    "bandai-sufami-turbo-copier",
    "bandai-sufami-turbo-raw",
    "bandai-wonderswan",
@@ -2146,6 +2152,9 @@
    ".rvz": [
     "nintendo-gamecube-rvz",
     "nintendo-wii-rvz"
+   ],
+   ".wad": [
+    "nintendo-wii-wad"
    ],
    ".agb": [
     "nintendo-gameboy-advance"

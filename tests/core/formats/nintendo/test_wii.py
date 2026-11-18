@@ -19,7 +19,7 @@ lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, mode
 lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS
-lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ
+lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ, WiiWAD
 lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash,
                                                  WiiDisc, WiiPartitionType, WiiRegion, libretro_serial)
 lazy from frit.core.plugin import PluginKind, PluginManager
@@ -517,3 +517,12 @@ def test_plugin_failed_load_clears_key(wii_manager: PluginManager) -> None:
         })
     assert _configured_key() is None
     assert 'nintendo-wii-iso' not in cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
+
+
+def test_wad_key_lifecycle(wii_manager: PluginManager) -> None:
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {
+        'vwii_common_key': DUMMY_COMMON_KEY_HEX, 'wii_korean_common_key': DUMMY_TITLE_KEY.hex(),
+    })
+    assert WiiWAD._keys == (None, DUMMY_TITLE_KEY, DUMMY_COMMON_KEY)
+    wii_manager.unload_plugin('frit.core.formats', 'nintendo_wii')
+    assert not WiiWAD._keys

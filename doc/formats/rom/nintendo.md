@@ -396,6 +396,18 @@ power of two in size. Filename structure and all internal header fields are pars
 
 ## `nintendo_wii` plugin
 
+### Nintendo Wii digital distribution archive in WAD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Installable WAD structure and signed title metadata layout
+- **File Extensions**: `.wad`
+- **Format ID**: `nintendo-wii-wad`
+
+Exposes title metadata, including content IDs, indices, types, sizes, and SHA-1 digests. A declared footer is available as raw bytes.
+Channel banners can include localized titles. Recognized 64-byte build records expose the build label, version, and available timestamp and builder.
+With the common key selected by the ticket, `fs0` provides one decrypted file per content, named with its eight-digit hexadecimal ID and `.app`.
+
 ### Nintendo Wii Optical Disk image in ISO format
 
 - **Supported**: Yes
