@@ -47,6 +47,8 @@ WII_GROUP_SECTORS: Final[int] = 64
 _LFG_SEED_SIZE: Final[int] = 17
 _LFG_BUFFER_SIZE: Final[int] = 521
 _LFG_J: Final[int] = 32
+#: Junk data restarts at every multiple of this offset; see _unpack_rvz().
+_LFG_RESTART_INTERVAL: Final[int] = 0x8000
 
 _FILE_HEAD_STRUCT: Final = struct.Struct('>4sIII20sQQ20s')
 _DISC_HEAD_STRUCT: Final = struct.Struct('>IIiI128sIIQ20sIQIIQIB7s')
@@ -190,6 +192,16 @@ class _LFG:
         self.__output = _LFG_OUTPUT_STRUCT.pack(*((x & 0xFF00FFFF) | ((x >> 2) & 0x00FF0000) for x in self.__buffer))
         self.__pos = 0
 
+    def skip(self: Self, size: int) -> None:
+        '''Advance past the next `size` bytes of output without returning them.'''
+        while size:
+            if self.__pos == len(self.__output):
+                self.__advance()
+
+            take = min(size, len(self.__output) - self.__pos)
+            self.__pos += take
+            size -= take
+
     def generate(self: Self, size: int) -> bytes:
         '''Return the next `size` bytes of output.'''
         out = bytearray()
@@ -205,8 +217,14 @@ class _LFG:
         return bytes(out)
 
 
-def _unpack_rvz(data: bytes) -> bytes:
-    '''Decode RVZ-packed data, consuming all of `data`.'''
+def _unpack_rvz(data: bytes, data_offset: int) -> bytes:
+    '''Decode RVZ-packed data, consuming all of `data`.
+
+       `data_offset` is the offset of the decoded data: relative to the
+       start of the disc for raw data, and relative to the start of the
+       partition data, not counting hashes, for Wii partition data. Junk
+       data generation depends on it, as junk data restarts every 32 KiB
+       of the disc.'''
     out = bytearray()
     offset = 0
     total = len(data)
@@ -227,6 +245,7 @@ def _unpack_rvz(data: bytes) -> bytes:
 
             lfg = _LFG(data[offset:offset + seed_bytes])
             offset += seed_bytes
+            lfg.skip((data_offset + len(out)) % _LFG_RESTART_INTERVAL)
             out.extend(lfg.generate(size))
         else:
             if offset + size > total:
@@ -238,12 +257,12 @@ def _unpack_rvz(data: bytes) -> bytes:
     return bytes(out)
 
 
-def _unpack_group(data: bytes, packed_size: int, description: str) -> bytes:
+def _unpack_group(data: bytes, packed_size: int, data_offset: int, description: str) -> bytes:
     '''Decode the RVZ-packed data of a group, which `packed_size` (the group's `rvz_packed_size`) gives the size of.'''
     if len(data) != packed_size:
         raise RVZError(f'{description} holds {len(data)} bytes of packed data instead of {packed_size}')
 
-    return _unpack_rvz(data)
+    return _unpack_rvz(data, data_offset)
 
 
 def _decode_lzma1_filter(compr_data: bytes) -> dict[str, int]:
@@ -654,8 +673,11 @@ class RVZFile:
         '''Return the parsed group descriptors.'''
         return self.__groups
 
-    def read_group_payload(self: Self, group_index: int, expected_size: int) -> bytes:
-        '''Read, decompress, and unpack a single RVZ group payload.'''
+    def read_group_payload(self: Self, group_index: int, expected_size: int, *, data_offset: int) -> bytes:
+        '''Read, decompress, and unpack a single RVZ group payload.
+
+           `data_offset` is the offset on the disc of the data the group
+           holds, which RVZ unpacking requires.'''
         if group_index < 0 or group_index >= len(self.__groups):
             raise RVZError(f'RVZ group index out of range: {group_index}')
 
@@ -674,7 +696,7 @@ class RVZFile:
             raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
 
         if grp.rvz_packed_size:
-            raw = _unpack_group(raw, grp.rvz_packed_size, f'RVZ group {group_index}')
+            raw = _unpack_group(raw, grp.rvz_packed_size, data_offset, f'RVZ group {group_index}')
 
         if len(raw) != expected_size:
             raise RVZError(f'RVZ group {group_index} holds {len(raw)} bytes of data instead of {expected_size}')
@@ -692,6 +714,7 @@ class RVZFile:
         sectors_per_group = self.__disc_header.chunk_size // WII_SECTOR_SIZE
         rem_sectors = pd1.n_sectors - group_offset_idx * sectors_per_group
         n_sectors = min(sectors_per_group, rem_sectors)
+        data_offset = (pd1.first_sector - part.pd0.first_sector + group_offset_idx * sectors_per_group) * WII_SECTOR_DATA_SIZE
         grp_idx = pd1.group_index + group_offset_idx
         grp = self.__groups[grp_idx]
 
@@ -725,7 +748,7 @@ class RVZFile:
         payload = raw[aligned_exc_bytes:]
 
         if grp.rvz_packed_size:
-            payload = _unpack_group(payload, grp.rvz_packed_size, f'RVZ partition group {grp_idx}')
+            payload = _unpack_group(payload, grp.rvz_packed_size, data_offset, f'RVZ partition group {grp_idx}')
 
         if len(payload) != n_sectors * WII_SECTOR_DATA_SIZE:
             raise RVZError(
@@ -820,12 +843,16 @@ class RVZDiscStream:
             rd = self.__rvz.raw_data[idx]
             rem = rd.raw_data_size - grp_off_idx * self.__chunk_size
             expected = min(self.__chunk_size, rem)
-            data = self.__rvz.read_group_payload(rd.group_index + grp_off_idx, expected)
+            data = self.__rvz.read_group_payload(
+                rd.group_index + grp_off_idx, expected, data_offset=rd.raw_data_off + grp_off_idx * self.__chunk_size,
+            )
         elif kind == 'pd0':
             pd0 = self.__rvz.partitions[idx].pd0
             rem = pd0.n_sectors * WII_SECTOR_SIZE - grp_off_idx * self.__chunk_size
             expected = min(self.__chunk_size, rem)
-            data = self.__rvz.read_group_payload(pd0.group_index + grp_off_idx, expected)
+            data = self.__rvz.read_group_payload(
+                pd0.group_index + grp_off_idx, expected, data_offset=pd0.first_sector * WII_SECTOR_SIZE + grp_off_idx * self.__chunk_size,
+            )
         else:
             part = self.__rvz.partitions[idx]
             payload, exceptions, n_sectors = self.__rvz.read_decrypted_partition_group(idx, grp_off_idx)

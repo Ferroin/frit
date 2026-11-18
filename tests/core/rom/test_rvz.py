@@ -329,7 +329,7 @@ def test_rvz_lfg_and_zero_groups() -> None:
     # Also test literal chunk inside RVZ-packed stream
     lit_stream = struct.pack('>I', 5) + b'hello'
     from frit.core.rom.rvz import _unpack_rvz
-    assert _unpack_rvz(lit_stream) == b'hello'
+    assert _unpack_rvz(lit_stream, 0) == b'hello'
 
 
 def test_rvz_wii_partitions_and_reencryption() -> None:
@@ -400,22 +400,27 @@ def test_rvz_packed_raw_group() -> None:
     rvz = RVZFile(io.BytesIO(bytes(raw)))
     object.__setattr__(rvz.groups[0], 'data_size', len(packed))
     object.__setattr__(rvz.groups[0], 'rvz_packed_size', len(packed))
-    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE)
+    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80)
     assert data[:0x100] == b'\x42' * 0x100
-    assert data[0x100:] == _LFG(seed).generate(RVZ_MIN_CHUNK_SIZE - 0x100)
+    # The junk data starts at offset 0x180 of the disc, so the generator is advanced by 0x180 bytes first.
+    assert data[0x100:] == _reference_lfg(seed, 0x180 + RVZ_MIN_CHUNK_SIZE - 0x100)[0x180:]
+
+    # Junk data restarts every 32 KiB of the disc.
+    data = rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x18080)
+    assert data[0x100:] == _reference_lfg(seed, 0x180 + RVZ_MIN_CHUNK_SIZE - 0x100)[0x180:]
 
     object.__setattr__(rvz.groups[0], 'rvz_packed_size', len(packed) - 1)
     with pytest.raises(RVZError, match='RVZ group 0 holds 332 bytes of packed data instead of 331'):
-        rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE)
+        rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80)
 
 
 def test_rvz_group_size_mismatch_raises() -> None:
     raw = _build_rvz(iso_file_size=0x10000, raw_regions=[(0x80, b'\x5A' * RVZ_MIN_CHUNK_SIZE, False, False)])
     rvz = RVZFile(io.BytesIO(raw))
-    assert rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE) == b'\x5A' * RVZ_MIN_CHUNK_SIZE
+    assert rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE, data_offset=0x80) == b'\x5A' * RVZ_MIN_CHUNK_SIZE
 
     with pytest.raises(RVZError, match='holds 32768 bytes of data instead of 32769'):
-        rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE + 1)
+        rvz.read_group_payload(0, RVZ_MIN_CHUNK_SIZE + 1, data_offset=0x80)
 
     # A partition group holding less data than its sectors require must raise instead of looping forever.
     raw = _build_rvz(
@@ -470,7 +475,7 @@ def test_rvz_error_cases() -> None:
 
     rvz = RVZFile(io.BytesIO(bytes(valid)))
     with pytest.raises(RVZError, match='group index out of range'):
-        rvz.read_group_payload(99, 10)
+        rvz.read_group_payload(99, 10, data_offset=0)
     with pytest.raises(RVZError, match='Partition index out of range'):
         rvz.open_partition_decrypted(0)
 
@@ -488,11 +493,11 @@ def test_rvz_unit_helpers_and_validation_errors() -> None:
         _LFG(b'short')
 
     with pytest.raises(RVZError, match='Truncated RVZ packed chunk header'):
-        _unpack_rvz(b'\x00\x00')
+        _unpack_rvz(b'\x00\x00', 0)
     with pytest.raises(RVZError, match='Truncated RVZ LFG seed'):
-        _unpack_rvz(struct.pack('>I', 0x80000010) + b'\x00' * 4)
+        _unpack_rvz(struct.pack('>I', 0x80000010) + b'\x00' * 4, 0)
     with pytest.raises(RVZError, match='Truncated RVZ literal chunk'):
-        _unpack_rvz(struct.pack('>I', 10) + b'abc')
+        _unpack_rvz(struct.pack('>I', 10) + b'abc', 0)
 
     with pytest.raises(RVZError, match='Missing LZMA1 properties'):
         _decode_lzma1_filter(b'\x5d\x00')
@@ -635,7 +640,7 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
     rvz_ok = RVZFile(io.BytesIO(raw_rd))
     object.__setattr__(rvz_ok.groups[0], 'data_off', len(raw_rd) - 2)
     with pytest.raises(RVZError, match='Truncated RVZ group'):
-        rvz_ok.read_group_payload(0, 10)
+        rvz_ok.read_group_payload(0, 10, data_offset=0)
 
     # pd1 exception / truncation errors + RVZ-packed pd1 (group 1 is non-zero)
     rvz_wii = RVZFile(io.BytesIO(raw))
@@ -668,7 +673,8 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
 
     # RVZ-packed pd1
     lfg_seed = bytes(range(68))
-    expected_lfg = _LFG(lfg_seed).generate(WII_SECTOR_DATA_SIZE)
+    # pd[1] starts 4 sectors (0x1F000 bytes without hashes) into the partition data, 0x7000 bytes past a multiple of 32 KiB.
+    expected_lfg = _reference_lfg(lfg_seed, 0x7000 + WII_SECTOR_DATA_SIZE)[0x7000:]
     packed_payload = struct.pack('>H', 0) + b'\x00\x00' + struct.pack('>I', 0x80000000 | WII_SECTOR_DATA_SIZE) + lfg_seed
     packed_rvz = bytearray(_build_rvz(
         disc_type=RVZDiscType.WII,
