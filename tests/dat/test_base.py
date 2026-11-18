@@ -18,7 +18,7 @@ lazy from zipfile import ZipFile
 
 lazy import pytest
 
-from frit.dat import base
+from frit.dat import collection
 
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
@@ -28,6 +28,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.base import FileDatabase, ROMDatabase
 lazy from frit.dat.lru import LRUCache
 lazy from frit.dat.match import MatchKind, MatchSubject
+lazy from frit.dat.registry import DATABASE_REGISTRY
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 
 if TYPE_CHECKING:
@@ -152,13 +153,17 @@ def test_load_invalid(test_format: type[FileDatabase], tmp_path: Path) -> None:
             test_format(path, **kwargs)
 
 
-def test_registration(test_format: type[FileDatabase]) -> None:
-    '''Formats MUST be registered unless they are base classes.'''
+def test_definition_not_registered(test_format: type[FileDatabase]) -> None:
+    '''Defining a format MUST NOT register it, as formats are registered by the plugins providing them.'''
     new_class('Intermediate', (test_format,), {'base': True}, lambda ns: ns.update({'__slots__': ()}))
+    new_class(
+        'Other', (test_format,), {'name': 'Other', 'id': 'frit-test-other-db', 'file_extensions': frozenset({'.otherdb'})},
+        lambda ns: ns.update({'__slots__': ()}),
+    )
 
-    assert base.DATABASE_REGISTRY['frit-test-db'] is test_format
-    assert 'frit-test-db' in base.DATABASE_REGISTRY
-    assert len(base.DATABASE_REGISTRY) == 1
+    assert collection.DATABASE_REGISTRY['frit-test-db'] is test_format
+    assert len(collection.DATABASE_REGISTRY) == 1
+    assert 'frit-test-other-db' not in DATABASE_REGISTRY
 
 
 def test_match_format(test_format: type[FileDatabase], tmp_path: Path) -> None:

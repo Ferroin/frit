@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from zipfile import ZipFile
 
-from frit.dat import base
+from frit.dat import collection
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
 
 lazy from frit.core.file.node import Archive, get_node
@@ -38,7 +38,7 @@ def test_best_format(test_format: type[FileDatabase], tmp_path: Path) -> None:
     good.write_text('FRITTESTDB\n')
     bad = tmp_path / 'bad.testdb'
     bad.write_text('nothing\n')
-    registry = base.DATABASE_REGISTRY
+    registry = collection.DATABASE_REGISTRY
 
     assert registry.best_format(good) is test_format
     assert registry.best_format(bad) is None
@@ -64,4 +64,4 @@ def test_scan_archive(test_format: type[FileDatabase], tmp_path: Path) -> None:
 
     node = get_node(archive)
     assert isinstance(node, Archive)
-    assert base.DATABASE_REGISTRY.scan_archive(node) == (('b/second.testdb', test_format), ('first.dat', test_format))
+    assert collection.DATABASE_REGISTRY.scan_archive(node) == (('b/second.testdb', test_format), ('first.dat', test_format))

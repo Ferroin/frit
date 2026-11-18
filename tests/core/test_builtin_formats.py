@@ -17,10 +17,13 @@ lazy import pkgutil
 
 import pytest
 
+lazy import frit.dat.formats as dat_formats
+
 lazy from frit.core.file.node import Archive
-lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule
+lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, PluginUnavailable
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
+lazy from frit.dat.formats.frit_cache import DATCache
 lazy from frit.dat.registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
@@ -102,13 +105,16 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
 _BUILTIN_PLUGINS: Final = {
     'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
     'frit.core.file.patch': ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
+    'frit.dat.formats': ('clrmamepro', 'logiqx', 'ra_json', 'libretro_rdb'),
 }
 
 
 def test_builtin_modules() -> None:
     '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER, in order.'''
-    assert BUILTIN_MODULES == tuple(_BUILTIN_PLUGINS)
-    assert PLUGIN_MANAGER.default_modules[:len(BUILTIN_MODULES)] == BUILTIN_MODULES
+    core = tuple(x for x in _BUILTIN_PLUGINS if x.startswith('frit.core.'))
+
+    assert BUILTIN_MODULES == core
+    assert PLUGIN_MANAGER.default_modules == (*core, 'frit.dat.formats')
 
 
 @pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))
@@ -123,6 +129,23 @@ def test_builtin_plugins(modname: str) -> None:
     for pid, plugin in module.FRIT_PLUGINS.items():
         assert issubclass(plugin, FormatPlugin)
         assert plugin.MODULES == (f'{modname}.{pid}',)
+
+
+def test_required_dat_format() -> None:
+    '''The frit DAT cache format MUST be registered as a required format, without being provided by a plugin.'''
+    assert DATABASE_REGISTRY['frit-dat-cache-v0'] is DATCache
+    assert DATABASE_REGISTRY._required == {'frit-dat-cache-v0'}
+    assert all('frit_cache' not in plugin.MODULES[0] for plugin in dat_formats.FRIT_PLUGINS.values())
+
+
+def test_libretro_rdb_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The libretro RDB plugin MUST be unavailable without msgpack, and available with it.'''
+    monkeypatch.setattr(dat_formats, 'LIBRETRO_RDB_AVAILABLE', False)
+    with pytest.raises(PluginUnavailable, match='msgpack'):
+        dat_formats.FRIT_PLUGINS['libretro_rdb'](None)
+
+    monkeypatch.setattr(dat_formats, 'LIBRETRO_RDB_AVAILABLE', True)
+    assert dat_formats.FRIT_PLUGINS['libretro_rdb'](None).config is None
 
 
 def test_container_definition_not_registered() -> None:

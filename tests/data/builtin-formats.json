@@ -2520,8 +2520,8 @@
  },
  "dat": {
   "formats": [
-   "clrmamepro-txt",
    "frit-dat-cache-v0",
+   "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
    "libretro-rdb"
@@ -2538,23 +2538,23 @@
    ]
   ],
   "detection_order": [
-   "clrmamepro-txt",
    "frit-dat-cache-v0",
+   "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
    "libretro-rdb"
   ],
   "extensions": {
-   ".dat": [
-    "clrmamepro-txt",
-    "logiqx-xml"
+   ".json": [
+    "frit-dat-cache-v0",
+    "frit-ra-json"
    ],
    ".txt": [
     "clrmamepro-txt"
    ],
-   ".json": [
-    "frit-dat-cache-v0",
-    "frit-ra-json"
+   ".dat": [
+    "clrmamepro-txt",
+    "logiqx-xml"
    ],
    ".xml": [
     "logiqx-xml"

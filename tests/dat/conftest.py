@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 lazy from frit.core.types.format import InvalidFormat
-lazy from frit.dat import base, collection
+lazy from frit.dat import collection
 lazy from frit.dat.base import FileDatabase
 lazy from frit.dat.registry import DatabaseRegistry
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
@@ -72,7 +72,6 @@ def _entries(lines: list[str]) -> tuple[DatabaseEntry, ...]:
 def test_format(monkeypatch: pytest.MonkeyPatch) -> type[FileDatabase]:
     '''Provide the test database format, registered with a fresh registry in place of the global one.'''
     registry = DatabaseRegistry()
-    monkeypatch.setattr(base, 'DATABASE_REGISTRY', registry)
     monkeypatch.setattr(collection, 'DATABASE_REGISTRY', registry)
 
     class TestDatabase(FileDatabase, name='frit test database', id='frit-test-db', file_extensions=frozenset({'.testdb'})):
@@ -93,4 +92,5 @@ def test_format(monkeypatch: pytest.MonkeyPatch) -> type[FileDatabase]:
         def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
             return _entries(_lines(file))
 
+    registry.register(TestDatabase)
     return TestDatabase

@@ -12,7 +12,7 @@ Database file formats are registered with `frit.dat.registry.DATABASE_REGISTRY`.
 
 from typing import TYPE_CHECKING
 
-# Imported to register the database formats.
+# Imported to register the required frit DAT cache format. The other database formats are provided by plugins.
 from . import formats
 
 if TYPE_CHECKING:

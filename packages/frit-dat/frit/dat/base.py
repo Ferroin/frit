@@ -23,8 +23,6 @@ lazy from frit.core.util import has_extension
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
 
-lazy from .registry import DATABASE_REGISTRY
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
     from typing import Any, ClassVar, Final, Self
@@ -304,8 +302,9 @@ class FileDatabase(
 
        The following subclass parameters are supported, as described for
        frit.core.types.format.FormatBase: `name`, `id`, `aliases`,
-       `file_extensions`, and `priority`. Formats that are not base classes
-       are registered with frit.dat.registry.DATABASE_REGISTRY.
+       `file_extensions`, and `priority`. Formats are not registered when
+       they are defined; they are registered with
+       frit.dat.registry.DATABASE_REGISTRY by the plugins providing them.
 
        Files are opened with frit.core.file.open_file(), so a database may be
        loaded from a compressed file or from a member of an archive.
@@ -386,9 +385,6 @@ class FileDatabase(
             priority=priority,
             **kwargs,
         )
-
-        if not base:
-            DATABASE_REGISTRY.register(cls)
 
     def __open(self: Self) -> FileObjectInfo:
         return open_file(self.__path, skip_container_formats=self.__skip_container_formats)
