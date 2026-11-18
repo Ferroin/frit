@@ -123,6 +123,16 @@ class _Region(ROMPart):
         return self._position
 
     @property
+    def file(self: Self) -> ROBinary:
+        '''The stream this view is a region of.'''
+        return self._file
+
+    @property
+    def start(self: Self) -> int:
+        '''The offset of the region in the stream.'''
+        return self._start
+
+    @property
     def name(self: Self) -> str:
         return self._name
 

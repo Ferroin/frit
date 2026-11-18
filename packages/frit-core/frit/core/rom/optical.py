@@ -349,6 +349,11 @@ class ConcatenatedROMPart(ROMPart):
         self.__name = name
         self.__position = 0
 
+    @property
+    def streams(self: Self) -> tuple[ROBinary, ...]:
+        '''The streams this view places one after another, in order.'''
+        return self.__streams
+
     def read(self: Self, size: int = -1) -> bytes:
         remaining = max(0, self.size - self.__position)
         count = remaining if size < 0 else min(size, remaining)
@@ -437,6 +442,21 @@ def libretro_disc_suffix(name: str) -> str:
     return f'-{number - 1}' if number >= 1 else ''
 
 
+def _same_data(part: ROMPart, other: ROMPart) -> bool:
+    '''Whether `other` is known to present exactly the data of `part`.
+
+       This is the case when they are the same object, or when `other` is a ConcatenatedROMPart of a single stream
+       that is either `part` or the stream `part` is a region of, with the region covering all of it.'''
+    if part is other:
+        return True
+
+    if not isinstance(other, ConcatenatedROMPart) or len(other.streams) != 1:
+        return False
+
+    (stream,) = other.streams
+    return stream is part or (isinstance(part, CUETrack) and part.file is stream and part.start == 0 and part.size == other.size)
+
+
 class LibRetroSerial(
     DeferredHash,
     name='Disc serial number, or CRC32 of the primary data track',
@@ -472,6 +492,11 @@ class LibRetroSerial(
 
         if data is None:
             self.__value = 'Not Supported'
+            return
+
+        # On single-track discs, the primary data track is usually all the hashed data, whose CRC32 is computed anyway.
+        if _same_data(data, rom._hash_data):
+            self.__value = f'{rom.hashes["crc32"].upper()}|crc'
             return
 
         crc = 0

@@ -22,7 +22,7 @@ lazy from pathlib import Path
 import pytest
 
 from frit.core.rom.cue import CUETrack, CUETrackType
-from frit.core.rom.hash import LibRetroCRC, RAHeaderlessMD5
+from frit.core.rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
 from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData,
                                    LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 
@@ -312,9 +312,19 @@ def test_libretro_disc_suffix(name: str, suffix: str) -> None:
     assert libretro_disc_suffix(name) == suffix
 
 
-def _libretro_rom(serial: str | None, path: str, crc_data: ROMPart | None) -> ROM:
-    class LibRetro(_Concrete, meta=_OpticalROMMeta, media_types=_CD, **_KWARGS):
+def _libretro_rom(serial: str | None, path: str, crc_data: ROMPart | None, hash_data: ROMPart | None = None) -> ROM:
+    '''Define and instantiate an optical ROM with the given libretro properties.
+
+       Unless `hash_data` is given, the hashed data is separate from `crc_data`. The RetroAchievements hash is a
+       deferred one, so that the full hashes can be computed.'''
+    hashed = hash_data if hash_data is not None else ROMFile(file=BytesIO(b'other data'), name='data')
+
+    class LibRetro(_Concrete, meta=_OpticalROMMeta, media_types=_CD, **(_KWARGS | {'ra_hash': RAFullMD5})):
         __slots__ = ()
+
+        @property
+        def _hash_data(self: Self) -> ROMPart:
+            return hashed
 
         @property
         def _libretro_serial(self: Self) -> str | None:
@@ -341,6 +351,56 @@ def test_libretro_serial_crc_fallback() -> None:
 
     assert libretro.value == f'{zlib.crc32(data):08X}|crc'
     assert libretro.value.split('|')[0].isupper()
+
+
+class _CountingStream(BytesIO):
+    '''Counts the bytes read from it.'''
+    __slots__ = ('count',)
+
+    def __init__(self: Self, data: bytes) -> None:
+        super().__init__(data)
+        self.count = 0
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        ret = super().read(size)
+        self.count += len(ret)
+        return ret
+
+
+@pytest.mark.parametrize('concatenated', (False, True))
+def test_libretro_serial_crc_reuses_hash(concatenated: bool) -> None:
+    '''When the primary data track is all of the hashed data, its CRC32 MUST be reused instead of read again.'''
+    data = bytes(range(256)) * 0x2000
+    stream = _CountingStream(data)
+    track = ROMFile(file=stream, name='track01')
+    hash_data = ConcatenatedROMPart((track,), name='data') if concatenated else track
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom(None, 'Game.cue', track, hash_data))
+
+    assert libretro.value == f'{zlib.crc32(data):08X}|crc'
+    assert stream.count == len(data)
+
+
+@pytest.mark.parametrize(('start', 'size', 'reused'), ((0, 0x200000, True), (0x930, 0x200000 - 0x930, False), (0, 0x1000, False)))
+def test_libretro_serial_crc_of_whole_file_track(start: int, size: int, reused: bool) -> None:
+    '''A track MUST only reuse the CRC32 of the hashed data when it covers the whole file the hashed data consists of.'''
+    data = bytes(range(256)) * 0x2000
+    stream = _CountingStream(data)
+    track = CUETrack(stream, start=start, size=size, number=1, track_type=CUETrackType.MODE1_2352)
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom(None, 'Game.cue', track, ConcatenatedROMPart((stream,), name='data')))
+
+    assert libretro.value == f'{zlib.crc32(data[start:start + size]):08X}|crc'
+    assert (stream.count == len(data)) is reused
+
+
+def test_libretro_serial_crc_of_one_track_of_several() -> None:
+    '''When the hashed data holds more than the primary data track, the CRC32 MUST be of the track alone.'''
+    track = ROMFile(file=BytesIO(b'track one'), name='track01')
+    libretro = LibRetroSerial()
+    libretro.update(_libretro_rom(None, 'Game.cue', track, ConcatenatedROMPart((track, BytesIO(b'track two')), name='data')))
+
+    assert libretro.value == f'{zlib.crc32(b"track one"):08X}|crc'
 
 
 def test_libretro_serial_not_supported() -> None:
