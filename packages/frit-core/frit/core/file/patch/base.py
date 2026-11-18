@@ -19,7 +19,6 @@ from ...types.info import InfoDict, ObjectInfo
 
 lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from ..tempfile import SpooledCompressedTempFile
-lazy from ...registry import PATCH_REGISTRY
 lazy from ...util import copy_file_data, file_size, read_exact, write_all
 
 if TYPE_CHECKING:
@@ -297,9 +296,6 @@ class Patch(
             file_extensions=file_extensions,
             **kwargs,
         )
-
-        if not base:
-            PATCH_REGISTRY.register(cls)
 
     @abstractmethod
     def __eq__(self: Self, other: Any) -> bool:

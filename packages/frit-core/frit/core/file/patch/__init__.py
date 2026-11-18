@@ -1,7 +1,12 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Patch support code for frit.core.file.'''
+'''Patch support code for frit.core.file.
+
+   This package is also the plugin module providing the built-in patch
+   formats, with one plugin for each patch format module, named after that
+   module. The modules are only imported when their plugin is loaded, which
+   happens when `REGISTRY` is first read.'''
 
 import logging
 
@@ -9,9 +14,11 @@ from typing import TYPE_CHECKING
 
 lazy from pathlib import Path, PurePath
 
-from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
 from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
+from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ...version import VERSION
 
+lazy from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
@@ -25,22 +32,41 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+#: The patch format modules, in the order their plugins are loaded.
+_MODULES: Final = ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1')
 
-# Softpatch extensions in the order they are tried for each slot. The first
-# four mirror RetroArch (tasks/task_patch.c); frit's other formats follow.
+FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in patch formats'
+FRIT_PLUGIN_VERSION: Final = VERSION
+FRIT_PLUGINS: Final = frozendict({
+    module: format_plugin(
+        module,
+        module=__name__,
+        name=f'Built-in {module} patch formats',
+        kind=PluginKind.PATCH,
+        registry=lambda: REGISTRY,
+        modules=(f'{__name__}.{module}',),
+    )
+    for module in _MODULES
+})
+
+
+# Softpatch extensions in the order they are tried for each slot, with the ID of the patch format they imply. The first
+# four mirror RetroArch (tasks/task_patch.c); frit's other formats follow. Formats that are not registered, such as those
+# provided by disabled plugins, are skipped.
 _AUTOPATCH_FORMATS: Final = (
-    ('.ips', ips.IPSPatch),
-    ('.bps', bps.BPSPatch),
-    ('.ups', ups.UPSPatch),
-    ('.xdelta', vcdiff.VCDIFFPatch),
-    ('.xdelta3', vcdiff.VCDIFFPatch),
-    ('.vcd', vcdiff.VCDIFFPatch),
-    ('.vcdiff', vcdiff.VCDIFFPatch),
-    ('.bsdiff', bsdiff.BSDiffPatch),
-    ('.bdf', bsdiff.BSDiffPatch),
-    ('.rup', rup.RUPPatch),
-    ('.ppf', ppf.PPFPatch),
-    ('.xdelta', xdelta1.XDelta1Patch),
+    ('.ips', 'ips'),
+    ('.bps', 'bps'),
+    ('.ups', 'ups'),
+    ('.xdelta', 'vcdiff'),
+    ('.xdelta3', 'vcdiff'),
+    ('.vcd', 'vcdiff'),
+    ('.vcdiff', 'vcdiff'),
+    ('.bsdiff', 'bsdiff'),
+    ('.bdf', 'bsdiff'),
+    ('.rup', 'rup'),
+    ('.ppf', 'ppf'),
+    ('.xdelta', 'xdelta1'),
 )
 
 # The unnumbered slot, followed by numbered slots 1 to 9, as in RetroArch.
@@ -103,13 +129,15 @@ def autopatch_candidates(
         return ()
 
     _LOGGER.info(f'Collecting autodetected patches for softpatching of {node.path}')
+    registered = REGISTRY.formats
+    patch_types = tuple((extension, registered[fmt]) for extension, fmt in _AUTOPATCH_FORMATS if fmt in registered)
     ret = []
 
     for slot in range(_AUTOPATCH_SLOTS):
         suffix = str(slot) if slot else ''
         candidates = tuple(filter(
             lambda x: not _is_skipped(x[1], skip_formats) and x[0].is_file(),
-            ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in _AUTOPATCH_FORMATS),
+            ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in patch_types),
         ))
 
         if not candidates:
@@ -201,6 +229,10 @@ def load_patch(path: Path | FileObjectInfo, cls: type[Patch], *, limits: PatchLi
 
 
 __all__: Final = (
+    'FRIT_PLUGINS',
+    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_MODULE_NAME',
+    'FRIT_PLUGIN_VERSION',
     'ApplyFailed',
     'apply_autopatches',
     'autopatch_candidates',

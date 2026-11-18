@@ -101,6 +101,7 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
 #: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
 _BUILTIN_PLUGINS: Final = {
     'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
+    'frit.core.file.patch': ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
 }
 
 

@@ -3,7 +3,7 @@
 
 '''Tests for frit.core.file.patch'''
 
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Any, Final, cast
 
 lazy import gzip
 
@@ -24,6 +24,8 @@ lazy from frit.core.file.patch.rup import RUPPatch
 lazy from frit.core.file.patch.ups import UPSPatch
 lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
 lazy from frit.core.file.patch.xdelta1 import XDelta1Patch
+lazy from frit.core.plugin import FritPluginModule
+lazy from frit.core.types.format import LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -207,3 +209,21 @@ def test_candidates_skip_container_formats(tmp_path: Path) -> None:
     assert get_autopatches(rom) == (tmp_path / 'game.ips',)
     assert get_autopatches(rom, skip_container_formats=('gzip',)) == (tmp_path / 'game.sfc.ips',)
     assert autopatch_candidates(rom, skip_container_formats=('gz',)) == (((tmp_path / 'game.sfc.ips', IPSPatch),),)
+
+
+def test_autopatch_unregistered_formats(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Files of patch formats that are not registered, such as those of disabled plugins, MUST be treated as if they did not exist.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(BPSPatch)
+    monkeypatch.setattr(export_module, 'REGISTRY', registry)
+    rom = tmp_path / 'test.base'
+    rom.touch()
+    for name in ('test.ips', 'test.bps', 'test.ips1'):
+        (tmp_path / name).touch()
+
+    assert autopatch_candidates(rom) == (((tmp_path / 'test.bps', BPSPatch),),)
+
+
+def test_plugin_module() -> None:
+    '''The package MUST be the plugin module providing the built-in patch formats.'''
+    assert isinstance(export_module, FritPluginModule)

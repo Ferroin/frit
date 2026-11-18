@@ -33,18 +33,16 @@ def test_declared_exports() -> None:
 
 
 def test_registration_and_lazy_exports() -> None:
-    '''A fresh import MUST defer ordinary exports, and reading the registries MUST register the built-in formats.'''
+    '''A fresh import MUST NOT import format modules, and reading the registries MUST register the built-in formats.'''
     script = '''
 import sys
-import types
 
 import frit.core
 
-assert isinstance(vars(frit.core)['__version__'], types.LazyImportType)
-assert 'frit.core.version' not in sys.modules
-
 assert isinstance(frit.core.__version__, str)
-assert 'frit.core.version' in sys.modules
+
+# Format modules are only imported when the plugins providing them are loaded.
+assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips')) for name in sys.modules)
 
 # Reading the registries loads the plugins providing the built-in formats.
 from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY

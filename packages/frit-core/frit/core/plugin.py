@@ -668,6 +668,7 @@ def discover_plugin_modules() -> tuple[str, ...]:
 #: The plugin modules providing the built-in formats of frit.core, in the order they are loaded.
 BUILTIN_MODULES: Final = (
     'frit.core.file.container',
+    'frit.core.file.patch',
 )
 
 PLUGIN_MANAGER: Final = PluginManager()
