@@ -194,13 +194,13 @@ class _LFG:
         return bytes(out[:size])
 
 
-def _unpack_rvz(data: bytes, expected_size: int) -> bytes:
-    '''Unpack an RVZ-packed data stream.'''
+def _unpack_rvz(data: bytes) -> bytes:
+    '''Decode RVZ-packed data, consuming all of `data`.'''
     out = bytearray()
     offset = 0
     total = len(data)
 
-    while offset < total and len(out) < expected_size:
+    while offset < total:
         if offset + 4 > total:
             raise RVZError('Truncated RVZ packed chunk header')
 
@@ -224,7 +224,15 @@ def _unpack_rvz(data: bytes, expected_size: int) -> bytes:
             out.extend(data[offset:offset + size])
             offset += size
 
-    return bytes(out[:expected_size])
+    return bytes(out)
+
+
+def _unpack_group(data: bytes, packed_size: int, description: str) -> bytes:
+    '''Decode the RVZ-packed data of a group, which `packed_size` (the group's `rvz_packed_size`) gives the size of.'''
+    if len(data) != packed_size:
+        raise RVZError(f'{description} holds {len(data)} bytes of packed data instead of {packed_size}')
+
+    return _unpack_rvz(data)
 
 
 def _decode_lzma1_filter(compr_data: bytes) -> dict[str, int]:
@@ -655,7 +663,7 @@ class RVZFile:
             raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
 
         if grp.rvz_packed_size:
-            raw = _unpack_rvz(raw, grp.rvz_packed_size)
+            raw = _unpack_group(raw, grp.rvz_packed_size, f'RVZ group {group_index}')
 
         if len(raw) != expected_size:
             raise RVZError(f'RVZ group {group_index} holds {len(raw)} bytes of data instead of {expected_size}')
@@ -706,7 +714,7 @@ class RVZFile:
         payload = raw[aligned_exc_bytes:]
 
         if grp.rvz_packed_size:
-            payload = _unpack_rvz(payload, grp.rvz_packed_size)
+            payload = _unpack_group(payload, grp.rvz_packed_size, f'RVZ partition group {grp_idx}')
 
         if len(payload) != n_sectors * WII_SECTOR_DATA_SIZE:
             raise RVZError(
