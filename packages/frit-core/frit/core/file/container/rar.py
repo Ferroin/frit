@@ -28,6 +28,7 @@ try:
     from pathlib import Path
 
     from ..node import Archive
+    from ..sequential import SpooledSequentialFile
 
     class RAR(
         Archive,
@@ -53,7 +54,9 @@ try:
             return cast(list[str], self.__rar_ref.namelist())
 
         def open_member(self: Self, member: str) -> ROBinaryFile:
-            return cast('ROBinaryFile', self.__rar_ref.open(member, mode='r'))
+            # Member streams decompress again from the start to seek backwards, so they are wrapped to only be read sequentially.
+            stream = cast('ROBinaryFile', self.__rar_ref.open(member, mode='r'))
+            return SpooledSequentialFile(stream, cast(int, self.__rar_ref.getinfo(member).file_size))
 
         @classmethod
         def _structure_match(cls: type[RAR], path: Path) -> bool:

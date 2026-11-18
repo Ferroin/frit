@@ -57,7 +57,10 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     path.write_bytes(b'')
     backend = Mock()
     backend.namelist.return_value = ['member']
-    backend.open.return_value = BytesIO(b'contents')
+    stream = BytesIO(b'contents')
+    stream.name = 'member'
+    backend.open.return_value = stream
+    backend.getinfo.return_value = Mock(file_size=8)
     constructor = Mock(return_value=backend)
     detect = Mock(return_value=True)
     monkeypatch.setattr(rarfile, 'RarFile', constructor)
@@ -68,5 +71,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     with archive.open_member('member') as member:
         assert member.read() == b'contents'
     backend.open.assert_called_once_with('member', mode='r')
+    backend.getinfo.assert_called_once_with('member')
+    assert stream.closed
     assert archive.check_structure(path)
     detect.assert_called_once_with(path)

@@ -25,6 +25,7 @@ lazy import zipfile
 from ..node import CreateFlag, WritableArchive
 
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
+lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -81,9 +82,12 @@ class Zip(
 
     def open_member(self: Self, member: str) -> ROBinaryFile:
         # Member streams keep their own reference to the archive file,
-        # so they remain usable after the ZipFile itself is closed.
+        # so they remain usable after the ZipFile itself is closed. They
+        # decompress again from the start to seek backwards, so they are
+        # wrapped to only be read sequentially.
         with self._handle() as handle:
-            return cast(zipfile.ZipFile, handle).open(member, mode='r')
+            archive = cast(zipfile.ZipFile, handle)
+            return SpooledSequentialFile(archive.open(member, mode='r'), archive.getinfo(member).file_size)
 
     @classmethod
     def check_flags(cls: type[Zip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:
