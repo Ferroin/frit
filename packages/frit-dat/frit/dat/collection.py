@@ -18,6 +18,8 @@ lazy from frit.core.types.exceptions import FRITException
 
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 
+lazy from .diskcache import source_file
+lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
 lazy from .registry import DATABASE_REGISTRY
 
@@ -46,6 +48,17 @@ class ScanError(ObjectInfo):
             'path': self.path,
             'error': str(self.error),
         }
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CachePopulateResult:
+    '''The result of pre-populating a DAT disk cache.'''
+    added: int
+    updated: int
+    evicted: int
+    broken: int
+    missing: int
+    errors: tuple[ScanError, ...]
 
 
 class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
@@ -109,31 +122,22 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         errors: list[ScanError] = []
         entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
 
-        for file in _files(path, recursive):
+        for target, fmt in _iter_detected(path, recursive, skip_container_formats, detect):
             try:
-                found = _detect(file, skip_container_formats, detect)
+                if disk_cache is None:
+                    database = fmt(target, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
+                else:
+                    database = disk_cache.load(
+                        target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
+                    )
+
+                databases.append(database)
             except (FRITException, OSError, ValueError) as exc:
-                _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
-                continue
+                if strict:
+                    raise
 
-            for member, fmt in found:
-                target = file / member if member else file
-
-                try:
-                    if disk_cache is None:
-                        database = fmt(target, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
-                    else:
-                        database = disk_cache.load(
-                            target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
-                        )
-
-                    databases.append(database)
-                except (FRITException, OSError, ValueError) as exc:
-                    if strict:
-                        raise
-
-                    _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
-                    errors.append(ScanError(path=target, error=exc))
+                _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
+                errors.append(ScanError(path=target, error=exc))
 
         if disk_cache is not None:
             try:
@@ -213,7 +217,101 @@ def _files(path: Path, recursive: bool) -> Iterator[Path]:
             yield child
 
 
+def _iter_detected(
+    path: Path,
+    recursive: bool,
+    skip_container_formats: Collection[str],
+    detect: Mapping[str, Any],
+) -> Iterator[tuple[Path, type[FileDatabase]]]:
+    '''Yield `(target, format)` pairs for every detected ROM database under `path`.'''
+    for file in _files(path, recursive):
+        try:
+            found = _detect(file, skip_container_formats, detect)
+        except (FRITException, OSError, ValueError) as exc:
+            _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
+            continue
+
+        for member, fmt in found:
+            yield (file / member if member else file, fmt)
+
+
+def populate_cache(
+    path: Path,
+    disk_cache: DiskCache,
+    /, *,
+    recursive: bool = True,
+    formats: Sequence[str] = (),
+    skip_formats: Collection[str] = (),
+    skip_container_formats: Collection[str] = (),
+    ignore_extensions: bool = False,
+    strict: bool = False,
+    force: bool = False,
+    mem_entries: int | None = None,
+) -> CachePopulateResult:
+    '''Pre-populate `disk_cache` with all recognized ROM databases under `path`.
+
+       Already up-to-date cache entries are skipped unless `force` is True.
+       Databases in the frit DAT cache format or not on the filesystem are
+       skipped. Files that are detected as a database but cannot be loaded
+       are recorded in `errors`, or cause the exception to be raised if
+       `strict` is True.'''
+    if disk_cache.max_entries == 0:
+        raise ValueError('The DAT disk cache is limited to 0 entries')
+
+    detect: dict[str, Any] = {
+        'formats': formats,
+        'skip_formats': skip_formats,
+        'skip_container_formats': skip_container_formats,
+        'ignore_extensions': ignore_extensions,
+    }
+    added = 0
+    updated = 0
+    evicted = 0
+    broken = 0
+    missing = 0
+    errors: list[ScanError] = []
+
+    for target, fmt in _iter_detected(path, recursive, skip_container_formats, detect):
+        if issubclass(fmt, DATCache) or source_file(target) is None:
+            continue
+
+        if not force and disk_cache.is_cached(target, fmt.META.id):
+            continue
+
+        try:
+            database = fmt(target, skip_container_formats=skip_container_formats, mem_entries=mem_entries)
+        except (FRITException, OSError, ValueError) as exc:
+            if strict:
+                raise
+
+            _LOGGER.warning(f'Could not cache {target} as a {fmt.META.name}: {exc}')
+            errors.append(ScanError(path=target, error=exc))
+            continue
+
+        result = disk_cache.put(database)
+
+        if result.updated:
+            updated += 1
+        else:
+            added += 1
+
+        evicted += result.prune.evicted
+        broken += result.prune.broken
+        missing += result.prune.missing
+
+    return CachePopulateResult(
+        added=added,
+        updated=updated,
+        evicted=evicted,
+        broken=broken,
+        missing=missing,
+        errors=tuple(errors),
+    )
+
+
 __all__: Final = (
+    'CachePopulateResult',
     'DatabaseCollection',
     'ScanError',
+    'populate_cache',
 )

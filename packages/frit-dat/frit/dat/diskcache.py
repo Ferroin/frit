@@ -86,6 +86,17 @@ class PruneResult:
     '''The number of databases removed from a disk cache, and the total apparent size of the files removed in bytes.'''
     removed: int
     freed: int
+    missing: int = 0
+    broken: int = 0
+    evicted: int = 0
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class StoreResult:
+    '''The result of storing a database in a disk cache.'''
+    header: Path
+    updated: bool
+    prune: PruneResult
 
 
 def source_file(path: Path) -> Path | None:
@@ -228,11 +239,27 @@ class DiskCache:
         result = self.__remove(entries, missing | broken)
 
         excess = len(entries) + required - self.__max_entries
+        evicted = 0
 
         if excess > 0:
             oldest = sorted(range(len(entries)), key=lambda n: entries[n]['read'])[:excess]
             extra = self.__remove(entries, oldest)
-            result = PruneResult(removed=result.removed + extra.removed, freed=result.freed + extra.freed)
+            evicted = extra.removed
+            result = PruneResult(
+                removed=result.removed + extra.removed,
+                freed=result.freed + extra.freed,
+                missing=len(missing),
+                broken=len(broken),
+                evicted=evicted,
+            )
+        else:
+            result = PruneResult(
+                removed=result.removed,
+                freed=result.freed,
+                missing=len(missing),
+                broken=len(broken),
+                evicted=0,
+            )
 
         return result
 
@@ -266,6 +293,25 @@ class DiskCache:
     def __key(path: Path, fmt: str) -> tuple[str, str]:
         return (str(path.absolute()), fmt)
 
+    def is_cached(self: Self, path: Path, fmt: str, /) -> bool:
+        '''Return True if a valid, up-to-date cache entry exists for `path` as `fmt`.'''
+        source = source_file(path)
+
+        if source is None or not self.__directory.exists():
+            return False
+
+        key = self.__key(path, fmt)
+
+        with self.__locked() as entries:
+            for entry in entries:
+                if (entry['path'], entry['format']) != key:
+                    continue
+
+                directory = self.__directory / entry['dir']
+                return source.stat().st_mtime <= entry['modified'] and _complete(directory)
+
+        return False
+
     def lookup(self: Self, path: Path, fmt: str, /) -> Path | None:
         '''Return the header of the cache of the database loaded from `path` as the format with ID `fmt`, or None if there is none.
 
@@ -296,12 +342,7 @@ class DiskCache:
 
         return None
 
-    def store(self: Self, database: FileDatabase, /) -> Path:
-        '''Write a cache of a database loaded from a file, replacing any existing entry for it, and return the header of the cache.
-
-           Space is freed first as described for prune(). Every entry of
-           the database is read. Raises ValueError if the database cannot be
-           cached.'''
+    def __store(self: Self, database: FileDatabase) -> StoreResult:
         path = database.path
 
         if source_file(path) is None:
@@ -322,11 +363,28 @@ class DiskCache:
             raise
 
         with self.__locked() as entries:
-            self.__remove(entries, [n for n, e in enumerate(entries) if (e['path'], e['format']) == key])
-            self.__prune(entries, 1)
+            existing = [n for n, e in enumerate(entries) if (e['path'], e['format']) == key]
+            self.__remove(entries, existing)
+            prune = self.__prune(entries, 1)
             entries.append({'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started})
 
-        return header
+        return StoreResult(header=header, updated=bool(existing), prune=prune)
+
+    def put(self: Self, database: FileDatabase, /) -> StoreResult:
+        '''Write a cache of a database loaded from a file, replacing any existing entry for it, and return the store result.
+
+           Space is freed first as described for prune(). Every entry of
+           the database is read. Raises ValueError if the database cannot be
+           cached.'''
+        return self.__store(database)
+
+    def store(self: Self, database: FileDatabase, /) -> Path:
+        '''Write a cache of a database loaded from a file, replacing any existing entry for it, and return the header of the cache.
+
+           Space is freed first as described for prune(). Every entry of
+           the database is read. Raises ValueError if the database cannot be
+           cached.'''
+        return self.__store(database).header
 
     def flush(self: Self) -> None:
         '''Write the times of use recorded by lookup() to the index.'''
@@ -397,5 +455,6 @@ __all__: Final = (
     'CacheStats',
     'DiskCache',
     'PruneResult',
+    'StoreResult',
     'source_file',
 )

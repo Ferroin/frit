@@ -8,6 +8,7 @@ import json
 from typing import TYPE_CHECKING, cast
 
 lazy import os
+lazy import time
 
 lazy from zipfile import ZipFile
 
@@ -364,3 +365,36 @@ def test_flush_skips_stale_reads(test_format: type[FileDatabase], tmp_path: Path
     cache.flush()
 
     assert [e['read'] for e in _index(tmp_path / 'cache')] == [1e12, entries[1]['read']]
+
+
+def test_is_cached_and_put(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''is_cached() and put() MUST report freshness, updates, and prune breakdown accurately.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=2)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    dat_b = _write(tmp_path / 'b.testdb', 'B', 'Game B')
+    dat_c = _write(tmp_path / 'c.testdb', 'C', 'Game C')
+
+    assert cache.is_cached(dat_a, 'frit-test-db') is False
+    assert not cache_dir.exists()
+    assert cache.is_cached(tmp_path / 'nonexistent.testdb', 'frit-test-db') is False
+
+    res_a = cache.put(test_format(dat_a))
+    assert res_a.updated is False
+    assert res_a.prune == PruneResult(removed=0, freed=0, missing=0, broken=0, evicted=0)
+    assert cache.is_cached(dat_a, 'frit-test-db') is True
+    assert cache.is_cached(dat_b, 'frit-test-db') is False
+
+    res_a_upd = cache.put(test_format(dat_a))
+    assert res_a_upd.updated is True
+    assert res_a_upd.prune.evicted == 0
+
+    os.utime(dat_a, (time.time() + 10, time.time() + 10))
+    assert cache.is_cached(dat_a, 'frit-test-db') is False
+
+    cache.put(test_format(dat_b))
+    res_c = cache.put(test_format(dat_c))
+    assert res_c.updated is False
+    assert res_c.prune.evicted == 1
+    assert res_c.prune.broken == 0
+    assert res_c.prune.missing == 0

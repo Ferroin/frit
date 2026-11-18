@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING, cast
 
 lazy import gzip
+lazy import json
 
 lazy from zipfile import ZipFile
 
@@ -14,7 +15,9 @@ lazy import pytest
 from frit.dat import collection
 
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.collection import DatabaseCollection, ScanError
+lazy from frit.dat.collection import DatabaseCollection, ScanError, populate_cache
+lazy from frit.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.dat.formats.frit_cache import HEADER, write_cache
 lazy from frit.dat.match import MatchKind, MatchSubject
 
 if TYPE_CHECKING:
@@ -124,3 +127,77 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
         ('A', MatchKind.NAME),
         ('C', MatchKind.NAME),
     ]
+
+
+def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''populate_cache() MUST add, skip, update, force-update, evict, and report broken/missing entries.'''
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    dat_a = dats / 'a.testdb'
+    dat_b = dats / 'b.testdb'
+    dat_a.write_bytes(_db('A', 'entry|Game A|||', 'item|a.bin|1|crc32=00000001|||'))
+    dat_b.write_bytes(_db('B', 'entry|Game B|||', 'item|b.bin|1|crc32=00000002|||'))
+
+    # A frit DAT cache directory under `dats` should be skipped, not cached into `cache`.
+    write_cache(test_format(dat_a), dats / 'cached')
+
+    cache = DiskCache(tmp_path / 'cache', max_entries=2)
+    first = populate_cache(dats, cache)
+    assert first.added == 2
+    assert first.updated == 0
+    assert first.evicted == 0
+    assert first.broken == 0
+    assert first.missing == 0
+    assert first.errors == ()
+
+    # Re-running without changes skips up-to-date entries.
+    second = populate_cache(dats, cache)
+    assert second.added == 0
+    assert second.updated == 0
+    assert second.evicted == 0
+
+    # With force=True, up-to-date entries are re-parsed and updated.
+    forced = populate_cache(dats, cache, force=True)
+    assert forced.added == 0
+    assert forced.updated == 2
+    assert forced.evicted == 0
+
+    # Adding a third DAT with max_entries=2 evicts 1 LRU entry.
+    dat_c = tmp_path / 'c.testdb'
+    dat_c.write_bytes(_db('C', 'entry|Game C|||', 'item|c.bin|1|crc32=00000003|||'))
+    evicted = populate_cache(dat_c, cache)
+    assert evicted.added == 1
+    assert evicted.evicted == 1
+
+    # Broken and missing entries are counted separately from evicted.
+    dat_b.unlink()
+    index = json.loads((tmp_path / 'cache' / INDEX_FILE).read_text())
+    c_dir = next(e['dir'] for e in index['entries'] if e['path'] == str(dat_c.absolute()))
+    (tmp_path / 'cache' / c_dir / HEADER).unlink()
+    dat_d = tmp_path / 'd.testdb'
+    dat_d.write_bytes(_db('D', 'entry|Game D|||', 'item|d.bin|1|crc32=00000004|||'))
+    cleanup = populate_cache(dat_d, cache)
+    assert cleanup.added == 1
+    assert cleanup.missing == 1
+    assert cleanup.broken == 1
+    assert cleanup.evicted == 0
+
+
+def test_populate_cache_errors_and_zero_limit(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''populate_cache() MUST handle load errors according to strict and reject max_entries=0.'''
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    bad = dats / 'bad.testdb'
+    bad.write_bytes(b'FRITTESTDB\nname=\xff\n')
+
+    with pytest.raises(ValueError, match='limited to 0 entries'):
+        populate_cache(dats, DiskCache(tmp_path / 'zero', max_entries=0))
+
+    cache = DiskCache(tmp_path / 'cache')
+    non_strict = populate_cache(dats, cache, strict=False)
+    assert non_strict.added == 0
+    assert len(non_strict.errors) == 1
+    assert non_strict.errors[0].path == bad
+
+    with pytest.raises(UnicodeDecodeError):
+        populate_cache(dats, cache, strict=True)
