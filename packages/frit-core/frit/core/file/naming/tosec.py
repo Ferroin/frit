@@ -16,9 +16,8 @@ import re
 
 lazy from typing import Final, Self, cast
 
-import pycountry
-
 from ._base import NameInfo, NameInfoValue
+from ._iso import COUNTRIES, HISTORIC_COUNTRIES, LANGUAGES
 
 TOSEC_VIDEO_TAGS: Final = (
     'CGA',
@@ -94,14 +93,8 @@ TOSEC_SYSTEM_TAGS: Final = (
     'VS DualSystem',
     'VS UniSystem',
 )
-TOSEC_COUNTRY_TAGS: Final = frozenset({
-    x.alpha_2 for x in pycountry.countries
-} | {
-    x.alpha_2 for x in pycountry.historic_countries
-} | {
-    'EU',
-})
-TOSEC_LANGUAGE_TAGS: Final = tuple(x.alpha_2 for x in pycountry.languages if hasattr(x, 'alpha_2'))
+TOSEC_COUNTRY_TAGS: Final = frozenset({*COUNTRIES, *HISTORIC_COUNTRIES, 'EU'})
+TOSEC_LANGUAGE_TAGS: Final = LANGUAGES
 TOSEC_COPYRIGHT_TAGS: Final = frozendict({
     'CW': 'Cardware',
     'CW-R': 'Cardware, Registered',

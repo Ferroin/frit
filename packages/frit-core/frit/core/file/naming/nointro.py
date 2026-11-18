@@ -22,9 +22,8 @@ import re
 
 lazy from typing import Final, Self, cast
 
-import pycountry
-
 from ._base import NameInfo, NameInfoValue
+from ._iso import LANGUAGES
 
 NO_INTRO_REGION_TAGS: Final = (
     'World',
@@ -49,7 +48,7 @@ NO_INTRO_REGION_TAGS: Final = (
 _NON_WORLD_REGIONS: Final = '|'.join(tuple(filter(lambda x: (x != 'World'), NO_INTRO_REGION_TAGS)))
 REGION_REGEX: Final = f'(?: \\((?P<region>World|(?:{_NON_WORLD_REGIONS})(?:, (?:{_NON_WORLD_REGIONS}))*)\\))'
 
-NO_INTRO_LANGUAGE_TAGS: Final = tuple(x.alpha_2.capitalize() for x in pycountry.languages if hasattr(x, 'alpha_2'))
+NO_INTRO_LANGUAGE_TAGS: Final = tuple(x.capitalize() for x in LANGUAGES)
 _LANG_TAGS: Final = '|'.join(NO_INTRO_LANGUAGE_TAGS)
 LANG_REGEX: Final = f'(?: \\((?P<language>(?:{_LANG_TAGS})(?:,(?:{_LANG_TAGS}))*)\\))?'
 
