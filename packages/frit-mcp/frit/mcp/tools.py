@@ -40,7 +40,8 @@ if TYPE_CHECKING:
 type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]
 
 
-#: Number of Base64 characters decoded at once by _decode_chunks(), which MUST be a multiple of four.
+#: Number of Base64 characters decoded at once by _decode_chunks() and hashed at once by _text_digest(), which MUST be a multiple
+#: of four.
 DECODE_CHUNK_SIZE: Final = 4 << 20
 #: Number of submitted files kept by each _SubmissionStore.
 SUBMISSION_CACHE_SIZE: Final = 4
@@ -60,6 +61,21 @@ def _decode_chunks(data: str) -> Iterator[bytes]:
             yield base64.b64decode(chunk, validate=True)
         except Exception as e:
             raise ToolError(f'Invalid base64-encoded file data: {e}') from e
+
+
+def _text_digest(data: str) -> bytes:
+    '''Return the SHA-256 digest of the ASCII text of Base64 `data`, encoding it in chunks.
+
+       Text that is not ASCII is rejected, as it cannot be valid Base64.'''
+    digest = hashlib.sha256()
+
+    for start in range(0, len(data), DECODE_CHUNK_SIZE):
+        try:
+            digest.update(data[start:start + DECODE_CHUNK_SIZE].encode('ascii'))
+        except UnicodeEncodeError as e:
+            raise ToolError(f'Invalid base64-encoded file data: {e}') from e
+
+    return digest.digest()
 
 
 def _safe_filename(filename: str) -> str:
@@ -96,8 +112,11 @@ class _Submission:
 class _SubmissionStore:
     '''Temporary files for submitted data, reused for identical submissions.
 
-       Files are identified by the SHA-256 digest of their contents and
-       their sanitized filename. Up to SUBMISSION_CACHE_SIZE files are
+       Files are identified by the SHA-256 digest of their Base64-encoded
+       contents and their sanitized filename, so that finding a stored
+       file does not require decoding the data. Identical contents that
+       are encoded differently are stored separately, which is harmless.
+       Up to SUBMISSION_CACHE_SIZE files are
        kept after the calls using them return, so later calls with the
        same file get the same path, and with it the caches of frit.core
        that are keyed on paths, such as that of open_file(). The files
@@ -160,15 +179,10 @@ class _SubmissionStore:
     def submission(self: Self, data: str, filename: str) -> Generator[_Submission, None, None]:
         '''Provide the stored submission of the Base64 `data`, named after `filename`.
 
-           The data is decoded in chunks, once to identify it and, if it
-           is not already stored, again to write it.'''
+           The data is identified without decoding it, and is decoded in
+           chunks while writing it if it is not already stored.'''
         name = _safe_filename(filename)
-        digest = hashlib.sha256()
-
-        for chunk in _decode_chunks(data):
-            digest.update(chunk)
-
-        key = (digest.digest(), name)
+        key = (_text_digest(data), name)
         entry = self.__lookup(key)
 
         if entry is None:

@@ -24,7 +24,7 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from frit.config import Config
 lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 lazy from frit.mcp import tools as tools_module
-lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, create_tools
+lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -69,6 +69,39 @@ def test_decode_chunks(monkeypatch: pytest.MonkeyPatch, chunk_size: int) -> None
             base64.b64decode(invalid, validate=True)
         with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
             b''.join(_decode_chunks(invalid))
+
+
+@pytest.mark.parametrize('chunk_size', (4, 8, 4 << 20))
+def test_text_digest(monkeypatch: pytest.MonkeyPatch, chunk_size: int) -> None:
+    '''_text_digest MUST hash the text of the data in chunks, and reject text that is not ASCII.'''
+    monkeypatch.setattr(tools_module, 'DECODE_CHUNK_SIZE', chunk_size)
+    text = base64.b64encode(b'hello world').decode('ascii')
+    assert _text_digest(text) == hashlib.sha256(text.encode('ascii')).digest()
+    assert _text_digest('') == hashlib.sha256(b'').digest()
+
+    with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
+        _text_digest('QUJD' * 3 + 'é')
+
+
+def test_submission_store_decodes_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A submission MUST only be decoded to store it, not to find it again.'''
+    store = _SubmissionStore()
+    decoded: list[str] = []
+    real = tools_module._decode_chunks
+
+    def chunks(data: str) -> Iterator[bytes]:
+        decoded.append(data)
+        return real(data)
+
+    monkeypatch.setattr(tools_module, '_decode_chunks', chunks)
+
+    with store.file(_b64(b'one'), 'a.bin') as first, store.file(_b64(b'one'), 'a.bin') as again:
+        assert first == again
+
+    assert decoded == [_b64(b'one')]
+
+    with pytest.raises(ToolError, match='Invalid base64-encoded file data'), store.file('QQ==QUJD', 'a.bin'):
+        pass
 
 
 def _b64(data: bytes) -> str:
@@ -138,7 +171,7 @@ def test_submission_store_write_error(monkeypatch: pytest.MonkeyPatch, created: 
         nonlocal calls
         calls += 1
         yield b'x'
-        if calls == 2:
+        if calls == 1:
             raise OSError('disk full')
 
     monkeypatch.setattr(tools_module, '_decode_chunks', chunks)
