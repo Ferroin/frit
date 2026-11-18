@@ -486,6 +486,38 @@ def test_rvz_exception_list_padding_for_uncompressed_group() -> None:
     assert rvz.read_decrypted_partition_group(0, 1, 0)[0] == sector
 
 
+def _decrypt_sector_header(key: bytes, sector: bytes) -> bytes:
+    decryptor = Cipher(algorithms.AES(key), modes.CBC(bytes(16))).decryptor()
+    return decryptor.update(sector[:WII_SECTOR_HEADER_SIZE]) + decryptor.finalize()
+
+
+def _sha1(data: bytes) -> bytes:
+    return hashlib.sha1(data, usedforsecurity=False).digest()
+
+
+def test_rvz_hashes_short_group_as_zero_padded() -> None:
+    from frit.core.rom.rvz import _reconstruct_wii_sectors
+
+    # Hash layout per https://wiibrew.org/wiki/Wii_disc: H0 (31 hashes of 0x400-byte blocks) at 0x000, H1 (8 hashes of the
+    # H0 tables of a subgroup's sectors) at 0x280, and H2 (8 hashes of the H1 tables of a group's subgroups) at 0x340.
+    key = bytes(range(16))
+    sectors = [bytes([i + 1]) * WII_SECTOR_DATA_SIZE for i in range(9)]
+    enc = _reconstruct_wii_sectors(key, b''.join(sectors), [], len(sectors))
+    assert len(enc) == 9 * WII_SECTOR_SIZE
+
+    # The missing 55 sectors of the 64-sector group are hashed as if their data were zeroes.
+    data = sectors + [bytes(WII_SECTOR_DATA_SIZE)] * (64 - len(sectors))
+    h0 = [b''.join(_sha1(sec[i:i + 0x400]) for i in range(0, WII_SECTOR_DATA_SIZE, 0x400)) for sec in data]
+    h1 = [b''.join(_sha1(h) for h in h0[i:i + 8]) for i in range(0, 64, 8)]
+    h2 = b''.join(_sha1(h) for h in h1)
+
+    for sec in range(9):
+        header = _decrypt_sector_header(key, enc[sec * WII_SECTOR_SIZE:])
+        assert header[0x000:0x26C] == h0[sec]
+        assert header[0x280:0x320] == h1[sec // 8]
+        assert header[0x340:0x3E0] == h2
+
+
 def test_rvz_cache_eviction() -> None:
     # Write 10 raw regions of 1 chunk each so cache eviction (>8 entries) triggers
     regions = [(0x80 + i * RVZ_MIN_CHUNK_SIZE, bytes([i]) * RVZ_MIN_CHUNK_SIZE, False, False) for i in range(10)]

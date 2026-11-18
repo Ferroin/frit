@@ -363,11 +363,17 @@ def _reconstruct_wii_sectors(
     exceptions: Sequence[tuple[int, bytes]],
     n_sectors: int,
 ) -> bytes:
-    '''Reconstruct encrypted 0x8000-byte Wii sectors from decrypted RVZ sector payloads.'''
+    '''Reconstruct encrypted 0x8000-byte Wii sectors from decrypted RVZ sector payloads.
+
+       Hashes are calculated for a full group of WII_GROUP_SECTORS
+       sectors, with the data of any sectors past `n_sectors` treated as
+       zeroes, as described in Dolphin's WIA/RVZ documentation.'''
     expected_len = n_sectors * WII_SECTOR_DATA_SIZE
 
     if len(decrypted_data) < expected_len:
         decrypted_data = decrypted_data + bytes(expected_len - len(decrypted_data))
+
+    zero_h0 = hashlib.sha1(bytes(WII_SUBBLOCK_SIZE), usedforsecurity=False).digest() * WII_H0_COUNT
 
     exc_by_sector: dict[int, list[tuple[int, bytes]]] = {}
 
@@ -389,23 +395,12 @@ def _reconstruct_wii_sectors(
 
         h0_list.append(bytes(h0))
 
-    h1_list: list[bytes] = []
-
-    for subgrp in range((n_sectors + WII_H1_COUNT - 1) // WII_H1_COUNT):
-        h1 = bytearray(WII_H1_COUNT * 20)
-
-        for i in range(WII_H1_COUNT):
-            sec = subgrp * WII_H1_COUNT + i
-
-            if sec < n_sectors:
-                h1[i * 20:(i + 1) * 20] = hashlib.sha1(h0_list[sec], usedforsecurity=False).digest()
-
-        h1_list.append(bytes(h1))
-
-    h2 = bytearray(WII_H2_COUNT * 20)
-
-    for i in range(min(WII_H2_COUNT, len(h1_list))):
-        h2[i * 20:(i + 1) * 20] = hashlib.sha1(h1_list[i], usedforsecurity=False).digest()
+    h0_list.extend([zero_h0] * (WII_GROUP_SECTORS - n_sectors))
+    h1_list = [
+        b''.join(hashlib.sha1(h0, usedforsecurity=False).digest() for h0 in h0_list[subgrp * WII_H1_COUNT:(subgrp + 1) * WII_H1_COUNT])
+        for subgrp in range(WII_H2_COUNT)
+    ]
+    h2 = b''.join(hashlib.sha1(h1, usedforsecurity=False).digest() for h1 in h1_list)
 
     out = bytearray(n_sectors * WII_SECTOR_SIZE)
     zero_iv = bytes(16)
