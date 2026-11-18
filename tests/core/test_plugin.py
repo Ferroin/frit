@@ -94,6 +94,10 @@ class _KindPlugin(FritPlugin[_KindConfig], name='Kind Plugin', config=_KindConfi
     def plugin_provides_dat_formats(self: Self) -> bool:
         return PluginKind.DAT in self.kinds
 
+    @property
+    def plugin_provides_naming_formats(self: Self) -> bool:
+        return PluginKind.NAMING in self.kinds
+
     def plugin_load(self: Self) -> None:
         assert not self.loaded
         self.loaded = True
@@ -292,6 +296,7 @@ def test_default_provides() -> None:
     assert not plugin.plugin_provides_patch_formats
     assert not plugin.plugin_provides_container_formats
     assert not plugin.plugin_provides_dat_formats
+    assert not plugin.plugin_provides_naming_formats
 
 
 class _AbstractBase(FritPlugin):

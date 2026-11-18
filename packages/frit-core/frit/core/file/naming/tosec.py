@@ -191,3 +191,6 @@ class TOSECInfo(
                     ret[name] = parts[1]
 
         return ret
+
+
+FORMATS: Final = (TOSECInfo,)

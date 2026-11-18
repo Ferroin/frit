@@ -93,3 +93,6 @@ class NoIntroInfo(
             ret['development_status'] = 'Production'
 
         return ret
+
+
+FORMATS: Final = (NoIntroInfo,)

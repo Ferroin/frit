@@ -19,6 +19,7 @@ lazy import sys
 
 import pytest
 
+lazy import frit.core.file.naming as naming
 lazy import frit.core.formats.nintendo.nes as nes
 lazy import frit.dat.formats as dat_formats
 
@@ -172,6 +173,7 @@ _BUILTIN_PLUGINS: Final = {
         'watara_supervision',
         'welback_megaduck',
     ),
+    'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
     'frit.dat.formats': ('clrmamepro', 'logiqx', 'ra_json', 'libretro_rdb'),
 }
 
@@ -263,7 +265,20 @@ def test_builtin_modules_reload() -> None:
         PLUGIN_MANAGER.reload_plugin_module(modname)
 
     snapshot = json.loads(_SNAPSHOT.read_text(encoding='utf-8'))
+    assert list(naming.REGISTRY) == snapshot['naming']['formats']
 
     for kind in ('rom', 'patch', 'container', 'dat'):
         registry = _registry(kind)
         assert _snapshot(registry) == _without_unavailable(snapshot[kind], registry)
+
+
+def test_builtin_naming_formats() -> None:
+    '''The naming registry MUST hold every declared built-in parser at its recorded priority.'''
+    expected = json.loads(_SNAPSHOT.read_text(encoding='utf-8'))['naming']
+    registry = naming.REGISTRY
+    assert list(registry) == expected['formats']
+    assert {key: registry[key]._PRIO for key in registry} == expected['priorities']
+    declared = _declared_formats('frit.core.file.naming')
+    assert len(declared) == len({id(x) for x in declared})
+    assert {x.ID for x in declared} == set(registry)
+    assert all(registry[x.ID] is x for x in declared)

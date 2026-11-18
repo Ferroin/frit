@@ -2563,5 +2563,17 @@
     "libretro-rdb"
    ]
   }
+ },
+ "naming": {
+  "formats": [
+   "redump",
+   "no-intro",
+   "tosec"
+  ],
+  "priorities": {
+   "redump": 20,
+   "no-intro": 50,
+   "tosec": 50
+  }
  }
 }

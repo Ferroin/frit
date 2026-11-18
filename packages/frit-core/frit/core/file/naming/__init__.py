@@ -1,22 +1,48 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''File name parsing logic for frit.
+'''Filename parsing and the built-in naming plugin module.
 
-   When `REGISTRY.parse_name()` is called without an explicit format, every registered format is tried and the match with the most parsed
-   fields is used. Formats are tried in ascending priority order, and ties are resolved in favor of the format tried first. Redump has a
-   lower priority value (20) than No-Intro and TOSEC (both the default of 50), so a name that is valid under both the Redump and No-Intro
-   conventions and parses to the same number of fields under each, such as `Legend of No-Intro, The (USA)`, is reported as a Redump name.
-   Callers that know the naming convention in use should pass it explicitly as the `fmt` argument.'''
+   REGISTRY.parse_name() tries parsers in ascending numeric priority order.
+   Among matches at the best priority, the parser with the most parsed fields
+   is selected; remaining ties favor registration order. An explicit fmt selects a parser by ID.
 
-lazy from typing import Final
+   Third-party plugins can use FormatPlugin with PluginKind.NAMING, listing
+   NameInfo subclasses in their parser modules' FORMATS tuples. A parser can
+   supply a regex or override NameInfo._parse_fields(). Defining or importing
+   a parser does not register it; registration belongs in plugin_load().
+   The global registry loads naming plugins lazily when read.'''
 
-from . import nointro, redump, tosec
+from typing import Final
 
-lazy from ._base import _REGISTRY as REGISTRY
+from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ...version import VERSION
+
+lazy from . import nointro, redump, tosec
+lazy from ._base import _REGISTRY as REGISTRY, NameInfo, NameInfoRegistry, NameInfoValue
+
+_MODULES: Final = ('nointro', 'redump', 'tosec')
+
+FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in filename parsers'
+FRIT_PLUGIN_VERSION: Final = VERSION
+FRIT_PLUGINS: Final = frozendict({
+    module: format_plugin(
+        module,
+        module=__name__,
+        name=f'Built-in {module} filename parsers',
+        kind=PluginKind.NAMING,
+        registry=lambda: REGISTRY,
+        modules=(f'{__name__}.{module}',),
+    )
+    for module in _MODULES
+})
 
 __all__: Final = (
     'REGISTRY',
+    'NameInfo',
+    'NameInfoRegistry',
+    'NameInfoValue',
     'nointro',
     'redump',
     'tosec',

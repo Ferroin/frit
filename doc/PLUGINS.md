@@ -1,8 +1,8 @@
 # FRIT plugins
 
-FRIT uses plugins to provide formats: ROM, patch, container, and DAT formats are all provided by plugins, including every format built
-into FRIT. Third-party packages can provide plugins of their own to add formats, and any plugin, built-in or not, can be configured or
-disabled.
+FRIT uses plugins to provide ROM, patch, container, and DAT formats, as well as filename parsers, including the built-in implementations.
+Third-party packages can provide plugins to add formats or filename parsing mechanisms. Any plugin, built-in or not, can be configured
+or disabled.
 
 ## Plugin modules and plugins
 
@@ -21,8 +21,9 @@ Some plugins depend on other plugins, which are loaded before them and cause the
 A plugin may also decide that it is unavailable, for example because an optional dependency is not installed, in which case it is
 skipped.
 
-Formats provided by plugins can be used anywhere format IDs are accepted, and are listed by the format list commands and tools of each
-frontend along with the built-in formats.
+File formats provided by plugins can be used anywhere file format IDs are accepted, and are listed by the format list commands and tools of each
+frontend along with the built-in formats. Filename parsers supply the `filename` information reported for ROMs and are selected
+separately from file formats.
 
 ## Configuring plugins
 
@@ -46,6 +47,7 @@ like any other plugin module.
 | `frit.core.formats` | `frit-core` | ROM | One per platform module, named `<manufacturer>_<module>`; listed below |
 | `frit.core.file.patch` | `frit-core` | Patch | `bps`, `bsdiff`, `ips`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
 | `frit.core.file.container` | `frit-core` | Container | `bzip2`, `gzip`, `rar`, `seven_zip`, `xz`, `zip`, `zstd` |
+| `frit.core.file.naming` | `frit-core` | Filename parsing | `nointro`, `redump`, `tosec` |
 | `frit.dat.formats` | `frit-dat` | DAT | `clrmamepro`, `libretro_rdb`, `logiqx`, `ra_json` |
 
 The `frit.dat.formats` module is only available when `frit-dat` is installed, and its `libretro_rdb` plugin is unavailable unless the
@@ -99,4 +101,7 @@ the `frit.plugins` group, whose values are module names:
 my-plugins = "my_package.frit_plugins"
 ```
 
-The plugin API itself is documented in the docstrings of `frit.core.plugin`.
+The plugin API itself is documented in the docstrings of `frit.core.plugin`. Filename parser classes, their parsing hooks, and their
+registry are documented in `frit.core.file.naming`. Naming plugins use `PluginKind.NAMING`; parser modules list their `NameInfo` subclasses
+in `FORMATS` tuples for use with `FormatPlugin`. Parsers can use a regular expression or implement their own parsing mechanism. Importing
+a parser does not register it; plugins register parsers when loaded, and their registrations are removed on unloading or a failed load.

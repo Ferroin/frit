@@ -79,3 +79,6 @@ class ReDumpInfo(
             ret['language'] = tuple()
 
         return ret
+
+
+FORMATS: Final = (ReDumpInfo,)

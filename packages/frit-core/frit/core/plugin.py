@@ -186,6 +186,11 @@ class FritPlugin[ConfigT = None](ABC):
         '''Indicates whether or not the plugin will register any dat formats when `plugin_load()` is called.'''
         return False
 
+    @property
+    def plugin_provides_naming_formats(self: Self) -> bool:
+        '''Indicates whether the plugin registers filename parsers when loaded.'''
+        return False
+
     @abstractmethod
     def plugin_load(self: Self) -> None:
         '''Perform any required setup of the plugin, such as registering its formats.
@@ -236,7 +241,7 @@ class FormatPluginConfig:
     priorities: Mapping[str, int] = frozendict()
     '''Maps the IDs of formats provided by the plugin to the priorities to register them under.
 
-       Formats that are not listed are registered under the priority they define in `META.priority`.'''
+       Formats that are not listed are registered under the priority they define in `META.priority` (or `_PRIO` for naming parsers).'''
 
     def __post_init__(self: Self) -> None:
         if not isinstance(self.priorities, Mapping):
@@ -275,7 +280,7 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
        Format plugins accept a `priorities` configuration option, mapping
        the IDs of formats provided by the plugin to the priorities to
        register them under instead of the priority each format defines in
-       `META.priority`. Formats are matched by ID only, not by alias. If
+       `META.priority` (or `_PRIO` for naming parsers). Formats are matched by ID only, not by alias. If
        it lists an ID that is not the ID of a format provided by the
        plugin, loading the plugin fails with PluginException. Subclasses
        that do not declare their own configuration use FormatPluginConfig.
@@ -285,7 +290,11 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
 
        Format classes are not registered when they are defined, so only
        formats provided by loaded plugins are registered. `format_plugin()`
-       creates subclasses for plugin modules that provide many plugins.'''
+       creates subclasses for plugin modules that provide many plugins.
+
+       For filename parsers, use PluginKind.NAMING and NameInfoRegistry.
+       Their IDs are read from ID instead of META.id, and their default
+       priorities are read by the registry from _PRIO instead of META.priority.'''
     __slots__ = ()
 
     KIND: ClassVar[PluginKind]
@@ -336,6 +345,10 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
     def plugin_provides_dat_formats(self: Self) -> bool:
         return self.KIND is PluginKind.DAT
 
+    @property
+    def plugin_provides_naming_formats(self: Self) -> bool:
+        return self.KIND is PluginKind.NAMING
+
     def plugin_load(self: Self) -> None:
         cls = type(self)
         registry = cls.REGISTRY()
@@ -346,8 +359,9 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
             for modname in cls.MODULES:
                 for fmt in import_module(modname).FORMATS:
                     if priorities:
-                        unused.discard(fmt.META.id)
-                        registry.register(fmt, owner=self, priority=priorities.get(fmt.META.id))
+                        fmt_id = fmt.ID if cls.KIND is PluginKind.NAMING else fmt.META.id
+                        unused.discard(fmt_id)
+                        registry.register(fmt, owner=self, priority=priorities.get(fmt_id))
                     else:
                         registry.register(fmt, owner=self)
 
@@ -423,6 +437,7 @@ class PluginKind(Enum):
     PATCH = 'patch'
     CONTAINER = 'container'
     DAT = 'dat'
+    NAMING = 'naming'
 
 
 PLUGIN_ENTRY_POINT_GROUP: Final = 'frit.plugins'
@@ -433,6 +448,7 @@ _PROVIDES_PROPERTIES: Final = frozendict({
     PluginKind.PATCH: 'plugin_provides_patch_formats',
     PluginKind.CONTAINER: 'plugin_provides_container_formats',
     PluginKind.DAT: 'plugin_provides_dat_formats',
+    PluginKind.NAMING: 'plugin_provides_naming_formats',
 })
 
 
@@ -1328,6 +1344,7 @@ BUILTIN_MODULES: Final = (
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.formats',
+    'frit.core.file.naming',
 )
 
 PLUGIN_MANAGER: Final = PluginManager()

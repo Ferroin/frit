@@ -3,93 +3,157 @@
 
 '''Base classes for parsed filename information.'''
 
-import logging
-
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 
-lazy import warnings
+lazy from threading import RLock
 
+from ...plugin import PLUGIN_MANAGER, PluginKind
 from ...types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
     import re
 
+    from ...plugin import PluginManager
 
-_LOGGER: Final = logging.getLogger(__name__)
+
 NameInfoValue = str | int | bool | tuple[str, ...]
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Registration:
+    fmt: type[NameInfo]
+    owner: object
+    priority: int
+
+
 class NameInfoRegistry:
-    '''Name format registry.
+    '''Name format registry with explicit, plugin-owned registrations.
 
-       This is a custom class distinct from the regular format registry
-       classes used by frit because it’s not dealing with file formats,
-       and the required logic is much simpler.'''
-    __slots__ = (
-        '__formats',
-    )
+       Isolated registries do not load plugins unless a manager is supplied.
+       The global REGISTRY loads naming plugins on reads. Lower numeric
+       priorities win, then the most matched fields, then registration order.
+       Registrations sharing an ID must have distinct priorities; the lowest
+       priority is active, and removing it restores the next registration.'''
+    __slots__ = ('__registrations', '__lock', '_plugin_manager', '__weakref__')
 
-    def __init__(self: Self) -> None:
-        self.__formats: dict[str, type[NameInfo]] = {}
+    def __init__(self: Self, *, plugin_manager: PluginManager | None = None) -> None:
+        self.__registrations: list[_Registration] = []
+        self.__lock = RLock()
+        self._plugin_manager: PluginManager | None = None
+        self.plugin_manager = plugin_manager
+
+    @property
+    def plugin_manager(self: Self) -> PluginManager | None:
+        '''The manager used for lazy loading and automatic ownership cleanup.'''
+        return self._plugin_manager
+
+    @plugin_manager.setter
+    def plugin_manager(self: Self, manager: PluginManager | None) -> None:
+        if self._plugin_manager is not None:
+            self._plugin_manager.untrack_registry(self)
+
+        self._plugin_manager = manager
+
+        if manager is not None:
+            manager.track_registry(self)
+
+    def _formats(self: Self) -> dict[str, _Registration]:
+        '''Return a stable snapshot without holding a lock while loading plugins.'''
+        manager = self.plugin_manager
+
+        if manager is not None and not manager.closed:
+            manager.load_plugins(PluginKind.NAMING)
+
+        with self.__lock:
+            formats: dict[str, _Registration] = {}
+
+            for registration in sorted(self.__registrations, key=lambda x: x.priority):
+                formats.setdefault(registration.fmt.ID, registration)
+
+            return formats
 
     def __len__(self: Self) -> int:
-        return len(self.__formats)
+        return len(self._formats())
 
     def __iter__(self: Self) -> Iterator[str]:
-        return iter(self.__formats)
+        return iter(self._formats())
 
     def __getitem__(self: Self, key: str) -> type[NameInfo]:
-        return self.__formats[key]
+        return self._formats()[key].fmt
 
-    def register(self: Self, fmt: type[NameInfo]) -> None:
-        '''Register a name format.'''
-        if fmt.ID not in self.__formats:
-            _LOGGER.debug(f'Registering name format {fmt.ID}.')
-            self.__formats[fmt.ID] = fmt
-        else:
-            _LOGGER.warning(f'Registering format with duplicate ID {fmt.ID}')
-            warnings.warn(
-                f'Duplicate format ID {fmt.ID}: {fmt.__class__.__name__} and {self.__formats[fmt.ID].__class__.__name__}',
-                RuntimeWarning,
-            )
+    def register(self: Self, fmt: type[NameInfo], /, *, owner: object = None, priority: int | None = None) -> None:
+        '''Register a parser, optionally overriding its priority for this registry.
+
+           Equal priorities for the same ID raise ValueError without changing
+           the registry. Parser definitions and imports never register parsers.'''
+        priority = fmt._PRIO if priority is None else priority
+
+        if isinstance(priority, bool) or not isinstance(priority, int):
+            raise TypeError('Name format priorities must be integers')
+
+        with self.__lock:
+            if any(x.fmt.ID == fmt.ID and x.priority == priority for x in self.__registrations):
+                raise ValueError(f'Duplicate name format ID {fmt.ID} with priority {priority}')
+
+            self.__registrations.append(_Registration(fmt=fmt, owner=owner, priority=priority))
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
+        '''Remove all registrations owned by owner, comparing owners by identity.'''
+        with self.__lock:
+            removed = tuple(x.fmt.ID for x in reversed(self.__registrations) if x.owner is owner)
+            self.__registrations = [x for x in self.__registrations if x.owner is not owner]
+            return removed
 
     def parse_name(self: Self, name: str, fmt: str | None = None) -> NameInfo | None:
-        '''Parse a name, possibly auto detecting the format.
+        '''Parse a name using an explicit format or automatic detection.
 
-           If fmt is specified, then it indicates what format to use for parsing.
+           Lower numeric priorities are tried first. Only parsers at the best
+           matching priority compete on matched field count; registration order
+           breaks remaining ties. An unknown ID or no match returns None.
+           Parsers signal non-matches with ValueError; other errors propagate.'''
+        formats = self._formats()
 
-           If fmt is None, then all formats will be tried, and the one that
-           results in the largest number of matched fields will be used.
-
-           If an invalid format is specified, or the name doesn’t match any format, None will be returned.'''
-        if fmt is None:
-            best_match = None
-
-            for f in sorted(self.__formats.values(), key=lambda x: x._PRIO):
-                try:
-                    match = f(name)
-                except ValueError:
-                    continue
-
-                if best_match is None:
-                    best_match = match
-                elif len(match.fields) > len(best_match.fields):
-                    best_match = match
-
-            return best_match
-        else:
-            try:
-                return self[fmt](name)
-            except (ValueError, KeyError):
+        if fmt is not None:
+            if fmt not in formats:
                 return None
 
+            try:
+                return formats[fmt].fmt(name)
+            except ValueError:
+                return None
 
-_REGISTRY: Final = NameInfoRegistry()
+        best_match = None
+        best_priority = None
+
+        for registration in formats.values():
+            if best_priority is not None and registration.priority != best_priority:
+                break
+
+            try:
+                match = registration.fmt(name)
+            except ValueError:
+                continue
+
+            if best_match is None or len(match.fields) > len(best_match.fields):
+                best_match = match
+                best_priority = registration.priority
+
+        return best_match
+
+
+_REGISTRY: Final = NameInfoRegistry(plugin_manager=PLUGIN_MANAGER)
 
 
 class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
-    '''Base class for parsed filename info.'''
+    '''Parsed filename information and extensible parser base.
+
+       Subclasses declare id, priority (default 50), and optionally regex.
+       Without a regex they MUST override _parse_fields(). Parsing hooks raise
+       ValueError for a non-match. Classes are registered explicitly by plugins,
+       and can be listed in a module's FORMATS tuple for FormatPlugin.
+       '''
     __slots__ = (
         '__name',
         '__fields',
@@ -97,17 +161,12 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
     )
     ID: ClassVar[str]
     _PRIO: ClassVar[int]
-    _REGEX: ClassVar[re.Pattern]
+    _REGEX: ClassVar[re.Pattern | None]
 
     def __init__(self: Self, name: str) -> None:
-        match = self._REGEX.match(name)
-
-        if match is None:
-            raise ValueError('Name does not match required format')
-
         self.__name = name
         # Parser hooks convert these values in place, so this mapping MUST remain mutable.
-        parsed_fields = {k: v for k, v in match.groupdict().items() if v is not None}
+        parsed_fields = self._parse_fields(name)
         self.__fields = frozenset({x for x in parsed_fields.keys()})
         self.__data = frozendict(self._process_fields(parsed_fields))
 
@@ -116,13 +175,11 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
         /, *,
         id: str,
         priority: int = 50,
-        regex: re.Pattern,
+        regex: re.Pattern | None = None,
     ) -> None:
         cls.ID = id
         cls._PRIO = priority
         cls._REGEX = regex
-
-        _REGISTRY.register(cls)
 
     def __repr__(self: Self) -> str:
         return f'<{self.__class__.__name__}: {repr(dict(self.__data))}>'
@@ -153,6 +210,22 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
     def fields(self: Self) -> frozenset[str]:
         '''A frozenset of the field names that were parsed out of the name.'''
         return self.__fields
+
+    def _parse_fields(self: Self, name: str) -> dict[str, str]:
+        '''Extract raw fields, using regex by default.
+
+           Override this hook to implement a parser without a regular expression.
+           The returned keys are counted for automatic detection before
+           _process_fields() converts values or supplies defaults.'''
+        if self._REGEX is None:
+            raise NotImplementedError('Name parsers without a regex must implement _parse_fields')
+
+        match = self._REGEX.match(name)
+
+        if match is None:
+            raise ValueError('Name does not match required format')
+
+        return {k: v for k, v in match.groupdict().items() if v is not None}
 
     def _process_fields(self: Self, fields: dict[str, str]) -> dict[str, NameInfoValue]:
         '''Hook to convert fields from strings to other types as appropriate.

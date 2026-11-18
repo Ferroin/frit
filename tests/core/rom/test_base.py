@@ -329,7 +329,7 @@ def test_match_file_objects_with_patches(patched_first: bool, get_test_data: Cal
 
 
 @pytest.mark.parametrize('name, expected', (
-    ('Legend of No-Intro, The (USA) (Beta).nes', {'filename_format': 'no-intro', 'development_status': 'Beta'}),
+    ('Legend of No-Intro, The (USA) (Beta).nes', {'filename_format': 'redump', 'region': ('USA',)}),
     ('game.nes', None),
 ))
 def test_info_filename(name: str, expected: dict[str, object] | None, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

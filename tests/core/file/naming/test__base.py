@@ -32,7 +32,7 @@ def test_registry_mapping_and_duplicates() -> None:
     registry.register(fmt)
     assert len(registry) == 1
     assert tuple(registry) == ('no-intro',)
-    with pytest.warns(RuntimeWarning, match='Duplicate format ID no-intro'):
+    with pytest.raises(ValueError, match='Duplicate name format ID no-intro'):
         registry.register(fmt)
     assert registry['no-intro'] is fmt
     assert len(registry) == 1
