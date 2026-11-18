@@ -14,8 +14,6 @@ lazy from pathlib import Path, PurePosixPath
 from .plugin import PluginKind
 from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionRegistry
 
-lazy from .util import has_extension
-
 if TYPE_CHECKING:
     from collections.abc import Collection
     from typing import Any, Final, Self
@@ -111,7 +109,17 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
             ]
             return tuple(member for _, member in sorted(by_depth, key=lambda x: x[0]))
 
-        ignored = IGNORED_MEMBER_EXTENSIONS | CONTAINER_REGISTRY.extensions.keys() | PATCH_REGISTRY.extensions.keys()
+        ignored = {
+            ext.lower() for ext in IGNORED_MEMBER_EXTENSIONS | CONTAINER_REGISTRY.extensions.keys() | PATCH_REGISTRY.extensions.keys()
+        }
+        declared_extensions = {ext.lower() for ext in fmt.META.file_extensions}
+        # Formats declaring support for each extension, so that members are not checked against every format, which
+        # made scanning archives with many members, such as arcade ROM sets, take seconds.
+        supporting: dict[str, set[str]] = {}
+
+        for ext, formats in self.extensions.items():
+            supporting.setdefault(ext.lower(), set()).update(f.META.id for f in formats)
+
         candidates = []
 
         for member in archive.members:
@@ -119,13 +127,14 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
                 continue
 
             path = PurePosixPath(member)
-            declared = has_extension(path.name, fmt.META.file_extensions)
-            excluded = not path.suffix or has_extension(path.name, ignored)
+            suffixes = _suffixes(path.name)
+            declared = not declared_extensions.isdisjoint(suffixes)
+            excluded = not path.suffix or not ignored.isdisjoint(suffixes)
 
             if excluded and not declared:
                 continue
 
-            supported = sum(1 for f in self._formats.values() if has_extension(path.name, f.META.file_extensions))
+            supported = len(set[str]().union(*(supporting.get(suffix, ()) for suffix in suffixes)))
 
             if not supported:
                 continue
@@ -178,6 +187,15 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
                 break
 
         return best
+
+
+def _suffixes(name: str) -> frozenset[str]:
+    '''Return every extension a file name has, lowercased, in the sense of frit.core.util.has_extension().
+
+       These are the parts of the name starting at each dot other than a leading one, so 'Game.p8.PNG' has the
+       extensions '.p8.png' and '.png'.'''
+    lowered = name.lower()
+    return frozenset(lowered[i:] for i in range(1, len(lowered)) if lowered[i] == '.')
 
 
 def _archive(file: Path | FileObjectInfo, skip_container_formats: Collection[str] = ()) -> Archive | None:

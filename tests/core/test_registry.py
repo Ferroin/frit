@@ -15,8 +15,9 @@ lazy import frit.core.registry as export_module
 
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import Archive, get_node
-lazy from frit.core.registry import ROMAutodetectionRegistry
+lazy from frit.core.registry import ROMAutodetectionRegistry, _suffixes
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.util import has_extension
 
 if TYPE_CHECKING:
     from typing import Any
@@ -238,3 +239,14 @@ def test_match_ignore_extensions(tmp_path: Path) -> None:
     assert registry.match(fmt, plain, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
     assert registry.match(fmt, archive.path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
     assert seen == [True, True]
+
+
+@pytest.mark.parametrize('name', ('game.nes', 'Game.P8.PNG', '.nes', 'noext', 'a..b', 'set.zip.', 'x.tar.gz'))
+def test_suffixes_match_has_extension(name: str) -> None:
+    '''_suffixes() MUST give exactly the extensions has_extension() reports a name as having.'''
+    suffixes = _suffixes(name)
+    candidates = {name.lower()[i:] for i in range(len(name))} | {'.nes', '.png', '.p8.png', '.gz', '.tar.gz', '.'}
+
+    for ext in candidates:
+        if ext.startswith('.'):
+            assert (ext in suffixes) is has_extension(name, (ext,)), ext
