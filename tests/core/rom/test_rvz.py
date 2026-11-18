@@ -518,6 +518,111 @@ def test_rvz_hashes_short_group_as_zero_padded() -> None:
         assert header[0x340:0x3E0] == h2
 
 
+def _expected_sector_headers(data: list[bytes], exceptions: list[tuple[int, bytes]]) -> list[bytes]:
+    '''Compute the plaintext headers of a 64-sector hash group per https://wiibrew.org/wiki/Wii_disc.
+
+       Missing sectors count as zeroes, and each exception replaces the 20 bytes at its offset, where each sector's
+       header takes 0x400 bytes of offsets (Dolphin's docs/WiaAndRvz.md).'''
+    full = data + [bytes(WII_SECTOR_DATA_SIZE)] * (64 - len(data))
+    h0 = [b''.join(_sha1(sec[i:i + 0x400]) for i in range(0, WII_SECTOR_DATA_SIZE, 0x400)) for sec in full]
+    h1 = [b''.join(_sha1(h) for h in h0[i:i + 8]) for i in range(0, 64, 8)]
+    h2 = b''.join(_sha1(h) for h in h1)
+    headers = []
+
+    for sec in range(len(data)):
+        header = bytearray(WII_SECTOR_HEADER_SIZE)
+        header[0x000:0x26C] = h0[sec]
+        header[0x280:0x320] = h1[sec // 8]
+        header[0x340:0x3E0] = h2
+        headers.append(header)
+
+    for offset, value in exceptions:
+        headers[offset // 0x400][offset % 0x400:offset % 0x400 + 20] = value
+
+    return [bytes(h) for h in headers]
+
+
+def _with_partition_group(raw: bytes, group_index: int, lists: list[list[tuple[int, bytes]]], data: bytes) -> RVZFile:
+    '''Open an RVZ image with one partition group replaced by uncompressed data with the given exception lists.'''
+    stored = bytearray()
+
+    for exceptions in lists:
+        stored.extend(struct.pack('>H', len(exceptions)))
+
+        for offset, value in exceptions:
+            stored.extend(struct.pack('>H20s', offset, value))
+
+    stored.extend(bytes(-len(stored) % 4))
+    stored.extend(data)
+    rvz = RVZFile(io.BytesIO(raw + bytes(stored)))
+    object.__setattr__(rvz.groups[group_index], 'data_off', len(raw))
+    object.__setattr__(rvz.groups[group_index], 'data_size', len(stored))
+    object.__setattr__(rvz.groups[group_index], 'compressed', False)
+    return rvz
+
+
+def _check_disc_partition(rvz: RVZFile, first_sector: int, key: bytes, sectors: list[bytes],
+                          exceptions: list[tuple[int, bytes]]) -> None:
+    stream = rvz.open_disc()
+    stream.seek(first_sector * WII_SECTOR_SIZE)
+
+    for group_start in range(0, len(sectors), 64):
+        group = sectors[group_start:group_start + 64]
+        group_exceptions = [(o - group_start * 0x400, h) for o, h in exceptions if group_start * 0x400 <= o < (group_start + 64) * 0x400]
+
+        for sec, expected in enumerate(_expected_sector_headers(group, group_exceptions)):
+            sector = stream.read(WII_SECTOR_SIZE)
+            assert _decrypt_sector_header(key, sector) == expected
+            decryptor = Cipher(algorithms.AES(key), modes.CBC(sector[0x3D0:0x3E0])).decryptor()
+            assert decryptor.update(sector[WII_SECTOR_HEADER_SIZE:]) + decryptor.finalize() == group[sec]
+
+
+def test_rvz_hash_groups_spanning_several_chunks() -> None:
+    # With 64 KiB chunks, a hash group spans 32 RVZ groups, each with an exception list relative to its own first sector.
+    key = bytes(range(16))
+    sectors = [bytes([i + 1]) * WII_SECTOR_DATA_SIZE for i in range(5)]
+    raw = _build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=RVZCompression.ZSTD,
+        chunk_size=2 * WII_SECTOR_SIZE,
+        iso_file_size=0x400000,
+        partitions=[(key, 8, sectors, 72, [], [])],
+    )
+    assert len(RVZFile(io.BytesIO(raw)).groups) == 3
+    rvz = _with_partition_group(raw, 1, [[(0x14, b'\xC1' * 20), (0x400, b'\xC2' * 20)]], b''.join(sectors[2:4]))
+
+    # Group 1 starts at sector 2 of the hash group, so its offsets map to sectors 2 and 3.
+    _check_disc_partition(rvz, 8, key, sectors, [(0x814, b'\xC1' * 20), (0xC00, b'\xC2' * 20)])
+
+
+def test_rvz_several_hash_groups_per_chunk() -> None:
+    # With 4 MiB chunks, an RVZ group holds two hash groups, and an exception list for each of them.
+    key = bytes(range(16, 32))
+    sectors = [bytes([i % 251 + 1]) * WII_SECTOR_DATA_SIZE for i in range(66)]
+    raw = _build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=RVZCompression.ZSTD,
+        chunk_size=0x400000,
+        iso_file_size=0x800000,
+        partitions=[(key, 0, sectors, 66, [], [])],
+    )
+    assert len(RVZFile(io.BytesIO(raw)).groups) == 1
+    lists = [[(0x28, b'\xD1' * 20)], [(0x400, b'\xD2' * 20)]]
+    rvz = _with_partition_group(raw, 0, lists, b''.join(sectors))
+
+    payload, exception_lists, n_sectors = rvz.read_decrypted_partition_group(0, 0, 0)
+    assert payload == b''.join(sectors)
+    assert exception_lists == lists
+    assert n_sectors == 66
+
+    # The second list's offsets are relative to the second hash group, which starts at sector 64.
+    _check_disc_partition(rvz, 0, key, sectors, [(0x28, b'\xD1' * 20), (0x10400, b'\xD2' * 20)])
+
+    # An all-zero group still has an empty exception list for each hash group.
+    object.__setattr__(rvz.groups[0], 'data_size', 0)
+    assert rvz.read_decrypted_partition_group(0, 0, 0)[1] == [[], []]
+
+
 def test_rvz_cache_eviction() -> None:
     # Write 10 raw regions of 1 chunk each so cache eviction (>8 entries) triggers
     regions = [(0x80 + i * RVZ_MIN_CHUNK_SIZE, bytes([i]) * RVZ_MIN_CHUNK_SIZE, False, False) for i in range(10)]

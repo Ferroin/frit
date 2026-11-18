@@ -43,6 +43,7 @@ WII_H0_COUNT: Final[int] = 31
 WII_H1_COUNT: Final[int] = 8
 WII_H2_COUNT: Final[int] = 8
 WII_GROUP_SECTORS: Final[int] = 64
+_WII_GROUP_TOTAL_SIZE: Final[int] = WII_GROUP_SECTORS * WII_SECTOR_SIZE
 
 _LFG_SEED_SIZE: Final[int] = 17
 _LFG_BUFFER_SIZE: Final[int] = 521
@@ -721,11 +722,16 @@ class RVZFile:
         part_index: int,
         data_index: int,
         group_offset_idx: int,
-    ) -> tuple[bytes, list[tuple[int, bytes]], int]:
-        '''Read a group of Wii partition data returning ``(decrypted_data, exceptions, n_sectors)``.
+    ) -> tuple[bytes, list[list[tuple[int, bytes]]], int]:
+        '''Read a group of Wii partition data returning ``(decrypted_data, exception_lists, n_sectors)``.
 
            `data_index` selects the partition's ``pd[0]`` (0) or ``pd[1]``
-           (1) data entry, and `group_offset_idx` the group within it.'''
+           (1) data entry, and `group_offset_idx` the group within it.
+
+           A group holds one exception list for each 2 MiB of disc data
+           it covers, or one if it covers less, as described in Dolphin's
+           WIA/RVZ documentation. The offsets in each list are relative
+           to the start of the data it covers.'''
         part = self.__partitions[part_index]
         pd = part.data_entries[data_index]
         sectors_per_group = self.__disc_header.chunk_size // WII_SECTOR_SIZE
@@ -735,8 +741,10 @@ class RVZFile:
         grp_idx = pd.group_index + group_offset_idx
         grp = self.__groups[grp_idx]
 
+        n_lists = max(1, self.__disc_header.chunk_size // _WII_GROUP_TOTAL_SIZE)
+
         if grp.data_size == 0:
-            return bytes(n_sectors * WII_SECTOR_DATA_SIZE), [], n_sectors
+            return bytes(n_sectors * WII_SECTOR_DATA_SIZE), [[] for _ in range(n_lists)], n_sectors
 
         self.__file.seek(grp.data_off)
         raw = self.__file.read(grp.data_size)
@@ -747,23 +755,28 @@ class RVZFile:
         if grp.compressed:
             raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
 
-        if len(raw) < 2:
-            raise RVZError(f'Truncated RVZ exception list in group {grp_idx}')
+        exception_lists: list[list[tuple[int, bytes]]] = []
+        exc_bytes = 0
 
-        (n_exceptions,) = _U16_STRUCT.unpack_from(raw, 0)
-        exc_bytes = 2 + n_exceptions * _EXCEPT_ENTRY_STRUCT.size
+        for _ in range(n_lists):
+            if len(raw) < exc_bytes + 2:
+                raise RVZError(f'Truncated RVZ exception list in group {grp_idx}')
 
-        # The exception list is only padded to a multiple of 4 bytes when the group is stored uncompressed.
+            (n_exceptions,) = _U16_STRUCT.unpack_from(raw, exc_bytes)
+            exc_bytes += 2
+
+            if len(raw) < exc_bytes + n_exceptions * _EXCEPT_ENTRY_STRUCT.size:
+                raise RVZError(f'Truncated RVZ exception entries in group {grp_idx}')
+
+            exception_lists.append([
+                _EXCEPT_ENTRY_STRUCT.unpack_from(raw, exc_bytes + i * _EXCEPT_ENTRY_STRUCT.size)
+                for i in range(n_exceptions)
+            ])
+            exc_bytes += n_exceptions * _EXCEPT_ENTRY_STRUCT.size
+
+        # The exception lists are only padded to a multiple of 4 bytes when the group is stored uncompressed.
         if not grp.compressed or self.__disc_header.compression is RVZCompression.NONE:
             exc_bytes = (exc_bytes + 3) & ~3
-
-        if len(raw) < exc_bytes:
-            raise RVZError(f'Truncated RVZ exception entries in group {grp_idx}')
-
-        exceptions = [
-            _EXCEPT_ENTRY_STRUCT.unpack_from(raw, 2 + i * _EXCEPT_ENTRY_STRUCT.size)
-            for i in range(n_exceptions)
-        ]
 
         payload = raw[exc_bytes:]
 
@@ -775,7 +788,44 @@ class RVZFile:
                 f'RVZ partition group {grp_idx} holds {len(payload)} bytes of data instead of {n_sectors * WII_SECTOR_DATA_SIZE}'
             )
 
-        return payload, exceptions, n_sectors
+        return payload, exception_lists, n_sectors
+
+    def read_partition_hash_group(
+        self: Self,
+        part_index: int,
+        data_index: int,
+        hash_group_idx: int,
+    ) -> tuple[bytes, list[tuple[int, bytes]], int]:
+        '''Read the data of one Wii hash group returning ``(decrypted_data, exceptions, n_sectors)``.
+
+           A hash group is a group of WII_GROUP_SECTORS sectors (2 MiB of
+           disc data) that share an H2 table. `hash_group_idx` selects one
+           within the given data entry, which may be held by part of an RVZ
+           group or by several of them, depending on the chunk size. The
+           exception offsets are relative to the start of the hash group.'''
+        pd = self.__partitions[part_index].data_entries[data_index]
+        sectors_per_group = self.__disc_header.chunk_size // WII_SECTOR_SIZE
+        n_sectors = min(WII_GROUP_SECTORS, pd.n_sectors - hash_group_idx * WII_GROUP_SECTORS)
+
+        if sectors_per_group >= WII_GROUP_SECTORS:
+            hash_groups_per_group = sectors_per_group // WII_GROUP_SECTORS
+            group_offset_idx, list_idx = divmod(hash_group_idx, hash_groups_per_group)
+            payload, exception_lists, _ = self.read_decrypted_partition_group(part_index, data_index, group_offset_idx)
+            start = list_idx * WII_GROUP_SECTORS * WII_SECTOR_DATA_SIZE
+            return payload[start:start + n_sectors * WII_SECTOR_DATA_SIZE], exception_lists[list_idx], n_sectors
+
+        groups_per_hash_group = WII_GROUP_SECTORS // sectors_per_group
+        data: list[bytes] = []
+        exceptions: list[tuple[int, bytes]] = []
+
+        for i in range(-(-n_sectors // sectors_per_group)):
+            payload, exception_lists, _ = self.read_decrypted_partition_group(
+                part_index, data_index, hash_group_idx * groups_per_hash_group + i,
+            )
+            data.append(payload)
+            exceptions.extend((offset + i * sectors_per_group * WII_SECTOR_HEADER_SIZE, h) for offset, h in exception_lists[0])
+
+        return b''.join(data), exceptions, n_sectors
 
     def open_disc(self: Self) -> RVZDiscStream:
         '''Return a seekable read-only stream of the full reconstructed disc image.'''
@@ -867,7 +917,7 @@ class RVZDiscStream:
         else:
             part = self.__rvz.partitions[idx]
             data_index = 0 if kind == 'pd0' else 1
-            payload, exceptions, n_sectors = self.__rvz.read_decrypted_partition_group(idx, data_index, grp_off_idx)
+            payload, exceptions, n_sectors = self.__rvz.read_partition_hash_group(idx, data_index, grp_off_idx)
             data = _reconstruct_wii_sectors(part.part_key, payload, exceptions, n_sectors)
 
         self.__group_cache[key] = data
@@ -897,9 +947,9 @@ class RVZDiscStream:
                     out.extend(self.__rvz.dhead[pos:take_end])
                     pos = take_end
                 else:
-                    rel = pos - data_start
-                    grp_off_idx = rel // self.__chunk_size
-                    in_grp = rel % self.__chunk_size
+                    # Partition data is reconstructed one hash group at a time, as hashes cover a whole hash group.
+                    unit = self.__chunk_size if kind == 'raw' else _WII_GROUP_TOTAL_SIZE
+                    grp_off_idx, in_grp = divmod(pos - data_start, unit)
                     chunk = self.__read_region_chunk(kind, r_idx, grp_off_idx)
                     avail = min(take_end - pos, len(chunk) - in_grp)
                     out.extend(chunk[in_grp:in_grp + avail])
