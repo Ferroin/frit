@@ -63,6 +63,7 @@ The plugins of `frit.core.formats` are:
 | 3DO | `threedo_threedo` |
 | Amstrad | `amstrad_cpc` |
 | Apple | `apple_apple2` |
+| Arcade | `arcade_arcade` |
 | Arduboy | `arduboy_arduboy` |
 | Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
@@ -76,7 +77,7 @@ The plugins of `frit.core.formats` are:
 | Interton | `interton_vc4000` |
 | Magnavox | `magnavox_odyssey2` |
 | Mattel | `mattel_intellicart`, `mattel_intellivision` |
-| Media formats | `media_arcade`, `media_bd`, `media_cd`, `media_dvd`, `media_sacd`, `media_umd` |
+| Media formats | `media_bd`, `media_cd`, `media_dvd`, `media_sacd`, `media_umd` |
 | Microsoft | `microsoft_msx` |
 | NEC | `nec_pc88`, `nec_pce`, `nec_pcecd`, `nec_pcfx` |
 | Nintendo | `nintendo_ds`, `nintendo_fds`, `nintendo_gameboy`, `nintendo_gamecube`, `nintendo_gba`, `nintendo_n64`, `nintendo_nes`, `nintendo_pokemon_mini`, `nintendo_satellaview`, `nintendo_snes`, `nintendo_virtual_boy`, `nintendo_wii` |

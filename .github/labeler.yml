@@ -159,6 +159,13 @@ component/formats/apple:
               - packages/frit-core/frit/core/formats/apple/**
               - tests/core/formats/apple/**
 
+component/formats/arcade:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/arcade/**
+              - tests/core/formats/arcade/**
+
 component/formats/arduboy:
   - any:
       - changed-files:

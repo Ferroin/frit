@@ -1,24 +1,9 @@
-# Generic Media Formats
+# Generic Optical Media Formats
 
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
 
-The optical formats match optical media disc images (audio, video, and data discs) at priority 500, so they are checked after platform-specific formats
+These formats match optical media disc images (audio, video, and data discs) at priority 500, so they are checked after platform-specific formats
 but before fallback formats. Filename structure is parsed for all formats.
-
-## `media_arcade` plugin
-
-### Arcade ROM set in FinalBurn Neo / MAME format
-
-- **Supported**: Yes
-- **Verified Against Real Dumps**: ✔
-- **Detection**: Member filenames
-- **File Extensions**: Commonly `.zip` or `.7z`; extracted directories are also supported.
-- **Format ID**: `arcade`
-
-Three different socket positions within one directory indicate an arcade set. Three consecutively numbered banks with a common prefix and a
-`.bin` or `.rom` extension give a possible match. A shared prefix and matching Neo Geo program, graphics, and sound or fixed-layer chip roles
-identify the Neo Geo family. Each file is available as a separate part under its relative path. Information includes the file count, sizes,
-and per-file hashes.
 
 ## `media_bd` plugin
 

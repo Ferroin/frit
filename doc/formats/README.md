@@ -349,7 +349,7 @@ can be found by following the link for that format in the tables below. Supporte
 
 | Format | Supported | Verified Against Real Dumps |
 |:--- |:---:|:---:|
-| [Arcade ROM set in FinalBurn Neo / MAME format](./rom/media.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✔ | ✔ |
+| [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✔ | ✔ |
 | [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | — |
 | [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | — |
 | [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ✔ | ❌ |

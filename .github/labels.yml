@@ -118,6 +118,9 @@
 - name: component/formats/apple
   description: Issues and PRs involving support for Apple ROM formats.
   color: *component
+- name: component/formats/arcade
+  description: Issues and PRs involving support for arcade ROM formats.
+  color: *component
 - name: component/formats/arduboy
   description: Issues and PRs involving support for Arduboy ROM formats.
   color: *component

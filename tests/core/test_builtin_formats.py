@@ -145,7 +145,7 @@ _BUILTIN_PLUGINS: Final = {
         'magnavox_odyssey2',
         'mattel_intellicart',
         'mattel_intellivision',
-        'media_arcade',
+        'arcade_arcade',
         'media_bd',
         'media_cd',
         'media_dvd',

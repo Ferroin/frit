@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from frit.core.formats.media.arcade import ArcadeROM
+from frit.core.formats.arcade.arcade import ArcadeROM
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
 
