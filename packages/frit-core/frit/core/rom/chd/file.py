@@ -7,24 +7,28 @@
    5 from a seekable binary stream, which the caller continues to own. Header
    parsing and map decoding are performed by per-version `CHDHeader`
    subclasses registered in `HEADER_VERSIONS`, so support for further versions
-   only requires a new subclass. Each map is normalized into a tuple of
+   only requires a new subclass. Each map is normalized into a sequence of
    `HunkEntry` records describing where and how each hunk is stored, which is
    also the representation a future writer would serialize.
 
    Hunks are decompressed on demand and cached. Every hunk is verified against
    the checksum stored in its map entry. Compressed hunks are decompressed with
    libchdr when the optional frit.native.chd package is installed, and with the
-   pure Python codecs otherwise, with identical results. Hunks stored in a parent CHD require
-   that parent to be supplied. Content-specific views, such as those for CDs
+   pure Python codecs otherwise, with identical results. With libchdr, reads of
+   logical data decompress the hunks they cover together, on as many threads as
+   frit.core.threads allows, and read ahead so that each read uses all of them.
+   The package also decodes compressed version 5 hunk maps, again with identical
+   results. Hunks stored in a parent CHD require that parent to be supplied. Content-specific views, such as those for CDs
    and DVDs, are built on top of CHDFile in other modules.
 '''
 
 import struct
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum, unique
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, overload
 
 lazy import zlib
 
@@ -34,8 +38,9 @@ from ...types.cache import Cache
 from ...types.file import ROFileBase
 
 lazy from ._bitstream import BitReader, HuffmanDecoder
-lazy from ._native import NativeHunks
+lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
+lazy from ...threads import get_max_threads
 lazy from ...util import read_exact
 
 if TYPE_CHECKING:
@@ -133,7 +138,7 @@ class CHDHeader(ABC):
     def parse(cls: type[Self], data: bytes) -> Self:
         '''Parse a header of LENGTH bytes, including the common prefix.'''
 
-    def read_map(self: Self, file: ROBinary) -> tuple[HunkEntry, ...]:
+    def read_map(self: Self, file: ROBinary) -> Sequence[HunkEntry]:
         '''Read and normalize the hunk map.
 
            Decoded maps are cached by header and raw map contents, so that
@@ -153,7 +158,7 @@ class CHDHeader(ABC):
         '''Read the raw, still encoded hunk map.'''
 
     @abstractmethod
-    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
+    def _decode_map(self: Self, data: bytes) -> Sequence[HunkEntry]:
         '''Decode a raw hunk map returned by _read_map_data().'''
 
     @property
@@ -300,13 +305,18 @@ class CHDHeaderV5(CHDHeader):
         header = read_exact(file, 0x10)
         return header + read_exact(file, int.from_bytes(header[0:4], 'big'))
 
-    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
+    def _decode_map(self: Self, data: bytes) -> Sequence[HunkEntry]:
         if not self.codecs:
             return tuple(
                 HunkEntry(storage=HunkStorage.UNCOMPRESSED, offset=block * self.hunk_bytes, length=self.hunk_bytes) if block
                 else HunkEntry(storage=HunkStorage.PARENT if self.has_parent else HunkStorage.UNALLOCATED, offset=index * self.hunk_bytes)
                 for index, (block,) in enumerate(struct.iter_unpack('>I', data))
             )
+        native = decode_map_v5(
+            data, hunk_count=self.hunk_count, hunk_bytes=self.hunk_bytes, unit_bytes=self.unit_bytes, codec_count=len(self.codecs),
+        )
+        if native is not None:
+            return _NativeHunkMap(native, self.unit_bytes)
         header = data[:0x10]
         offset = int.from_bytes(header[4:10], 'big')
         length_bits, self_bits, parent_bits = header[12:15]
@@ -386,7 +396,51 @@ class CHDHeaderV5(CHDHeader):
         return tuple(entries)
 
 
-_MAP_CACHE: Final[Cache[tuple[CHDHeader, bytes], tuple[HunkEntry, ...]]] = Cache(maxsize=MAP_CACHE_SIZE)
+class _NativeHunkMap(Sequence[HunkEntry]):
+    '''A version 5 hunk map decoded by frit.native.chd, whose entries are only normalized when they are first used.
+
+       Normalizing all entries of a large map up front would take longer
+       than decoding it.'''
+    __slots__ = ('_types', '_lengths', '_offsets', '_crcs', '_unit_bytes', '_entries')
+
+    def __init__(self: Self, decoded: NativeMap, unit_bytes: int) -> None:
+        self._types, self._lengths, self._offsets, self._crcs = decoded
+        self._unit_bytes = unit_bytes
+        self._entries: list[HunkEntry | None] = [None] * len(self._types)
+
+    def __len__(self: Self) -> int:
+        return len(self._entries)
+
+    @overload
+    def __getitem__(self: Self, index: int) -> HunkEntry: ...
+
+    @overload
+    def __getitem__(self: Self, index: slice) -> tuple[HunkEntry, ...]: ...
+
+    def __getitem__(self: Self, index: int | slice) -> HunkEntry | tuple[HunkEntry, ...]:
+        if isinstance(index, slice):
+            return tuple(map(self.__getitem__, range(len(self._entries))[index]))
+        entry = self._entries[index]
+        if entry is None:
+            entry = self._entries[index] = self._entry(index)
+        return entry
+
+    def _entry(self: Self, index: int) -> HunkEntry:
+        offset = self._offsets[index]
+        match self._types[index]:
+            case _V5Code.SELF:
+                return HunkEntry(storage=HunkStorage.SELF, offset=offset)
+            case _V5Code.PARENT:
+                return HunkEntry(storage=HunkStorage.PARENT, offset=offset * self._unit_bytes)
+            case code:
+                return HunkEntry(
+                    storage=HunkStorage.UNCOMPRESSED if code == _V5Code.NONE else HunkStorage.COMPRESSED, offset=offset,
+                    length=self._lengths[index], codec=0 if code == _V5Code.NONE else code, checksum=self._crcs[index],
+                    checksum_type=ChecksumType.CRC16,
+                )
+
+
+_MAP_CACHE: Final[Cache[tuple[CHDHeader, bytes], Sequence[HunkEntry]]] = Cache(maxsize=MAP_CACHE_SIZE)
 
 HEADER_VERSIONS: Final = frozendict({
     header.VERSION: header for header in (CHDHeaderV3, CHDHeaderV4, CHDHeaderV5)
@@ -435,7 +489,7 @@ class CHDFile:
        leave redundant data that is costly to recompute zeroed, as described
        for CHDCodec.decompress_partial(). The checksums of hunks that are not
        read completely cannot be verified, and are not checked.'''
-    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache', '_native')
+    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache', '_native', '_cache_hunks')
 
     def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
         self._file = file
@@ -451,7 +505,9 @@ class CHDFile:
         self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
         self._map = self._header.read_map(file)
         self._metadata = _read_metadata(file, self._header.meta_offset)
-        self._cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
+        # Hunks read ahead on other threads are cached, so the cache has to be able to hold one for each thread.
+        self._cache_hunks = max(cache_hunks, get_max_threads())
+        self._cache: Cache[int, bytes] = Cache(maxsize=self._cache_hunks)
         self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
         self._native: NativeHunks | None = NativeHunks.open(
             file,
@@ -466,7 +522,7 @@ class CHDFile:
         return self._header
 
     @property
-    def hunk_map(self: Self) -> tuple[HunkEntry, ...]:
+    def hunk_map(self: Self) -> Sequence[HunkEntry]:
         return self._map
 
     @property
@@ -560,14 +616,73 @@ class CHDFile:
            set, hunks are read as for read_hunk() with `partial` set.'''
         size = max(0, min(size, self._header.logical_bytes - offset))
         hunk_bytes = self._header.hunk_bytes
+        last = (offset + size - 1) // hunk_bytes
+        decoded = self._read_native(offset // hunk_bytes, last) if size else {}
         chunks = []
         while size:
             hunk, start = divmod(offset, hunk_bytes)
-            chunk = self.read_hunk(hunk, partial=partial)[start:start + size]
+            data = decoded.get(hunk)
+            chunk = (self.read_hunk(hunk, partial=partial) if data is None else data)[start:start + size]
             chunks.append(chunk)
             offset += len(chunk)
             size -= len(chunk)
+        # Hunks read ahead are cached along with the last hunk read, which the following read is likely to start in. This is
+        # only done once the read is complete, so that they cannot push hunks it still needs out of the cache.
+        for index, data in decoded.items():
+            if index >= last:
+                self._cache[index] = data
         return b''.join(chunks)
+
+    def _read_native(self: Self, first: int, last: int) -> dict[int, bytes]:
+        '''Decompress the hunks from `first` to `last` that are not cached with libchdr, all at once.
+
+           This covers compressed hunks, and hunks that refer to another
+           hunk of the same CHD that is compressed. Hunks that libchdr cannot
+           decode or that fail verification are left out of the result, to
+           be read by read_hunk() instead, as are all others. When several
+           threads may be used and any hunk has to be decompressed, the hunks
+           following `last` are read ahead as well, so that at least as many
+           hunks as threads are decoded, counting from the first hunk that
+           has to be.'''
+        if self._native is None:
+            return {}
+        cache = self._cache
+        sources = {
+            index: source for index in range(first, last + 1) if index not in cache and (source := self._compressed_source(index)) is not None
+        }
+        if not sources:
+            return {}
+        end = min(len(self._map), last + 1 + self._cache_hunks, min(sources) + get_max_threads())
+        for index in range(last + 1, end):
+            if index not in cache and (source := self._compressed_source(index)) is not None:
+                sources[index] = source
+        indices = sorted(set(sources.values()))
+        if len(indices) < 2:
+            return {}
+        entries = [self._map[index] for index in indices]
+        checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
+        decoded = {}
+        for index, entry, data in zip(indices, entries, self._native.read_many(indices, checksums, get_max_threads()), strict=True):
+            if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
+                decoded[index] = data
+        return {index: decoded[source] for index, source in sources.items() if source in decoded}
+
+    def _compressed_source(self: Self, index: int) -> int | None:
+        '''Return the index of the compressed hunk holding the data of a hunk, following references within the CHD.
+
+           None is returned for hunks whose data is not stored in a
+           compressed hunk, and for invalid references, which are left to
+           read_hunk() to report.'''
+        hunk_map = self._map
+        visited = set()
+        entry = hunk_map[index]
+        while entry.storage is HunkStorage.SELF:
+            visited.add(index)
+            index = entry.offset
+            if index in visited or index >= len(hunk_map):
+                return None
+            entry = hunk_map[index]
+        return index if entry.storage is HunkStorage.COMPRESSED else None
 
     @property
     def logical_bytes(self: Self) -> int:

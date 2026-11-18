@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-lazy from frit.core.rom.chd._native import NativeHunks
+lazy import frit.core.rom.chd._native as native_module
+
+lazy from frit.core.rom.chd.file import _MAP_CACHE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -16,15 +18,18 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture(params=('python', 'libchdr'))
-def chd_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
-    '''Run a test with each way of decompressing hunks, returning the name of the one in use.
+def chd_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    '''Run a test with and without frit.native.chd, returning the name of the way of decompressing hunks in use.
 
        Results MUST NOT depend on the backend, so modules testing code that reads hunks use this for all of their tests.
-       A test that only applies to one backend selects it through indirect parametrization.'''
+       A test that only applies to one backend selects it through indirect parametrization. Decoded hunk maps are not
+       shared between tests, so that each backend decodes them itself.'''
     if request.param == 'python':
-        monkeypatch.setattr(NativeHunks, 'open', classmethod(lambda *_args, **_kwargs: None))
+        monkeypatch.setattr(native_module, '_load', lambda: None)
 
-    return str(request.param)
+    _MAP_CACHE.clear()
+    yield str(request.param)
+    _MAP_CACHE.clear()
 
 
 @pytest.fixture

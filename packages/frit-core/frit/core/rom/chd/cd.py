@@ -54,6 +54,7 @@ lazy from io import BytesIO
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
 
+lazy from ._native import extract_frames
 lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 
 if TYPE_CHECKING:
@@ -281,8 +282,7 @@ class _TrackData:
         raw = self._chd.read_logical((self._first + first) * CD_FRAME_SIZE, (last - first) * CD_FRAME_SIZE, partial=partial)
         if len(raw) != (last - first) * CD_FRAME_SIZE:
             raise ValueError('Truncated CHD track data')
-        view = memoryview(raw)
-        data = b''.join(view[i + self._offset:i + self._offset + self._data_size] for i in range(0, len(raw), CD_FRAME_SIZE))
+        data = extract_frames(raw, frame_size=CD_FRAME_SIZE, offset=self._offset, size=self._data_size)
         if self._audio and not self._little_endian:
             swapped = bytearray(len(data))
             swapped[0::2] = data[1::2]

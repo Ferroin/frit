@@ -5,20 +5,61 @@
 
 from typing import TYPE_CHECKING
 
+lazy import struct
 lazy import sys
 
+lazy from binascii import crc_hqx
 lazy from io import BytesIO
 
-lazy import pytest
+import pytest
 
 lazy import frit.core.rom.chd._native as native_module
 
-lazy from frit.core.rom.chd._native import NativeHunks
-lazy from frit.core.rom.chd.file import CHDFile, HunkStorage
+lazy from frit.core.rom.chd._native import NativeHunks, decode_map_v5, extract_frames
+lazy from frit.core.rom.chd.file import _MAP_CACHE, CHDFile, CHDHeaderV5, ChecksumType, HunkStorage, _NativeHunkMap, read_header
+lazy from frit.core.threads import set_max_threads
+
+from .builder import V5Hunk, _Bits, build_legacy, build_v5, compressed_hunk, deflate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from typing import BinaryIO
+    from collections.abc import Callable, Iterator, Sequence
+    from typing import BinaryIO, Final
+
+HUNK: Final = 0x100
+
+
+@pytest.fixture
+def threads() -> Iterator[Callable[[int], None]]:
+    '''Set the thread limit for a test, removing it again afterwards.'''
+    yield set_max_threads
+    set_max_threads(None)
+
+
+@pytest.fixture
+def spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[int], list[int | None], int]]:
+    '''Record the arguments of every batch read.'''
+    calls: list[tuple[list[int], list[int | None], int]] = []
+    original = NativeHunks.read_many
+
+    def read_many(self: NativeHunks, indices: Sequence[int], checksums: Sequence[int | None], threads: int) -> list[bytes | None]:
+        calls.append((list(indices), list(checksums), threads))
+        return original(self, indices, checksums, threads)
+
+    monkeypatch.setattr(NativeHunks, 'read_many', read_many)
+    return calls
+
+
+def without_native(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(native_module, '_load', lambda: None)
+    _MAP_CACHE.clear()
+
+
+def hunks(count: int) -> list[bytes]:
+    return [bytes((index,)) * HUNK for index in range(count)]
+
+
+def v5_file(entries: Sequence[V5Hunk], symbols: Sequence[int]) -> CHDFile:
+    return CHDFile(BytesIO(build_v5(hunk_bytes=HUNK, unit_bytes=0x80, codecs=(b'zlib',), symbols=symbols, hunks=entries)))
 
 
 def open_native(file: BinaryIO, *, hunk_bytes: int = 0x1000, parent: NativeHunks | None = None, has_parent: bool = False) -> NativeHunks | None:
@@ -91,3 +132,159 @@ def test_unverified_hunk(chd_fixture: Callable[[str], BinaryIO], monkeypatch: py
 
     assert chd.read_hunk(index) == expected
     assert calls == [index]
+
+
+@pytest.mark.parametrize('name', ('cd', 'cd-cdzs', 'dvd-huff', 'dvd-lzma', 'dvd-zlib', 'dvd-child', 'raw-cdzl'))
+def test_map(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    '''Compressed version 5 maps MUST be decoded natively, to the same entries as by the Python decoder.'''
+    file = chd_fixture(name)
+    header = read_header(file)
+    assert isinstance(header, CHDHeaderV5)
+    data = header._read_map_data(file)
+    native = header._decode_map(data)
+    assert isinstance(native, _NativeHunkMap)
+
+    without_native(monkeypatch)
+    expected = header._decode_map(data)
+    assert isinstance(expected, tuple)
+    assert tuple(native) == expected
+    assert native[1:4] == expected[1:4]
+    assert native[-1] is native[-1]
+
+
+def map_data(tree: Sequence[int], body: Sequence[tuple[int, int]], *, length_bits: int = 24, offset: int = 0, crc: int = 0) -> bytes:
+    '''Build a compressed version 5 map from the 4-bit fields of its Huffman tree and the fields that follow, given as value and width.'''
+    bits = _Bits()
+    for value in tree:
+        bits.write(value, 4)
+    for value, width in body:
+        bits.write(value, width)
+    encoded = bits.tobytes()
+    return struct.pack('>I', len(encoded)) + offset.to_bytes(6, 'big') + struct.pack('>HBBBB', crc, length_bits, 8, 8, 0) + encoded
+
+
+# A tree with a 4-bit code for each of the 16 symbols, in which symbol N has the code N.
+_FLAT: Final = (4,) * 16
+# The fields of a hunk compressed with the first codec, with a length of 1.
+_HUNK: Final = ((1, 24), (0, 16))
+
+
+@pytest.mark.parametrize('data, count', (
+    pytest.param(map_data((1, 4, 15), ()), 1, id='run-exceeds-alphabet'),
+    pytest.param(map_data((9,) + (4,) * 15, ()), 1, id='code-too-long'),
+    pytest.param(map_data((2,) + (0,) * 15, ()), 1, id='incomplete-tree'),
+    pytest.param(map_data((1, 1) * 16, ()), 1, id='overfull-tree'),
+    pytest.param(map_data((1, 1) + (0,) * 15, ((0xff, 8),)), 1, id='invalid-code'),
+    pytest.param(map_data(_FLAT, ((0, 4),)), 2, id='truncated'),
+    pytest.param(map_data(_FLAT, ((0, 4), *_HUNK)), 1, id='checksum'),
+    pytest.param(map_data(_FLAT, ((0, 4), (1, 25), (0, 16)), length_bits=25), 1, id='wide-length'),
+    pytest.param(map_data(_FLAT, ((0, 4), *_HUNK), offset=(1 << 48) - 1), 1, id='large-offset'),
+    pytest.param(map_data(_FLAT, ((14, 4),)), 1, id='entry-type'),
+    pytest.param(map_data(_FLAT, ((1, 4), *_HUNK)), 1, id='undefined-codec'),
+    pytest.param(map_data(_FLAT, ((0, 4), (7, 4), (1, 4), (8, 4), (0, 4), (1, 4)) + _HUNK * 23), 23, id='rle'),
+))
+def test_map_errors(monkeypatch: pytest.MonkeyPatch, data: bytes, count: int) -> None:
+    '''Invalid maps MUST raise the same errors with and without frit.native.chd, which leaves maps it cannot represent to Python.'''
+    header = CHDHeaderV5(
+        version=5, codecs=('zlib',), hunk_bytes=HUNK, hunk_count=count, unit_bytes=0x80, logical_bytes=count * HUNK, meta_offset=0,
+        sha1=None, raw_sha1=None, md5=None, parent_sha1=None, parent_md5=None, map_offset=0,
+    )
+
+    def outcome() -> object:
+        try:
+            return tuple(header._decode_map(data))
+        except ValueError as exc:
+            return str(exc)
+
+    native = outcome()
+    without_native(monkeypatch)
+    assert outcome() == native
+
+
+@pytest.mark.parametrize('data', (
+    map_data(_FLAT, ((0, 4), (1, 25), (0, 16)), length_bits=25),
+    map_data(_FLAT, ((0, 4), *_HUNK), offset=(1 << 48) - 1),
+))
+def test_map_unrepresentable(data: bytes) -> None:
+    '''Maps that MAME could not hold in memory MUST be left to the Python decoder.'''
+    assert decode_map_v5(data, hunk_count=1, hunk_bytes=HUNK, unit_bytes=0x80, codec_count=1) is None
+
+
+def test_map_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Without frit.native.chd, maps MUST be left to the Python decoder, and frames MUST still be extracted.'''
+    data = bytes(range(12))
+    native = extract_frames(data, frame_size=6, offset=1, size=2)
+    without_native(monkeypatch)
+
+    assert decode_map_v5(b'', hunk_count=0, hunk_bytes=1, unit_bytes=1, codec_count=0) is None
+    assert extract_frames(data, frame_size=6, offset=1, size=2) == native == bytes((1, 2, 7, 8))
+
+
+def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+    '''Reads MUST decode the hunks they need together, with the checksums from the map, and read ahead to use every thread.'''
+    threads(4)
+    data = hunks(8)
+    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 8)
+
+    assert chd.read_logical(0, HUNK + 1) == data[0] + data[1][:1]
+    assert spy == [([0, 1, 2, 3], [crc_hqx(item, 0xffff) for item in data[:4]], 4)]
+
+    # The hunks read ahead are cached, so reading them again only reads the following ones.
+    assert chd.read_logical(HUNK + 1, 3 * HUNK) == data[1][1:] + data[2] + data[3] + data[4][:1]
+    assert spy[1][0] == [4, 5, 6, 7]
+    assert chd.read_logical(5 * HUNK, 3 * HUNK) == b''.join(data[5:])
+    assert len(spy) == 2
+
+
+def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+    '''A single hunk MUST be read on its own when no other hunks are to be decoded with it, and only compressed hunks read ahead.'''
+    threads(1)
+    data = hunks(2)
+    chd = v5_file([V5Hunk(code=0, data=deflate(data[0]), plain=data[0]), V5Hunk(code=4, data=data[1], plain=data[1])], [0, 4])
+
+    assert chd.read_logical(0, 2 * HUNK) == b''.join(data)
+    assert spy == []
+
+    threads(3)
+    data = hunks(3)
+    chd = v5_file([V5Hunk(code=0, data=deflate(data[0]), plain=data[0]), V5Hunk(code=4, data=data[1], plain=data[1]),
+                   V5Hunk(code=0, data=deflate(data[2]), plain=data[2])], [0, 4, 0])
+    assert chd.read_logical(0, HUNK) == data[0]
+    assert spy[0][0] == [0, 2]
+
+
+def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+    '''Hunks referring to compressed hunks MUST be decoded with them, and invalid references MUST be left to read_hunk().'''
+    threads(2)
+    data = hunks(2)
+    entries = [V5Hunk(code=0, data=deflate(item), plain=item) for item in data] + [V5Hunk(code=5, value=1), V5Hunk(code=9, target=1)]
+    chd = v5_file(entries, [0, 0, 5, 9])
+
+    assert chd.read_logical(0, 4 * HUNK) == data[0] + data[1] * 3
+    assert spy[0][0] == [0, 1]
+
+    loop = v5_file([V5Hunk(code=0, data=deflate(data[0]), plain=data[0]), V5Hunk(code=5, value=1), V5Hunk(code=5, value=9)], [0, 5, 5])
+    with pytest.raises(ValueError, match='self reference'):
+        loop.read_logical(0, 2 * HUNK)
+    with pytest.raises(ValueError, match='self reference'):
+        loop.read_logical(2 * HUNK, HUNK)
+
+
+@pytest.mark.parametrize('version', (3, 4))
+def test_batch_crc32(threads: Callable[[int], None], monkeypatch: pytest.MonkeyPatch, version: int) -> None:
+    '''Hunks with CRC-32 checksums MUST be verified after they are decoded, and those failing verification read again.'''
+    threads(4)
+    data = hunks(4)
+    built = build_legacy(version, hunk_bytes=HUNK, hunks=[compressed_hunk(item) for item in data])
+    assert CHDFile(BytesIO(built)).read_logical(0, 4 * HUNK) == b''.join(data)
+    calls: list[list[int | None]] = []
+
+    def wrong(_self: NativeHunks, indices: Sequence[int], checksums: Sequence[int | None], _threads: int) -> list[bytes | None]:
+        calls.append(list(checksums))
+        return [bytes(HUNK)] * (len(indices) - 1) + [None]
+
+    monkeypatch.setattr(NativeHunks, 'read_many', wrong)
+    chd = CHDFile(BytesIO(built))
+    assert all(entry.checksum_type is ChecksumType.CRC32 for entry in chd.hunk_map)
+    assert chd.read_logical(0, 4 * HUNK) == b''.join(data)
+    assert calls == [[None] * 4]
