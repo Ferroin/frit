@@ -1,0 +1,226 @@
+# Configuring FRIT
+
+The FRIT frontends, the [CLI](cli/README.md) and the [MCP server](mcp/README.md), share one configuration file, handled by the
+`frit-config` package. This document describes how that file is found and loaded, and every option it accepts.
+
+## Configuration files
+
+`--config-file FILE` selects a configuration file explicitly. Otherwise FRIT searches its platform-specific user configuration folder
+(as returned by `platformdirs`) for `config.yaml`, `config.yml`, `config.toml`, then `config.json`, and uses the first one found.
+Without a configuration file, the defaults described below are used.
+
+The file format is selected by the extension: `.yaml` or `.yml` for YAML, `.toml` for TOML, and `.json` for JSON. The examples in this
+document use YAML; the other formats use the same structure. Unknown keys and invalid values are rejected, and the frontend exits with a
+configuration error.
+
+Relative paths in a configuration file resolve against the directory containing that file.
+
+Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective configuration,
+including applicable global overrides from the command line.
+
+Configuration options that are only used by one frontend are kept in a section named after it (`cli` or `mcp`). All other options apply
+to every frontend that uses them.
+
+## Example
+
+This example sets every option other than `plugins` to its default, except where a default depends on the platform:
+
+```yaml
+version: 0
+max-threads: -1
+dats: null
+logging:
+  file: null
+  level: NONE
+exclude-formats:
+  rom: []
+  patch: []
+  container: []
+  dat: []
+limits:
+  patch:
+    max-patch-size: 1GiB
+    max-decoded-size: 1GiB
+    max-output-size: 8GiB
+    max-normalization-size: 64MiB
+    max-records: 1000000
+    max-metadata-size: 1MiB
+keys:
+  wii-common-key: null
+cache:
+  path: /var/cache/frit
+  dat:
+    disk-entries: 1000
+    mem-entries: 16
+retroachievements:
+  api-key: null
+  local-db: ra_db
+cli:
+  autopatch: true
+mcp:
+  transport: stdio
+  host: 127.0.0.1
+  port: 8000
+  disabled-tools: []
+  max-cat-size: 16MiB
+```
+
+## Value types
+
+- Byte sizes accept nonnegative integers or size strings consisting of a number and an optional unit, such as `64MiB` or `1.5GB`.
+  Units are matched ignoring case: `K`, `Ki`, `KiB`, `M`, `Mi`, `MiB`, and so on up to `E`, `Ei`, and `EiB` are binary multiples, while
+  `KB`, `MB`, `GB`, `TB`, `PB`, and `EB` are decimal multiples. `B` or no unit means bytes.
+- Where an option is described as a limit, `-1` or `null` disables the limit.
+
+## Top-level options
+
+### `version`
+
+Required. The version of the configuration format, which must be the integer `0`.
+
+### `max-threads`
+
+The largest number of threads used for parallel processing, such as decompressing CHD hunks, counting the thread that started it.
+It accepts a positive integer, and `-1` or `null`, the default, uses one thread for each CPU FRIT may run on.
+
+### `dats`
+
+A default DAT file or directory of DAT files, used by the CLI `dat match` command when `DATPATH` is omitted and by the MCP `dat_match`
+tool when no DAT is submitted. Defaults to `null` (unset).
+
+### `logging`
+
+- `logging.file`: a file to write log messages to, in addition to the console. Defaults to `null`, which only logs to the console.
+  The `--log-file` option overrides it.
+- `logging.level`: the lowest level of log messages to emit (`DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`), or `NONE`, the
+  default, to disable logging. Matched ignoring case. The `--log-level` option overrides it.
+
+### `exclude-formats`
+
+Lists of format IDs or aliases that are never used, one list for each kind of format: `rom`, `patch`, `container`, and `dat`. All of
+them default to empty lists. IDs and aliases are matched ignoring case, and unknown IDs are logged as a warning and ignored. ROM
+exclusions filter detection rather than an explicitly selected input format.
+
+These lists are the defaults for the CLI `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
+`--exclude-dat-formats` options and for the corresponding `exclude_*_formats` arguments of MCP tools.
+
+### `limits`
+
+`limits.patch` configures resource budgets for patch handling. Each option is a limit:
+
+| Option | Default | Limits |
+|--------|---------|--------|
+| `max-patch-size` | `1GiB` | Size of a patch file |
+| `max-decoded-size` | `1GiB` | Size of a decoded patch payload |
+| `max-output-size` | `8GiB` | Size of a patched output file |
+| `max-normalization-size` | `64MiB` | Size of a ROM normalized before patching |
+| `max-records` | `1000000` | Number of records, entries, or windows in a patch; only accepts an integer, not a size string |
+| `max-metadata-size` | `1MiB` | Size of a metadata field in a patch |
+
+### `keys`
+
+`keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
+Defaults to `null` (unset), in which case encrypted partitions are not decrypted.
+
+### `cache`
+
+`cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT.
+The DAT cache is kept in its `dats` subdirectory.
+
+`cache.dat` configures the [DAT cache](cli/README.md#dat-cache):
+
+- `cache.dat.disk-entries`: the largest number of DATs kept in the disk cache. A nonnegative integer; defaults to `1000`.
+- `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs from the disk
+  cache, keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs have their entries loaded at
+  once. A positive integer; defaults to `16`.
+
+### `retroachievements`
+
+- `retroachievements.api-key`: the RetroAchievements web API key used for remote lookup and offline dumping. Obtain a key from
+  <https://retroachievements.org/settings?tab=applications>. The CLI `--api-key` option and the MCP `api_key` argument override it.
+  Defaults to `null` (unset).
+- `retroachievements.local-db`: the directory holding the offline RetroAchievements database. Defaults to `ra_db` beneath the user
+  state directory returned by `platformdirs` for FRIT.
+
+See the [CLI RetroAchievements documentation](cli/README.md#retroachievements) for how they are used.
+
+### `plugins`
+
+Selects the plugin modules to load and configures their plugins. See [the plugin documentation](PLUGINS.md) for what plugins are.
+
+`plugins` maps absolute Python module names to the settings for the plugins in that module, keyed by plugin ID:
+
+```yaml
+plugins:
+  example_package.frit_plugins:
+    some-plugin:
+      option: value
+    other-plugin: false
+  unwanted_package.frit_plugins: false
+```
+
+A plugin set to a mapping receives it as its configuration, and plugins that are not listed, or are set to `true` or `{}`, are loaded
+without configuration. Setting a module or plugin to `false` or `null` prevents it from being loaded. A module set to `true` or `{}` has
+all of its plugins loaded without configuration. Plugin modules advertised by installed packages are also loaded unless disabled here.
+Plugin modules are loaded at startup, and the frontend exits with a configuration error if a listed module cannot be loaded; failures to
+load advertised modules that are not listed are logged as warnings.
+
+FRIT's [built-in plugins](PLUGINS.md#built-in-plugins) are configured and disabled in the same way. For example, this disables the
+Sony PlayStation 2 formats and all built-in patch formats:
+
+```yaml
+plugins:
+  frit.core.formats:
+    sony_ps2: false
+  frit.core.file.patch: false
+```
+
+The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format is first used if
+no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose format is disabled are ignored when
+looking for softpatches.
+
+#### Format priorities
+
+Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of formats provided by
+the plugin to the autodetection priorities they use instead of the priority they normally have. Formats must be given by their
+canonical ID, not an alias, and the plugin fails to load if an ID it does not provide is listed. Formats with a lower priority are
+checked first, are preferred when several formats match a file equally well, and take precedence when several formats share an ID or
+alias. If formats sharing an ID or alias end up with the same priority, the plugin that is loaded later fails to load. For example:
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_nes:
+      priorities:
+        nintendo-entertainment-system-ines: 10
+```
+
+## CLI options
+
+The `cli` section only applies to the CLI.
+
+- `cli.autopatch`: whether ROMs are automatically softpatched with discovered patches. Only `true` (the default) or `false` are
+  accepted. The `--autopatch` and `--no-autopatch` options override it.
+
+## MCP server options
+
+The `mcp` section only applies to the MCP server.
+
+- `mcp.transport`: the default transport, `stdio` (the default) or `http`, which selects streamable HTTP. The `--transport` option
+  overrides it, and also accepts `streamable-http` (the same as `http`) and `sse`.
+- `mcp.host`: the host the HTTP transports listen on. Defaults to `127.0.0.1`. The `--host` option overrides it.
+- `mcp.port`: the port the HTTP transports listen on. Defaults to `8000`. The `--port` option overrides it.
+- `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called. Defaults to an
+  empty list.
+- `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.
+
+### Reloading
+
+The MCP server watches its configuration file, or each file it would search for when none was given, and reloads the configuration and
+plugins when one changes. On platforms that support it, `SIGUSR1` also triggers a reload, and `SIGHUP` reopens the log file, for use
+with log rotation.
+
+A reload loads the configuration and applies the changes to the `plugins` section, loading, unloading, and reloading plugin modules
+and plugins as needed. If either step fails, the error is logged and the server keeps running. Otherwise, the new configuration takes
+effect, including changes to logging and to disabled tools, and connected clients are notified when the list of tools changes.
+Changes to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when the server is restarted, which is logged as a warning.

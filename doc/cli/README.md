@@ -31,112 +31,16 @@ YAML includes document markers, JSON is indented, and JSON-terse is compact. Map
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 
-`--config-file FILE` selects a YAML, TOML, or JSON configuration file. Otherwise FRIT searches its platform-specific user configuration
-folder for `config.yaml`, `config.yml`, `config.toml`, then `config.json`, using the first found file; without one it uses defaults.
-Command-line options override configuration values. Relative paths in a configuration resolve against that file's directory.
+`--config-file FILE` selects a configuration file; otherwise FRIT searches its user configuration folder for one.
+Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration files are found
+and every option they accept, including the [plugins](../PLUGINS.md) to load.
 `--log-level` and `--log-file` control logging; the default log level is `NONE`.
-
-```yaml
-version: 0
-max-threads: 4
-cli:
-  autopatch: false
-exclude-formats:
-  rom: []
-  patch: []
-  container: []
-  dat: []
-limits:
-  patch:
-    max-patch-size: 1GiB
-    max-decoded-size: 1GiB
-    max-output-size: 8GiB
-    max-normalization-size: 64MiB
-    max-records: 1000000
-    max-metadata-size: 1MiB
-```
-
-`limits.patch` configures resource budgets for patch handling; byte-size fields accept nonnegative integers or size strings (such as `64MiB`),
-and `-1` or `null` disables any limit.
-
-`max-threads` limits the number of threads used for parallel processing, such as decompressing CHD hunks. It accepts a positive integer,
-and `-1` or `null`, the default, uses one thread for each CPU FRIT may run on.
-
-`keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
-
-`plugins` selects plugin modules, which can provide additional ROM, patch, container, and DAT formats. It maps absolute Python module
-names to the settings for the plugins in that module, keyed by plugin ID:
-
-```yaml
-plugins:
-  example_package.frit_plugins:
-    some-plugin:
-      option: value
-    other-plugin: false
-  unwanted_package.frit_plugins: false
-```
-
-A plugin set to a mapping receives it as its configuration, and plugins that are not listed, or are set to `true` or `{}`, are loaded
-without configuration. Setting a module or plugin to `false` or `null` prevents it from being loaded. A module set to `true` or `{}` has
-all of its plugins loaded without configuration. Plugin modules advertised by installed packages are also loaded unless disabled here.
-Plugin modules are loaded at startup, and FRIT exits with a configuration error if a listed module cannot be loaded; failures to load
-advertised modules that are not listed are logged as warnings. Formats provided by plugins can be used anywhere format IDs are accepted.
-
-FRIT's built-in formats are also provided by plugins, which are loaded unless disabled in the same way:
-
-| Plugin module | Formats | Plugin IDs |
-|---------------|---------|------------|
-| `frit.core.formats` | ROM | One per platform module, named `<manufacturer>_<module>`, such as `nintendo_nes` or `sony_ps1` |
-| `frit.core.file.patch` | Patch | One per format module: `bps`, `bsdiff`, `ips`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
-| `frit.core.file.container` | Container | One per format module: `bzip2`, `gzip`, `rar`, `seven_zip`, `xz`, `zip`, `zstd` |
-| `frit.dat.formats` | DAT | One per format module: `clrmamepro`, `logiqx`, `ra_json`, `libretro_rdb` |
-
-Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of formats provided by
-the plugin to the autodetection priorities they use instead of the priority they normally have. Formats must be given by their
-canonical ID, not an alias, and the plugin fails to load if an ID it does not provide is listed. Formats with a lower priority are
-checked first, are preferred when several formats match a file equally well, and take precedence when several formats share an ID or
-alias. If formats sharing an ID or alias end up with the same priority, the plugin that is loaded later fails to load. For example:
-
-```yaml
-plugins:
-  frit.core.formats:
-    nintendo_nes:
-      priorities:
-        nintendo-entertainment-system-ines: 10
-```
-
-For example, this disables the Sony PlayStation 2 formats and all built-in patch formats:
-
-```yaml
-plugins:
-  frit.core.formats:
-    sony_ps2: false
-  frit.core.file.patch: false
-```
-
-The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format is first used if
-no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose format is disabled are ignored when
-looking for softpatches.
-
-`dats` specifies a default DAT file or directory of DAT files used by `dat match` when `DATPATH` is omitted. Relative paths resolve
-against the configuration file's directory.
-
-`cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT,
-and relative paths resolve against the configuration file's directory. `cache.dat` configures the [DAT cache](#dat-cache):
-
-```yaml
-cache:
-  path: /var/cache/frit
-  dat:
-    disk-entries: 1000
-    mem-entries: 16
-```
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
 take comma-separated IDs.
-They default to the corresponding configuration lists; `none` clears the list. IDs and aliases are matched ignoring case, and unknown IDs,
-whether given on the command line or in the configuration, are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
+They default to the corresponding [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases
+are matched ignoring case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
 ## Commands
@@ -205,12 +109,11 @@ loaded from (or the archive holding it) is no newer than the cache entry; an out
 The cache index records, for each entry, the path and format of the DAT and when the entry was written and last used.
 
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries that are missing
-any of their files, and then the least recently used entries, until no more than `cache.dat.disk-entries` DATs (default 1000) remain.
-`cache prune` runs the same steps without making room for a new entry.
+any of their files, and then the least recently used entries, until no more than [`cache.dat.disk-entries`](../CONFIG.md#cache) DATs
+remain. `cache prune` runs the same steps without making room for a new entry.
 
-`cache.dat.mem-entries` (default 16) limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs from
-the disk cache, keeps at most that many chunks of up to 100 entries in memory, and at most that many other DATs have their entries
-loaded at once. Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
+[`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching. Matching against a
+cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
 
 ```sh
 frit --output-format json cache stat
@@ -235,20 +138,10 @@ It returns the `dat match` structure: `matched`, `matches`, and `errors`. Match 
 achievements, leaderboards, points, hash details, and support status. No match returns `matched: false` with a successful exit status.
 Lookup failures return a nonzero status.
 
-```yaml
-version: 0
-retroachievements:
-  api-key: YOUR_KEY
-  local-db: ra_db
-```
-
-`retroachievements.api-key` supplies the web API key; `--api-key` overrides it for either lookup or offline dumping.
-Obtain a key from <https://retroachievements.org/settings?tab=applications>.
+The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements) configuration
+section; `--api-key` overrides the configured key for either lookup or offline dumping.
 Remote lookup and offline dumping require a key; local lookup does not.
-
-`retroachievements.local-db` defaults to `ra_db` beneath the user state directory returned by `platformdirs` for FRIT.
-Configured relative paths resolve against the configuration file's directory.
-`ra offline [PATH]` uses this configured directory when PATH is omitted; an explicit relative PATH resolves against the working directory.
+`ra offline [PATH]` uses the configured database directory when PATH is omitted; an explicit relative PATH resolves against the working directory.
 Dumping refreshes per-console snapshots and includes hash details, making additional rate-limited requests for individual games.
 A full dump can take a long time. The command prints nothing on success.
 

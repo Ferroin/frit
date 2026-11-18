@@ -14,38 +14,16 @@ frit-mcp --transport http --host 127.0.0.1 --port 8000
 
 The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP;
 `sse` selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`.
-`--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings.
+`--config-file` selects a configuration file. `--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings.
 Logging defaults to `NONE` and console logs use stderr so stdio protocol output stays separate.
 
-Configuration discovery and file formats are [shared with the CLI](../cli/README.md#output-and-configuration).
-Plugin modules selected by the `plugins` section are loaded when the server starts, as
-[described for the CLI](../cli/README.md#output-and-configuration); the server does not start if a listed module cannot be loaded.
-The configuration `mcp.transport` field accepts only `stdio` or `http`; the extra transport choices are CLI options.
-For example:
+The server uses the [same configuration file as the CLI](../CONFIG.md), including the [`mcp` section](../CONFIG.md#mcp-server-options)
+for server-specific options such as disabled tools and the `rom_fs_cat` size limit. Plugin modules selected by the
+[`plugins` section](../CONFIG.md#plugins) are loaded when the server starts; the server does not start if a listed module cannot be
+loaded. The server [reloads its configuration](../CONFIG.md#reloading) when the configuration file changes or on `SIGUSR1`, and
+reopens its log file on `SIGHUP`.
 
-```yaml
-version: 0
-mcp:
-  transport: stdio
-  disabled-tools:
-    - rom_fs_cat
-  max-cat-size: 16MiB
-exclude-formats:
-  rom: []
-  patch: []
-  container: []
-limits:
-  patch:
-    max-patch-size: 1GiB
-    max-decoded-size: 1GiB
-    max-output-size: 8GiB
-    max-normalization-size: 64MiB
-    max-records: 1000000
-    max-metadata-size: 1MiB
-```
-
-`mcp.max-cat-size` limits how many bytes `rom_fs_cat` returns in one call (default `16MiB`, `-1` for no limit).
-Disabled tools are omitted from discovery and cannot be called. With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
+With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
 
@@ -107,7 +85,7 @@ DAT detection and info accept `exclude_dat_formats` and `exclude_container_forma
 `dat_match` accepts optional `dat_data` and `dat_filename` (both required together) to match against a submitted DAT file,
 or falls back to the configured `dats` path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`,
 `dat_formats`, `exclude_dat_formats`, `minimum` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
-Omit these exclusion lists or pass `null` to use configuration defaults; pass `[]` to clear a configured exclusion.
+Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to clear a configured exclusion.
 Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a warning and ignored.
 ROM format exclusions filter autodetection, not the explicit `format` selection.
 Tool argument names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
@@ -123,7 +101,8 @@ and the [format catalog](../formats/README.md) for supported data formats and li
 `ra_hash` returns a hash string and reports a tool error for unsupported formats.
 
 `ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.
-It uses the [shared RetroAchievements configuration](../cli/README.md#retroachievements), including the configured local database path,
+It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachievements) and behaves like the
+[CLI](../cli/README.md#retroachievements), including the configured local database path,
 default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
 Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.

@@ -1,0 +1,102 @@
+# FRIT plugins
+
+FRIT uses plugins to provide formats: ROM, patch, container, and DAT formats are all provided by plugins, including every format built
+into FRIT. Third-party packages can provide plugins of their own to add formats, and any plugin, built-in or not, can be configured or
+disabled.
+
+## Plugin modules and plugins
+
+Plugins are grouped into plugin modules, which are Python modules identified by their absolute module name, such as
+`frit.core.formats`. Each plugin module provides one or more plugins, each identified within that module by a plugin ID, such as
+`nintendo_nes`.
+
+Plugin modules are found in two ways:
+
+- Modules listed in the [`plugins` configuration section](CONFIG.md#plugins) are loaded when a frontend starts. If one of them cannot
+  be loaded, the frontend exits with a configuration error.
+- Installed packages can advertise plugin modules, which are loaded automatically unless they are disabled in the configuration. If one
+  of them cannot be loaded, a warning is logged and FRIT continues without it.
+
+Some plugins depend on other plugins, which are loaded before them and cause them to be unloaded if they are unloaded or disabled.
+A plugin may also decide that it is unavailable, for example because an optional dependency is not installed, in which case it is
+skipped.
+
+Formats provided by plugins can be used anywhere format IDs are accepted, and are listed by the format list commands and tools of each
+frontend along with the built-in formats.
+
+## Configuring plugins
+
+The [`plugins` configuration section](CONFIG.md#plugins) selects which plugin modules and plugins are loaded and supplies the
+configuration of each plugin. A whole module or an individual plugin can be disabled, and unlisted plugins of a loaded module are loaded
+without configuration. The options a plugin accepts are defined by that plugin.
+
+Every plugin that provides formats, including all of the built-in ones, accepts a `priorities` option that changes the
+[autodetection priorities](CONFIG.md#format-priorities) of its formats.
+
+The [MCP server](mcp/README.md) applies changes to the `plugins` section when it [reloads its configuration](CONFIG.md#reloading),
+loading, unloading, and reloading plugins as needed. The [CLI](cli/README.md) loads plugins each time it runs.
+
+## Built-in plugins
+
+FRIT's built-in formats are provided by the following plugin modules, which are loaded by default and can be configured or disabled
+like any other plugin module.
+
+| Plugin module | Package | Formats | Plugin IDs |
+|---------------|---------|---------|------------|
+| `frit.core.formats` | `frit-core` | ROM | One per platform module, named `<manufacturer>_<module>`; listed below |
+| `frit.core.file.patch` | `frit-core` | Patch | `bps`, `bsdiff`, `ips`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
+| `frit.core.file.container` | `frit-core` | Container | `bzip2`, `gzip`, `rar`, `seven_zip`, `xz`, `zip`, `zstd` |
+| `frit.dat.formats` | `frit-dat` | DAT | `clrmamepro`, `libretro_rdb`, `logiqx`, `ra_json` |
+
+The `frit.dat.formats` module is only available when `frit-dat` is installed, and its `libretro_rdb` plugin is unavailable unless the
+`msgpack` package from the `libretro` extra is installed. The `frit-dat-cache-v0` format used by the DAT cache is not provided by a
+plugin and cannot be disabled.
+
+The plugins of `frit.core.formats` are:
+
+| Manufacturer | Plugin IDs |
+|--------------|------------|
+| 3DO | `threedo_threedo` |
+| Amstrad | `amstrad_cpc` |
+| Apple | `apple_apple2` |
+| Arduboy | `arduboy_arduboy` |
+| Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
+| Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
+| Coleco | `coleco_colecovision` |
+| Elektor | `elektor_tvgc` |
+| Emerson | `emerson_arcadia2001` |
+| Fairchild | `fairchild_channel_f` |
+| Fujitsu | `fujitsu_fmtowns` |
+| GCE | `gce_vectrex` |
+| Generic disc images | `fallback_disc` |
+| Interton | `interton_vc4000` |
+| Magnavox | `magnavox_odyssey2` |
+| Mattel | `mattel_intellicart`, `mattel_intellivision` |
+| Media formats | `media_bd`, `media_cd`, `media_dvd`, `media_sacd`, `media_umd` |
+| Microsoft | `microsoft_msx` |
+| NEC | `nec_pc88`, `nec_pce`, `nec_pcecd` |
+| Nintendo | `nintendo_ds`, `nintendo_fds`, `nintendo_gameboy`, `nintendo_gamecube`, `nintendo_gba`, `nintendo_n64`, `nintendo_nes`, `nintendo_pokemon_mini`, `nintendo_satellaview`, `nintendo_snes`, `nintendo_virtual_boy`, `nintendo_wii` |
+| PICO-8 | `pico8_pico8` |
+| Sega | `sega_dreamcast`, `sega_mcd`, `sega_md`, `sega_saturn`, `sega_sg1k`, `sega_sms` |
+| SNK | `snk_neosd`, `snk_ngp` |
+| Sony | `sony_ps1`, `sony_ps2`, `sony_psp` |
+| TIC-80 | `tic80_tic80` |
+| Uzebox | `uzebox_uzebox` |
+| WASM-4 | `wasm4_wasm4` |
+| Watara | `watara_supervision` |
+| Welback | `welback_megaduck` |
+
+See the [format catalog](formats/README.md) for the formats themselves.
+
+## Writing plugins
+
+Plugin modules are ordinary Python modules that define a `FRIT_PLUGINS` mapping of plugin IDs to plugin classes, along with
+`FRIT_PLUGIN_API_VERSION`, `FRIT_PLUGIN_MODULE_NAME`, and `FRIT_PLUGIN_VERSION`. Packages advertise plugin modules with entry points in
+the `frit.plugins` group, whose values are module names:
+
+```toml
+[project.entry-points."frit.plugins"]
+my-plugins = "my_package.frit_plugins"
+```
+
+The plugin API itself is documented in the docstrings of `frit.core.plugin`.
