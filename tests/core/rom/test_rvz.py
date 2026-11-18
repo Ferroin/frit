@@ -263,6 +263,49 @@ def test_rvz_codecs_and_stream(codec: RVZCompression, compr_data: bytes) -> None
     assert stream.read(-1)[:8] == b'TESTDATA'
 
 
+def _reference_lfg(seed: bytes, size: int) -> bytes:
+    '''Generate RVZ junk data exactly as written in the PRNG algorithm section of Dolphin's docs/WiaAndRvz.md.'''
+    buffer = list(struct.unpack('>17I', seed)) + [0] * (521 - 17)
+
+    for i in range(17, 521):
+        buffer[i] = ((buffer[i - 17] << 23) ^ (buffer[i - 16] >> 9) ^ buffer[i - 1]) & 0xFFFFFFFF
+
+    def forward() -> None:
+        for i in range(32):
+            buffer[i] ^= buffer[i + 521 - 32]
+
+        for i in range(32, 521):
+            buffer[i] ^= buffer[i - 32]
+
+    for _ in range(4):
+        forward()
+
+    out = bytearray()
+    index = 0
+
+    while len(out) < size:
+        if index == 521:
+            forward()
+            index = 0
+
+        word = buffer[index]
+        out.extend(((word >> 24) & 0xFF, (word >> 18) & 0xFF, (word >> 8) & 0xFF, word & 0xFF))
+        index += 1
+
+    return bytes(out[:size])
+
+
+@pytest.mark.parametrize('seed', [bytes(range(68)), bytes(range(0xFF, 0xBB, -1))])
+def test_rvz_lfg_matches_documented_algorithm(seed: bytes) -> None:
+    # 3 full buffers plus a partial one, read in pieces that cross buffer boundaries.
+    expected = _reference_lfg(seed, 3 * 521 * 4 + 7)
+    assert _LFG(seed).generate(len(expected)) == expected
+
+    lfg = _LFG(seed)
+    assert lfg.generate(0) == b''
+    assert b''.join(lfg.generate(n) for n in (1, 2082, 5, 2084, 2084)) == expected[:1 + 2082 + 5 + 2084 + 2084]
+
+
 def test_rvz_lfg_and_zero_groups() -> None:
     seed = bytes(range(68))
     expected_lfg = _LFG(seed).generate(0x8000)

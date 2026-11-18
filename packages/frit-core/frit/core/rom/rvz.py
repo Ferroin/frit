@@ -57,6 +57,7 @@ _PART_HEAD_STRUCT: Final = struct.Struct('>16s16s16s')
 _EXCEPT_ENTRY_STRUCT: Final = struct.Struct('>H20s')
 _U32_STRUCT: Final = struct.Struct('>I')
 _U16_STRUCT: Final = struct.Struct('>H')
+_LFG_OUTPUT_STRUCT: Final = struct.Struct(f'>{_LFG_BUFFER_SIZE}I')
 
 
 class RVZError(ValueError):
@@ -146,9 +147,14 @@ class RVZPartitionEntry:
 
 
 class _LFG:
-    '''Dolphin Lagged Fibonacci Generator (j=32, k=521) for RVZ packing.'''
+    '''Dolphin Lagged Fibonacci Generator (j=32, k=521) for RVZ packing.
+
+       Each word of the buffer is output as the bytes `x >> 24`,
+       `x >> 18`, `x >> 8`, and `x`, as described in Dolphin's WIA/RVZ
+       documentation; note the shift of 18 rather than 16.'''
     __slots__ = (
         '__buffer',
+        '__output',
         '__pos',
     )
 
@@ -163,10 +169,11 @@ class _LFG:
             buf[i] = ((buf[i - 17] << 23) ^ (buf[i - 16] >> 9) ^ buf[i - 1]) & 0xFFFFFFFF
 
         self.__buffer = buf
-        self.__pos = 0
 
-        for _ in range(4):
+        for _ in range(3):
             self.__forward()
+
+        self.__advance()
 
     def __forward(self: Self) -> None:
         buf = self.__buffer
@@ -177,21 +184,25 @@ class _LFG:
         for i in range(_LFG_J, _LFG_BUFFER_SIZE):
             buf[i] ^= buf[i - _LFG_J]
 
+    def __advance(self: Self) -> None:
+        '''Advance the state by a full buffer length and prepare the output bytes for the new state.'''
+        self.__forward()
+        self.__output = _LFG_OUTPUT_STRUCT.pack(*((x & 0xFF00FFFF) | ((x >> 2) & 0x00FF0000) for x in self.__buffer))
+        self.__pos = 0
+
     def generate(self: Self, size: int) -> bytes:
+        '''Return the next `size` bytes of output.'''
         out = bytearray()
-        buf = self.__buffer
-        pos = self.__pos
 
         while len(out) < size:
-            out.extend(_U32_STRUCT.pack(buf[pos]))
-            pos += 1
+            if self.__pos == len(self.__output):
+                self.__advance()
 
-            if pos == _LFG_BUFFER_SIZE:
-                self.__forward()
-                pos = 0
+            take = min(size - len(out), len(self.__output) - self.__pos)
+            out.extend(self.__output[self.__pos:self.__pos + take])
+            self.__pos += take
 
-        self.__pos = pos
-        return bytes(out[:size])
+        return bytes(out)
 
 
 def _unpack_rvz(data: bytes) -> bytes:
