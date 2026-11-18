@@ -189,7 +189,8 @@ def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size:
     # pd1: 2 sectors at 0x60000 (1 group since chunk_size=0x8000 -> wait: 2 sectors = 0x10000 = 2 groups!)
     pd1_start_grp = len(groups)
     for sec in (sec0, sec1):
-        exc_hdr = struct.pack('>H', 0) + b'\x00\x00'
+        # No padding follows the exception list, as the group is compressed.
+        exc_hdr = struct.pack('>H', 0)
         comp_pd1 = compression.zstd.compress(exc_hdr + sec)
         _align4()
         off = len(blob)

@@ -745,9 +745,12 @@ class RVZFile:
 
         (n_exceptions,) = _U16_STRUCT.unpack_from(raw, 0)
         exc_bytes = 2 + n_exceptions * _EXCEPT_ENTRY_STRUCT.size
-        aligned_exc_bytes = (exc_bytes + 3) & ~3
 
-        if len(raw) < aligned_exc_bytes:
+        # The exception list is only padded to a multiple of 4 bytes when the group is stored uncompressed.
+        if not grp.compressed or self.__disc_header.compression is RVZCompression.NONE:
+            exc_bytes = (exc_bytes + 3) & ~3
+
+        if len(raw) < exc_bytes:
             raise RVZError(f'Truncated RVZ exception entries in group {grp_idx}')
 
         exceptions = [
@@ -755,7 +758,7 @@ class RVZFile:
             for i in range(n_exceptions)
         ]
 
-        payload = raw[aligned_exc_bytes:]
+        payload = raw[exc_bytes:]
 
         if grp.rvz_packed_size:
             payload = _unpack_group(payload, grp.rvz_packed_size, data_offset, f'RVZ partition group {grp_idx}')

@@ -134,7 +134,8 @@ def _build_rvz(
             for exc_off, exc_hash in exceptions:
                 exc_buf.extend(struct.pack('>H20s', exc_off, exc_hash))
 
-            while len(exc_buf) % 4:
+            # The exception list is only padded to a multiple of 4 bytes in uncompressed groups.
+            while codec is RVZCompression.NONE and len(exc_buf) % 4:
                 exc_buf.append(0)
 
             dec_bytes = b''.join(grp_secs)
@@ -439,6 +440,40 @@ def test_rvz_group_size_mismatch_raises() -> None:
 
     with pytest.raises(RVZError, match='partition group 0 holds 31744 bytes of data instead of 63488'):
         rvz.open_partition_decrypted(0).read(2 * WII_SECTOR_DATA_SIZE)
+
+
+@pytest.mark.parametrize('codec', [RVZCompression.NONE, RVZCompression.ZSTD])
+def test_rvz_exception_list_padding(codec: RVZCompression) -> None:
+    # A list with no exceptions is 2 bytes long, so whether padding follows it decides where the sector data starts.
+    sector = bytes(range(256)) * (WII_SECTOR_DATA_SIZE // 256)
+    raw = _build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=codec,
+        iso_file_size=0x200000,
+        partitions=[(bytes(16), 0, b'', 4, [sector], [])],
+    )
+    rvz = RVZFile(io.BytesIO(raw))
+    assert rvz.groups[0].compressed is (codec is not RVZCompression.NONE)
+    assert rvz.read_decrypted_partition_group(0, 0)[0] == sector
+
+
+def test_rvz_exception_list_padding_for_uncompressed_group() -> None:
+    # A group stored uncompressed in a compressed RVZ file has its exception list padded.
+    sector = bytes(range(256)) * (WII_SECTOR_DATA_SIZE // 256)
+    raw = bytearray(_build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=RVZCompression.ZSTD,
+        iso_file_size=0x200000,
+        partitions=[(bytes(16), 0, b'', 4, [sector], [])],
+    ))
+    stored = struct.pack('>H', 0) + b'\x00\x00' + sector
+    data_off = len(raw)
+    raw.extend(stored)
+    rvz = RVZFile(io.BytesIO(bytes(raw)))
+    object.__setattr__(rvz.groups[0], 'data_off', data_off)
+    object.__setattr__(rvz.groups[0], 'compressed', False)
+    object.__setattr__(rvz.groups[0], 'data_size', len(stored))
+    assert rvz.read_decrypted_partition_group(0, 0)[0] == sector
 
 
 def test_rvz_cache_eviction() -> None:
