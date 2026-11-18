@@ -183,6 +183,10 @@ Headerless programs that can only be identified heuristically from their table p
 - **Support Planned**: No
 - **File Extensions**: `.bin`
 
+Some emulators claim support for raw Atari Jaguar executables. In practice, actual runtime support for these is almost invariably full of
+holes and does not work for all such files. Because of this, combined with the general difficulty in reliably identifying them and the fact
+that there appears to be no consistent structure beween different files, FRIT currently has no plans to support this format.
+
 ### Atari ST
 
 #### Atari ST cartridge dump
@@ -801,15 +805,11 @@ This is the native Xbox 360 executable format. Extracted disc dumps are typicall
 - **Support Planned**: Yes
 - **File Extensions**: `.cia`
 
-Basic identification only, Frit _WILL NOT_ implement support for decrypting encrypted 3DS ROMs.
-
 #### Nintendo 3DS encrypted cartridge dump
 
 - **Supported**: No
-- **Support Planned**: No
+- **Support Planned**: Yes
 - **File Extensions**: Various
-
-Frit _WILL NOT_ implement support for decrypting encrypted 3DS ROMs.
 
 ### Nintendo DSi
 
