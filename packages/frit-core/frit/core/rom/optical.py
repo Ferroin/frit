@@ -6,7 +6,7 @@
    An optical-media ROM is one that was dumped from or created to replicate
    physical media such as a CD-ROM, GD-ROM, DVD-ROM, or BD-ROM.
 
-   The image loaders locate and open tracks in BIN/CUE, CHD, GDI, and ISO images. Checking that the tracks have
+   The image loaders locate and open tracks in BIN/CUE, CHD, CloneCD (CCD/IMG), GDI, ISO, and MDS/MDF images. Checking that the tracks have
    the structure a particular platform needs is left to the ROM format using them.'''
 
 import logging
@@ -25,9 +25,11 @@ from .base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _RO
 from .cue import CUESheet, CUETrack, CUETrackType
 from .hash import DeferredHash, FullHash
 
+lazy from .ccd import CCDImage
 lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd
 lazy from .gdi import GDISheet
+lazy from .mds import MDS_SIGNATURE, MDSDescriptor
 lazy from ..file import file_source, open_file
 lazy from ..types.exceptions import FRITException
 
@@ -514,6 +516,41 @@ class LibRetroSerial(
         return self.__value
 
 
+class LibRetroDescriptorCRC(
+    DeferredHash,
+    name='CRC32 of the image descriptor file',
+):
+    '''Deferred hash for the libretro playlist ID of disc images that RetroArch does not read as disc images.
+
+       RetroArch's database scanner only reads the tracks of BIN/CUE, GDI, ISO, CHD, and PBP images. Other disc
+       images, such as CloneCD and MDS/MDF images, are identified by the CRC32 of the file that was scanned, which is
+       the descriptor file (the CCD or MDS file) holding no disc data. The value is that CRC32 of the unpatched `raw`
+       data of the DiscSource the ROM was loaded from, recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
+    __slots__ = (
+        '__value',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        if not isinstance(rom, OpticalROM) or rom._disc_source is None:
+            raise TypeError('LibRetroDescriptorCRC can only hash optical-media ROMs loaded from a disc source')
+
+        crc = 0
+        data = rom._disc_source.raw
+        data.seek(0)
+
+        while block := data.read(0x10_0000):
+            crc = zlib.crc32(block, crc)
+
+        self.__value = f'{crc:08X}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _OpticalROMMeta(_ROMMeta):
     '''Dataclass providing information about an OpticalROM format.
@@ -755,13 +792,15 @@ class DiscSource:
        data to their data, in the order they are used, and `separate_files` indicates whether those are files
        separate from the one the image was loaded from. `libretro_source` is the name of the file RetroArch reads
        the serial number from. `lbas` holds the logical block address of each track, in the same order as
-       `tracks`, as described for the module that read the image.'''
+       `tracks`, as described for the module that read the image. `dvd` indicates whether the image records that
+       it is of a DVD, which only MDS images do.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
     tracks: tuple[CUETrack, ...]
     libretro_source: str
     lbas: tuple[int, ...]
+    dvd: bool = False
 
 
 class SiblingFiles(Mapping[str, 'ROBinary']):
@@ -849,6 +888,76 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
         tracks=sheet.tracks,
         libretro_source=str(files.path(first.file_name)),
         lbas=sheet.lbas,
+    )
+
+
+def load_ccd(file: FileObjectInfo) -> DiscSource:
+    '''Load the tracks of a CloneCD image from a CCD file opened by frit.core.file.open_file().
+
+       The IMG file is the file next to the CCD file with the same name and the extension `.img`, found as the files
+       named by a CUE sheet are for load_cue(). The CCD file is decoded as a CUE sheet is, and is read as described for
+       frit.core.rom.ccd. The SUB file holding the subchannel data is not used. CCD files larger than `MAX_CUE_SIZE`
+       are rejected without being parsed.
+
+       Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a usable CCD
+       file.'''
+    if file.file.seek(0, 2) > MAX_CUE_SIZE:
+        raise ValueError('File is too large to be a CCD file')
+
+    files = SiblingFiles(file.path.parent, file.node.skip_container_formats)
+    name = f'{file.path.stem}.img'
+    image = files[name]
+
+    try:
+        file.file.seek(0)
+        ccd = CCDImage(file.file, image=image, image_name=name)
+    except UnicodeDecodeError:
+        file.file.seek(0)
+        ccd = CCDImage(file.file, image=image, image_name=name, encoding='latin-1')
+
+    file.file.seek(0)
+
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=file.path.name),
+        files=frozendict(files),
+        separate_files=True,
+        tracks=ccd.tracks,
+        libretro_source=str(file.path),
+        lbas=ccd.lbas,
+    )
+
+
+def load_mds(file: FileObjectInfo, *, dvd: bool | None = False) -> DiscSource:
+    '''Load the tracks of a CD image in Alcohol 120% MDS/MDF format, or of a DVD image if `dvd`, from an MDS file.
+
+       If `dvd` is None, images of either are loaded.
+
+       The MDS file is opened by frit.core.file.open_file() and read as described for frit.core.rom.mds. The data
+       files it names are found as the files named by a CUE sheet are for load_cue(). DVD images hold a single
+       track of 2048-byte sectors, exposed as a Mode 1 track.
+
+       Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a usable MDS
+       file holding the requested medium.'''
+    file.file.seek(0)
+
+    if file.file.read(len(MDS_SIGNATURE)) != MDS_SIGNATURE:
+        raise ValueError('File is not an MDS file')
+
+    files = SiblingFiles(file.path.parent, file.node.skip_container_formats)
+    descriptor = MDSDescriptor(file.file, files=files, name=file.path.name)
+    file.file.seek(0)
+
+    if dvd is not None and descriptor.dvd is not dvd:
+        raise ValueError(f'MDS file does not hold a {"DVD" if dvd else "CD"}')
+
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=file.path.name),
+        files=frozendict((name, files[name]) for name in descriptor.files_used),
+        separate_files=True,
+        tracks=descriptor.tracks,
+        libretro_source=str(file.path),
+        lbas=descriptor.lbas,
+        dvd=descriptor.dvd,
     )
 
 

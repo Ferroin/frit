@@ -23,7 +23,7 @@ import pytest
 
 from frit.core.rom.cue import CUETrack, CUETrackType
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
-from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData,
+from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData, LibRetroDescriptorCRC,
                                    LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
 
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -484,3 +484,21 @@ def test_match_views_extracted_files() -> None:
     )
     assert views[1].data.read() == b'one'
     assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
+
+
+def test_libretro_descriptor_crc() -> None:
+    '''RetroArch identifies disc images it does not read as disc images by the CRC32 of the scanned file.'''
+    data = b'[CloneCD]\r\nVersion=3\r\n'
+    rom = _Concrete.__new__(_define(_CD))
+    rom._disc_source = DiscSource(
+        raw=ROMFile(file=BytesIO(data), name='disc.ccd'), files=frozendict(), separate_files=True, tracks=(), libretro_source='disc.ccd',
+        lbas=(),
+    )
+    libretro = LibRetroDescriptorCRC()
+    libretro.update(rom)
+
+    assert libretro.value == f'{zlib.crc32(data):08X}|crc'
+
+    rom._disc_source = None
+    with pytest.raises(TypeError):
+        libretro.update(rom)

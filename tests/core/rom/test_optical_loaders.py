@@ -7,7 +7,8 @@
    tests/core/rom/test_cue.py, and the GDI sheets the syntax described for tests/core/rom/test_gdi.py. The CHD cases
    reuse the CHD test data described in tests/data/chd.md and tests/data/dreamcast.md. ISO images are sequences of
    2048-byte sectors holding only the user data of each sector of a data track, as written by `chdman extractcd` and
-   other ripping tools for single-track discs.'''
+   other ripping tools for single-track discs. CloneCD and MDS/MDF images are written as described in
+   tests/disc_descriptors.py.'''
 
 from typing import TYPE_CHECKING
 
@@ -21,7 +22,8 @@ import pytest
 from frit.core.rom.cue import CUETrackType
 
 lazy from frit.core.file import open_file
-lazy from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_chd, load_cue, load_gdi, load_iso
+lazy from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -229,3 +231,81 @@ def test_load_iso_rejects_raw_track_types(track_type: CUETrackType, tmp_path: Pa
 
     with open_file(path) as opened, pytest.raises(ValueError, match='cannot be stored in ISO images'):
         load_iso(opened, track_type=track_type)
+
+
+def test_load_ccd(tmp_path: Path) -> None:
+    '''The IMG file next to the CCD file holds the tracks, and is the only file of the source.'''
+    data = b'\x01' * _SECTOR * 2
+    ccd = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=data, lba=0),), sub=bytes(96 * 2))
+
+    with open_file(ccd) as opened:
+        source = load_ccd(opened)
+        assert source.raw.read() == ccd.read_bytes()
+        assert list(source.files) == ['disc.img']
+        assert source.separate_files is True
+        assert source.lbas == (0,)
+        assert source.dvd is False
+        assert source.libretro_source == str(ccd)
+        source.tracks[0].seek(0)
+        assert source.tracks[0].read() == data
+
+
+def test_load_ccd_latin1(tmp_path: Path) -> None:
+    ccd = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='AUDIO', data=bytes(_SECTOR), lba=0),))
+    ccd.write_bytes(ccd.read_bytes() + b'; caf\xe9\r\n')
+
+    with open_file(ccd) as opened:
+        assert load_ccd(opened).tracks[0].track_type is CUETrackType.AUDIO
+
+
+def test_load_ccd_invalid(tmp_path: Path) -> None:
+    ccd = tmp_path / 'disc.ccd'
+    ccd.write_bytes(b'[CloneCD]\n')
+
+    with open_file(ccd) as opened, pytest.raises(KeyError):
+        load_ccd(opened)
+
+    (tmp_path / 'disc.img').write_bytes(b'')
+    with open_file(ccd) as opened, pytest.raises(ValueError, match='no tracks'):
+        load_ccd(opened)
+
+    ccd.write_bytes(bytes(MAX_CUE_SIZE + 1))
+    with open_file(ccd) as opened, pytest.raises(ValueError, match='too large'):
+        load_ccd(opened)
+
+
+def test_load_mds(tmp_path: Path) -> None:
+    data = b'\x01' * _SECTOR * 2
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=data, lba=0),))
+
+    with open_file(mds) as opened:
+        source = load_mds(opened)
+        assert source.raw.read() == mds.read_bytes()
+        assert list(source.files) == ['disc.mdf']
+        assert source.separate_files is True
+        assert source.dvd is False
+        assert source.libretro_source == str(mds)
+
+        with pytest.raises(ValueError, match='does not hold a DVD'):
+            load_mds(opened, dvd=True)
+
+        assert load_mds(opened, dvd=None).dvd is False
+
+
+def test_load_mds_dvd(tmp_path: Path) -> None:
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=bytes(4096), lba=0, sector_size=2048),), dvd=True)
+
+    with open_file(mds) as opened:
+        assert load_mds(opened, dvd=True).dvd is True
+        assert load_mds(opened, dvd=None).dvd is True
+
+        with pytest.raises(ValueError, match='does not hold a CD'):
+            load_mds(opened)
+
+
+def test_load_mds_invalid(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.mds'
+    path.write_bytes(b'not an MDS file')
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='not an MDS file'):
+        load_mds(opened)
