@@ -309,6 +309,9 @@ class Config(_Model):
     '''Top-level frit configuration.'''
 
     version: Literal[0]
+    #: Largest number of threads used for parallel processing, or `None` (`-1` in config) for one per usable CPU.
+    #: Written as `max-threads` in configuration files.
+    max_threads: int | None = Field(default=None, alias='max-threads')
     #: Default location to load DAT files from, or `None` if unset.
     #: Relative paths are resolved against the directory containing the configuration file.
     dats: Path | None = None
@@ -337,6 +340,15 @@ class Config(_Model):
             })
             for module, settings in value.items()
         })
+
+    @field_validator('max_threads', mode='before')
+    @classmethod
+    def _check_max_threads(cls: type[Config], value: object) -> int | None:
+        if value is None or (type(value) is int and value == -1):
+            return None
+        if type(value) is not int or value < 1:
+            raise ValueError('max-threads must be a positive integer, -1, or None')
+        return value
 
     @field_validator('dats', mode='after')
     @classmethod

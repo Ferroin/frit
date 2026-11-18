@@ -333,6 +333,26 @@ def test_keys_wii_common_key(raw: str | None, expected: str | None) -> None:
     assert config.keys.wii_common_key == expected
 
 
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (None, None),
+    (-1, None),
+    (1, 1),
+    (16, 16),
+))
+def test_max_threads(raw: int | None, expected: int | None) -> None:
+    '''`max-threads` MUST accept positive integers, and `-1` or `None` for no limit.'''
+    config = Config.model_validate({'version': 0, 'max-threads': raw})
+    assert config.max_threads == expected
+    assert Config.model_validate({'version': 0}).max_threads is None
+
+
+@pytest.mark.parametrize('raw', (0, -2, True, 2.0, '2'))
+def test_max_threads_invalid(raw: object) -> None:
+    '''`max-threads` MUST reject values other than positive integers, `-1`, and `None`.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'max-threads': raw})
+
+
 @pytest.mark.parametrize('path', ('ra_db', '/tmp/frit-ra-db'))
 def test_retroachievements(path: str, tmp_path: Path) -> None:
     '''RA configuration MUST resolve paths, preserve aliases, and hide keys in repr.'''

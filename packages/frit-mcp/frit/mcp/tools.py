@@ -26,6 +26,7 @@ lazy from frit.core.formats.nintendo.wii import set_wii_common_key
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
+lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.exceptions import FRITException
 
 if TYPE_CHECKING:
@@ -242,6 +243,7 @@ def _sanitize_paths(obj: Any, client_filename: str) -> Any:
 def create_tools(config: Config) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
     set_wii_common_key(config.keys.wii_common_key)
+    set_max_threads(config.max_threads)
     default_exclude_rom = config.exclude_formats.rom
     default_exclude_patch = config.exclude_formats.patch
     default_exclude_container = config.exclude_formats.container

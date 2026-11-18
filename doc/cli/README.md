@@ -38,6 +38,7 @@ Command-line options override configuration values. Relative paths in a configur
 
 ```yaml
 version: 0
+max-threads: 4
 cli:
   autopatch: false
 exclude-formats:
@@ -57,6 +58,9 @@ limits:
 
 `limits.patch` configures resource budgets for patch handling; byte-size fields accept nonnegative integers or size strings (such as `64MiB`),
 and `-1` or `null` disables any limit.
+
+`max-threads` limits the number of threads used for parallel processing, such as decompressing CHD hunks. It accepts a positive integer,
+and `-1` or `null`, the default, uses one thread for each CPU FRIT may run on.
 
 `keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
 

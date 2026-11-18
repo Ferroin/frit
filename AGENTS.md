@@ -114,6 +114,9 @@ The repository is a uv workspace containing independently publishable distributi
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config` configuration named after
   that frontend, such as `cli` for `frit.cli`. Options that are, or could be, used by more than one frontend MUST be placed outside of
   frontend sections.
+- Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply it with
+  `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()` returns, counting the
+  calling thread. Parallel processing in `frit.core` MUST honor the same limit.
 - Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a dependency on
   `frit-config`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all distributions.

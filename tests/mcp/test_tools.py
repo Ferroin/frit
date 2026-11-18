@@ -23,6 +23,7 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import Config
 lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
+lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.mcp import tools as tools_module
 lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
 
@@ -579,6 +580,18 @@ def test_wii_common_key_from_config() -> None:
         assert get_wii_common_key() is None
     finally:
         set_wii_common_key(None)
+
+
+def test_max_threads_from_config() -> None:
+    '''`create_tools` MUST set the thread limit from `config.max_threads` and remove it when unset.'''
+    try:
+        create_tools(Config.model_validate({'version': 0, 'max-threads': 2}))
+        assert get_max_threads() == 2
+
+        create_tools(Config.model_validate({'version': 0}))
+        assert get_max_threads() == (os.process_cpu_count() or 1)
+    finally:
+        set_max_threads(None)
 
 
 def _sample_rom_and_dat_bytes() -> tuple[bytes, bytes]:
