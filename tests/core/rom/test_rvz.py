@@ -57,7 +57,7 @@ def _build_rvz(
     iso_file_size: int = 0x20000,
     dhead: bytes = b'\x00' * 0x80,
     raw_regions: list[tuple[int, bytes, bool, bool]] | None = None,
-    partitions: list[tuple[bytes, int, bytes, int, list[bytes], list[tuple[int, bytes]]]] | None = None,
+    partitions: list[tuple[bytes, int, list[bytes], int, list[bytes], list[tuple[int, bytes]]]] | None = None,
     compr_data: bytes = b'',
 ) -> bytes:
     '''Build a minimal valid RVZ binary image in memory.'''
@@ -103,29 +103,16 @@ def _build_rvz(
 
         raw_entries.append((reg_off, len(reg_data), start_grp, n_grp))
 
-    for part_key, pd0_sec, pd0_data, pd1_sec, pd1_sectors_dec, exceptions in partitions:
-        pd0_start_grp = len(groups)
-        pd0_n_sectors = len(pd0_data) // WII_SECTOR_SIZE
-        pd0_n_grp = (len(pd0_data) + chunk_size - 1) // chunk_size if pd0_data else 0
-
-        for g in range(pd0_n_grp):
-            chunk = pd0_data[g * chunk_size:(g + 1) * chunk_size]
-            payload = _compress_payload(chunk, codec, compr_data)
-            _align4()
-            off = len(blob)
-            blob.extend(payload)
-            size_field = len(payload) | (0x80000000 if codec is not RVZCompression.NONE else 0)
-            groups.append((off >> 2, size_field, 0))
-
-        pd1_start_grp = len(groups)
-        pd1_n_sectors = len(pd1_sectors_dec)
+    def _add_partition_data(sectors_dec: list[bytes], exceptions: list[tuple[int, bytes]]) -> tuple[int, int]:
+        '''Store decrypted partition data sectors, returning the index and number of their groups.'''
+        start_grp = len(groups)
         sectors_per_grp = chunk_size // WII_SECTOR_SIZE
-        pd1_n_grp = (pd1_n_sectors + sectors_per_grp - 1) // sectors_per_grp if pd1_n_sectors else 0
+        n_grp = (len(sectors_dec) + sectors_per_grp - 1) // sectors_per_grp
 
-        for g in range(pd1_n_grp):
-            grp_secs = pd1_sectors_dec[g * sectors_per_grp:(g + 1) * sectors_per_grp]
+        for g in range(n_grp):
+            grp_secs = sectors_dec[g * sectors_per_grp:(g + 1) * sectors_per_grp]
 
-            if all(s == bytes(WII_SECTOR_DATA_SIZE) for s in grp_secs) and not exceptions:
+            if all(sec == bytes(WII_SECTOR_DATA_SIZE) for sec in grp_secs) and not exceptions:
                 groups.append((0, 0, 0))
                 continue
 
@@ -138,17 +125,20 @@ def _build_rvz(
             while codec is RVZCompression.NONE and len(exc_buf) % 4:
                 exc_buf.append(0)
 
-            dec_bytes = b''.join(grp_secs)
-            full_grp = bytes(exc_buf) + dec_bytes
-            payload = _compress_payload(full_grp, codec, compr_data)
+            payload = _compress_payload(bytes(exc_buf) + b''.join(grp_secs), codec, compr_data)
             _align4()
             off = len(blob)
             blob.extend(payload)
             size_field = len(payload) | (0x80000000 if codec is not RVZCompression.NONE else 0)
             groups.append((off >> 2, size_field, 0))
 
-        pd0_bytes = struct.pack('>IIII', pd0_sec, pd0_n_sectors, pd0_start_grp, pd0_n_grp)
-        pd1_bytes = struct.pack('>IIII', pd1_sec, pd1_n_sectors, pd1_start_grp, pd1_n_grp)
+        return start_grp, n_grp
+
+    for part_key, pd0_sec, pd0_sectors_dec, pd1_sec, pd1_sectors_dec, exceptions in partitions:
+        pd0_start_grp, pd0_n_grp = _add_partition_data(pd0_sectors_dec, [])
+        pd1_start_grp, pd1_n_grp = _add_partition_data(pd1_sectors_dec, exceptions)
+        pd0_bytes = struct.pack('>IIII', pd0_sec, len(pd0_sectors_dec), pd0_start_grp, pd0_n_grp)
+        pd1_bytes = struct.pack('>IIII', pd1_sec, len(pd1_sectors_dec), pd1_start_grp, pd1_n_grp)
         part_entries_bytes.extend(part_key + pd0_bytes + pd1_bytes)
 
     part_off = 0
@@ -338,7 +328,7 @@ def test_rvz_lfg_and_zero_groups() -> None:
 
 def test_rvz_wii_partitions_and_reencryption() -> None:
     part_key = bytes(range(16))
-    pd0_data = b'\xAA' * WII_SECTOR_SIZE
+    pd0_dec = b'\xAA' * WII_SECTOR_DATA_SIZE
     sec0_dec = b'\x11' * WII_SECTOR_DATA_SIZE
     sec1_dec = b'\x22' * WII_SECTOR_DATA_SIZE
     exc_hash = b'\xFE' * 20
@@ -348,26 +338,28 @@ def test_rvz_wii_partitions_and_reencryption() -> None:
         codec=RVZCompression.ZSTD,
         iso_file_size=0x200000,
         partitions=[
-            (part_key, 4, pd0_data, 5, [sec0_dec, sec1_dec], [(0, exc_hash)]),
-            (part_key, 0, b'', 10, [bytes(WII_SECTOR_DATA_SIZE)], []),
+            (part_key, 4, [pd0_dec], 5, [sec0_dec, sec1_dec], [(0, exc_hash)]),
+            (part_key, 10, [], 10, [bytes(WII_SECTOR_DATA_SIZE)], []),
         ],
     )
     rvz = RVZFile(io.BytesIO(raw))
     assert rvz.disc_type is RVZDiscType.WII
     assert len(rvz.partitions) == 2
 
-    # Decrypted partition stream
+    # Decrypted partition stream, covering pd[0] and then pd[1]
     p_stream = rvz.open_partition_decrypted(0)
-    assert p_stream.size == 2 * WII_SECTOR_DATA_SIZE
+    assert p_stream.size == 3 * WII_SECTOR_DATA_SIZE
     assert p_stream.read(0) == b''
-    assert p_stream.read(16) == b'\x11' * 16
+    assert p_stream.read(16) == b'\xAA' * 16
     p_stream.seek(WII_SECTOR_DATA_SIZE)
+    assert p_stream.read(16) == b'\x11' * 16
+    p_stream.seek(2 * WII_SECTOR_DATA_SIZE)
     assert p_stream.read(16) == b'\x22' * 16
-    assert p_stream.seek(-16, io.SEEK_CUR) == WII_SECTOR_DATA_SIZE
-    assert p_stream.seek(0, io.SEEK_END) == 2 * WII_SECTOR_DATA_SIZE
+    assert p_stream.seek(-16, io.SEEK_CUR) == 2 * WII_SECTOR_DATA_SIZE
+    assert p_stream.seek(0, io.SEEK_END) == 3 * WII_SECTOR_DATA_SIZE
     assert p_stream.read(4) == b''
     p_stream.seek(0)
-    assert len(p_stream.read(-1)) == 2 * WII_SECTOR_DATA_SIZE
+    assert p_stream.read(-1) == pd0_dec + sec0_dec + sec1_dec
 
     # All-zero partition group
     p1_stream = rvz.open_partition_decrypted(1)
@@ -376,7 +368,10 @@ def test_rvz_wii_partitions_and_reencryption() -> None:
     # Reconstructed encrypted disc stream
     d_stream = rvz.open_disc()
     d_stream.seek(4 * WII_SECTOR_SIZE)
-    assert d_stream.read(16) == b'\xAA' * 16
+    # pd[0] holds partition data too, so its sectors are re-encrypted.
+    pd0_sector = d_stream.read(WII_SECTOR_SIZE)
+    pd0_decryptor = Cipher(algorithms.AES(part_key), modes.CBC(pd0_sector[0x3D0:0x3E0])).decryptor()
+    assert pd0_decryptor.update(pd0_sector[WII_SECTOR_HEADER_SIZE:]) + pd0_decryptor.finalize() == pd0_dec
     d_stream.seek(5 * WII_SECTOR_SIZE)
     enc_sector = d_stream.read(WII_SECTOR_SIZE)
     assert len(enc_sector) == WII_SECTOR_SIZE
@@ -391,6 +386,21 @@ def test_rvz_wii_partitions_and_reencryption() -> None:
     dec_dat = Cipher(algorithms.AES(part_key), modes.CBC(enc_hdr[0x3D0:0x3E0])).decryptor()
     dat_plain = dec_dat.update(enc_data) + dec_dat.finalize()
     assert dat_plain == sec0_dec
+
+
+def test_rvz_partition_data_gap() -> None:
+    # Sectors between pd[0] and pd[1] that neither covers read as zeroes in the decrypted partition stream.
+    pd0_dec = b'\x33' * WII_SECTOR_DATA_SIZE
+    pd1_dec = b'\x44' * WII_SECTOR_DATA_SIZE
+    raw = _build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=RVZCompression.ZSTD,
+        iso_file_size=0x200000,
+        partitions=[(bytes(16), 4, [pd0_dec], 6, [pd1_dec], [])],
+    )
+    stream = RVZFile(io.BytesIO(raw)).open_partition_decrypted(0)
+    assert stream.size == 3 * WII_SECTOR_DATA_SIZE
+    assert stream.read(-1) == pd0_dec + bytes(WII_SECTOR_DATA_SIZE) + pd1_dec
 
 
 def test_rvz_packed_raw_group() -> None:
@@ -433,7 +443,7 @@ def test_rvz_group_size_mismatch_raises() -> None:
         disc_type=RVZDiscType.WII,
         chunk_size=2 * WII_SECTOR_SIZE,
         iso_file_size=0x200000,
-        partitions=[(bytes(16), 0, b'', 4, [b'\x11' * WII_SECTOR_DATA_SIZE], [])],
+        partitions=[(bytes(16), 4, [], 4, [b'\x11' * WII_SECTOR_DATA_SIZE], [])],
     )
     rvz = RVZFile(io.BytesIO(raw))
     object.__setattr__(rvz.partitions[0].pd1, 'n_sectors', 2)
@@ -450,11 +460,11 @@ def test_rvz_exception_list_padding(codec: RVZCompression) -> None:
         disc_type=RVZDiscType.WII,
         codec=codec,
         iso_file_size=0x200000,
-        partitions=[(bytes(16), 0, b'', 4, [sector], [])],
+        partitions=[(bytes(16), 4, [], 4, [sector], [])],
     )
     rvz = RVZFile(io.BytesIO(raw))
     assert rvz.groups[0].compressed is (codec is not RVZCompression.NONE)
-    assert rvz.read_decrypted_partition_group(0, 0)[0] == sector
+    assert rvz.read_decrypted_partition_group(0, 1, 0)[0] == sector
 
 
 def test_rvz_exception_list_padding_for_uncompressed_group() -> None:
@@ -464,7 +474,7 @@ def test_rvz_exception_list_padding_for_uncompressed_group() -> None:
         disc_type=RVZDiscType.WII,
         codec=RVZCompression.ZSTD,
         iso_file_size=0x200000,
-        partitions=[(bytes(16), 0, b'', 4, [sector], [])],
+        partitions=[(bytes(16), 4, [], 4, [sector], [])],
     ))
     stored = struct.pack('>H', 0) + b'\x00\x00' + sector
     data_off = len(raw)
@@ -473,7 +483,7 @@ def test_rvz_exception_list_padding_for_uncompressed_group() -> None:
     object.__setattr__(rvz.groups[0], 'data_off', data_off)
     object.__setattr__(rvz.groups[0], 'compressed', False)
     object.__setattr__(rvz.groups[0], 'data_size', len(stored))
-    assert rvz.read_decrypted_partition_group(0, 0)[0] == sector
+    assert rvz.read_decrypted_partition_group(0, 1, 0)[0] == sector
 
 
 def test_rvz_cache_eviction() -> None:
@@ -602,7 +612,7 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
         disc_type=RVZDiscType.WII,
         codec=RVZCompression.NONE,
         iso_file_size=0x200000,
-        partitions=[(part_key, 0, b'', 4, sectors, [])],
+        partitions=[(part_key, 4, [], 4, sectors, [])],
     )
     rvz = RVZFile(io.BytesIO(raw))
     ps = rvz.open_partition_decrypted(0)
@@ -626,7 +636,7 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
         codec=RVZCompression.NONE,
         iso_file_size=0x200000,
         raw_regions=[(0x80, b'', True, False)],
-        partitions=[(part_key, 0, b'', 4, [], [])],
+        partitions=[(part_key, 4, [], 4, [], [])],
     ))
     rvz_zero_raw = RVZFile(io.BytesIO(bytes(base)))
     assert rvz_zero_raw.open_disc().read(4) == bytes(4)
@@ -686,19 +696,19 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
     rvz_wii = RVZFile(io.BytesIO(raw))
     object.__setattr__(rvz_wii.groups[1], 'data_off', len(raw) - 2)
     with pytest.raises(RVZError, match='Truncated RVZ partition group'):
-        rvz_wii.read_decrypted_partition_group(0, 1)
+        rvz_wii.read_decrypted_partition_group(0, 1, 1)
 
     # Empty pd1 group (< 2 bytes)
     empty_grp_rvz = bytearray(_build_rvz(
         disc_type=RVZDiscType.WII,
         codec=RVZCompression.NONE,
         iso_file_size=0x200000,
-        partitions=[(part_key, 0, b'', 4, [bytes(1)], [])],
+        partitions=[(part_key, 4, [], 4, [bytes(1)], [])],
     ))
     rvz_e = RVZFile(io.BytesIO(bytes(empty_grp_rvz)))
     object.__setattr__(rvz_e.groups[0], 'data_size', 1)
     with pytest.raises(RVZError, match='Truncated RVZ exception list'):
-        rvz_e.read_decrypted_partition_group(0, 0)
+        rvz_e.read_decrypted_partition_group(0, 1, 0)
 
     # Too many exceptions in header (> payload len)
     rvz_e2 = RVZFile(io.BytesIO(bytes(empty_grp_rvz)))
@@ -709,7 +719,7 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
     rvz_e3 = RVZFile(io.BytesIO(bytes(bad_exc)))
     object.__setattr__(rvz_e3.groups[0], 'data_size', 4)
     with pytest.raises(RVZError, match='Truncated RVZ exception entries'):
-        rvz_e3.read_decrypted_partition_group(0, 0)
+        rvz_e3.read_decrypted_partition_group(0, 1, 0)
 
     # RVZ-packed pd1
     lfg_seed = bytes(range(68))
@@ -720,14 +730,14 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
         disc_type=RVZDiscType.WII,
         codec=RVZCompression.NONE,
         iso_file_size=0x200000,
-        partitions=[(part_key, 0, b'', 4, [packed_payload], [])],
+        partitions=[(part_key, 0, [], 4, [packed_payload], [])],
     ))
     rvz_p = RVZFile(io.BytesIO(bytes(packed_rvz)))
     # The payload starts with an empty literal chunk (the leading zero word), followed by the LFG chunk.
     object.__setattr__(rvz_p.groups[0], 'rvz_packed_size', len(packed_payload))
-    dec, _, _ = rvz_p.read_decrypted_partition_group(0, 0)
+    dec, _, _ = rvz_p.read_decrypted_partition_group(0, 1, 0)
     assert dec == expected_lfg
 
     object.__setattr__(rvz_p.groups[0], 'rvz_packed_size', len(packed_payload) + 4)
     with pytest.raises(RVZError, match='partition group 0 holds 76 bytes of packed data instead of 80'):
-        rvz_p.read_decrypted_partition_group(0, 0)
+        rvz_p.read_decrypted_partition_group(0, 1, 0)

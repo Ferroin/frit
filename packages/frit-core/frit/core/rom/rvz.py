@@ -142,10 +142,18 @@ class RVZPartitionDataEntry:
 
 @dataclass(slots=True, frozen=True)
 class RVZPartitionEntry:
-    '''Parsed ``wia_part_t`` entry.'''
+    '''Parsed ``wia_part_t`` entry.
+
+       Both data entries hold decrypted partition data, starting at the
+       start of the partition data with ``pd0``.'''
     part_key: bytes
     pd0: RVZPartitionDataEntry
     pd1: RVZPartitionDataEntry
+
+    @property
+    def data_entries(self: Self) -> tuple[RVZPartitionDataEntry, RVZPartitionDataEntry]:
+        '''Return the ``pd[0]`` and ``pd[1]`` data entries.'''
+        return (self.pd0, self.pd1)
 
 
 class _LFG:
@@ -716,16 +724,20 @@ class RVZFile:
     def read_decrypted_partition_group(
         self: Self,
         part_index: int,
+        data_index: int,
         group_offset_idx: int,
     ) -> tuple[bytes, list[tuple[int, bytes]], int]:
-        '''Read a Wii ``pd1`` group returning ``(decrypted_data, exceptions, n_sectors)``.'''
+        '''Read a group of Wii partition data returning ``(decrypted_data, exceptions, n_sectors)``.
+
+           `data_index` selects the partition's ``pd[0]`` (0) or ``pd[1]``
+           (1) data entry, and `group_offset_idx` the group within it.'''
         part = self.__partitions[part_index]
-        pd1 = part.pd1
+        pd = part.data_entries[data_index]
         sectors_per_group = self.__disc_header.chunk_size // WII_SECTOR_SIZE
-        rem_sectors = pd1.n_sectors - group_offset_idx * sectors_per_group
+        rem_sectors = pd.n_sectors - group_offset_idx * sectors_per_group
         n_sectors = min(sectors_per_group, rem_sectors)
-        data_offset = (pd1.first_sector - part.pd0.first_sector + group_offset_idx * sectors_per_group) * WII_SECTOR_DATA_SIZE
-        grp_idx = pd1.group_index + group_offset_idx
+        data_offset = (pd.first_sector - part.pd0.first_sector + group_offset_idx * sectors_per_group) * WII_SECTOR_DATA_SIZE
+        grp_idx = pd.group_index + group_offset_idx
         grp = self.__groups[grp_idx]
 
         if grp.data_size == 0:
@@ -857,16 +869,10 @@ class RVZDiscStream:
             data_offset = _raw_data_start(rd) + grp_off_idx * self.__chunk_size
             expected = min(self.__chunk_size, rd.raw_data_off + rd.raw_data_size - data_offset)
             data = self.__rvz.read_group_payload(rd.group_index + grp_off_idx, expected, data_offset=data_offset)
-        elif kind == 'pd0':
-            pd0 = self.__rvz.partitions[idx].pd0
-            rem = pd0.n_sectors * WII_SECTOR_SIZE - grp_off_idx * self.__chunk_size
-            expected = min(self.__chunk_size, rem)
-            data = self.__rvz.read_group_payload(
-                pd0.group_index + grp_off_idx, expected, data_offset=pd0.first_sector * WII_SECTOR_SIZE + grp_off_idx * self.__chunk_size,
-            )
         else:
             part = self.__rvz.partitions[idx]
-            payload, exceptions, n_sectors = self.__rvz.read_decrypted_partition_group(idx, grp_off_idx)
+            data_index = 0 if kind == 'pd0' else 1
+            payload, exceptions, n_sectors = self.__rvz.read_decrypted_partition_group(idx, data_index, grp_off_idx)
             data = _reconstruct_wii_sectors(part.part_key, payload, exceptions, n_sectors)
 
         self.__group_cache[key] = data
@@ -914,9 +920,14 @@ class RVZDiscStream:
 
 
 class RVZDecryptedPartitionStream:
-    '''Seekable read-only ``ROBinary`` stream over a Wii partition's decrypted 0x7C00-byte sector payloads.'''
+    '''Seekable read-only ``ROBinary`` stream over a Wii partition's decrypted 0x7C00-byte sector payloads.
+
+       The stream starts at the start of the partition data, which is the
+       start of ``pd[0]``, and covers both of the partition's data entries.
+       Sectors between them that neither covers read as zeroes.'''
     __slots__ = (
         '__cache',
+        '__entries',
         '__part_idx',
         '__pos',
         '__rvz',
@@ -927,11 +938,22 @@ class RVZDecryptedPartitionStream:
     def __init__(self: Self, rvz: RVZFile, part_idx: int) -> None:
         self.__rvz = rvz
         self.__part_idx = part_idx
-        pd1 = rvz.partitions[part_idx].pd1
-        self.__size = pd1.n_sectors * WII_SECTOR_DATA_SIZE
+        part = rvz.partitions[part_idx]
+        first_sector = part.pd0.first_sector
+        # (start, end, data index), in bytes of decrypted data relative to the start of the partition data
+        self.__entries = tuple(
+            (
+                (pd.first_sector - first_sector) * WII_SECTOR_DATA_SIZE,
+                (pd.first_sector - first_sector + pd.n_sectors) * WII_SECTOR_DATA_SIZE,
+                data_index,
+            )
+            for data_index, pd in enumerate(part.data_entries)
+            if pd.n_sectors
+        )
+        self.__size = max((end for _, end, _ in self.__entries), default=0)
         self.__sectors_per_group = rvz.chunk_size // WII_SECTOR_SIZE
         self.__pos = 0
-        self.__cache: dict[int, bytes] = {}
+        self.__cache: dict[tuple[int, int], bytes] = {}
 
     @property
     def size(self: Self) -> int:
@@ -971,19 +993,28 @@ class RVZDecryptedPartitionStream:
         end = pos + size
 
         while pos < end:
-            grp_idx = pos // group_data_size
-            in_grp = pos % group_data_size
+            entry = next(((start, stop, index) for start, stop, index in self.__entries if start <= pos < stop), None)
 
-            if grp_idx not in self.__cache:
+            if entry is None:
+                gap_end = min([end] + [start for start, _, _ in self.__entries if start > pos])
+                out.extend(bytes(gap_end - pos))
+                pos = gap_end
+                continue
+
+            start, stop, data_index = entry
+            grp_idx, in_grp = divmod(pos - start, group_data_size)
+            key = (data_index, grp_idx)
+
+            if key not in self.__cache:
                 if len(self.__cache) >= 8:
                     self.__cache.clear()
 
-                payload, _, _ = self.__rvz.read_decrypted_partition_group(self.__part_idx, grp_idx)
-                self.__cache[grp_idx] = payload
+                payload, _, _ = self.__rvz.read_decrypted_partition_group(self.__part_idx, data_index, grp_idx)
+                self.__cache[key] = payload
 
-            chunk = self.__cache[grp_idx]
-            take = min(end - pos, len(chunk) - in_grp)
-            out.extend(chunk[in_grp:in_grp + take])
+            take = min(end, stop) - pos
+            take = min(take, len(self.__cache[key]) - in_grp)
+            out.extend(self.__cache[key][in_grp:in_grp + take])
             pos += take
 
         self.__pos = pos

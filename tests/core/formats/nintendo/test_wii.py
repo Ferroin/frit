@@ -156,9 +156,9 @@ def _build_wii_iso(region_code: int = 1) -> tuple[bytes, bytes, bytes]:
 def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size: int | None = None) -> bytes:
     chunk_size = RVZ_MIN_CHUNK_SIZE
     dhead = iso_bytes[:0x80]
-    # Raw region covering 0x40000..0x50000 (partition table + region)
+    # Raw region covering 0x40000..0x60000: the partition table, the region data, and the unencrypted partition header
     raw_start = 0x40000
-    raw_len = 0x10000
+    raw_len = PART_OFFSET + PART_DATA_REL_OFF - raw_start
     raw_bytes = iso_bytes[raw_start:raw_start + raw_len]
 
     blob = bytearray(0x48 + 0xDC)
@@ -176,31 +176,20 @@ def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size:
         blob.extend(comp)
         groups.append((off >> 2, len(comp) | 0x80000000, 0))
 
-    # pd0: 2 sectors at PART_OFFSET (0x50000..0x60000)
+    # pd[0]: both sectors of partition data, stored decrypted, one per group; pd[1] is empty
     pd0_start_grp = len(groups)
-    pd0_data = iso_bytes[PART_OFFSET:PART_OFFSET + PART_DATA_REL_OFF]
-    for g in range(len(pd0_data) // chunk_size):
-        comp_pd0 = compression.zstd.compress(pd0_data[g * chunk_size:(g + 1) * chunk_size])
+    for sec in (sec0, sec1):
+        # No padding follows the exception list, as the group is compressed.
+        comp_pd0 = compression.zstd.compress(struct.pack('>H', 0) + sec)
         _align4()
         off = len(blob)
         blob.extend(comp_pd0)
         groups.append((off >> 2, len(comp_pd0) | 0x80000000, 0))
 
-    # pd1: 2 sectors at 0x60000 (1 group since chunk_size=0x8000 -> wait: 2 sectors = 0x10000 = 2 groups!)
-    pd1_start_grp = len(groups)
-    for sec in (sec0, sec1):
-        # No padding follows the exception list, as the group is compressed.
-        exc_hdr = struct.pack('>H', 0)
-        comp_pd1 = compression.zstd.compress(exc_hdr + sec)
-        _align4()
-        off = len(blob)
-        blob.extend(comp_pd1)
-        groups.append((off >> 2, len(comp_pd1) | 0x80000000, 0))
-
     part_entry = (
         DUMMY_TITLE_KEY
-        + struct.pack('>IIII', PART_OFFSET // WII_SECTOR_SIZE, 2, pd0_start_grp, 2)
-        + struct.pack('>IIII', (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE, 2, pd1_start_grp, 2)
+        + struct.pack('>IIII', (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE, 2, pd0_start_grp, 2)
+        + struct.pack('>IIII', (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE + 2, 0, len(groups), 0)
     )
     _align4()
     part_off = len(blob)
