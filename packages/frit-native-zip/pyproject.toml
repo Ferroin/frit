@@ -42,9 +42,9 @@ wheel.py-api = "cp315"
 # Cython sources are compiled into the extension module and are not needed at runtime.
 wheel.exclude = ["**.pyx", "**.pxd"]
 # The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
-sdist.include = ["vendor/zlib/**", "vendor/zstd/**", "native/**"]
+sdist.include = ["vendor/zlib/**", "vendor/zstd/**", "native/cmake/**"]
 # The AGENTS.md symbolic link points outside the project directory, which makes the sdist unextractable, and is not needed to build.
-sdist.exclude = ["AGENTS.md"]
+sdist.exclude = ["AGENTS.md", "native/vendor/wolfssl/**"]
 
 [tool.uv]
 # Rebuild the extension when its sources, build configuration, or the pinned revisions of the vendored libraries change.

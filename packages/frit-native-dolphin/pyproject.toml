@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-dolphin"
+# The version MUST match the version of frit-core, including in the `dolphin` extra of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Indexing Tool (native helpers for Dolphin disc image formats)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md", "native/vendor/wolfssl/COPYING"]
+readme = "README.md"
+requires-python = ">=3.15,<4.0"
+classifiers = [
+    "Programming Language :: C",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+build.verbose = true
+# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
+wheel.packages = ["frit"]
+# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
+# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
+wheel.py-api = "cp315"
+# Cython sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd"]
+sdist.include = [
+    "native/cmake/**",
+    "native/vendor/wolfssl/COPYING",
+    "native/vendor/wolfssl/wolfcrypt/src/**",
+    "native/vendor/wolfssl/wolfssl/**",
+]
+sdist.exclude = ["AGENTS.md", "native/vendor/**"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**" },
+    { file = "native/cmake/**" },
+    { file = "native/vendor/wolfssl/COPYING" },
+    { file = "native/vendor/wolfssl/wolfcrypt/src/**" },
+    { file = "native/vendor/wolfssl/wolfssl/**" },
+]
+
+[tool.cibuildwheel]
+# cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
+# tests use files from outside of it.
+#
+# The wheel targets the stable ABI, so it is built once, with the oldest supported version, and then reused and tested
+# for each of the others. Free-threaded builds are not selected, as the extension is not compatible with them.
+build = ["cp315-*"]
+build-frontend = "build"
+test-requires = ["pytest"]
+# Exactly the files listed in the docstring of tests/native/dolphin/conftest.py.
+test-sources = [
+    "tests/native/dolphin",
+]
+test-command = "pytest -W error tests/native/dolphin"
+
+# These targets have an upstream runtime-selected AES path and its portable C fallback.
+[tool.cibuildwheel.linux]
+archs = ["x86_64", "aarch64"]
+
+[tool.cibuildwheel.macos]
+archs = ["x86_64", "arm64"]
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64", "ARM64"]
+
+[build-system]
+requires = [
+    "cython>=3.3.1,<4.0.0",
+    "scikit-build-core>=1.1.2,<1.2.0",
+]
+build-backend = "scikit_build_core.build"

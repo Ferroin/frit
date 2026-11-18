@@ -53,6 +53,15 @@ package/native/chd:
               - packages/frit-native-chd/**
               - tests/native/chd/**
 
+package/native/dolphin:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-dolphin/**
+              - tests/native/dolphin/**
+              - native/vendor/wolfssl
+              - native/cmake/FritNativeWolfCrypt.cmake
+
 package/native/zip:
   - any:
       - changed-files:

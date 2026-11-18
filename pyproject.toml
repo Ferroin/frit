@@ -14,6 +14,7 @@ frit-mcp = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
 frit-native-archive = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
+frit-native-dolphin = { workspace = true, editable = false }
 frit-native-zip = { workspace = true, editable = false }
 
 [tool.uv]
@@ -23,7 +24,7 @@ default-groups = ["dev", "packages"]
 [dependency-groups]
 packages = [
     "frit-cli[dat]",
-    "frit-core[chd,dat,libarchive,libchdr,zip]",
+    "frit-core[chd,dat,dolphin,libarchive,libchdr,zip]",
     "frit-dat[libretro]",
     "frit-mcp[dat]",
 ]
@@ -81,6 +82,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-mcp",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-zip",
 ]
 sqlite_cache = true
@@ -161,6 +163,7 @@ exclude_dirs = [
     './packages/frit-native-archive/vendor',
     './packages/frit-native-chd/native',
     './packages/frit-native-chd/vendor',
+    './packages/frit-native-dolphin/native',
     './packages/frit-native-zip/native',
     './packages/frit-native-zip/vendor',
 ]

@@ -30,6 +30,9 @@ Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
 # The versions of the frit-dat and frit.native distributions MUST match the version of frit-core.
+dolphin = [
+    "frit-native-dolphin==0.0.1"
+]
 libarchive = [
     "frit-native-archive==0.0.1"
 ]

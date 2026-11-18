@@ -15,15 +15,15 @@ shared by the build systems of all ``frit.native`` packages.
     frit_native_require(<name>...)
 
   Build each named library and make it available to the calling project.
-  The supported names are ``zlib``, ``bzip2``, ``xz``, and ``zstd``.
+  The supported names are ``zlib``, ``bzip2``, ``xz``, ``zstd`` and ``wolfssl``.
 
-  Each library is configured, built, and installed into a private prefix
+  Each compression library is configured, built, and installed into a private prefix
   under the build directory while the calling project is being configured.
   The libraries therefore exist by the time the configuration checks of
   other third-party code run, which lets such code detect them exactly as
   it would detect copies provided by the system.
 
-  For each library, this provides:
+  For each compression library, this provides:
 
   ``FritNative::<name>``
     An imported static library target, for direct use by the caller.
@@ -36,8 +36,8 @@ shared by the build systems of all ``frit.native`` packages.
   ``FRIT_NATIVE_<NAME>_LICENSE_FILES``
     The license files of the library that apply to the code linked in.
 
-  Libraries are built without support for threads, which no ``frit.native``
-  package uses, so that linking them does not require a thread library.
+  The compression libraries are built without worker threads. wolfCrypt is
+  built directly as the static target ``FritNative::wolfssl`` with runtime AES dispatch.
 #]=======================================================================]
 
 include_guard(GLOBAL)
@@ -180,6 +180,8 @@ function(_frit_native_provide_zstd)
     # For code that locates zstd through its CMake package configuration instead of a find module.
     set(zstd_DIR "${FRIT_NATIVE_PREFIX}/lib/cmake/zstd" CACHE PATH "Vendored zstd package configuration" FORCE)
 endfunction()
+
+include("${CMAKE_CURRENT_LIST_DIR}/FritNativeWolfCrypt.cmake")
 
 function(frit_native_require)
     foreach(name IN LISTS ARGN)

@@ -1,0 +1,274 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
+from libc.stdint cimport uint32_t
+from libc.string cimport memcpy, memset
+
+cdef extern from 'wolfssl/wolfcrypt/aes.h' nogil:
+    ctypedef struct Aes:
+        pass
+
+    enum:
+        AES_ENCRYPTION
+
+    int wc_AesInit(Aes* aes, void* heap, int device_id)
+    void wc_AesFree(Aes* aes)
+    int wc_AesSetKey(Aes* aes, const unsigned char* key, uint32_t size, const unsigned char* iv, int direction)
+    int wc_AesSetIV(Aes* aes, const unsigned char* iv)
+    int wc_AesCbcEncrypt(Aes* aes, unsigned char* out, const unsigned char* data, uint32_t size)
+
+cdef extern from 'wolfssl/wolfcrypt/sha.h' nogil:
+    ctypedef struct wc_Sha:
+        pass
+
+    int wc_InitSha(wc_Sha* sha)
+    int wc_ShaUpdate(wc_Sha* sha, const unsigned char* data, uint32_t size)
+    int wc_ShaFinal(wc_Sha* sha, unsigned char* hash_output)
+    void wc_ShaFree(wc_Sha* sha)
+
+cdef extern from 'wolfssl/wolfcrypt/types.h':
+    enum:
+        INVALID_DEVID
+
+cdef enum:
+    _STATE_WORDS = 521
+    _SEED_WORDS = 17
+    _LAG = 32
+    _RESTART_INTERVAL = 0x8000
+    _SECTOR_BYTES = 0x8000
+    _HEADER_BYTES = 0x400
+    _PAYLOAD_BYTES = 0x7C00
+    _SECTORS = 64
+    _DIGEST_BYTES = 20
+    _H0_COUNT = 31
+    _TABLE_COUNT = 8
+    _H0_BYTES = _H0_COUNT * _DIGEST_BYTES
+    _TABLE_BYTES = _TABLE_COUNT * _DIGEST_BYTES
+
+
+class DecodeError(ValueError):
+    '''Malformed RVZ packing or Wii hash exceptions.'''
+
+
+class CryptoError(RuntimeError):
+    '''An operation in wolfCrypt failed.'''
+
+
+cdef uint32_t _read_be32(const unsigned char* src) noexcept nogil:
+    return (<uint32_t>src[0] << 24) | (<uint32_t>src[1] << 16) | (<uint32_t>src[2] << 8) | src[3]
+
+
+cdef void _advance(uint32_t* state) noexcept nogil:
+    cdef int i
+    for i in range(_LAG):
+        state[i] ^= state[i + _STATE_WORDS - _LAG]
+    for i in range(_LAG, _STATE_WORDS):
+        state[i] ^= state[i - _LAG]
+
+
+cdef void _junk(const unsigned char* seed, unsigned char* out, Py_ssize_t size, Py_ssize_t skip) noexcept nogil:
+    cdef uint32_t state[_STATE_WORDS]
+    cdef int i, word, byte_index, rounds
+    cdef uint32_t value
+    cdef unsigned char encoded[4]
+    cdef Py_ssize_t produced = 0
+    cdef Py_ssize_t take
+
+    for i in range(_SEED_WORDS):
+        state[i] = _read_be32(seed + 4 * i)
+    for i in range(_SEED_WORDS, _STATE_WORDS):
+        state[i] = (state[i - 17] << 23) ^ (state[i - 16] >> 9) ^ state[i - 1]
+
+    rounds = <int>(4 + skip // (_STATE_WORDS * 4))
+    while rounds:
+        _advance(state)
+        rounds -= 1
+
+    word = <int>((skip // 4) % _STATE_WORDS)
+    byte_index = <int>(skip % 4)
+    while produced < size:
+        if word == _STATE_WORDS:
+            _advance(state)
+            word = 0
+        value = state[word]
+        encoded[0] = <unsigned char>(value >> 24)
+        encoded[1] = <unsigned char>(value >> 18)
+        encoded[2] = <unsigned char>(value >> 8)
+        encoded[3] = <unsigned char>value
+        take = min(size - produced, 4 - byte_index)
+        memcpy(out + produced, encoded + byte_index, take)
+        produced += take
+        word += 1
+        byte_index = 0
+
+
+cdef int _unpack(
+    const unsigned char* src, Py_ssize_t length, Py_ssize_t offset, Py_ssize_t expected, unsigned char* out,
+) noexcept nogil:
+    cdef Py_ssize_t position = 0
+    cdef Py_ssize_t written = 0
+    cdef Py_ssize_t size, stored
+    cdef uint32_t header
+
+    while position < length:
+        if length - position < 4:
+            return 1
+        header = _read_be32(src + position)
+        position += 4
+        size = header & 0x7fffffff
+        stored = 4 * _SEED_WORDS if header >> 31 else size
+        if stored > length - position:
+            return 2 if header >> 31 else 3
+        if size > expected - written:
+            return 4
+        if out != NULL and size:
+            if header >> 31:
+                _junk(src + position, out + written, size, (offset + written % _RESTART_INTERVAL) % _RESTART_INTERVAL)
+            else:
+                memcpy(out + written, src + position, size)
+        position += stored
+        written += size
+
+    return 0 if written == expected else 4
+
+
+def unpack_rvz(bytes data not None, data_offset, Py_ssize_t expected_size):
+    '''Decode one packed group of the given decoded size.'''
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef unsigned char* destination
+    cdef Py_ssize_t length = len(data)
+    cdef Py_ssize_t offset = data_offset % _RESTART_INTERVAL
+    cdef int status
+    cdef bytes result
+
+    if expected_size < 0:
+        raise DecodeError('Invalid RVZ decoded size')
+    with nogil:
+        status = _unpack(source, length, offset, expected_size, NULL)
+    if status == 1:
+        raise DecodeError('Truncated RVZ packed chunk header')
+    if status == 2:
+        raise DecodeError('Truncated RVZ LFG seed')
+    if status == 3:
+        raise DecodeError('Truncated RVZ literal chunk')
+    if status:
+        raise DecodeError('RVZ packed data does not match its expected decoded size')
+
+    result = PyBytes_FromStringAndSize(NULL, expected_size)
+    destination = <unsigned char*>PyBytes_AsString(result)
+    with nogil:
+        _unpack(source, length, offset, expected_size, destination)
+    return result
+
+
+cdef int _digest(const unsigned char* data, uint32_t size, unsigned char* dest) noexcept nogil:
+    cdef wc_Sha sha
+    cdef int status = wc_InitSha(&sha)
+    if status == 0:
+        status = wc_ShaUpdate(&sha, data, size)
+        if status == 0:
+            status = wc_ShaFinal(&sha, dest)
+        wc_ShaFree(&sha)
+    return status
+
+
+cdef int _reconstruct(
+    Aes* aes, const unsigned char* data, const unsigned char* overrides, Py_ssize_t overrides_size,
+    int sectors, unsigned char* output,
+) noexcept nogil:
+    cdef unsigned char h0[_SECTORS][_H0_BYTES]
+    cdef unsigned char h1[_TABLE_COUNT][_TABLE_BYTES]
+    cdef unsigned char h2[_TABLE_BYTES]
+    cdef unsigned char zero_block[_HEADER_BYTES]
+    cdef unsigned char zero_digest[_DIGEST_BYTES]
+    cdef unsigned char headers[_SECTORS][_HEADER_BYTES]
+    cdef unsigned char* sector
+    cdef int i, j, status, offset
+    cdef Py_ssize_t entry
+
+    memset(zero_block, 0, _HEADER_BYTES)
+    if sectors < _SECTORS:
+        status = _digest(zero_block, _HEADER_BYTES, zero_digest)
+        if status:
+            return status
+    for i in range(_SECTORS):
+        for j in range(_H0_COUNT):
+            if i < sectors:
+                status = _digest(data + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, h0[i] + j * _DIGEST_BYTES)
+                if status:
+                    return status
+            else:
+                memcpy(h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
+        status = _digest(h0[i], _H0_BYTES, h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
+        if status:
+            return status
+    for i in range(_TABLE_COUNT):
+        status = _digest(h1[i], _TABLE_BYTES, h2 + i * _DIGEST_BYTES)
+        if status:
+            return status
+
+    for i in range(sectors):
+        memset(headers[i], 0, _HEADER_BYTES)
+        memcpy(headers[i], h0[i], _H0_BYTES)
+        memcpy(headers[i] + 0x0280, h1[i // _TABLE_COUNT], _TABLE_BYTES)
+        memcpy(headers[i] + 0x0340, h2, _TABLE_BYTES)
+
+    entry = 0
+    while entry < overrides_size:
+        offset = (<int>overrides[entry] << 8) | overrides[entry + 1]
+        memcpy(headers[offset // _HEADER_BYTES] + offset % _HEADER_BYTES, overrides + entry + 2, _DIGEST_BYTES)
+        entry += 2 + _DIGEST_BYTES
+
+    for i in range(sectors):
+        sector = output + i * _SECTOR_BYTES
+        status = wc_AesSetIV(aes, zero_block)
+        if status == 0:
+            status = wc_AesCbcEncrypt(aes, sector, headers[i], _HEADER_BYTES)
+        if status == 0:
+            status = wc_AesSetIV(aes, sector + 0x03d0)
+        if status == 0:
+            status = wc_AesCbcEncrypt(aes, sector + _HEADER_BYTES, data + i * _PAYLOAD_BYTES, _PAYLOAD_BYTES)
+        if status:
+            return status
+    return 0
+
+
+def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes exceptions not None, int sectors):
+    '''Reconstruct a Wii hash group with packed 2-byte offset and 20-byte exception records.'''
+    cdef Aes aes
+    cdef int status, offset
+    cdef Py_ssize_t entry
+    cdef Py_ssize_t exception_size = len(exceptions)
+    cdef const unsigned char* overrides = <const unsigned char*>PyBytes_AsString(exceptions)
+    cdef const unsigned char* data
+    cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
+    cdef unsigned char* destination
+    cdef bytes result
+
+    if len(key) != 16:
+        raise DecodeError('Invalid Wii partition key length')
+    if not 0 <= sectors <= _SECTORS:
+        raise DecodeError('Invalid Wii hash group sector count')
+    if exception_size % (2 + _DIGEST_BYTES):
+        raise DecodeError('Truncated Wii hash exception record')
+    for entry in range(0, exception_size, 2 + _DIGEST_BYTES):
+        offset = (<int>overrides[entry] << 8) | overrides[entry + 1]
+        if offset // _HEADER_BYTES >= sectors or offset % _HEADER_BYTES > _HEADER_BYTES - _DIGEST_BYTES:
+            raise DecodeError('Wii hash exception lies outside a sector header')
+    if len(payload) < sectors * _PAYLOAD_BYTES:
+        payload = payload.ljust(sectors * _PAYLOAD_BYTES, b'\0')
+    data = <const unsigned char*>PyBytes_AsString(payload)
+    result = PyBytes_FromStringAndSize(NULL, sectors * _SECTOR_BYTES)
+    destination = <unsigned char*>PyBytes_AsString(result)
+    # wolfCrypt caches its first AES feature check during key setup.
+    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
+    if status == 0:
+        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_ENCRYPTION)
+        if status == 0:
+            with nogil:
+                status = _reconstruct(&aes, data, overrides, exception_size, sectors, destination)
+        wc_AesFree(&aes)
+    if status:
+        raise CryptoError(f'Wii hash group reconstruction failed ({status})')
+    return result

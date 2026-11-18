@@ -307,6 +307,7 @@ jobs:
         package:
           - frit-native-archive
           - frit-native-chd
+          - frit-native-dolphin
           - frit-native-zip
     steps:
       - name: Clone repository

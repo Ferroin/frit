@@ -226,7 +226,7 @@ class _LFG:
         return bytes(out)
 
 
-def _unpack_rvz(data: bytes, data_offset: int) -> bytes:
+def _unpack_rvz(data: bytes, data_offset: int, expected_size: int | None = None) -> bytes:
     '''Decode RVZ-packed data, consuming all of `data`.
 
        `data_offset` is the offset of the decoded data: relative to the
@@ -234,6 +234,17 @@ def _unpack_rvz(data: bytes, data_offset: int) -> bytes:
        partition data, not counting hashes, for Wii partition data. Junk
        data generation depends on it, as junk data restarts every 32 KiB
        of the disc.'''
+    if expected_size is not None:
+        try:
+            from frit.native.dolphin import DecodeError, unpack_rvz
+        except ImportError:
+            pass
+        else:
+            try:
+                return unpack_rvz(data, data_offset, expected_size)
+            except DecodeError as exc:
+                raise RVZError(str(exc)) from exc
+
     out = bytearray()
     offset = 0
     total = len(data)
@@ -252,6 +263,9 @@ def _unpack_rvz(data: bytes, data_offset: int) -> bytes:
             if offset + seed_bytes > total:
                 raise RVZError('Truncated RVZ LFG seed')
 
+            if expected_size is not None and size > expected_size - len(out):
+                raise RVZError('RVZ packed data does not match its expected decoded size')
+
             lfg = _LFG(data[offset:offset + seed_bytes])
             offset += seed_bytes
             lfg.skip((data_offset + len(out)) % _LFG_RESTART_INTERVAL)
@@ -260,18 +274,24 @@ def _unpack_rvz(data: bytes, data_offset: int) -> bytes:
             if offset + size > total:
                 raise RVZError('Truncated RVZ literal chunk')
 
+            if expected_size is not None and size > expected_size - len(out):
+                raise RVZError('RVZ packed data does not match its expected decoded size')
+
             out.extend(data[offset:offset + size])
             offset += size
+
+    if expected_size is not None and len(out) != expected_size:
+        raise RVZError('RVZ packed data does not match its expected decoded size')
 
     return bytes(out)
 
 
-def _unpack_group(data: bytes, packed_size: int, data_offset: int, description: str) -> bytes:
+def _unpack_group(data: bytes, packed_size: int, data_offset: int, expected_size: int, description: str) -> bytes:
     '''Decode the RVZ-packed data of a group, which `packed_size` (the group's `rvz_packed_size`) gives the size of.'''
     if len(data) != packed_size:
         raise RVZError(f'{description} holds {len(data)} bytes of packed data instead of {packed_size}')
 
-    return _unpack_rvz(data, data_offset)
+    return _unpack_rvz(data, data_offset, expected_size)
 
 
 def _decode_lzma1_filter(compr_data: bytes) -> dict[str, int]:
@@ -358,7 +378,7 @@ def _aes_cbc_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
     return encryptor.update(data) + encryptor.finalize()
 
 
-def _reconstruct_wii_sectors(
+def _reconstruct_wii_sectors_python(
     part_key: bytes,
     decrypted_data: bytes,
     exceptions: Sequence[tuple[int, bytes]],
@@ -424,6 +444,36 @@ def _reconstruct_wii_sectors(
         out[base + WII_SECTOR_HEADER_SIZE:base + WII_SECTOR_SIZE] = enc_data
 
     return bytes(out)
+
+
+def _reconstruct_wii_sectors(
+    part_key: bytes,
+    decrypted_data: bytes,
+    exceptions: Sequence[tuple[int, bytes]],
+    n_sectors: int,
+) -> bytes:
+    '''Reconstruct a Wii hash group using the optional accelerator when possible.'''
+    try:
+        from frit.native.dolphin import CryptoError, DecodeError, reconstruct_wii_sectors
+    except ImportError:
+        return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
+
+    if len(part_key) != 16 or not 0 <= n_sectors <= WII_GROUP_SECTORS:
+        return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
+
+    packed_exceptions = bytearray()
+    for offset, digest in exceptions:
+        sector, header_offset = divmod(offset, WII_SECTOR_HEADER_SIZE)
+        if not 0 <= sector < n_sectors:
+            continue
+        if len(digest) != 20 or header_offset > WII_SECTOR_HEADER_SIZE - 20:
+            return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
+        packed_exceptions.extend(_EXCEPT_ENTRY_STRUCT.pack(offset, digest))
+
+    try:
+        return reconstruct_wii_sectors(part_key, decrypted_data, bytes(packed_exceptions), n_sectors)
+    except (CryptoError, DecodeError) as exc:
+        raise RVZError(str(exc)) from exc
 
 
 class RVZFile:
@@ -710,7 +760,7 @@ class RVZFile:
             raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
 
         if grp.rvz_packed_size:
-            raw = _unpack_group(raw, grp.rvz_packed_size, data_offset, f'RVZ group {group_index}')
+            raw = _unpack_group(raw, grp.rvz_packed_size, data_offset, expected_size, f'RVZ group {group_index}')
 
         if len(raw) != expected_size:
             raise RVZError(f'RVZ group {group_index} holds {len(raw)} bytes of data instead of {expected_size}')
@@ -781,7 +831,7 @@ class RVZFile:
         payload = raw[exc_bytes:]
 
         if grp.rvz_packed_size:
-            payload = _unpack_group(payload, grp.rvz_packed_size, data_offset, f'RVZ partition group {grp_idx}')
+            payload = _unpack_group(payload, grp.rvz_packed_size, data_offset, n_sectors * WII_SECTOR_DATA_SIZE, f'RVZ partition group {grp_idx}')
 
         if len(payload) != n_sectors * WII_SECTOR_DATA_SIZE:
             raise RVZError(
