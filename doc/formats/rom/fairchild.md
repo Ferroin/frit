@@ -1,6 +1,10 @@
 # Fairchild ROM Formats
 
-## Fairchild Channel F cartridge dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `fairchild_channel_f` plugin
+
+### Fairchild Channel F cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -14,7 +18,7 @@ filename structure is parsed.
 
 Images in the Videocart image format, which also use the `.chf` extension, are detected by their file header instead (see below).
 
-## Fairchild Channel F Videocart image
+### Fairchild Channel F Videocart image
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No

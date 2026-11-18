@@ -1,0 +1,13 @@
+# `bps` plugin
+
+This format is provided by the `bps` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+
+## BPS
+
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **File Extensions**: `.bps`
+- **Generation Flags**: None
+- **Format ID**: `bps`
+
+Generated patches contain no metadata.

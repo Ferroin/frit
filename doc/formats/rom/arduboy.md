@@ -1,6 +1,10 @@
 # Arduboy ROM Formats
 
-## Arduboy program in Intel HEX format
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `arduboy_arduboy` plugin
+
+### Arduboy program in Intel HEX format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -13,7 +17,7 @@ and starts with its interrupt vector table, and that the program does not use th
 devices built around the same microcontroller cannot be told apart from Arduboy programs. Files must be no more than 256 kiB in size. Only
 filename structure is parsed.
 
-## Arduboy game package
+### Arduboy game package
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -26,7 +30,7 @@ requires none of the listed programs to name data for the flash memory chip of t
 size. Filename structure and the schema version, title, author, version, date, programs, and devices given by `info.json` are parsed, and
 the programs and flash memory data that it names are validated to be present in the archive.
 
-## Arduboy FX program in Intel HEX format
+### Arduboy FX program in Intel HEX format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -39,7 +43,7 @@ flash memory chip: either it repeatedly clears and sets one of the pins that sel
 development kits, or a tool has recorded the location of its data in the program. The data that the program reads from the chip is kept in
 a separate file, which is not supported on its own.
 
-## Arduboy FX game package
+### Arduboy FX game package
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -50,7 +54,7 @@ a separate file, which is not supported on its own.
 Detected, limited, and parsed in the same way as [Arduboy game packages](#arduboy-game-package), except that at least one of the listed
 programs must name data or saved data for the flash memory chip.
 
-## Arduboy FX flash cart image
+### Arduboy FX flash cart image
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No

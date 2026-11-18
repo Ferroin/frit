@@ -1,12 +1,10 @@
 # Elektor ROM Formats
 
-## Elektor TV Games Computer program in PGM format
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
 
-- **Supported**: No
-- **Support Planned**: Documentation Required
-- **File Extensions**: `.pgm`
+## `elektor_tvgc` plugin
 
-## Elektor TV Games Computer program in TVC format
+### Elektor TV Games Computer program in TVC format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

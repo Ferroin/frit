@@ -1,6 +1,10 @@
 # WASM-4 ROM Formats
 
-## WASM-4 game dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `wasm4_wasm4` plugin
+
+### WASM-4 game dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

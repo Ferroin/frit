@@ -1,6 +1,10 @@
 # TIC-80 ROM Formats
 
-## TIC-80 cartridge
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `tic80_tic80` plugin
+
+### TIC-80 cartridge
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

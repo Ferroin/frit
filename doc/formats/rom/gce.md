@@ -1,6 +1,10 @@
 # GCE ROM Formats
 
-## GCE Vectrex raw cartridge dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `gce_vectrex` plugin
+
+### GCE Vectrex raw cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

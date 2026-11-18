@@ -23,7 +23,7 @@ functionality such as identifying what the ROM itself thinks it is.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
 
-Information about supported ROM, patch, and container formats can be found [here](./doc/formats/README.md).
+Information about supported ROM, patch, container, and DAT formats can be found [here](./doc/formats/README.md).
 
 ## Structure
 
@@ -47,4 +47,5 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 
 FRIT requires Python 3.15 or newer.
 
-User documentation: [CLI commands](doc/cli/README.md) and [MCP server and tools](doc/mcp/README.md).
+User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](doc/mcp/README.md), [configuration](doc/CONFIG.md), and
+[plugins](doc/PLUGINS.md).

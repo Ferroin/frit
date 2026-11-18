@@ -1,6 +1,10 @@
 # Uzebox ROM Formats
 
-## Uzebox game dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `uzebox_uzebox` plugin
+
+### Uzebox game dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

@@ -1,10 +1,14 @@
 # Apple ROM Formats
 
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
 ProDOS file and directory creation/modification timestamps and access flags are parsed; DOS 3.3 file types and lock flags are exposed.
 
-## Apple II disk image in DOS order
+## `apple_apple2` plugin
+
+### Apple II disk image in DOS order
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -16,7 +20,7 @@ Images must be 35 to 40 whole 16-sector tracks (143,360 to 163,840 bytes). Image
 chain at least as long as when read in ProDOS order, or a ProDOS volume directory when read in DOS order. `.dsk` images matching neither
 order are treated as DOS order. DOS 3.3 and ProDOS filesystems are parsed. DOS 3.3 files include all of their listed sectors.
 
-## Apple II disk image in ProDOS order
+### Apple II disk image in ProDOS order
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -28,7 +32,7 @@ Images must be a whole number of 512-byte blocks between 143,360 bytes and 65,53
 volume directory, or a DOS 3.3 catalog chain that is longer when read in ProDOS order than in DOS order. The media type is determined from the
 size. DOS 3.3 and ProDOS filesystems are parsed; only the data fork of extended ProDOS files is exposed.
 
-## Apple II disk image in NIB format
+### Apple II disk image in NIB format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -40,7 +44,7 @@ Images must be 35 to 40 tracks of 6,656 nibbles. Images are heuristic matches if
 16-sector tracks are decoded and DOS 3.3 and ProDOS filesystems are parsed. 13-sector (DOS 3.2, 5-and-3 encoded) disks are not decoded, so no
 filesystem is parsed for them.
 
-## Apple II disk image in WOZ format
+### Apple II disk image in WOZ format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No

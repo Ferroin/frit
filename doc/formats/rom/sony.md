@@ -1,10 +1,14 @@
 # Sony ROM Formats
 
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
 ISO 9660 entry recording times and flags are parsed.
 
-## Sony PlayStation disc image in BIN/CUE format
+## `sony_ps1` plugin
+
+### Sony PlayStation disc image in BIN/CUE format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -16,7 +20,7 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
 boot executable are parsed.
 
-## Sony PlayStation disc image in CHD format
+### Sony PlayStation disc image in CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -28,7 +32,7 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure, SYSTEM.CNF fields, and header fields from the
 boot executable are parsed.
 
-## Sony PlayStation disc image in ISO format
+### Sony PlayStation disc image in ISO format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -41,13 +45,9 @@ Detection requires that it contains an ISO 9660 filesystem image, which must con
 executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are parsed. A majority of
 commercial Sony PlayStation game discs utilized more than one track, and this format cannot represent them accurately.
 
-## Sony PlayStation disc image in PBP format
+## `sony_ps2` plugin
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.pbp`
-
-## Sony PlayStation 2 disc image in BIN/CUE format
+### Sony PlayStation 2 disc image in BIN/CUE format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -58,7 +58,7 @@ commercial Sony PlayStation game discs utilized more than one track, and this fo
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must contain a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed.
 
-## Sony PlayStation 2 disc image in ISO format
+### Sony PlayStation 2 disc image in ISO format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -71,7 +71,7 @@ requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file wh
 Filename structure and SYSTEM.CNF fields are parsed. Layer count is estimated from size; CD-ROM images in ISO format are reported as
 single-layer DVD-ROMs.
 
-## Sony PlayStation 2 disc image in CHD format
+### Sony PlayStation 2 disc image in CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -83,7 +83,7 @@ DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesyst
 (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer count is estimated from decoded size.
 Parent CHDs are unsupported.
 
-## Sony PlayStation 2 disc image in CD-style CHD format
+### Sony PlayStation 2 disc image in CD-style CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -95,27 +95,9 @@ CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9
 points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Parent CHDs and GD-ROMs are
 unsupported.
 
-## Sony PlayStation 3 disc image in ISO format
+## `sony_psp` plugin
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
-
-## Sony PlayStation 3 disc dump in JB folder format
-
-- **Supported**: No
-- **Support Planned**: Yes
-
-JB folder dumps are a directory tree containing `PS3_GAME/USRDIR/EBOOT.BIN` rather than a single file, and are usually distributed inside an
-archive.
-
-## Sony PlayStation 3 package in PKG format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.pkg`
-
-## Sony PlayStation Portable disc image in ISO format
+### Sony PlayStation Portable disc image in ISO format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -128,7 +110,7 @@ UG and PSP_GAME/SYSDIR/EBOOT.BIN starting with a PSP encrypted executable or ELF
 disc ID, and version when present, are parsed. Layer count is estimated from decoded size; trimmed dual-layer discs may appear single-layer.
 Images larger than dual-layer UMD capacity and PARAM.SFO files larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 
-## Sony PlayStation Portable disc image in CHD format
+### Sony PlayStation Portable disc image in CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -139,7 +121,7 @@ Images larger than dual-layer UMD capacity and PARAM.SFO files larger than 1 MiB
 DVD-style CHDs containing a game UMD are supported. Detection, parsed fields, size constraints, and layer estimation are the same as for ISO
 images. Parent CHDs are unsupported.
 
-## Sony PlayStation Portable disc image in CD-style CHD format
+### Sony PlayStation Portable disc image in CD-style CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -149,23 +131,3 @@ images. Parent CHDs are unsupported.
 
 CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed fields, size constraints,
 and layer estimation are the same as for ISO images. Parent CHDs, GD-ROMs, and images with extra tracks are unsupported.
-
-## Sony PlayStation Vita game card image in PSV format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.psv`
-
-## Sony PlayStation Vita game dump in NoNpDrm format
-
-- **Supported**: No
-- **Support Planned**: Yes
-
-NoNpDrm dumps are a directory tree named after the title ID rather than a single file, and are usually distributed inside an
-archive.
-
-## Sony PlayStation Vita package in VPK format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.vpk`

@@ -1,55 +1,57 @@
 # Microsoft ROM Formats
 
-## Microsoft Xbox disc image in ISO format
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
+Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts.
+FAT entry attributes and creation, modification, and access timestamps are parsed. CAS file types and binary addresses are exposed.
 
-This is an image of the complete disc, including the DVD-Video partition, as catalogued by Redump.
+## `microsoft_msx` plugin
 
-## Microsoft Xbox disc image in XISO format
+### MSX cartridge dump
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header
+- **File Extensions**: `.rom`, `.mx1`, `.mx2`, `.ri`
+- **Format ID**: `microsoft-msx-cartridge`
 
-This is an image of only the XDVDFS game partition of the disc.
+The `AB` cartridge header must be present at offset 0 or 0x4000, its initialization, CALL statement, device, and BASIC text addresses must
+each be zero or within 0x4000-0xBFFF, and at least one of the initialization and BASIC text addresses must be set. ROMs must be between 16
+bytes and 8 MiB in size. Header fields are parsed. For ROMs larger than 64 KiB, the mapper (ASCII 8, ASCII 16, Konami, or Konami SCC) is
+guessed from writes to bank switching addresses.
 
-## Microsoft Xbox disc image in CCI format
+### MSX cassette image in CAS format
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cci`
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: File header
+- **File Extensions**: `.cas`
+- **Format ID**: `microsoft-msx-cas`
 
-## Microsoft Xbox 360 disc image in ISO format
+Images must start with the CAS block header. Binary, tokenized BASIC, and ASCII files are parsed and exposed as a filesystem; blocks of
+custom loaders are exposed individually.
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
+### MSX disk image
 
-This is an image of the complete disc, including the video and security partitions, as catalogued by Redump.
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (filesystem structures)
+- **File Extensions**: `.dsk`, `.di1`, `.di2`, `.360`, `.720`
+- **Format ID**: `microsoft-msx-disk`
 
-## Microsoft Xbox 360 disc image in XISO format
+Images must be a whole number of 512-byte sectors between 160 KiB and 720 KiB. Images are heuristic matches if they hold a FAT12 volume,
+described by a BIOS parameter block or, for disks without one, by the media descriptor in the FAT. The filesystem is parsed, including
+subdirectories. Long file names are ignored.
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
+### MSX hard disk image
 
-This is an image of only the XDVDFS game partition of the disc.
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (filesystem structures)
+- **File Extensions**: `.dsk`
+- **Format ID**: `microsoft-msx-hdd`
 
-## Microsoft Xbox 360 game archive in ZAR format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.zar`
-
-This is a ZArchive-compressed archive containing an Xbox 360 disc image or extracted game files.
-
-## Microsoft Xbox 360 executable in XEX format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.xex`
-
-This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game directory.
+Images must be a whole number of 512-byte sectors larger than 720 KiB and no larger than 4 GiB. Images hold a single FAT12 or FAT16 volume, or
+an MBR with primary and logical partitions, and are heuristic matches if a FAT12 or FAT16 volume is found. The partition table and the
+filesystem of each partition are parsed. FAT32 volumes are not supported.

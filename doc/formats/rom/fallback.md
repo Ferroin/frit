@@ -1,5 +1,7 @@
 # Generic ROM Formats
 
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
 These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match any more specific
 format. They are only checked when no other format matches the file better than not matching it at all, and they are not specific to any
 platform, so their platform is reported as `Unknown`. No serial number is
@@ -9,7 +11,9 @@ Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM o
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
 ISO 9660 recording times and flags, and UDF file entry timestamps, ownership, permissions, link counts, and identifiers are parsed.
 
-## Generic BIN/CUE disc images
+## `fallback_disc` plugin
+
+### Generic BIN/CUE disc images
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -21,7 +25,7 @@ Detection requires a valid CUE sheet whose referenced files all exist and match 
 ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the CUE sheet places tracks in the
 high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise. Filename structure is parsed.
 
-## Generic CHD disc images
+### Generic CHD disc images
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -35,7 +39,7 @@ GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or 
 type is reported as for generic ISO 9660 filesystem images, since `chdman createdvd` is also used for other media. Filename structure is
 parsed.
 
-## Generic ISO 9660 filesystem images
+### Generic ISO 9660 filesystem images
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -47,7 +51,7 @@ Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sec
 or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a CD-ROM. Filename structure and the volume
 label are parsed.
 
-## Generic UDF filesystem images
+### Generic UDF filesystem images
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

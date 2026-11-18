@@ -1,10 +1,27 @@
 # NEC ROM Formats
 
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
 N88-BASIC entry attributes are exposed. FAT entry attributes and creation, modification, and access timestamps are parsed where applicable.
 
-## NEC PC Engine / TurboGrafx-16 raw card dump
+## `nec_pc88` plugin
+
+### NEC PC-8000 / PC-8800 disk image in D88 format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (media type and filesystem)
+- **File Extensions**: `.d88`
+- **Format ID**: `nec-pc-88-d88`
+
+D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC filesystem. Disk headers
+and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed. N88-BASIC filesystems on 2DD disks are not parsed.
+
+## `nec_pce` plugin
+
+### NEC PC Engine / TurboGrafx-16 raw card dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -15,7 +32,7 @@ N88-BASIC entry attributes are exposed. FAT entry attributes and creation, modif
 Heuristic detection checks that the first part of a ROM looks like a valid first bank for a PC Engine / TurboGrafx-16 ROM. ROMs must be an
 exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
 
-## NEC PC Engine / TurboGrafx-16 card dump with copier header
+### NEC PC Engine / TurboGrafx-16 card dump with copier header
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -27,7 +44,7 @@ The copier header does not have a reliably consistent structure, so it is only d
 than a size that would be valid for raw card dumps. Filename structure is always parsed, copier header structure is only parsed if it appears
 to be meaningful.
 
-## NEC SuperGrafx raw card dump
+### NEC SuperGrafx raw card dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -38,7 +55,7 @@ to be meaningful.
 Heuristic detection checks that the first part of a ROM looks like a valid first bank for a SuperGrafx ROM. ROMs must be an exact multiple
 of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
 
-## NEC SuperGrafx card dump with copier header
+### NEC SuperGrafx card dump with copier header
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -50,7 +67,9 @@ The copier header does not have a reliably consistent structure, so it is only d
 than a size that would be valid for raw card dumps. Filename structure is always parsed, copier header structure is only parsed if it appears
 to be meaningful.
 
-## NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format
+## `nec_pcecd` plugin
+
+### NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -62,7 +81,7 @@ Detection requires the first data track to be a Mode 1 data track whose second s
 `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
 discs are not recognized. Filename structure and IPL information data block fields are parsed.
 
-## NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
+### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -73,26 +92,3 @@ discs are not recognized. Filename structure and IPL information data block fiel
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
 `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
 discs are not recognized. Filename structure and IPL information data block fields are parsed.
-
-## NEC PC-8000 / PC-8800 disk image in D88 format
-
-- **Supported**: Yes
-- **Verified Against Real Dumps**: No
-- **Detection**: Heuristic (media type and filesystem)
-- **File Extensions**: `.d88`
-- **Format ID**: `nec-pc-88-d88`
-
-D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC filesystem. Disk headers
-and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed. N88-BASIC filesystems on 2DD disks are not parsed.
-
-## NEC PC-FX disc image in BIN/CUE format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`
-
-## NEC PC-FX disc image in CHD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`

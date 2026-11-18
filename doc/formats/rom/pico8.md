@@ -1,6 +1,10 @@
 # PICO-8 ROM Formats
 
-## PICO-8 cartridge in text format
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `pico8_pico8` plugin
+
+### PICO-8 cartridge in text format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -12,7 +16,7 @@ Header detection requires the two lines that start every text cartridge: the sig
 format. Cartridges must be no more than 1 MiB in size. Filename structure, the version of the format, and the names of the sections of the
 cartridge are parsed.
 
-## PICO-8 cartridge in PNG format
+### PICO-8 cartridge in PNG format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -25,7 +29,7 @@ requires that the cartridge data hidden in the lowest bits of the picture can be
 be told apart from cartridges. Cartridges must be no more than 1 MiB in size. Filename structure, the version of the format, and whether
 the program is stored as plain text or compressed are parsed.
 
-## PICO-8 cartridge in raw format
+### PICO-8 cartridge in raw format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No

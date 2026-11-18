@@ -1,10 +1,14 @@
 # Amstrad ROM Formats
 
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
 CP/M file users and attributes are exposed. CP/M Plus SFCB creation/access and modification timestamps are parsed.
 
-## Amstrad CPC disk image in DSK format
+## `amstrad_cpc` plugin
+
+### Amstrad CPC disk image in DSK format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -17,7 +21,7 @@ system formats, the IBM format, and the PCW / Spectrum +3 formats described by t
 default), including double-sided disks in either side order and disks with 16-bit block numbers. AMSDOS and +3DOS file headers are left in
 file data. Disks in other formats are not parsed. CP/M Plus disk labels select timestamp mode but are not exposed as files.
 
-## Amstrad CPC disk image in extended DSK format
+### Amstrad CPC disk image in extended DSK format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No

@@ -1,6 +1,10 @@
 # Magnavox ROM Formats
 
-## Magnavox Odyssey² cartridge dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `magnavox_odyssey2` plugin
+
+### Magnavox Odyssey² cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

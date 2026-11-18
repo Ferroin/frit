@@ -1,6 +1,10 @@
 # Watara ROM Formats
 
-## Watara SuperVision cartridge dump
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `watara_supervision` plugin
+
+### Watara SuperVision cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes

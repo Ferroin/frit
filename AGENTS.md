@@ -32,7 +32,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 | File | Applies to |
 |------|------------|
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
-| `packages/frit-core/AGENTS.md` | `frit-core`, including format implementations |
+| `packages/frit-core/AGENTS.md` | `frit-core`, including format implementations; format implementations in `frit-dat`; `doc/formats/` |
 | `packages/frit-mcp/AGENTS.md` | `frit-mcp`, including the MCP server and its tools |
 | `tests/AGENTS.md` | The test suite and its data |
 | `tests/native/AGENTS.md` | Tests for `frit.native` packages |
@@ -154,7 +154,8 @@ The repository is a uv workspace containing independently publishable distributi
     MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
   - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.cli`.
   - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.mcp`.
-  - `doc/formats/`: the formats FRIT supports or does not support, as described in `packages/frit-core/AGENTS.md`.
+  - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as described in
+    `packages/frit-core/AGENTS.md`.
 - Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the same commit. This
   includes adding, removing, or changing configuration options, their defaults, or their semantics (`doc/CONFIG.md`); adding, removing, or
   renaming built-in plugin modules or plugins, or changing how plugins are found, loaded, or configured (`doc/PLUGINS.md` and, for

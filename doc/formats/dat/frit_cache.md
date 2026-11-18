@@ -1,0 +1,18 @@
+# Internal DAT cache format
+
+This format is registered directly by the `frit.dat.formats` [plugin module](../../PLUGINS.md) rather than by a plugin, and cannot be
+disabled.
+
+## FRIT DAT cache
+
+- **Supported**: Yes
+- **Detection**: Header
+- **File Extensions**: `.json`
+- **Format ID**: `frit-dat-cache-v0`
+
+An internal FRIT format holding the parsed contents of another DAT, used by the [DAT cache](../../cli/README.md#dat-cache). A cache is a
+directory loaded from its `header.json` file, which must start with a `format` key set to `frit-dat-cache-v0`, along with a compressed match
+index and compressed chunk files of up to 100 entries each. A file matches fully when both its content and its extension match, and
+partially when only its content matches. The entries and metadata are those of the DAT the cache was made from. Only the header is read when
+a cache is loaded; chunks are read as they are needed, with the number kept in memory limited by
+[`cache.dat.mem-entries`](../../CONFIG.md#cache). Caches are only read from the filesystem, not from archives.

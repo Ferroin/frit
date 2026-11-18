@@ -1,6 +1,10 @@
 # SNK ROM Formats
 
-## SNK Neo Geo AES cartridge dump in NeoSD format
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+
+## `snk_neosd` plugin
+
+### SNK Neo Geo AES cartridge dump in NeoSD format
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
@@ -12,19 +16,9 @@ Requires the `NEO` signature and version 1 in a complete 4 KiB header, followed 
 region sizes must equal the payload size. Parses those sizes, year, numeric genre, screenshot index, NGH number, title, and manufacturer.
 Reserved header bytes are unconstrained. Region contents are not validated, and the format does not distinguish AES from MVS cartridges.
 
-## SNK Neo Geo CD disc image in BIN/CUE format
+## `snk_ngp` plugin
 
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`
-
-## SNK Neo Geo CD disc image in CHD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`
-
-## SNK Neo Geo Pocket cartridge dump
+### SNK Neo Geo Pocket cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
@@ -39,7 +33,7 @@ Neo Geo Pocket and Neo Geo Pocket Color ROMs share one structure, and dumps of N
 indicate that console. Files with a `.ngp` or `.ngc` extension are therefore told apart by that extension alone, and other files by the
 system byte in the header.
 
-## SNK Neo Geo Pocket Color cartridge dump
+### SNK Neo Geo Pocket Color cartridge dump
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: Yes
