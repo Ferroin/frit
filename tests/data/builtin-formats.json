@@ -127,6 +127,8 @@
    "nec-supergrafx-raw",
    "nec-pc-engine-cd-cue",
    "nec-pc-engine-cd-chd",
+   "nec-pc-fx-cue",
+   "nec-pc-fx-chd",
    "pico8-pico8-p8",
    "pico8-pico8-png",
    "pico8-pico8-rom",
@@ -153,6 +155,8 @@
    "sega-master-system-modern",
    "sega-master-system-legacy",
    "sega-game-gear",
+   "snk-neo-geo-cd-cue",
+   "snk-neo-geo-cd-chd",
    "snk-neo-geo-aes-neosd",
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
@@ -311,6 +315,10 @@
     "nec-pc-engine-cd-cue",
     "nec-pc-engine-cd-chd"
    ],
+   "nec-pc-fx": [
+    "nec-pc-fx-cue",
+    "nec-pc-fx-chd"
+   ],
    "pico8-pico8": [
     "pico8-pico8-p8",
     "pico8-pico8-png",
@@ -343,6 +351,10 @@
    "sega-master-system": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
+   ],
+   "snk-neo-geo-cd": [
+    "snk-neo-geo-cd-cue",
+    "snk-neo-geo-cd-chd"
    ],
    "3do-3do": [
     "3do-3do-cue",
@@ -1757,10 +1769,12 @@
    "sony-playstation-1-cue",
    "sony-playstation-2-cue",
    "nec-pc-engine-cd-cue",
+   "nec-pc-fx-cue",
    "sega-dreamcast-gdi",
    "sega-dreamcast-cue",
    "sega-mega-cd-cue",
    "sega-saturn-cue",
+   "snk-neo-geo-cd-cue",
    "3do-3do-cue",
    "media-mil-cd-cue",
    "media-bd-video-cue",
@@ -1864,6 +1878,7 @@
    "nec-supergrafx-copier",
    "nec-supergrafx-raw",
    "nec-pc-engine-cd-chd",
+   "nec-pc-fx-chd",
    "pico8-pico8-p8",
    "pico8-pico8-png",
    "pico8-pico8-rom",
@@ -1883,6 +1898,7 @@
    "sega-master-system-modern",
    "sega-master-system-legacy",
    "sega-game-gear",
+   "snk-neo-geo-cd-chd",
    "snk-neo-geo-aes-neosd",
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
@@ -2001,10 +2017,12 @@
     "sony-playstation-2-cue",
     "media-umd-video-cue",
     "nec-pc-engine-cd-cue",
+    "nec-pc-fx-cue",
     "sega-dreamcast-cue",
     "media-mil-cd-cue",
     "sega-mega-cd-cue",
     "sega-saturn-cue",
+    "snk-neo-geo-cd-cue",
     "3do-3do-cue"
    ],
    ".chd": [
@@ -2031,10 +2049,12 @@
     "media-umd-video-chd",
     "media-umd-video-chd-cd",
     "nec-pc-engine-cd-chd",
+    "nec-pc-fx-chd",
     "sega-dreamcast-chd",
     "media-mil-cd-chd",
     "sega-mega-cd-chd",
     "sega-saturn-chd",
+    "snk-neo-geo-cd-chd",
     "3do-3do-chd"
    ],
    ".lnx": [

@@ -78,11 +78,11 @@ The plugins of `frit.core.formats` are:
 | Mattel | `mattel_intellicart`, `mattel_intellivision` |
 | Media formats | `media_bd`, `media_cd`, `media_dvd`, `media_sacd`, `media_umd` |
 | Microsoft | `microsoft_msx` |
-| NEC | `nec_pc88`, `nec_pce`, `nec_pcecd` |
+| NEC | `nec_pc88`, `nec_pce`, `nec_pcecd`, `nec_pcfx` |
 | Nintendo | `nintendo_ds`, `nintendo_fds`, `nintendo_gameboy`, `nintendo_gamecube`, `nintendo_gba`, `nintendo_n64`, `nintendo_nes`, `nintendo_pokemon_mini`, `nintendo_satellaview`, `nintendo_snes`, `nintendo_virtual_boy`, `nintendo_wii` |
 | PICO-8 | `pico8_pico8` |
 | Sega | `sega_dreamcast`, `sega_mcd`, `sega_md`, `sega_saturn`, `sega_sg1k`, `sega_sms` |
-| SNK | `snk_neosd`, `snk_ngp` |
+| SNK | `snk_neocd`, `snk_neosd`, `snk_ngp` |
 | Sony | `sony_ps1`, `sony_ps2`, `sony_psp` |
 | TIC-80 | `tic80_tic80` |
 | Uzebox | `uzebox_uzebox` |

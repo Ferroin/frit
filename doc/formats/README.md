@@ -170,8 +170,8 @@ can be found by following the link for that format in the tables below. Supporte
 | [Microsoft Xbox disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
-| [NEC PC-FX disc image in BIN/CUE format](./UNSUPPORTED.md#nec-pc-fx-disc-image-in-bincue-format) | ❌ | — |
-| [NEC PC-FX disc image in CHD format](./UNSUPPORTED.md#nec-pc-fx-disc-image-in-chd-format) | ❌ | — |
+| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✔ | ❌ |
+| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✔ | ❌ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✔ | ✔ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✔ | ❌ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✔ | ❌ |
@@ -194,8 +194,8 @@ can be found by following the link for that format in the tables below. Supporte
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✔ | ❌ |
-| [SNK Neo Geo CD disc image in BIN/CUE format](./UNSUPPORTED.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ❌ | — |
-| [SNK Neo Geo CD disc image in CHD format](./UNSUPPORTED.md#snk-neo-geo-cd-disc-image-in-chd-format) | ❌ | — |
+| [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✔ | ❌ |
+| [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ✔ | ✔ |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✔ | ❌ |

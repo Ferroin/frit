@@ -761,20 +761,6 @@ This is a ZArchive-compressed archive containing an Xbox 360 disc image or extra
 
 This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game directory.
 
-### NEC PC-FX
-
-#### NEC PC-FX disc image in BIN/CUE format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`
-
-#### NEC PC-FX disc image in CHD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`
-
 ### Nintendo 3DS
 
 #### Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
@@ -1117,20 +1103,6 @@ P format programs prefixed by the program name in the ZX81 character set, termin
 - **File Extensions**: `.tzx`
 
 Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x19 or 0x35).
-
-### SNK Neo Geo CD
-
-#### SNK Neo Geo CD disc image in BIN/CUE format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`
-
-#### SNK Neo Geo CD disc image in CHD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`
 
 ### Sony PlayStation
 

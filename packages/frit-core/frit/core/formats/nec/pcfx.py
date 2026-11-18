@@ -1,0 +1,113 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM formats for NEC PC-FX disc images.'''
+
+from typing import TYPE_CHECKING
+
+lazy import hashlib
+
+from .._helpers._bootable_cd import BootableCD, BootableCDHash
+from .._platform import Platform
+from ...rom.base import CompoundROMFormat
+from ...rom.cue import CUETrackType
+from ...rom.optical import LibRetroSerial, OpticalMedia, _OpticalROMMeta
+
+lazy from ...rom.optical import CDUserData, load_chd, load_cue
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final, Self
+
+    from ...file import FileObjectInfo
+    from ...rom.cue import CUETrack
+    from ...rom.optical import DiscSource
+
+
+PLATFORM: Final = Platform.NEC_PC_FX
+_MODE1: Final = frozenset((CUETrackType.MODE1_2048, CUETrackType.MODE1_2352))
+
+
+class PCFXDisc(BootableCD, meta=_OpticalROMMeta, base=True):
+    '''Base class for NEC PC-FX disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _identify(cls: type[PCFXDisc], tracks: Sequence[CUETrack]) -> CUETrack:
+        signature = b'PC-FX:Hu_CD-ROM'
+        for track in tracks:
+            if track.track_type in _MODE1 and CDUserData(track).read(len(signature)) == signature:
+                return track
+
+        raise ValueError('No data track has the PC-FX boot signature')
+
+    def _ra_digest(self: Self) -> str:
+        # rcheevos hashes the IPL header followed by the program it identifies.
+        data = CDUserData(self._data_track)
+        data.seek(0x0800)
+        header = data.read(128)
+        if len(header) != 128:
+            return 'Hashing failed: Not a PC-FX CD'
+
+        digest = hashlib.md5(header, usedforsecurity=False)
+        sector = int.from_bytes(header[0x20:0x23], 'little')
+        sectors = int.from_bytes(header[0x24:0x27], 'little')
+        data.seek(sector * 0x0800)
+        for _ in range(sectors):
+            block = data.read(0x0800)
+            if not block:
+                return 'Hashing failed: Could not read boot program'
+
+            digest.update(block)
+
+        return digest.hexdigest()
+
+
+class PCFXCUE(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (BIN/CUE)',
+    id='nec-pc-fx-cue',
+    file_extensions=frozenset({'.cue'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=BootableCDHash,
+    lr_crc=LibRetroSerial,
+):
+    '''NEC PC-FX disc images in CUE format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXCUE], file: FileObjectInfo) -> DiscSource:
+        return load_cue(file)
+
+
+class PCFXCHD(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (CHD)',
+    id='nec-pc-fx-chd',
+    file_extensions=frozenset({'.chd'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=BootableCDHash,
+    lr_crc=LibRetroSerial,
+):
+    '''NEC PC-FX disc images in CHD format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXCHD], file: FileObjectInfo) -> DiscSource:
+        return load_chd(file)
+
+
+DISC: Final = CompoundROMFormat(
+    name='NEC PC-FX Disc Image',
+    id='nec-pc-fx',
+    aliases=frozenset(),
+    platform=PLATFORM,
+    formats=(PCFXCUE, PCFXCHD),
+)
+
+FORMATS: Final = (PCFXCUE, PCFXCHD, DISC)

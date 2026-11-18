@@ -2,6 +2,28 @@
 
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
 
+## `snk_neocd` plugin
+
+### SNK Neo Geo CD disc image in BIN/CUE format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: ISO 9660 startup file
+- **File Extensions**: `.cue`
+- **Format ID**: `snk-neo-geo-cd-cue`
+
+Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
+
+### SNK Neo Geo CD disc image in CHD format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: ISO 9660 startup file
+- **File Extensions**: `.chd`
+- **Format ID**: `snk-neo-geo-cd-chd`
+
+Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
+
 ## `snk_neosd` plugin
 
 ### SNK Neo Geo AES cartridge dump in NeoSD format
