@@ -128,6 +128,13 @@ The repository is a uv workspace containing independently publishable distributi
   that version of `frit-core`, any dependency on `frit-dat` MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency
   of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is created.
+- Formats are registered only by the plugins providing them, never when they are defined. Every module defining formats MUST list all of
+  them, including compound formats, in a `FORMATS` tuple in the order they are registered, and MUST be provided by a plugin in the
+  `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`, `frit.core.file.patch`, `frit.core.file.container`, or
+  `frit.dat.formats`), except for the frit DAT cache format, which `frit.dat.formats` registers directly as a required format so that it
+  cannot be disabled. A new ROM platform module MUST get a plugin whose ID is the manufacturer package and the module name joined with
+  an underscore. Format modules MUST NOT be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be
+  updated when built-in formats are added, removed, or reordered.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
 ## Licensing
@@ -210,10 +217,9 @@ The repository is a uv workspace containing independently publishable distributi
 - Imports from a module MUST be under an `if TYPE_CHECKING:` guard when all of them are used only for type checking, and MUST all remain outside it
   in that file if any is used at runtime. The import of `TYPE_CHECKING` itself counts as a runtime import.
 - Runtime imports at module scope MUST use explicit Python 3.15 lazy imports (`lazy import` or `lazy from ... import`), except imports used
-  immediately during module initialization and imports required to register formats, containers, or patches. Imports used by module-level
-  expressions, decorators, base classes, or runtime guards MUST remain eager. Registration imports MUST remain eager, including imports that
-  transitively populate those registries. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because
-  Python does not support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
+  immediately during module initialization. Imports used by module-level expressions, decorators, base classes, or runtime guards MUST remain
+  eager. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because Python does not
+  support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
 - Classes MUST use `__slots__` unless doing so would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when
   required by cached properties or another demonstrated runtime requirement; the reason MUST be documented.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a specific need for

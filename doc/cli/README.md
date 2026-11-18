@@ -78,6 +78,28 @@ all of its plugins loaded without configuration. Plugin modules advertised by in
 Plugin modules are loaded at startup, and FRIT exits with a configuration error if a listed module cannot be loaded; failures to load
 advertised modules that are not listed are logged as warnings. Formats provided by plugins can be used anywhere format IDs are accepted.
 
+FRIT's built-in formats are also provided by plugins, which are loaded unless disabled in the same way:
+
+| Plugin module | Formats | Plugin IDs |
+|---------------|---------|------------|
+| `frit.core.formats` | ROM | One per platform module, named `<manufacturer>_<module>`, such as `nintendo_nes` or `sony_ps1` |
+| `frit.core.file.patch` | Patch | One per format module: `bps`, `bsdiff`, `ips`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
+| `frit.core.file.container` | Container | One per format module: `bzip2`, `gzip`, `rar`, `seven_zip`, `xz`, `zip`, `zstd` |
+| `frit.dat.formats` | DAT | One per format module: `clrmamepro`, `logiqx`, `ra_json`, `libretro_rdb` |
+
+For example, this disables the Sony PlayStation 2 formats and all built-in patch formats:
+
+```yaml
+plugins:
+  frit.core.formats:
+    sony_ps2: false
+  frit.core.file.patch: false
+```
+
+The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format is first used if
+no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose format is disabled are ignored when
+looking for softpatches.
+
 `dats` specifies a default DAT file or directory of DAT files used by `dat match` when `DATPATH` is omitted. Relative paths resolve
 against the configuration file's directory.
 
