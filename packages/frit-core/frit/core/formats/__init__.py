@@ -15,6 +15,7 @@
 
 from typing import TYPE_CHECKING
 
+from .._wii_plugin import WiiPlugin
 from ..plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ..version import VERSION
 
@@ -95,7 +96,7 @@ FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in ROM formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final = frozendict({
-    f'{manufacturer}_{module}': format_plugin(
+    f'{manufacturer}_{module}': WiiPlugin if (manufacturer, module) == ('nintendo', 'wii') else format_plugin(
         f'{manufacturer}_{module}',
         module=__name__,
         name=f'Built-in {manufacturer} {module} ROM formats',

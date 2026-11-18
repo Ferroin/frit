@@ -22,7 +22,6 @@ import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import Config
-lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.mcp import tools as tools_module
 lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
@@ -567,19 +566,6 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
     ])
     with pytest.raises(ToolError, match='Multiple container formats detected'):
         tools['container_info'](data=dummy_b64, filename='cont.zip')
-
-
-def test_wii_common_key_from_config() -> None:
-    '''`create_tools` MUST set the Wii Common Key from `config.keys.wii_common_key` and clear it when unset.'''
-    key_hex = '00112233445566778899aabbccddeeff'
-    try:
-        create_tools(Config.model_validate({'version': 0, 'keys': {'wii-common-key': key_hex}}))
-        assert get_wii_common_key() == bytes.fromhex(key_hex)
-
-        create_tools(Config.model_validate({'version': 0}))
-        assert get_wii_common_key() is None
-    finally:
-        set_wii_common_key(None)
 
 
 def test_max_threads_from_config() -> None:

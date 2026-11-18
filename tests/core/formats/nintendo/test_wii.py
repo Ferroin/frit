@@ -16,11 +16,14 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
 lazy from frit.core.file import open_file
+lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ
-lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType,
-                                                 WiiRegion, get_wii_common_key, libretro_serial, set_wii_common_key)
-lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash,
+                                                 WiiDisc, WiiPartitionType, WiiRegion, libretro_serial)
+lazy from frit.core.plugin import PluginKind, PluginManager
+lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.optical import OpticalMedia
 lazy from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
@@ -45,10 +48,20 @@ PART_DATA_REL_OFF: Final = 0x10000  # relative to PART_OFFSET -> 0x60000
 
 
 @pytest.fixture(autouse=True)
-def _reset_wii_key() -> Iterator[None]:
-    set_wii_common_key(None)
-    yield
-    set_wii_common_key(None)
+def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
+    manager = PluginManager()
+    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
+    monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
+    monkeypatch.setattr(WiiISO, '_common_key', None)
+    manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'nintendo_wii'))
+    try:
+        yield manager
+    finally:
+        manager.shutdown()
+
+
+def _configured_key() -> bytes | None:
+    return WiiISO._common_key
 
 
 def _aes_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
@@ -237,18 +250,7 @@ def _build_wii_rvz(iso_bytes: bytes, sec0: bytes, sec1: bytes, *, apparent_size:
     return bytes(blob)
 
 
-def test_wii_common_key_setter() -> None:
-    assert get_wii_common_key() is None
-    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
-    assert get_wii_common_key() == DUMMY_COMMON_KEY
-    set_wii_common_key(None)
-    assert get_wii_common_key() is None
-
-    with pytest.raises(ValueError, match='16 bytes'):
-        set_wii_common_key('001122')
-
-
-def test_wii_iso_without_and_with_key(tmp_path: Path) -> None:
+def test_wii_iso_without_and_with_key(tmp_path: Path, wii_manager: PluginManager) -> None:
     iso_bytes, sec0, sec1 = _build_wii_iso()
     iso_path = tmp_path / 'game (USA).iso'
     iso_path.write_bytes(iso_bytes)
@@ -264,7 +266,7 @@ def test_wii_iso_without_and_with_key(tmp_path: Path) -> None:
     assert rom_no_key.hashes['retroachievements_hash'] == 'Requires Encryption Key'
     assert rom_no_key.hashes['libretro_crc'] == 'RVL-RSTE-USA|serial'
 
-    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom_with_key = WiiISO(iso_path)
     assert 'fs0' in rom_with_key
     fs0 = rom_with_key['fs0']
@@ -275,6 +277,19 @@ def test_wii_iso_without_and_with_key(tmp_path: Path) -> None:
     assert isinstance(boot_txt, ROMFSFile)
     assert boot_txt.read() == b'Hello Wii Filesystem!'
     assert rom_with_key.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+    # Gaining a key does not retrofit a ROM opened without one.
+    assert 'fs0' not in rom_no_key
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': 'ff' * 16})
+    boot_txt.seek(0)
+    assert boot_txt.read() == b'Hello Wii Filesystem!'
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {})
+    assert 'fs0' not in WiiISO(iso_path)
+    boot_txt.seek(0)
+    assert boot_txt.read() == b'Hello Wii Filesystem!'
+    wii_manager.unload_plugin('frit.core.formats', 'nintendo_wii')
+    boot_txt.seek(0)
+    assert boot_txt.read() == b'Hello Wii Filesystem!'
 
 
 def test_wii_rvz_and_dual_layer_media(tmp_path: Path) -> None:
@@ -304,12 +319,13 @@ def test_wii_rvz_and_dual_layer_media(tmp_path: Path) -> None:
 
 
 def test_wii_registry_and_errors(tmp_path: Path) -> None:
+    registry = cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
     for alias in ('nintendo-wii-iso', 'wii-iso'):
-        assert FORMAT_REGISTRY[alias] is WiiISO
+        assert registry[alias] is WiiISO
     for alias in ('nintendo-wii-rvz', 'wii-rvz'):
-        assert FORMAT_REGISTRY[alias] is WiiRVZ
+        assert registry[alias] is WiiRVZ
     for alias in ('nintendo-wii', 'wii'):
-        assert FORMAT_REGISTRY[alias] is NINTENDO_WII
+        assert registry[alias] is NINTENDO_WII
 
     assert libretro_serial('BAD', tmp_path / 'x.iso') is None
     assert libretro_serial('RSTK', tmp_path / 'x.iso') is None
@@ -328,7 +344,7 @@ def test_wii_registry_and_errors(tmp_path: Path) -> None:
         WiiDisc._load(opened)
 
 
-def test_wii_extra_coverage(tmp_path: Path) -> None:
+def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
     import io
 
     from zipfile import ZipFile
@@ -340,7 +356,7 @@ def test_wii_extra_coverage(tmp_path: Path) -> None:
     iso_path = tmp_path / 'game.iso'
     iso_path.write_bytes(iso_bytes)
 
-    set_wii_common_key(DUMMY_COMMON_KEY_HEX)
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom = WiiISO(iso_path)
     assert rom.serial == 'RSTE'
     assert rom.region is WiiRegion.UNKNOWN
@@ -454,3 +470,50 @@ def test_wii_extra_coverage(tmp_path: Path) -> None:
     for i in range(10):
         big_stream.seek(i * WII_SECTOR_DATA_SIZE)
         assert len(big_stream.read(4)) == 4
+
+
+@pytest.mark.parametrize('raw', (None, DUMMY_COMMON_KEY_HEX, DUMMY_COMMON_KEY_HEX.lower(), f'  {DUMMY_COMMON_KEY_HEX}\n'))
+def test_plugin_key_config(raw: str | None) -> None:
+    config = WiiPluginConfig(wii_common_key=raw)
+    assert config.wii_common_key == (None if raw is None else DUMMY_COMMON_KEY_HEX.lower())
+    assert DUMMY_COMMON_KEY_HEX.lower() not in repr(config)
+
+
+@pytest.mark.parametrize('raw', ('', '001122', '00' * 17, 'z' * 32, 123, False, [], {}))
+def test_plugin_invalid_key(raw: object, caplog: pytest.LogCaptureFixture, wii_manager: PluginManager) -> None:
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    assert _configured_key() == DUMMY_COMMON_KEY
+    caplog.clear()
+    caplog.set_level('WARNING')
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': raw})
+    assert _configured_key() is None
+    assert [(record.levelname, record.message) for record in caplog.records] == [(
+        'WARNING', 'Invalid Wii Common Key: expected a 32-character hexadecimal string; proceeding without a key.',
+    )]
+    assert {info.state.name for info in wii_manager.plugins()} == {'LOADED'}
+
+
+def test_plugin_key_lifecycle(wii_manager: PluginManager) -> None:
+    assert _configured_key() is None
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {
+        'wii_common_key': DUMMY_COMMON_KEY_HEX, 'priorities': {'nintendo-wii-iso': 7},
+    })
+    assert _configured_key() == DUMMY_COMMON_KEY
+    registry = WiiPlugin.REGISTRY()
+    assert isinstance(registry, ROMAutodetectionRegistry)
+    assert registry.priority(WiiISO) == 7
+    wii_manager.unload_plugin('frit.core.formats', 'nintendo_wii')
+    assert _configured_key() is None
+    assert 'nintendo-wii-iso' not in registry
+
+
+def test_plugin_failed_load_clears_key(wii_manager: PluginManager) -> None:
+    from frit.core.plugin import PluginException
+
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    with pytest.raises(PluginException, match='failed'):
+        wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {
+            'wii_common_key': DUMMY_COMMON_KEY_HEX, 'priorities': {'unknown': 1},
+        })
+    assert _configured_key() is None
+    assert 'nintendo-wii-iso' not in cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())

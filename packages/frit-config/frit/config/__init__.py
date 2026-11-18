@@ -14,7 +14,7 @@ loaded by the functions in `frit.config.loader`, and the plugin modules selected
 from typing import TYPE_CHECKING
 
 lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-lazy from .model import (CacheConfig, CliConfig, Config, DatCacheConfig, ExcludeFormatsConfig, KeysConfig, LimitsConfig, LoggingConfig,
+lazy from .model import (CacheConfig, CliConfig, Config, DatCacheConfig, ExcludeFormatsConfig, LimitsConfig, LoggingConfig,
                          LogLevel, MCPConfig, PatchLimitsConfig, PluginModuleSettings, PluginSettings, RetroAchievementsConfig)
 lazy from .plugins import load_plugin_modules, reload_plugin_modules
 
@@ -29,7 +29,6 @@ __all__: Final = (
     'ConfigError',
     'DatCacheConfig',
     'ExcludeFormatsConfig',
-    'KeysConfig',
     'LimitsConfig',
     'LogLevel',
     'LoggingConfig',

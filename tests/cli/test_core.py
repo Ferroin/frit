@@ -30,7 +30,6 @@ lazy import frit.cli.core as core_module
 lazy import frit.config.plugins as plugins_module
 
 lazy from frit.cli.core import CLI
-lazy from frit.core.formats.nintendo.wii import get_wii_common_key, set_wii_common_key
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
@@ -289,25 +288,6 @@ def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
     assert param.secondary_opts == []
 
 
-def test_wii_common_key_from_config(tmp_path: Path) -> None:
-    '''CLI MUST set the Wii Common Key from `keys.wii-common-key` and clear it when unset.'''
-    key_hex = '00112233445566778899aabbccddeeff'
-    cfg = tmp_path / 'config.yaml'
-    cfg.write_text(f'version: 0\nkeys:\n  wii-common-key: {key_hex}\n')
-    try:
-        result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
-        assert result.exit_code == 0, result.output
-        assert get_wii_common_key() == bytes.fromhex(key_hex)
-
-        empty_cfg = tmp_path / 'empty.yaml'
-        empty_cfg.write_text('version: 0\n')
-        result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), 'version'))
-        assert result.exit_code == 0, result.output
-        assert get_wii_common_key() is None
-    finally:
-        set_wii_common_key(None)
-
-
 def test_max_threads_from_config(tmp_path: Path) -> None:
     '''CLI MUST set the thread limit from `max-threads` and remove it when unset.'''
     cfg = tmp_path / 'config.yaml'
@@ -408,3 +388,31 @@ def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Pat
 
     assert result.exit_code == 2
     assert 'Failed to load plugin module _frit_test_missing_module' in result.output
+
+
+def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''CLI startup MUST pass the Wii key to its plugin without configuring the format directly.'''
+    from frit.core._wii_plugin import WiiPlugin
+    from frit.core.formats.nintendo.wii import WiiISO
+    from frit.core.plugin import PluginKind
+    from frit.core.registry import ROMAutodetectionRegistry
+
+    def configured_key() -> bytes | None:
+        return WiiISO._common_key
+
+    startup_manager.add_default_module('frit.core.formats')
+    registry = ROMAutodetectionRegistry(plugin_manager=startup_manager)
+    monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
+    monkeypatch.setattr(WiiISO, '_common_key', None)
+    cfg = tmp_path / 'wii.yaml'
+    cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+                   '      wii_common_key: 00112233445566778899aabbccddeeff\n')
+    try:
+        result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
+        assert result.exit_code == 0, result.output
+        assert configured_key() is None
+        startup_manager.load_plugins(PluginKind.ROM)
+        assert configured_key() == bytes.fromhex('00112233445566778899aabbccddeeff')
+    finally:
+        startup_manager.shutdown()
+    assert configured_key() is None

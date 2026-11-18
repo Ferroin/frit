@@ -10,8 +10,7 @@ import pytest
 
 lazy from pydantic import ValidationError
 
-lazy from frit.config.model import (BASE_DIR_KEY, CacheConfig, CliConfig, Config, DatCacheConfig,
-                                    ExcludeFormatsConfig, KeysConfig, LoggingConfig, MCPConfig)
+lazy from frit.config.model import BASE_DIR_KEY, CacheConfig, CliConfig, Config, DatCacheConfig, ExcludeFormatsConfig, LoggingConfig, MCPConfig
 
 
 def test_defaults() -> None:
@@ -20,7 +19,6 @@ def test_defaults() -> None:
     assert config.dats is None
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
-    assert config.keys == KeysConfig()
     assert config.mcp is None
     assert config.cli == CliConfig(autopatch=True)
     assert config.plugins == frozendict()
@@ -70,6 +68,7 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'cli': {'autopatch': 'false'}},
     {'version': 0, 'cli': {'autopatch': 0}},
     {'version': 0, 'cli': []},
+    {'version': 0, 'keys': {}},
     {'version': 0, 'keys': {'unknown': 1}},
     {'version': 0, 'keys': {'wii_common_key': '00112233445566778899aabbccddeeff'}},
     {'version': 0, 'keys': {'wii-common-key': 123}},
@@ -319,18 +318,6 @@ def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
     '''Invalid `limits.patch` configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 0, 'limits': {'patch': patch_data}})
-
-
-@pytest.mark.parametrize(('raw', 'expected'), (
-    (None, None),
-    ('00112233445566778899aabbccddeeff', '00112233445566778899aabbccddeeff'),
-    ('00112233445566778899AABBCCDDEEFF', '00112233445566778899aabbccddeeff'),
-    ('  00112233445566778899aabbccddeeff\n', '00112233445566778899aabbccddeeff'),
-))
-def test_keys_wii_common_key(raw: str | None, expected: str | None) -> None:
-    '''`keys.wii-common-key` MUST accept `None` or a 32-character hexadecimal string, normalized to lowercase.'''
-    config = Config.model_validate({'version': 0, 'keys': {'wii-common-key': raw}})
-    assert config.keys.wii_common_key == expected
 
 
 @pytest.mark.parametrize(('raw', 'expected'), (

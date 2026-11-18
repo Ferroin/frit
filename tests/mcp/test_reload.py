@@ -360,3 +360,44 @@ def test_controller_run_async_cancels_background_tasks(tmp_path: Path, monkeypat
     monkeypatch.setattr(controller.server, 'run_stdio_async', fake_stdio)
     anyio.run(lambda: controller.run_async(transport='stdio'))
     assert ran == ['stdio']
+
+
+def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''MCP MUST apply key changes, invalid values, and removal through plugin reloads.'''
+    import frit.config.plugins as plugins_module
+
+    from frit.core._wii_plugin import WiiPlugin
+    from frit.core.formats.nintendo.wii import WiiISO
+    from frit.core.plugin import PluginKind, PluginManager
+    from frit.core.registry import ROMAutodetectionRegistry
+
+    def configured_key() -> bytes | None:
+        return WiiISO._common_key
+
+    manager = PluginManager()
+    manager.add_default_module('frit.core.formats')
+    registry = ROMAutodetectionRegistry(plugin_manager=manager)
+    monkeypatch.setattr(plugins_module, 'PLUGIN_MANAGER', manager)
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ())
+    monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
+    monkeypatch.setattr(WiiISO, '_common_key', None)
+    cfg = tmp_path / 'wii.yaml'
+    cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+                   '      wii_common_key: 00112233445566778899aabbccddeeff\n')
+    try:
+        controller = create_server_controller(config_file=cfg)
+        manager.load_plugins(PluginKind.ROM)
+        assert configured_key() == bytes.fromhex('00112233445566778899aabbccddeeff')
+        cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n      wii_common_key: invalid\n')
+        assert anyio.run(controller.reload) is True
+        assert configured_key() is None
+        assert 'Invalid Wii Common Key' in caplog.text
+        cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+                       '      wii_common_key: ffeeddccbbaa99887766554433221100\n')
+        assert anyio.run(controller.reload) is True
+        assert configured_key() == bytes.fromhex('ffeeddccbbaa99887766554433221100')
+        cfg.write_text('version: 0\n')
+        assert anyio.run(controller.reload) is True
+        assert configured_key() is None
+    finally:
+        manager.shutdown()

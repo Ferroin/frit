@@ -240,24 +240,6 @@ class CliConfig(_Model):
     autopatch: StrictBool = True
 
 
-class KeysConfig(_Model):
-    '''Decryption keys configuration.'''
-
-    #: Wii Common Key as a 32-character hexadecimal string, or `None` if unset.
-    #: Written as `wii-common-key` in configuration files.
-    wii_common_key: str | None = Field(default=None, alias='wii-common-key')
-
-    @field_validator('wii_common_key', mode='after')
-    @classmethod
-    def _check_wii_common_key(cls: type[KeysConfig], value: str | None) -> str | None:
-        if value is None:
-            return None
-        raw = bytes.fromhex(value.strip())
-        if len(raw) != 16:
-            raise ValueError(f'Wii Common Key must be 16 bytes (32 hex chars), got {len(raw)} bytes')
-        return raw.hex()
-
-
 class RetroAchievementsConfig(_Model):
     '''RetroAchievements API credentials and local database storage.'''
 
@@ -318,7 +300,6 @@ class Config(_Model):
     logging: LoggingConfig = LoggingConfig()
     exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
     limits: LimitsConfig = LimitsConfig()
-    keys: KeysConfig = KeysConfig()
     mcp: MCPConfig | None = None
     cli: CliConfig = CliConfig()
     retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)

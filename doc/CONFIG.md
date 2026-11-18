@@ -45,8 +45,6 @@ limits:
     max-normalization-size: 64MiB
     max-records: 1000000
     max-metadata-size: 1MiB
-keys:
-  wii-common-key: null
 cache:
   path: /var/cache/frit
   dat:
@@ -117,11 +115,6 @@ These lists are the defaults for the CLI `--exclude-rom-formats`, `--exclude-pat
 | `max-records` | `1000000` | Number of records, entries, or windows in a patch; only accepts an integer, not a size string |
 | `max-metadata-size` | `1MiB` | Size of a metadata field in a patch |
 
-### `keys`
-
-`keys.wii-common-key` accepts a 32-character hexadecimal string (16 bytes) used to decrypt Wii Optical Disc image partitions.
-Defaults to `null` (unset), in which case encrypted partitions are not decrypted.
-
 ### `cache`
 
 `cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by `platformdirs` for FRIT.
@@ -178,6 +171,28 @@ plugins:
 The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format is first used if
 no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose format is disabled are ignored when
 looking for softpatches.
+
+#### Wii Common Key
+
+The built-in `frit.core.formats` plugin `nintendo_wii` accepts `wii_common_key`, an optional hexadecimal string encoding
+16 bytes, defaulting to `null`. It enables decryption of encrypted Wii ISO partitions. RVZ partitions do not require this key.
+Surrounding whitespace and uppercase hexadecimal digits are accepted. Invalid values are logged at `WARNING` level and treated
+as `null`; the plugin and its formats remain available. The supplied key is not included in the warning.
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_wii:
+      wii_common_key: null
+```
+
+The key is installed when the plugin loads and cleared when it unloads. Configuration reloads replace the key through the plugin
+lifecycle. The format classes and their configured key are shared across the process.
+
+Key changes affect only newly constructed ROM objects. An existing ISO object opened without a key does not gain decrypted partitions
+when a key is added. Objects opened with a key retain their partition streams and derived title keys when the key changes, is removed,
+or the plugin is unloaded; their already computed hashes and filesystem views are not refreshed. Reopen the ROM to apply a new key.
+Removing the configured key does not revoke access through existing objects.
 
 #### Format priorities
 

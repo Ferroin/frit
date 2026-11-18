@@ -34,6 +34,8 @@ without configuration. The options a plugin accepts are defined by that plugin.
 Every plugin that provides formats, including all of the built-in ones, accepts a `priorities` option that changes the
 [autodetection priorities](CONFIG.md#format-priorities) of its formats.
 
+The built-in `nintendo_wii` plugin also manages the [Wii Common Key](CONFIG.md#wii-common-key), including its load, unload, and reload lifecycle.
+
 The [MCP server](mcp/README.md) applies changes to the `plugins` section when it [reloads its configuration](CONFIG.md#reloading),
 loading, unloading, and reloading plugins as needed. The [CLI](cli/README.md) loads plugins each time it runs.
 

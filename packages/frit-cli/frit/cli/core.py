@@ -13,7 +13,6 @@ lazy import logging.config
 import click
 
 lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugin_modules
-lazy from frit.core.formats.nintendo.wii import set_wii_common_key
 lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
@@ -34,7 +33,6 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
     except ConfigError as e:
         raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
-    set_wii_common_key(config.keys.wii_common_key)
     set_max_threads(config.max_threads)
     ctx.meta[CONFIG_KEY] = config
     ctx.default_map = {

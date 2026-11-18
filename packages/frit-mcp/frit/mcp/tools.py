@@ -23,7 +23,6 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from frit.config.model import MAX_CAT_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.formats.nintendo.wii import set_wii_common_key
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
@@ -291,12 +290,10 @@ class ToolState:
     def __init__(self: Self, config: Config) -> None:
         self.submissions = _SubmissionStore()
         self.snapshot = _ToolSnapshot.from_config(config)
-        set_wii_common_key(config.keys.wii_common_key)
         set_max_threads(config.max_threads)
 
     def update(self: Self, config: Config) -> None:
         '''Apply `config` to core settings and tool snapshots, and clear cached submissions.'''
-        set_wii_common_key(config.keys.wii_common_key)
         set_max_threads(config.max_threads)
         self.snapshot = _ToolSnapshot.from_config(config)
         self.submissions.clear()

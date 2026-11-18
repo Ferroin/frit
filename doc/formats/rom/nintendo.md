@@ -405,8 +405,8 @@ power of two in size. Filename structure and all internal header fields are pars
 - **Format ID**: `nintendo-wii-iso`
 
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region setting at `0x4E000`).
-If a Wii Common Key is provided via `frit.core.formats.nintendo.wii.set_wii_common_key()`, encrypted partitions are decrypted on the fly to expose
-their filesystems (`fsX` parts) and compute the RetroAchievements hash; otherwise the RetroAchievements hash reports `Requires Encryption Key`.
+With a [configured Wii Common Key](../../CONFIG.md#wii-common-key), encrypted partitions are decrypted on the fly to expose their
+filesystems (`fsX` parts). Existing ROM objects retain their partition access when the configured key changes; reopen the ROM to apply it.
 
 ### Nintendo Wii Optical Disk image in RVZ format
 

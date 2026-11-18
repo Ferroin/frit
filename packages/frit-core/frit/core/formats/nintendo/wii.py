@@ -66,31 +66,6 @@ _TICKET_TITLE_ID_OFFSET: Final = 0x1DC
 _PART_DATA_OFFSET_FIELD: Final = 0x2B8
 _PART_DATA_SIZE_FIELD: Final = 0x2BC
 
-_WII_COMMON_KEY: bytes | None = None
-
-
-def set_wii_common_key(key: str | None) -> None:
-    '''Set or clear the Wii Common Key used to decrypt Wii ISO partitions.
-
-       ``key`` must be a 32-character hexadecimal string (16 bytes) or ``None`` to clear.'''
-    global _WII_COMMON_KEY
-
-    if key is None:
-        _WII_COMMON_KEY = None
-        return
-
-    raw = bytes.fromhex(key.strip())
-
-    if len(raw) != 16:
-        raise ValueError(f'Wii Common Key must be 16 bytes (32 hex chars), got {len(raw)} bytes')
-
-    _WII_COMMON_KEY = raw
-
-
-def get_wii_common_key() -> bytes | None:
-    '''Return the currently configured Wii Common Key, or ``None`` if unset.'''
-    return _WII_COMMON_KEY
-
 
 @unique
 class WiiRegion(StrEnum):
@@ -599,19 +574,26 @@ class WiiISO(
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
 ):
-    '''Nintendo Wii Optical Disc images in ISO format.'''
+    '''Nintendo Wii Optical Disc images in ISO format.
+
+       The plugin's common key is captured as partition streams are opened during construction. Existing objects and their
+       derived title keys are unaffected by subsequent plugin configuration changes or unloading.
+       '''
     __slots__ = ()
+
+    _common_key: ClassVar[bytes | None] = None
 
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:
         return file.file
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        if _WII_COMMON_KEY is None:
+        key = self._common_key
+        if key is None:
             return []
 
         return [
-            (part.part_type, _WiiISODecryptedPartitionStream(opened.file, part.offset, _WII_COMMON_KEY))
+            (part.part_type, _WiiISODecryptedPartitionStream(opened.file, part.offset, key))
             for part in self._partitions
         ]
 
