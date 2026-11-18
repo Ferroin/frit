@@ -318,20 +318,27 @@ class Hashes(ObjectInfo, Mapping[str, str]):
        Provides a mapping interface for accessing the individual
        hash values.
 
-       All hashes will be populated on first access of any hash. If
-       computing any hash fails, no hash is retained, and the next
-       access computes all of them again from scratch.'''
+       Hashes are computed when they are first accessed. Accessing any
+       FullHash computes every FullHash in a single pass over the data of
+       the ROM, while each DeferredHash is computed on its own, so that a
+       hash that only needs part of the ROM, such as most
+       RetroAchievements hashes, does not require reading all of it. A
+       DeferredHash may access other hashes of the same ROM, which are
+       then computed as needed.
+
+       If computing a hash fails, nothing computed as part of that
+       attempt is retained, and the next access computes it again.'''
     __slots__ = (
+        '__computed',
         '__factories',
-        '__map',
-        '__partial',
+        '__in_progress',
         '__rom',
     )
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
         self.__rom = rom
-        self.__map: frozendict[str, ROMHash] | None = None
-        self.__partial: dict[str, ROMHash] | None = None
+        self.__computed: dict[str, ROMHash] = {}
+        self.__in_progress: set[str] = set()
         self.__factories = frozendict({
             'crc32': CRC32,
             'md5': lambda: HashlibHash('md5'),
@@ -351,44 +358,43 @@ class Hashes(ObjectInfo, Mapping[str, str]):
         return iter(self.__factories)
 
     def __getitem__(self: Self, key: str) -> str:
-        return self.__populate_hashes()[key].value
+        if key not in self.__computed:
+            self.__compute(key)
 
-    def __populate_hashes(self: Self) -> Mapping[str, ROMHash]:
-        if self.__map is not None:
-            return self.__map
+        return self.__computed[key].value
 
-        # Deferred hashes may look up other hashes of the same ROM, such
-        # as the CRC32, while they are being computed.
-        if self.__partial is not None:
-            return self.__partial
+    def __compute(self: Self, key: str) -> None:
+        if key in self.__in_progress:
+            raise RuntimeError(f'Computing the {key} hash requires itself')
 
-        hashes = {k: f() for k, f in self.__factories.items()}
-        full = tuple(h for h in hashes.values() if isinstance(h, FullHash))
-        deferred = tuple(h for h in hashes.values() if isinstance(h, DeferredHash))
+        hash_obj = self.__factories[key]()
 
-        if len(full) + len(deferred) != len(hashes):
-            raise RuntimeError
+        match hash_obj:
+            case FullHash():
+                self.__compute_full()
+            case DeferredHash():
+                self.__in_progress.add(key)
 
-        self.__partial = hashes
+                try:
+                    hash_obj.update(self.__rom)
+                finally:
+                    self.__in_progress.discard(key)
 
-        try:
-            self.__rom._hash_data.seek(0, 0)
+                self.__computed[key] = hash_obj
+            case _:
+                raise RuntimeError(f'Invalid type for the {key} hash: {type(hash_obj)}')
 
-            while block := self.__rom._hash_data.read(1024 * 1024):
-                for fh in full:
-                    fh.update(block)
+    def __compute_full(self: Self) -> None:
+        '''Compute every FullHash in a single pass over the data of the ROM.'''
+        full = {k: h for k, h in ((k, f()) for k, f in self.__factories.items()) if isinstance(h, FullHash)}
+        self.__rom._hash_data.seek(0, 0)
 
-            for dh in deferred:
-                dh.update(self.__rom)
+        while block := self.__rom._hash_data.read(1024 * 1024):
+            for fh in full.values():
+                fh.update(block)
 
-            self.__map = frozendict(hashes)
-        finally:
-            self.__partial = None
-
-        return self.__map
+        self.__computed.update(full)
 
     @property
     def info(self: Self) -> InfoDict:
-        return {
-            k: v.value for k, v in self.__populate_hashes().items()
-        }
+        return {k: self[k] for k in self.__factories}

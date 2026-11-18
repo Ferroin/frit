@@ -155,16 +155,81 @@ def test_hashes_populate() -> None:
 
 
 def test_hashes_retry_after_failure() -> None:
-    '''A failure while computing hashes MUST NOT leave partially computed hashes behind.'''
+    '''A failure while computing a hash MUST NOT leave it partially computed, and MUST NOT affect other hashes.'''
     _FailingHash.failures = 1
     hashes = _hashes(b'abc')
+    assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
 
     with pytest.raises(OSError, match='hash failed'):
-        hashes['md5']
+        hashes['retroachievements_hash']
 
-    assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
-    assert hashes['sha1'] == hashlib.sha1(b'abc', usedforsecurity=False).hexdigest()
     assert hashes['retroachievements_hash'] == 'ok'
+    assert hashes['sha1'] == hashlib.sha1(b'abc', usedforsecurity=False).hexdigest()
+
+
+class _CountingStream(BytesIO):
+    '''Counts the reads made from it.'''
+    __slots__ = ('reads',)
+
+    def __init__(self: Self, data: bytes) -> None:
+        super().__init__(data)
+        self.reads = 0
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        self.reads += 1
+        return super().read(size)
+
+
+def test_hashes_computed_on_demand() -> None:
+    '''A deferred hash MUST NOT require reading the data of the ROM, and full hashes MUST be computed in one pass.'''
+    _FailingHash.failures = 0
+    data = bytes(range(256)) * 0x2000
+    rom = _FakeROM(b'')
+    stream = _CountingStream(data)
+    rom._hash_data = stream
+    hashes = Hashes(cast('ROM', rom), _FailingHash, LibRetroCRC)
+    rom.hashes = hashes
+
+    assert hashes['retroachievements_hash'] == 'ok'
+    assert stream.reads == 0
+
+    # The libretro CRC uses the CRC32, which computes every full hash.
+    assert hashes['libretro_crc'] == f'{zlib.crc32(data):08x}|crc'
+    reads = stream.reads
+    assert reads == 3
+    assert hashes['sha256'] == hashlib.sha256(data, usedforsecurity=False).hexdigest()
+    assert hashes['md5'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert hashes.info['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    assert stream.reads == reads
+
+
+class _SelfReferentialHash(DeferredHash, name='Self'):
+    '''Deferred hash that uses itself.'''
+    __slots__ = ()
+
+    def update(self: Self, rom: ROM) -> None:
+        rom.hashes['retroachievements_hash']
+
+    @property
+    def value(self: Self) -> str:
+        return ''
+
+
+def test_hashes_errors() -> None:
+    rom = _FakeROM(b'abc')
+    hashes = Hashes(cast('ROM', rom), _SelfReferentialHash, LibRetroCRC)
+    rom.hashes = hashes
+
+    with pytest.raises(RuntimeError, match='retroachievements_hash hash requires itself'):
+        hashes['retroachievements_hash']
+
+    with pytest.raises(KeyError):
+        hashes['unknown']
+
+    invalid = Hashes(cast('ROM', rom), cast('type[DeferredHash]', object), LibRetroCRC)
+
+    with pytest.raises(RuntimeError, match='Invalid type for the retroachievements_hash hash'):
+        invalid['retroachievements_hash']
 
 
 class _FlakyStream(BytesIO):
