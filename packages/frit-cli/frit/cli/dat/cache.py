@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''DAT cache pre-population command for frit CLI.'''
+
+import logging
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import click
+
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.collection import populate_cache
+
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
+from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+
+@click.command()
+@click.option(
+    '--format', 'formats', multiple=True, default=(),
+    type=DAT_ID_TYPE, metavar='FORMAT',
+    help='Only check for the specified DAT format when scanning. If listed multiple times, all requested formats will be checked.',
+)
+@EXCLUDE_DAT_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@click.option(
+    '--recursive/--no-recursive',
+    default=True,
+    help='Recursively scan directories for DAT files.',
+)
+@click.option(
+    '--strict', is_flag=True, default=False,
+    help='Fail if any detected DAT file cannot be loaded.',
+)
+@click.option(
+    '--force', is_flag=True, default=False,
+    help='Re-parse and update entries that are already up to date in the cache.',
+)
+@click.argument('DATPATH', required=False, default=None, type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=True,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def cache(
+    ctx: click.Context,
+    datpath: Path | None = None,
+    formats: Sequence[str] = (),
+    exclude_dat_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
+    recursive: bool = True,
+    strict: bool = False,
+    force: bool = False,
+) -> None:
+    '''Pre-populate the DAT cache with a DAT file or directory of DAT files.
+
+       If DATPATH is omitted, the `dats` path from the configuration is
+       used instead.
+
+       Reports the number of cache entries added, updated, and evicted, as
+       well as any broken or missing entries removed during the operation,
+       and any DAT files that could not be loaded.
+
+       For a list of supported DAT formats, run `frit dat format list`.'''
+    target = resolve_dat_path(ctx, datpath)
+    config = get_config()
+
+    try:
+        result = populate_cache(
+            target,
+            dat_disk_cache(),
+            recursive=recursive,
+            formats=formats,
+            skip_formats=exclude_dat_formats,
+            skip_container_formats=exclude_container_formats,
+            strict=strict,
+            force=force,
+            mem_entries=config.cache.dat.mem_entries,
+        )
+    except (FRITException, OSError, ValueError) as exc:
+        log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')
+        ctx.exit(ExitStatus.BAD_DAT)
+
+    output = {
+        'added': result.added,
+        'updated': result.updated,
+        'evicted': result.evicted,
+        'broken': result.broken,
+        'missing': result.missing,
+        'errors': [e.serializable_info for e in result.errors],
+    }
+    emit_output(output, dump_yaml(output))

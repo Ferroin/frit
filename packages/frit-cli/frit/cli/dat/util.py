@@ -7,6 +7,8 @@ import logging
 
 from typing import TYPE_CHECKING
 
+lazy import os
+
 import click
 
 from frit.dat.registry import DATABASE_REGISTRY
@@ -38,6 +40,28 @@ def dat_disk_cache() -> DiskCache:
     '''Return the DAT disk cache configured for the current invocation.'''
     config = get_config()
     return DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
+
+
+def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
+    '''Return `datpath` if given, or the configured `dats` path after verifying it exists and is readable.'''
+    if datpath is not None:
+        return datpath
+
+    configured_dats = get_config().dats
+
+    if configured_dats is None:
+        log_message(_LOGGER, logging.ERROR, 'No DAT path specified and no default `dats` path configured')
+        ctx.exit(ExitStatus.BAD_ARGUMENTS)
+
+    if not configured_dats.exists():
+        log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} does not exist')
+        ctx.exit(ExitStatus.BAD_CONFIGURATION)
+
+    if not os.access(configured_dats, os.R_OK):
+        log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} is not readable')
+        ctx.exit(ExitStatus.BAD_CONFIGURATION)
+
+    return configured_dats
 
 
 def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = ()) -> FileDatabase:

@@ -8,8 +8,6 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-lazy import os
-
 import click
 
 from frit.dat.match import MatchKind
@@ -17,7 +15,7 @@ from frit.dat.match import MatchKind
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.collection import DatabaseCollection
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -138,18 +136,7 @@ def match(
         case _:
             raise click.UsageError(f'Got unexpected extra arguments ({", ".join(str(p) for p in args[2:])})', ctx=ctx)
 
-    if datpath is None:
-        configured_dats = get_config().dats
-        if configured_dats is None:
-            log_message(_LOGGER, logging.ERROR, 'No DAT path specified and no default `dats` path configured')
-            ctx.exit(ExitStatus.BAD_ARGUMENTS)
-        if not configured_dats.exists():
-            log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} does not exist')
-            ctx.exit(ExitStatus.BAD_CONFIGURATION)
-        if not os.access(configured_dats, os.R_OK):
-            log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} is not readable')
-            ctx.exit(ExitStatus.BAD_CONFIGURATION)
-        datpath = configured_dats
+    datpath = resolve_dat_path(ctx, datpath)
 
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     config = get_config()

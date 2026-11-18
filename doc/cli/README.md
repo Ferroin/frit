@@ -83,6 +83,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat format info FORMAT_ID` | Describe a DAT format (when `frit.dat` is installed). |
 | `dat format detect DATFILE` | Detect DAT formats (when `frit.dat` is installed). |
 | `dat info DATFILE` | Dump DAT metadata (when `frit.dat` is installed). |
+| `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
@@ -102,7 +103,7 @@ See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, me
 
 ## DAT cache
 
-DAT files loaded from the filesystem by `dat info` and `dat match` are stored in a disk cache in the `dats` subdirectory of
+DAT files loaded from the filesystem by `dat info`, `dat match`, and `dat cache` are stored in a disk cache in the `dats` subdirectory of
 `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the cache, which is much faster than parsing the
 original files. DATs inside archives are cached by their path within the archive. A cached DAT is only used while the file it was
 loaded from (or the archive holding it) is no newer than the cache entry; an outdated entry is removed and the DAT is parsed again.
@@ -118,6 +119,7 @@ cached DAT only reads the chunks that can hold a match, checking chunks already 
 ```sh
 frit --output-format json cache stat
 frit cache prune
+frit dat cache /path/to/dats
 ```
 
 Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and `ra lookup`.
