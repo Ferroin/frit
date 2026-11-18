@@ -16,8 +16,8 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.plugin import FritPlugin, PluginManager
-from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatMatch,
-                                    InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
+from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatConflict,
+                                    FormatMatch, InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
 
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState
@@ -594,3 +594,177 @@ def test_registry_empty_without_plugins(caplog: pytest.LogCaptureFixture) -> Non
     len(registry)
 
     assert [r for r in caplog.records if r.levelname == 'WARNING'] == []
+
+
+class _AliasedFormat(
+    _FirstFormat, meta=_FormatMeta, name='Aliased', id='compound-test-aliased', aliases=frozenset({'aliased'}),
+    file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('lite', (False, True))
+def test_unregister(lite: bool) -> None:
+    '''Unregistering MUST remove a format and its aliases, by format or by ID, and only for the owner that registered it.'''
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+    owner = object()
+    registry.register(_AliasedFormat, owner=owner)
+    registry.register(_FirstFormat)
+
+    with pytest.raises(KeyError):
+        registry.unregister(_AliasedFormat)
+
+    with pytest.raises(KeyError):
+        registry.unregister('missing', owner=owner)
+
+    registry.unregister('compound-test-aliased', owner=owner)
+
+    assert 'aliased' not in registry
+    assert 'compound-test-aliased' not in registry
+
+    registry.unregister(_FirstFormat)
+
+    assert len(registry) == 0
+
+    with pytest.raises(KeyError):
+        registry.unregister(_FirstFormat)
+
+
+def test_unregister_shared_owners() -> None:
+    '''A format registered by several owners MUST stay registered until the last of them unregisters it.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    first, second = object(), object()
+    registry.register(_FirstFormat, owner=first)
+    registry.register(_FirstFormat, owner=second)
+    registry.register(_FirstFormat, owner=second)
+    generation = registry.generation
+
+    registry.unregister(_FirstFormat, owner=second)
+
+    assert registry['compound-test-first'] is _FirstFormat
+    assert registry.generation == generation
+    assert registry.registrations(first) == ('compound-test-first',)
+    assert registry.registrations(second) == ()
+
+    registry.unregister(_FirstFormat, owner=first)
+
+    assert 'compound-test-first' not in registry
+    assert registry.generation > generation
+
+
+def test_unregister_restores_shadowed() -> None:
+    '''Unregistering a format MUST make the format it was shadowing active again.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    owner = object()
+    registry.register(_FirstFormat)
+
+    with pytest.warns(RuntimeWarning):
+        registry.register(_DuplicateFormat, owner=owner)
+
+    assert registry['compound-test-first'] is _DuplicateFormat
+
+    registry.unregister(_DuplicateFormat, owner=owner)
+
+    assert registry['compound-test-first'] is _FirstFormat
+
+
+def test_unregister_required() -> None:
+    '''Required formats MUST NOT be unregistered, but extra owners of them MAY be removed.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    owner = object()
+    registry.register(_FirstFormat, required=True)
+    registry.register(_FirstFormat, owner=owner)
+
+    registry.unregister(_FirstFormat, owner=owner)
+
+    with pytest.raises(FormatConflict):
+        registry.unregister(_FirstFormat)
+
+    assert registry['compound-test-first'] is _FirstFormat
+
+
+def test_unregister_compound_member() -> None:
+    '''A member of an active compound format MUST NOT be unregistered while the compound format is registered.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat),
+    )
+    owner = object()
+    registry.register(_FirstFormat, owner=owner)
+    registry.register(_SecondFormat, owner=owner)
+    registry.register(compound, owner=owner)
+
+    with pytest.raises(FormatConflict):
+        registry.unregister(_FirstFormat, owner=owner)
+
+    assert registry.registrations(owner) == ('compound-test-first', 'compound-test-second', 'compound-test')
+    assert registry.unregister_owner(owner) == ('compound-test', 'compound-test-second', 'compound-test-first')
+    assert len(registry) == 0
+    assert registry.unregister_owner(owner) == ()
+
+
+def test_unregister_owner_conflict() -> None:
+    '''unregister_owner() MUST remove what it can, and then raise the first conflict.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat,),
+    )
+    owner = object()
+    registry.register(_FirstFormat, owner=owner)
+    registry.register(_SecondFormat, owner=owner)
+    registry.register(_AliasedFormat, required=True, owner=owner)
+    registry.register(compound)
+
+    with pytest.raises(FormatConflict, match='compound-test-aliased'):
+        registry.unregister_owner(owner)
+
+    assert set(registry) == {'compound-test-first', 'compound-test-aliased', 'compound-test'}
+
+
+def test_registry_empty_warning_repeats(caplog: pytest.LogCaptureFixture) -> None:
+    '''A registry MUST warn again when unregistering leaves it holding only required formats.'''
+    caplog.set_level(logging.WARNING)
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_kind=PluginKind.DAT, plugin_manager=PluginManager())
+    registry.register(_FirstFormat, required=True)
+    len(registry)
+    registry.register(_SecondFormat)
+    len(registry)
+    registry.unregister(_SecondFormat)
+    len(registry)
+
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        'No dat formats are available, as no plugins providing them were loaded.',
+    ] * 2
+
+
+class _AliasClashFormat(
+    _FirstFormat, meta=_FormatMeta, name='Alias Clash', id='compound-test-clash', aliases=frozenset({'aliased'}),
+    file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+def test_alias_shadowing() -> None:
+    '''An alias claimed by several formats MUST resolve to the active claim, and removing a shadowed claim MUST NOT change anything.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_AliasedFormat)
+    registry.register(_AliasClashFormat)
+
+    assert registry['aliased'] is _AliasClashFormat
+    assert registry['compound-test-aliased'] is _AliasedFormat
+
+    registry.register(_FirstFormat)
+
+    with pytest.warns(RuntimeWarning):
+        registry.register(_DuplicateFormat)
+
+    generation = registry.generation
+    registry.unregister(_FirstFormat)
+
+    assert registry.generation == generation
+    assert registry['compound-test-first'] is _DuplicateFormat
+
+    registry.unregister(_AliasClashFormat)
+
+    assert registry['aliased'] is _AliasedFormat
+    assert registry.generation > generation

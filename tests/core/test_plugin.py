@@ -684,8 +684,16 @@ class _ListRegistry:
     def __init__(self: Self) -> None:
         self.formats: list[object] = []
 
-    def register(self: Self, fmt: object, /) -> None:
+    def register(self: Self, fmt: object, /, *, owner: object = None) -> None:
+        if fmt == 'fail':
+            raise RuntimeError('cannot register')
+
         self.formats.append(fmt)
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
+        removed = tuple(reversed(self.formats))
+        self.formats.clear()
+        return tuple(map(str, removed))
 
 
 _REGISTRY: Final = _ListRegistry()
@@ -748,3 +756,34 @@ def test_format_plugin_invalid(params: dict[str, Any]) -> None:
     '''Format plugins MUST be rejected unless their kind, registry, and modules are all given or inherited.'''
     with pytest.raises(PluginException):
         type('_Invalid', (FormatPlugin,), {'__slots__': ()}, **params)
+
+
+def test_format_plugin_unload(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Format plugins MUST unregister their formats when unloaded, and when loading fails part way through.'''
+    registry = _ListRegistry()
+    module = ModuleType('_frit_test_formats_a')
+    vars(module).update(FORMATS=('a1', 'a2'))
+    monkeypatch.setitem(sys.modules, '_frit_test_formats_a', module)
+    failing = ModuleType('_frit_test_formats_fail')
+    vars(failing).update(FORMATS=('f1', 'fail'))
+    monkeypatch.setitem(sys.modules, '_frit_test_formats_fail', failing)
+
+    good = format_plugin(
+        'good', module=_MODNAME, name='Good', kind=PluginKind.PATCH, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )(None)
+    good.plugin_load()
+
+    assert registry.formats == ['a1', 'a2']
+
+    good.plugin_unload()
+
+    assert registry.formats == []
+
+    bad = format_plugin(
+        'bad', module=_MODNAME, name='Bad', kind=PluginKind.PATCH, registry=lambda: registry, modules=('_frit_test_formats_fail',),
+    )(None)
+
+    with pytest.raises(RuntimeError):
+        bad.plugin_load()
+
+    assert registry.formats == []

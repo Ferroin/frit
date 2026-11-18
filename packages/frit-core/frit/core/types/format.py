@@ -9,12 +9,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
 lazy import warnings
 
 lazy from itertools import chain
 lazy from pathlib import Path
+lazy from threading import RLock
 
 from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
@@ -32,6 +33,11 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 class InvalidFormat(FRITException):
     '''Raised when trying to create a FormatBase instance from a file that does not match the format.'''
+    __slots__ = ()
+
+
+class FormatConflict(FRITException, ValueError):
+    '''Raised when a format cannot be registered with or unregistered from a registry without breaking its guarantees.'''
     __slots__ = ()
 
 
@@ -380,6 +386,17 @@ def _format_name(fmt: type[FormatBase] | CompoundFormat[Any, Any]) -> str:
     return f'{fmt.__module__}.{fmt.__qualname__}'
 
 
+@dataclass(kw_only=True, slots=True)
+class _Registration:
+    '''A format registered with a registry, together with the owners that registered it.'''
+    fmt: type[FormatBase] | CompoundFormat[Any, Any]
+    seq: int
+    '''Position of the registration in the order formats were registered with the registry.'''
+    owners: list[object]
+    '''The owners that registered the format, in the order they registered it. None stands for direct registration.'''
+    required: bool
+
+
 class _RegistryBase(Generic[T, M]):
     '''Base class for autodetection registries.
 
@@ -392,16 +409,36 @@ class _RegistryBase(Generic[T, M]):
        `plugin_manager` is None, or once the plugin manager has been shut
        down. `plugin_manager` may be replaced at any time.
 
+       Every registration records its owner, which is the plugin that
+       registered the format, or None for formats registered directly. A
+       format registered by several owners is kept until each of them has
+       unregistered it.
+
+       More than one format may claim the same ID or alias. Only one of
+       them is active for that name; the others are shadowed, and become
+       active again when the formats shadowing them are unregistered. A
+       format whose ID is shadowed is not available at all, including
+       through its aliases.
+
        The first time plugins are loaded for a registry, a warning is
        logged if it holds no formats other than required ones, which are
-       those registered with `required` set and cannot be disabled.'''
+       those registered with `required` set and cannot be disabled. The
+       warning is logged again if the registry later holds only required
+       formats once more.
+
+       Registering and unregistering formats is thread-safe.'''
     __slots__ = (
+        '_active',
         '_aliases',
         '_compound',
         '_formats',
         '_checked_empty',
+        '_generation',
+        '_lock',
         '_plugin_kind',
+        '_registrations',
         '_required',
+        '_seq',
         'plugin_manager',
     )
 
@@ -411,18 +448,28 @@ class _RegistryBase(Generic[T, M]):
         plugin_kind: PluginKind | None = None,
         plugin_manager: PluginManager | None = PLUGIN_MANAGER,
     ) -> None:
+        self._active: dict[str, _Registration] = dict()
         self._aliases: dict[str, str] = dict()
         self._compound: dict[str, CompoundFormat[T, M]] = dict()
         self._formats: dict[str, type[T]] = dict()
         self._checked_empty = False
+        self._generation = 0
+        self._lock = RLock()
         self._plugin_kind = plugin_kind
+        self._registrations: list[_Registration] = list()
         self._required: set[str] = set()
+        self._seq = 0
         self.plugin_manager = plugin_manager
 
     @property
     def plugin_kind(self: Self) -> PluginKind | None:
         '''The kind of plugins loaded when the registry is read, or None if the registry does not load plugins.'''
         return self._plugin_kind
+
+    @property
+    def generation(self: Self) -> int:
+        '''A counter that increases whenever the set of active formats, or the names they are active for, changes.'''
+        return self._generation
 
     def _load_plugins(self: Self) -> None:
         '''Load the plugins providing formats for this registry, if a plugin kind and plugin manager are set.'''
@@ -436,6 +483,182 @@ class _RegistryBase(Generic[T, M]):
 
                 if not (self._formats.keys() | self._compound.keys()) - self._required:
                     _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
+
+    def _order_key(self: Self, reg: _Registration) -> tuple[int, ...]:
+        '''Return the sort key deciding which of several formats claiming a name is active, smallest first.'''
+        return (-reg.seq,)
+
+    def _resolve(self: Self) -> dict[str, _Registration]:
+        '''Work out which registration is active for each ID and alias.
+
+           Registrations are considered in the order given by _order_key().
+           A registration is active if no registration considered before it
+           claimed its ID, in which case it claims its ID and those of its
+           aliases that are not claimed yet.'''
+        claims: dict[str, _Registration] = dict()
+
+        for reg in sorted(self._registrations, key=self._order_key):
+            meta = reg.fmt.META
+
+            if meta.id in claims:
+                continue
+
+            claims[meta.id] = reg
+
+            for alias in sorted(meta.aliases):
+                claims.setdefault(alias, reg)
+
+        return claims
+
+    def _update(self: Self) -> dict[str, _Registration]:
+        '''Rebuild the views of the active formats after a change, and return the claims that were active before it.'''
+        before = self._active
+        claims = self._resolve()
+        formats: dict[str, type[T]] = dict()
+        compound: dict[str, CompoundFormat[T, M]] = dict()
+        aliases: dict[str, str] = dict()
+
+        for reg in self._registrations:
+            meta = reg.fmt.META
+
+            if claims.get(meta.id) is not reg:
+                continue
+
+            if isinstance(reg.fmt, CompoundFormat):
+                compound[meta.id] = reg.fmt
+            else:
+                formats[meta.id] = cast(type[T], reg.fmt)
+
+            for alias in meta.aliases:
+                if claims.get(alias) is reg:
+                    aliases[alias] = meta.id
+
+        self._active = claims
+        self._formats = formats
+        self._compound = compound
+        self._aliases = aliases
+
+        if before.keys() != claims.keys() or any(before[k] is not v for k, v in claims.items()):
+            self._generation += 1
+
+        return before
+
+    def _find(self: Self, fmt: type[T] | CompoundFormat[T, M] | str) -> _Registration | None:
+        '''Return the registration of a format, or of the active format with an ID, or None if there is none.'''
+        if isinstance(fmt, str):
+            reg = self._active.get(fmt)
+            return reg if reg is not None and reg.fmt.META.id == fmt else None
+
+        return next((reg for reg in self._registrations if reg.fmt is fmt), None)
+
+    def _register(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, owner: object) -> None:
+        '''Register a format, as described for register().'''
+        with self._lock:
+            if required:
+                self._required.add(fmt.META.id)
+
+            reg = self._find(fmt)
+
+            if reg is not None:
+                reg.required = reg.required or required
+
+                if not any(x is owner for x in reg.owners):
+                    reg.owners.append(owner)
+
+                return
+
+            existing = self._active.get(fmt.META.id)
+
+            if existing is None or existing.fmt.META.id != fmt.META.id:
+                _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
+            else:
+                _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
+                warnings.warn(
+                    f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing.fmt)}',
+                    RuntimeWarning,
+                )
+
+            self._seq += 1
+            self._registrations.append(_Registration(fmt=fmt, seq=self._seq, owners=[owner], required=required))
+            self._update()
+
+    def _unregister(self: Self, reg: _Registration, owner: object) -> None:
+        '''Remove `owner` from a registration, removing the format once it has no owners left.'''
+        owners = [x for x in reg.owners if x is not owner]
+
+        if owners:
+            reg.owners = owners
+            return
+
+        if reg.required:
+            raise FormatConflict(f'Format {reg.fmt.META.id} is required and cannot be unregistered.')
+
+        for other in self._registrations:
+            if (
+                isinstance(other.fmt, CompoundFormat) and other is not reg and self._active.get(other.fmt.META.id) is other
+                and any(x is reg.fmt for x in other.fmt.formats)
+            ):
+                raise FormatConflict(
+                    f'Format {reg.fmt.META.id} is part of compound format {other.fmt.META.id}, and cannot be unregistered while it is.',
+                )
+
+        _LOGGER.debug(f'Unregistering format {reg.fmt.META.id}')
+        self._registrations.remove(reg)
+        self._update()
+
+        if not (self._formats.keys() | self._compound.keys()) - self._required:
+            self._checked_empty = False
+
+    def unregister(self: Self, fmt: type[T] | CompoundFormat[T, M] | str, /, *, owner: object = None) -> None:
+        '''Remove the registration of a format made by `owner`.
+
+           The format is given either as the format itself, or as the ID of
+           the active format with that ID. It stays registered while other
+           owners have registered it too. Once it has no owners left, it is
+           removed, and any formats it was shadowing become active again.
+
+           Raises KeyError if `owner` has not registered the format, and
+           FormatConflict if removing it would remove a required format or
+           a member of an active compound format.'''
+        with self._lock:
+            reg = self._find(fmt)
+
+            if reg is None or not any(x is owner for x in reg.owners):
+                raise KeyError(fmt if isinstance(fmt, str) else fmt.META.id)
+
+            self._unregister(reg, owner)
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
+        '''Remove every registration made by `owner`, in the reverse of the order they were made.
+
+           Returns the IDs of the formats whose registrations were removed,
+           in the order they were removed. If any of them cannot be removed,
+           the others are still removed, and the first FormatConflict
+           encountered is raised afterwards.'''
+        with self._lock:
+            removed = []
+            error: FormatConflict | None = None
+
+            for reg in reversed(self._registrations[:]):
+                if not any(x is owner for x in reg.owners):
+                    continue
+
+                try:
+                    self._unregister(reg, owner)
+                except FormatConflict as e:
+                    error = error if error is not None else e
+                else:
+                    removed.append(reg.fmt.META.id)
+
+            if error is not None:
+                raise error
+
+            return tuple(removed)
+
+    def registrations(self: Self, owner: object, /) -> tuple[str, ...]:
+        '''Return the IDs of the formats registered by `owner`, in the order they were registered.'''
+        with self._lock:
+            return tuple(reg.fmt.META.id for reg in self._registrations if any(x is owner for x in reg.owners))
 
     def __len__(self: Self) -> int:
         self._load_plugins()
@@ -687,49 +910,17 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
         raise KeyError
 
-    def register(self: Self, fmt: type[T] | CompoundFormat[T, M], /, *, required: bool = False) -> None:
-        '''Register a format for autodetection.
+    def register(self: Self, fmt: type[T] | CompoundFormat[T, M], /, *, required: bool = False, owner: object = None) -> None:
+        '''Register a format for autodetection on behalf of `owner`.
 
-           This method is idempotent. `required` marks formats that are
-           always registered, and cannot be disabled.
+           This method is idempotent for each owner. `required` marks
+           formats that are always registered, and cannot be disabled or
+           unregistered.
 
            Attempting to register a format with the same ID as a format
-           that is already registered will issue a warning and then
-           override the existing format.'''
-        if required:
-            self._required.add(fmt.META.id)
-
-        try:
-            existing = self._get(fmt.META.id)
-        except KeyError:
-            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
-        else:
-            if existing == fmt:
-                return
-
-            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
-            warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
-                RuntimeWarning,
-            )
-
-        if isinstance(fmt, CompoundFormat):
-            try:
-                del self._formats[fmt.META.id]
-            except KeyError:
-                pass
-
-            self._compound[fmt.META.id] = fmt
-        else:
-            try:
-                del self._compound[fmt.META.id]
-            except KeyError:
-                pass
-
-            self._formats[fmt.META.id] = fmt
-
-        for alias in fmt.META.aliases:
-            self._aliases[alias] = fmt.META.id
+           that is already registered will issue a warning, and the new
+           format will shadow the existing one.'''
+        self._register(fmt, required, owner)
 
 
 class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type[T]]):
@@ -751,33 +942,14 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
         except KeyError:
             return self._formats[self._aliases[key]]
 
-    def register(self: Self, fmt: type[T], /, *, required: bool = False) -> None:
-        '''Register a format for autodetection.
+    def register(self: Self, fmt: type[T], /, *, required: bool = False, owner: object = None) -> None:
+        '''Register a format for autodetection on behalf of `owner`.
 
-           This method is idempotent. `required` marks formats that are
-           always registered, and cannot be disabled.
+           This method is idempotent for each owner. `required` marks
+           formats that are always registered, and cannot be disabled or
+           unregistered.
 
            Attempting to register a format with the same ID as a format
-           that is already registered will issue a warning and then
-           override the existing format.'''
-        if required:
-            self._required.add(fmt.META.id)
-
-        try:
-            existing = self._get(fmt.META.id)
-        except KeyError:
-            _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection')
-        else:
-            if existing == fmt:
-                return
-
-            _LOGGER.warning(f'Registering format with duplicate ID {fmt.META.id}')
-            warnings.warn(
-                f'Duplicate format ID {fmt.META.id}: {_format_name(fmt)} and {_format_name(existing)}',
-                RuntimeWarning,
-            )
-
-        self._formats[fmt.META.id] = fmt
-
-        for alias in fmt.META.aliases:
-            self._aliases[alias] = fmt.META.id
+           that is already registered will issue a warning, and the new
+           format will shadow the existing one.'''
+        self._register(fmt, required, owner)

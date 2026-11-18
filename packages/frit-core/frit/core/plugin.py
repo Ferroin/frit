@@ -170,7 +170,9 @@ class FormatRegistry(Protocol):
     '''The part of a format registry used by FormatPlugin.'''
 
     # The types of format accepted differ between registries.
-    def register(self: Self, fmt: Any, /) -> None: ...
+    def register(self: Self, fmt: Any, /, *, owner: object = None) -> None: ...
+
+    def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]: ...
 
 
 class FormatPlugin(FritPlugin):
@@ -186,8 +188,10 @@ class FormatPlugin(FritPlugin):
        absolute names of the modules defining them. Each of those modules
        MUST list its formats in a `FORMATS` sequence. When the plugin is
        loaded, the modules are imported in order, and their formats are
-       registered in the order they are listed. Formats registered before
-       a failure stay registered, as registries cannot unregister formats.
+       registered in the order they are listed, with the plugin as their
+       owner. If loading fails part way through, the formats registered
+       before the failure are unregistered again. When the plugin is
+       unloaded, all formats it registered are unregistered.
 
        Format classes are not registered when they are defined, so only
        formats provided by loaded plugins are registered. `format_plugin()`
@@ -242,9 +246,16 @@ class FormatPlugin(FritPlugin):
         cls = type(self)
         registry = cls.REGISTRY()
 
-        for modname in cls.MODULES:
-            for fmt in import_module(modname).FORMATS:
-                registry.register(fmt)
+        try:
+            for modname in cls.MODULES:
+                for fmt in import_module(modname).FORMATS:
+                    registry.register(fmt, owner=self)
+        except BaseException:
+            registry.unregister_owner(self)
+            raise
+
+    def plugin_unload(self: Self) -> None:
+        type(self).REGISTRY().unregister_owner(self)
 
 
 def format_plugin(
