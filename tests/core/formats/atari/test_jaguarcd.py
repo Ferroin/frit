@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy import hashlib
 
+lazy from dataclasses import replace
 lazy from zipfile import ZipFile
 
 lazy import pytest
@@ -130,6 +131,15 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
         assert rom.hashes['retroachievements_hash'] == 'Not Supported'
         assert rom.hashes['libretro_crc'] == 'Not Supported'
         assert rom.hashes['md5'] == hashlib.md5(data_track, usedforsecurity=False).hexdigest()
+        rom['raw'].seek(0)
+        assert rom['raw'].read() == path.read_bytes()
+
+        if fmt is AtariJaguarCDCUE:
+            assert sorted(rom) == ['data', 'file01', 'file02', 'raw', 'track01', 'track02']
+            assert (rom['file01'].name, rom['file02'].name) == ('jagcd_t1.bin', 'jagcd_t2.bin')
+            assert rom['file02'].read() == data_track
+        else:
+            assert sorted(rom) == ['data', 'raw', 'track01', 'track02']
 
 
 def test_jaguar_cd_invalid(tmp_path: Path) -> None:
@@ -172,3 +182,12 @@ def test_ccd_mds(tmp_path: Path) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = _write_cue(tmp_path, 'jagcd', [('AUDIO', _audio_sector(0x11) * 2), ('AUDIO', _jaguar_data_track(2))])
     check_descriptor_formats(cue, AtariJaguarCDCUE, AtariJaguarCDCCD, AtariJaguarCDMDS)
+
+
+def test_jaguar_cd_without_separate_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Images whose track data is not stored in separate files expose no file parts.'''
+    path = _write_cue(tmp_path, 'jagcd', [('AUDIO', _audio_sector(0x11) * 2), ('AUDIO', _jaguar_data_track(2))])
+    load = AtariJaguarCDCUE._load
+    monkeypatch.setattr(AtariJaguarCDCUE, '_load', classmethod(lambda cls, file: replace(load(file), separate_files=False)))
+
+    assert sorted(AtariJaguarCDCUE(path)) == ['data', 'raw', 'track01', 'track02']

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMPart
+from ...rom.base import CompoundROMFormat, ROMFile, ROMPart
 from ...rom.hash import RANotSupported
 from ...rom.optical import DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds
 
@@ -54,7 +54,11 @@ def _analyze_jaguar_cd(source: DiscSource | CHDCD) -> int:
 
 
 class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
-    '''Base class for Atari Jaguar CD disc images.'''
+    '''Base class for Atari Jaguar CD disc images.
+
+       In addition to the parts required by OpticalROM, the `data` part is the data track, which is also the data
+       hashed by the standard hashes. `raw` is the unpatched file the image was loaded from, and for images whose
+       track data is stored in separate files, `file01` and onwards are those files, in the order they are used.'''
     __slots__ = (
         '__data_index',
         '__source',
@@ -87,6 +91,15 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             self.__data_index = _analyze_jaguar_cd(self.__source)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{file} is not a {self.META.name}: {exc}') from exc
+
+        if isinstance(self.__source, DiscSource):
+            self._parts['raw'] = self.__source.raw
+
+            if self.__source.separate_files:
+                for index, (name, stream) in enumerate(self.__source.files.items(), 1):
+                    self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+        else:
+            self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=opened.path.name)
 
         for track in self.__source.tracks:
             self._parts[f'track{track.number:02}'] = track
