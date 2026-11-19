@@ -138,6 +138,8 @@ jobs:
               # Bundle shared libraries needed by dependencies built from source (for example libffi).
               for wheel in wheels/*-linux_armv7l.whl; do
                 test -f "$wheel" || continue
+                # PyYAML can produce a platform-tagged wheel using only its Python fallback.
+                unzip -Z1 "$wheel" | grep -E "[.]so([.]|$)" > /dev/null || continue
                 auditwheel repair --plat manylinux_2_31_armv7l "$wheel" -w wheels
                 rm "$wheel"
               done
