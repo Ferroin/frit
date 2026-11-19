@@ -328,13 +328,16 @@ Further rules for the test suite are in `tests/AGENTS.md`.
 - Every required check except pytest MUST be configured as a pre-commit hook through Prek.
 - Install the pre-commit and commit-msg hooks with `uv run prek install` after syncing the development environment.
 - From the repository root in a configured development environment, all of the following MUST pass before each commit
-  and before handing back uncommitted work whenever code, configuration, or included data has changed:
-  - `uv run pytest` (skipped tests MUST NOT be treated as failures)
-  - `uv run mypy`
-  - `uv run ruff check`
-  - `uv run bandit -r .`
-  - `uv run prek run detect-secrets --all-files`
-  - `uv run yamllint .`
-  - `uv run reuse lint`
-  - `uv run rumdl check .`
-  - `uv run typos .`
+  and before handing back uncommitted work under the outlined circumstances:
+  - `uv run pytest` (skipped tests MUST NOT be treated as failures) if any code, configuration, or data has changed
+  - `uv run bandit -r .` if any Python code has changed
+  - `uv run ruff check` if any Python code or pyproject.toml files have changed
+  - `uv run mypy` if any Python or Cython code has changed
+  - `uv run prek run detect-secrets --all-files` for all changes
+  - `uv run yamllint .` if YAML files have changed
+  - `uv run prek run actionlint` if GitHub Actions workflows have changed
+  - `uv run rumdl check .`: if Markdown files have changed
+  - `uv run typos .` for all changes
+  - `uv run reuse lint` for all changes
+- If running the checks in parallel, `uv run reuse lint` MUST be run only after all other checks have finished so
+  that it does not flag temporary files from other checks.
