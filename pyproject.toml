@@ -85,6 +85,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-zip",
 ]
+num_workers = "auto"
 sqlite_cache = true
 warn_redundant_casts = true
 warn_return_any = true
