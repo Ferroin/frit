@@ -4,29 +4,32 @@
 
 Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enforceable rules with these words:
 
-- **MUST** / **REQUIRED** / **MUST NOT**: mandatory or prohibited. Violating work is not acceptable unless the user explicitly changes the
-  requirement.
-- **SHOULD** / **RECOMMENDED**: expected default. Deviation is only acceptable with clearly explained reasoning and documented evidence.
+- **MUST** / **REQUIRED** / **MUST NOT**: mandatory or prohibited. Violating work is not acceptable unless the user
+  explicitly changes the requirement.
+- **SHOULD** / **RECOMMENDED**: expected default. Deviation is only acceptable with clearly explained reasoning and
+  documented evidence.
 - **MAY** / **OPTIONAL**: allowed, not required.
 
 ## Local Rules
 
-- If an `AGENTS.local.md` file exists at the root of the repository, it MUST be read before any other work is done, and its rules MUST be
-  followed as extensions of the rules in this file. It is not tracked by Git and holds rules specific to a local environment or user.
+- If an `AGENTS.local.md` file exists at the root of the repository, it MUST be read before any other work is done, and
+  its rules MUST be followed as extensions of the rules in this file. It is not tracked by Git and holds rules specific
+  to a local environment or user.
 
 ## Encryption Keys
 
-- Any encryption or decryption keys (such as console common keys or proprietary master keys) MUST NOT be included in any part of the
-  repository or the built packages.
+- Any encryption or decryption keys (such as console common keys or proprietary master keys) MUST NOT be included in any
+  part of the repository or the built packages.
 
 ## Directory-specific Rules
 
-- Rules that only apply to a specific subset of the repository MUST be placed in an `AGENTS.md` file in the deepest directory that contains
-  everything they apply to, so that they are only loaded when changing files they apply to. Rules that apply throughout the repository, or
-  that must be known before files in the affected directory are touched, MUST remain in this file.
+- Rules that only apply to a specific subset of the repository MUST be placed in an `AGENTS.md` file in the deepest
+  directory that contains everything they apply to, so that they are only loaded when changing files they apply to.
+  Rules that apply throughout the repository, or that must be known before files in the affected directory are touched,
+  MUST remain in this file.
 - Every `AGENTS.md` file MUST be listed in the index below.
-- When rules apply equally to several directories without a common parent other than one that is too broad, they MUST be kept in one
-  canonical file, and the `AGENTS.md` in each of the other directories MUST be a symbolic link to it.
+- When rules apply equally to several directories without a common parent other than one that is too broad, they MUST be
+  kept in one canonical file, and the `AGENTS.md` in each of the other directories MUST be a symbolic link to it.
 - Before changing files under a directory listed below, the listed file MUST be read if it has not already been loaded.
 
 | File | Applies to |
@@ -43,47 +46,55 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - Commit messages for commits authored by AI MUST include `Co-Authored-By:` lines recording the models used.
 - Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
 - Commits that add new code that requires new tests MUST include those tests.
-- Work SHOULD NOT be performed directly on the main branch unless the user explicitly asks for it. If necessary, a new branch SHOULD be created
-  from the main branch to complete the requested work on. If a new branch is created this way, the user MUST be notified.
-- If a branch other than the main branch is already checked out, that branch SHOULD be used for the requested work unless the user requests
-  usage of a different branch.
-- Existing code SHOULD only be brought into compliance with this document on lines already being modified, unless the user asks for such changes in
-  general. Supplementary changes required to do this cleanly, such as reindenting surrounding code, MAY be made without being requested.
-- Comments and docstrings in modified files SHOULD be audited for spelling and grammar mistakes, which SHOULD be fixed in a separate commit before
-  other changes to the file are committed.
-- Observed bugs unrelated to the requested changes SHOULD be reported to the user, SHOULD NOT be fixed without explicit approval for each bug, and
-  SHOULD be fixed as independent commits when possible.
-- Fixes for preexisting check or test failures MUST be a separate commit before any other commit that modifies code. They still require user
-  approval, but MAY be treated collectively as a single ‘bug’ for approval and commit grouping. Without approval the work MAY be returned as done
-  uncommitted, the fixes MUST NOT be committed, and preexisting failures MUST be ignored when determining if tests pass.
+- Work SHOULD NOT be performed directly on the main branch unless the user explicitly asks for it. If necessary, a new
+  branch SHOULD be created from the main branch to complete the requested work on. If a new branch is created this way,
+  the user MUST be notified.
+- If a branch other than the main branch is already checked out, that branch SHOULD be used for the requested work
+  unless the user requests usage of a different branch.
+- Existing code SHOULD only be brought into compliance with this document on lines already being modified, unless the
+  user asks for such changes in general. Supplementary changes required to do this cleanly, such as reindenting
+  surrounding code, MAY be made without being requested.
+- Comments and docstrings in modified files SHOULD be audited for spelling and grammar mistakes, which SHOULD be fixed
+  in a separate commit before other changes to the file are committed.
+- Observed bugs unrelated to the requested changes SHOULD be reported to the user, SHOULD NOT be fixed without explicit
+  approval for each bug, and SHOULD be fixed as independent commits when possible.
+- Fixes for preexisting check or test failures MUST be a separate commit before any other commit that modifies code.
+  They still require user approval, but MAY be treated collectively as a single ‘bug’ for approval and commit grouping.
+  Without approval the work MAY be returned as done uncommitted, the fixes MUST NOT be committed, and preexisting
+  failures MUST be ignored when determining if tests pass.
 
 ## Development Environment
 
-- The primary development environment is the uv-managed `.venv` at the repository root. It MUST be created with `uv sync --all-extras --python X.Y`,
-  where `X.Y` is the newest Python release on the system PATH that fits the supported version constraints, and MUST be recreated the same way if it
-  uses a different version. Development work MUST use that Python version.
-- An existing uv virtualenv SHOULD be made consistent with `uv.lock` by running `uv sync --all-extras` before any work is done in it.
+- The primary development environment is the uv-managed `.venv` at the repository root. It MUST be created with
+  `uv sync --all-extras --python X.Y`, where `X.Y` is the newest Python release on the system PATH that fits the
+  supported version constraints, and MUST be recreated the same way if it uses a different version. Development work
+  MUST use that Python version.
+- An existing uv virtualenv SHOULD be made consistent with `uv.lock` by running `uv sync --all-extras` before any work
+  is done in it.
 - `uv.lock` MUST be kept consistent with `pyproject.toml`. This SHOULD be verified with `uv lock --check`.
-- Each Python major/minor version under test MUST use its own uv-managed virtualenv. Compatibility tests MAY use older supported interpreters
-  without changing the primary interpreter, and tests with any interpreter other than the primary one MUST be run with `uv run --isolated --python
-  X.Y --all-extras`, which leaves `.venv` unchanged.
-- Tests MUST run with the target environment's interpreter and dependencies, through `uv run` or its interpreter directly (for example
-  `.venv/bin/python -m pytest`). The interpreter version MUST be verified before testing. Another interpreter's dependencies MUST NOT be reused
-  through `PYTHONPATH`, `sys.path` changes, or similar workarounds.
-- If environment selection changes during compatibility testing, the primary development environment SHOULD be restored afterward.
-- If the newest installed supported Python release cannot install the locked development dependencies, development MAY use the newest
-  installed release that can. The incompatibility MUST be reported, and dependency versions and package Python constraints MUST NOT be
-  changed without authorization.
-- Mypy MAY target the approved development interpreter when checking an older target would require dependencies intentionally absent
-  from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as verification of older supported
-  Python versions.
-- In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label, and a new sub-package under
-  `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and MUST NOT get a label of its own; instead, each new
-  package under it MUST get a `package/native/` label, such as `package/native/archive` for `frit.native.archive`.
+- Each Python major/minor version under test MUST use its own uv-managed virtualenv. Compatibility tests MAY use older
+  supported interpreters without changing the primary interpreter, and tests with any interpreter other than the primary
+  one MUST be run with `uv run --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged.
+- Tests MUST run with the target environment's interpreter and dependencies, through `uv run` or its interpreter
+  directly (for example `.venv/bin/python -m pytest`). The interpreter version MUST be verified before testing. Another
+  interpreter's dependencies MUST NOT be reused through `PYTHONPATH`, `sys.path` changes, or similar workarounds.
+- If environment selection changes during compatibility testing, the primary development environment SHOULD be restored
+  afterward.
+- If the newest installed supported Python release cannot install the locked development dependencies, development MAY
+  use the newest installed release that can. The incompatibility MUST be reported, and dependency versions and package
+  Python constraints MUST NOT be changed without authorization.
+- Mypy MAY target the approved development interpreter when checking an older target would require dependencies
+  intentionally absent from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as
+  verification of older supported Python versions.
+- In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label,
+  and a new sub-package under `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and
+  MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as
+  `package/native/archive` for `frit.native.archive`.
 
 ## Repository structure
 
-The repository is a uv workspace containing independently publishable distributions that share the `frit` namespace package.
+The repository is a uv workspace containing independently publishable distributions that share the `frit` namespace
+package.
 
 | Path | Contents |
 |------|----------|
@@ -108,187 +119,208 @@ The repository is a uv workspace containing independently publishable distributi
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
-- Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or `frit.cli`.
-- Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than `frit.core`, except for an optional conditional dependency on `frit.dat`.
+- Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or
+  `frit.cli`.
+- Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than
+  `frit.core`, except for an optional conditional dependency on `frit.dat`.
 - Code in `frit.dat` MUST NOT import from, or declare a dependency on, `frit.cli` or `frit.mcp`.
-- Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config` configuration named after
-  that frontend, such as `cli` for `frit.cli`. Options that are, or could be, used by more than one frontend MUST be placed outside of
-  frontend sections.
-- Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply it with
-  `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()` returns, counting the
-  calling thread. Parallel processing in `frit.core` MUST honor the same limit.
-- Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a dependency on
-  `frit-config`.
-- The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all distributions.
-- `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native extensions, written in
-  C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own independently publishable distribution, and
-  `frit.native` itself MUST NOT contain an `__init__.py` or any other files directly.
-- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced performance or reduced
-  functionality where unavoidable, when they are not installed.
+- Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config`
+  configuration named after that frontend, such as `cli` for `frit.cli`. Options that are, or could be, used by more
+  than one frontend MUST be placed outside of frontend sections.
+- Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply
+  it with `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()`
+  returns, counting the calling thread. Parallel processing in `frit.core` MUST honor the same limit.
+- Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a
+  dependency on `frit-config`.
+- The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all
+  distributions.
+- `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native
+  extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
+  independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files
+  directly.
+- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced
+  performance or reduced functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
-- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` and `frit-mcp` MUST each depend on exactly
-  that version of `frit-core` and `frit-config`, `frit-config` MUST depend on exactly that version of `frit-core`, `frit-dat` MUST depend on exactly
-  that version of `frit-core`, any dependency on `frit-dat` MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency
-  of `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
-- Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is created.
-- Formats are registered only by the plugins providing them, never when they are defined. Every module defining formats MUST list all of
-  them, including compound formats, in a `FORMATS` tuple in the order they are registered, and MUST be provided by a plugin in the
-  `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`, `frit.core.file.patch`, `frit.core.file.container`, or
-  `frit.dat.formats`), except for the frit DAT cache format, which `frit.dat.formats` registers directly as a required format so that it
-  cannot be disabled.
-- Formats within each plugin MUST be registered in lexical order of their primary format IDs (`META.id`, or `ID` for filename parsers),
-  ignoring aliases. Compound formats MUST be sorted together with the other formats, not listed separately. Each `FORMATS` tuple MUST
-  therefore be sorted in this order.
-- New formats of every kind (ROM, patch, container, and DAT) MUST be defined as plugins: they MUST be listed in the `FORMATS` tuple of the
-  module defining them, and that module MUST be provided by a plugin in the `FRIT_PLUGINS` mapping of the built-in plugin module for that
-  kind of format. New formats MUST NOT be registered directly or as required formats. A new ROM platform module MUST get a plugin whose ID
-  is the manufacturer package and the module name joined with an underscore, and a new patch, container, or DAT format module MUST get a
-  plugin whose ID is the module name. New formats added to an existing module are provided by that module's existing plugin. Format modules
-  MUST NOT be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be
-  updated when built-in formats are added, removed, or reordered.
+- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` and `frit-mcp`
+  MUST each depend on exactly that version of `frit-core` and `frit-config`, `frit-config` MUST depend on exactly that
+  version of `frit-core`, `frit-dat` MUST depend on exactly that version of `frit-core`, any dependency on `frit-dat`
+  MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency of `frit-core` on a
+  `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+- Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
+  created.
+- Formats are registered only by the plugins providing them, never when they are defined. Every module defining formats
+  MUST list all of them, including compound formats, in a `FORMATS` tuple in the order they are registered, and MUST be
+  provided by a plugin in the `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`,
+  `frit.core.file.patch`, `frit.core.file.container`, or `frit.dat.formats`), except for the frit DAT cache format,
+  which `frit.dat.formats` registers directly as a required format so that it cannot be disabled.
+- Formats within each plugin MUST be registered in lexical order of their primary format IDs (`META.id`, or `ID` for
+  filename parsers), ignoring aliases. Compound formats MUST be sorted together with the other formats, not listed
+  separately. Each `FORMATS` tuple MUST therefore be sorted in this order.
+- New formats of every kind (ROM, patch, container, and DAT) MUST be defined as plugins: they MUST be listed in the
+  `FORMATS` tuple of the module defining them, and that module MUST be provided by a plugin in the `FRIT_PLUGINS`
+  mapping of the built-in plugin module for that kind of format. New formats MUST NOT be registered directly or as
+  required formats. A new ROM platform module MUST get a plugin whose ID is the manufacturer package and the module name
+  joined with an underscore, and a new patch, container, or DAT format module MUST get a plugin whose ID is the module
+  name. New formats added to an existing module are provided by that module's existing plugin. Format modules MUST NOT
+  be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be updated when built-in
+  formats are added, removed, or reordered.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
 ## User documentation
 
 - User-facing documentation MUST be kept in `doc/`, split between the following files by topic:
-  - `doc/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the options of the `cli` and
-    `mcp` sections. Configuration options MUST NOT be described in detail in other documents, which SHOULD link to `doc/CONFIG.md` instead.
-  - `doc/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins. How plugins are configured
-    MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
+  - `doc/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the options
+    of the `cli` and `mcp` sections. Configuration options MUST NOT be described in detail in other documents, which
+    SHOULD link to `doc/CONFIG.md` instead.
+  - `doc/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins. How
+    plugins are configured MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
   - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.cli`.
   - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.mcp`.
-  - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as described in
-    `packages/frit-core/AGENTS.md`.
-- Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the same commit. This
-  includes adding, removing, or changing configuration options, their defaults, or their semantics (`doc/CONFIG.md`); adding, removing, or
-  renaming built-in plugin modules or plugins, or changing how plugins are found, loaded, or configured (`doc/PLUGINS.md` and, for
-  configuration, `doc/CONFIG.md`); and changing commands, options, tools, arguments, or output of a frontend (`doc/cli/` or `doc/mcp/`).
+  - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
+    described in `packages/frit-core/AGENTS.md`.
+- Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the
+  same commit. This includes adding, removing, or changing configuration options, their defaults, or their semantics
+  (`doc/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins, or changing how plugins are
+  found, loaded, or configured (`doc/PLUGINS.md` and, for configuration, `doc/CONFIG.md`); and changing commands,
+  options, tools, arguments, or output of a frontend (`doc/cli/` or `doc/mcp/`).
 
 ## Licensing
 
-- The repository MUST comply with version 3.3 of the [REUSE Specification](https://reuse.software/spec-3.3/): every tracked file other than empty
-  files and the license texts MUST have both copyright and licensing information.
-- Files that support comments MUST carry a comment header at the top, after any shebang line: `Copyright (c) <years> <copyright holder>` followed by
-  an `SPDX-License-Identifier:` tag with a valid SPDX license expression. Files that cannot (binary, JSON, Markdown, and generated files such as
-  `uv.lock`) MUST instead be covered by an annotation in the root `REUSE.toml`; annotations sharing copyright holder, years, and license SHOULD be
-  grouped.
-- Every license in use MUST have its text at `LICENSES/<SPDX identifier>.txt`, and unused license texts MUST be removed. SPDX-listed license texts
-  SHOULD be added with `uv run reuse download --all` and MUST NOT be modified.
+- The repository MUST comply with version 3.3 of the [REUSE Specification](https://reuse.software/spec-3.3/): every
+  tracked file other than empty files and the license texts MUST have both copyright and licensing information.
+- Files that support comments MUST carry a comment header at the top, after any shebang line:
+  `Copyright (c) <years> <copyright holder>` followed by an `SPDX-License-Identifier:` tag with a valid SPDX license
+  expression. Files that cannot (binary, JSON, Markdown, and generated files such as `uv.lock`) MUST instead be covered
+  by an annotation in the root `REUSE.toml`; annotations sharing copyright holder, years, and license SHOULD be grouped.
+- Every license in use MUST have its text at `LICENSES/<SPDX identifier>.txt`, and unused license texts MUST be removed.
+  SPDX-listed license texts SHOULD be added with `uv run reuse download --all` and MUST NOT be modified.
 - New files authored for this project MUST use the following licenses unless the user explicitly specifies otherwise:
   - `GPL-3.0-or-later` for code, including the code of the test suite.
   - `CC-BY-SA-4.0` for documentation, including this file.
   - `CC0-1.0` for configuration files, lockfiles, empty files, and self-generated test fixtures.
 - The license of an existing file MUST NOT be changed without explicit approval from the user.
-- Third-party files MUST record the copyright holders and license given by their original source, and MUST NOT be added if that license cannot be
-  expressed as an SPDX expression of SPDX-listed licenses. If a file's copyright holder or license is unclear, the user MUST be asked about that
-  specific file; this information MUST NOT be guessed.
-- `LICENSE.md` at the repository root, and the symbolic links to it from each distribution, MUST contain the text of the license used for the code.
-  `frit.native` distributions have additional licensing rules in `native/AGENTS.md`.
+- Third-party files MUST record the copyright holders and license given by their original source, and MUST NOT be added
+  if that license cannot be expressed as an SPDX expression of SPDX-listed licenses. If a file's copyright holder or
+  license is unclear, the user MUST be asked about that specific file; this information MUST NOT be guessed.
+- `LICENSE.md` at the repository root, and the symbolic links to it from each distribution, MUST contain the text of the
+  license used for the code. `frit.native` distributions have additional licensing rules in `native/AGENTS.md`.
 
 ## Coding Style
 
-- Copyright notices at the top of code files, and in `REUSE.toml` annotations for the files they cover, MUST be updated whenever those files are
-  modified. Existing start years MUST be preserved, and the ending year MUST include the year of the modification. Historical corrections MUST use
-  Git history, following renames, to determine the years in which each file was modified.
-- Lines in all textual file types MUST NOT exceed 150 characters including the newline (assume a single line feed unless the file format explicitly
-  requires another line ending), except:
+- Copyright notices at the top of code files, and in `REUSE.toml` annotations for the files they cover, MUST be updated
+  whenever those files are modified. Existing start years MUST be preserved, and the ending year MUST include the year
+  of the modification. Historical corrections MUST use Git history, following renames, to determine the years in which
+  each file was modified.
+- Lines in all textual file types MUST NOT exceed 150 characters including the newline (assume a single line feed unless
+  the file format explicitly requires another line ending), except:
   - character sequences that cannot be broken across multiple lines;
   - Markdown table rows;
   - license texts under `LICENSES/` and programmatically generated text files, including `uv.lock`.
-- Inline documentation MUST accurately describe, and supplementary documentation MUST be kept in sync with, the current implementation of the code.
-- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets MAY be written
-  as `0`.
-- All code not covered by a more specific subsection below SHOULD follow standard formatting and style rules for that language except where
-  overridden by the above rules.
+- Inline documentation MUST accurately describe, and supplementary documentation MUST be kept in sync with, the current
+  implementation of the code.
+- Hexadecimal literals SHOULD be used when hard-coding integer offsets within binary data, except for zero. Zero offsets
+  MAY be written as `0`.
+- All code not covered by a more specific subsection below SHOULD follow standard formatting and style rules for that
+  language except where overridden by the above rules.
 
 ### Python Code
 
 - All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
-- Imports MUST be sorted consistently with the ruff isort configuration in `pyproject.toml`; `uv run ruff check --select I --fix .` from the
-  repository root does this.
-- Strings MUST use single quotes unless double quotes avoid the need to escape characters. Double-quoted literals MAY be used inside f-string
-  expressions when required by the configured quote linter’s delimiter or escape-avoidance rules.
-- String formatting SHOULD use f-strings rather than `%`-formatting or `str.format()`, except where deferred formatting or dynamic templates
-  are required.
+- Imports MUST be sorted consistently with the ruff isort configuration in `pyproject.toml`;
+  `uv run ruff check --select I --fix .` from the repository root does this.
+- Strings MUST use single quotes unless double quotes avoid the need to escape characters. Double-quoted literals MAY be
+  used inside f-string expressions when required by the configured quote linter’s delimiter or escape-avoidance rules.
+- String formatting SHOULD use f-strings rather than `%`-formatting or `str.format()`, except where deferred formatting
+  or dynamic templates are required.
 - Digit grouping with `_` in integer and float literals is OPTIONAL. When used:
   - groups MUST be 3 digits for decimal and octal, 4 for hexadecimal, and 8 for binary;
-  - integral groups MUST be counted from the right and fractional groups from the left; the leading integral group and trailing fractional group MAY
-    contain fewer digits;
+  - integral groups MUST be counted from the right and fractional groups from the left; the leading integral group and
+    trailing fractional group MAY contain fewer digits;
   - floats MAY group their integral and fractional parts independently, and exponents are exempt;
   - `_` MUST NOT be used between a base prefix and the digits.
-- Inline ternary if/else assignments SHOULD be utilized for conditional assignments where the possible assigned values consist of single
-  variables or literals and the condition consists of a single variable, a single function invocation with no more than two arguments, or a single
-  expression using a single comparison operator unless doing so would violate the max line length limit.
-- When filtering or bulk-modifying all values of a sequence or set, or all keys or values of a mapping, where in-place mutation is not required, a
-  list, set, or dictionary comprehension respectively SHOULD be used instead of an explicit loop, unless it would have to span more than one line
-  under the other formatting rules. For sequences, `map()` and `filter()` with a lambda SHOULD be used instead when the lambda fits on a single line
-  within the other constraints and the result is not directly returned from the enclosing function.
-- Type hints MUST be provided for all function parameters and function return types, including the `self` and `cls` parameters that are
-  normally inferred for instance and class methods.
-- Definitions of variables at the module level other than type declarations which are not expected to be rebound at runtime MUST be flagged
-  with a `Final` annotation, and MUST have a name in all-caps.
-- Module-level type declarations, including type aliases and type variables, MUST instead follow PEP8 class naming conventions
-  (`CapWords`, with a leading underscore permitted for nonpublic declarations).
-- Python-defined special names, such as `__all__` and `__version__`, MUST retain their prescribed spelling. Immutable module-level
-  definitions using these names MUST still use `Final` where applicable.
-- Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required. Temporary list results from
-  APIs such as `sorted()` MAY remain lists when converting them would add an otherwise unnecessary copy.
-- Mappings that are not mutated at runtime SHOULD be instances of the builtin `frozendict` type unless some other mapping type is specifically
-  required.
-- Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis by type checkers.
+- Inline ternary if/else assignments SHOULD be utilized for conditional assignments where the possible assigned values
+  consist of single variables or literals and the condition consists of a single variable, a single function invocation
+  with no more than two arguments, or a single expression using a single comparison operator unless doing so would
+  violate the max line length limit.
+- When filtering or bulk-modifying all values of a sequence or set, or all keys or values of a mapping, where in-place
+  mutation is not required, a list, set, or dictionary comprehension respectively SHOULD be used instead of an explicit
+  loop, unless it would have to span more than one line under the other formatting rules. For sequences, `map()` and
+  `filter()` with a lambda SHOULD be used instead when the lambda fits on a single line within the other constraints and
+  the result is not directly returned from the enclosing function.
+- Type hints MUST be provided for all function parameters and function return types, including the `self` and `cls`
+  parameters that are normally inferred for instance and class methods.
+- Definitions of variables at the module level other than type declarations which are not expected to be rebound at
+  runtime MUST be flagged with a `Final` annotation, and MUST have a name in all-caps.
+- Module-level type declarations, including type aliases and type variables, MUST instead follow PEP8 class naming
+  conventions (`CapWords`, with a leading underscore permitted for nonpublic declarations).
+- Python-defined special names, such as `__all__` and `__version__`, MUST retain their prescribed spelling. Immutable
+  module-level definitions using these names MUST still use `Final` where applicable.
+- Sequences that are not mutated at runtime SHOULD be tuples unless some other sequence type is specifically required.
+  Temporary list results from APIs such as `sorted()` MAY remain lists when converting them would add an otherwise
+  unnecessary copy.
+- Mappings that are not mutated at runtime SHOULD be instances of the builtin `frozendict` type unless some other
+  mapping type is specifically required.
+- Type hints other than `Final` MUST NOT be provided for variables unless they are required to ensure correct analysis
+  by type checkers.
 - `Any` in type hints SHOULD be avoided, even if it means using `cast()`. It MAY be used:
   - when the only valid alternative annotation would be `object`;
-  - for forwarded metadata keyword arguments whose accepted types vary by subclass, when precise typing would require redesigning the metadata
-    interface; the boundary and reason MUST be documented;
-  - in variadic plugin interfaces where concrete subclass signatures require gradual typing to remain valid overrides; other parameters and return
-    values MUST retain precise annotations;
-  - for callback parameter types in arity-checking type guards, when inspection establishes parameter count but not parameter domains; callback
-    return types SHOULD remain generic or concrete.
-- Imports from a module MUST be under an `if TYPE_CHECKING:` guard when all of them are used only for type checking, and MUST all remain outside it
-  in that file if any is used at runtime. The import of `TYPE_CHECKING` itself counts as a runtime import.
-- Runtime imports at module scope MUST use explicit Python 3.15 lazy imports (`lazy import` or `lazy from ... import`), except imports used
-  immediately during module initialization. Imports used by module-level expressions, decorators, base classes, or runtime guards MUST remain
-  eager. Future imports and imports inside functions, class bodies, or `try`/`except`/`finally` blocks are exempt because Python does not
-  support lazy imports in those contexts. Imports guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
-- Classes MUST use `__slots__` unless doing so would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when
-  required by cached properties or another demonstrated runtime requirement; the reason MUST be documented.
-- Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a specific need for
-  mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing supported mutable dataclasses; tests MUST cover
-  both mutable and frozen implementations.
-- New and modified code SHOULD have 100% branch coverage in tests, ignoring cases excluded by the `tool.coverage` configuration in `pyproject.toml`.
-  Behavior-preserving mechanical edits MAY retain preexisting uncovered branches; the affected scope, justification, and measured coverage MUST be
-  documented in the commit description.
-- Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a case-by-case basis.
+  - for forwarded metadata keyword arguments whose accepted types vary by subclass, when precise typing would require
+    redesigning the metadata interface; the boundary and reason MUST be documented;
+  - in variadic plugin interfaces where concrete subclass signatures require gradual typing to remain valid overrides;
+    other parameters and return values MUST retain precise annotations;
+  - for callback parameter types in arity-checking type guards, when inspection establishes parameter count but not
+    parameter domains; callback return types SHOULD remain generic or concrete.
+- Imports from a module MUST be under an `if TYPE_CHECKING:` guard when all of them are used only for type checking, and
+  MUST all remain outside it in that file if any is used at runtime. The import of `TYPE_CHECKING` itself counts as a
+  runtime import.
+- Runtime imports at module scope MUST use explicit Python 3.15 lazy imports (`lazy import` or `lazy from ... import`),
+  except imports used immediately during module initialization. Imports used by module-level expressions, decorators,
+  base classes, or runtime guards MUST remain eager. Future imports and imports inside functions, class bodies, or
+  `try`/`except`/`finally` blocks are exempt because Python does not support lazy imports in those contexts. Imports
+  guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
+- Classes MUST use `__slots__` unless doing so would prevent the code from working correctly. `__dict__` MAY be included
+  in `__slots__` when required by cached properties or another demonstrated runtime requirement; the reason MUST be
+  documented.
+- Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a
+  specific need for mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing
+  supported mutable dataclasses; tests MUST cover both mutable and frozen implementations.
+- New and modified code SHOULD have 100% branch coverage in tests, ignoring cases excluded by the `tool.coverage`
+  configuration in `pyproject.toml`. Behavior-preserving mechanical edits MAY retain preexisting uncovered branches; the
+  affected scope, justification, and measured coverage MUST be documented in the commit description.
+- Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a
+  case-by-case basis.
 
 ### JSON
 
 - All object keys in JSON files MUST be sorted lexically.
-- All items in arrays of scalar values (strings, numbers, booleans) in JSON files MUST be sorted lexically, except where array order is
-  semantically significant (such as registration or detection order in `tests/data/builtin-formats.json`, or positional/chunked test vectors in
-  `tests/core/file/patch/`).
-- Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or `name` in
-  `*_vectors.json`) unless array order is semantically significant.
+- All items in arrays of scalar values (strings, numbers, booleans) in JSON files MUST be sorted lexically, except where
+  array order is semantically significant (such as registration or detection order in `tests/data/builtin-formats.json`,
+  or positional/chunked test vectors in `tests/core/file/patch/`).
+- Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or
+  `name` in `*_vectors.json`) unless array order is semantically significant.
 
 ## Tests
 
-- Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.
+- Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be
+  approved by the user.
 
 Further rules for the test suite are in `tests/AGENTS.md`.
 
 ## Handling dependencies and version compatibility
 
 - The minimum required Python version MUST NOT be altered without direct instructions from the user allowing it.
-- New runtime or tooling dependencies MUST only be added with confirmation from the user, except Python standard library modules and backports of
-  them, which MAY be added without it. Backports SHOULD be used when possible to keep the minimum required Python version supported, and MUST be
-  used conditionally on the running Python version so that the standard library module is used when available.
-- Existing dependencies SHOULD only be upgraded when the user explicitly requests it, or when the requested work requires a newer version of
-  the existing dependency.
+- New runtime or tooling dependencies MUST only be added with confirmation from the user, except Python standard library
+  modules and backports of them, which MAY be added without it. Backports SHOULD be used when possible to keep the
+  minimum required Python version supported, and MUST be used conditionally on the running Python version so that the
+  standard library module is used when available.
+- Existing dependencies SHOULD only be upgraded when the user explicitly requests it, or when the requested work
+  requires a newer version of the existing dependency.
 - Transitive dependencies SHOULD be ignored for these constraints.
 
 ## Testing
 
-- From the repository root in a configured development environment, all of the following MUST pass before each commit and before handing back
-  uncommitted work whenever code, configuration, or included data has changed:
+- From the repository root in a configured development environment, all of the following MUST pass before each commit
+  and before handing back uncommitted work whenever code, configuration, or included data has changed:
   - `uv run pytest` (skipped tests MUST NOT be treated as failures)
   - `uv run mypy`
   - `uv run ruff check`

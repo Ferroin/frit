@@ -10,5 +10,5 @@ This format is provided by the `ips` plugin in the `frit.core.file.patch` [plugi
 - **Generation Flags**: `ips32`
 - **Format ID**: `ips`
 
-Patch generation automatically selects IPS32 when required, or always with `ips32`. Shrinking targets are rejected; truncation extensions
-are not supported.
+Patch generation automatically selects IPS32 when required, or always with `ips32`. Shrinking targets are rejected;
+truncation extensions are not supported.

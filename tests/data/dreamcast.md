@@ -8,7 +8,7 @@ Mode 1 data track of 20 sectors holding the same system ID, bootstrap data, and 
 audio track, and a raw Mode 1 data track of 2 sectors holding the boot file. Each track was stored in its own file,
 with this GDI sheet:
 
-```
+```text
 5
 1 0 4 2352 "dreamcast-synthetic01.bin" 0
 2 20 0 2352 "dreamcast-synthetic02.raw" 0
@@ -17,9 +17,9 @@ with this GDI sheet:
 5 45024 4 2352 "dreamcast-synthetic05.bin" 0
 ```
 
-The CHD file was created with chdman 0.284 using `chdman createcd -i dreamcast-synthetic.gdi -o dreamcast-synthetic.chd`,
-with the default codecs. It is smaller than 16 KiB, so it is stored uncompressed. The SHA-1 digests of the track files
-are:
+The CHD file was created with chdman 0.284 using
+`chdman createcd -i dreamcast-synthetic.gdi -o dreamcast-synthetic.chd`, with the default codecs. It is smaller than 16
+KiB, so it is stored uncompressed. The SHA-1 digests of the track files are:
 
 | File | SHA-1 |
 |------|-------|

@@ -1,6 +1,7 @@
 # TIC-80 ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `tic80_tic80` plugin
 
@@ -12,6 +13,6 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.tic`
 - **Format ID**: `tic80-tic80`
 
-Heuristic detection checks that the file consists of a sequence of chunks of defined types that ends exactly at the end of the file, and
-that one of the chunks holds a program. Only filename structure is parsed. Cartridges in PNG format and projects in text formats are not
-supported.
+Heuristic detection checks that the file consists of a sequence of chunks of defined types that ends exactly at the end
+of the file, and that one of the chunks holds a program. Only filename structure is parsed. Cartridges in PNG format and
+projects in text formats are not supported.

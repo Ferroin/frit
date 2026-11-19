@@ -13,13 +13,13 @@ frit --output-format json rom info dump --no-autopatch game.nes
 frit rom info sha256 --no-autopatch game.nes
 ```
 
-Format detection returns a mapping keyed by format ID; each value contains `match` (the detection level) and `name`.
-For supported formats and their limitations, see the [format catalog](../formats/README.md).
-`frit rom format info FORMAT_ID` describes one format, including available conversion information.
-When loading a ROM, ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
+Format detection returns a mapping keyed by format ID; each value contains `match` (the detection level) and `name`. For
+supported formats and their limitations, see the [format catalog](../formats/README.md).
+`frit rom format info FORMAT_ID` describes one format, including available conversion information. When loading a ROM,
+ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
 
-ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by default.
-Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
+ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by
+default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
 ## Output and configuration
@@ -32,15 +32,15 @@ Filesystem `cat` always emits raw bytes; configuration dump commands always emit
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 
 `--config-file FILE` selects a configuration file; otherwise FRIT searches its user configuration folder for one.
-Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration files are found
-and every option they accept, including the [plugins](../PLUGINS.md) to load.
-`--log-level` and `--log-file` control logging; the default log level is `NONE`.
+Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
+files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` and
+`--log-file` control logging; the default log level is `NONE`.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
-Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and `--exclude-dat-formats`
-take comma-separated IDs.
-They default to the corresponding [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases
-are matched ignoring case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
+Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
+`--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
+[`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
+case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
 ## Run the MCP server
@@ -104,27 +104,28 @@ Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all d
 Unlike loading commands, detection commands do not select a format interactively.
 Hash commands print raw strings in human mode and strings in structured modes.
 
-Patch apply, create, convert, and auto apply require their destination file not to exist.
-Patch create and convert support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information.
-ROM conversion availability depends on the input and output format pair.
+Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
+support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
+availability depends on the input and output format pair.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.
 
-
 ## DAT cache
 
-DAT files loaded from the filesystem by `dat info`, `dat match`, and `dat cache` are stored in a disk cache in the `dats` subdirectory of
-`cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the cache, which is much faster than parsing the
-original files. DATs inside archives are cached by their path within the archive. A cached DAT is only used while the file it was
-loaded from (or the archive holding it) is no newer than the cache entry; an outdated entry is removed and the DAT is parsed again.
-The cache index records, for each entry, the path and format of the DAT and when the entry was written and last used.
+DAT files loaded from the filesystem by `dat info`, `dat match`, and `dat cache` are stored in a disk cache in the
+`dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the cache, which
+is much faster than parsing the original files. DATs inside archives are cached by their path within the archive. A
+cached DAT is only used while the file it was loaded from (or the archive holding it) is no newer than the cache entry;
+an outdated entry is removed and the DAT is parsed again. The cache index records, for each entry, the path and format
+of the DAT and when the entry was written and last used.
 
-Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries that are missing
-any of their files, and then the least recently used entries, until no more than [`cache.dat.disk-entries`](../CONFIG.md#cache) DATs
-remain. `cache prune` runs the same steps without making room for a new entry.
+Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
+that are missing any of their files, and then the least recently used entries, until no more than
+[`cache.dat.disk-entries`](../CONFIG.md#cache) DATs remain. `cache prune` runs the same steps without making room for a
+new entry.
 
-[`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching. Matching against a
-cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
+[`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching.
+Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
 
 ```sh
 frit --output-format json cache stat
@@ -132,9 +133,10 @@ frit cache prune
 frit dat cache /path/to/dats
 ```
 
-Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and `ra lookup`.
-The four standard digests cover the supplied archive bytes and are null for directory inputs. The information dump includes the same four
-digests and the size for every file. With the `frit-core[zip]` extra, the libretro ID uses the CRC32 of a canonical TorrentZip for either input.
+Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and
+`ra lookup`. The four standard digests cover the supplied archive bytes and are null for directory inputs. The
+information dump includes the same four digests and the size for every file. With the `frit-core[zip]` extra, the
+libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 
 ## RetroAchievements
 
@@ -149,26 +151,26 @@ frit ra lookup --source local game.nes
 frit ra offline /path/to/ra_db --api-key YOUR_KEY
 ```
 
-`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`.
-It returns the `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID,
-achievements, leaderboards, points, hash details, and support status. No match returns `matched: false` with a successful exit status.
-Lookup failures return a nonzero status.
+`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`. It returns the
+`dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
+points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
+failures return a nonzero status.
 
-The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements) configuration
-section; `--api-key` overrides the configured key for either lookup or offline dumping.
-Remote lookup and offline dumping require a key; local lookup does not.
-`ra offline [PATH]` uses the configured database directory when PATH is omitted; an explicit relative PATH resolves against the working directory.
-Dumping refreshes per-console snapshots and includes hash details, making additional rate-limited requests for individual games.
-A full dump can take a long time. The command prints nothing on success.
+The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements)
+configuration section; `--api-key` overrides the configured key for either lookup or offline dumping. Remote lookup and
+offline dumping require a key; local lookup does not. `ra offline [PATH]` uses the configured database directory when
+PATH is omitted; an explicit relative PATH resolves against the working directory. Dumping refreshes per-console
+snapshots and includes hash details, making additional rate-limited requests for individual games. A full dump can take
+a long time. The command prints nothing on success.
 
 Without `--source`, lookup uses `local` when the configured database contains at least one numerical console directory;
-otherwise it uses `remote`. Explicit `--source local` never falls back to the network. A missing console snapshot returns no matches;
-an absent database directory or invalid snapshot produces an error.
+otherwise it uses `remote`. Explicit `--source local` never falls back to the network. A missing console snapshot
+returns no matches; an absent database directory or invalid snapshot produces an error.
 
 ## Libretro
 
-Install the `dat` extra (`frit-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB parsing).
-`lr crc ROMFILE` is equivalent to `rom info lrid ROMFILE` and is available without the extra.
+Install the `dat` extra (`frit-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB
+parsing). `lr crc ROMFILE` is equivalent to `rom info lrid ROMFILE` and is available without the extra.
 
 ```sh
 frit lr crc game.nes
@@ -177,10 +179,10 @@ frit lr fetch --force /path/to/lr_db
 frit lr lookup game.nes
 ```
 
-`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`.
-It scans `libretro.local-db` for `libretro-rdb` databases using the DAT disk cache and returns the `dat match` structure:
+`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`. It scans
+`libretro.local-db` for `libretro-rdb` databases using the DAT disk cache and returns the `dat match` structure:
 `matched`, `matches`, and `errors`.
 
-`lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or `libretro.local-db` when `PATH`
-is omitted). If files already exist in the target directory, it prompts before updating them unless `--force` is given. See the
-[`libretro`](../CONFIG.md#libretro) configuration section for details.
+`lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
+`libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
+them unless `--force` is given. See the [`libretro`](../CONFIG.md#libretro) configuration section for details.

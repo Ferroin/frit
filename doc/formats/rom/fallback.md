@@ -1,15 +1,16 @@
 # Generic ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
-These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match any more specific
-format. They are only checked when no other format matches the file better than not matching it at all, and they are not specific to any
-platform, so their platform is reported as `Unknown`. No serial number is
+These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match
+any more specific format. They are only checked when no other format matches the file better than not matching it at
+all, and they are not specific to any platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
-These parts alias existing filesystem parts; nested filesystems receive no separate parts.
-ISO 9660 recording times and flags, and UDF file entry timestamps, ownership, permissions, link counts, and identifiers are parsed.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts. ISO 9660 recording times and
+flags, and UDF file entry timestamps, ownership, permissions, link counts, and identifiers are parsed.
 
 ## `fallback_disc` plugin
 
@@ -21,9 +22,10 @@ ISO 9660 recording times and flags, and UDF file entry timestamps, ownership, pe
 - **File Extensions**: `.cue`
 - **Format ID**: `unknown-cue`
 
-Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes. Data tracks holding an
-ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the CUE sheet places tracks in the
-high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise. Filename structure is parsed.
+Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes.
+Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the
+CUE sheet places tracks in the high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise.
+Filename structure is parsed.
 
 ### Generic CloneCD disc images
 
@@ -33,9 +35,9 @@ high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwis
 - **File Extensions**: `.ccd`
 - **Format ID**: `unknown-ccd`
 
-Detection requires a valid CCD file and an IMG file next to it with the same name that holds every track it describes. Data tracks holding an
-ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs. The SUB file is not read. Filename structure is
-parsed.
+Detection requires a valid CCD file and an IMG file next to it with the same name that holds every track it describes.
+Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs. The SUB
+file is not read. Filename structure is parsed.
 
 ### Generic MDS/MDF disc images
 
@@ -45,9 +47,10 @@ parsed.
 - **File Extensions**: `.mds`
 - **Format ID**: `unknown-mds`
 
-Detection requires a valid MDS version 1 file whose tracks are each stored in the single data file it names, which must hold every track it
-describes. Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs, or as single or
-dual layer DVD-ROMs, estimated from the size of the image, when the MDS file records a DVD. Filename structure is parsed.
+Detection requires a valid MDS version 1 file whose tracks are each stored in the single data file it names, which must
+hold every track it describes. Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs
+are reported as CD-ROMs, or as single or dual layer DVD-ROMs, estimated from the size of the image, when the MDS file
+records a DVD. Filename structure is parsed.
 
 ### Generic CHD disc images
 
@@ -57,11 +60,11 @@ dual layer DVD-ROMs, estimated from the size of the image, when the MDS file rec
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
 
-Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by `chdman createdvd`.
-CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic BIN/CUE disc images, and are reported as
-GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or ISO 9660 filesystem, checked in that order, and its media
-type is reported as for generic ISO 9660 filesystem images, since `chdman createdvd` is also used for other media. Filename structure is
-parsed.
+Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
+`chdman createdvd`. CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic
+BIN/CUE disc images, and are reported as GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or
+ISO 9660 filesystem, checked in that order, and its media type is reported as for generic ISO 9660 filesystem images,
+since `chdman createdvd` is also used for other media. Filename structure is parsed.
 
 ### Generic ISO 9660 filesystem images
 
@@ -71,9 +74,9 @@ parsed.
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
 
-Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported as the smallest single
-or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a CD-ROM. Filename structure and the volume
-label are parsed.
+Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported
+as the smallest single or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a
+CD-ROM. Filename structure and the volume label are parsed.
 
 ### Generic UDF filesystem images
 
@@ -83,5 +86,5 @@ label are parsed.
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`
 
-Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge images, are detected as
-this format. The media type and parsed data are as for generic ISO 9660 filesystem images.
+Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
+images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.

@@ -12,7 +12,7 @@ These formats are provided by the `frit.core.formats` [plugin module](../../PLUG
 - **File Extensions**: Commonly `.zip` or `.7z`; extracted directories are also supported.
 - **Format ID**: `arcade`
 
-Three different socket positions within one directory indicate an arcade set. Three consecutively numbered banks with a common prefix and a
-`.bin` or `.rom` extension give a possible match. A shared prefix and matching Neo Geo program, graphics, and sound or fixed-layer chip roles
-identify the Neo Geo family. Each file is available as a separate part under its relative path. Information includes the file count, sizes,
-and per-file hashes.
+Three different socket positions within one directory indicate an arcade set. Three consecutively numbered banks with a
+common prefix and a `.bin` or `.rom` extension give a possible match. A shared prefix and matching Neo Geo program,
+graphics, and sound or fixed-layer chip roles identify the Neo Geo family. Each file is available as a separate part
+under its relative path. Information includes the file count, sizes, and per-file hashes.

@@ -1,6 +1,7 @@
 # Elektor ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `elektor_tvgc` plugin
 
@@ -12,6 +13,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.tvc`
 - **Format ID**: `elektor-tv-games-computer`
 
-Detection requires the `.tvc` extension. The five-byte header starts with $02, followed by big-endian load and execution addresses. Both
-addresses are parsed. The payload must be nonempty, fit within the 15-bit address space, and contain the execution address. Expanded memory
-configurations are accepted, including files extending into the PVI area. The data part excludes the header.
+Detection requires the `.tvc` extension. The five-byte header starts with $02, followed by big-endian load and execution
+addresses. Both addresses are parsed. The payload must be nonempty, fit within the 15-bit address space, and contain the
+execution address. Expanded memory configurations are accepted, including files extending into the PVI area. The data
+part excludes the header.

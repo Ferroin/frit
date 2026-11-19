@@ -1,7 +1,7 @@
 # Unsupported formats
 
-These formats are recognized as formats FRIT could handle, but are not currently supported. Each entry notes whether support is
-planned. Formats are grouped by the kind of format, and then by the platform they are used for.
+These formats are recognized as formats FRIT could handle, but are not currently supported. Each entry notes whether
+support is planned. Formats are grouped by the kind of format, and then by the platform they are used for.
 
 ## ROM formats
 
@@ -13,10 +13,10 @@ planned. Formats are grouped by the kind of format, and then by the platform the
 - **Support Planned**: No
 - **File Extensions**: `.iso`
 
-While a number of 3DO emulators technically support loading ROMs that claim to be ‘ISO’ images, this naming is deceptive, as the 3DO
-did not actually use the ISO 9660 filesystem format for the data track on it’s game discs. Such dumps also cannot accurately represent
-multi-track discs (which account for a vast majority of commercial games for the 3DO), and thus this format is not recommended for general
-usage and Frit will specifically _NOT_ support it.
+While a number of 3DO emulators technically support loading ROMs that claim to be ‘ISO’ images, this naming is
+deceptive, as the 3DO did not actually use the ISO 9660 filesystem format for the data track on it’s game discs. Such
+dumps also cannot accurately represent multi-track discs (which account for a vast majority of commercial games for the
+3DO), and thus this format is not recommended for general usage and Frit will specifically _NOT_ support it.
 
 ### Acorn BBC Micro / Master / Electron
 
@@ -26,7 +26,8 @@ usage and Frit will specifically _NOT_ support it.
 - **Support Planned**: Yes
 - **File Extensions**: `.rom`, `.bin`
 
-Language and service ROMs carry a type byte at offset 6 and a copyright offset at offset 7 that must point to a `\0(C)` string.
+Language and service ROMs carry a type byte at offset 6 and a copyright offset at offset 7 that must point to a `\0(C)`
+string.
 
 #### Acorn BBC Micro / Master single-sided DFS disk image in SSD format
 
@@ -34,7 +35,8 @@ Language and service ROMs carry a type byte at offset 6 and a copyright offset a
 - **Support Planned**: Yes
 - **File Extensions**: `.ssd`
 
-Headerless; the DFS catalogue in sectors 0 and 1 provides the title, file count, and sector count used for heuristic detection.
+Headerless; the DFS catalogue in sectors 0 and 1 provides the title, file count, and sector count used for heuristic
+detection.
 
 #### Acorn BBC Micro / Master double-sided DFS disk image in DSD format
 
@@ -58,8 +60,8 @@ Old map ADFS images carry the `Hugo` directory signature at offset 0x201 and off
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.sdd`, `.ddd`
 
-Catalogue layouts differ between the Watford, Opus, and Solidisk double-density DFS variants, and no consolidated description of them is
-available.
+Catalogue layouts differ between the Watford, Opus, and Solidisk double-density DFS variants, and no consolidated
+description of them is available.
 
 #### Acorn BBC Micro / Electron cassette image in UEF format
 
@@ -175,9 +177,10 @@ Headerless programs that can only be identified heuristically from their table p
 - **Support Planned**: No
 - **File Extensions**: `.bin`
 
-Some emulators claim support for raw Atari Jaguar executables. In practice, actual runtime support for these is almost invariably full of
-holes and does not work for all such files. Because of this, combined with the general difficulty in reliably identifying them and the fact
-that there appears to be no consistent structure beween different files, FRIT currently has no plans to support this format.
+Some emulators claim support for raw Atari Jaguar executables. In practice, actual runtime support for these is almost
+invariably full of holes and does not work for all such files. Because of this, combined with the general difficulty in
+reliably identifying them and the fact that there appears to be no consistent structure beween different files, FRIT
+currently has no plans to support this format.
 
 ### Atari ST
 
@@ -371,7 +374,8 @@ Raw 2 MiB flash ROM images lack a standard container header.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.dhd`
 
-Raw SCSI hard disk images lack a fixed header; real images are needed to verify CMD HD partition and HD DOS detection heuristics.
+Raw SCSI hard disk images lack a fixed header; real images are needed to verify CMD HD partition and HD DOS detection
+heuristics.
 
 #### Commodore disk image in X64 format
 
@@ -459,7 +463,8 @@ SuperCard Pro images start with the `SCP` signature followed by the disk type an
 - **Support Planned**: Yes
 - **File Extensions**: `.hdf`, `.hdz`
 
-Images hold either a Rigid Disk Block, identified by the `RDSK` signature, or a single partition with an AmigaDOS boot block.
+Images hold either a Rigid Disk Block, identified by the `RDSK` signature, or a single partition with an AmigaDOS boot
+block.
 
 #### Commodore Amiga WHDLoad package in LHA format
 
@@ -491,7 +496,8 @@ Images are 256 KiB or 512 KiB, start with 0x1111 or 0x1114, and end with a check
 - **Support Planned**: No
 - **File Extensions**: `.rom`
 
-Images start with the `AMIROMTYPE1` signature and can only be decrypted with a key file that must not be distributed with frit.
+Images start with the `AMIROMTYPE1` signature and can only be decrypted with a key file that must not be distributed
+with frit.
 
 ### Commodore Amiga CD32
 
@@ -751,7 +757,8 @@ This is a ZArchive-compressed archive containing an Xbox 360 disc image or extra
 - **Support Planned**: Yes
 - **File Extensions**: `.xex`
 
-This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game directory.
+This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game
+directory.
 
 ### Nintendo 3DS
 
@@ -811,7 +818,8 @@ This is a compressed image of an encrypted Wii U optical disc, omitting unused s
 - **Support Planned**: Yes
 - **File Extensions**: `.wua`
 
-This is a ZArchive-compressed container combining decrypted Wii U base game, update, and DLC contents into a single file.
+This is a ZArchive-compressed container combining decrypted Wii U base game, update, and DLC contents into a single
+file.
 
 #### Nintendo Wii U homebrew bundle in WUHB format
 
@@ -1069,8 +1077,8 @@ Headerless dumps of memory from 0x4000; the system variables provide pointers th
 - **Support Planned**: Yes
 - **File Extensions**: `.p`, `.81`
 
-Headerless dumps of memory from 0x4009; the system variables provide pointers that are used for heuristic detection. Also used by the
-TS1000, TS1500, Lambda 8300, and Ringo R470.
+Headerless dumps of memory from 0x4009; the system variables provide pointers that are used for heuristic detection.
+Also used by the TS1000, TS1500, Lambda 8300, and Ringo R470.
 
 #### Sinclair ZX81 program in P81 format
 
@@ -1101,8 +1109,8 @@ Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x
 - **Supported**: No
 - **Support Planned**: Yes
 
-JB folder dumps are a directory tree containing `PS3_GAME/USRDIR/EBOOT.BIN` rather than a single file, and are usually distributed inside an
-archive.
+JB folder dumps are a directory tree containing `PS3_GAME/USRDIR/EBOOT.BIN` rather than a single file, and are usually
+distributed inside an archive.
 
 #### Sony PlayStation 3 package in PKG format
 
@@ -1123,8 +1131,8 @@ archive.
 - **Supported**: No
 - **Support Planned**: Yes
 
-NoNpDrm dumps are a directory tree named after the title ID rather than a single file, and are usually distributed inside an
-archive.
+NoNpDrm dumps are a directory tree named after the title ID rather than a single file, and are usually distributed
+inside an archive.
 
 #### Sony PlayStation Vita package in VPK format
 
@@ -1148,10 +1156,11 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.dsk`
 
-Headerless images are 172,032 bytes for single-sided 40-track disks or 346,112 bytes for double-sided 40-track or single-sided 80-track
-disks. Side 0 of track 0 holds 18 single density 128-byte sectors, and every other track side holds 17 double density 256-byte sectors. This
-layout is taken from the disk image handling in blueMSX (`Src/IoDevice/Disk.c`). The Disk BASIC and CP/M directory layouts are not
-described there, and other documentation for them is still required.
+Headerless images are 172,032 bytes for single-sided 40-track disks or 346,112 bytes for double-sided 40-track or
+single-sided 80-track disks. Side 0 of track 0 holds 18 single density 128-byte sectors, and every other track side
+holds 17 double density 256-byte sectors. This layout is taken from the disk image handling in blueMSX
+(`Src/IoDevice/Disk.c`). The Disk BASIC and CP/M directory layouts are not described there, and other documentation for
+them is still required.
 
 #### Spectravideo SVI-318 / SVI-328 cassette image in CAS format
 
@@ -1189,10 +1198,11 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Write Support**: No
 - **Support Planned**: No
 
-APS patches are not well documented outside of RomPatcher.JS and parsing is dependent on the format of the ROM being patched in a way that
-can't be cleanly inferred from the patch file itself, which makes it almost impossible to cleanly implement with how frit handles patches. If
-you are a patch author, _please_ just create BPS patches instead. If you are dealing with an APS patch, either pester the patch author to
-provide a BPS patch instead, or use RomPatcher.JS to apply it and then generate a BPS patch for long-term usage.
+APS patches are not well documented outside of RomPatcher.JS and parsing is dependent on the format of the ROM being
+patched in a way that can't be cleanly inferred from the patch file itself, which makes it almost impossible to cleanly
+implement with how frit handles patches. If you are a patch author, _please_ just create BPS patches instead. If you are
+dealing with an APS patch, either pester the patch author to provide a BPS patch instead, or use RomPatcher.JS to apply
+it and then generate a BPS patch for long-term usage.
 
 ### Nintendo 64
 
@@ -1202,9 +1212,10 @@ provide a BPS patch instead, or use RomPatcher.JS to apply it and then generate 
 - **Write Support**: No
 - **Support Planned**: No
 
-Unlike APS, PMSR patches are very well documented, but they’re dependent not just on the format of the ROM but the actual content, because
-they’re specialized for patching only the original N64 version of Paper Mario. This inherently makes them completely incompatible with how
-frit implements patch support. If you need to apply one of these, either use the official tooling or RomPatcher.JS.
+Unlike APS, PMSR patches are very well documented, but they’re dependent not just on the format of the ROM but the
+actual content, because they’re specialized for patching only the original N64 version of Paper Mario. This inherently
+makes them completely incompatible with how frit implements patch support. If you need to apply one of these, either use
+the official tooling or RomPatcher.JS.
 
 ### Sega Saturn
 
@@ -1214,9 +1225,9 @@ frit implements patch support. If you need to apply one of these, either use the
 - **Write Support**: No
 - **Support Planned**: No
 
-SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool. Rather than operating on a
-single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file replacements, multi-track layout handling, and disc
-rebuilding—that are incompatible with how frit handles patches.
+SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
+Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file
+replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how frit handles patches.
 
 ## DAT formats
 
@@ -1228,4 +1239,5 @@ rebuilding—that are incompatible with how frit handles patches.
 - **Support Planned**: Yes
 - **File Extensions**: `.txt`
 
-SMDB files from the Hardware Target Game Database are tab-separated text files listing the path and hashes of each file in a set.
+SMDB files from the Hardware Target Game Database are tab-separated text files listing the path and hashes of each file
+in a set.

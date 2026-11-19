@@ -9,4 +9,5 @@ This format is provided by the `zip` plugin in the `frit.core.file.container` [p
 - **File Extensions**: `.zip`
 - **Format ID**: `zip`
 
-Supports writing TorrentZip and RVZSTD if frit.native.zip is installed, otherwise only supports writing regular ZIP archives.
+Supports writing TorrentZip and RVZSTD if frit.native.zip is installed, otherwise only supports writing regular ZIP
+archives.

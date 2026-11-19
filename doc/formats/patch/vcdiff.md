@@ -10,6 +10,6 @@ This format is provided by the `vcdiff` plugin in the `frit.core.file.patch` [pl
 - **Generation Flags**: `xdelta3`
 - **Format ID**: `vcdiff`
 
-Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window Adler-32 checksums
-when `xdelta3` is set.
-`frit patch check` cannot confirm source contents; checksummed patches validate output when applied.
+Reads VCDIFF and xdelta3 patches, including compressed patches. Creates uncompressed VCDIFF patches, with per-window
+Adler-32 checksums when `xdelta3` is set. `frit patch check` cannot confirm source contents; checksummed patches
+validate output when applied.

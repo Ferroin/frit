@@ -1,6 +1,7 @@
 # Atari ROM formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `atari_a2600` plugin
 
@@ -12,8 +13,8 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.a26`, `.bin`
 - **Format ID**: `atari-2600`
 
-Heuristics detect unbanked 2 KiB and 4 KiB dumps, and F8, E0, FA, F6, E7, F4, EF, and 3F bank switching (including SuperChip). ROMs must be
-between 1 kiB and 64 kiB in size. Only filename structure is parsed.
+Heuristics detect unbanked 2 KiB and 4 KiB dumps, and F8, E0, FA, F6, E7, F4, EF, and 3F bank switching (including
+SuperChip). ROMs must be between 1 kiB and 64 kiB in size. Only filename structure is parsed.
 
 ## `atari_a5200` plugin
 
@@ -25,7 +26,8 @@ between 1 kiB and 64 kiB in size. Only filename structure is parsed.
 - **File Extensions**: `.a52`, `.bin`
 - **Format ID**: `atari-5200`
 
-Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching. ROMs must be between 1 kiB and 1 MiB in size. Only filename structure is parsed.
+Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching. ROMs must be between 1 kiB and 1 MiB in size. Only
+filename structure is parsed.
 
 ## `atari_a7800` plugin
 
@@ -37,8 +39,8 @@ Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching. ROMs must b
 - **File Extensions**: `.a78`, `.bin`
 - **Format ID**: `atari-7800-raw`
 
-Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank. ROMs must be between 4 kiB and 1
-MiB in size. Only filename structure is parsed.
+Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank. ROMs must be
+between 4 kiB and 1 MiB in size. Only filename structure is parsed.
 
 ### Atari 7800 cartridge dumps with A78 emulator header
 
@@ -48,8 +50,9 @@ MiB in size. Only filename structure is parsed.
 - **File Extensions**: `.a78`, `.bin`
 - **Format ID**: `atari-7800-a78`
 
-Version 1, 3, and 4 headers are supported. Header magic numbers must be present, and the header version must match a supported version. ROMs
-must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header fields are parsed.
+Version 1, 3, and 4 headers are supported. Header magic numbers must be present, and the header version must match a
+supported version. ROMs must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header fields are
+parsed.
 
 ## `atari_jaguar` plugin
 
@@ -61,7 +64,8 @@ must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header f
 - **File Extensions**: `.j64`, `.jag`
 - **Format ID**: `atari-jaguar-j64`
 
-ROMs must have an even size between 1 MiB and 6 MiB, must not carry a Jaguar Server `JAGR` header, and have their internal boot configuration header at `$800400` parsed.
+ROMs must have an even size between 1 MiB and 6 MiB, must not carry a Jaguar Server `JAGR` header, and have their
+internal boot configuration header at `$800400` parsed.
 
 ### Atari Jaguar executable in Jaguar Server format
 
@@ -81,7 +85,8 @@ The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length
 - **File Extensions**: `.abs`
 - **Format ID**: `atari-jaguar-dri`
 
-The 28-byte GEMDOS/DRI header is parsed and validated against the file size; files containing a `JAGR` header are rejected.
+The 28-byte GEMDOS/DRI header is parsed and validated against the file size; files containing a `JAGR` header are
+rejected.
 
 ## `atari_jaguarcd` plugin
 
@@ -117,7 +122,8 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### Atari Jaguar CD disc image in CHD format
 
@@ -127,7 +133,8 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `atari-jaguar-cd-chd`
 
-Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track
+after track 1.
 
 ## `atari_lynx` plugin
 
@@ -139,8 +146,8 @@ Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPRO
 - **File Extensions**: `.lyx`
 - **Format ID**: `atari-lynx-raw`
 
-Heuristics detect 64, 128, 256, and 512 KiB dumps that appear to start with an encrypted boot loader. ROMs must be no more than 2 MiB in
-size. Only filename structure is parsed.
+Heuristics detect 64, 128, 256, and 512 KiB dumps that appear to start with an encrypted boot loader. ROMs must be no
+more than 2 MiB in size. Only filename structure is parsed.
 
 ### Atari Lynx cartridge dumps with LYNX emulator header
 
@@ -150,5 +157,5 @@ size. Only filename structure is parsed.
 - **File Extensions**: `.lnx`
 - **Format ID**: `atari-lynx-lnx`
 
-Header magic number must be present. ROMs must be between 65 bytes and 2 MiB + 64 bytes in size. File structure and all LYNX header fields
-are parsed.
+Header magic number must be present. ROMs must be between 65 bytes and 2 MiB + 64 bytes in size. File structure and all
+LYNX header fields are parsed.

@@ -1,6 +1,7 @@
 # Bandai ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `bandai_sufami_turbo` plugin
 
@@ -12,13 +13,14 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo-raw`
 
-Cartridge data must be a multiple of 128 KiB between 128 KiB and 1 MiB. Detection requires the 14-byte `BANDAI SFC-ADX` signature at
-file offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at offset 0x10. The signature also enables detection with other file
-extensions. BIOS dumps and combined BIOS/game images are not supported. No SNES cartridge header or checksum is required.
+Cartridge data must be a multiple of 128 KiB between 128 KiB and 1 MiB. Detection requires the 14-byte `BANDAI SFC-ADX`
+signature at file offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at offset 0x10. The signature also
+enables detection with other file extensions. BIOS dumps and combined BIOS/game images are not supported. No SNES
+cartridge header or checksum is required.
 
-Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title, entry point and interrupt vectors, game/series ID,
-series index, speed and feature bytes, ROM size, and SRAM size. A declared ROM size that differs from the payload size is reported as
-invalid without preventing parsing. Reserved bytes are retained without validation.
+Filename structure and the 64-byte cartridge header are parsed: Shift-JIS title, entry point and interrupt vectors,
+game/series ID, series index, speed and feature bytes, ROM size, and SRAM size. A declared ROM size that differs from
+the payload size is reported as invalid without preventing parsing. Reserved bytes are retained without validation.
 
 ### Bandai Sufami Turbo cartridge dump with copier header
 
@@ -28,8 +30,9 @@ invalid without preventing parsing. Reserved bytes are retained without validati
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo-copier`
 
-Detected, limited, and parsed as [raw cartridge dumps](#bandai-sufami-turbo-raw-cartridge-dump), with a 512-byte copier header added to
-all sizes and offsets. Copier data is retained as opaque metadata and need not have a particular signature.
+Detected, limited, and parsed as [raw cartridge dumps](#bandai-sufami-turbo-raw-cartridge-dump), with a 512-byte copier
+header added to all sizes and offsets. Copier data is retained as opaque metadata and need not have a particular
+signature.
 
 ## `bandai_wonderswan` plugin
 
@@ -41,13 +44,13 @@ all sizes and offsets. Copier data is retained as opaque metadata and need not h
 - **File Extensions**: `.ws`
 - **Format ID**: `bandai-wonderswan`
 
-Header detection requires the last 16 bytes of the ROM to start with a far jump instruction, and requires the bits of the header that
-the console itself requires to be zero to be zero. ROMs must be an exact multiple of 64 kiB between 64 kiB and 64 MiB in size. Filename
-structure and all internal header fields are parsed.
+Header detection requires the last 16 bytes of the ROM to start with a far jump instruction, and requires the bits of
+the header that the console itself requires to be zero to be zero. ROMs must be an exact multiple of 64 kiB between 64
+kiB and 64 MiB in size. Filename structure and all internal header fields are parsed.
 
-WonderSwan and WonderSwan Color ROMs share one structure, and commercial WonderSwan Color cartridges exist whose header does not indicate
-support for it. Files with a `.ws` or `.wsc` extension are therefore told apart by that extension alone, and other files by the color
-support flag in the header.
+WonderSwan and WonderSwan Color ROMs share one structure, and commercial WonderSwan Color cartridges exist whose header
+does not indicate support for it. Files with a `.ws` or `.wsc` extension are therefore told apart by that extension
+alone, and other files by the color support flag in the header.
 
 ### Bandai WonderSwan Color cartridge dump
 

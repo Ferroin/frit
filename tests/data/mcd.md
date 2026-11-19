@@ -6,7 +6,7 @@ sectors holding a boot sector, system program data, and an ISO 9660 filesystem, 
 `AUDIO_SECTORS` (4) raw sectors of the byte `0x5a`. Both tracks were stored in one file, `mcd-synthetic.bin`, with this
 CUE sheet:
 
-```
+```text
 FILE "mcd-synthetic.bin" BINARY
   TRACK 01 MODE1/2352
     INDEX 01 00:00:00
@@ -16,5 +16,5 @@ FILE "mcd-synthetic.bin" BINARY
 
 The CHD file was created with chdman 0.284 using `chdman createcd -i mcd-synthetic.cue -o mcd-synthetic.chd`, with the
 default codecs. It is smaller than 16 KiB, so it is stored uncompressed. The SHA-1 digest of `mcd-synthetic.bin` is
-`43f77ddd3303ad07729934e4d732fd9a125dd3aa`. The tests check that the track data of the CHD file matches the output of `build_track()`, so
-changes to the builder that affect its default output require regenerating the fixture.
+`43f77ddd3303ad07729934e4d732fd9a125dd3aa`. The tests check that the track data of the CHD file matches the output of
+`build_track()`, so changes to the builder that affect its default output require regenerating the fixture.

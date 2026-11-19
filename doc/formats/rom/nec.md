@@ -1,10 +1,11 @@
 # NEC ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
-These parts alias existing filesystem parts; nested filesystems receive no separate parts.
-N88-BASIC entry attributes are exposed. FAT entry attributes and creation, modification, and access timestamps are parsed where applicable.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts. N88-BASIC entry attributes
+are exposed. FAT entry attributes and creation, modification, and access timestamps are parsed where applicable.
 
 ## `nec_pc88` plugin
 
@@ -16,8 +17,9 @@ N88-BASIC entry attributes are exposed. FAT entry attributes and creation, modif
 - **File Extensions**: `.d88`
 - **Format ID**: `nec-pc-88-d88`
 
-D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC filesystem. Disk headers
-and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed. N88-BASIC filesystems on 2DD disks are not parsed.
+D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC
+filesystem. Disk headers and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed.
+N88-BASIC filesystems on 2DD disks are not parsed.
 
 ## `nec_pce` plugin
 
@@ -29,8 +31,8 @@ and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are p
 - **File Extensions**: `.pce`
 - **Format ID**: `nec-pc-engine-raw`
 
-Heuristic detection checks that the first part of a ROM looks like a valid first bank for a PC Engine / TurboGrafx-16 ROM. ROMs must be an
-exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
+Heuristic detection checks that the first part of a ROM looks like a valid first bank for a PC Engine / TurboGrafx-16
+ROM. ROMs must be an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
 
 ### NEC PC Engine / TurboGrafx-16 card dump with copier header
 
@@ -40,9 +42,9 @@ exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure
 - **File Extensions**: `.pce`
 - **Format ID**: `nec-pc-engine-copier`
 
-The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be exactly 512 bytes more
-than a size that would be valid for raw card dumps. Filename structure is always parsed, copier header structure is only parsed if it appears
-to be meaningful.
+The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
+exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
+header structure is only parsed if it appears to be meaningful.
 
 ### NEC SuperGrafx raw card dump
 
@@ -52,8 +54,8 @@ to be meaningful.
 - **File Extensions**: `.sgx`
 - **Format ID**: `nec-supergrafx-raw`
 
-Heuristic detection checks that the first part of a ROM looks like a valid first bank for a SuperGrafx ROM. ROMs must be an exact multiple
-of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
+Heuristic detection checks that the first part of a ROM looks like a valid first bank for a SuperGrafx ROM. ROMs must be
+an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
 
 ### NEC SuperGrafx card dump with copier header
 
@@ -63,9 +65,9 @@ of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
 - **File Extensions**: `.sgx`
 - **Format ID**: `nec-supergrafx-copier`
 
-The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be exactly 512 bytes more
-than a size that would be valid for raw card dumps. Filename structure is always parsed, copier header structure is only parsed if it appears
-to be meaningful.
+The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
+exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
+header structure is only parsed if it appears to be meaningful.
 
 ## `nec_pcecd` plugin
 
@@ -77,9 +79,10 @@ to be meaningful.
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-engine-cd-cue`
 
-Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
-`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
-discs are not recognized. Filename structure and IPL information data block fields are parsed.
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
+data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
+are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
+parsed.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format
 
@@ -89,9 +92,10 @@ discs are not recognized. Filename structure and IPL information data block fiel
 - **File Extensions**: `.ccd`
 - **Format ID**: `nec-pc-engine-cd-ccd`
 
-Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
-`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
-discs are not recognized. Filename structure and IPL information data block fields are parsed.
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
+data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
+are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
+parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -103,11 +107,13 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **File Extensions**: `.mds`
 - **Format ID**: `nec-pc-engine-cd-mds`
 
-Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
-`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
-discs are not recognized. Filename structure and IPL information data block fields are parsed.
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
+data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
+are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
+parsed.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
@@ -117,9 +123,10 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-engine-cd-chd`
 
-Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information data block with a
-`PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and are not told apart. Games Express
-discs are not recognized. Filename structure and IPL information data block fields are parsed.
+Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
+data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
+are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
+parsed.
 
 ## `nec_pcfx` plugin
 
@@ -155,7 +162,8 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### NEC PC-FX disc image in CHD format
 

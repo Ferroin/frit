@@ -1,6 +1,7 @@
 # Uzebox ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `uzebox_uzebox` plugin
 
@@ -12,5 +13,5 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.uze`
 - **Format ID**: `uzebox-uzebox`
 
-Header detection requires the `UZEBOX` marker at the start of the 512 byte header. ROMs must hold at least one byte after the header.
-Filename structure and header fields are parsed. Programs in Intel HEX format are not supported.
+Header detection requires the `UZEBOX` marker at the start of the 512 byte header. ROMs must hold at least one byte
+after the header. Filename structure and header fields are parsed. Programs in Intel HEX format are not supported.

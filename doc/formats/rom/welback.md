@@ -1,6 +1,7 @@
 # Welback ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `welback_megaduck` plugin
 
@@ -12,5 +13,5 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.bin`, `.cb`
 - **Format ID**: `welback-megaduck`
 
-ROMs must be between 16 kiB and 128 kiB. The heuristic checks for a plausible reset sequence at offset zero and at least eight
-LDH accesses to the video registers at $FF10-$FF1F in the first 32 kiB. Only filename metadata is parsed.
+ROMs must be between 16 kiB and 128 kiB. The heuristic checks for a plausible reset sequence at offset zero and at least
+eight LDH accesses to the video registers at $FF10-$FF1F in the first 32 kiB. Only filename metadata is parsed.

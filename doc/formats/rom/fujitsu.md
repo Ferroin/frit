@@ -1,6 +1,7 @@
 # Fujitsu ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
@@ -16,8 +17,9 @@ FAT entry attributes and creation, modification, and access timestamps are parse
 - **File Extensions**: `.d88`
 - **Format ID**: `fujitsu-fm-towns-d88`
 
-D88 images holding several disks are supported. Images are heuristic matches if a disk is 2HD or holds a FAT volume. Disk headers and sectors are
-parsed, and FAT12/FAT16 filesystems are parsed, including disks without a BIOS parameter block.
+D88 images holding several disks are supported. Images are heuristic matches if a disk is 2HD or holds a FAT volume.
+Disk headers and sectors are parsed, and FAT12/FAT16 filesystems are parsed, including disks without a BIOS parameter
+block.
 
 ### Fujitsu FM Towns disk image in HDM format
 
@@ -27,5 +29,5 @@ parsed, and FAT12/FAT16 filesystems are parsed, including disks without a BIOS p
 - **File Extensions**: `.hdm`
 - **Format ID**: `fujitsu-fm-towns-hdm`
 
-Images must be exactly 1,261,568 bytes (77 cylinders, 2 heads, 8 sectors of 1024 bytes). Images are heuristic matches if they hold a FAT volume,
-which is parsed, including disks without a BIOS parameter block.
+Images must be exactly 1,261,568 bytes (77 cylinders, 2 heads, 8 sectors of 1024 bytes). Images are heuristic matches if
+they hold a FAT volume, which is parsed, including disks without a BIOS parameter block.

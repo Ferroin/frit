@@ -12,25 +12,27 @@ frit-mcp --config-file config.yaml
 frit-mcp --transport http --host 127.0.0.1 --port 8000
 ```
 
-The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP;
-`sse` selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`.
-`--config-file` selects a configuration file. `--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings.
-Logging defaults to `NONE` and console logs use stderr so stdio protocol output stays separate.
+The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP; `sse`
+selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`. `--config-file` selects a configuration file.
+`--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings. Logging defaults to
+`NONE` and console logs use stderr so stdio protocol output stays separate.
 
-The server uses the [same configuration file as the CLI](../CONFIG.md), including the [`mcp` section](../CONFIG.md#mcp-server-options)
-for server-specific options such as disabled tools and the `rom_fs_cat` size limit. Plugin modules selected by the
-[`plugins` section](../CONFIG.md#plugins) are loaded when the server starts; the server does not start if a listed module cannot be
-loaded. The server [reloads its configuration](../CONFIG.md#reloading) when the configuration file changes or on `SIGUSR1`, and
-reopens its log file on `SIGHUP`.
+The server uses the [same configuration file as the CLI](../CONFIG.md), including the
+[`mcp` section](../CONFIG.md#mcp-server-options) for server-specific options such as disabled tools and the `rom_fs_cat`
+size limit. Plugin modules selected by the [`plugins` section](../CONFIG.md#plugins) are loaded when the server starts;
+the server does not start if a listed module cannot be loaded. The server
+[reloads its configuration](../CONFIG.md#reloading) when the configuration file changes or on `SIGUSR1`, and reopens its
+log file on `SIGHUP`.
 
 With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
 
-File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required, nonempty filename).
-The filename supplies identification context, such as an extension; it does not select a local file.
-The server uses its basename for the temporary upload. The server keeps the four most recently submitted files, so repeated calls
-with the same `data` and `filename` reuse the work already done for that file. For example, prepare Base64 locally in Python:
+File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required,
+nonempty filename). The filename supplies identification context, such as an extension; it does not select a local file.
+The server uses its basename for the temporary upload. The server keeps the four most recently submitted files, so
+repeated calls with the same `data` and `filename` reuse the work already done for that file. For example, prepare
+Base64 locally in Python:
 
 ```python
 import base64
@@ -73,32 +75,31 @@ There is no `--output-format` equivalent for MCP tools.
 | `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
 
-List tools accept `aliases` (default `false`). Info tools for formats take a single format ID.
-File info and filesystem tools accept optional `format` to select a format directly.
-Detection tools instead take optional `formats` (a list of IDs to check), `include_all` (default `false`),
-and `ignore_extensions` (default `false`). Empty or omitted `formats` checks the normal set.
-`include_all: true` includes detection statuses beyond the best matches; a normal detection with no matches returns an empty mapping.
+List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
+tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of
+IDs to check), `include_all` (default `false`), and `ignore_extensions` (default `false`). Empty or omitted `formats`
+checks the normal set. `include_all: true` includes detection statuses beyond the best matches; a normal detection with
+no matches returns an empty mapping.
 
-ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`.
-Patch detection and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`.
-DAT detection and info accept `exclude_dat_formats` and `exclude_container_formats`.
-`dat_match` accepts optional `dat_data` and `dat_filename` (both required together) to match against a submitted DAT file,
-or falls back to the configured `dats` path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`,
-`dat_formats`, `exclude_dat_formats`, `minimum` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
-Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to clear a configured exclusion.
-Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a warning and ignored.
-ROM format exclusions filter autodetection, not the explicit `format` selection.
-Tool argument names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
+ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
+and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection
+and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_match` accepts optional `dat_data` and
+`dat_filename` (both required together) to match against a submitted DAT file, or falls back to the configured `dats`
+path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
+`exclude_dat_formats`, `minimum` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
+Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to
+clear a configured exclusion. Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a
+warning and ignored. ROM format exclusions filter autodetection, not the explicit `format` selection. Tool argument
+names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
 
 See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
 and the [format catalog](../formats/README.md) for supported data formats and limitations.
 
-
 ## RetroAchievements
 
 `ra_hash` and `ra_lookup` accept the same `data`, `filename`, `format`, `exclude_rom_formats`, and
-`exclude_container_formats` arguments as `rom_info_dump`. They inspect the submitted bytes with automatic patch discovery disabled.
-`ra_hash` returns a hash string and reports a tool error for unsupported formats.
+`exclude_container_formats` arguments as `rom_info_dump`. They inspect the submitted bytes with automatic patch
+discovery disabled. `ra_hash` returns a hash string and reports a tool error for unsupported formats.
 
 `ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.
 It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachievements) and behaves like the

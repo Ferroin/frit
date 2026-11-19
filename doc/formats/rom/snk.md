@@ -1,6 +1,7 @@
 # SNK ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `snk_neocd` plugin
 
@@ -36,7 +37,8 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### SNK Neo Geo CD disc image in CHD format
 
@@ -58,9 +60,10 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 - **File Extensions**: `.neo`
 - **Format ID**: `snk-neo-geo-aes-neosd`
 
-Requires the `NEO` signature and version 1 in a complete 4 KiB header, followed by a nonempty payload. The combined P, S, M, V1, V2, and C
-region sizes must equal the payload size. Parses those sizes, year, numeric genre, screenshot index, NGH number, title, and manufacturer.
-Reserved header bytes are unconstrained. Region contents are not validated, and the format does not distinguish AES from MVS cartridges.
+Requires the `NEO` signature and version 1 in a complete 4 KiB header, followed by a nonempty payload. The combined P,
+S, M, V1, V2, and C region sizes must equal the payload size. Parses those sizes, year, numeric genre, screenshot index,
+NGH number, title, and manufacturer. Reserved header bytes are unconstrained. Region contents are not validated, and the
+format does not distinguish AES from MVS cartridges.
 
 ## `snk_ngp` plugin
 
@@ -72,12 +75,13 @@ Reserved header bytes are unconstrained. Region contents are not validated, and 
 - **File Extensions**: `.ngp`
 - **Format ID**: `snk-neo-geo-pocket`
 
-Header detection requires one of the two license texts that commercial cartridges use at the start of the ROM. ROMs must be no more than
-4 MiB in size. Filename structure and all internal header fields are parsed, and the entry point is validated to be within the ROM.
+Header detection requires one of the two license texts that commercial cartridges use at the start of the ROM. ROMs must
+be no more than 4 MiB in size. Filename structure and all internal header fields are parsed, and the entry point is
+validated to be within the ROM.
 
-Neo Geo Pocket and Neo Geo Pocket Color ROMs share one structure, and dumps of Neo Geo Pocket Color cartridges exist whose header does not
-indicate that console. Files with a `.ngp` or `.ngc` extension are therefore told apart by that extension alone, and other files by the
-system byte in the header.
+Neo Geo Pocket and Neo Geo Pocket Color ROMs share one structure, and dumps of Neo Geo Pocket Color cartridges exist
+whose header does not indicate that console. Files with a `.ngp` or `.ngc` extension are therefore told apart by that
+extension alone, and other files by the system byte in the header.
 
 ### SNK Neo Geo Pocket Color cartridge dump
 

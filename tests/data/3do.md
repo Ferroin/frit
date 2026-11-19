@@ -6,7 +6,7 @@
 followed by an audio track of `AUDIO_SECTORS` (4) raw sectors of the byte `0x5a`. Both tracks were stored
 in one file, `3do-synthetic.bin`, with this CUE sheet:
 
-```
+```text
 FILE "3do-synthetic.bin" BINARY
   TRACK 01 MODE1/2352
     INDEX 01 00:00:00

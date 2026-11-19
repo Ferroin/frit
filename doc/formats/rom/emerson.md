@@ -1,6 +1,7 @@
 # Emerson ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `emerson_arcadia2001` plugin
 
@@ -12,5 +13,5 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.bin`
 - **Format ID**: `emerson-arcadia2001`
 
-ROMs must be between 2 kiB and 32 kiB. The heuristic checks for a plausible S2650 startup instruction and at least 32 absolute loads or
-stores targeting the video area at $1800-$1BFF. Only filename metadata is parsed.
+ROMs must be between 2 kiB and 32 kiB. The heuristic checks for a plausible S2650 startup instruction and at least 32
+absolute loads or stores targeting the video area at $1800-$1BFF. Only filename metadata is parsed.

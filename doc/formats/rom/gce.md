@@ -1,6 +1,7 @@
 # GCE ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `gce_vectrex` plugin
 
@@ -12,5 +13,6 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.vec`
 - **Format ID**: `gce-vectrex`
 
-Header detection requires the header to be no more than 512 bytes in length, and requires that the copyright string at the start of the header
-is correct. ROMs must be no more than 16 kiB in size. Filename structure and internal header fields are parsed.
+Header detection requires the header to be no more than 512 bytes in length, and requires that the copyright string at
+the start of the header is correct. ROMs must be no more than 16 kiB in size. Filename structure and internal header
+fields are parsed.

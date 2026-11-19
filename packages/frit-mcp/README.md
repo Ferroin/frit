@@ -14,15 +14,15 @@ See the [project repository](https://github.com/Ferroin/frit/) for full document
 
 ## ROM filesystem tools
 
-`rom_fs_list`, `rom_fs_stat`, and `rom_fs_cat` mirror the CLI filesystem inspection commands.
-Each takes mandatory `data` (Base64 ROM bytes), `filename` (the submitted ROM's filename), and `path` (a path inside the ROM).
-A filename never selects a local file. Tools accept optional `format`, `exclude_rom_formats`, and `exclude_container_formats` arguments,
-following the same detection and configuration defaults as `rom_info_dump`. Explicit empty exclusion lists override configuration defaults.
-Automatic patch discovery is disabled; ROMs are inspected as submitted.
+`rom_fs_list`, `rom_fs_stat`, and `rom_fs_cat` mirror the CLI filesystem inspection commands. Each takes mandatory
+`data` (Base64 ROM bytes), `filename` (the submitted ROM's filename), and `path` (a path inside the ROM). A filename
+never selects a local file. Tools accept optional `format`, `exclude_rom_formats`, and `exclude_container_formats`
+arguments, following the same detection and configuration defaults as `rom_info_dump`. Explicit empty exclusion lists
+override configuration defaults. Automatic patch discovery is disabled; ROMs are inspected as submitted.
 
-Paths use POSIX `/` separators beneath a virtual root containing a directory for every named filesystem part, including aliases.
-For example, `fs0/path/file.bin` accesses a file in `fs0`. `/` and `.` select the virtual root, and leading `/` is accepted.
-`.` and `..` work within the virtual root; paths cannot escape it. A trailing `/` requires a directory.
+Paths use POSIX `/` separators beneath a virtual root containing a directory for every named filesystem part, including
+aliases. For example, `fs0/path/file.bin` accesses a file in `fs0`. `/` and `.` select the virtual root, and leading `/`
+is accepted. `.` and `..` work within the virtual root; paths cannot escape it. A trailing `/` requires a directory.
 ROMs with no recognized filesystems have an empty virtual root.
 
 All three return a mapping with a `result` field:

@@ -1,29 +1,31 @@
 # FRIT: Ferroin’s ROM Indexing Tool
 
-FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation tooling. It was originally intended
-to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of
-functionality not commonly found in ROM managers, but has since grown beyond that original purpose and has some overlap with functionality
-commonly found in ROM managers.
+FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation tooling. It
+was originally intended to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or
+[ROMVault](https://www.romvault.com/), covering an assortment of functionality not commonly found in ROM managers, but
+has since grown beyond that original purpose and has some overlap with functionality commonly found in ROM managers.
 
-FRIT’s ‘core’ feature is that it can determine what type of ROM a file is without needing a collection of DAT files or a database to tell
-it. It does this by actually parsing the structure of the ROM files, falling back to heuristic analysis of the file when internal structures
-aren’t available. This works pretty reliably for a majority of supported file formats, and the required parsing allows for some interesting
-functionality such as identifying what the ROM itself thinks it is.
+FRIT’s ‘core’ feature is that it can determine what type of ROM a file is without needing a collection of DAT files or a
+database to tell it. It does this by actually parsing the structure of the ROM files, falling back to heuristic analysis
+of the file when internal structures aren’t available. This works pretty reliably for a majority of supported file
+formats, and the required parsing allows for some interesting functionality such as identifying what the ROM itself
+thinks it is.
 
 ## Features
 
 - Parsing of information from filenames based on No-Intro, Redump, and TOSEC naming conventions.
-- Parsing of internal ROM headers and external copier/emulator headers, including extraction of most of the embedded data.
+- Parsing of internal ROM headers and external copier/emulator headers, including extraction of most of the embedded
+  data.
 - Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
   playlists).
-- Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as `archive.zip#rom.bin` to indicate
-  `rom.bin` within `archive.zip`).
+- Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as
+  `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
 - Support for applying a number of common patch formats to ROM files.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
 
-Information about supported ROM, patch, container, and DAT formats can be found [here](./doc/formats/README.md).
+See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md).
 
 ## Structure
 
@@ -36,20 +38,22 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
   parsing for the command-line tool and future frontends, and depends on `frit-core`.
 - [`frit-dat`](./packages/frit-dat/) provides the `frit.dat` Python package, which will handle parsing DAT files and
-  matching ROMs against DAT files and other data sources, and depends on `frit-core`. It is an optional dependency of `frit-core`, `frit-cli`, and
-  `frit-mcp`, installed through their `dat` extras.
-- [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an optional
-  native extension with libarchive bindings that `frit-core` uses for additional archive format support.
-- [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for native
-  RVZ decoding and Wii sector reconstruction.
+  matching ROMs against DAT files and other data sources, and depends on `frit-core`. It is an optional dependency of
+  `frit-core`, `frit-cli`, and `frit-mcp`, installed through their `dat` extras.
+- [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an
+  optional native extension with libarchive bindings that `frit-core` uses for additional archive format support.
+- [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
+  native RVZ decoding and Wii sector reconstruction.
 - [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native
-  extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD archives.
+  extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD
+  archives.
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
   extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
 
 FRIT requires Python 3.15 or newer.
 
-User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](doc/mcp/README.md), [configuration](doc/CONFIG.md), and
+User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](doc/mcp/README.md),
+[configuration](doc/CONFIG.md), and
 [plugins](doc/PLUGINS.md).
 
 [Build a standalone executable with PEX](doc/packaging.md).

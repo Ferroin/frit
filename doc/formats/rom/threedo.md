@@ -1,6 +1,7 @@
 # 3DO ROM formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 ## `threedo_threedo` plugin
 
@@ -12,8 +13,8 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **File Extensions**: `.cue`
 - **Format ID**: `3do-3do-cue`
 
-Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
-are parsed.
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
+volume header fields are parsed.
 
 ### 3DO Interactive Multiplayer disc image in CloneCD format
 
@@ -23,8 +24,8 @@ are parsed.
 - **File Extensions**: `.ccd`
 - **Format ID**: `3do-3do-ccd`
 
-Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
-are parsed.
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
+volume header fields are parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -36,10 +37,11 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **File Extensions**: `.mds`
 - **Format ID**: `3do-3do-mds`
 
-Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
-are parsed.
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
+volume header fields are parsed.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### 3DO Interactive Multiplayer disc image in CHD format
 
@@ -49,8 +51,8 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `3do-3do-chd`
 
-Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and volume header fields
-are parsed.
+Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
+volume header fields are parsed.
 
 ### 3DO Interactive Multiplayer disc image in ISO format
 
@@ -60,5 +62,5 @@ are parsed.
 - **File Extensions**: `.iso`
 - **Format ID**: `3do-3do-iso`
 
-The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a valid Opera filesystem
-volume header in the first sector. Filename structure and volume header fields are parsed.
+The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a
+valid Opera filesystem volume header in the first sector. Filename structure and volume header fields are parsed.

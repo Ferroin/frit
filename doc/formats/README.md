@@ -3,34 +3,38 @@
 ## ROM formats
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
-These parts alias existing filesystem parts; nested filesystems receive no separate parts.
-The [ROM filesystem commands](../cli/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF, ProDOS, and CP/M Plus.
+These parts alias existing filesystem parts; nested filesystems receive no separate parts. The
+[ROM filesystem commands](../cli/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF,
+ProDOS, and CP/M Plus.
 
-ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers within the file itself. File
-extension matching is generally less reliable than header matching. Matching for most formats is limited by file extension regardless of the
-identification mechanism. File extensions are matched without regard to case for ROMs, containers, archive members, and patches.
-Formats identified only by file extension never take precedence over formats whose headers match the file, even partially.
-Some formats without headers are additionally checked heuristically against common properties of their contents. A heuristic match takes
-precedence over a match on file extension alone, but never over a header match. Heuristics may misidentify a file or fail to identify it.
-If multiple formats match a given ROM, then the most specific format is automatically preferred (for example, NES 2.0 will always take
-precedence over iNES even though all NES 2.0 ROMs can also be parsed as iNES ROMs).
+ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers
+within the file itself. File extension matching is generally less reliable than header matching. Matching for most
+formats is limited by file extension regardless of the identification mechanism. File extensions are matched without
+regard to case for ROMs, containers, archive members, and patches. Formats identified only by file extension never take
+precedence over formats whose headers match the file, even partially. Some formats without headers are additionally
+checked heuristically against common properties of their contents. A heuristic match takes precedence over a match on
+file extension alone, but never over a header match. Heuristics may misidentify a file or fail to identify it. If
+multiple formats match a given ROM, then the most specific format is automatically preferred (for example, NES 2.0 will
+always take precedence over iNES even though all NES 2.0 ROMs can also be parsed as iNES ROMs).
 
-When an archive is given as a whole instead of a specific file within it, formats whose ROMs may consist of more than one file (such as CUE
-sheets with their BIN files) are checked first, against the only file in the archive with one of their file extensions. Every other format
-is checked against each file in the archive that may hold a ROM in that format, and the strongest match among them is used. Text files
-(`.txt` and `.nfo`), files without an extension, and files with the extension of a supported container or patch format are skipped unless
-the format itself uses that extension. Files with an extension that no supported ROM format uses are always skipped. When an archive is
-loaded as a specific format, the file that matches that format best is loaded, preferring the file listed first in the archive if several
-match equally well.
+When an archive is given as a whole instead of a specific file within it, formats whose ROMs may consist of more than
+one file (such as CUE sheets with their BIN files) are checked first, against the only file in the archive with one of
+their file extensions. Every other format is checked against each file in the archive that may hold a ROM in that
+format, and the strongest match among them is used. Text files (`.txt` and `.nfo`), files without an extension, and
+files with the extension of a supported container or patch format are skipped unless the format itself uses that
+extension. Files with an extension that no supported ROM format uses are always skipped. When an archive is loaded as a
+specific format, the file that matches that format best is loaded, preferring the file listed first in the archive if
+several match equally well.
 
-ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension) using the
-No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The entry is empty when the name
-matches none of these conventions.
+ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension)
+using the No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The
+entry is empty when the name matches none of these conventions.
 
-Details of each format, including how it is identified, the file extensions it is matched by, and the data that is parsed from it,
-can be found by following the link for that format in the tables below. Supported formats are documented in a file per manufacturer under
-[`rom/`](./rom/), with a section per [plugin](../PLUGINS.md), and formats that are not supported are documented in
-[UNSUPPORTED.md](./UNSUPPORTED.md#rom-formats). Formats that are not supported have no verification status.
+Details of each format, including how it is identified, the file extensions it is matched by, and the data that is
+parsed from it, can be found by following the link for that format in the tables below. Supported formats are documented
+in a file per manufacturer under [`rom/`](./rom/), with a section per [plugin](../PLUGINS.md), and formats that are not
+supported are documented in [UNSUPPORTED.md](./UNSUPPORTED.md#rom-formats). Formats that are not supported have no
+verification status.
 
 ### Cartridge Dump Formats
 
@@ -73,7 +77,7 @@ can be found by following the link for that format in the tables below. Supporte
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✔ | ❌ |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ✔ | ✔ |
-| [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey-cartridge-dump) | ✔ | ✔ |
+| [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey²-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✔ | ✔ |
 | [Mattel Intellivision Cuttle Cart 3 image](./rom/mattel.md#mattel-intellivision-cuttle-cart-3-image) | ✔ | ❌ |
 | [Mattel Intellivision Intellicart image](./rom/mattel.md#mattel-intellivision-intellicart-image) | ✔ | ❌ |
@@ -183,10 +187,10 @@ can be found by following the link for that format in the tables below. Supporte
 | [Microsoft Xbox disc image in CCI format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | — |
 | [Microsoft Xbox disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | — |
 | [Microsoft Xbox disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | — |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom--turbografx-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-mdsmdf-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✔ | ❌ |
@@ -435,16 +439,16 @@ can be found by following the link for that format in the tables below. Supporte
 
 ## Container Formats
 
-File extensions are matched without regard to case. Some container formats are provided by more than one implementation, each with its own
-format ID; the implementation that is used depends on which optional packages are installed.
+File extensions are matched without regard to case. Some container formats are provided by more than one implementation,
+each with its own format ID; the implementation that is used depends on which optional packages are installed.
 
-`frit container format detect` reports the container formats a file is detected as, and `frit container info` describes a container.
-Commands that detect containers accept `--exclude-container-formats`, which takes a comma-separated list of container format IDs or
-aliases that are never used. A file in an excluded format is handled as a plain file, and a path to a file inside an archive in an excluded
-format is handled as a path inside a regular file, which does not exist.
+`frit container format detect` reports the container formats a file is detected as, and `frit container info` describes
+a container. Commands that detect containers accept `--exclude-container-formats`, which takes a comma-separated list of
+container format IDs or aliases that are never used. A file in an excluded format is handled as a plain file, and a path
+to a file inside an archive in an excluded format is handled as a path inside a regular file, which does not exist.
 
-Details of each format, including file extensions and limitations, can be found by following the link for that
-format in the table below. Each supported format is documented in [`container/`](./container/), in a file named after the plugin
+Details of each format, including file extensions and limitations, can be found by following the link for that format in
+the table below. Each supported format is documented in [`container/`](./container/), in a file named after the plugin
 providing it.
 
 | Format | Read | Write |
@@ -461,9 +465,10 @@ providing it.
 
 File extensions are matched without regard to case.
 
-Details of each format, including file extensions, generation flags, and limitations, can be found by following
-the link for that format in the table below. Each supported format is documented in [`patch/`](./patch/), in a file named after the
-plugin providing it, and formats that are not supported are documented in [UNSUPPORTED.md](./UNSUPPORTED.md#patch-formats).
+Details of each format, including file extensions, generation flags, and limitations, can be found by following the link
+for that format in the table below. Each supported format is documented in [`patch/`](./patch/), in a file named after
+the plugin providing it, and formats that are not supported are documented in
+[UNSUPPORTED.md](./UNSUPPORTED.md#patch-formats).
 
 | Format | Read | Write |
 |:--- |:---:|:---:|
@@ -484,18 +489,19 @@ plugin providing it, and formats that are not supported are documented in [UNSUP
 Generation flags are set with `--flag NAME[=VALUE]` for `frit patch create` and `frit patch convert`, and are listed by
 `frit patch format info FORMAT`.
 
-Loaded patches use a temporary copy of the patch data. Default resource limits allow 1 GiB each of patch and decoded payload,
-8 GiB of output, 64 MiB of normalization input, one million records/container chunks, and 1 MiB per metadata field, and can be changed with the
-[`limits.patch`](../CONFIG.md#limits) configuration options.
-Patches or sources exceeding an applicable limit are rejected before unbounded allocation or output.
+Loaded patches use a temporary copy of the patch data. Default resource limits allow 1 GiB each of patch and decoded
+payload, 8 GiB of output, 64 MiB of normalization input, one million records/container chunks, and 1 MiB per metadata
+field, and can be changed with the [`limits.patch`](../CONFIG.md#limits) configuration options. Patches or sources
+exceeding an applicable limit are rejected before unbounded allocation or output.
 
 ## DAT Formats
 
-DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.dat`, which is installed by the
-`dat` extra of the frontends. Details of each format, including how it is identified and the data that is parsed from it, can be found
-by following the link for that format in the table below. Each supported format is documented in [`dat/`](./dat/), in a file named
-after the plugin providing it, and formats that are not supported are documented in [UNSUPPORTED.md](./UNSUPPORTED.md#dat-formats).
-Formats marked as internal are written and read by FRIT itself, and are not intended to be created by other tools.
+DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.dat`, which is
+installed by the `dat` extra of the frontends. Details of each format, including how it is identified and the data that
+is parsed from it, can be found by following the link for that format in the table below. Each supported format is
+documented in [`dat/`](./dat/), in a file named after the plugin providing it, and formats that are not supported are
+documented in [UNSUPPORTED.md](./UNSUPPORTED.md#dat-formats). Formats marked as internal are written and read by FRIT
+itself, and are not intended to be created by other tools.
 
 | Format | Supported |
 |:--- |:---:|
@@ -508,13 +514,15 @@ Formats marked as internal are written and read by FRIT itself, and are not inte
 
 ## Filename Parsing Formats
 
-Filename parsing formats extract metadata from ROM names without inspecting file contents. They are provided by `frit.core.file.naming`
-and populate the `filename` information reported for a ROM, including the matched naming format ID in `filename_format`. Parsing uses the
-ROM path's final component with its last extension removed. A name that matches no enabled parser has no filename metadata.
+Filename parsing formats extract metadata from ROM names without inspecting file contents. They are provided by
+`frit.core.file.naming` and populate the `filename` information reported for a ROM, including the matched naming format
+ID in `filename_format`. Parsing uses the ROM path's final component with its last extension removed. A name that
+matches no enabled parser has no filename metadata.
 
-Details of each format, including recognized fields and limitations, can be found by following its link in the table below. Each format
-is documented in [`naming/`](./naming/), in a file named after the plugin providing it. Naming conventions can overlap; parser selection
-and priority configuration are described in [Format priorities](../CONFIG.md#format-priorities).
+Details of each format, including recognized fields and limitations, can be found by following its link in the table
+below. Each format is documented in [`naming/`](./naming/), in a file named after the plugin providing it. Naming
+conventions can overlap; parser selection and priority configuration are described in
+[Format priorities](../CONFIG.md#format-priorities).
 
 | Format | Supported |
 |:--- |:---:|

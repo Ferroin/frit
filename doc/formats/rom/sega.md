@@ -1,6 +1,7 @@
 # SEGA ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
@@ -16,9 +17,9 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 - **File Extensions**: `.gdi`
 - **Format ID**: `sega-dreamcast-gdi`
 
-Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
-bootstrap including a system ID starting with `SEGA SEGAKATANA`. Filename structure and the fields in the system ID are parsed. MIL-CD
-images are not GD-ROM images, and are not supported.
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
+starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. Filename structure and the fields in
+the system ID are parsed. MIL-CD images are not GD-ROM images, and are not supported.
 
 ### Sega Dreamcast disc image in BIN/CUE format
 
@@ -28,10 +29,10 @@ images are not GD-ROM images, and are not supported.
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-dreamcast-cue`
 
-Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
-bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CUE sheet must mark the start of the high-density area with a remark of
-`REM HIGH-DENSITY AREA`, as Redump and chdman do. Filename structure and the fields in the system ID are parsed. MIL-CD images are not
-GD-ROM images, and are not supported.
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
+starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CUE sheet must mark the start of
+the high-density area with a remark of `REM HIGH-DENSITY AREA`, as Redump and chdman do. Filename structure and the
+fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not supported.
 
 ### Sega Dreamcast disc image in CHD format
 
@@ -41,10 +42,10 @@ GD-ROM images, and are not supported.
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-dreamcast-chd`
 
-Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000), starting with a
-bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as created by `chdman createcd` from a GDI
-or Redump CUE image. Filename structure and the fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not
-supported.
+Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
+starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as
+created by `chdman createcd` from a GDI or Redump CUE image. Filename structure and the fields in the system ID are
+parsed. MIL-CD images are not GD-ROM images, and are not supported.
 
 ### Sega Dreamcast MIL-CD disc image in BIN/CUE format
 
@@ -54,9 +55,9 @@ supported.
 - **File Extensions**: `.cue`
 - **Format ID**: `media-mil-cd-cue`
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
-with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
-last track are parsed.
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
+data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
+and any readable ISO 9660 filesystem in the last track are parsed.
 
 ### Sega Dreamcast MIL-CD disc image in CloneCD format
 
@@ -66,9 +67,9 @@ last track are parsed.
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-mil-cd-ccd`
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
-with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
-last track are parsed.
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
+data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
+and any readable ISO 9660 filesystem in the last track are parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -80,11 +81,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **File Extensions**: `.mds`
 - **Format ID**: `media-mil-cd-mds`
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a data track starting
-with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID, and any readable ISO 9660 filesystem in the
-last track are parsed.
+Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
+data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
+and any readable ISO 9660 filesystem in the last track are parsed.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
@@ -94,7 +96,8 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
 
-Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD BIN/CUE images.
+Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
+BIN/CUE images.
 
 ### Sega Dreamcast MIL-CD disc image in ISO format
 
@@ -104,8 +107,8 @@ Detection requires a CD-style CHD (`chdman createcd`) matching the same track la
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`
 
-Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the
-system ID, and any readable ISO 9660 filesystem are parsed.
+Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename
+structure, the fields in the system ID, and any readable ISO 9660 filesystem are parsed.
 
 ## `sega_mcd` plugin
 
@@ -117,8 +120,9 @@ system ID, and any readable ISO 9660 filesystem are parsed.
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-mega-cd-cue`
 
-Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
-not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
+`SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
+structure, is parsed.
 
 ### Sega CD / Mega CD disc images in CloneCD format
 
@@ -128,8 +132,9 @@ not bootable and are not detected. Filename structure, as well as basic system I
 - **File Extensions**: `.ccd`
 - **Format ID**: `sega-mega-cd-ccd`
 
-Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
-not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
+`SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
+structure, is parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -141,10 +146,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **File Extensions**: `.mds`
 - **Format ID**: `sega-mega-cd-mds`
 
-Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
-not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
+`SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
+structure, is parsed.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### Sega CD / Mega CD disc images in CHD format
 
@@ -154,8 +161,9 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
 
-Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with `SEGADATADISC`, are
-not bootable and are not detected. Filename structure, as well as basic system ID and disc ID structure, is parsed.
+Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
+`SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
+structure, is parsed.
 
 ### Sega CD / Mega CD disc images in ISO format
 
@@ -165,9 +173,10 @@ not bootable and are not detected. Filename structure, as well as basic system I
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-mega-cd-iso`
 
-The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 1 data
-track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed. A majority
-of commercial Sega CD / Mega CD game discs utilized additional tracks, and this format cannot represent those discs accurately.
+The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
+1 data track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed.
+A majority of commercial Sega CD / Mega CD game discs utilized additional tracks, and this format cannot represent those
+discs accurately.
 
 ## `sega_md` plugin
 
@@ -179,10 +188,11 @@ of commercial Sega CD / Mega CD game discs utilized additional tracks, and this 
 - **File Extensions**: `.32x`
 - **Format ID**: `sega-32x`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at
+least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ### Sega CD / Mega CD boot firmware image
 
@@ -192,10 +202,11 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-mcd-boot`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 128 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be
+exactly 128 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ### Sega Genesis / Mega Drive cartridge dump
 
@@ -205,10 +216,11 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
 - **Format ID**: `sega-mega-drive`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at
+least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ### Sega Pico cartridge dump
 
@@ -218,8 +230,9 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
 - **Format ID**: `sega-pico`
 
-Sega Pico ROMs use the same internal header as Genesis / Mega Drive ROMs, and are matched only when the system type field in the header
-identifies a Pico ROM. ROMs must be at least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
+Sega Pico ROMs use the same internal header as Genesis / Mega Drive ROMs, and are matched only when the system type
+field in the header identifies a Pico ROM. ROMs must be at least 1 kiB in size. Filename structure and most header
+fields that look correct are parsed.
 
 ### Sega Tera Drive cartridge dump, 68k side
 
@@ -229,10 +242,11 @@ identifies a Pico ROM. ROMs must be at least 1 kiB in size. Filename structure a
 - **File Extensions**: `.68k`
 - **Format ID**: `sega-tera-drive-m68k`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at
+least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ### Sega Tera Drive cartridge dump, x86 side
 
@@ -242,10 +256,11 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-tera-drive-x86`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at least 1 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be at
+least 1 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ### Sega TMSS boot firmware image
 
@@ -255,10 +270,11 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.bin`
 - **Format ID**: `sega-tmss`
 
-Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent identification.
+Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
+identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be exactly 2 kiB in
-size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be
+exactly 2 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ## `sega_saturn` plugin
 
@@ -270,8 +286,8 @@ size. Filename structure and most header fields that look correct are parsed.
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-saturn-cue`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
-`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
+starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
 ### Sega Saturn disc image in CloneCD format
 
@@ -281,8 +297,8 @@ Disc structure detection requires that track 1 is a Mode 1 data track starting w
 - **File Extensions**: `.ccd`
 - **Format ID**: `sega-saturn-ccd`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
-`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
+starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -294,10 +310,11 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **File Extensions**: `.mds`
 - **Format ID**: `sega-saturn-mds`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
-`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
+starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
-The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data file are supported.
+The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
+file are supported.
 
 ### Sega Saturn disc image in CHD format
 
@@ -307,8 +324,8 @@ The MDF file is the one named in the MDS file. Only MDS version 1 files whose tr
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-saturn-chd`
 
-Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID starting with
-`SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
+starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
 ### Sega Saturn disc image in ISO format
 
@@ -318,10 +335,10 @@ Disc structure detection requires that track 1 is a Mode 1 data track starting w
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-saturn-iso`
 
-The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode 1 data
-track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`. The same fields as for
-BIN/CUE images are parsed. A majority of commercial Sega Saturn game discs utilized multiple tracks, and this format cannot
-represent those discs accurately.
+The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
+1 data track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`.
+The same fields as for BIN/CUE images are parsed. A majority of commercial Sega Saturn game discs utilized multiple
+tracks, and this format cannot represent those discs accurately.
 
 ## `sega_sg1k` plugin
 
@@ -333,8 +350,9 @@ represent those discs accurately.
 - **File Extensions**: `.sg`, `.sgd`, `.bin`
 - **Format ID**: `sega-sg-1000`
 
-Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it does not show any
-traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in size. Only filename structure is parsed.
+Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that
+it does not show any traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in size. Only filename
+structure is parsed.
 
 ## `sega_sms` plugin
 
@@ -346,8 +364,9 @@ traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in s
 - **File Extensions**: `.gg`, `.rom`, `.bin`
 - **Format ID**: `sega-game-gear`
 
-Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers are also supported. ROMs
-must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed.
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers
+are also supported. ROMs must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header
+fields are parsed.
 
 ### Sega Master System / Mark III raw cartridge dump with internal header
 
@@ -357,10 +376,11 @@ must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly va
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
 - **Format ID**: `sega-master-system-modern`
 
-Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers are also supported. ROMs
-must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header fields are parsed. This format almost exclusively
-covers ‘export’ games. Japanese Master System and Mark III games almost exclusively lacked the internal header, and are instead covered
-by the `sega-master-system-legacy` format. Many commercial releases have bad data in multiple header fields.
+Internal header detection requires the header area to start with `TMR SEGA`. Supplementary SDSC and Codemasters headers
+are also supported. ROMs must be between 8 kiB and 8 MiB in size. Filename structure and all seemingly valid header
+fields are parsed. This format almost exclusively covers ‘export’ games. Japanese Master System and Mark III games
+almost exclusively lacked the internal header, and are instead covered by the `sega-master-system-legacy` format. Many
+commercial releases have bad data in multiple header fields.
 
 ### Sega Master System / Mark III raw cartridge dump without internal header
 
@@ -370,6 +390,7 @@ by the `sega-master-system-legacy` format. Many commercial releases have bad dat
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
 - **Format ID**: `sega-master-system-legacy`
 
-Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that it shows traits
-common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is parsed. This format covers both Japanese
-Master System / Mark III dumps that lack the internal header, and Master System BIOS images with embedded games.
+Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that
+it shows traits common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is
+parsed. This format covers both Japanese Master System / Mark III dumps that lack the internal header, and Master System
+BIOS images with embedded games.
