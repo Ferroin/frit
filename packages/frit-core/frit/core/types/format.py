@@ -727,6 +727,10 @@ class _RegistryBase(Generic[T, M]):
     def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
         '''Remove every registration made by `owner`, in the reverse of the order they were made.
 
+           Registrations of compound formats are removed before all others,
+           as their members cannot be removed while they are active, even
+           when the compound formats were registered before their members.
+
            Returns the IDs of the formats whose registrations were removed,
            in the order they were removed. If any of them cannot be removed,
            the others are still removed, and the first FormatConflict
@@ -734,11 +738,9 @@ class _RegistryBase(Generic[T, M]):
         with self._lock:
             removed = []
             error: FormatConflict | None = None
+            regs = [reg for reg in reversed(self._registrations) if any(x is owner for x in reg.owners)]
 
-            for reg in reversed(self._registrations[:]):
-                if not any(x is owner for x in reg.owners):
-                    continue
-
+            for reg in sorted(regs, key=lambda x: not isinstance(x.fmt, CompoundFormat)):
                 try:
                     self._unregister(reg, owner)
                 except FormatConflict as e:

@@ -882,6 +882,21 @@ def test_unregister_compound_member() -> None:
     assert registry.unregister_owner(owner) == ()
 
 
+def test_unregister_owner_compound_first() -> None:
+    '''unregister_owner() MUST remove compound formats before their members, even when they were registered first.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test', formats=(_FirstFormat, _SecondFormat),
+    )
+    owner = object()
+    registry.register(compound, owner=owner)
+    registry.register(_FirstFormat, owner=owner)
+    registry.register(_SecondFormat, owner=owner)
+
+    assert registry.unregister_owner(owner) == ('compound-test', 'compound-test-second', 'compound-test-first')
+    assert len(registry) == 0
+
+
 def test_unregister_owner_conflict() -> None:
     '''unregister_owner() MUST remove what it can, and then raise the first conflict.'''
     registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
