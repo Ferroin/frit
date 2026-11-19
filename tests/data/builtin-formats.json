@@ -1,468 +1,234 @@
 {
- "rom": {
-  "formats": [
-   "amstrad-cpc-dsk",
-   "amstrad-cpc-edsk",
-   "apple-ii-dos-order",
-   "apple-ii-prodos-order",
-   "apple-ii-nib",
-   "apple-ii-woz",
-   "arduboy-arduboy-fx-flashcart",
-   "arduboy-arduboy-hex",
-   "arduboy-arduboy-fx-hex",
-   "arduboy-arduboy-package",
-   "arduboy-arduboy-fx-package",
-   "atari-2600",
-   "atari-5200",
-   "atari-7800-a78",
-   "atari-7800-raw",
-   "atari-jaguar-j64",
-   "atari-jaguar-server",
-   "atari-jaguar-dri",
-   "atari-jaguar-cd-cue",
-   "atari-jaguar-cd-ccd",
-   "atari-jaguar-cd-mds",
-   "atari-jaguar-cd-chd",
-   "atari-lynx-lnx",
-   "atari-lynx-raw",
-   "nintendo-ds-decrypted",
-   "nintendo-dsi-decrypted",
-   "nintendo-dsi-digital-decrypted",
-   "nintendo-ds-decrypted-supercard",
-   "nintendo-dsi-decrypted-supercard",
-   "nintendo-dsi-digital-decrypted-supercard",
-   "nintendo-fds",
-   "nintendo-fds-qd",
-   "nintendo-fds-qd-tnes",
-   "nintendo-gameboy-cgb-unsupported",
-   "nintendo-gameboy-cgb-supported",
-   "nintendo-gameboy-color",
-   "nintendo-gamecube-iso",
-   "nintendo-gamecube-rvz",
-   "nintendo-gamecube-gcz",
-   "nintendo-gamecube-wia",
-   "nintendo-gamecube-ciso",
-   "nintendo-gameboy-advance",
-   "nintendo-64-native",
-   "nintendo-64-little-endian",
-   "nintendo-64-byte-swapped",
-   "nintendo-64-64dd",
-   "nintendo-entertainment-system-ines",
-   "nintendo-entertainment-system-nes2.0",
-   "nintendo-entertainment-system-tnes",
-   "nintendo-entertainment-system-unif",
-   "nintendo-entertainment-system-raw",
-   "nintendo-pokemon-mini",
-   "super-nintendo-entertainment-system-swc",
-   "super-nintendo-entertainment-system-raw",
-   "nintendo-satellaview-swc",
-   "nintendo-satellaview-raw",
-   "nintendo-virtual-boy",
-   "nintendo-wii-iso",
-   "nintendo-wii-rvz",
-   "nintendo-wii-gcz",
-   "nintendo-wii-wia",
-   "nintendo-wii-ciso",
-   "nintendo-wii-wbfs",
-   "nintendo-wii-nfs",
-   "nintendo-wii-wad",
-   "bandai-sufami-turbo-copier",
-   "bandai-sufami-turbo-raw",
-   "bandai-wonderswan",
-   "bandai-wonderswan-color",
-   "coleco-colecovision",
-   "elektor-tv-games-computer",
-   "emerson-arcadia2001",
-   "fairchild-channel-f-raw",
-   "fairchild-channel-f-chf",
-   "unknown-cue",
-   "unknown-ccd",
-   "unknown-mds",
-   "unknown-chd",
-   "unknown-iso9660",
-   "unknown-udf",
-   "fujitsu-fm-towns-d88",
-   "fujitsu-fm-towns-hdm",
-   "gce-vectrex",
-   "interton-vc4000",
-   "magnavox-odyssey2",
-   "mattel-intellivision-intellicart",
-   "mattel-intellivision-cuttle-cart-3",
-   "mattel-intellivision-raw",
-   "arcade",
-   "media-bd-video-cue",
-   "media-bd-video-chd",
-   "media-bd-video-chd-cd",
-   "media-bd-video-iso",
-   "media-audio-cd-cue",
-   "media-audio-cd-ccd",
-   "media-audio-cd-mds",
-   "media-audio-cd-chd",
-   "media-cdg-cue",
-   "media-cdg-ccd",
-   "media-cdg-mds",
-   "media-cdg-chd",
-   "media-cdeg-cue",
-   "media-cdeg-ccd",
-   "media-cdeg-mds",
-   "media-cdeg-chd",
-   "media-vcd-cue",
-   "media-vcd-ccd",
-   "media-vcd-mds",
-   "media-vcd-chd",
-   "media-svcd-cue",
-   "media-svcd-ccd",
-   "media-svcd-mds",
-   "media-svcd-chd",
-   "media-pcd-cue",
-   "media-pcd-ccd",
-   "media-pcd-mds",
-   "media-pcd-chd",
-   "media-enhanced-cd-cue",
-   "media-enhanced-cd-ccd",
-   "media-enhanced-cd-mds",
-   "media-enhanced-cd-chd",
-   "media-dvd-video-cue",
-   "media-dvd-video-chd",
-   "media-dvd-video-chd-cd",
-   "media-dvd-video-iso",
-   "media-dvd-video-mds",
-   "media-sacd-cue",
-   "media-sacd-chd",
-   "media-sacd-chd-cd",
-   "media-sacd-iso",
-   "sony-playstation-1-cue",
-   "sony-playstation-1-ccd",
-   "sony-playstation-1-mds",
-   "sony-playstation-1-chd",
-   "sony-playstation-1-iso",
-   "sony-playstation-1-pbp",
-   "sony-playstation-2-cue",
-   "sony-playstation-2-ccd",
-   "sony-playstation-2-mds",
-   "sony-playstation-2-chd",
-   "sony-playstation-2-chd-cd",
-   "sony-playstation-2-iso",
-   "sony-playstation-portable-iso",
-   "sony-playstation-portable-chd",
-   "sony-playstation-portable-chd-cd",
-   "sony-playstation-portable-cso",
-   "sony-playstation-portable-pbp",
-   "sony-playstation-portable-npdrm",
-   "sony-playstation-portable-eboot-pbp",
-   "media-umd-video-cue",
-   "media-umd-video-chd",
-   "media-umd-video-chd-cd",
-   "media-umd-video-iso",
-   "microsoft-msx-cartridge",
-   "microsoft-msx-cas",
-   "microsoft-msx-disk",
-   "microsoft-msx-hdd",
-   "nec-pc-88-d88",
-   "nec-pc-engine-copier",
-   "nec-pc-engine-raw",
-   "nec-supergrafx-copier",
-   "nec-supergrafx-raw",
-   "nec-pc-engine-cd-cue",
-   "nec-pc-engine-cd-ccd",
-   "nec-pc-engine-cd-mds",
-   "nec-pc-engine-cd-chd",
-   "nec-pc-fx-cue",
-   "nec-pc-fx-ccd",
-   "nec-pc-fx-mds",
-   "nec-pc-fx-chd",
-   "pico8-pico8-p8",
-   "pico8-pico8-png",
-   "pico8-pico8-rom",
-   "sega-dreamcast-gdi",
-   "sega-dreamcast-cue",
-   "sega-dreamcast-chd",
-   "media-mil-cd-cue",
-   "media-mil-cd-ccd",
-   "media-mil-cd-mds",
-   "media-mil-cd-chd",
-   "media-mil-cd-iso",
-   "sega-tmss",
-   "sega-mcd-boot",
-   "sega-mega-drive",
-   "sega-pico",
-   "sega-32x",
-   "sega-tera-drive-m68k",
-   "sega-tera-drive-x86",
-   "sega-mega-cd-cue",
-   "sega-mega-cd-ccd",
-   "sega-mega-cd-mds",
-   "sega-mega-cd-chd",
-   "sega-mega-cd-iso",
-   "sega-saturn-cue",
-   "sega-saturn-ccd",
-   "sega-saturn-mds",
-   "sega-saturn-chd",
-   "sega-saturn-iso",
-   "sega-sg-1000",
-   "sega-master-system-modern",
-   "sega-master-system-legacy",
-   "sega-game-gear",
-   "snk-neo-geo-cd-cue",
-   "snk-neo-geo-cd-ccd",
-   "snk-neo-geo-cd-mds",
-   "snk-neo-geo-cd-chd",
-   "snk-neo-geo-aes-neosd",
-   "snk-neo-geo-pocket",
-   "snk-neo-geo-pocket-color",
-   "3do-3do-cue",
-   "3do-3do-ccd",
-   "3do-3do-mds",
-   "3do-3do-chd",
-   "3do-3do-iso",
-   "tic80-tic80",
-   "uzebox-uzebox",
-   "wasm4-wasm4",
-   "watara-supervision",
-   "welback-megaduck"
+ "container": {
+  "aliases": [
+   [
+    "7-zip-libarchive",
+    "7z-libarchive"
+   ],
+   [
+    "7-zip-py7zr",
+    "7z-py7zr"
+   ],
+   [
+    "7zip-libarchive",
+    "7z-libarchive"
+   ],
+   [
+    "7zip-py7zr",
+    "7z-py7zr"
+   ],
+   [
+    "bz2",
+    "bzip2"
+   ],
+   [
+    "gz",
+    "gzip"
+   ],
+   [
+    "lzma",
+    "xz"
+   ],
+   [
+    "lzma2",
+    "xz"
+   ],
+   [
+    "zst",
+    "zstd"
+   ],
+   [
+    "zstandard",
+    "zstd"
+   ]
   ],
-  "compound": {
-   "arduboy-arduboy": [
-    "arduboy-arduboy-hex",
-    "arduboy-arduboy-package"
+  "compound": {},
+  "detection_order": [
+   "rar",
+   "7z-libarchive",
+   "bzip2",
+   "gzip",
+   "rar-libarchive",
+   "7z-py7zr",
+   "xz",
+   "zip",
+   "zstd"
+  ],
+  "extensions": {
+   ".7z": [
+    "7z-py7zr",
+    "7z-libarchive"
    ],
-   "arduboy-arduboy-fx": [
-    "arduboy-arduboy-fx-hex",
-    "arduboy-arduboy-fx-package",
-    "arduboy-arduboy-fx-flashcart"
+   ".bz2": [
+    "bzip2"
    ],
-   "atari-7800": [
-    "atari-7800-a78",
-    "atari-7800-raw"
+   ".gz": [
+    "gzip"
    ],
-   "atari-jaguar": [
-    "atari-jaguar-j64",
-    "atari-jaguar-server",
-    "atari-jaguar-dri"
+   ".lzma": [
+    "xz"
    ],
-   "atari-jaguar-cd": [
-    "atari-jaguar-cd-cue",
-    "atari-jaguar-cd-ccd",
-    "atari-jaguar-cd-mds",
-    "atari-jaguar-cd-chd"
+   ".rar": [
+    "rar",
+    "rar-libarchive"
    ],
-   "atari-lynx": [
-    "atari-lynx-lnx",
-    "atari-lynx-raw"
+   ".xz": [
+    "xz"
    ],
-   "nintendo-gameboy": [
-    "nintendo-gameboy-cgb-supported",
-    "nintendo-gameboy-cgb-unsupported"
+   ".zip": [
+    "zip"
    ],
-   "nintendo-gamecube": [
-    "nintendo-gamecube-iso",
-    "nintendo-gamecube-rvz",
-    "nintendo-gamecube-gcz",
-    "nintendo-gamecube-wia",
-    "nintendo-gamecube-ciso"
+   ".zst": [
+    "zstd"
    ],
-   "nintendo-64": [
-    "nintendo-64-native",
-    "nintendo-64-byte-swapped",
-    "nintendo-64-little-endian"
-   ],
-   "nintendo-entertainment-system": [
-    "nintendo-entertainment-system-nes2.0",
-    "nintendo-entertainment-system-ines",
-    "nintendo-entertainment-system-tnes",
-    "nintendo-entertainment-system-unif",
-    "nintendo-entertainment-system-raw"
-   ],
-   "super-nintendo-entertainment-system": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw"
-   ],
-   "nintendo-satellaview": [
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw"
-   ],
-   "nintendo-wii": [
-    "nintendo-wii-iso",
-    "nintendo-wii-rvz",
-    "nintendo-wii-gcz",
-    "nintendo-wii-wia",
-    "nintendo-wii-ciso",
-    "nintendo-wii-wbfs",
-    "nintendo-wii-nfs"
-   ],
-   "bandai-sufami-turbo": [
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   "fairchild-channel-f": [
-    "fairchild-channel-f-chf",
-    "fairchild-channel-f-raw"
-   ],
-   "media-bd-video": [
-    "media-bd-video-cue",
-    "media-bd-video-chd",
-    "media-bd-video-chd-cd",
-    "media-bd-video-iso"
-   ],
-   "media-audio-cd": [
-    "media-audio-cd-cue",
-    "media-audio-cd-ccd",
-    "media-audio-cd-mds",
-    "media-audio-cd-chd"
-   ],
-   "media-cdg": [
-    "media-cdg-cue",
-    "media-cdg-ccd",
-    "media-cdg-mds",
-    "media-cdg-chd"
-   ],
-   "media-cdeg": [
-    "media-cdeg-cue",
-    "media-cdeg-ccd",
-    "media-cdeg-mds",
-    "media-cdeg-chd"
-   ],
-   "media-vcd": [
-    "media-vcd-cue",
-    "media-vcd-ccd",
-    "media-vcd-mds",
-    "media-vcd-chd"
-   ],
-   "media-svcd": [
-    "media-svcd-cue",
-    "media-svcd-ccd",
-    "media-svcd-mds",
-    "media-svcd-chd"
-   ],
-   "media-pcd": [
-    "media-pcd-cue",
-    "media-pcd-ccd",
-    "media-pcd-mds",
-    "media-pcd-chd"
-   ],
-   "media-enhanced-cd": [
-    "media-enhanced-cd-cue",
-    "media-enhanced-cd-ccd",
-    "media-enhanced-cd-mds",
-    "media-enhanced-cd-chd"
-   ],
-   "media-dvd-video": [
-    "media-dvd-video-cue",
-    "media-dvd-video-chd",
-    "media-dvd-video-chd-cd",
-    "media-dvd-video-iso",
-    "media-dvd-video-mds"
-   ],
-   "media-sacd": [
-    "media-sacd-cue",
-    "media-sacd-chd",
-    "media-sacd-chd-cd",
-    "media-sacd-iso"
-   ],
-   "sony-playstation-1": [
-    "sony-playstation-1-cue",
-    "sony-playstation-1-ccd",
-    "sony-playstation-1-mds",
-    "sony-playstation-1-chd",
-    "sony-playstation-1-iso",
-    "sony-playstation-1-pbp"
-   ],
-   "sony-playstation-2": [
-    "sony-playstation-2-cue",
-    "sony-playstation-2-ccd",
-    "sony-playstation-2-mds",
-    "sony-playstation-2-chd",
-    "sony-playstation-2-chd-cd",
-    "sony-playstation-2-iso"
-   ],
-   "sony-playstation-portable": [
-    "sony-playstation-portable-chd",
-    "sony-playstation-portable-chd-cd",
-    "sony-playstation-portable-iso",
-    "sony-playstation-portable-cso",
-    "sony-playstation-portable-pbp",
-    "sony-playstation-portable-npdrm",
-    "sony-playstation-portable-eboot-pbp"
-   ],
-   "media-umd-video": [
-    "media-umd-video-cue",
-    "media-umd-video-chd",
-    "media-umd-video-chd-cd",
-    "media-umd-video-iso"
-   ],
-   "nec-pc-engine": [
-    "nec-pc-engine-copier",
-    "nec-pc-engine-raw"
-   ],
-   "nec-supergrafx": [
-    "nec-supergrafx-copier",
-    "nec-supergrafx-raw"
-   ],
-   "nec-pc-engine-cd": [
-    "nec-pc-engine-cd-cue",
-    "nec-pc-engine-cd-ccd",
-    "nec-pc-engine-cd-mds",
-    "nec-pc-engine-cd-chd"
-   ],
-   "nec-pc-fx": [
-    "nec-pc-fx-cue",
-    "nec-pc-fx-ccd",
-    "nec-pc-fx-mds",
-    "nec-pc-fx-chd"
-   ],
-   "pico8-pico8": [
-    "pico8-pico8-p8",
-    "pico8-pico8-png",
-    "pico8-pico8-rom"
-   ],
-   "sega-dreamcast": [
-    "sega-dreamcast-gdi",
-    "sega-dreamcast-cue",
-    "sega-dreamcast-chd"
-   ],
-   "media-mil-cd": [
-    "media-mil-cd-cue",
-    "media-mil-cd-ccd",
-    "media-mil-cd-mds",
-    "media-mil-cd-chd",
-    "media-mil-cd-iso"
-   ],
-   "sega-tera-drive": [
-    "sega-tera-drive-m68k",
-    "sega-tera-drive-x86"
-   ],
-   "sega-mega-cd": [
-    "sega-mega-cd-cue",
-    "sega-mega-cd-ccd",
-    "sega-mega-cd-mds",
-    "sega-mega-cd-chd",
-    "sega-mega-cd-iso"
-   ],
-   "sega-saturn": [
-    "sega-saturn-cue",
-    "sega-saturn-ccd",
-    "sega-saturn-mds",
-    "sega-saturn-chd",
-    "sega-saturn-iso"
-   ],
-   "sega-master-system": [
-    "sega-master-system-modern",
-    "sega-master-system-legacy"
-   ],
-   "snk-neo-geo-cd": [
-    "snk-neo-geo-cd-cue",
-    "snk-neo-geo-cd-ccd",
-    "snk-neo-geo-cd-mds",
-    "snk-neo-geo-cd-chd"
-   ],
-   "3do-3do": [
-    "3do-3do-cue",
-    "3do-3do-ccd",
-    "3do-3do-chd",
-    "3do-3do-iso",
-    "3do-3do-mds"
+   ".zstd": [
+    "zstd"
    ]
   },
+  "formats": [
+   "bzip2",
+   "gzip",
+   "rar",
+   "rar-libarchive",
+   "7z-py7zr",
+   "7z-libarchive",
+   "xz",
+   "zip",
+   "zstd"
+  ]
+ },
+ "dat": {
+  "aliases": [
+   [
+    "clrmamepro",
+    "clrmamepro-txt"
+   ],
+   [
+    "logiqx",
+    "logiqx-xml"
+   ]
+  ],
+  "compound": {},
+  "detection_order": [
+   "frit-dat-cache-v0",
+   "clrmamepro-txt",
+   "logiqx-xml",
+   "frit-ra-json",
+   "libretro-rdb"
+  ],
+  "extensions": {
+   ".dat": [
+    "clrmamepro-txt",
+    "logiqx-xml"
+   ],
+   ".json": [
+    "frit-dat-cache-v0",
+    "frit-ra-json"
+   ],
+   ".rdb": [
+    "libretro-rdb"
+   ],
+   ".txt": [
+    "clrmamepro-txt"
+   ],
+   ".xml": [
+    "logiqx-xml"
+   ]
+  },
+  "formats": [
+   "frit-dat-cache-v0",
+   "clrmamepro-txt",
+   "logiqx-xml",
+   "frit-ra-json",
+   "libretro-rdb"
+  ]
+ },
+ "naming": {
+  "formats": [
+   "redump",
+   "no-intro",
+   "tosec"
+  ],
+  "priorities": {
+   "no-intro": 50,
+   "redump": 20,
+   "tosec": 50
+  }
+ },
+ "patch": {
+  "aliases": [
+   [
+    "ninja2",
+    "rup"
+   ],
+   [
+    "xdelta",
+    "xdelta1"
+   ],
+   [
+    "xdelta3",
+    "vcdiff"
+   ]
+  ],
+  "compound": {},
+  "detection_order": [
+   "bps",
+   "bsdiff",
+   "ips",
+   "ppf",
+   "rup",
+   "ups",
+   "vcdiff",
+   "xdelta1"
+  ],
+  "extensions": {
+   ".bdf": [
+    "bsdiff"
+   ],
+   ".bps": [
+    "bps"
+   ],
+   ".bsdiff": [
+    "bsdiff"
+   ],
+   ".ips": [
+    "ips"
+   ],
+   ".ppf": [
+    "ppf"
+   ],
+   ".rup": [
+    "rup"
+   ],
+   ".ups": [
+    "ups"
+   ],
+   ".vcd": [
+    "vcdiff"
+   ],
+   ".vcdiff": [
+    "vcdiff"
+   ],
+   ".xdelta": [
+    "vcdiff",
+    "xdelta1"
+   ],
+   ".xdelta3": [
+    "vcdiff"
+   ]
+  },
+  "formats": [
+   "bps",
+   "bsdiff",
+   "ips",
+   "ppf",
+   "rup",
+   "ups",
+   "vcdiff",
+   "xdelta1"
+  ]
+ },
+ "rom": {
   "aliases": [
    [
     "32x",
@@ -2117,6 +1883,248 @@
     "nintendo-64-native"
    ]
   ],
+  "compound": {
+   "3do-3do": [
+    "3do-3do-cue",
+    "3do-3do-ccd",
+    "3do-3do-chd",
+    "3do-3do-iso",
+    "3do-3do-mds"
+   ],
+   "arduboy-arduboy": [
+    "arduboy-arduboy-hex",
+    "arduboy-arduboy-package"
+   ],
+   "arduboy-arduboy-fx": [
+    "arduboy-arduboy-fx-hex",
+    "arduboy-arduboy-fx-package",
+    "arduboy-arduboy-fx-flashcart"
+   ],
+   "atari-7800": [
+    "atari-7800-a78",
+    "atari-7800-raw"
+   ],
+   "atari-jaguar": [
+    "atari-jaguar-j64",
+    "atari-jaguar-server",
+    "atari-jaguar-dri"
+   ],
+   "atari-jaguar-cd": [
+    "atari-jaguar-cd-cue",
+    "atari-jaguar-cd-ccd",
+    "atari-jaguar-cd-mds",
+    "atari-jaguar-cd-chd"
+   ],
+   "atari-lynx": [
+    "atari-lynx-lnx",
+    "atari-lynx-raw"
+   ],
+   "bandai-sufami-turbo": [
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
+   ],
+   "fairchild-channel-f": [
+    "fairchild-channel-f-chf",
+    "fairchild-channel-f-raw"
+   ],
+   "media-audio-cd": [
+    "media-audio-cd-cue",
+    "media-audio-cd-ccd",
+    "media-audio-cd-mds",
+    "media-audio-cd-chd"
+   ],
+   "media-bd-video": [
+    "media-bd-video-cue",
+    "media-bd-video-chd",
+    "media-bd-video-chd-cd",
+    "media-bd-video-iso"
+   ],
+   "media-cdeg": [
+    "media-cdeg-cue",
+    "media-cdeg-ccd",
+    "media-cdeg-mds",
+    "media-cdeg-chd"
+   ],
+   "media-cdg": [
+    "media-cdg-cue",
+    "media-cdg-ccd",
+    "media-cdg-mds",
+    "media-cdg-chd"
+   ],
+   "media-dvd-video": [
+    "media-dvd-video-cue",
+    "media-dvd-video-chd",
+    "media-dvd-video-chd-cd",
+    "media-dvd-video-iso",
+    "media-dvd-video-mds"
+   ],
+   "media-enhanced-cd": [
+    "media-enhanced-cd-cue",
+    "media-enhanced-cd-ccd",
+    "media-enhanced-cd-mds",
+    "media-enhanced-cd-chd"
+   ],
+   "media-mil-cd": [
+    "media-mil-cd-cue",
+    "media-mil-cd-ccd",
+    "media-mil-cd-mds",
+    "media-mil-cd-chd",
+    "media-mil-cd-iso"
+   ],
+   "media-pcd": [
+    "media-pcd-cue",
+    "media-pcd-ccd",
+    "media-pcd-mds",
+    "media-pcd-chd"
+   ],
+   "media-sacd": [
+    "media-sacd-cue",
+    "media-sacd-chd",
+    "media-sacd-chd-cd",
+    "media-sacd-iso"
+   ],
+   "media-svcd": [
+    "media-svcd-cue",
+    "media-svcd-ccd",
+    "media-svcd-mds",
+    "media-svcd-chd"
+   ],
+   "media-umd-video": [
+    "media-umd-video-cue",
+    "media-umd-video-chd",
+    "media-umd-video-chd-cd",
+    "media-umd-video-iso"
+   ],
+   "media-vcd": [
+    "media-vcd-cue",
+    "media-vcd-ccd",
+    "media-vcd-mds",
+    "media-vcd-chd"
+   ],
+   "nec-pc-engine": [
+    "nec-pc-engine-copier",
+    "nec-pc-engine-raw"
+   ],
+   "nec-pc-engine-cd": [
+    "nec-pc-engine-cd-cue",
+    "nec-pc-engine-cd-ccd",
+    "nec-pc-engine-cd-mds",
+    "nec-pc-engine-cd-chd"
+   ],
+   "nec-pc-fx": [
+    "nec-pc-fx-cue",
+    "nec-pc-fx-ccd",
+    "nec-pc-fx-mds",
+    "nec-pc-fx-chd"
+   ],
+   "nec-supergrafx": [
+    "nec-supergrafx-copier",
+    "nec-supergrafx-raw"
+   ],
+   "nintendo-64": [
+    "nintendo-64-native",
+    "nintendo-64-byte-swapped",
+    "nintendo-64-little-endian"
+   ],
+   "nintendo-entertainment-system": [
+    "nintendo-entertainment-system-nes2.0",
+    "nintendo-entertainment-system-ines",
+    "nintendo-entertainment-system-tnes",
+    "nintendo-entertainment-system-unif",
+    "nintendo-entertainment-system-raw"
+   ],
+   "nintendo-gameboy": [
+    "nintendo-gameboy-cgb-supported",
+    "nintendo-gameboy-cgb-unsupported"
+   ],
+   "nintendo-gamecube": [
+    "nintendo-gamecube-iso",
+    "nintendo-gamecube-rvz",
+    "nintendo-gamecube-gcz",
+    "nintendo-gamecube-wia",
+    "nintendo-gamecube-ciso"
+   ],
+   "nintendo-satellaview": [
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw"
+   ],
+   "nintendo-wii": [
+    "nintendo-wii-iso",
+    "nintendo-wii-rvz",
+    "nintendo-wii-gcz",
+    "nintendo-wii-wia",
+    "nintendo-wii-ciso",
+    "nintendo-wii-wbfs",
+    "nintendo-wii-nfs"
+   ],
+   "pico8-pico8": [
+    "pico8-pico8-p8",
+    "pico8-pico8-png",
+    "pico8-pico8-rom"
+   ],
+   "sega-dreamcast": [
+    "sega-dreamcast-gdi",
+    "sega-dreamcast-cue",
+    "sega-dreamcast-chd"
+   ],
+   "sega-master-system": [
+    "sega-master-system-modern",
+    "sega-master-system-legacy"
+   ],
+   "sega-mega-cd": [
+    "sega-mega-cd-cue",
+    "sega-mega-cd-ccd",
+    "sega-mega-cd-mds",
+    "sega-mega-cd-chd",
+    "sega-mega-cd-iso"
+   ],
+   "sega-saturn": [
+    "sega-saturn-cue",
+    "sega-saturn-ccd",
+    "sega-saturn-mds",
+    "sega-saturn-chd",
+    "sega-saturn-iso"
+   ],
+   "sega-tera-drive": [
+    "sega-tera-drive-m68k",
+    "sega-tera-drive-x86"
+   ],
+   "snk-neo-geo-cd": [
+    "snk-neo-geo-cd-cue",
+    "snk-neo-geo-cd-ccd",
+    "snk-neo-geo-cd-mds",
+    "snk-neo-geo-cd-chd"
+   ],
+   "sony-playstation-1": [
+    "sony-playstation-1-cue",
+    "sony-playstation-1-ccd",
+    "sony-playstation-1-mds",
+    "sony-playstation-1-chd",
+    "sony-playstation-1-iso",
+    "sony-playstation-1-pbp"
+   ],
+   "sony-playstation-2": [
+    "sony-playstation-2-cue",
+    "sony-playstation-2-ccd",
+    "sony-playstation-2-mds",
+    "sony-playstation-2-chd",
+    "sony-playstation-2-chd-cd",
+    "sony-playstation-2-iso"
+   ],
+   "sony-playstation-portable": [
+    "sony-playstation-portable-chd",
+    "sony-playstation-portable-chd-cd",
+    "sony-playstation-portable-iso",
+    "sony-playstation-portable-cso",
+    "sony-playstation-portable-pbp",
+    "sony-playstation-portable-npdrm",
+    "sony-playstation-portable-eboot-pbp"
+   ],
+   "super-nintendo-entertainment-system": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw"
+   ]
+  },
   "detection_order": [
    "atari-jaguar-cd-cue",
    "atari-jaguar-cd-ccd",
@@ -2339,25 +2347,42 @@
    "media-umd-video-iso"
   ],
   "extensions": {
-   ".dsk": [
-    "amstrad-cpc-dsk",
-    "amstrad-cpc-edsk",
-    "apple-ii-dos-order",
-    "apple-ii-prodos-order",
-    "microsoft-msx-disk",
-    "microsoft-msx-hdd"
+   ".32x": [
+    "sega-32x"
    ],
-   ".do": [
-    "apple-ii-dos-order"
+   ".360": [
+    "microsoft-msx-disk"
    ],
-   ".po": [
-    "apple-ii-prodos-order"
+   ".68k": [
+    "sega-mega-drive",
+    "sega-pico",
+    "sega-tera-drive-m68k"
    ],
-   ".nib": [
-    "apple-ii-nib"
+   ".720": [
+    "microsoft-msx-disk"
    ],
-   ".woz": [
-    "apple-ii-woz"
+   ".7z": [
+    "arcade"
+   ],
+   ".a26": [
+    "atari-2600"
+   ],
+   ".a52": [
+    "atari-5200"
+   ],
+   ".a78": [
+    "atari-7800-a78",
+    "atari-7800-raw"
+   ],
+   ".abs": [
+    "atari-jaguar-dri"
+   ],
+   ".agb": [
+    "nintendo-gameboy-advance"
+   ],
+   ".arduboy": [
+    "arduboy-arduboy-package",
+    "arduboy-arduboy-fx-package"
    ],
    ".bin": [
     "arduboy-arduboy-fx-flashcart",
@@ -2379,58 +2404,19 @@
     "sega-game-gear",
     "welback-megaduck"
    ],
-   ".hex": [
-    "arduboy-arduboy-hex",
-    "arduboy-arduboy-fx-hex"
+   ".bms": [
+    "sega-master-system-modern",
+    "sega-master-system-legacy"
    ],
-   ".arduboy": [
-    "arduboy-arduboy-package",
-    "arduboy-arduboy-fx-package"
+   ".bs": [
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw"
    ],
-   ".a26": [
-    "atari-2600"
+   ".cas": [
+    "microsoft-msx-cas"
    ],
-   ".a52": [
-    "atari-5200"
-   ],
-   ".a78": [
-    "atari-7800-a78",
-    "atari-7800-raw"
-   ],
-   ".j64": [
-    "atari-jaguar-j64"
-   ],
-   ".jag": [
-    "atari-jaguar-j64",
-    "atari-jaguar-server"
-   ],
-   ".abs": [
-    "atari-jaguar-dri"
-   ],
-   ".cue": [
-    "atari-jaguar-cd-cue",
-    "unknown-cue",
-    "media-bd-video-cue",
-    "media-audio-cd-cue",
-    "media-cdg-cue",
-    "media-cdeg-cue",
-    "media-vcd-cue",
-    "media-svcd-cue",
-    "media-pcd-cue",
-    "media-enhanced-cd-cue",
-    "media-dvd-video-cue",
-    "media-sacd-cue",
-    "sony-playstation-1-cue",
-    "sony-playstation-2-cue",
-    "media-umd-video-cue",
-    "nec-pc-engine-cd-cue",
-    "nec-pc-fx-cue",
-    "sega-dreamcast-cue",
-    "media-mil-cd-cue",
-    "sega-mega-cd-cue",
-    "sega-saturn-cue",
-    "snk-neo-geo-cd-cue",
-    "3do-3do-cue"
+   ".cb": [
+    "welback-megaduck"
    ],
    ".ccd": [
     "atari-jaguar-cd-ccd",
@@ -2451,27 +2437,6 @@
     "sega-saturn-ccd",
     "snk-neo-geo-cd-ccd",
     "3do-3do-ccd"
-   ],
-   ".mds": [
-    "atari-jaguar-cd-mds",
-    "unknown-mds",
-    "media-audio-cd-mds",
-    "media-cdg-mds",
-    "media-cdeg-mds",
-    "media-vcd-mds",
-    "media-svcd-mds",
-    "media-pcd-mds",
-    "media-enhanced-cd-mds",
-    "media-dvd-video-mds",
-    "sony-playstation-1-mds",
-    "sony-playstation-2-mds",
-    "nec-pc-engine-cd-mds",
-    "nec-pc-fx-mds",
-    "media-mil-cd-mds",
-    "sega-mega-cd-mds",
-    "sega-saturn-mds",
-    "snk-neo-geo-cd-mds",
-    "3do-3do-mds"
    ],
    ".chd": [
     "atari-jaguar-cd-chd",
@@ -2505,27 +2470,57 @@
     "snk-neo-geo-cd-chd",
     "3do-3do-chd"
    ],
-   ".lnx": [
-    "atari-lynx-lnx"
+   ".chf": [
+    "fairchild-channel-f-raw",
+    "fairchild-channel-f-chf"
    ],
-   ".lyx": [
-    "atari-lynx-raw"
+   ".ciso": [
+    "nintendo-gamecube-ciso",
+    "nintendo-wii-ciso"
    ],
-   ".nds": [
-    "nintendo-ds-decrypted",
-    "nintendo-dsi-decrypted",
-    "nintendo-dsi-digital-decrypted",
-    "nintendo-ds-decrypted-supercard",
-    "nintendo-dsi-decrypted-supercard",
-    "nintendo-dsi-digital-decrypted-supercard"
+   ".col": [
+    "coleco-colecovision"
    ],
-   ".srl": [
-    "nintendo-ds-decrypted",
-    "nintendo-dsi-decrypted",
-    "nintendo-dsi-digital-decrypted",
-    "nintendo-ds-decrypted-supercard",
-    "nintendo-dsi-decrypted-supercard",
-    "nintendo-dsi-digital-decrypted-supercard"
+   ".cso": [
+    "sony-playstation-portable-cso"
+   ],
+   ".cue": [
+    "atari-jaguar-cd-cue",
+    "unknown-cue",
+    "media-bd-video-cue",
+    "media-audio-cd-cue",
+    "media-cdg-cue",
+    "media-cdeg-cue",
+    "media-vcd-cue",
+    "media-svcd-cue",
+    "media-pcd-cue",
+    "media-enhanced-cd-cue",
+    "media-dvd-video-cue",
+    "media-sacd-cue",
+    "sony-playstation-1-cue",
+    "sony-playstation-2-cue",
+    "media-umd-video-cue",
+    "nec-pc-engine-cd-cue",
+    "nec-pc-fx-cue",
+    "sega-dreamcast-cue",
+    "media-mil-cd-cue",
+    "sega-mega-cd-cue",
+    "sega-saturn-cue",
+    "snk-neo-geo-cd-cue",
+    "3do-3do-cue"
+   ],
+   ".d88": [
+    "fujitsu-fm-towns-d88",
+    "nec-pc-88-d88"
+   ],
+   ".di1": [
+    "microsoft-msx-disk"
+   ],
+   ".di2": [
+    "microsoft-msx-disk"
+   ],
+   ".do": [
+    "apple-ii-dos-order"
    ],
    ".dsi": [
     "nintendo-dsi-decrypted",
@@ -2533,28 +2528,60 @@
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted-supercard"
    ],
-   ".ndsi": [
-    "nintendo-dsi-decrypted",
-    "nintendo-dsi-decrypted-supercard"
+   ".dsk": [
+    "amstrad-cpc-dsk",
+    "amstrad-cpc-edsk",
+    "apple-ii-dos-order",
+    "apple-ii-prodos-order",
+    "microsoft-msx-disk",
+    "microsoft-msx-hdd"
    ],
    ".fds": [
     "nintendo-fds"
    ],
-   ".qd": [
-    "nintendo-fds-qd",
-    "nintendo-fds-qd-tnes"
-   ],
-   ".sgb": [
-    "nintendo-gameboy-cgb-unsupported",
-    "nintendo-gameboy-cgb-supported"
+   ".fig": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
    ],
    ".gb": [
     "nintendo-gameboy-cgb-unsupported",
     "nintendo-gameboy-cgb-supported"
    ],
+   ".gba": [
+    "nintendo-gameboy-advance"
+   ],
    ".gbc": [
     "nintendo-gameboy-cgb-supported",
     "nintendo-gameboy-color"
+   ],
+   ".gcz": [
+    "nintendo-gamecube-gcz",
+    "nintendo-wii-gcz"
+   ],
+   ".gdi": [
+    "sega-dreamcast-gdi"
+   ],
+   ".gen": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
+   ".gg": [
+    "sega-game-gear"
+   ],
+   ".hdm": [
+    "fujitsu-fm-towns-hdm"
+   ],
+   ".hex": [
+    "arduboy-arduboy-hex",
+    "arduboy-arduboy-fx-hex"
+   ],
+   ".img": [
+    "unknown-udf"
+   ],
+   ".int": [
+    "mattel-intellivision-raw"
    ],
    ".iso": [
     "nintendo-gamecube-iso",
@@ -2573,41 +2600,82 @@
     "sega-saturn-iso",
     "3do-3do-iso"
    ],
-   ".rvz": [
-    "nintendo-gamecube-rvz",
-    "nintendo-wii-rvz"
+   ".j64": [
+    "atari-jaguar-j64"
    ],
-   ".gcz": [
-    "nintendo-gamecube-gcz",
-    "nintendo-wii-gcz"
+   ".jag": [
+    "atari-jaguar-j64",
+    "atari-jaguar-server"
    ],
-   ".wia": [
-    "nintendo-gamecube-wia",
-    "nintendo-wii-wia"
+   ".lnx": [
+    "atari-lynx-lnx"
    ],
-   ".ciso": [
-    "nintendo-gamecube-ciso",
-    "nintendo-wii-ciso"
+   ".lyx": [
+    "atari-lynx-raw"
    ],
-   ".agb": [
-    "nintendo-gameboy-advance"
+   ".md": [
+    "sega-mega-drive",
+    "sega-pico"
    ],
-   ".gba": [
-    "nintendo-gameboy-advance"
+   ".mds": [
+    "atari-jaguar-cd-mds",
+    "unknown-mds",
+    "media-audio-cd-mds",
+    "media-cdg-mds",
+    "media-cdeg-mds",
+    "media-vcd-mds",
+    "media-svcd-mds",
+    "media-pcd-mds",
+    "media-enhanced-cd-mds",
+    "media-dvd-video-mds",
+    "sony-playstation-1-mds",
+    "sony-playstation-2-mds",
+    "nec-pc-engine-cd-mds",
+    "nec-pc-fx-mds",
+    "media-mil-cd-mds",
+    "sega-mega-cd-mds",
+    "sega-saturn-mds",
+    "snk-neo-geo-cd-mds",
+    "3do-3do-mds"
+   ],
+   ".mdx": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
+   ".min": [
+    "nintendo-pokemon-mini"
+   ],
+   ".mini": [
+    "nintendo-pokemon-mini"
+   ],
+   ".mx1": [
+    "microsoft-msx-cartridge"
+   ],
+   ".mx2": [
+    "microsoft-msx-cartridge"
    ],
    ".n64": [
     "nintendo-64-native",
     "nintendo-64-little-endian",
     "nintendo-64-byte-swapped"
    ],
-   ".z64": [
-    "nintendo-64-native"
-   ],
-   ".v64": [
-    "nintendo-64-byte-swapped"
-   ],
    ".ndd": [
     "nintendo-64-64dd"
+   ],
+   ".nds": [
+    "nintendo-ds-decrypted",
+    "nintendo-dsi-decrypted",
+    "nintendo-dsi-digital-decrypted",
+    "nintendo-ds-decrypted-supercard",
+    "nintendo-dsi-decrypted-supercard",
+    "nintendo-dsi-digital-decrypted-supercard"
+   ],
+   ".ndsi": [
+    "nintendo-dsi-decrypted",
+    "nintendo-dsi-decrypted-supercard"
+   ],
+   ".neo": [
+    "snk-neo-geo-aes-neosd"
    ],
    ".nes": [
     "nintendo-entertainment-system-ines",
@@ -2616,160 +2684,20 @@
     "nintendo-entertainment-system-unif",
     "nintendo-entertainment-system-raw"
    ],
-   ".tnes": [
-    "nintendo-entertainment-system-tnes"
-   ],
-   ".unf": [
-    "nintendo-entertainment-system-unif"
-   ],
-   ".unif": [
-    "nintendo-entertainment-system-unif"
-   ],
-   ".mini": [
-    "nintendo-pokemon-mini"
-   ],
-   ".min": [
-    "nintendo-pokemon-mini"
-   ],
-   ".smc": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".fig": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".swc": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".sfc": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".bs": [
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw"
-   ],
-   ".vb": [
-    "nintendo-virtual-boy"
-   ],
-   ".wbfs": [
-    "nintendo-wii-wbfs"
-   ],
    ".nfs": [
     "nintendo-wii-nfs"
    ],
-   ".wad": [
-    "nintendo-wii-wad"
+   ".ngc": [
+    "snk-neo-geo-pocket-color"
    ],
-   ".st": [
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
+   ".ngp": [
+    "snk-neo-geo-pocket"
    ],
-   ".ws": [
-    "bandai-wonderswan"
-   ],
-   ".wsc": [
-    "bandai-wonderswan-color"
-   ],
-   ".col": [
-    "coleco-colecovision"
-   ],
-   ".tvc": [
-    "elektor-tv-games-computer"
-   ],
-   ".chf": [
-    "fairchild-channel-f-raw",
-    "fairchild-channel-f-chf"
-   ],
-   ".img": [
-    "unknown-udf"
-   ],
-   ".d88": [
-    "fujitsu-fm-towns-d88",
-    "nec-pc-88-d88"
-   ],
-   ".hdm": [
-    "fujitsu-fm-towns-hdm"
-   ],
-   ".vec": [
-    "gce-vectrex"
+   ".nib": [
+    "apple-ii-nib"
    ],
    ".o2": [
     "magnavox-odyssey2"
-   ],
-   ".rom": [
-    "mattel-intellivision-intellicart",
-    "mattel-intellivision-cuttle-cart-3",
-    "microsoft-msx-cartridge",
-    "sega-master-system-modern",
-    "sega-master-system-legacy",
-    "sega-game-gear"
-   ],
-   ".int": [
-    "mattel-intellivision-raw"
-   ],
-   ".7z": [
-    "arcade"
-   ],
-   ".zip": [
-    "arcade"
-   ],
-   ".pbp": [
-    "sony-playstation-1-pbp",
-    "sony-playstation-portable-pbp",
-    "sony-playstation-portable-npdrm",
-    "sony-playstation-portable-eboot-pbp"
-   ],
-   ".cso": [
-    "sony-playstation-portable-cso"
-   ],
-   ".mx2": [
-    "microsoft-msx-cartridge"
-   ],
-   ".ri": [
-    "microsoft-msx-cartridge"
-   ],
-   ".mx1": [
-    "microsoft-msx-cartridge"
-   ],
-   ".cas": [
-    "microsoft-msx-cas"
-   ],
-   ".720": [
-    "microsoft-msx-disk"
-   ],
-   ".360": [
-    "microsoft-msx-disk"
-   ],
-   ".di1": [
-    "microsoft-msx-disk"
-   ],
-   ".di2": [
-    "microsoft-msx-disk"
-   ],
-   ".pce": [
-    "nec-pc-engine-copier",
-    "nec-pc-engine-raw"
-   ],
-   ".sgx": [
-    "nec-supergrafx-copier",
-    "nec-supergrafx-raw"
    ],
    ".p8": [
     "pico8-pico8-p8"
@@ -2780,305 +2708,377 @@
    ".p8.rom": [
     "pico8-pico8-rom"
    ],
-   ".gdi": [
-    "sega-dreamcast-gdi"
+   ".pbp": [
+    "sony-playstation-1-pbp",
+    "sony-playstation-portable-pbp",
+    "sony-playstation-portable-npdrm",
+    "sony-playstation-portable-eboot-pbp"
    ],
-   ".68k": [
-    "sega-mega-drive",
-    "sega-pico",
-    "sega-tera-drive-m68k"
+   ".pce": [
+    "nec-pc-engine-copier",
+    "nec-pc-engine-raw"
    ],
-   ".smd": [
-    "sega-mega-drive",
-    "sega-pico"
+   ".po": [
+    "apple-ii-prodos-order"
    ],
-   ".md": [
-    "sega-mega-drive",
-    "sega-pico"
+   ".qd": [
+    "nintendo-fds-qd",
+    "nintendo-fds-qd-tnes"
    ],
-   ".mdx": [
-    "sega-mega-drive",
-    "sega-pico"
+   ".ri": [
+    "microsoft-msx-cartridge"
    ],
-   ".gen": [
-    "sega-mega-drive",
-    "sega-pico"
+   ".rom": [
+    "mattel-intellivision-intellicart",
+    "mattel-intellivision-cuttle-cart-3",
+    "microsoft-msx-cartridge",
+    "sega-master-system-modern",
+    "sega-master-system-legacy",
+    "sega-game-gear"
+   ],
+   ".rvz": [
+    "nintendo-gamecube-rvz",
+    "nintendo-wii-rvz"
+   ],
+   ".sfc": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
    ],
    ".sg": [
     "sega-mega-drive",
     "sega-pico",
     "sega-sg-1000"
    ],
-   ".32x": [
-    "sega-32x"
+   ".sgb": [
+    "nintendo-gameboy-cgb-unsupported",
+    "nintendo-gameboy-cgb-supported"
    ],
    ".sgd": [
     "sega-sg-1000"
    ],
-   ".bms": [
-    "sega-master-system-modern",
-    "sega-master-system-legacy"
+   ".sgx": [
+    "nec-supergrafx-copier",
+    "nec-supergrafx-raw"
+   ],
+   ".smc": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
+   ],
+   ".smd": [
+    "sega-mega-drive",
+    "sega-pico"
    ],
    ".sms": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
    ],
-   ".gg": [
-    "sega-game-gear"
+   ".srl": [
+    "nintendo-ds-decrypted",
+    "nintendo-dsi-decrypted",
+    "nintendo-dsi-digital-decrypted",
+    "nintendo-ds-decrypted-supercard",
+    "nintendo-dsi-decrypted-supercard",
+    "nintendo-dsi-digital-decrypted-supercard"
    ],
-   ".neo": [
-    "snk-neo-geo-aes-neosd"
-   ],
-   ".ngp": [
-    "snk-neo-geo-pocket"
-   ],
-   ".ngc": [
-    "snk-neo-geo-pocket-color"
-   ],
-   ".tic": [
-    "tic80-tic80"
-   ],
-   ".uze": [
-    "uzebox-uzebox"
-   ],
-   ".wasm": [
-    "wasm4-wasm4"
+   ".st": [
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
    ],
    ".sv": [
     "watara-supervision"
    ],
-   ".cb": [
-    "welback-megaduck"
-   ]
-  }
- },
- "patch": {
-  "formats": [
-   "bps",
-   "bsdiff",
-   "ips",
-   "ppf",
-   "rup",
-   "ups",
-   "vcdiff",
-   "xdelta1"
-  ],
-  "compound": {},
-  "aliases": [
-   [
-    "ninja2",
-    "rup"
+   ".swc": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
    ],
-   [
-    "xdelta",
-    "xdelta1"
+   ".tic": [
+    "tic80-tic80"
    ],
-   [
-    "xdelta3",
-    "vcdiff"
-   ]
-  ],
-  "detection_order": [
-   "bps",
-   "bsdiff",
-   "ips",
-   "ppf",
-   "rup",
-   "ups",
-   "vcdiff",
-   "xdelta1"
-  ],
-  "extensions": {
-   ".bps": [
-    "bps"
+   ".tnes": [
+    "nintendo-entertainment-system-tnes"
    ],
-   ".bdf": [
-    "bsdiff"
+   ".tvc": [
+    "elektor-tv-games-computer"
    ],
-   ".bsdiff": [
-    "bsdiff"
+   ".unf": [
+    "nintendo-entertainment-system-unif"
    ],
-   ".ips": [
-    "ips"
+   ".unif": [
+    "nintendo-entertainment-system-unif"
    ],
-   ".ppf": [
-    "ppf"
+   ".uze": [
+    "uzebox-uzebox"
    ],
-   ".rup": [
-    "rup"
+   ".v64": [
+    "nintendo-64-byte-swapped"
    ],
-   ".ups": [
-    "ups"
+   ".vb": [
+    "nintendo-virtual-boy"
    ],
-   ".vcdiff": [
-    "vcdiff"
+   ".vec": [
+    "gce-vectrex"
    ],
-   ".vcd": [
-    "vcdiff"
+   ".wad": [
+    "nintendo-wii-wad"
    ],
-   ".xdelta": [
-    "vcdiff",
-    "xdelta1"
+   ".wasm": [
+    "wasm4-wasm4"
    ],
-   ".xdelta3": [
-    "vcdiff"
-   ]
-  }
- },
- "container": {
-  "formats": [
-   "bzip2",
-   "gzip",
-   "rar",
-   "rar-libarchive",
-   "7z-py7zr",
-   "7z-libarchive",
-   "xz",
-   "zip",
-   "zstd"
-  ],
-  "compound": {},
-  "aliases": [
-   [
-    "7-zip-libarchive",
-    "7z-libarchive"
+   ".wbfs": [
+    "nintendo-wii-wbfs"
    ],
-   [
-    "7-zip-py7zr",
-    "7z-py7zr"
+   ".wia": [
+    "nintendo-gamecube-wia",
+    "nintendo-wii-wia"
    ],
-   [
-    "7zip-libarchive",
-    "7z-libarchive"
+   ".woz": [
+    "apple-ii-woz"
    ],
-   [
-    "7zip-py7zr",
-    "7z-py7zr"
+   ".ws": [
+    "bandai-wonderswan"
    ],
-   [
-    "bz2",
-    "bzip2"
+   ".wsc": [
+    "bandai-wonderswan-color"
    ],
-   [
-    "gz",
-    "gzip"
-   ],
-   [
-    "lzma",
-    "xz"
-   ],
-   [
-    "lzma2",
-    "xz"
-   ],
-   [
-    "zst",
-    "zstd"
-   ],
-   [
-    "zstandard",
-    "zstd"
-   ]
-  ],
-  "detection_order": [
-   "rar",
-   "7z-libarchive",
-   "bzip2",
-   "gzip",
-   "rar-libarchive",
-   "7z-py7zr",
-   "xz",
-   "zip",
-   "zstd"
-  ],
-  "extensions": {
-   ".bz2": [
-    "bzip2"
-   ],
-   ".gz": [
-    "gzip"
-   ],
-   ".rar": [
-    "rar",
-    "rar-libarchive"
-   ],
-   ".7z": [
-    "7z-py7zr",
-    "7z-libarchive"
-   ],
-   ".xz": [
-    "xz"
-   ],
-   ".lzma": [
-    "xz"
+   ".z64": [
+    "nintendo-64-native"
    ],
    ".zip": [
-    "zip"
-   ],
-   ".zstd": [
-    "zstd"
-   ],
-   ".zst": [
-    "zstd"
+    "arcade"
    ]
-  }
- },
- "dat": {
+  },
   "formats": [
-   "frit-dat-cache-v0",
-   "clrmamepro-txt",
-   "logiqx-xml",
-   "frit-ra-json",
-   "libretro-rdb"
-  ],
-  "compound": {},
-  "aliases": [
-   [
-    "clrmamepro",
-    "clrmamepro-txt"
-   ],
-   [
-    "logiqx",
-    "logiqx-xml"
-   ]
-  ],
-  "detection_order": [
-   "frit-dat-cache-v0",
-   "clrmamepro-txt",
-   "logiqx-xml",
-   "frit-ra-json",
-   "libretro-rdb"
-  ],
-  "extensions": {
-   ".json": [
-    "frit-dat-cache-v0",
-    "frit-ra-json"
-   ],
-   ".txt": [
-    "clrmamepro-txt"
-   ],
-   ".dat": [
-    "clrmamepro-txt",
-    "logiqx-xml"
-   ],
-   ".xml": [
-    "logiqx-xml"
-   ],
-   ".rdb": [
-    "libretro-rdb"
-   ]
-  }
- },
- "naming": {
-  "formats": [
-   "redump",
-   "no-intro",
-   "tosec"
-  ],
-  "priorities": {
-   "redump": 20,
-   "no-intro": 50,
-   "tosec": 50
-  }
+   "amstrad-cpc-dsk",
+   "amstrad-cpc-edsk",
+   "apple-ii-dos-order",
+   "apple-ii-prodos-order",
+   "apple-ii-nib",
+   "apple-ii-woz",
+   "arduboy-arduboy-fx-flashcart",
+   "arduboy-arduboy-hex",
+   "arduboy-arduboy-fx-hex",
+   "arduboy-arduboy-package",
+   "arduboy-arduboy-fx-package",
+   "atari-2600",
+   "atari-5200",
+   "atari-7800-a78",
+   "atari-7800-raw",
+   "atari-jaguar-j64",
+   "atari-jaguar-server",
+   "atari-jaguar-dri",
+   "atari-jaguar-cd-cue",
+   "atari-jaguar-cd-ccd",
+   "atari-jaguar-cd-mds",
+   "atari-jaguar-cd-chd",
+   "atari-lynx-lnx",
+   "atari-lynx-raw",
+   "nintendo-ds-decrypted",
+   "nintendo-dsi-decrypted",
+   "nintendo-dsi-digital-decrypted",
+   "nintendo-ds-decrypted-supercard",
+   "nintendo-dsi-decrypted-supercard",
+   "nintendo-dsi-digital-decrypted-supercard",
+   "nintendo-fds",
+   "nintendo-fds-qd",
+   "nintendo-fds-qd-tnes",
+   "nintendo-gameboy-cgb-unsupported",
+   "nintendo-gameboy-cgb-supported",
+   "nintendo-gameboy-color",
+   "nintendo-gamecube-iso",
+   "nintendo-gamecube-rvz",
+   "nintendo-gamecube-gcz",
+   "nintendo-gamecube-wia",
+   "nintendo-gamecube-ciso",
+   "nintendo-gameboy-advance",
+   "nintendo-64-native",
+   "nintendo-64-little-endian",
+   "nintendo-64-byte-swapped",
+   "nintendo-64-64dd",
+   "nintendo-entertainment-system-ines",
+   "nintendo-entertainment-system-nes2.0",
+   "nintendo-entertainment-system-tnes",
+   "nintendo-entertainment-system-unif",
+   "nintendo-entertainment-system-raw",
+   "nintendo-pokemon-mini",
+   "super-nintendo-entertainment-system-swc",
+   "super-nintendo-entertainment-system-raw",
+   "nintendo-satellaview-swc",
+   "nintendo-satellaview-raw",
+   "nintendo-virtual-boy",
+   "nintendo-wii-iso",
+   "nintendo-wii-rvz",
+   "nintendo-wii-gcz",
+   "nintendo-wii-wia",
+   "nintendo-wii-ciso",
+   "nintendo-wii-wbfs",
+   "nintendo-wii-nfs",
+   "nintendo-wii-wad",
+   "bandai-sufami-turbo-copier",
+   "bandai-sufami-turbo-raw",
+   "bandai-wonderswan",
+   "bandai-wonderswan-color",
+   "coleco-colecovision",
+   "elektor-tv-games-computer",
+   "emerson-arcadia2001",
+   "fairchild-channel-f-raw",
+   "fairchild-channel-f-chf",
+   "unknown-cue",
+   "unknown-ccd",
+   "unknown-mds",
+   "unknown-chd",
+   "unknown-iso9660",
+   "unknown-udf",
+   "fujitsu-fm-towns-d88",
+   "fujitsu-fm-towns-hdm",
+   "gce-vectrex",
+   "interton-vc4000",
+   "magnavox-odyssey2",
+   "mattel-intellivision-intellicart",
+   "mattel-intellivision-cuttle-cart-3",
+   "mattel-intellivision-raw",
+   "arcade",
+   "media-bd-video-cue",
+   "media-bd-video-chd",
+   "media-bd-video-chd-cd",
+   "media-bd-video-iso",
+   "media-audio-cd-cue",
+   "media-audio-cd-ccd",
+   "media-audio-cd-mds",
+   "media-audio-cd-chd",
+   "media-cdg-cue",
+   "media-cdg-ccd",
+   "media-cdg-mds",
+   "media-cdg-chd",
+   "media-cdeg-cue",
+   "media-cdeg-ccd",
+   "media-cdeg-mds",
+   "media-cdeg-chd",
+   "media-vcd-cue",
+   "media-vcd-ccd",
+   "media-vcd-mds",
+   "media-vcd-chd",
+   "media-svcd-cue",
+   "media-svcd-ccd",
+   "media-svcd-mds",
+   "media-svcd-chd",
+   "media-pcd-cue",
+   "media-pcd-ccd",
+   "media-pcd-mds",
+   "media-pcd-chd",
+   "media-enhanced-cd-cue",
+   "media-enhanced-cd-ccd",
+   "media-enhanced-cd-mds",
+   "media-enhanced-cd-chd",
+   "media-dvd-video-cue",
+   "media-dvd-video-chd",
+   "media-dvd-video-chd-cd",
+   "media-dvd-video-iso",
+   "media-dvd-video-mds",
+   "media-sacd-cue",
+   "media-sacd-chd",
+   "media-sacd-chd-cd",
+   "media-sacd-iso",
+   "sony-playstation-1-cue",
+   "sony-playstation-1-ccd",
+   "sony-playstation-1-mds",
+   "sony-playstation-1-chd",
+   "sony-playstation-1-iso",
+   "sony-playstation-1-pbp",
+   "sony-playstation-2-cue",
+   "sony-playstation-2-ccd",
+   "sony-playstation-2-mds",
+   "sony-playstation-2-chd",
+   "sony-playstation-2-chd-cd",
+   "sony-playstation-2-iso",
+   "sony-playstation-portable-iso",
+   "sony-playstation-portable-chd",
+   "sony-playstation-portable-chd-cd",
+   "sony-playstation-portable-cso",
+   "sony-playstation-portable-pbp",
+   "sony-playstation-portable-npdrm",
+   "sony-playstation-portable-eboot-pbp",
+   "media-umd-video-cue",
+   "media-umd-video-chd",
+   "media-umd-video-chd-cd",
+   "media-umd-video-iso",
+   "microsoft-msx-cartridge",
+   "microsoft-msx-cas",
+   "microsoft-msx-disk",
+   "microsoft-msx-hdd",
+   "nec-pc-88-d88",
+   "nec-pc-engine-copier",
+   "nec-pc-engine-raw",
+   "nec-supergrafx-copier",
+   "nec-supergrafx-raw",
+   "nec-pc-engine-cd-cue",
+   "nec-pc-engine-cd-ccd",
+   "nec-pc-engine-cd-mds",
+   "nec-pc-engine-cd-chd",
+   "nec-pc-fx-cue",
+   "nec-pc-fx-ccd",
+   "nec-pc-fx-mds",
+   "nec-pc-fx-chd",
+   "pico8-pico8-p8",
+   "pico8-pico8-png",
+   "pico8-pico8-rom",
+   "sega-dreamcast-gdi",
+   "sega-dreamcast-cue",
+   "sega-dreamcast-chd",
+   "media-mil-cd-cue",
+   "media-mil-cd-ccd",
+   "media-mil-cd-mds",
+   "media-mil-cd-chd",
+   "media-mil-cd-iso",
+   "sega-tmss",
+   "sega-mcd-boot",
+   "sega-mega-drive",
+   "sega-pico",
+   "sega-32x",
+   "sega-tera-drive-m68k",
+   "sega-tera-drive-x86",
+   "sega-mega-cd-cue",
+   "sega-mega-cd-ccd",
+   "sega-mega-cd-mds",
+   "sega-mega-cd-chd",
+   "sega-mega-cd-iso",
+   "sega-saturn-cue",
+   "sega-saturn-ccd",
+   "sega-saturn-mds",
+   "sega-saturn-chd",
+   "sega-saturn-iso",
+   "sega-sg-1000",
+   "sega-master-system-modern",
+   "sega-master-system-legacy",
+   "sega-game-gear",
+   "snk-neo-geo-cd-cue",
+   "snk-neo-geo-cd-ccd",
+   "snk-neo-geo-cd-mds",
+   "snk-neo-geo-cd-chd",
+   "snk-neo-geo-aes-neosd",
+   "snk-neo-geo-pocket",
+   "snk-neo-geo-pocket-color",
+   "3do-3do-cue",
+   "3do-3do-ccd",
+   "3do-3do-mds",
+   "3do-3do-chd",
+   "3do-3do-iso",
+   "tic80-tic80",
+   "uzebox-uzebox",
+   "wasm4-wasm4",
+   "watara-supervision",
+   "welback-megaduck"
+  ]
  }
 }

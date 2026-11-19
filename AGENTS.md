@@ -254,6 +254,15 @@ The repository is a uv workspace containing independently publishable distributi
   documented in the commit description.
 - Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a case-by-case basis.
 
+### JSON
+
+- All object keys in JSON files MUST be sorted lexically.
+- All items in arrays of scalar values (strings, numbers, booleans) in JSON files MUST be sorted lexically, except where array order is
+  semantically significant (such as registration or detection order in `tests/data/builtin-formats.json`, or positional/chunked test vectors in
+  `tests/core/file/patch/`).
+- Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or `name` in
+  `*_vectors.json`) unless array order is semantically significant.
+
 ## Tests
 
 - Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be approved by the user.

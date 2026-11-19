@@ -1,179 +1,179 @@
 [
     {
-        "path": "gb240p.gb.zst",
-        "format": "gb",
-        "source": "https://github.com/pinobatch/240p-test-mini",
-        "author": "pinobatch",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "240pee_mb.gba.zst",
-        "format": "gba",
-        "source": "https://github.com/pinobatch/240p-test-mini",
-        "author": "pinobatch",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "gba-dvd.gba.zst",
-        "format": "gba",
-        "source": "https://github.com/Hpmason/gba-dvd",
-        "author": "Hpmason",
-        "license": "Apache-2.0 OR MIT OR Zlib"
-    },
-    {
-        "path": "GodMode9i.nds.zst",
-        "format": "nintendo-ds-decrypted",
-        "source": "https://github.com/DS-Homebrew/GodMode9i/releases/tag/v3.10.0",
-        "author": "RocketRobz and GodMode9i contributors",
-        "license": "GPL-3.0-or-later",
-        "notes": "GodMode9i.nds from the v3.10.0 release, a DSi-enhanced cartridge image, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pee.nes.zst",
-        "format": "nes",
-        "source": "https://github.com/pinobatch/240p-test-mini",
-        "author": "pinobatch",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "240pSuite.pce.zst",
-        "format": "pce",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
         "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "240pSuite.sfc.zst",
-        "format": "snes",
-        "source": "https://github.com/ArtemioUrbina/240pTestSuite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "240pSuite_emu.md.zst",
-        "format": "md",
-        "source": "https://github.com/ArtemioUrbina/240pTestSuite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later"
-    },
-    {
-        "path": "240pTestSuitePS1.cue",
-        "format": "sony-ps1-cue",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuitePS1.zip in the release."
-    },
-    {
-        "path": "240pTestSuitePS1.bin.zst",
-        "format": "sony-ps1-cue",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuitePS1.zip in the release, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pTestSuitePS1.chd.zst",
-        "format": "sony-ps1-chd",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pTestSuitePS1-EMU.cue",
-        "format": "sony-ps1-cue",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release."
-    },
-    {
-        "path": "240pTestSuitePS1-EMU.bin.zst",
-        "format": "sony-ps1-cue",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pTestSuitePS1-EMU.chd.zst",
-        "format": "sony-ps1-chd",
-        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020",
-        "author": "Artemio Urbina, Filip Aláč",
-        "license": "GPL-2.0-or-later",
-        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1-EMU.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite.cue",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite.iso.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-00.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-02.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-03.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-04.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-05.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-SCD/240pSuite-06.wav.zst",
-        "format": "nec-pc-engine-cd-cue",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
-        "license": "GPL-2.0-or-later",
-        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22."
-    },
-    {
-        "path": "240pSuite-PCE-CD.chd.zst",
         "format": "nec-pc-engine-cd-chd",
-        "source": "https://artemiourbina.itch.io/240p-test-suite",
-        "author": "Artemio Urbina",
         "license": "GPL-2.0-or-later",
-        "notes": "chdman 0.284 createcd conversion of the image in 240pTestSuite-PCE_TG16-CDROM-1.15.zip, compressed with zstd --ultra --long -22."
+        "notes": "chdman 0.284 createcd conversion of the image in 240pTestSuite-PCE_TG16-CDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-CD.chd.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-00.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-02.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-03.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-04.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-05.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite-06.wav.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip.",
+        "path": "240pSuite-PCE-SCD/240pSuite.cue",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "nec-pc-engine-cd-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuite-PCE_TG16-SuperCDROM-1.15.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pSuite-PCE-SCD/240pSuite.iso.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "pce",
+        "license": "GPL-2.0-or-later",
+        "path": "240pSuite.pce.zst",
+        "source": "https://artemiourbina.itch.io/240p-test-suite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "snes",
+        "license": "GPL-2.0-or-later",
+        "path": "240pSuite.sfc.zst",
+        "source": "https://github.com/ArtemioUrbina/240pTestSuite"
+    },
+    {
+        "author": "Artemio Urbina",
+        "format": "md",
+        "license": "GPL-2.0-or-later",
+        "path": "240pSuite_emu.md.zst",
+        "source": "https://github.com/ArtemioUrbina/240pTestSuite"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release, compressed with zstd --ultra --long -22.",
+        "path": "240pTestSuitePS1-EMU.bin.zst",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-chd",
+        "license": "GPL-2.0-or-later",
+        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1-EMU.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pTestSuitePS1-EMU.chd.zst",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release.",
+        "path": "240pTestSuitePS1-EMU.cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1.zip in the release, compressed with zstd --ultra --long -22.",
+        "path": "240pTestSuitePS1.bin.zst",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-chd",
+        "license": "GPL-2.0-or-later",
+        "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1.zip, compressed with zstd --ultra --long -22.",
+        "path": "240pTestSuitePS1.chd.zst",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "Artemio Urbina, Filip Aláč",
+        "format": "sony-ps1-cue",
+        "license": "GPL-2.0-or-later",
+        "notes": "Unmodified from 240pTestSuitePS1.zip in the release.",
+        "path": "240pTestSuitePS1.cue",
+        "source": "https://github.com/filipalac/240pTestSuite-PS1/releases/tag/19122020"
+    },
+    {
+        "author": "pinobatch",
+        "format": "nes",
+        "license": "GPL-2.0-or-later",
+        "path": "240pee.nes.zst",
+        "source": "https://github.com/pinobatch/240p-test-mini"
+    },
+    {
+        "author": "pinobatch",
+        "format": "gba",
+        "license": "GPL-2.0-or-later",
+        "path": "240pee_mb.gba.zst",
+        "source": "https://github.com/pinobatch/240p-test-mini"
+    },
+    {
+        "author": "RocketRobz and GodMode9i contributors",
+        "format": "nintendo-ds-decrypted",
+        "license": "GPL-3.0-or-later",
+        "notes": "GodMode9i.nds from the v3.10.0 release, a DSi-enhanced cartridge image, compressed with zstd --ultra --long -22.",
+        "path": "GodMode9i.nds.zst",
+        "source": "https://github.com/DS-Homebrew/GodMode9i/releases/tag/v3.10.0"
+    },
+    {
+        "author": "pinobatch",
+        "format": "gb",
+        "license": "GPL-2.0-or-later",
+        "path": "gb240p.gb.zst",
+        "source": "https://github.com/pinobatch/240p-test-mini"
+    },
+    {
+        "author": "Hpmason",
+        "format": "gba",
+        "license": "Apache-2.0 OR MIT OR Zlib",
+        "path": "gba-dvd.gba.zst",
+        "source": "https://github.com/Hpmason/gba-dvd"
     }
 ]
