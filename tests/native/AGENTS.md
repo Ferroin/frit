@@ -14,5 +14,17 @@ They also supplement `tests/AGENTS.md` and `native/AGENTS.md`; the latter govern
   - files they need from outside of that directory MUST be located relative to the repository root and MUST be listed in
     the docstring of that `conftest.py`, so that copying the directory and the listed files to the same relative paths
     elsewhere is enough to run the tests;
-  - they MUST pass when run that way with plain `pytest`, and this MUST be verified whenever they or the listed files
-    change.
+  - they MUST pass when run that way with plain `pytest`, and this MUST be verified whenever any file in
+    `tests/native/<package>/`, including its `conftest.py`, or any of the listed files changes.
+- That verification is a required check under the rules of the root `AGENTS.md`, and MUST be performed from the
+  repository root with the following procedure, where `<tmp>` is a new directory outside of the repository and `X.Y` is
+  the Python version of the primary development environment:
+  1. Build the wheel: `uv build --wheel --package frit-native-<package> -o <tmp>/dist`.
+  2. Copy `tests/native/<package>/`, without any `__pycache__` directories, and the files listed in its `conftest.py`
+     to the same relative paths under `<tmp>/src`. These are also the `test-sources` in the `[tool.cibuildwheel]`
+     configuration of the distribution.
+  3. Create an environment containing only the wheel, pytest, and their dependencies:
+     `uv venv --python X.Y <tmp>/venv`, then `uv pip install --python <tmp>/venv <tmp>/dist/<wheel> pytest`.
+  4. From `<tmp>/src`, run the `test-command` in the `[tool.cibuildwheel]` configuration of the distribution with the
+     `pytest` of that environment, such as `<tmp>/venv/bin/pytest -W error tests/native/<package>`.
+  5. Remove `<tmp>`.
