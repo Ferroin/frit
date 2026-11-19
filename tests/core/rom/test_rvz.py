@@ -970,3 +970,26 @@ def test_wia_validation(native: bool) -> None:
 
     with pytest.raises(RVZError, match='Not a GameCube RVZ image'):
         open_image(io.BytesIO(_build_rvz(disc_type=RVZDiscType.WII)), wia=False, disc_type=RVZDiscType.GAMECUBE)
+
+
+@pytest.mark.parametrize(('chunk_size', 'valid'), [
+    (0x4000, False),
+    (0x8000, True),
+    (0x18000, False),
+    (0x100000, True),
+    (0x200000, True),
+    (0x300000, False),
+    (0x600000, True),
+])
+def test_rvz_chunk_sizes(chunk_size: int, valid: bool) -> None:
+    '''RVZ chunks MUST be powers of two of at least 32 KiB below 2 MiB, and multiples of 2 MiB otherwise (docs/WiaAndRvz.md).'''
+    buf = bytearray(_build_rvz())
+    buf[0x54:0x58] = struct.pack('>I', chunk_size)
+    buf[0x10:0x24] = _sha1(bytes(buf[0x48:0x48 + 0xDC]))
+    buf[0x34:0x48] = _sha1(bytes(buf[:0x34]))
+
+    if valid:
+        assert RVZFile(io.BytesIO(bytes(buf))).chunk_size == chunk_size
+    else:
+        with pytest.raises(RVZError, match='Invalid RVZ chunk size'):
+            RVZFile(io.BytesIO(bytes(buf)))

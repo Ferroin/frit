@@ -646,7 +646,11 @@ class RVZFile:
         if self.__is_wia:
             if chunk_size == 0 or chunk_size % WIA_CHUNK_SIZE_UNIT:
                 raise RVZError(f'Invalid WIA chunk size: {chunk_size}')
-        elif chunk_size < RVZ_MIN_CHUNK_SIZE or (chunk_size & (chunk_size - 1)) != 0:
+        elif chunk_size < WIA_CHUNK_SIZE_UNIT:
+            # RVZ chunks smaller than 2 MiB must be powers of two, and larger ones multiples of 2 MiB, as for WIA.
+            if chunk_size < RVZ_MIN_CHUNK_SIZE or chunk_size & (chunk_size - 1):
+                raise RVZError(f'Invalid RVZ chunk size: {chunk_size}')
+        elif chunk_size % WIA_CHUNK_SIZE_UNIT:
             raise RVZError(f'Invalid RVZ chunk size: {chunk_size}')
 
         if compr_data_len > 7:
