@@ -540,7 +540,8 @@ def _reconstruct_wii_sectors(
 
     try:
         return reconstruct_wii_sectors(part_key, decrypted_data, bytes(packed_exceptions), n_sectors)
-    except (CryptoError, DecodeError) as exc:
+    # The arguments are checked above, so this is only reached if wolfCrypt fails.
+    except (CryptoError, DecodeError) as exc:  # pragma: no cover
         raise RVZError(str(exc)) from exc
 
 

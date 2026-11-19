@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for the WIA and RVZ disc image reader.'''
+'''Tests for the WIA and RVZ disc image reader.
+
+   Every test runs both with frit.native.dolphin and as if it were not installed.'''
 
 import struct
 
@@ -21,6 +23,15 @@ from tests.dolphin_images import WIA_CHUNK, build_wia, compress_payload, purge
 
 if TYPE_CHECKING:
     from typing import Final
+
+
+@pytest.fixture(autouse=True, params=('native', 'python'))
+def native(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    '''Run every test with frit.native.dolphin, and as if it were not installed.'''
+    if request.param == 'python':
+        monkeypatch.setitem(sys.modules, 'frit.native.dolphin', None)
+
+    return bool(request.param == 'native')
 
 
 def _build_rvz(
@@ -859,15 +870,6 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
 _LZMA_PROPS: Final = bytes([(2 * 5 + 0) * 9 + 3]) + (1 << 20).to_bytes(4, 'little')
 
 
-@pytest.fixture(params=('native', 'python'))
-def native(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
-    '''Run a test with frit.native.dolphin, and as if it were not installed.'''
-    if request.param == 'python':
-        monkeypatch.setitem(sys.modules, 'frit.native.dolphin', None)
-
-    return bool(request.param == 'native')
-
-
 _WIA_CODECS: Final = (
     (RVZCompression.NONE, b''),
     (RVZCompression.PURGE, b''),
@@ -993,3 +995,35 @@ def test_rvz_chunk_sizes(chunk_size: int, valid: bool) -> None:
     else:
         with pytest.raises(RVZError, match='Invalid RVZ chunk size'):
             RVZFile(io.BytesIO(bytes(buf)))
+
+
+@pytest.mark.parametrize(('packed', 'size'), [
+    (struct.pack('>I', 0x80000009) + bytes(68), 8),
+    (struct.pack('>I', 9) + bytes(9), 8),
+    (struct.pack('>I', 4) + bytes(4), 8),
+])
+def test_rvz_unpack_size_mismatch(packed: bytes, size: int) -> None:
+    '''Packed data MUST decode to exactly its expected size, with or without frit.native.dolphin.'''
+    from frit.core.rom.rvz import _unpack_rvz
+
+    with pytest.raises(RVZError, match='does not match its expected decoded size'):
+        _unpack_rvz(packed, 0, size)
+
+
+def test_rvz_reconstruction_fallbacks() -> None:
+    '''Arguments the native reconstruction does not accept MUST be handled as by the Python implementation.'''
+    from frit.core.rom.rvz import _reconstruct_wii_sectors, _reconstruct_wii_sectors_python
+
+    data = b'\x11' * WII_SECTOR_DATA_SIZE
+    key = bytes(range(16))
+
+    for args in (
+        (bytes(24), data, [], 1),
+        (key, data, [(0x400, b'\xAA' * 20)], 1),
+    ):
+        assert _reconstruct_wii_sectors(*args) == _reconstruct_wii_sectors_python(*args)
+
+    # Exceptions that do not fit in a sector header are rejected by the Python implementation in both cases.
+    for exceptions in ([(0, b'\xAA' * 19)], [(0x3F0, b'\xAA' * 20)]):
+        with pytest.raises(ValueError):
+            _reconstruct_wii_sectors(key, data, exceptions, 1)
