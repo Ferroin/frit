@@ -52,6 +52,10 @@ repos:
         name: typos
         entry: uv run --locked typos .
       - <<: *required
+        id: check-labels
+        name: check-labels
+        entry: uv run --locked .github/scripts/check-labels.py
+      - <<: *required
         id: uv-lock
         name: uv lock
         entry: uv lock --check

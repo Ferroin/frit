@@ -352,6 +352,8 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   - `uv run --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
   - `uv run --locked rumdl check .` if Markdown files have changed
   - `uv run --locked typos .` for all changes
+  - `uv run --locked .github/scripts/check-labels.py` if `.github/labels.yml`, `.github/labeler.yml`,
+    `.github/dependabot.yml`, or the script itself has changed, or if any file has been removed or renamed
   - `uv lock --check` if any `pyproject.toml` file or `uv.lock` has changed
   - `uv run --locked reuse lint` for all changes
 - The pre-commit hooks and the CI workflows MUST run the required checks with the commands listed here. CI MAY instead
