@@ -157,9 +157,9 @@ UMD_VIDEO: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    UMDVideoCUE,
+    UMD_VIDEO,
     UMDVideoCHD,
     UMDVideoCHDCD,
+    UMDVideoCUE,
     UMDVideoISO,
-    UMD_VIDEO,
 )

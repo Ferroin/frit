@@ -542,9 +542,9 @@ CD_ROM2: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    CDROM2CUE,
-    CDROM2CCD,
-    CDROM2MDS,
-    CDROM2CHD,
     CD_ROM2,
+    CDROM2CCD,
+    CDROM2CHD,
+    CDROM2CUE,
+    CDROM2MDS,
 )

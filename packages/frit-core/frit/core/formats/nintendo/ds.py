@@ -1271,9 +1271,9 @@ class NintendoDSiDigitalSuperCard(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     NintendoDS,
-    NintendoDSi,
-    NintendoDSiDigital,
     NintendoDSSuperCard,
+    NintendoDSi,
     NintendoDSiSuperCard,
+    NintendoDSiDigital,
     NintendoDSiDigitalSuperCard,
 )

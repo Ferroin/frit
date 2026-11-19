@@ -105,6 +105,19 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
     assert all(registry[x.META.id] is x for x in declared)
 
 
+@pytest.mark.parametrize('modname', ('frit.core.formats', 'frit.core.file.patch', 'frit.core.file.container', 'frit.core.file.naming',
+                                     'frit.dat.formats'))
+def test_plugin_format_order(modname: str) -> None:
+    '''Each built-in format plugin MUST register its formats in lexical order of their primary format IDs.'''
+    for plugin in importlib.import_module(modname).FRIT_PLUGINS.values():
+        if plugin.MODULES[0].endswith('libretro_rdb') and not LIBRETRO_RDB_AVAILABLE:
+            continue
+
+        ids = [x.ID if modname == 'frit.core.file.naming' else x.META.id for m in plugin.MODULES for x in importlib.import_module(m).FORMATS]
+
+        assert ids == sorted(ids), plugin.MODULES
+
+
 #: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
 _BUILTIN_PLUGINS: Final = {
     'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),

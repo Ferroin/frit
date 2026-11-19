@@ -288,9 +288,9 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    AtariJaguarCDCUE,
-    AtariJaguarCDCCD,
-    AtariJaguarCDMDS,
-    AtariJaguarCDCHD,
     ATARI_JAGUAR_CD,
+    AtariJaguarCDCCD,
+    AtariJaguarCDCHD,
+    AtariJaguarCDCUE,
+    AtariJaguarCDMDS,
 )

@@ -412,10 +412,10 @@ SUPERGRAFX: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
+    PC_ENGINE,
     PCEngineHeadered,
     PCEngineRaw,
-    PC_ENGINE,
+    SUPERGRAFX,
     SuperGrafxHeadered,
     SuperGrafxRaw,
-    SUPERGRAFX,
 )

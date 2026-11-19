@@ -45,13 +45,13 @@ ARDUBOY_FX: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    ArduboyFXFlashCart,
-    ArduboyHex,
-    ArduboyFXHex,
-    ArduboyPackage,
-    ArduboyFXPackage,
     ARDUBOY,
     ARDUBOY_FX,
+    ArduboyFXFlashCart,
+    ArduboyFXHex,
+    ArduboyFXPackage,
+    ArduboyHex,
+    ArduboyPackage,
 )
 
 __all__: Final = (

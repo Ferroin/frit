@@ -605,12 +605,12 @@ PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    PSPISO,
+    PLAYSTATION_PORTABLE,
     PSPCHD,
     PSPCHDCD,
     PSPCSO,
-    PSPPBP,
-    PSPNPDRM,
     PSPEbootPBP,
-    PLAYSTATION_PORTABLE,
+    PSPISO,
+    PSPNPDRM,
+    PSPPBP,
 )

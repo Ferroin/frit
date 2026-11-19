@@ -423,7 +423,7 @@ ATARI_LYNX: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
+    ATARI_LYNX,
     AtariLynxHeadered,
     AtariLynxHeaderless,
-    ATARI_LYNX,
 )

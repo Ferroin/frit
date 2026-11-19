@@ -143,7 +143,7 @@ Satellaview: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    SatellaviewSWC,
-    SatellaviewRaw,
     Satellaview,
+    SatellaviewRaw,
+    SatellaviewSWC,
 )

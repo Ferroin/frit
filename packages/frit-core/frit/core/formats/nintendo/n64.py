@@ -1062,9 +1062,9 @@ class N64DD(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    N64Native,
-    N64LittleEndian,
-    N64ByteSwapped,
     N64,
     N64DD,
+    N64ByteSwapped,
+    N64LittleEndian,
+    N64Native,
 )

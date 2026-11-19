@@ -2366,10 +2366,10 @@ NES: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
+    NES,
     iNES,
     NES2,
+    NESRaw,
     TNES,
     UNIF,
-    NESRaw,
-    NES,
 )

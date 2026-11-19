@@ -141,9 +141,9 @@ SACD: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    SACDCUE,
+    SACD,
     SACDCHD,
     SACDCHDCD,
+    SACDCUE,
     SACDISO,
-    SACD,
 )

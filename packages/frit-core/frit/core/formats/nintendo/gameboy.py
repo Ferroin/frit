@@ -671,8 +671,8 @@ def __getattr__(name: str) -> CompoundROMFormat:
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    GameBoyCGBUnsupported,
-    GameBoyCGBSupported,
     GAME_BOY,
+    GameBoyCGBSupported,
+    GameBoyCGBUnsupported,
     GameBoyColor,
 )

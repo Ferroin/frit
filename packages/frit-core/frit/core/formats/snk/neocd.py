@@ -158,4 +158,4 @@ DISC: Final = CompoundROMFormat(
     formats=(NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD),
 )
 
-FORMATS: Final = (NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD, DISC)
+FORMATS: Final = (DISC, NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS)

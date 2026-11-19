@@ -942,11 +942,11 @@ PLAYSTATION: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    PlayStationCUE,
-    PlayStationCCD,
-    PlayStationMDS,
-    PlayStationCHD,
-    PlayStationISO,
-    PlayStationPBP,
     PLAYSTATION,
+    PlayStationCCD,
+    PlayStationCHD,
+    PlayStationCUE,
+    PlayStationISO,
+    PlayStationMDS,
+    PlayStationPBP,
 )

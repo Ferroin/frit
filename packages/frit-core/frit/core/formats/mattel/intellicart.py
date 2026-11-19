@@ -372,6 +372,6 @@ class CuttleCart3(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    Intellicart,
     CuttleCart3,
+    Intellicart,
 )

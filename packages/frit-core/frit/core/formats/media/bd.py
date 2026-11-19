@@ -148,9 +148,9 @@ BD_VIDEO: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    BDVideoCUE,
+    BD_VIDEO,
     BDVideoCHD,
     BDVideoCHDCD,
+    BDVideoCUE,
     BDVideoISO,
-    BD_VIDEO,
 )

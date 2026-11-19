@@ -180,10 +180,10 @@ DVD_VIDEO: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    DVDVideoCUE,
+    DVD_VIDEO,
     DVDVideoCHD,
     DVDVideoCHDCD,
+    DVDVideoCUE,
     DVDVideoISO,
     DVDVideoMDS,
-    DVD_VIDEO,
 )

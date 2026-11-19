@@ -885,8 +885,8 @@ class GameGear(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    SMSModern,
-    SMSLegacy,
-    SMS,
     GameGear,
+    SMS,
+    SMSLegacy,
+    SMSModern,
 )

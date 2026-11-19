@@ -685,10 +685,10 @@ class GenericUDF(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    GenericCUE,
     GenericCCD,
-    GenericMDS,
     GenericCHD,
+    GenericCUE,
     GenericISO9660,
+    GenericMDS,
     GenericUDF,
 )

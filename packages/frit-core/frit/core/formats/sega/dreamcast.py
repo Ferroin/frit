@@ -1015,14 +1015,14 @@ MIL_CD: Final = CompoundROMFormat(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
-    DreamcastGDI,
-    DreamcastCUE,
-    DreamcastCHD,
-    DREAMCAST,
-    MILCDCUE,
-    MILCDCCD,
-    MILCDMDS,
-    MILCDCHD,
-    MILCDISO,
     MIL_CD,
+    MILCDCCD,
+    MILCDCHD,
+    MILCDCUE,
+    MILCDISO,
+    MILCDMDS,
+    DREAMCAST,
+    DreamcastCHD,
+    DreamcastCUE,
+    DreamcastGDI,
 )
