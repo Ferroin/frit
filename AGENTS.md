@@ -62,7 +62,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - Fixes for preexisting check or test failures MUST be a separate commit before any other commit that modifies code.
   They still require user approval, but MAY be treated collectively as a single ‘bug’ for approval and commit grouping.
   Without approval the work MAY be returned as done uncommitted, the fixes MUST NOT be committed, and preexisting
-  failures MUST be ignored when determining if tests pass.
+  failures MUST be ignored when determining if the required checks, including tests, pass.
 
 ## Development Environment
 
@@ -327,17 +327,37 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   adding or moving third-party sources.
 - Every required check except pytest MUST be configured as a pre-commit hook through Prek.
 - Install the pre-commit and commit-msg hooks with `uv run prek install` after syncing the development environment.
-- From the repository root in a configured development environment, all of the following MUST pass before each commit
-  and before handing back uncommitted work under the outlined circumstances:
-  - `uv run pytest` (skipped tests MUST NOT be treated as failures) if any code, configuration, or data has changed
+- From the repository root in a configured development environment, every required check whose condition is met MUST
+  pass before each commit and before any work, committed or not, is handed back. Conditions are evaluated against the
+  changes being committed or, for work handed back uncommitted, against all uncommitted changes relative to `HEAD`. A
+  check run by the pre-commit hook while making a commit counts as run before that commit; a required check that the
+  hook did not run MUST be run separately.
+- In these conditions, a file has changed if it was added, modified, removed, or renamed. Python code is `.py` and
+  `.pyi` files, and Cython code is `.pyx` and `.pxd` files, anywhere in the repository.
+- A check MUST also be run if its own configuration has changed, even when its condition is not otherwise met. This
+  includes its configuration file, its section of a `pyproject.toml` file, its hook in `.pre-commit-config.yaml`, and its
+  version in `uv.lock` or `.pre-commit-config.yaml`.
+- The required checks and their conditions are:
+  - `uv run pytest` (skipped tests MUST NOT be treated as failures) if any file has changed other than:
+    - Markdown files outside of `tests/`;
+    - `REUSE.toml` and files under `LICENSES/`;
+    - files under `.github/` other than those under `.github/scripts/`;
+    - configuration files used only by other checks: `.bandit`, `.gersemirc`, `.pre-commit-config.yaml`, `.rumdl.toml`,
+      `.yamllint.yml`, and `_typos.toml`.
   - `uv run bandit -r .` if any Python code has changed
-  - `uv run ruff check` if any Python code or pyproject.toml files have changed
+  - `uv run ruff check` if any Python code or `pyproject.toml` file has changed
   - `uv run mypy` if any Python or Cython code has changed
   - `uv run prek run detect-secrets --all-files` for all changes
   - `uv run yamllint .` if YAML files have changed
-  - `uv run prek run actionlint` if GitHub Actions workflows have changed
-  - `uv run rumdl check .`: if Markdown files have changed
+  - `uv run prek run actionlint --all-files` if any file under `.github/workflows/` has changed
+  - `uv run rumdl check .` if Markdown files have changed
   - `uv run typos .` for all changes
   - `uv run reuse lint` for all changes
-- If running the checks in parallel, `uv run reuse lint` MUST be run only after all other checks have finished so
-  that it does not flag temporary files from other checks.
+- Other `AGENTS.md` files MAY add required checks, and the rules in this section apply to those checks as well.
+- Checks run through Prek MUST be run with `--all-files`, so that changes that are not staged are also checked.
+- `uv run reuse lint` MUST be run only after every other required check, including those added by other `AGENTS.md`
+  files, has finished. Temporary files that other checks leave in the repository MUST be removed or ignored by Git
+  before it runs, so that it does not flag them.
+- All required checks MUST be run in the primary development environment. If more than one Python minor version is
+  supported, `uv run pytest` MUST also pass with every other supported minor version whenever Python or Cython code has
+  changed, run as described in [Development Environment](#development-environment).
