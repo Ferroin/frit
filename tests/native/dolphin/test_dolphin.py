@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from hashlib import sha256, shake_256
+from hashlib import sha1, sha256, shake_256
 from struct import pack
 
 import pytest
 
-from frit.native.dolphin import DecodeError, reconstruct_wii_sectors, unpack_rvz
+from frit.native.dolphin import DecodeError, decrypt_nfs_blocks, decrypt_wii_sectors, reconstruct_wii_sectors, unpack_purge, unpack_rvz
 
 
 def test_unpack_mixed_records() -> None:
@@ -58,3 +58,70 @@ def test_wii_full_and_partial_groups() -> None:
 def test_wii_rejects_invalid_arguments(key: bytes, exceptions: bytes, sectors: int, message: str) -> None:
     with pytest.raises(DecodeError, match=message):
         reconstruct_wii_sectors(key, b'', exceptions, sectors)
+
+
+def _purge(segments: list[tuple[int, bytes]], prefix: bytes = b'') -> bytes:
+    '''Build WIA PURGE data, as described in Dolphin's WIA/RVZ documentation (docs/WiaAndRvz.md).'''
+    body = prefix + b''.join(pack('>II', offset, len(data)) + data for offset, data in segments)
+    return body + sha1(body).digest()
+
+
+def test_unpack_purge() -> None:
+    data = _purge([(2, b'ab'), (6, b'cd')])
+    assert unpack_purge(data, 0, 10) == b'\0\0ab\0\0cd\0\0'
+    assert unpack_purge(data, 0, 8) == b'\0\0ab\0\0cd'
+
+    prefixed = _purge([(0, b'xyz')], b'\x00\x01\x02\x03')
+    assert unpack_purge(prefixed, 4, 4) == b'xyz\0'
+    assert unpack_purge(_purge([]), 0, 3) == bytes(3)
+
+
+@pytest.mark.parametrize(('data', 'start', 'size', 'error', 'message'), [
+    (_purge([]), 0, -1, DecodeError, 'Invalid WIA PURGE decoded size'),
+    (b'short', 0, 0, DecodeError, 'Truncated WIA PURGE data'),
+    (_purge([]), 1, 0, DecodeError, 'Truncated WIA PURGE data'),
+    (_purge([]), -1, 0, DecodeError, 'Truncated WIA PURGE data'),
+    (b'\0' * 4 + sha1(b'\0' * 4).digest(), 0, 0, DecodeError, 'Truncated WIA PURGE segment header'),
+    (pack('>II', 0, 5) + b'ab' + sha1(pack('>II', 0, 5) + b'ab').digest(), 0, 8, DecodeError, 'Truncated WIA PURGE segment$'),
+    (_purge([(4, b'ab'), (2, b'cd')]), 0, 8, DecodeError, 'Invalid WIA PURGE segment'),
+    (_purge([(9, b'')]), 0, 8, DecodeError, 'Invalid WIA PURGE segment'),
+    (_purge([(7, b'ab')]), 0, 8, DecodeError, 'Invalid WIA PURGE segment'),
+    (_purge([(0, b'ab')])[:-1] + b'\0', 0, 2, DecodeError, 'SHA-1 mismatch'),
+])
+def test_unpack_purge_rejects_malformed_data(data: bytes, start: int, size: int, error: type[Exception], message: str) -> None:
+    with pytest.raises(error, match=message):
+        unpack_purge(data, start, size)
+
+
+def test_decrypt_wii_sectors_reverses_reconstruction() -> None:
+    key = bytes(range(16))
+    payload = shake_256(b'Wii sectors').digest(3 * 0x7c00)
+    assert decrypt_wii_sectors(key, reconstruct_wii_sectors(key, payload, b'', 3)) == payload
+    assert decrypt_wii_sectors(key, b'') == b''
+
+
+@pytest.mark.parametrize(('key', 'data', 'message'), [
+    (b'', b'', 'key length'),
+    (bytes(16), bytes(0x7fff), 'whole number of sectors'),
+])
+def test_decrypt_wii_sectors_rejects_invalid_arguments(key: bytes, data: bytes, message: str) -> None:
+    with pytest.raises(DecodeError, match=message):
+        decrypt_wii_sectors(key, data)
+
+
+def test_decrypt_nfs_blocks() -> None:
+    # The expected digest was computed with an independent AES-128-CBC implementation, using the big endian index of
+    # each block as the low 8 bytes of its IV, as described for Dolphin's NFS reader (Source/Core/DiscIO/NFSBlob.cpp).
+    data = shake_256(b'NFS blocks').digest(3 * 0x8000)
+    out = decrypt_nfs_blocks(bytes(range(16)), data, 0x1_0000_0005)
+    assert sha256(out).hexdigest() == 'df4e9cd32c5e37e0b079f8746b29703cbb6647b0ccadccd526ff38f048f660ba'
+    assert decrypt_nfs_blocks(bytes(16), b'', 0) == b''
+
+
+@pytest.mark.parametrize(('key', 'data', 'message'), [
+    (b'', b'', 'key length'),
+    (bytes(16), bytes(0x7fff), 'whole number of blocks'),
+])
+def test_decrypt_nfs_blocks_rejects_invalid_arguments(key: bytes, data: bytes, message: str) -> None:
+    with pytest.raises(DecodeError, match=message):
+        decrypt_nfs_blocks(key, data, 0)

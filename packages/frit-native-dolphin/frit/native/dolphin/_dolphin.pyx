@@ -3,7 +3,7 @@
 
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
 from libc.stdint cimport uint32_t
-from libc.string cimport memcpy, memset
+from libc.string cimport memcmp, memcpy, memset
 
 cdef extern from 'wolfssl/wolfcrypt/aes.h' nogil:
     ctypedef struct Aes:
@@ -11,12 +11,14 @@ cdef extern from 'wolfssl/wolfcrypt/aes.h' nogil:
 
     enum:
         AES_ENCRYPTION
+        AES_DECRYPTION
 
     int wc_AesInit(Aes* aes, void* heap, int device_id)
     void wc_AesFree(Aes* aes)
     int wc_AesSetKey(Aes* aes, const unsigned char* key, uint32_t size, const unsigned char* iv, int direction)
     int wc_AesSetIV(Aes* aes, const unsigned char* iv)
     int wc_AesCbcEncrypt(Aes* aes, unsigned char* out, const unsigned char* data, uint32_t size)
+    int wc_AesCbcDecrypt(Aes* aes, unsigned char* out, const unsigned char* data, uint32_t size)
 
 cdef extern from 'wolfssl/wolfcrypt/sha.h' nogil:
     ctypedef struct wc_Sha:
@@ -45,10 +47,13 @@ cdef enum:
     _TABLE_COUNT = 8
     _H0_BYTES = _H0_COUNT * _DIGEST_BYTES
     _TABLE_BYTES = _TABLE_COUNT * _DIGEST_BYTES
+    _IV_OFFSET = 0x03d0
+    _IV_BYTES = 16
+    _SEGMENT_HEADER_BYTES = 8
 
 
 class DecodeError(ValueError):
-    '''Malformed RVZ packing or Wii hash exceptions.'''
+    '''Malformed RVZ packing, WIA PURGE data, Wii hash exceptions, or encrypted data.'''
 
 
 class CryptoError(RuntimeError):
@@ -271,4 +276,157 @@ def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes ex
         wc_AesFree(&aes)
     if status:
         raise CryptoError(f'Wii hash group reconstruction failed ({status})')
+    return result
+
+
+cdef int _purge(
+    const unsigned char* src, Py_ssize_t start, Py_ssize_t end, Py_ssize_t expected, unsigned char* out,
+) noexcept nogil:
+    cdef Py_ssize_t position = start
+    cdef Py_ssize_t written = 0
+    cdef Py_ssize_t offset, size
+
+    while position < end:
+        if end - position < _SEGMENT_HEADER_BYTES:
+            return 1
+        offset = _read_be32(src + position)
+        size = _read_be32(src + position + 4)
+        position += _SEGMENT_HEADER_BYTES
+        if size > end - position:
+            return 2
+        if offset < written or offset > expected or size > expected - offset:
+            return 3
+        if out != NULL:
+            memset(out + written, 0, offset - written)
+            memcpy(out + offset, src + position, size)
+        position += size
+        written = offset + size
+
+    if out != NULL:
+        memset(out + written, 0, expected - written)
+    return 0
+
+
+def unpack_purge(bytes data not None, Py_ssize_t start, Py_ssize_t expected_size):
+    '''Decode WIA PURGE segments starting at `start` and check the SHA-1 hash that ends the data.'''
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef Py_ssize_t end = len(data) - _DIGEST_BYTES
+    cdef unsigned char digest[_DIGEST_BYTES]
+    cdef unsigned char* destination
+    cdef int status
+    cdef bytes result
+
+    if expected_size < 0:
+        raise DecodeError('Invalid WIA PURGE decoded size')
+    if start < 0 or start > end or end > 0xffffffff:
+        raise DecodeError('Truncated WIA PURGE data')
+    with nogil:
+        status = _purge(source, start, end, expected_size, NULL)
+    if status == 1:
+        raise DecodeError('Truncated WIA PURGE segment header')
+    if status == 2:
+        raise DecodeError('Truncated WIA PURGE segment')
+    if status:
+        raise DecodeError('Invalid WIA PURGE segment')
+    with nogil:
+        status = _digest(source, <uint32_t>end, digest)
+    if status:
+        raise CryptoError(f'WIA PURGE hashing failed ({status})')
+    if memcmp(digest, source + end, _DIGEST_BYTES):
+        raise DecodeError('WIA PURGE data SHA-1 mismatch')
+
+    result = PyBytes_FromStringAndSize(NULL, expected_size)
+    destination = <unsigned char*>PyBytes_AsString(result)
+    with nogil:
+        _purge(source, start, end, expected_size, destination)
+    return result
+
+
+cdef int _decrypt_sectors(Aes* aes, const unsigned char* data, Py_ssize_t sectors, unsigned char* output) noexcept nogil:
+    cdef Py_ssize_t i
+    cdef int status
+
+    for i in range(sectors):
+        status = wc_AesSetIV(aes, data + i * _SECTOR_BYTES + _IV_OFFSET)
+        if status == 0:
+            status = wc_AesCbcDecrypt(aes, output + i * _PAYLOAD_BYTES, data + i * _SECTOR_BYTES + _HEADER_BYTES, _PAYLOAD_BYTES)
+        if status:
+            return status
+    return 0
+
+
+def decrypt_wii_sectors(bytes key not None, bytes data not None):
+    '''Decrypt the data of consecutive encrypted Wii sectors with the IVs stored in their hash headers.'''
+    cdef Aes aes
+    cdef int status
+    cdef Py_ssize_t sectors = len(data) // _SECTOR_BYTES
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
+    cdef unsigned char* destination
+    cdef bytes result
+
+    if len(key) != 16:
+        raise DecodeError('Invalid Wii partition key length')
+    if len(data) % _SECTOR_BYTES:
+        raise DecodeError('Wii sector data is not a whole number of sectors')
+    result = PyBytes_FromStringAndSize(NULL, sectors * _PAYLOAD_BYTES)
+    destination = <unsigned char*>PyBytes_AsString(result)
+    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
+    if status == 0:
+        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
+        if status == 0:
+            with nogil:
+                status = _decrypt_sectors(&aes, source, sectors, destination)
+        wc_AesFree(&aes)
+    if status:
+        raise CryptoError(f'Wii sector decryption failed ({status})')
+    return result
+
+
+cdef int _decrypt_blocks(
+    Aes* aes, const unsigned char* data, Py_ssize_t blocks, unsigned long long first, unsigned char* output,
+) noexcept nogil:
+    cdef unsigned char iv[_IV_BYTES]
+    cdef unsigned long long index
+    cdef Py_ssize_t i
+    cdef int j, status
+
+    for i in range(blocks):
+        index = first + <unsigned long long>i
+        memset(iv, 0, _IV_BYTES)
+        for j in range(8):
+            iv[_IV_BYTES - 1 - j] = <unsigned char>(index >> (8 * j))
+        status = wc_AesSetIV(aes, iv)
+        if status == 0:
+            status = wc_AesCbcDecrypt(aes, output + i * _SECTOR_BYTES, data + i * _SECTOR_BYTES, _SECTOR_BYTES)
+        if status:
+            return status
+    return 0
+
+
+def decrypt_nfs_blocks(bytes key not None, bytes data not None, unsigned long long first_block):
+    '''Decrypt consecutive NFS blocks, using the big endian index of each block on the disc as its IV.'''
+    cdef Aes aes
+    cdef int status
+    cdef Py_ssize_t blocks = len(data) // _SECTOR_BYTES
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
+    cdef unsigned char* destination
+    cdef bytes result
+
+    if len(key) != 16:
+        raise DecodeError('Invalid NFS key length')
+    if len(data) % _SECTOR_BYTES:
+        raise DecodeError('NFS data is not a whole number of blocks')
+    result = PyBytes_FromStringAndSize(NULL, len(data))
+    destination = <unsigned char*>PyBytes_AsString(result)
+    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
+    if status == 0:
+        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
+        if status == 0:
+            with nogil:
+                status = _decrypt_blocks(&aes, source, blocks, first_block, destination)
+        wc_AesFree(&aes)
+    if status:
+        raise CryptoError(f'NFS block decryption failed ({status})')
     return result

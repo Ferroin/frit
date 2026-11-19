@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: CC0-1.0
 
-# Build only the upstream sources needed for AES-CBC and SHA-1. Keep the C
-# fallback in the build so wolfCrypt can select AES instructions at runtime.
+# Build only the upstream sources needed for AES-CBC encryption and decryption
+# and SHA-1. Keep the C fallback in the build so wolfCrypt can select AES
+# instructions at runtime.
 function(_frit_native_provide_wolfssl)
     set(root "${FRIT_NATIVE_VENDOR_DIR}/wolfssl")
     set(source "${root}/wolfcrypt/src")
@@ -16,21 +17,7 @@ function(_frit_native_provide_wolfssl)
     target_include_directories(frit_wolfcrypt SYSTEM PUBLIC "${root}")
     target_compile_definitions(
         frit_wolfcrypt
-        PUBLIC
-            NO_WOLFSSL_MEMORY
-            WOLFSSL_CUSTOM_CONFIG
-            WOLFCRYPT_ONLY
-            NO_AES_DECRYPT
-            NO_BIG_INT
-            NO_RSA
-            NO_DH
-            NO_DSA
-            NO_ASN
-            NO_MD5
-            NO_SHA256
-            NO_RC4
-            NO_DES3
-            WC_NO_RNG
+        PUBLIC NO_WOLFSSL_MEMORY WOLFSSL_CUSTOM_CONFIG WOLFCRYPT_ONLY NO_BIG_INT NO_RSA NO_DH NO_DSA NO_ASN NO_MD5 NO_SHA256 NO_RC4 NO_DES3 WC_NO_RNG
     )
 
     if(CMAKE_OSX_ARCHITECTURES)
@@ -57,7 +44,9 @@ function(_frit_native_provide_wolfssl)
             set(object "${CMAKE_CURRENT_BINARY_DIR}/wolfcrypt-armv8-aes.obj")
             add_custom_command(
                 OUTPUT "${object}"
-                COMMAND "${CMAKE_ASM_MARMASM_COMPILER}" -o "${object}" -PreDefine "HAVE_AES_CBC SETL {TRUE}" "${assembly}"
+                COMMAND
+                    "${CMAKE_ASM_MARMASM_COMPILER}" -o "${object}" -PreDefine "HAVE_AES_CBC SETL {TRUE}" -PreDefine "HAVE_AES_DECRYPT SETL {TRUE}"
+                    "${assembly}"
                 DEPENDS "${assembly}"
                 VERBATIM
             )
