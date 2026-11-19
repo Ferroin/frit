@@ -72,14 +72,32 @@ are symbolic links to `native/AGENTS.md`.
   implement by running external programs MUST NOT be exposed.
 - Extensions MUST build without warnings from Cython or, for the generated module, from the C compiler at `-Wall` (`/W3`
   for MSVC), which the `FRIT_NATIVE_WERROR` CMake option enforces. Warnings in vendored code are exempt.
-- CMake files MUST be formatted with gersemi using the configuration in `.gersemirc`.
+- CMake files under `native/` and `packages/frit-native-*/` MUST be formatted with gersemi using the configuration in
+  `.gersemirc`.
 - Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public
   interface SHOULD still be exercised by tests, and those tests MUST go through the public interface of the package.
 
 ## Testing
 
-- Whenever native code or its build configuration has changed, all of the following MUST also pass:
+- Native code or its build configuration has changed if any file other than a Markdown file has changed under `native/`
+  or `packages/frit-native-*/`, including Python code, `pyproject.toml` files, and Git submodule revisions. The root
+  `AGENTS.md` defines when a file has changed and which changes to a check's configuration also require it.
+- Whenever native code or its build configuration has changed, all of the following required checks MUST also pass,
+  under the same rules as the required checks in the root `AGENTS.md`:
   - `uv run --locked cython-lint packages`
   - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check`
-  - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each changed `frit.native`
+  - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each affected `frit.native`
     distribution; the output directory MAY be redirected with `-o`, and the built artifacts MUST NOT be committed.
+- A `frit.native` distribution is affected by changes to files under its own `packages/frit-native-*/` directory and by
+  changes to the files under `native/` that its build uses. Files under `native/` are used as follows, and a changed
+  file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
+  distribution:
+  - `native/cmake/FritNativeModule.cmake`: every distribution;
+  - `native/cmake/FritNativeDependencies.cmake` and `native/cmake/FritNativeWolfCrypt.cmake`, which it includes:
+    `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
+  - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-archive` and `frit-native-chd`;
+  - `native/vendor/bzip2`, `native/vendor/xz`, and `native/cmake/bzip2/`: `frit-native-archive`;
+  - `native/vendor/wolfssl`: `frit-native-dolphin`;
+  - `native/cmake/zlib-1.1.3/`: `frit-native-zip`.
+- The users listed above MUST be kept in sync with the CMake files of each distribution and with the file filters of
+  the build hooks in `.pre-commit-config.yaml`.

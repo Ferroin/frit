@@ -60,7 +60,7 @@ repos:
         name: uv lock
         entry: uv lock --check
 
-      # Shared native build inputs affect every distribution.
+      # Shared native build inputs affect the distributions that use them, as listed in native/AGENTS.md.
       - &native
         <<: *required
         id: cython-lint
@@ -80,24 +80,32 @@ repos:
         name: Build frit-native-archive
         entry: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-archive/)
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: '\.md$|^native/(cmake/zlib-1\.1\.3/|vendor/wolfssl$)'
         priority: 20
       - <<: *native
         id: build-chd
         name: Build frit-native-chd
         entry: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-chd/)
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|wolfssl|xz)$)'
         priority: 20
       - <<: *native
         id: build-dolphin
         name: Build frit-native-dolphin
         entry: uv build --package frit-native-dolphin -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-dolphin/)
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|xz|zlib|zstd)$)'
         priority: 20
       - <<: *native
         id: build-zip
         name: Build frit-native-zip
         entry: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-zip/)
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)|vendor/(bzip2|wolfssl|xz|zlib|zstd)$)'
         priority: 20
 
   - repo: https://github.com/rhysd/actionlint
