@@ -14,7 +14,9 @@ import struct
 from typing import TYPE_CHECKING, cast
 
 lazy import hashlib
+lazy import zlib
 
+lazy from itertools import pairwise
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP, RAPSPPBPHash
@@ -25,6 +27,7 @@ from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart
                             LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_iso)
 
 lazy from ._lzrc import decompress_lzrc
+lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
 lazy from ...rom.chd.content import open_chd
@@ -36,8 +39,9 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from typing import Any, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
+    from ._npdrm import NPDRMKeys
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMPart
@@ -45,6 +49,10 @@ if TYPE_CHECKING:
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_PORTABLE
+_CSO_HEADER: Final = struct.Struct('<4sIQIBB2x')
+_CSO_INDEX: Final = struct.Struct('<I')
+_CSO_STORED: Final = 0x8000_0000
+_CSO_MAX_BLOCK: Final = 16 * 1024 * 1024
 _NPUMD_BLOCK: Final = struct.Struct('<8I')
 _SFO_HEADER: Final = struct.Struct('<4s4I')
 _SFO_ENTRY: Final = struct.Struct('<HHIII')
@@ -307,6 +315,74 @@ class PSPISO(
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
 
 
+def _disc_source(file: FileObjectInfo, image: ROMPart) -> DiscSource:
+    name = file.path.name
+    track = CUETrack(image, start=0, size=image.size, number=1, track_type=CUETrackType.MODE1_2048, file_name=name)
+    return DiscSource(
+        raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
+        tracks=(track,), libretro_source=str(file.path), lbas=(0,),
+    )
+
+
+class PSPCSO(
+    PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (CSO)',
+    id='sony-playstation-portable-cso',
+    aliases=frozenset({'sony-psp-cso', 'playstation-portable-cso', 'psp-cso'}),
+    file_extensions=frozenset({'.cso'}), platform=PLATFORM,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+):
+    '''PSP game UMD in CISO format, following maxcso's README_CSO.md.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PSPCSO], file: FileObjectInfo) -> DiscSource:
+        stream = file.file
+        magic, _, size, block_size, version, shift = _CSO_HEADER.unpack(read_at(stream, 0, _CSO_HEADER.size))
+        maximum = OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size
+        if (magic != b'CISO' or version not in (0, 1) or shift > 31 or not 0 < size <= maximum or size % 2048
+                or not 2048 <= block_size <= _CSO_MAX_BLOCK or block_size & (block_size - 1)):
+            raise ValueError('Invalid or unsupported CSO header')
+
+        count = (size + block_size - 1) // block_size
+        table_size = (count + 1) * _CSO_INDEX.size
+        table_end = _CSO_HEADER.size + table_size
+        file_size = stream.seek(0, 2)
+        if table_end > file_size:
+            raise ValueError('Truncated CSO index')
+        table = read_at(stream, _CSO_HEADER.size, table_size)
+        offsets = tuple((entry & (_CSO_STORED - 1)) << shift for entry, in _CSO_INDEX.iter_unpack(table))
+        if offsets[0] < table_end or offsets[-1] > file_size or any(a >= b for a, b in pairwise(offsets)):
+            raise ValueError('Invalid CSO block offsets')
+
+        def read_block(index: int) -> bytes:
+            start, end = offsets[index:index + 2]
+            expected = min(block_size, size - index * block_size)
+            stored = table[index * _CSO_INDEX.size + 3] & 0x80
+            if stored:
+                if end - start < expected:
+                    raise ValueError('Truncated stored CSO block')
+                return read_at(stream, start, expected)
+
+            # Alignment padding may be large. Feed the inflater incrementally and stop at the end of the stream.
+            inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+            output = bytearray()
+            try:
+                while start < end and not inflater.eof:
+                    length = min(end - start, 0x1_0000)
+                    output += inflater.decompress(read_at(stream, start, length), block_size + 1 - len(output))
+                    if len(output) > block_size:
+                        raise ValueError('Oversized decoded CSO block')
+                    start += length
+            except zlib.error as exc:
+                raise ValueError('Invalid CSO deflate stream') from exc
+            if not inflater.eof or len(output) not in (expected, block_size):
+                raise ValueError('Invalid decoded CSO block size')
+            return bytes(output)
+
+        image = BlockImage(read_block, block_size=block_size, size=size, name=file.path.name)
+        return _disc_source(file, image)
+
+
 class PSPCHD(
     PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (CHD)',
     id='sony-playstation-portable-chd',
@@ -357,46 +433,84 @@ class PSPPBP(
 
     @classmethod
     def _load(cls: type[PSPPBP], file: FileObjectInfo) -> DiscSource:
-        psar = sections(file.file)[-1]
-        header = read_at(psar, 0, 0x100)
-        if header[:8] != b'NPUMDIMG':
-            raise ValueError('PBP has no NPUMDIMG archive')
+        return _load_npumd(file, None)
 
-        # The plaintext fields and the table's XOR layout follow PPSSPP's NPDRMDemoBlockDevice.
-        sectors_per_block, = struct.unpack_from('<I', header, 0x0c)
-        first, = struct.unpack_from('<I', header, 0x54)
-        last, = struct.unpack_from('<I', header, 0x64)
-        table_offset, = struct.unpack_from('<I', header, 0x6c)
-        sectors = last - first + 1
-        size = sectors * 0x800
-        if not 0 < size <= OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size or not 0 < sectors_per_block <= 4096:
-            raise ValueError('Invalid or encrypted NPUMDIMG header')
 
-        block_size = sectors_per_block * 0x800
-        table_size = ((sectors + sectors_per_block - 1) // sectors_per_block) * _NPUMD_BLOCK.size
-        if table_offset < len(header) or table_offset + table_size > psar.size:
-            raise ValueError('Invalid NPUMDIMG block table offset')
+class PSPNPDRM(
+    PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (NPDRM PBP)',
+    id='sony-playstation-portable-npdrm',
+    aliases=frozenset({'sony-psp-npdrm', 'playstation-portable-npdrm', 'psp-npdrm'}),
+    file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP,
+):
+    '''PSP PBP with an encrypted NPUMDIMG header and stored or LZRC-compressed ISO blocks.'''
+    __slots__ = ()
+    _keys: ClassVar[NPDRMKeys | None] = None
 
-        blocks = []
-        table = read_at(psar, table_offset, table_size)
-        for mac0, mac1, mac2, mac3, offset, length, flags, reserved in _NPUMD_BLOCK.iter_unpack(table):
-            offset ^= mac2 ^ mac3
-            length ^= mac1 ^ mac2
-            flags ^= mac0 ^ mac3
-            reserved ^= mac0 ^ mac1
-            if reserved or not flags & 4:
-                raise ValueError('Unsupported or encrypted NPUMDIMG block')
-            if offset < table_offset + table_size or not 0 < length <= block_size or offset + length > psar.size:
-                raise ValueError('Invalid NPUMDIMG block extent')
-            blocks.append((offset, length))
+    @classmethod
+    def file_match(cls: type[PSPNPDRM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        # A plugin reload can change the result without changing the file.
+        return cls._match_format(file, *args, **kwargs)
 
-        name = file.path.name
-        image = BlockImage(psar, tuple(blocks), block_size=block_size, size=size, decode=decompress_lzrc, name=name)
-        track = CUETrack(image, start=0, size=size, number=1, track_type=CUETrackType.MODE1_2048, file_name=name)
-        return DiscSource(
-            raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
-            tracks=(track,), libretro_source=str(file.path), lbas=(0,),
-        )
+    @classmethod
+    def _load(cls: type[PSPNPDRM], file: FileObjectInfo) -> DiscSource:
+        keys = cls._keys
+        if keys is None:
+            raise ValueError('NPDRM PBP requires configured PSP KIRK keys')
+        return _load_npumd(file, keys)
+
+
+def _load_npumd(file: FileObjectInfo, keys: NPDRMKeys | None) -> DiscSource:
+    psar = sections(file.file)[-1]
+    header = read_at(psar, 0, 0x100)
+    if header[:8] != b'NPUMDIMG':
+        raise ValueError('PBP has no NPUMDIMG archive')
+
+    cipher = None
+    if keys is not None:
+        cipher = NPUMDCipher(header, keys)
+        header = header[:0x40] + cipher.decrypt(header[0x40:0xa0], 0) + header[0xa0:]
+
+    # Header fields and table scrambling follow PPSSPP's NPDRMDemoBlockDevice.
+    sectors_per_block, = struct.unpack_from('<I', header, 0x0c)
+    first, = struct.unpack_from('<I', header, 0x54)
+    last, = struct.unpack_from('<I', header, 0x64)
+    table_offset, = struct.unpack_from('<I', header, 0x6c)
+    sectors = last - first + 1
+    size = sectors * 2048
+    if not 0 < size <= OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size or not 0 < sectors_per_block <= 4096:
+        raise ValueError('Invalid NPUMDIMG header')
+
+    block_size = sectors_per_block * 2048
+    table_size = ((sectors + sectors_per_block - 1) // sectors_per_block) * _NPUMD_BLOCK.size
+    if table_offset < len(header) or table_offset + table_size > psar.size:
+        raise ValueError('Invalid NPUMDIMG block table offset')
+
+    blocks = []
+    table = read_at(psar, table_offset, table_size)
+    for mac0, mac1, mac2, mac3, offset, length, flags, reserved in _NPUMD_BLOCK.iter_unpack(table):
+        offset ^= mac2 ^ mac3
+        length ^= mac1 ^ mac2
+        flags ^= mac0 ^ mac3
+        reserved ^= mac0 ^ mac1
+        encrypted = not flags & 4
+        if reserved or (encrypted and cipher is None):
+            raise ValueError('Unsupported or encrypted NPUMDIMG block')
+        if offset < table_offset + table_size or not 0 < length <= block_size or offset + length > psar.size:
+            raise ValueError('Invalid NPUMDIMG block extent')
+        if encrypted and length % 16:
+            raise ValueError('Unaligned encrypted NPUMDIMG block')
+        blocks.append((offset, length, encrypted))
+
+    def read_block(index: int) -> bytes:
+        offset, length, encrypted = blocks[index]
+        data = read_at(psar, offset, length)
+        if encrypted and cipher is not None:
+            data = cipher.decrypt(data, offset >> 4)
+        return data if length == block_size else decompress_lzrc(data, block_size)
+
+    image = BlockImage(read_block, block_size=block_size, size=size, name=file.path.name)
+    return _disc_source(file, image)
 
 
 def _homebrew_sections(file: ROBinary) -> tuple[tuple[ROMFile, ...], frozendict[str, str | int | bytes]]:
@@ -477,7 +591,7 @@ class PSPEbootPBP(
 PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     name='Sony PlayStation Portable Disc Image', id='sony-playstation-portable',
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
-    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPPBP, PSPEbootPBP),
+    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPCSO, PSPPBP, PSPNPDRM, PSPEbootPBP),
 )
 
 
@@ -486,7 +600,9 @@ FORMATS: Final = (
     PSPISO,
     PSPCHD,
     PSPCHDCD,
+    PSPCSO,
     PSPPBP,
+    PSPNPDRM,
     PSPEbootPBP,
     PLAYSTATION_PORTABLE,
 )

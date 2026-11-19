@@ -115,7 +115,9 @@
    "sony-playstation-portable-iso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
+   "sony-playstation-portable-cso",
    "sony-playstation-portable-pbp",
+   "sony-playstation-portable-npdrm",
    "sony-playstation-portable-eboot-pbp",
    "media-umd-video-cue",
    "media-umd-video-chd",
@@ -303,7 +305,9 @@
     "sony-playstation-portable-chd",
     "sony-playstation-portable-chd-cd",
     "sony-playstation-portable-iso",
+    "sony-playstation-portable-cso",
     "sony-playstation-portable-pbp",
+    "sony-playstation-portable-npdrm",
     "sony-playstation-portable-eboot-pbp"
    ],
    "media-umd-video": [
@@ -1237,8 +1241,16 @@
     "sony-playstation-portable-chd-cd"
    ],
    [
+    "playstation-portable-cso",
+    "sony-playstation-portable-cso"
+   ],
+   [
     "playstation-portable-iso",
     "sony-playstation-portable-iso"
+   ],
+   [
+    "playstation-portable-npdrm",
+    "sony-playstation-portable-npdrm"
    ],
    [
     "ps1",
@@ -1277,8 +1289,16 @@
     "sony-playstation-portable-chd-cd"
    ],
    [
+    "psp-cso",
+    "sony-playstation-portable-cso"
+   ],
+   [
     "psp-iso",
     "sony-playstation-portable-iso"
+   ],
+   [
+    "psp-npdrm",
+    "sony-playstation-portable-npdrm"
    ],
    [
     "psx",
@@ -1505,8 +1525,16 @@
     "sony-playstation-portable-chd-cd"
    ],
    [
+    "sony-psp-cso",
+    "sony-playstation-portable-cso"
+   ],
+   [
     "sony-psp-iso",
     "sony-playstation-portable-iso"
+   ],
+   [
+    "sony-psp-npdrm",
+    "sony-playstation-portable-npdrm"
    ],
    [
     "sony-psx",
@@ -1898,7 +1926,9 @@
    "sony-playstation-portable-iso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
+   "sony-playstation-portable-cso",
    "sony-playstation-portable-pbp",
+   "sony-playstation-portable-npdrm",
    "sony-playstation-portable-eboot-pbp",
    "microsoft-msx-cartridge",
    "microsoft-msx-cas",
@@ -2293,7 +2323,11 @@
    ".pbp": [
     "sony-playstation-1-pbp",
     "sony-playstation-portable-pbp",
+    "sony-playstation-portable-npdrm",
     "sony-playstation-portable-eboot-pbp"
+   ],
+   ".cso": [
+    "sony-playstation-portable-cso"
    ],
    ".ri": [
     "microsoft-msx-cartridge"

@@ -15,6 +15,7 @@
 
 from typing import TYPE_CHECKING
 
+from .._psp_plugin import PSPPlugin
 from .._wii_plugin import WiiPlugin
 from ..plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ..version import VERSION
@@ -98,8 +99,9 @@ _MODULES: Final = (
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in ROM formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
+_CONFIGURED_PLUGINS: Final = frozendict({('nintendo', 'wii'): WiiPlugin, ('sony', 'psp'): PSPPlugin})
 FRIT_PLUGINS: Final = frozendict({
-    f'{manufacturer}_{module}': WiiPlugin if (manufacturer, module) == ('nintendo', 'wii') else format_plugin(
+    f'{manufacturer}_{module}': _CONFIGURED_PLUGINS[manufacturer, module] if (manufacturer, module) in _CONFIGURED_PLUGINS else format_plugin(
         f'{manufacturer}_{module}',
         module=__name__,
         name=f'Built-in {manufacturer} {module} ROM formats',

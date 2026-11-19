@@ -14,11 +14,17 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sony import PSPPBP, PlayStationPBP, PSPEbootPBP
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.cmac import CMAC
 
+from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPNPDRM, PSPPBP, PlayStationPBP, PSPEbootPBP
+
+lazy from frit.core._psp_plugin import PSPPlugin
 lazy from frit.core.file import open_file
+lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.sony._lzrc import decompress_lzrc
-lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.plugin import PluginKind, PluginManager
+lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 lazy from .conftest import RAW_SECTOR, Disc, build_track, exe
@@ -52,6 +58,99 @@ def _npumd(data: bytes, *, flags: int = 4, compressed: bool = False) -> bytes:
         archive += struct.pack('<8I', 1, 2, 4, 8, offset ^ 12, len(block) ^ 6, flags ^ 9, 3)
         contents += block
     return bytes(archive + contents)
+
+
+def _encrypted_npumd(data: bytes, keys: tuple[bytes, ...], *, compressed: bool) -> bytes:
+    kirk_38, kirk_39, kirk_63, mac_mask, prefix_mask, wrap_mask = keys
+    header = bytearray(_npumd(data)[:0x100])
+
+    def xor(left: bytes, right: bytes) -> bytes:
+        return bytes(a ^ b for a, b in zip(left, right, strict=True))
+
+    def encrypt(key: bytes, value: bytes) -> bytes:
+        encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+        return encryptor.update(value) + encryptor.finalize()
+
+    prefix = b'Synthetic IV'
+    version = hashlib.sha256(b'Synthetic version').digest()[:16]
+    wrapped = encrypt(kirk_39, xor(prefix + bytes(4), prefix_mask))
+    header[0xa0:0xb0] = xor(xor(wrapped, version), wrap_mask)
+    stream_cipher = Cipher(algorithms.AES(kirk_63), modes.ECB())
+
+    def scramble(value: bytes, seed: int) -> bytes:
+        previous = prefix + struct.pack('<I', seed) if seed else bytes(16)
+        decryptor = stream_cipher.decryptor()
+        result = bytearray()
+        for start in range(0, len(value), 16):
+            seed += 1
+            counter = prefix + struct.pack('<I', seed)
+            result.extend(xor(value[start:start + 16], xor(decryptor.update(counter), previous)))
+            previous = counter
+        decryptor.finalize()
+        return bytes(result)
+
+    header[0x40:0xa0] = scramble(bytes(header[0x40:0xa0]), 0)
+    mac = CMAC(algorithms.AES(kirk_38))
+    mac.update(bytes(header[:0xc0]))
+    header[0xc0:0xd0] = encrypt(kirk_63, encrypt(kirk_38, xor(xor(mac.finalize(), mac_mask), version)))
+
+    table = bytearray()
+    contents = bytearray()
+    start = len(header) + len(data) // 2048 * 0x20
+    for index in range(0, len(data), 2048):
+        offset = start + len(contents)
+        block = data[index:index + 2048]
+        if compressed and not index:
+            block = _LZRC_A.ljust(32, b'\0')
+        flags = 4 if index == 2048 else 0
+        table += struct.pack('<8I', 1, 2, 4, 8, offset ^ 12, len(block) ^ 6, flags ^ 9, 3)
+        contents += block if flags else scramble(block, offset >> 4)
+    return bytes(header + table + contents)
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+def test_psp_npdrm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, compressed: bool) -> None:
+    names = ('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4', 'amctrl_1cf4')
+    keys = tuple(hashlib.sha256(name.encode()).digest()[:16] for name in names)
+    settings = dict(zip(names, (key.hex() for key in keys), strict=True))
+    data = b'A' * 2048 + image()[2048:]
+    pbp = _pbp(sfo(), archive=_encrypted_npumd(data, keys, compressed=compressed))
+    path = tmp_path / 'Encrypted.pbp'
+    path.write_bytes(pbp)
+    assert FORMAT_REGISTRY['sony-playstation-portable-npdrm'] is PSPNPDRM
+
+    manager = PluginManager()
+    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
+    monkeypatch.setattr(PSPPlugin, 'REGISTRY', lambda: registry)
+    monkeypatch.setattr(PSPNPDRM, '_keys', None)
+    module = 'frit.core.formats'
+    plugin = 'sony_psp'
+    manager.load_plugin_module(module, exclude=tuple(pid for pid in FRIT_PLUGINS if pid != plugin))
+    try:
+        assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
+        with pytest.raises(InvalidFormat, match='requires configured PSP KIRK keys'):
+            PSPNPDRM(path)
+        manager.reload_plugin(module, plugin, {'kirk_38': 'invalid'})
+        assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
+        manager.reload_plugin(module, plugin, settings | {'kirk_38': keys[-1].hex()})
+        assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
+        manager.reload_plugin(module, plugin, settings)
+        assert PLAYSTATION_PORTABLE.file_match(path) is FormatMatch.FULL_MATCH
+        assert PSPPBP.file_match(path) is FormatMatch.BAD_STRUCTURE
+        assert PlayStationPBP.file_match(path) is FormatMatch.BAD_STRUCTURE
+        assert PSPEbootPBP.file_match(path) is FormatMatch.BAD_STRUCTURE
+        rom = PSPNPDRM(path)
+        assert rom.serial == 'UCUS00001'
+        assert rom['data'].read() == data
+        assert rom['raw'].read() == pbp
+        assert rom.hashes['retroachievements_hash'] == hashlib.md5(pbp, usedforsecurity=False).hexdigest()
+        assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
+        manager.reload_plugin(module, plugin, {})
+        assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
+        rom['data'].seek(0)
+        assert rom['data'].read() == data
+    finally:
+        manager.shutdown()
 
 
 def _msf(frames: int) -> bytes:

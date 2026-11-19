@@ -208,7 +208,9 @@ can be found by following the link for that format in the tables below. Supporte
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CD-style CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✔ | ✔ |
+| [Sony PlayStation Portable disc image in CSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-cso-format) | ✔ | ✔ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✔ | ✔ |
+| [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✔ | ❌ |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✔ | ❌ |
 | [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ✔ | ❌ |

@@ -30,7 +30,7 @@ def read_at(file: ROBinary, offset: int, size: int) -> bytes:
     file.seek(offset)
     data = file.read(size)
     if len(data) != size:
-        raise ValueError('Truncated PBP data')
+        raise ValueError('Truncated disc image data')
     return data
 
 
@@ -53,20 +53,29 @@ def raw_part(file: FileObjectInfo) -> ROMFile:
 
 class BlockImage(ROMPart):
     '''A decoded disc image with one cached block and the exact logical image size.'''
-    __slots__ = ('_file', '_blocks', '_block_size', '_size', '_decode', '_name', '_position', '_cache')
+    __slots__ = ('_block_size', '_size', '_read_block', '_name', '_position', '_cache')
 
     def __init__(
-        self: Self, file: ROBinary, blocks: tuple[tuple[int, int], ...], *,
-        block_size: int, size: int, decode: Callable[[bytes, int], bytes], name: str,
+        self: Self, read_block: Callable[[int], bytes], *, block_size: int, size: int, name: str,
     ) -> None:
-        self._file = file
-        self._blocks = blocks
+        self._read_block = read_block
         self._block_size = block_size
         self._size = size
-        self._decode = decode
         self._name = name
         self._position = 0
         self._cache = (-1, b'')
+
+    @classmethod
+    def from_extents(
+        cls: type[Self], file: ROBinary, blocks: tuple[tuple[int, int], ...], *,
+        block_size: int, size: int, decode: Callable[[bytes, int], bytes], name: str,
+    ) -> Self:
+        def read_block(index: int) -> bytes:
+            offset, stored_size = blocks[index]
+            data = read_at(file, offset, stored_size)
+            return data if stored_size == block_size else decode(data, block_size)
+
+        return cls(read_block, block_size=block_size, size=size, name=name)
 
     def read(self: Self, size: int = -1) -> bytes:
         end = self._size if size < 0 else min(self._size, self._position + size)
@@ -74,10 +83,9 @@ class BlockImage(ROMPart):
         while self._position < end:
             index, start = divmod(self._position, self._block_size)
             if index != self._cache[0]:
-                offset, stored_size = self._blocks[index]
-                data = read_at(self._file, offset, stored_size)
-                if stored_size != self._block_size:
-                    data = self._decode(data, self._block_size)
+                data = self._read_block(index)
+                if len(data) < min(self._block_size, self._size - index * self._block_size):
+                    raise ValueError('Truncated decoded disc block')
                 self._cache = (index, data)
 
             length = min(end - self._position, self._block_size - start)

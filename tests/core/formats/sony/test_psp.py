@@ -12,12 +12,13 @@ from typing import TYPE_CHECKING, cast
 
 lazy import hashlib
 lazy import struct
+lazy import zlib
 
 lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPISO, PSPDisc, psp
+from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPDisc, psp
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-FORMATS: Final = (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD))
+FORMATS: Final = (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD), ('cso', PSPCSO))
 
 
 @pytest.fixture(params=('python', 'libchdr'))
@@ -44,10 +45,37 @@ def backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> 
     return str(request.param)
 
 
+def _cso(data: bytes, *, version: int = 1, shift: int = 2, block_size: int = 4096) -> bytes:
+    count = (len(data) + block_size - 1) // block_size
+    start = 0x18 + (count + 1) * 4
+    offsets = []
+    blocks = bytearray()
+    for index in range(count):
+        blocks.extend(bytes((-(start + len(blocks))) % (1 << shift)))
+        offset = (start + len(blocks)) >> shift
+        block = data[index * block_size:(index + 1) * block_size]
+        if index % 2:
+            encoder = zlib.compressobj(wbits=-15)
+            block = encoder.compress(block) + encoder.flush()
+        else:
+            offset |= 0x8000_0000
+        offsets.append(offset)
+        blocks.extend(block)
+    blocks.extend(bytes((-(start + len(blocks))) % (1 << shift)))
+    offsets.append((start + len(blocks)) >> shift)
+    return struct.pack('<4sIQIBB2x', b'CISO', 0, len(data), block_size, version, shift) + struct.pack(f'<{count + 1}I', *offsets) + blocks
+
+
 def write(tmp_path: Path, kind: str, data: bytes | None = None) -> Path:
     data = image() if data is None else data
-    path = tmp_path / ('Synthetic (Disc 2).iso' if kind == 'iso' else 'Synthetic (Disc 2).chd')
-    path.write_bytes(data if kind == 'iso' else chd(data, cd=kind == 'chd-cd'))
+    if kind == 'cso':
+        suffix, contents = 'cso', _cso(data)
+    elif kind == 'iso':
+        suffix, contents = 'iso', data
+    else:
+        suffix, contents = 'chd', chd(data, cd=kind == 'chd-cd')
+    path = tmp_path / f'Synthetic (Disc 2).{suffix}'
+    path.write_bytes(contents)
     return path
 
 
@@ -88,7 +116,7 @@ def test_registry(kind: str, fmt: type[PSPDisc]) -> None:
         assert FORMAT_REGISTRY[prefix] is PLAYSTATION_PORTABLE
 
 
-@pytest.mark.parametrize('fmt', (PSPCHD, PSPCHDCD, PSPISO))
+@pytest.mark.parametrize('fmt', (PSPCHD, PSPCHDCD, PSPCSO, PSPISO))
 @pytest.mark.parametrize('contents', (b'', b'MComprHD', bytes(2048)))
 def test_invalid(tmp_path: Path, fmt: type[PSPDisc], contents: bytes) -> None:
     path = tmp_path / 'bad.iso'
@@ -246,3 +274,42 @@ def test_compressed_chd(tmp_path: Path, backend: str, cd: bool, track_type: str,
     else:
         expected = image()
     assert rom.hashes['md5'] == hashlib.md5(expected, usedforsecurity=False).hexdigest()
+
+
+def test_cso_legacy_and_partial_block(tmp_path: Path) -> None:
+    data = image()
+    data += bytes(2048) if len(data) % 4096 == 0 else b''
+    path = tmp_path / 'legacy.cso'
+    path.write_bytes(_cso(data, version=0, shift=0, block_size=8192))
+    rom = PSPCSO(path)
+    rom['data'].seek(-2049, 2)
+    assert rom['data'].read() == data[-2049:]
+
+
+@pytest.mark.parametrize('damage', ('version', 'index', 'extent', 'stored', 'deflate'))
+def test_invalid_cso(tmp_path: Path, damage: str) -> None:
+    data = bytearray(_cso(image(), block_size=2048, shift=0))
+    if damage == 'version':
+        data[0x14] = 3
+    elif damage == 'index':
+        del data[0x1c:]
+    elif damage == 'extent':
+        struct.pack_into('<I', data, 0x18, 0x8000_0018)
+    elif damage == 'stored':
+        start, = struct.unpack_from('<I', data, 0x18)
+        struct.pack_into('<I', data, 0x1c, (start & 0x7fff_ffff) + 1)
+    else:
+        # The primary volume descriptor occupies sector 16. Damage the Deflate stream for sector 17.
+        offset, = struct.unpack_from('<I', data, 0x18 + 17 * 4)
+        data[offset] = 7
+
+    path = tmp_path / 'bad.cso'
+    path.write_bytes(data)
+    if damage in ('stored', 'deflate'):
+        with open_file(path) as opened, pytest.raises(ValueError):
+            source = PSPCSO._load(opened)
+            part = source.files[path.name]
+            part.seek(17 * 2048 if damage == 'deflate' else 0)
+            part.read(2048)
+    else:
+        assert PSPCSO.file_match(path) is FormatMatch.BAD_STRUCTURE

@@ -144,6 +144,28 @@ images. Parent CHDs are unsupported.
 CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed fields, size constraints,
 and layer estimation are the same as for ISO images. Parent CHDs, GD-ROMs, and images with extra tracks are unsupported.
 
+### Sony PlayStation Portable disc image in CSO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: CISO header, block index, and disc structure
+- **File Extensions**: `.cso`
+- **Format ID**: `sony-playstation-portable-cso`
+
+CISO versions 0 and 1 use stored and raw Deflate blocks. Block sizes are powers of two from 2 KiB through 16 MiB.
+Game detection, parsed fields, and disc capacity follow the ISO format.
+
+### Sony PlayStation Portable disc image in NPDRM PBP format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: PBP and NPUMDIMG signatures, decrypted header fields, block table, and disc structure
+- **File Extensions**: `.pbp`
+- **Format ID**: `sony-playstation-portable-npdrm`
+
+Fixed-key NPUMDIMG archives with encrypted headers and stored or LZRC-compressed blocks are supported with configured PSP key material.
+Game detection, parsed fields, and size constraints follow the ISO format.
+
 ### Sony PlayStation Portable disc image in PBP format
 
 - **Supported**: Yes

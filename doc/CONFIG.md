@@ -212,6 +212,24 @@ when a key is added. Objects opened with a key retain their partition streams an
 or the plugin is unloaded; their already computed hashes and filesystem views are not refreshed. Reopen the ROM to apply a new key.
 Removing the configured key does not revoke access through existing objects.
 
+#### PSP NPDRM keys
+
+The built-in `sony_psp` plugin can decrypt fixed-key NPUMDIMG archives inside PSP PBP disc images. Supply all six KIRK and AMCTRL
+values as 32-digit hexadecimal strings. Each defaults to `null`. Incomplete or invalid settings produce a warning without exposing
+the supplied values. Reopen an image to apply changed keys.
+
+```yaml
+plugins:
+  frit.core.formats:
+    sony_psp:
+      kirk_38: null
+      kirk_39: null
+      kirk_63: null
+      amctrl_1cd4: null
+      amctrl_1ce4: null
+      amctrl_1cf4: null
+```
+
 #### Format priorities
 
 Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of formats provided by

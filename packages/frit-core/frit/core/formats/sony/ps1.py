@@ -802,7 +802,7 @@ def _pbp_disc(file: FileObjectInfo, disc: ROMFile) -> DiscSource:
     stored_pregap = first_start - max(0, min(tracks[0][1], first_start))
     size = sectors * _PBP_SECTOR_SIZE
     name = disc.name
-    image = BlockImage(disc, tuple(blocks), block_size=_PBP_BLOCK_SIZE, size=size, decode=_inflate_pbp, name=name)
+    image = BlockImage.from_extents(disc, tuple(blocks), block_size=_PBP_BLOCK_SIZE, size=size, decode=_inflate_pbp, name=name)
     sectors_tracks = []
     lbas = []
     for index, (kind, pregap, start) in enumerate(tracks):
