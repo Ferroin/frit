@@ -81,6 +81,11 @@ repos:
         entry: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-zip/)
 
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   - repo: builtin
     hooks:
       - id: require-pattern
