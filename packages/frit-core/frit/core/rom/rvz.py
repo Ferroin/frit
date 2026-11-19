@@ -1,7 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Pure-Python reader for Dolphin RVZ disc images.'''
+'''Pure-Python reader for WIA and Dolphin RVZ disc images.
+
+   RVZ is closely based on WIA, and both are read as described in Dolphin's WIA/RVZ documentation
+   (docs/WiaAndRvz.md), which names the structures used here. The differences between them are handled by
+   RVZFile, which reads both.'''
 
 import io
 import struct
@@ -25,13 +29,17 @@ if TYPE_CHECKING:
 
 RVZ_MAGIC: Final[bytes] = b'RVZ\x01'
 RVZ_VERSION: Final[int] = 0x01000000
+WIA_MAGIC: Final[bytes] = b'WIA\x01'
+WIA_VERSION: Final[int] = 0x01000000
 WIA_FILE_HEAD_SIZE: Final[int] = 0x48
 WIA_DISC_MIN_SIZE: Final[int] = 0xDC
 WIA_RAW_DATA_SIZE: Final[int] = 24
 RVZ_GROUP_SIZE: Final[int] = 12
+WIA_GROUP_SIZE: Final[int] = 8
 WIA_PART_DATA_SIZE: Final[int] = 16
 WIA_PART_MIN_SIZE: Final[int] = 48
 RVZ_MIN_CHUNK_SIZE: Final[int] = 0x8000
+WIA_CHUNK_SIZE_UNIT: Final[int] = 0x200000
 RVZ_DHEAD_SIZE: Final[int] = 0x80
 
 WII_SECTOR_SIZE: Final[int] = 0x8000
@@ -55,6 +63,9 @@ _FILE_HEAD_STRUCT: Final = struct.Struct('>4sIII20sQQ20s')
 _DISC_HEAD_STRUCT: Final = struct.Struct('>IIiI128sIIQ20sIQIIQIB7s')
 _RAW_DATA_STRUCT: Final = struct.Struct('>QQII')
 _GROUP_STRUCT: Final = struct.Struct('>III')
+_WIA_GROUP_STRUCT: Final = struct.Struct('>II')
+_PURGE_SEGMENT_STRUCT: Final = struct.Struct('>II')
+_PURGE_HASH_SIZE: Final[int] = 20
 _PART_DATA_STRUCT: Final = struct.Struct('>IIII')
 _PART_HEAD_STRUCT: Final = struct.Struct('>16s16s16s')
 _EXCEPT_ENTRY_STRUCT: Final = struct.Struct('>H20s')
@@ -64,18 +75,21 @@ _LFG_OUTPUT_STRUCT: Final = struct.Struct(f'>{_LFG_BUFFER_SIZE}I')
 
 
 class RVZError(ValueError):
-    '''Raised when an RVZ image is malformed or unsupported.'''
+    '''Raised when a WIA or RVZ image is malformed or unsupported.'''
 
 
 class RVZDiscType(IntEnum):
-    '''Disc types supported by RVZ.'''
+    '''Disc types supported by WIA and RVZ.'''
     GAMECUBE = 1
     WII = 2
 
 
 class RVZCompression(IntEnum):
-    '''Compression codecs supported by RVZ.'''
+    '''Compression codecs supported by WIA and RVZ.
+
+       PURGE is only used by WIA, and ZSTD only by RVZ.'''
     NONE = 0
+    PURGE = 1
     BZIP2 = 2
     LZMA = 3
     LZMA2 = 4
@@ -125,7 +139,9 @@ class RVZRawDataEntry:
 
 @dataclass(slots=True, frozen=True)
 class RVZGroupEntry:
-    '''Parsed ``rvz_group_t`` entry.'''
+    '''Parsed ``rvz_group_t`` entry, or ``wia_group_t`` entry of a WIA image.
+
+       The groups of WIA images are always stored with the codec of the image, and never use RVZ packing.'''
     data_off: int
     compressed: bool
     data_size: int
@@ -338,10 +354,62 @@ def _decode_lzma2_filter(compr_data: bytes) -> dict[str, int]:
     }
 
 
-def _decompress(data: bytes, codec: RVZCompression, compr_data: bytes) -> bytes:
-    '''Decompress a payload using the RVZ disc compression codec.'''
+def _unpack_purge(data: bytes, start: int, expected_size: int) -> bytes:
+    '''Decode WIA PURGE-compressed data of the given decoded size.
+
+       The ``wia_segment_t`` structs start at offset `start` of `data`, after any uncompressed exception lists, and
+       are followed by the SHA-1 hash of everything before it, including the exception lists, which is checked.
+       Bytes not covered by a segment are zeroes.'''
+    try:
+        from frit.native.dolphin import CryptoError, DecodeError, unpack_purge
+    except ImportError:
+        pass
+    else:
+        try:
+            return unpack_purge(data, start, expected_size)
+        except (CryptoError, DecodeError) as exc:
+            raise RVZError(str(exc)) from exc
+
+    end = len(data) - _PURGE_HASH_SIZE
+
+    if not 0 <= start <= end:
+        raise RVZError('Truncated WIA PURGE data')
+
+    out = bytearray(expected_size)
+    offset = start
+    written = 0
+
+    while offset < end:
+        if end - offset < _PURGE_SEGMENT_STRUCT.size:
+            raise RVZError('Truncated WIA PURGE segment header')
+
+        seg_offset, seg_size = _PURGE_SEGMENT_STRUCT.unpack_from(data, offset)
+        offset += _PURGE_SEGMENT_STRUCT.size
+
+        if seg_size > end - offset:
+            raise RVZError('Truncated WIA PURGE segment')
+
+        if seg_offset < written or seg_offset + seg_size > expected_size:
+            raise RVZError('Invalid WIA PURGE segment')
+
+        out[seg_offset:seg_offset + seg_size] = data[offset:offset + seg_size]
+        offset += seg_size
+        written = seg_offset + seg_size
+
+    if hashlib.sha1(data[:end], usedforsecurity=False).digest() != data[end:]:
+        raise RVZError('WIA PURGE data SHA-1 mismatch')
+
+    return bytes(out)
+
+
+def _decompress(data: bytes, codec: RVZCompression, compr_data: bytes, expected_size: int) -> bytes:
+    '''Decompress a payload of the given decompressed size using the disc compression codec.
+
+       Only PURGE needs `expected_size`; the data decompressed with other codecs is checked by the callers.'''
     if codec is RVZCompression.NONE:
         return data
+    elif codec is RVZCompression.PURGE:
+        return _unpack_purge(data, 0, expected_size)
     elif codec is RVZCompression.BZIP2:
         return bz2.decompress(data)
     elif codec is RVZCompression.LZMA:
@@ -477,12 +545,13 @@ def _reconstruct_wii_sectors(
 
 
 class RVZFile:
-    '''Parser and random-access reader for Dolphin RVZ disc images.'''
+    '''Parser and random-access reader for WIA and Dolphin RVZ disc images.'''
     __slots__ = (
         '__disc_header',
         '__file',
         '__file_header',
         '__groups',
+        '__is_wia',
         '__partitions',
         '__raw_data',
     )
@@ -506,11 +575,14 @@ class RVZFile:
             file_head_hash,
         ) = _FILE_HEAD_STRUCT.unpack(head_bytes)
 
-        if magic != RVZ_MAGIC:
+        if magic not in (RVZ_MAGIC, WIA_MAGIC):
             raise RVZError(f'Invalid RVZ magic: {magic!r}')
 
-        if version_compatible > RVZ_VERSION:
-            raise RVZError(f'Unsupported RVZ compatible version: {version_compatible:#010x}')
+        self.__is_wia: bool = magic == WIA_MAGIC
+        kind = 'WIA' if self.__is_wia else 'RVZ'
+
+        if version_compatible > (WIA_VERSION if self.__is_wia else RVZ_VERSION):
+            raise RVZError(f'Unsupported {kind} compatible version: {version_compatible:#010x}')
 
         expected_head_hash = hashlib.sha1(head_bytes[:0x34], usedforsecurity=False).digest()
 
@@ -566,9 +638,15 @@ class RVZFile:
         try:
             compression = RVZCompression(compr_raw)
         except ValueError as exc:
-            raise RVZError(f'Unsupported RVZ compression codec: {compr_raw}') from exc
+            raise RVZError(f'Unsupported {kind} compression codec: {compr_raw}') from exc
 
-        if chunk_size < RVZ_MIN_CHUNK_SIZE or (chunk_size & (chunk_size - 1)) != 0:
+        if compression is (RVZCompression.ZSTD if self.__is_wia else RVZCompression.PURGE):
+            raise RVZError(f'Unsupported {kind} compression codec: {compr_raw}')
+
+        if self.__is_wia:
+            if chunk_size == 0 or chunk_size % WIA_CHUNK_SIZE_UNIT:
+                raise RVZError(f'Invalid WIA chunk size: {chunk_size}')
+        elif chunk_size < RVZ_MIN_CHUNK_SIZE or (chunk_size & (chunk_size - 1)) != 0:
             raise RVZError(f'Invalid RVZ chunk size: {chunk_size}')
 
         if compr_data_len > 7:
@@ -639,8 +717,8 @@ class RVZFile:
         if len(compressed) != dh.raw_data_size:
             raise RVZError('Truncated RVZ raw data table')
 
-        raw = _decompress(compressed, dh.compression, dh.compr_data)
         expected = dh.n_raw_data * WIA_RAW_DATA_SIZE
+        raw = _decompress(compressed, dh.compression, dh.compr_data, expected)
 
         if len(raw) < expected:
             raise RVZError('Truncated decompressed RVZ raw data table')
@@ -662,11 +740,19 @@ class RVZFile:
         if len(compressed) != dh.group_size:
             raise RVZError('Truncated RVZ group table')
 
-        raw = _decompress(compressed, dh.compression, dh.compr_data)
-        expected = dh.n_groups * RVZ_GROUP_SIZE
+        entry_size = WIA_GROUP_SIZE if self.__is_wia else RVZ_GROUP_SIZE
+        expected = dh.n_groups * entry_size
+        raw = _decompress(compressed, dh.compression, dh.compr_data, expected)
 
         if len(raw) < expected:
             raise RVZError('Truncated decompressed RVZ group table')
+
+        if self.__is_wia:
+            compressed_groups = dh.compression is not RVZCompression.NONE
+            return tuple(
+                RVZGroupEntry(data_off=data_off4 << 2, compressed=compressed_groups, data_size=data_size, rvz_packed_size=0)
+                for data_off4, data_size in _WIA_GROUP_STRUCT.iter_unpack(raw[:expected])
+            )
 
         entries: list[RVZGroupEntry] = []
 
@@ -691,6 +777,11 @@ class RVZFile:
     @staticmethod
     def __disc_header_guard(hdr: RVZFileHeader) -> RVZFileHeader:
         return hdr
+
+    @property
+    def is_wia(self: Self) -> bool:
+        '''Whether the image is a WIA image rather than an RVZ image.'''
+        return self.__is_wia
 
     @property
     def disc_header(self: Self) -> RVZDiscHeader:
@@ -757,7 +848,9 @@ class RVZFile:
             raise RVZError(f'Truncated RVZ group {group_index}')
 
         if grp.compressed:
-            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
+            raw = _decompress(
+                raw, self.__disc_header.compression, self.__disc_header.compr_data, grp.rvz_packed_size or expected_size,
+            )
 
         if grp.rvz_packed_size:
             raw = _unpack_group(raw, grp.rvz_packed_size, data_offset, expected_size, f'RVZ group {group_index}')
@@ -802,8 +895,11 @@ class RVZFile:
         if len(raw) != grp.data_size:
             raise RVZError(f'Truncated RVZ partition group {grp_idx}')
 
-        if grp.compressed:
-            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data)
+        purge = grp.compressed and self.__disc_header.compression is RVZCompression.PURGE
+
+        # PURGE stores the exception lists uncompressed, so they are decompressed along with the data below.
+        if grp.compressed and not purge:
+            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data, 0)
 
         exception_lists: list[list[tuple[int, bytes]]] = []
         exc_bytes = 0
@@ -824,11 +920,11 @@ class RVZFile:
             ])
             exc_bytes += n_exceptions * _EXCEPT_ENTRY_STRUCT.size
 
-        # The exception lists are only padded to a multiple of 4 bytes when the group is stored uncompressed.
-        if not grp.compressed or self.__disc_header.compression is RVZCompression.NONE:
+        # The exception lists are only padded to a multiple of 4 bytes when they are stored uncompressed.
+        if not grp.compressed or self.__disc_header.compression in (RVZCompression.NONE, RVZCompression.PURGE):
             exc_bytes = (exc_bytes + 3) & ~3
 
-        payload = raw[exc_bytes:]
+        payload = _unpack_purge(raw, exc_bytes, n_sectors * WII_SECTOR_DATA_SIZE) if purge else raw[exc_bytes:]
 
         if grp.rvz_packed_size:
             payload = _unpack_group(payload, grp.rvz_packed_size, data_offset, n_sectors * WII_SECTOR_DATA_SIZE, f'RVZ partition group {grp_idx}')
@@ -887,6 +983,23 @@ class RVZFile:
             raise RVZError(f'Partition index out of range: {part_index}')
 
         return RVZDecryptedPartitionStream(self, part_index)
+
+
+def open_image(f: ROBinary, *, wia: bool, disc_type: RVZDiscType) -> RVZFile:
+    '''Open a WIA image if `wia` is set, or an RVZ image otherwise, of a disc of the given type.
+
+       Raises RVZError if the file is not such an image.'''
+    image = RVZFile(f)
+    kind = 'WIA' if wia else 'RVZ'
+
+    if image.is_wia is not wia:
+        raise RVZError(f'Not a {kind} image')
+
+    if image.disc_type is not disc_type:
+        platform = 'GameCube' if disc_type is RVZDiscType.GAMECUBE else 'Wii'
+        raise RVZError(f'Not a {platform} {kind} image: {image.disc_type}')
+
+    return image
 
 
 class RVZDiscStream:

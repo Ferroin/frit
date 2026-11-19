@@ -1,52 +1,26 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for the RVZ disc image reader.'''
+'''Tests for the WIA and RVZ disc image reader.'''
 
-lazy import bz2
-lazy import compression.zstd
+import struct
+
+from typing import TYPE_CHECKING
+
 lazy import hashlib
 lazy import io
-lazy import lzma
-lazy import struct
+lazy import sys
 
 import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from frit.core.rom.rvz import (_LFG, RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
-                               WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType, RVZError, RVZFile)
+from frit.core.rom.rvz import (_LFG, RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE,
+                               WII_SECTOR_SIZE, RVZCompression, RVZDiscType, RVZError, RVZFile, open_image)
+from tests.dolphin_images import WIA_CHUNK, build_wia, compress_payload, purge
 
-
-def _compress_payload(data: bytes, codec: RVZCompression, compr_data: bytes = b'') -> bytes:
-    if codec is RVZCompression.NONE:
-        return data
-    elif codec is RVZCompression.BZIP2:
-        return bz2.compress(data)
-    elif codec is RVZCompression.LZMA:
-        prop = compr_data[0]
-        pb = prop // 45
-        rem = prop % 45
-        lp = rem // 9
-        lc = rem % 9
-        dict_size = int.from_bytes(compr_data[1:5], 'little')
-        return lzma.compress(
-            data,
-            format=lzma.FORMAT_RAW,
-            filters=[{'id': lzma.FILTER_LZMA1, 'lc': lc, 'lp': lp, 'pb': pb, 'dict_size': dict_size}],
-        )
-    elif codec is RVZCompression.LZMA2:
-        prop = compr_data[0]
-        dict_size = 0xFFFFFFFF if prop == 40 else (2 | (prop & 1)) << (prop // 2 + 11)
-        return lzma.compress(
-            data,
-            format=lzma.FORMAT_RAW,
-            filters=[{'id': lzma.FILTER_LZMA2, 'dict_size': dict_size}],
-        )
-    elif codec is RVZCompression.ZSTD:
-        return compression.zstd.compress(data)
-
-    raise ValueError(codec)
+if TYPE_CHECKING:
+    from typing import Final
 
 
 def _build_rvz(
@@ -90,10 +64,10 @@ def _build_rvz(
                 lfg_seed = bytes(range(68))
                 packed = struct.pack('>I', 0x80000000 | len(chunk)) + lfg_seed
                 packed_len = len(packed)
-                payload = _compress_payload(packed, codec, compr_data)
+                payload = compress_payload(packed, codec, compr_data)
             else:
                 packed_len = 0
-                payload = _compress_payload(chunk, codec, compr_data)
+                payload = compress_payload(chunk, codec, compr_data)
 
             _align4()
             off = len(blob)
@@ -125,7 +99,7 @@ def _build_rvz(
             while codec is RVZCompression.NONE and len(exc_buf) % 4:
                 exc_buf.append(0)
 
-            payload = _compress_payload(bytes(exc_buf) + b''.join(grp_secs), codec, compr_data)
+            payload = compress_payload(bytes(exc_buf) + b''.join(grp_secs), codec, compr_data)
             _align4()
             off = len(blob)
             blob.extend(payload)
@@ -155,7 +129,7 @@ def _build_rvz(
 
     if raw_entries:
         raw_table = b''.join(struct.pack('>QQII', *e) for e in raw_entries)
-        raw_comp = _compress_payload(raw_table, codec, compr_data)
+        raw_comp = compress_payload(raw_table, codec, compr_data)
         _align4()
         raw_data_off = len(blob)
         raw_data_size = len(raw_comp)
@@ -166,7 +140,7 @@ def _build_rvz(
 
     if groups:
         grp_table = b''.join(struct.pack('>III', *g) for g in groups)
-        grp_comp = _compress_payload(grp_table, codec, compr_data)
+        grp_comp = compress_payload(grp_table, codec, compr_data)
         _align4()
         group_off = len(blob)
         group_size = len(grp_comp)
@@ -878,3 +852,121 @@ def test_rvz_partition_and_table_errors_and_cache() -> None:
     object.__setattr__(rvz_p.groups[0], 'rvz_packed_size', len(packed_payload) + 4)
     with pytest.raises(RVZError, match='partition group 0 holds 76 bytes of packed data instead of 80'):
         rvz_p.read_decrypted_partition_group(0, 1, 0)
+
+
+# WIA images, built as described in Dolphin's WIA/RVZ documentation (docs/WiaAndRvz.md).
+
+_LZMA_PROPS: Final = bytes([(2 * 5 + 0) * 9 + 3]) + (1 << 20).to_bytes(4, 'little')
+
+
+@pytest.fixture(params=('native', 'python'))
+def native(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    '''Run a test with frit.native.dolphin, and as if it were not installed.'''
+    if request.param == 'python':
+        monkeypatch.setitem(sys.modules, 'frit.native.dolphin', None)
+
+    return bool(request.param == 'native')
+
+
+_WIA_CODECS: Final = (
+    (RVZCompression.NONE, b''),
+    (RVZCompression.PURGE, b''),
+    (RVZCompression.BZIP2, b''),
+    (RVZCompression.LZMA, _LZMA_PROPS),
+    (RVZCompression.LZMA2, bytes([18])),
+)
+
+
+@pytest.mark.parametrize(('codec', 'compr_data'), _WIA_CODECS)
+def test_wia_raw_data(codec: RVZCompression, compr_data: bytes, native: bool) -> None:
+    # The second chunk is all zeroes, and the third holds runs of zeroes between data for PURGE to skip.
+    raw = bytes(range(256)) * (WIA_CHUNK // 256) + bytes(WIA_CHUNK) + (b'\0' * 7 + b'abc') * 100
+    wia = RVZFile(io.BytesIO(build_wia(codec=codec, compr_data=compr_data, raw=raw, iso_file_size=len(raw) + 0x10)))
+    assert wia.is_wia
+    assert wia.compression is codec
+    assert all(group.rvz_packed_size == 0 for group in wia.groups)
+    assert open_image(io.BytesIO(build_wia(raw=raw)), wia=True, disc_type=RVZDiscType.GAMECUBE).is_wia
+    assert wia.open_disc().read() == raw + bytes(0x10)
+
+
+@pytest.mark.parametrize(('codec', 'compr_data', 'chunk_size'), [
+    *((codec, compr_data, WIA_CHUNK) for codec, compr_data in _WIA_CODECS),
+    (RVZCompression.PURGE, b'', 2 * WIA_CHUNK),
+])
+def test_wia_wii_partition(codec: RVZCompression, compr_data: bytes, chunk_size: int, native: bool) -> None:
+    key = bytes(range(16))
+    sectors = [b'\x11' * WII_SECTOR_DATA_SIZE, bytes(WII_SECTOR_DATA_SIZE), b'\0\x22' * (WII_SECTOR_DATA_SIZE // 2)]
+    exceptions = [(0x14, b'\xFE' * 20), (0x400, b'\xFD' * 20)]
+    wia = RVZFile(io.BytesIO(build_wia(
+        disc_type=RVZDiscType.WII, codec=codec, compr_data=compr_data, chunk_size=chunk_size,
+        partition=(key, 8, sectors, exceptions), iso_file_size=0x100000,
+    )))
+    assert wia.open_partition_decrypted(0).read() == b''.join(sectors)
+    _check_disc_partition(wia, 8, key, sectors, exceptions)
+
+
+def test_wia_rejects_bad_purge_hash(native: bool) -> None:
+    raw = bytearray(build_wia(codec=RVZCompression.PURGE, raw=b'\x01' * 0x100))
+    group = RVZFile(io.BytesIO(bytes(raw))).groups[0]
+    raw[group.data_off + group.data_size - 1] ^= 1
+
+    stream = RVZFile(io.BytesIO(bytes(raw))).open_disc()
+    # The first 0x80 bytes are read from the disc header, not the group.
+    stream.seek(0x80)
+
+    with pytest.raises(RVZError, match='PURGE data SHA-1 mismatch'):
+        stream.read(1)
+
+
+@pytest.mark.parametrize(('data', 'start', 'message'), [
+    (b'short', 0, 'Truncated WIA PURGE data'),
+    (purge(b''), 1, 'Truncated WIA PURGE data'),
+    (purge(b'', b'\0' * 4), 0, 'Truncated WIA PURGE segment header'),
+    (struct.pack('>II', 0, 5) + _sha1(struct.pack('>II', 0, 5)), 0, 'Truncated WIA PURGE segment$'),
+    (purge(b'', struct.pack('>II', 4, 1) + b'a' + struct.pack('>II', 2, 1) + b'b'), 0, 'Invalid WIA PURGE segment'),
+    (purge(b'', struct.pack('>II', 7, 2) + b'ab'), 0, 'Invalid WIA PURGE segment'),
+])
+def test_wia_rejects_malformed_purge_data(data: bytes, start: int, message: str, native: bool) -> None:
+    from frit.core.rom.rvz import _unpack_purge
+
+    with pytest.raises(RVZError, match=message):
+        _unpack_purge(data, start, 8)
+
+
+def test_wia_validation(native: bool) -> None:
+    def resign(data: bytes, offset: int, value: bytes) -> bytes:
+        buf = bytearray(data)
+        buf[offset:offset + len(value)] = value
+        buf[0x10:0x24] = _sha1(bytes(buf[0x48:0x48 + 0xDC]))
+        buf[0x34:0x48] = _sha1(bytes(buf[:0x34]))
+        return bytes(buf)
+
+    wia = build_wia(raw=b'\x01' * 0x100)
+
+    with pytest.raises(RVZError, match='Unsupported WIA compatible version'):
+        RVZFile(io.BytesIO(build_wia(version_compatible=0x01000001)))
+
+    with pytest.raises(RVZError, match='Unsupported WIA compression codec: 5'):
+        RVZFile(io.BytesIO(resign(wia, 0x4C, struct.pack('>I', 5))))
+
+    with pytest.raises(RVZError, match='Unsupported RVZ compression codec: 1'):
+        RVZFile(io.BytesIO(resign(_build_rvz(), 0x4C, struct.pack('>I', 1))))
+
+    for chunk_size in (0, 0x100000, 0x300000):
+        with pytest.raises(RVZError, match='Invalid WIA chunk size'):
+            RVZFile(io.BytesIO(resign(wia, 0x54, struct.pack('>I', chunk_size))))
+
+    # Chunk sizes are multiples of 2 MiB, which need not be powers of two.
+    assert RVZFile(io.BytesIO(resign(wia, 0x54, struct.pack('>I', 0x600000)))).chunk_size == 0x600000
+
+    with pytest.raises(RVZError, match='Not a RVZ image'):
+        open_image(io.BytesIO(wia), wia=False, disc_type=RVZDiscType.GAMECUBE)
+
+    with pytest.raises(RVZError, match='Not a WIA image'):
+        open_image(io.BytesIO(_build_rvz()), wia=True, disc_type=RVZDiscType.GAMECUBE)
+
+    with pytest.raises(RVZError, match='Not a Wii WIA image'):
+        open_image(io.BytesIO(wia), wia=True, disc_type=RVZDiscType.WII)
+
+    with pytest.raises(RVZError, match='Not a GameCube RVZ image'):
+        open_image(io.BytesIO(_build_rvz(disc_type=RVZDiscType.WII)), wia=False, disc_type=RVZDiscType.GAMECUBE)
