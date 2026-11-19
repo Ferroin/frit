@@ -8,22 +8,27 @@ default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
+      # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
+      # configuration, its locked version in uv.lock, and its definition in this file. Required checks that a hook
+      # cannot select by file, such as those triggered by removed files, are run by hand.
       - &required
         id: mypy
         name: mypy
         language: system
         entry: uv run --locked mypy
-        always_run: true
+        files: ^(\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$|\.(py|pyi|pyx|pxd)$
         pass_filenames: false
         priority: 10
       - <<: *required
         id: ruff
         name: ruff
         entry: uv run --locked ruff check
+        files: ^(\.pre-commit-config\.yaml|uv\.lock)$|(^|/)pyproject\.toml$|\.pyi?$
       - <<: *required
         id: bandit
         name: bandit
         entry: uv run --locked bandit -c pyproject.toml --quiet -r .  # quiet here so it doesn’t interfere with prek output
+        files: ^(\.bandit|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$|\.pyi?$
       - id: detect-secrets
         name: detect-secrets
         language: system
@@ -38,27 +43,33 @@ repos:
         id: yamllint
         name: yamllint
         entry: uv run --locked yamllint .
+        files: ^uv\.lock$|\.ya?ml$
       - <<: *required
         id: reuse
         name: REUSE licensing
         entry: uv run --locked reuse lint
+        always_run: true
         priority: 100  # run late so that temp files from other checks don’t flag
       - <<: *required
         id: rumdl
         name: rumdl
         entry: uv run --locked rumdl check .
+        files: ^(\.pre-commit-config\.yaml|\.rumdl\.toml|uv\.lock)$|\.md$
       - <<: *required
         id: typos
         name: typos
         entry: uv run --locked typos .
+        always_run: true
       - <<: *required
         id: check-labels
         name: check-labels
         entry: uv run --locked .github/scripts/check-labels.py
+        files: ^(\.pre-commit-config\.yaml|uv\.lock)$|^\.github/(labels\.yml|labeler\.yml|dependabot\.yml|scripts/check-labels\.py)$
       - <<: *required
         id: uv-lock
         name: uv lock
         entry: uv lock --check
+        files: ^(\.pre-commit-config\.yaml|uv\.lock)$|(^|/)pyproject\.toml$
 
       # Shared native build inputs affect the distributions that use them, as listed in native/AGENTS.md.
       - &native
@@ -68,18 +79,19 @@ repos:
         entry: uv run --locked cython-lint packages
         always_run: false
         types: []
-        files: ^(native/|packages/frit-native-[^/]+/)
+        files: ^(native/|packages/frit-native-[^/]+/)|^(\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
         exclude: '\.md$'
         priority: 10
       - <<: *native
         id: gersemi
         name: gersemi
         entry: sh -c "git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check"
+        files: ^(native/|packages/frit-native-[^/]+/)|^(\.gersemirc|\.pre-commit-config\.yaml|uv\.lock)$
       - <<: *native
         id: build-archive
         name: Build frit-native-archive
         entry: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-archive/)
+        files: ^(native/|packages/frit-native-archive/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: '\.md$|^native/(cmake/zlib-1\.1\.3/|vendor/wolfssl$)'
         priority: 20
@@ -87,7 +99,7 @@ repos:
         id: build-chd
         name: Build frit-native-chd
         entry: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-chd/)
+        files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|wolfssl|xz)$)'
         priority: 20
@@ -95,7 +107,7 @@ repos:
         id: build-dolphin
         name: Build frit-native-dolphin
         entry: uv build --package frit-native-dolphin -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-dolphin/)
+        files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|xz|zlib|zstd)$)'
         priority: 20
@@ -103,7 +115,7 @@ repos:
         id: build-zip
         name: Build frit-native-zip
         entry: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-zip/)
+        files: ^(native/|packages/frit-native-zip/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)|vendor/(bzip2|wolfssl|xz|zlib|zstd)$)'
         priority: 20
