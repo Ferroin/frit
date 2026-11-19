@@ -31,7 +31,11 @@ _KWARGS: Final = frozendict({
 
 @pytest.fixture(autouse=True)
 def no_registration(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Keep test-only formats out of the global format registry.'''
+    '''Keep test-only formats out of the global format registry.
+
+       The registry loads the built-in format plugins when it is first read, so it is read before registration is
+       disabled, so that they are not left unregistered for the tests that run after this one in the same process.'''
+    len(FORMAT_REGISTRY)
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'register', lambda self, fmt: None)
 
 
