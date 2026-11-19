@@ -8,4 +8,4 @@ blocks of NFS images.
 Wii reconstruction, decryption, and WIA PURGE decoding link a vendored copy of
 wolfCrypt. The x86-64 and Arm64 wheels enable wolfCrypt's runtime-selected AES
 instructions and retain the portable AES path for processors without those
-instructions. SHA-1 uses wolfCrypt's portable implementation.
+instructions. ARMv7 wheels use the portable AES path. SHA-1 uses wolfCrypt's portable implementation.

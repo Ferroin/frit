@@ -69,9 +69,9 @@ test-sources = [
 ]
 test-command = "pytest -W error tests/native/dolphin"
 
-# These targets have an upstream runtime-selected AES path and its portable C fallback.
+# ARMv7 uses portable C. The 64-bit targets also have a runtime-selected AES instruction path.
 [tool.cibuildwheel.linux]
-archs = ["x86_64", "aarch64"]
+archs = ["x86_64", "aarch64", "armv7l"]
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]

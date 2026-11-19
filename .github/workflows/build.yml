@@ -1,0 +1,219 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+---
+name: Build and publish
+
+on:
+  pull_request: null
+  workflow_dispatch: null
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: '0.13.7'
+
+jobs:
+  distributions:
+    name: Source distributions and pure Python wheels
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.15'
+      - id: version
+        run: echo "version=$(uv version --package frit-core --short)" >> "$GITHUB_OUTPUT"
+      - run: |
+          uv build --all-packages --sdist
+          for package in packages/*; do
+            case "$package" in packages/frit-native-*) continue ;; esac
+            uv build --package "${package##*/}" --wheel
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-common
+          path: |
+            dist/*.tar.gz
+            dist/*.whl
+          if-no-files-found: error
+
+  wheels:
+    name: Wheels / ${{ matrix.target.id }} / ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [archive, chd, dolphin, zip]
+        target:
+          - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64}
+          - {id: linux-aarch64, runner: ubuntu-24.04-arm, arch: aarch64}
+          - {id: linux-armv7l, runner: ubuntu-24.04-arm, arch: armv7l}
+          - {id: windows-x86_64, runner: windows-2025, arch: AMD64}
+          - {id: windows-aarch64, runner: windows-11-arm, arch: ARM64}
+          - {id: macos-aarch64, runner: macos-15, arch: arm64}
+    runs-on: ${{ matrix.target.runner }}
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.symlinks true
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          lfs: true
+      - if: matrix.target.arch == 'armv7l'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+      - uses: pypa/cibuildwheel@v4.3.1
+        with:
+          package-dir: packages/frit-native-${{ matrix.package }}
+        env:
+          CIBW_ARCHS: ${{ matrix.target.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-${{ matrix.target.id }}-${{ matrix.package }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  standalone:
+    name: Standalone / ${{ matrix.platform }}
+    needs: [distributions, wheels]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux-x86_64, runner: ubuntu-24.04}
+          - {platform: linux-aarch64, runner: ubuntu-24.04-arm}
+          - {platform: linux-armv7l, runner: ubuntu-24.04-arm}
+          - {platform: macos-aarch64, runner: macos-15}
+          - {platform: windows-x86_64, runner: windows-2025, suffix: .exe}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      SUFFIX: ${{ matrix.suffix }}
+      VERSION: ${{ needs.distributions.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.15'
+      - uses: actions/download-artifact@v8
+        with:
+          name: pypi-common
+          path: dist/wheels
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-${{ matrix.platform }}-*
+          path: dist/wheels
+          merge-multiple: true
+      - run: uv export --locked --only-group packages --no-emit-workspace --no-emit-package cryptography -o dist/requirements.txt
+      - if: matrix.platform != 'linux-armv7l'
+        run: |
+          uvx --python 3.15 --from pip pip wheel --no-deps -r dist/requirements.txt -w dist/wheels
+          uvx --python 3.15 --from pex==2.107.1 pex3 interpreter inspect --markers --tags -o dist/platform.json
+      - if: matrix.platform == 'linux-armv7l'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+      - if: matrix.platform == 'linux-armv7l'
+        name: Build dependency wheels and inspect the 32-bit interpreter
+        run: |
+          docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist" -w /dist \
+            quay.io/pypa/manylinux_2_31_armv7l linux32 bash -ec '
+              export PATH=/opt/python/cp315-cp315/bin:$PATH
+              python -m pip wheel --no-deps -r requirements.txt -w wheels
+              # Bundle shared libraries needed by dependencies built from source (for example libffi).
+              for wheel in wheels/*-linux_armv7l.whl; do
+                test -f "$wheel" || continue
+                auditwheel repair --plat manylinux_2_31_armv7l "$wheel" -w wheels
+                rm "$wheel"
+              done
+              python -m pip install --target /tmp/pex pex==2.107.1
+              PYTHONPATH=/tmp/pex python -m pex.cli interpreter inspect --markers --tags -o platform.json
+            '
+      - name: Bundle the interpreter and smoke-test both frontends
+        run: |
+          # PEX 2.107.1 needs platform-file-suffix to pass the cross-build target to science.
+          uv run --python 3.15 build-pex.py --complete-platform dist/platform.json \
+            --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
+          binary="dist/frit-$PLATFORM$SUFFIX"
+          if [[ "$PLATFORM" == linux-armv7l ]]; then
+            docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist:ro" debian:bookworm-slim \
+              sh -ec '/dist/frit-linux-armv7l --help && /dist/frit-linux-armv7l mcp --help'
+          else
+            "$binary" --help
+            "$binary" mcp --help
+          fi
+          mkdir release
+          mv "$binary" "release/frit-$VERSION-$PLATFORM$SUFFIX"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-${{ matrix.platform }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: standalone
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [distributions, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: v${{ needs.distributions.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: standalone-*
+          path: release
+          merge-multiple: true
+      - uses: orhun/git-cliff-action@v4
+        with:
+          args: --latest --tag ${{ env.TAG }} --strip header
+        env:
+          OUTPUT: release-notes.md
+      - name: Create draft release with standalone executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if state=$(gh release view "$TAG" --json isDraft,targetCommitish --jq '[.isDraft, .targetCommitish] | @tsv'); then
+            # A failed asset upload can leave a partial draft for this commit.
+            [[ "$state" == $'true\t'"$GITHUB_SHA" ]]
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md
+          fi
+          gh release upload "$TAG" release/* --clobber

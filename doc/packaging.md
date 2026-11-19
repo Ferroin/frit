@@ -22,9 +22,21 @@ To assemble the executable on a different build host, copy the target’s `dist/
 same paths in a checkout of the same revision. Use a fresh wheel directory for each target OS, architecture, and ABI.
 
 ```sh
-uv run build-pex.py --complete-platform dist/platform.json
+uv run build-pex.py --complete-platform dist/platform.json --scie-name-style platform-file-suffix
 ```
 
-PEX writes the executable under `dist/<platform>/`, for example `dist/linux-x86_64/frit`,
-`dist/windows-x86_64/frit.exe`, or `dist/macos-aarch64/frit`. Run it with `--help` to verify the CLI and with
+PEX writes the executable under `dist/`, for example `dist/frit-linux-x86_64`,
+`dist/frit-windows-x86_64.exe`, or `dist/frit-macos-aarch64`. Run it with `--help` to verify the CLI and with
 `mcp --help` to verify the bundled MCP frontend.
+
+## Publishing a release
+
+The **Build and publish** workflow builds the workspace distributions and smoke-tests the five standalone executables
+on every pull request. You can download the build artifacts from the workflow run.
+
+To publish, select the release ref under **Actions → Build and publish → Run workflow**. The workflow uses the version
+in `frit-core` for the release tag (`v<version>`) and executable filenames. After the builds pass, it publishes all
+workspace distributions to PyPI and opens a draft GitHub release with the executables and a changelog from git-cliff.
+
+Each PyPI project needs a trusted publisher for this repository, the workflow filename `build.yml`, and the GitHub
+environment `pypi`.
