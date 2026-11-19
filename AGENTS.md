@@ -204,6 +204,8 @@ The repository is a uv workspace containing independently publishable distributi
 - Imports MUST be sorted consistently with the isort configuration in `pyproject.toml`; `uv run isort .` from the repository root does this.
 - Strings MUST use single quotes unless double quotes avoid the need to escape characters. Double-quoted literals MAY be used inside f-string
   expressions when required by the configured quote linter’s delimiter or escape-avoidance rules.
+- String formatting SHOULD use f-strings rather than `%`-formatting or `str.format()`, except where deferred formatting or dynamic templates
+  are required.
 - Digit grouping with `_` in integer and float literals is OPTIONAL. When used:
   - groups MUST be 3 digits for decimal and octal, 4 for hexadecimal, and 8 for binary;
   - integral groups MUST be counted from the right and fractional groups from the left; the leading integral group and trailing fractional group MAY
