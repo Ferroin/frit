@@ -107,18 +107,35 @@ extend-exclude = [
     "packages/*/vendor",
 ]
 
+[tool.ruff.format]
+indent-style = "space"
+line-ending = "lf"
+quote-style = "single"
+
 [tool.ruff.lint]
 select = [
+    "ANN",
     "ASYNC",
     "E",
     "F",
     "I",
+    "PGH003",
     "PLC0414",
     "Q",
     "T20",
+    "TC001",
+    "TC002",
+    "TC004",
+    "TC005",
+    "TID255",
     "UP031",
     "UP032",
+    "W",
     "YTT",
+]
+ignore = [
+    # AGENTS.md permits `Any` in specific documented cases.
+    "ANN401",
 ]
 
 [tool.ruff.lint.flake8-quotes]
