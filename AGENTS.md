@@ -136,6 +136,9 @@ The repository is a uv workspace containing independently publishable distributi
   `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`, `frit.core.file.patch`, `frit.core.file.container`, or
   `frit.dat.formats`), except for the frit DAT cache format, which `frit.dat.formats` registers directly as a required format so that it
   cannot be disabled.
+- Formats within each plugin MUST be registered in lexical order of their primary format IDs (`META.id`, or `ID` for filename parsers),
+  ignoring aliases. Compound formats MUST be sorted together with the other formats, not listed separately. Each `FORMATS` tuple MUST
+  therefore be sorted in this order.
 - New formats of every kind (ROM, patch, container, and DAT) MUST be defined as plugins: they MUST be listed in the `FORMATS` tuple of the
   module defining them, and that module MUST be provided by a plugin in the `FRIT_PLUGINS` mapping of the built-in plugin module for that
   kind of format. New formats MUST NOT be registered directly or as required formats. A new ROM platform module MUST get a plugin whose ID
