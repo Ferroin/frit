@@ -45,6 +45,10 @@ repos:
         id: rumdl
         name: rumdl
         entry: uv run --locked rumdl check .
+      - <<: *required
+        id: typos
+        name: typos
+        entry: uv run --locked typos .
 
       # Shared native build inputs affect every distribution.
       - &native

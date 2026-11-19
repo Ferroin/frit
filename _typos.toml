@@ -1,0 +1,44 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[files]
+ignore-hidden = false
+extend-exclude = [
+    ".git",
+    "**/vendor/**",
+    # Third-party homebrew ROMs and their accompanying files.
+    "tests/data/240p*",
+    "tests/data/gb240p.gb.zst",
+    "tests/data/gba-dvd.gba.zst",
+    "tests/data/GodMode9i.nds.zst",
+]
+
+# ROM format names and the PNG filter algorithm.
+[default.extend-words]
+ines = "ines"
+paeth = "paeth"
+
+[default.extend-identifiers]
+# On-disk signatures, commands, and region or device codes.
+ABL = "ABL"
+BA = "BA"
+BLOAD = "BLOAD"
+NOE = "NOE"
+PASSme = "PASSme"
+PN = "PN"
+
+[default]
+extend-ignore-re = [
+    '\bINDX[0-9]*\b',  # Blu-ray index signature, optionally followed by its version.
+    '\bxd\.ser\b',  # Upstream xdelta filename.
+]
+
+[type.test-fixture]
+extend-glob = ["test_*.py"]
+extend-ignore-re = [
+    # Partial paths and byte strings, damaged headers, and synthetic serial numbers.
+    """'fo'|b'(?:nd|abd|ORIGINA|RESERV)'|MEDIA DESCRIPTO!|SYSTEN\\\\0|TRUN\\\\xff""",
+    '\bSER-[0-9]+\b|\bGALD\b',
+    # Encoded or partially decoded forms of café.
+    '(?i)caf(?:\\+xe9|\\xc3\\xa9|�)',
+]
