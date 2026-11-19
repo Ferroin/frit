@@ -30,6 +30,7 @@ lazy from frit.cli.core import CLI
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
+lazy from frit.mcp.cli import main as mcp_main
 
 if TYPE_CHECKING:
     from click import Command, Group
@@ -303,18 +304,56 @@ def test_max_threads_from_config(tmp_path: Path) -> None:
         set_max_threads(None)
 
 
-def test_dat_command_group_availability(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The `dat` command group MUST be available only when `frit.dat` is installed.'''
-    assert 'dat' in CLI.lazy_commands
+@pytest.mark.parametrize('name', ('dat', 'mcp'))
+def test_optional_command_availability(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    '''Optional commands MUST be available only when their package is installed.'''
+    assert name in CLI.lazy_commands
     orig_find_spec = importlib.util.find_spec
 
     try:
-        monkeypatch.setattr(importlib.util, 'find_spec', lambda name: None if name == 'frit.dat' else orig_find_spec(name))
+        monkeypatch.setattr(importlib.util, 'find_spec', lambda module: None if module == f'frit.{name}' else orig_find_spec(module))
         reloaded = importlib.reload(core_module)
-        assert 'dat' not in reloaded.CLI.lazy_commands
+        assert name not in reloaded.CLI.lazy_commands
+        result = CliRunner().invoke(reloaded.CLI, (name, '--help'))
+        assert result.exit_code == 2
+        assert f"No such command '{name}'" in result.output
     finally:
         monkeypatch.undo()
         importlib.reload(core_module)
+
+
+def test_mcp_arguments(monkeypatch: pytest.MonkeyPatch, config_home: Path, tmp_path: Path) -> None:
+    '''The MCP command MUST use the standalone parser and leave startup to the MCP frontend.'''
+    (config_home / 'config.yaml').write_text('version: [0\n')
+    config = tmp_path / 'mcp.yaml'
+    config.write_text('version: 0\n')
+    log_file = tmp_path / 'mcp.log'
+    calls: list[dict[str, object]] = []
+
+    def record_options(**options: object) -> None:
+        calls.append(options)
+
+    monkeypatch.setattr(mcp_main, 'callback', record_options)
+    args = ('-c', str(config), '-t', 'http', '-h', 'localhost', '-p', '8000', '--log-file', str(log_file), '-l', 'DEBUG')
+    runner = CliRunner()
+    for command, arguments in ((CLI, ('mcp', *args)), (mcp_main, args)):
+        result = runner.invoke(command, arguments)
+        assert result.exit_code == 0, result.output
+
+    assert calls == [{
+        'config_file': config,
+        'transport': 'http',
+        'host': 'localhost',
+        'port': 8000,
+        'log_file': log_file,
+        'log_level': 'DEBUG',
+    }] * 2
+
+    result = runner.invoke(CLI, ('mcp', '--help'))
+    assert result.exit_code == 0, result.output
+    standalone_help = runner.invoke(mcp_main, ('--help',))
+    assert standalone_help.exit_code == 0, standalone_help.output
+    assert result.output.replace('Usage: frit mcp ', 'Usage: frit-mcp ', 1) == standalone_help.output
 
 
 class _StartupPlugin(FritPlugin, name='Startup Plugin'):

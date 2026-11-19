@@ -6,7 +6,7 @@
 import importlib.util
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy import logging.config
 
 import click
@@ -21,12 +21,29 @@ if TYPE_CHECKING:
     from typing import Final
 
 
+_MCP_COMMAND: Final = 'mcp'
+_MCP_INVOCATION_KEY: Final = 'frit.cli.mcp_invocation'
+
+
+class _RootGroup(Group):
+    '''Recognize MCP invocations before the eager CLI configuration callback runs.'''
+    __slots__ = ()
+
+    def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
+        if args and args[0] == _MCP_COMMAND and _MCP_COMMAND in self.lazy_commands:
+            ctx.meta[_MCP_INVOCATION_KEY] = True
+        return super().parse_args(ctx, args)
+
+
 def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) -> None:
     '''Load the configuration file and use it to supply the default values of the other global options.
 
     The `--config-file` option is eager, so this runs before the other options are processed. Options given on the
     command line still take precedence over the defaults supplied here.
     '''
+    if ctx.meta.get(_MCP_INVOCATION_KEY):
+        return
+
     try:
         config = load_config(value)
     except ConfigError as e:
@@ -47,6 +64,9 @@ def cb(
     log_level: str | int,
     output_format: str,
 ) -> None:
+    if ctx.meta.get(_MCP_INVOCATION_KEY):
+        return
+
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
     # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
     # against the directory containing the configuration file when they are loaded.
@@ -103,7 +123,7 @@ def cb(
         raise click.UsageError(str(e), ctx=ctx) from e
 
 
-CLI: Final = Group(
+CLI: Final = _RootGroup(
     name='frit',
     help="Ferroin's ROM Indexing Tool CLI",
     callback=cb,
@@ -112,6 +132,7 @@ CLI: Final = Group(
         'config': 'frit.cli.config.CONFIG',
         'container': 'frit.cli.container.CONTAINER',
         **({'dat': 'frit.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
+        **({_MCP_COMMAND: 'frit.mcp.cli.main'} if importlib.util.find_spec('frit.mcp') is not None else {}),
         'patch': 'frit.cli.patch.PATCH',
         'rom': 'frit.cli.rom.ROM',
         'lr': 'frit.cli.lr.LR',

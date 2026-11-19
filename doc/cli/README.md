@@ -43,6 +43,12 @@ They default to the corresponding [`exclude-formats`](../CONFIG.md#exclude-forma
 are matched ignoring case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
+## Run the MCP server
+
+If `frit-mcp` is installed in the same Python environment, use `frit mcp` to start the server.
+Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
+Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options.
+
 ## Commands
 
 Arguments in capitals are values you supply; options are omitted here for readability.
@@ -50,6 +56,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | Command | Purpose |
 | --- | --- |
 | `version` | Print the installed version. |
+| `mcp` | Start the MCP server (when `frit.mcp` is installed). |
 | `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |
