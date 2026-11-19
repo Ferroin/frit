@@ -39,6 +39,9 @@
    "nintendo-gameboy-color",
    "nintendo-gamecube-iso",
    "nintendo-gamecube-rvz",
+   "nintendo-gamecube-gcz",
+   "nintendo-gamecube-wia",
+   "nintendo-gamecube-ciso",
    "nintendo-gameboy-advance",
    "nintendo-64-native",
    "nintendo-64-little-endian",
@@ -57,6 +60,11 @@
    "nintendo-virtual-boy",
    "nintendo-wii-iso",
    "nintendo-wii-rvz",
+   "nintendo-wii-gcz",
+   "nintendo-wii-wia",
+   "nintendo-wii-ciso",
+   "nintendo-wii-wbfs",
+   "nintendo-wii-nfs",
    "nintendo-wii-wad",
    "bandai-sufami-turbo-copier",
    "bandai-sufami-turbo-raw",
@@ -248,7 +256,10 @@
    ],
    "nintendo-gamecube": [
     "nintendo-gamecube-iso",
-    "nintendo-gamecube-rvz"
+    "nintendo-gamecube-rvz",
+    "nintendo-gamecube-gcz",
+    "nintendo-gamecube-wia",
+    "nintendo-gamecube-ciso"
    ],
    "nintendo-64": [
     "nintendo-64-native",
@@ -272,7 +283,12 @@
    ],
    "nintendo-wii": [
     "nintendo-wii-iso",
-    "nintendo-wii-rvz"
+    "nintendo-wii-rvz",
+    "nintendo-wii-gcz",
+    "nintendo-wii-wia",
+    "nintendo-wii-ciso",
+    "nintendo-wii-wbfs",
+    "nintendo-wii-nfs"
    ],
    "bandai-sufami-turbo": [
     "bandai-sufami-turbo-copier",
@@ -813,12 +829,24 @@
     "nintendo-gamecube"
    ],
    [
+    "gamecube-ciso",
+    "nintendo-gamecube-ciso"
+   ],
+   [
+    "gamecube-gcz",
+    "nintendo-gamecube-gcz"
+   ],
+   [
     "gamecube-iso",
     "nintendo-gamecube-iso"
    ],
    [
     "gamecube-rvz",
     "nintendo-gamecube-rvz"
+   ],
+   [
+    "gamecube-wia",
+    "nintendo-gamecube-wia"
    ],
    [
     "gb",
@@ -845,12 +873,24 @@
     "nintendo-gamecube"
    ],
    [
+    "gc-ciso",
+    "nintendo-gamecube-ciso"
+   ],
+   [
+    "gc-gcz",
+    "nintendo-gamecube-gcz"
+   ],
+   [
     "gc-iso",
     "nintendo-gamecube-iso"
    ],
    [
     "gc-rvz",
     "nintendo-gamecube-rvz"
+   ],
+   [
+    "gc-wia",
+    "nintendo-gamecube-wia"
    ],
    [
     "gen",
@@ -2025,8 +2065,20 @@
     "nintendo-wii"
    ],
    [
+    "wii-ciso",
+    "nintendo-wii-ciso"
+   ],
+   [
+    "wii-gcz",
+    "nintendo-wii-gcz"
+   ],
+   [
     "wii-iso",
     "nintendo-wii-iso"
+   ],
+   [
+    "wii-nfs",
+    "nintendo-wii-nfs"
    ],
    [
     "wii-rvz",
@@ -2035,6 +2087,14 @@
    [
     "wii-wad",
     "nintendo-wii-wad"
+   ],
+   [
+    "wii-wbfs",
+    "nintendo-wii-wbfs"
+   ],
+   [
+    "wii-wia",
+    "nintendo-wii-wia"
    ],
    [
     "wonderswan",
@@ -2157,6 +2217,9 @@
    "nintendo-gameboy-color",
    "nintendo-gamecube-iso",
    "nintendo-gamecube-rvz",
+   "nintendo-gamecube-gcz",
+   "nintendo-gamecube-wia",
+   "nintendo-gamecube-ciso",
    "nintendo-gameboy-advance",
    "nintendo-64-native",
    "nintendo-64-little-endian",
@@ -2174,6 +2237,11 @@
    "nintendo-virtual-boy",
    "nintendo-wii-iso",
    "nintendo-wii-rvz",
+   "nintendo-wii-gcz",
+   "nintendo-wii-wia",
+   "nintendo-wii-ciso",
+   "nintendo-wii-wbfs",
+   "nintendo-wii-nfs",
    "nintendo-wii-wad",
    "bandai-sufami-turbo-copier",
    "bandai-sufami-turbo-raw",
@@ -2459,15 +2527,15 @@
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted-supercard"
    ],
-   ".ndsi": [
-    "nintendo-dsi-decrypted",
-    "nintendo-dsi-decrypted-supercard"
-   ],
    ".dsi": [
     "nintendo-dsi-decrypted",
     "nintendo-dsi-digital-decrypted",
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted-supercard"
+   ],
+   ".ndsi": [
+    "nintendo-dsi-decrypted",
+    "nintendo-dsi-decrypted-supercard"
    ],
    ".fds": [
     "nintendo-fds"
@@ -2476,11 +2544,11 @@
     "nintendo-fds-qd",
     "nintendo-fds-qd-tnes"
    ],
-   ".gb": [
+   ".sgb": [
     "nintendo-gameboy-cgb-unsupported",
     "nintendo-gameboy-cgb-supported"
    ],
-   ".sgb": [
+   ".gb": [
     "nintendo-gameboy-cgb-unsupported",
     "nintendo-gameboy-cgb-supported"
    ],
@@ -2509,19 +2577,31 @@
     "nintendo-gamecube-rvz",
     "nintendo-wii-rvz"
    ],
-   ".gba": [
-    "nintendo-gameboy-advance"
+   ".gcz": [
+    "nintendo-gamecube-gcz",
+    "nintendo-wii-gcz"
+   ],
+   ".wia": [
+    "nintendo-gamecube-wia",
+    "nintendo-wii-wia"
+   ],
+   ".ciso": [
+    "nintendo-gamecube-ciso",
+    "nintendo-wii-ciso"
    ],
    ".agb": [
     "nintendo-gameboy-advance"
    ],
-   ".z64": [
-    "nintendo-64-native"
+   ".gba": [
+    "nintendo-gameboy-advance"
    ],
    ".n64": [
     "nintendo-64-native",
     "nintendo-64-little-endian",
     "nintendo-64-byte-swapped"
+   ],
+   ".z64": [
+    "nintendo-64-native"
    ],
    ".v64": [
     "nintendo-64-byte-swapped"
@@ -2551,20 +2631,6 @@
    ".min": [
     "nintendo-pokemon-mini"
    ],
-   ".fig": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
-   ".sfc": [
-    "super-nintendo-entertainment-system-swc",
-    "super-nintendo-entertainment-system-raw",
-    "nintendo-satellaview-swc",
-    "nintendo-satellaview-raw",
-    "bandai-sufami-turbo-copier",
-    "bandai-sufami-turbo-raw"
-   ],
    ".smc": [
     "super-nintendo-entertainment-system-swc",
     "super-nintendo-entertainment-system-raw",
@@ -2573,7 +2639,21 @@
     "bandai-sufami-turbo-copier",
     "bandai-sufami-turbo-raw"
    ],
+   ".fig": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
+   ],
    ".swc": [
+    "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-raw",
+    "nintendo-satellaview-swc",
+    "nintendo-satellaview-raw",
+    "bandai-sufami-turbo-copier",
+    "bandai-sufami-turbo-raw"
+   ],
+   ".sfc": [
     "super-nintendo-entertainment-system-swc",
     "super-nintendo-entertainment-system-raw",
     "nintendo-satellaview-swc",
@@ -2587,6 +2667,12 @@
    ],
    ".vb": [
     "nintendo-virtual-boy"
+   ],
+   ".wbfs": [
+    "nintendo-wii-wbfs"
+   ],
+   ".nfs": [
+    "nintendo-wii-nfs"
    ],
    ".wad": [
     "nintendo-wii-wad"
@@ -2653,25 +2739,25 @@
    ".cso": [
     "sony-playstation-portable-cso"
    ],
-   ".mx1": [
-    "microsoft-msx-cartridge"
-   ],
    ".mx2": [
     "microsoft-msx-cartridge"
    ],
    ".ri": [
     "microsoft-msx-cartridge"
    ],
+   ".mx1": [
+    "microsoft-msx-cartridge"
+   ],
    ".cas": [
     "microsoft-msx-cas"
    ],
-   ".di1": [
+   ".720": [
     "microsoft-msx-disk"
    ],
    ".360": [
     "microsoft-msx-disk"
    ],
-   ".720": [
+   ".di1": [
     "microsoft-msx-disk"
    ],
    ".di2": [
@@ -2697,7 +2783,24 @@
    ".gdi": [
     "sega-dreamcast-gdi"
    ],
+   ".68k": [
+    "sega-mega-drive",
+    "sega-pico",
+    "sega-tera-drive-m68k"
+   ],
+   ".smd": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
    ".md": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
+   ".mdx": [
+    "sega-mega-drive",
+    "sega-pico"
+   ],
+   ".gen": [
     "sega-mega-drive",
     "sega-pico"
    ],
@@ -2706,34 +2809,17 @@
     "sega-pico",
     "sega-sg-1000"
    ],
-   ".68k": [
-    "sega-mega-drive",
-    "sega-pico",
-    "sega-tera-drive-m68k"
-   ],
-   ".mdx": [
-    "sega-mega-drive",
-    "sega-pico"
-   ],
-   ".smd": [
-    "sega-mega-drive",
-    "sega-pico"
-   ],
-   ".gen": [
-    "sega-mega-drive",
-    "sega-pico"
-   ],
    ".32x": [
     "sega-32x"
    ],
    ".sgd": [
     "sega-sg-1000"
    ],
-   ".sms": [
+   ".bms": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
    ],
-   ".bms": [
+   ".sms": [
     "sega-master-system-modern",
     "sega-master-system-legacy"
    ],

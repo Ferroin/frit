@@ -26,7 +26,8 @@ from ...rom.hash import DeferredHash
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 
 lazy from ...file import open_file
-lazy from ...rom.rvz import RVZDiscType, RVZError, RVZFile
+lazy from ...rom.gcwii import CISOFile, GCZFile, standard_disc_size
+lazy from ...rom.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -470,12 +471,91 @@ class GameCubeRVZ(
 
     @classmethod
     def _load(cls: type[GameCubeRVZ], file: FileObjectInfo) -> ROBinary:
-        rvz = RVZFile(file.file)
+        return open_image(file.file, wia=False, disc_type=RVZDiscType.GAMECUBE).open_disc()
 
-        if rvz.disc_type is not RVZDiscType.GAMECUBE:
-            raise RVZError(f'Not a GameCube RVZ image: {rvz.disc_type}')
 
-        return rvz.open_disc()
+class GameCubeGCZ(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (GCZ)',
+    id='nintendo-gamecube-gcz',
+    aliases=frozenset({
+        'gamecube-gcz',
+        'gc-gcz',
+    }),
+    file_extensions=frozenset({
+        '.gcz',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.GCGD,
+    ),
+    ra_hash=RAGameCubeHash,
+    lr_crc=LibRetroGameCubeSerial,
+):
+    '''GameCube disc images in Dolphin's GCZ format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeGCZ], file: FileObjectInfo) -> ROBinary:
+        return GCZFile(file.file).open_disc()
+
+
+class GameCubeWIA(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (WIA)',
+    id='nintendo-gamecube-wia',
+    aliases=frozenset({
+        'gamecube-wia',
+        'gc-wia',
+    }),
+    file_extensions=frozenset({
+        '.wia',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.GCGD,
+    ),
+    ra_hash=RAGameCubeHash,
+    lr_crc=LibRetroGameCubeSerial,
+):
+    '''GameCube disc images in WIA format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeWIA], file: FileObjectInfo) -> ROBinary:
+        return open_image(file.file, wia=True, disc_type=RVZDiscType.GAMECUBE).open_disc()
+
+
+class GameCubeCISO(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (CISO)',
+    id='nintendo-gamecube-ciso',
+    aliases=frozenset({
+        'gamecube-ciso',
+        'gc-ciso',
+    }),
+    file_extensions=frozenset({
+        '.ciso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.GCGD,
+    ),
+    ra_hash=RAGameCubeHash,
+    lr_crc=LibRetroGameCubeSerial,
+):
+    '''GameCube disc images in CISO format.
+
+       CISO images do not record the size of the disc, so it is read as a full GameCube Game Disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeCISO], file: FileObjectInfo) -> ROBinary:
+        ciso = CISOFile(file.file)
+        return ciso.open_disc(standard_disc_size(ciso.used_size, ciso.block_size, wii=False))
 
 
 NINTENDO_GAMECUBE: Final = CompoundROMFormat(
@@ -489,6 +569,9 @@ NINTENDO_GAMECUBE: Final = CompoundROMFormat(
     formats=(
         GameCubeISO,
         GameCubeRVZ,
+        GameCubeGCZ,
+        GameCubeWIA,
+        GameCubeCISO,
     ),
 )
 
@@ -497,5 +580,8 @@ NINTENDO_GAMECUBE: Final = CompoundROMFormat(
 FORMATS: Final = (
     GameCubeISO,
     GameCubeRVZ,
+    GameCubeGCZ,
+    GameCubeWIA,
+    GameCubeCISO,
     NINTENDO_GAMECUBE,
 )

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
 
-lazy from .formats.nintendo.wii import WiiISO, WiiWAD
+lazy from .formats.nintendo.wii import WiiWAD, _EncryptedWiiDisc
 lazy from .registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -56,7 +56,7 @@ class WiiPlugin(
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.nintendo.wii',),
 ):
-    '''Own the common keys for newly constructed Wii ISO and WAD objects while the plugin is loaded.
+    '''Own the common keys for newly constructed Wii disc image and WAD objects while the plugin is loaded.
 
        Format classes and their key are process-wide. Reloading or unloading does not revoke the title keys or partition
        streams already held by existing ROM objects. Reopen a ROM to apply a changed key or to gain access to encrypted partitions.
@@ -68,9 +68,9 @@ class WiiPlugin(
         super().plugin_load()
         keys = (self.config.wii_common_key, self.config.wii_korean_common_key, self.config.vwii_common_key)
         WiiWAD._keys = tuple(bytes.fromhex(key) if key is not None else None for key in keys)
-        WiiISO._common_key = WiiWAD._keys[0]
+        _EncryptedWiiDisc._common_key = WiiWAD._keys[0]
 
     def plugin_unload(self: Self) -> None:
         WiiWAD._keys = ()
-        WiiISO._common_key = None
+        _EncryptedWiiDisc._common_key = None
         super().plugin_unload()

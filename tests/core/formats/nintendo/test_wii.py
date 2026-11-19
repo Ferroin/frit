@@ -19,21 +19,23 @@ lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, mode
 lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS
-lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiISO, WiiRVZ, WiiWAD
-lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash,
-                                                 WiiDisc, WiiPartitionType, WiiRegion, libretro_serial)
+lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
+lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc,
+                                                 WiiPartitionType, WiiRegion, _EncryptedWiiDisc, libretro_serial)
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.gcwii import WII_SL_DISC_SIZE
 lazy from frit.core.rom.optical import OpticalMedia
 lazy from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
                                     WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType)
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
-    from typing import Final
+    from typing import Any, Final
 
     from frit.core.rom.base import ROM
 
@@ -52,7 +54,7 @@ def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
     manager = PluginManager()
     registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
     monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(WiiISO, '_common_key', None)
+    monkeypatch.setattr(_EncryptedWiiDisc, '_common_key', None)
     manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'nintendo_wii'))
     try:
         yield manager
@@ -61,7 +63,7 @@ def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
 
 
 def _configured_key() -> bytes | None:
-    return WiiISO._common_key
+    return _EncryptedWiiDisc._common_key
 
 
 def _aes_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
@@ -349,8 +351,7 @@ def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
 
     from zipfile import ZipFile
 
-    from frit.core.formats.nintendo.wii import (_analyze, _parse_header, _parse_partition_table, _read_at,
-                                                _WiiISODecryptedPartitionStream, _WiiPartitionFS)
+    from frit.core.formats.nintendo.wii import _analyze, _parse_header, _parse_partition_table, _read_at, _WiiPartitionFS, _WiiPartitionStream
 
     iso_bytes, sec0, sec1 = _build_wii_iso(region_code=99)
     iso_path = tmp_path / 'game.iso'
@@ -376,8 +377,8 @@ def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
         zf.write(iso_path, 'b.iso')
     assert WiiISO.file_match(ambig) is FormatMatch.UNDETECTABLE
 
-    # _WiiISODecryptedPartitionStream seek/read edge cases
-    stream = _WiiISODecryptedPartitionStream(io.BytesIO(iso_bytes), PART_OFFSET, DUMMY_COMMON_KEY)
+    # _WiiPartitionStream seek/read edge cases
+    stream = _WiiPartitionStream(io.BytesIO(iso_bytes), PART_OFFSET, DUMMY_COMMON_KEY)
     assert stream.size == 2 * WII_SECTOR_DATA_SIZE
     assert stream.tell() == 0
     assert stream.read(0) == b''
@@ -462,12 +463,12 @@ def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
     with pytest.raises(ValueError, match='Invalid Wii FST entry count'):
         _WiiPartitionFS(io.BytesIO(bytes(bad_fst2)))
 
-    # Cache eviction (>8 sectors) on _WiiISODecryptedPartitionStream
-    big_iso = bytearray(PART_OFFSET + PART_DATA_REL_OFF + 10 * WII_SECTOR_SIZE)
+    # Cache eviction (>4 batches of 16 sectors) on _WiiPartitionStream
+    big_iso = bytearray(PART_OFFSET + PART_DATA_REL_OFF + 80 * WII_SECTOR_SIZE)
     big_iso[:len(iso_bytes)] = iso_bytes
-    big_iso[PART_OFFSET + 0x2BC:PART_OFFSET + 0x2C0] = struct.pack('>I', (10 * WII_SECTOR_SIZE) >> 2)
-    big_stream = _WiiISODecryptedPartitionStream(io.BytesIO(bytes(big_iso)), PART_OFFSET, DUMMY_COMMON_KEY)
-    for i in range(10):
+    big_iso[PART_OFFSET + 0x2BC:PART_OFFSET + 0x2C0] = struct.pack('>I', (80 * WII_SECTOR_SIZE) >> 2)
+    big_stream = _WiiPartitionStream(io.BytesIO(bytes(big_iso)), PART_OFFSET, DUMMY_COMMON_KEY)
+    for i in range(0, 80, 16):
         big_stream.seek(i * WII_SECTOR_DATA_SIZE)
         assert len(big_stream.read(4)) == 4
 
@@ -526,3 +527,187 @@ def test_wad_key_lifecycle(wii_manager: PluginManager) -> None:
     assert WiiWAD._keys == (None, DUMMY_TITLE_KEY, DUMMY_COMMON_KEY)
     wii_manager.unload_plugin('frit.core.formats', 'nintendo_wii')
     assert not WiiWAD._keys
+
+
+def _plain_wii_iso(*, hashed: bool = True) -> tuple[bytes, bytes, bytes]:
+    '''Build a Wii disc whose header disables encryption, or hashes and encryption if `hashed` is false.
+
+       Without encryption, the data of each sector follows its hash header as is, and without hashes, the partition data
+       is stored contiguously, as Dolphin reads such discs (Source/Core/DiscIO/VolumeWii.cpp).'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    iso = bytearray(iso_bytes)
+    iso[0x60:0x62] = b'\x00\x01' if hashed else b'\x01\x01'
+    start = PART_OFFSET + PART_DATA_REL_OFF
+
+    if hashed:
+        iso[start + WII_SECTOR_HEADER_SIZE:start + WII_SECTOR_SIZE] = sec0
+        iso[start + WII_SECTOR_SIZE + WII_SECTOR_HEADER_SIZE:start + 2 * WII_SECTOR_SIZE] = sec1
+    else:
+        iso[start:start + 2 * WII_SECTOR_SIZE] = (sec0 + sec1).ljust(2 * WII_SECTOR_SIZE, b'\0')
+        iso[PART_OFFSET + 0x2BC:PART_OFFSET + 0x2C0] = struct.pack('>I', (2 * WII_SECTOR_DATA_SIZE) >> 2)
+
+    return bytes(iso), sec0, sec1
+
+
+def _check_boot_file(rom: WiiDisc) -> None:
+    fs0 = rom['fs0']
+    assert isinstance(fs0, ROMFSImage)
+    sys_dir = fs0.children['sys']
+    assert isinstance(sys_dir, ROMFSDir)
+    boot_txt = sys_dir.children['boot.txt']
+    assert isinstance(boot_txt, ROMFSFile)
+    assert boot_txt.read() == b'Hello Wii Filesystem!'
+
+
+@pytest.mark.parametrize('hashed', (True, False))
+def test_wii_iso_without_encryption(hashed: bool, tmp_path: Path) -> None:
+    '''Partitions of discs that disable encryption MUST be read without the common key.'''
+    iso_bytes, sec0, sec1 = _plain_wii_iso(hashed=hashed)
+    path = tmp_path / 'game.iso'
+    path.write_bytes(iso_bytes)
+    rom = WiiISO(path)
+    _check_boot_file(rom)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+
+def _wii_gcz(iso: bytes) -> bytes:
+    return build_gcz([iso[i:i + 0x8000] for i in range(0, len(iso), 0x8000)], len(iso), 0x8000)
+
+
+def _wii_ciso(iso: bytes) -> bytes:
+    return build_ciso({i // 0x8000: iso[i:i + 0x8000] for i in range(0, len(iso), 0x8000) if any(iso[i:i + 0x8000])}, 0x8000)
+
+
+def _wii_wbfs(iso: bytes) -> bytes:
+    return build_wbfs({0: iso})
+
+
+@pytest.mark.parametrize(('suffix', 'build', 'full_disc'), [
+    ('.gcz', _wii_gcz, False),
+    ('.ciso', _wii_ciso, True),
+    ('.wbfs', _wii_wbfs, True),
+])
+def test_wii_encrypted_container_formats(
+    suffix: str, build: Callable[[bytes], bytes], full_disc: bool, tmp_path: Path, wii_manager: PluginManager,
+) -> None:
+    '''GCZ, CISO, and WBFS images MUST be read as the disc they hold, with partitions decrypted with the common key.
+
+       CISO and WBFS images MUST be read as a full single-layer disc.'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    path = tmp_path / f'game (USA){suffix}'
+    path.write_bytes(build(iso_bytes))
+    registry = cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
+    fmt = suffix.lstrip('.')
+    cls = cast('type[WiiDisc]', registry[f'nintendo-wii-{fmt}'])
+    assert cls is {'.gcz': WiiGCZ, '.ciso': WiiCISO, '.wbfs': WiiWBFS}[suffix]
+    assert registry[f'wii-{fmt}'] is cls
+    size = WII_SL_DISC_SIZE if full_disc else len(iso_bytes)
+
+    assert cls.file_match(path) is FormatMatch.FULL_MATCH
+    assert NINTENDO_WII.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = cls(path)
+    assert rom.game_id == 'RSTE01'
+    assert rom.media is OpticalMedia.WOD_SL
+    assert 'fs0' not in rom
+    assert rom.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+    data = rom['data']
+    assert data.seek(0, 2) == size
+    data.seek(0)
+    assert data.read(len(iso_bytes)) == iso_bytes
+
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    rom = cls(path)
+    _check_boot_file(rom)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+
+def test_wii_wia(tmp_path: Path) -> None:
+    '''WIA images MUST be read with their partitions decrypted without the common key.'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    first_sector = (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE
+    path = tmp_path / 'game.wia'
+    path.write_bytes(build_wia(
+        disc_type=RVZDiscType.WII, codec=RVZCompression.PURGE, raw=iso_bytes[:first_sector * WII_SECTOR_SIZE],
+        partition=(DUMMY_TITLE_KEY, first_sector, [sec0, sec1], []), iso_file_size=len(iso_bytes),
+    ))
+    registry = cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
+    assert registry['nintendo-wii-wia'] is WiiWIA
+    assert registry['wii-wia'] is WiiWIA
+    assert WiiWIA.file_match(path) is FormatMatch.FULL_MATCH
+    assert WiiRVZ.file_match(path, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+
+    rom = WiiWIA(path)
+    assert rom.game_id == 'RSTE01'
+    _check_boot_file(rom)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+    rvz = tmp_path / 'game.rvz'
+    rvz.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1))
+    assert WiiWIA.file_match(rvz, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+
+    gc = tmp_path / 'gc.wia'
+    gc.write_bytes(build_wia(raw=iso_bytes[:0x60000], iso_file_size=len(iso_bytes)))
+    assert WiiWIA.file_match(gc) is FormatMatch.BAD_STRUCTURE
+
+
+NFS_TEST_KEY: Final = bytes(range(0x40, 0x50))
+
+
+def _write_nfs(root: Path, disc: bytes, *, key: bool = True, name: str = 'hif_000000.nfs', directory: str = 'content') -> Path:
+    '''Write the disc as an NFS image holding the blocks it does not leave empty, and the key of the title.'''
+    blocks = [disc[i:i + 0x8000].ljust(0x8000, b'\0') for i in range(0, len(disc), 0x8000)]
+    used = [index for index, block in enumerate(blocks) if any(block)]
+    ranges: list[tuple[int, int]] = []
+
+    for index in used:
+        if ranges and ranges[-1][0] + ranges[-1][1] == index:
+            ranges[-1] = (ranges[-1][0], ranges[-1][1] + 1)
+        else:
+            ranges.append((index, 1))
+
+    path = root / directory / name
+    path.parent.mkdir(parents=True)
+    path.write_bytes(nfs_header(ranges) + b''.join(nfs_block(NFS_TEST_KEY, index, blocks[index]) for index in used))
+
+    if key:
+        (root / 'code').mkdir()
+        (root / 'code' / 'htk.bin').write_bytes(NFS_TEST_KEY)
+
+    return path
+
+
+def test_wii_nfs(tmp_path: Path) -> None:
+    '''NFS images MUST be read with the key of the title, and their partitions without the common key.'''
+    iso_bytes, sec0, sec1 = _plain_wii_iso()
+    path = _write_nfs(tmp_path / 'title', iso_bytes)
+    registry = cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
+    assert registry['nintendo-wii-nfs'] is WiiNFS
+    assert registry['wii-nfs'] is WiiNFS
+    assert WiiNFS.file_match(path) is FormatMatch.FULL_MATCH
+    assert NINTENDO_WII.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = WiiNFS(path)
+    assert rom.game_id == 'RSTE01'
+    assert rom.media is OpticalMedia.WOD_SL
+    _check_boot_file(rom)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    data = rom['data']
+    assert data.seek(0, 2) == WII_SL_DISC_SIZE
+    data.seek(0)
+    assert data.read(len(iso_bytes)) == iso_bytes
+
+
+@pytest.mark.parametrize(('options', 'message'), [
+    ({'name': 'hif_000001.nfs'}, 'must start with'),
+    ({'directory': 'other'}, 'must start with'),
+    ({'key': False}, 'Missing NFS image file'),
+])
+def test_wii_nfs_requires_layout(options: dict[str, Any], message: str, tmp_path: Path) -> None:
+    '''NFS images MUST start with content/hif_000000.nfs and have the key of the title next to that directory.'''
+    iso_bytes, _, _ = _plain_wii_iso()
+    path = _write_nfs(tmp_path, iso_bytes, **options)
+    assert WiiNFS.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.raises(InvalidFormat, match=message):
+        WiiNFS(path)

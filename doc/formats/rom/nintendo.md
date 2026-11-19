@@ -159,6 +159,29 @@ are parsed.
 
 ## `nintendo_gamecube` plugin
 
+### Nintendo GameCube Game Disc image in CISO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ciso`
+- **Format ID**: `nintendo-gamecube-ciso`
+
+Reads CISO images, which store the used blocks of the disc after a `CISO` header holding a map of the used blocks; unused blocks read as
+zeroes. CISO images do not record the size of the disc, so the data is that of a full GameCube Game Disc. The disc is validated and parsed
+as for the ISO format.
+
+### Nintendo GameCube Game Disc image in GCZ format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.gcz`
+- **Format ID**: `nintendo-gamecube-gcz`
+
+Reads Dolphin's GCZ images, which store the disc in zlib-compressed blocks. The Adler-32 checksum of each block is checked as it is read.
+The disc is validated and parsed as for the ISO format.
+
 ### Nintendo GameCube Game Disc image in ISO format
 
 - **Supported**: Yes
@@ -180,6 +203,17 @@ and apploader build date are parsed.
 - **Format ID**: `nintendo-gamecube-rvz`
 
 Reads RVZ-compressed GameCube disc images using the same disc structure validation and header/apploader/DOL parsing as the ISO format.
+
+### Nintendo GameCube Game Disc image in WIA format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.wia`
+- **Format ID**: `nintendo-gamecube-wia`
+
+Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the SHA-1 hashes of the
+WIA headers and of PURGE-compressed data. The disc is validated and parsed as for the ISO format.
 
 ## `nintendo_gba` plugin
 
@@ -408,6 +442,29 @@ Exposes title metadata, including content IDs, indices, types, sizes, and SHA-1 
 Channel banners can include localized titles. Recognized 64-byte build records expose the build label, version, and available timestamp and builder.
 With the common key selected by the ticket, `fs0` provides one decrypted file per content, named with its eight-digit hexadecimal ID and `.app`.
 
+### Nintendo Wii Optical Disk image in CISO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.ciso`
+- **Format ID**: `nintendo-wii-ciso`
+
+Reads CISO images, which store the used blocks of the disc after a `CISO` header holding a map of the used blocks; unused blocks read as
+zeroes. CISO images do not record the size of the disc, so the data is that of the smallest single-layer or dual-layer disc holding every
+stored block. The disc is validated, and its partitions are decrypted with the configured Wii Common Key, as for the ISO format.
+
+### Nintendo Wii Optical Disk image in GCZ format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.gcz`
+- **Format ID**: `nintendo-wii-gcz`
+
+Reads Dolphin's GCZ images, which store the disc in zlib-compressed blocks. The Adler-32 checksum of each block is checked as it is read.
+The disc is validated, and its partitions are decrypted with the configured Wii Common Key, as for the ISO format.
+
 ### Nintendo Wii Optical Disk image in ISO format
 
 - **Supported**: Yes
@@ -419,6 +476,21 @@ With the common key selected by the ticket, `fs0` provides one decrypted file pe
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region setting at `0x4E000`).
 With a [configured Wii Common Key](../../CONFIG.md#wii-common-key), encrypted partitions are decrypted on the fly to expose their
 filesystems (`fsX` parts). Existing ROM objects retain their partition access when the configured key changes; reopen the ROM to apply it.
+Partitions of discs whose header disables encryption, or hashing and encryption, are read without the key.
+
+### Nintendo Wii Optical Disk image in NFS format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nfs`
+- **Format ID**: `nintendo-wii-nfs`
+
+Reads the NFS images of Wii titles released for the Wii U. The image is detected from its first file, which must be named
+`hif_000000.nfs` and be in a directory named `content`; the remaining `hif_NNNNNN.nfs` files are read from the same directory, and the
+title key from `code/htk.bin` next to it. NFS images do not record the size of the disc, so the data is that of the smallest single-layer or
+dual-layer disc holding every stored block. NFS images store the Wii partitions unencrypted, so partition filesystems (`fsX` parts) and
+RetroAchievements hashing do not require the Wii Common Key, and the data does not match that of an ISO image of the same disc.
 
 ### Nintendo Wii Optical Disk image in RVZ format
 
@@ -430,3 +502,27 @@ filesystems (`fsX` parts). Existing ROM objects retain their partition access wh
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region setting, and exposing
 partition filesystems (`fsX` parts) and RetroAchievements hashing from the decrypted partition data stored in the RVZ image.
+
+### Nintendo Wii Optical Disk image in WBFS format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.wbfs`
+- **Format ID**: `nintendo-wii-wbfs`
+
+Reads WBFS images holding a single disc; images split into several files are not supported. WBFS images do not record the size of the
+disc, so the data is that of the smallest single-layer or dual-layer disc holding every stored sector. The disc is validated, and its
+partitions are decrypted with the configured Wii Common Key, as for the ISO format.
+
+### Nintendo Wii Optical Disk image in WIA format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.wia`
+- **Format ID**: `nintendo-wii-wia`
+
+Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the SHA-1 hashes of the
+WIA headers and of PURGE-compressed data. The disc is validated as for the ISO format, and partition filesystems (`fsX` parts) and
+RetroAchievements hashing use the decrypted partition data stored in the image, so they do not require the Wii Common Key.

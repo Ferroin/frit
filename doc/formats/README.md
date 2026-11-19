@@ -191,10 +191,18 @@ can be found by following the link for that format in the tables below. Supporte
 | [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✔ | ❌ |
 | [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ✔ | ❌ |
+| [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✔ | ❌ |
+| [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✔ | ✔ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✔ | ✔ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✔ | ❌ |
+| [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✔ | ✔ |
+| [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✔ | ❌ |
+| [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✔ | ✔ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✔ | ❌ |
+| [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✔ | ❌ |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✔ | ❌ |
+| [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ✔ | ❌ |
+| [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✔ | ✔ |
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | — |
 | [Nintendo Wii U disc image in WUX format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | — |
 | [Philips CD-i disc image in BIN/CUE format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-bincue-format) | ❌ | — |

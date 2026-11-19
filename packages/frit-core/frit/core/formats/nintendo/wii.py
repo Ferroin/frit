@@ -27,7 +27,10 @@ from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_d
 
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from ...file import open_file
-lazy from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZError, RVZFile
+lazy from ...rom.gcwii import (NFS_FIRST_FILE, NFS_KEY_PATH, CISOFile, DiscImageError, GCZFile,
+                               NFSFile, WBFSFile, decrypt_wii_sectors, standard_disc_size)
+lazy from ...rom.optical import SiblingFiles
+lazy from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZFile, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -62,6 +65,12 @@ _BOOT_INFO_OFFSET: Final = 0x400
 _APPLOADER_OFFSET: Final = 0x2440
 _APPLOADER_HEADER_SIZE: Final = 0x20
 _DOL_HEADER_SIZE: Final = 0xD8
+
+_HASHES_DISABLED_OFFSET: Final = 0x60
+_ENCRYPTION_DISABLED_OFFSET: Final = 0x61
+
+#: The number of sectors decrypted at once by partition streams.
+_DECRYPT_SECTORS: Final = 16
 
 _TICKET_KEY_OFFSET: Final = 0x1BF
 _TICKET_TITLE_ID_OFFSET: Final = 0x1DC
@@ -203,27 +212,37 @@ def _aes_cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
     return decryptor.update(data) + decryptor.finalize()
 
 
-class _WiiISODecryptedPartitionStream:
-    '''Seekable read-only ``ROBinary`` stream decrypting a Wii ISO partition using AES-128-CBC.'''
+class _WiiPartitionStream:
+    '''Seekable read-only ``ROBinary`` stream of the data of a Wii partition stored as on a disc.
+
+       The data of each 0x8000-byte sector follows its 0x400-byte hash header, and is decrypted with AES-128-CBC using
+       the title key of the partition, which is decrypted with `common_key`, and the IV stored in the encrypted hash
+       header. If `common_key` is None, the data is stored unencrypted. If `hashed` is false, the data is stored
+       contiguously, without hash headers or encryption.'''
     __slots__ = (
         '__cache',
         '__data_offset',
         '__data_size',
+        '__hashed',
         '__pos',
         '__source',
         '__title_key',
     )
 
-    def __init__(self: Self, source: ROBinary, part_offset: int, common_key: bytes) -> None:
+    def __init__(self: Self, source: ROBinary, part_offset: int, common_key: bytes | None, *, hashed: bool = True) -> None:
         self.__source = source
-        enc_title_key = _read_at(source, part_offset + _TICKET_KEY_OFFSET, 16)
-        title_id = _read_at(source, part_offset + _TICKET_TITLE_ID_OFFSET, 8)
-        self.__title_key = _aes_cbc_decrypt(common_key, title_id + bytes(8), enc_title_key)
+        self.__hashed = hashed
+        self.__title_key: bytes | None = None
+
+        if hashed and common_key is not None:
+            enc_title_key = _read_at(source, part_offset + _TICKET_KEY_OFFSET, 16)
+            title_id = _read_at(source, part_offset + _TICKET_TITLE_ID_OFFSET, 8)
+            self.__title_key = _aes_cbc_decrypt(common_key, title_id + bytes(8), enc_title_key)
 
         data_off4 = int.from_bytes(_read_at(source, part_offset + _PART_DATA_OFFSET_FIELD, 4), 'big')
         data_size4 = int.from_bytes(_read_at(source, part_offset + _PART_DATA_SIZE_FIELD, 4), 'big')
         self.__data_offset = part_offset + (data_off4 << 2)
-        self.__data_size = ((data_size4 << 2) // WII_SECTOR_SIZE) * WII_SECTOR_DATA_SIZE
+        self.__data_size = ((data_size4 << 2) // WII_SECTOR_SIZE) * WII_SECTOR_DATA_SIZE if hashed else data_size4 << 2
         self.__pos = 0
         self.__cache: dict[int, bytes] = {}
 
@@ -250,34 +269,45 @@ class _WiiISODecryptedPartitionStream:
         self.__pos = new_pos
         return self.__pos
 
+    def __batch(self: Self, index: int) -> bytes:
+        '''The data of the sectors of a batch of `_DECRYPT_SECTORS` sectors.'''
+        if index not in self.__cache:
+            if len(self.__cache) >= 4:
+                self.__cache.clear()
+
+            first = index * _DECRYPT_SECTORS
+            count = min(_DECRYPT_SECTORS, -(-self.__data_size // WII_SECTOR_DATA_SIZE) - first)
+            raw = _read_at(self.__source, self.__data_offset + first * WII_SECTOR_SIZE, count * WII_SECTOR_SIZE)
+
+            if self.__title_key is None:
+                data = b''.join(raw[off + WII_SECTOR_HEADER_SIZE:off + WII_SECTOR_SIZE] for off in range(0, len(raw), WII_SECTOR_SIZE))
+            else:
+                data = decrypt_wii_sectors(self.__title_key, raw)
+
+            self.__cache[index] = data
+
+        return self.__cache[index]
+
     def read(self: Self, size: int = -1) -> bytes:
         if self.__pos >= self.__data_size or size == 0:
             return b''
 
-        if size < 0:
-            size = self.__data_size - self.__pos
-        else:
-            size = min(size, self.__data_size - self.__pos)
+        end = self.__data_size if size < 0 else min(self.__data_size, self.__pos + size)
 
+        if not self.__hashed:
+            data = _read_at(self.__source, self.__data_offset + self.__pos, end - self.__pos)
+            self.__pos = end
+            return data
+
+        batch_size = _DECRYPT_SECTORS * WII_SECTOR_DATA_SIZE
         out = bytearray()
         pos = self.__pos
-        end = pos + size
 
         while pos < end:
-            sec_idx = pos // WII_SECTOR_DATA_SIZE
-            in_sec = pos % WII_SECTOR_DATA_SIZE
-
-            if sec_idx not in self.__cache:
-                if len(self.__cache) >= 8:
-                    self.__cache.clear()
-
-                raw_sec = _read_at(self.__source, self.__data_offset + sec_idx * WII_SECTOR_SIZE, WII_SECTOR_SIZE)
-                iv = raw_sec[0x3D0:0x3E0]
-                self.__cache[sec_idx] = _aes_cbc_decrypt(self.__title_key, iv, raw_sec[WII_SECTOR_HEADER_SIZE:])
-
-            sec_data = self.__cache[sec_idx]
-            take = min(end - pos, WII_SECTOR_DATA_SIZE - in_sec)
-            out.extend(sec_data[in_sec:in_sec + take])
+            index, in_batch = divmod(pos, batch_size)
+            batch = self.__batch(index)
+            take = min(end - pos, len(batch) - in_batch)
+            out.extend(batch[in_batch:in_batch + take])
             pos += take
 
         self.__pos = pos
@@ -475,6 +505,11 @@ class WiiDisc(
         return self.__disc.partitions
 
     @property
+    def _disc_file(self: Self) -> ROBinary:
+        '''The decoded data of the disc.'''
+        return self.__file
+
+    @property
     def _data_partition(self: Self) -> ROBinary | None:
         for part_type, stream in self.__partitions_dec:
             if part_type == WiiPartitionType.DATA:
@@ -557,8 +592,46 @@ class WiiDisc(
         }
 
 
-class WiiISO(
+def _open_disc_partitions(
+    disc: ROBinary, partitions: Sequence[_PartitionInfo], common_key: bytes | None, *, encrypted: bool = True,
+) -> list[tuple[int, ROBinary]]:
+    '''Open the partitions of a disc that stores them as on a disc, as described for _WiiPartitionStream.
+
+       Discs that disable hashes or encryption in their disc header, and the discs of images that store them
+       decrypted, which `encrypted` indicates, are read without decryption. Other discs are only read if the common
+       key is available.'''
+    flags = _read_at(disc, _HASHES_DISABLED_OFFSET, 2)
+    hashed = flags[0] == 0
+    encrypted = encrypted and hashed and flags[1] == 0
+
+    if encrypted and common_key is None:
+        return []
+
+    return [
+        (part.part_type, _WiiPartitionStream(disc, part.offset, common_key if encrypted else None, hashed=hashed))
+        for part in partitions
+    ]
+
+
+class _EncryptedWiiDisc(
     WiiDisc,
+    meta=_OpticalROMMeta,
+    base=True,
+):
+    '''Base class for images of Wii discs that store the encrypted partitions of the disc as is.
+
+       The plugin's common key is captured as partition streams are opened during construction. Existing objects and
+       their derived title keys are unaffected by subsequent plugin configuration changes or unloading.'''
+    __slots__ = ()
+
+    _common_key: ClassVar[bytes | None] = None
+
+    def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
+        return _open_disc_partitions(self._disc_file, self._partitions, self._common_key)
+
+
+class WiiISO(
+    _EncryptedWiiDisc,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (ISO)',
     id='nintendo-wii-iso',
@@ -576,28 +649,109 @@ class WiiISO(
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
 ):
-    '''Nintendo Wii Optical Disc images in ISO format.
-
-       The plugin's common key is captured as partition streams are opened during construction. Existing objects and their
-       derived title keys are unaffected by subsequent plugin configuration changes or unloading.
-       '''
+    '''Nintendo Wii Optical Disc images in ISO format.'''
     __slots__ = ()
-
-    _common_key: ClassVar[bytes | None] = None
 
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:
         return file.file
 
-    def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        key = self._common_key
-        if key is None:
-            return []
 
-        return [
-            (part.part_type, _WiiISODecryptedPartitionStream(opened.file, part.offset, key))
-            for part in self._partitions
-        ]
+class WiiGCZ(
+    _EncryptedWiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (GCZ)',
+    id='nintendo-wii-gcz',
+    aliases=frozenset({
+        'wii-gcz',
+    }),
+    file_extensions=frozenset({
+        '.gcz',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''Nintendo Wii Optical Disc images in Dolphin's GCZ format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiGCZ], file: FileObjectInfo) -> ROBinary:
+        return GCZFile(file.file).open_disc()
+
+
+class WiiCISO(
+    _EncryptedWiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (CISO)',
+    id='nintendo-wii-ciso',
+    aliases=frozenset({
+        'wii-ciso',
+    }),
+    file_extensions=frozenset({
+        '.ciso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''Nintendo Wii Optical Disc images in CISO format.
+
+       CISO images do not record the size of the disc, so it is read as the smallest Wii Optical Disc that holds all
+       of the data in the image.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiCISO], file: FileObjectInfo) -> ROBinary:
+        ciso = CISOFile(file.file)
+        return ciso.open_disc(standard_disc_size(ciso.used_size, ciso.block_size, wii=True))
+
+
+class WiiWBFS(
+    _EncryptedWiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (WBFS)',
+    id='nintendo-wii-wbfs',
+    aliases=frozenset({
+        'wii-wbfs',
+    }),
+    file_extensions=frozenset({
+        '.wbfs',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''Nintendo Wii Optical Disc images in WBFS format.
+
+       WBFS images do not record the size of the disc, so it is read as the smallest Wii Optical Disc that holds all
+       of the data in the image. Images split into several files are not supported.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiWBFS], file: FileObjectInfo) -> ROBinary:
+        wbfs = WBFSFile(file.file)
+        return wbfs.open_disc(standard_disc_size(wbfs.used_size, wbfs.sector_size, wii=True))
+
+
+def _open_rvz_partitions(image: RVZFile, partitions: Sequence[_PartitionInfo]) -> list[tuple[int, ROBinary]]:
+    '''Open the decrypted partitions of a WIA or RVZ image, typed as in the partition table of the disc.'''
+    return [
+        (partitions[idx].part_type if idx < len(partitions) else WiiPartitionType.DATA, image.open_partition_decrypted(idx))
+        for idx in range(len(image.partitions))
+    ]
 
 
 class WiiRVZ(
@@ -620,29 +774,100 @@ class WiiRVZ(
     lr_crc=LibRetroWiiSerial,
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''
-    __slots__ = (
-        '__rvz',
-    )
+    __slots__ = ()
 
     @classmethod
     def _load(cls: type[WiiRVZ], file: FileObjectInfo) -> ROBinary:
-        rvz = RVZFile(file.file)
-
-        if rvz.disc_type is not RVZDiscType.WII:
-            raise RVZError(f'Not a Wii RVZ image: {rvz.disc_type}')
-
-        return rvz.open_disc()
+        return open_image(file.file, wia=False, disc_type=RVZDiscType.WII).open_disc()
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        rvz = RVZFile(opened.file)
-        disc_parts = self._partitions
-        result: list[tuple[int, ROBinary]] = []
+        return _open_rvz_partitions(open_image(opened.file, wia=False, disc_type=RVZDiscType.WII), self._partitions)
 
-        for idx, _ in enumerate(rvz.partitions):
-            part_type = disc_parts[idx].part_type if idx < len(disc_parts) else WiiPartitionType.DATA
-            result.append((part_type, rvz.open_partition_decrypted(idx)))
 
-        return result
+class WiiWIA(
+    WiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (WIA)',
+    id='nintendo-wii-wia',
+    aliases=frozenset({
+        'wii-wia',
+    }),
+    file_extensions=frozenset({
+        '.wia',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''Nintendo Wii Optical Disc images in WIA format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiWIA], file: FileObjectInfo) -> ROBinary:
+        return open_image(file.file, wia=True, disc_type=RVZDiscType.WII).open_disc()
+
+    def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
+        return _open_rvz_partitions(open_image(opened.file, wia=True, disc_type=RVZDiscType.WII), self._partitions)
+
+
+def _open_nfs(file: FileObjectInfo) -> NFSFile:
+    '''Open the NFS image whose first file is `file`.
+
+       As for Dolphin, the first file must be named `hif_000000.nfs` and be in a directory named `content`, and the key
+       is read from the `code/htk.bin` file next to that directory.'''
+    if file.path.name != NFS_FIRST_FILE or file.path.parent.name != 'content':
+        raise DiscImageError(f'NFS images must start with content/{NFS_FIRST_FILE}')
+
+    skip = file.node.skip_container_formats
+    siblings = SiblingFiles(file.path.parent, skip)
+    count = NFSFile.file_count(file.file)
+
+    try:
+        files = [file.file] + [siblings[f'hif_{index:06}.nfs'] for index in range(1, count)]
+        key_file = SiblingFiles(file.path.parent.parent, skip)[NFS_KEY_PATH]
+    except KeyError as exc:
+        raise DiscImageError(f'Missing NFS image file: {exc.args[0]}') from exc
+
+    return NFSFile(files, _read_at(key_file, 0, 16))
+
+
+class WiiNFS(
+    WiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (NFS)',
+    id='nintendo-wii-nfs',
+    aliases=frozenset({
+        'wii-nfs',
+    }),
+    file_extensions=frozenset({
+        '.nfs',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''Nintendo Wii Optical Disc images in the NFS format of Wii titles released for the Wii U.
+
+       NFS images do not record the size of the disc, so it is read as the smallest Wii Optical Disc that holds all of
+       the data in the image. Their Wii partitions are stored decrypted, so the data of the disc does not match that
+       of an ISO image of the same disc, and the partitions are read without the common key.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiNFS], file: FileObjectInfo) -> ROBinary:
+        nfs = _open_nfs(file)
+        return nfs.open_disc(standard_disc_size(nfs.used_size, WII_SECTOR_SIZE, wii=True))
+
+    def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
+        return _open_disc_partitions(self._disc_file, self._partitions, None, encrypted=False)
 
 
 class _WADHash(DeferredHash, name='RetroAchievements'):
@@ -705,6 +930,11 @@ NINTENDO_WII: Final = CompoundROMFormat(
     formats=(
         WiiISO,
         WiiRVZ,
+        WiiGCZ,
+        WiiWIA,
+        WiiCISO,
+        WiiWBFS,
+        WiiNFS,
     ),
 )
 
@@ -713,6 +943,11 @@ NINTENDO_WII: Final = CompoundROMFormat(
 FORMATS: Final = (
     WiiISO,
     WiiRVZ,
+    WiiGCZ,
+    WiiWIA,
+    WiiCISO,
+    WiiWBFS,
+    WiiNFS,
     WiiWAD,
     NINTENDO_WII,
 )

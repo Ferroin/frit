@@ -188,7 +188,8 @@ looking for softpatches.
 #### Wii Common Key
 
 The built-in `frit.core.formats` plugin `nintendo_wii` accepts `wii_common_key`, an optional hexadecimal string encoding
-16 bytes, defaulting to `null`. It enables decryption of encrypted Wii ISO partitions. RVZ partitions do not require this key.
+16 bytes, defaulting to `null`. It enables decryption of the encrypted partitions of Wii ISO, GCZ, CISO, and WBFS images. RVZ,
+WIA, and NFS images store their partitions decrypted, so they do not require this key.
 Surrounding whitespace and uppercase hexadecimal digits are accepted. Invalid values are logged at `WARNING` level and treated
 as `null`; the plugin and its formats remain available. The supplied key is not included in the warning.
 

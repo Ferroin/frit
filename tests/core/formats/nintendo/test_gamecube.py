@@ -24,14 +24,18 @@ lazy from zipfile import ZipFile
 import pytest
 
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeISO, GameCubeRVZ
+lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 lazy from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
                                                       RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.dolphin_images import build_ciso, build_gcz, build_wia
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
 
@@ -332,3 +336,67 @@ def test_gamecube_rvz_and_compound(tmp_path: Path) -> None:
     wii_rvz = tmp_path / 'wii.rvz'
     wii_rvz.write_bytes(_wrap_gc_in_rvz(iso_data, disc_type=2))
     assert GameCubeRVZ.file_match(wii_rvz) is FormatMatch.BAD_STRUCTURE
+
+
+def _gcz_image(data: bytes) -> bytes:
+    return build_gcz([data[i:i + 0x4000] for i in range(0, len(data), 0x4000)], len(data), 0x4000, stored=frozenset({1}))
+
+
+def _ciso_image(data: bytes) -> bytes:
+    return build_ciso({i // 0x8000: data[i:i + 0x8000] for i in range(0, len(data), 0x8000)}, 0x8000)
+
+
+def _wia_image(data: bytes) -> bytes:
+    return build_wia(codec=RVZCompression.LZMA2, compr_data=bytes([18]), raw=data, iso_file_size=len(data))
+
+
+@pytest.mark.parametrize(('fmt', 'suffix', 'build', 'size'), [
+    ('gcz', '.gcz', _gcz_image, IMAGE_SIZE),
+    ('wia', '.wia', _wia_image, IMAGE_SIZE),
+    ('ciso', '.ciso', _ciso_image, None),
+])
+def test_gamecube_container_formats(fmt: str, suffix: str, build: Callable[[bytes], bytes], size: int | None, tmp_path: Path) -> None:
+    '''GCZ, WIA, and CISO images MUST be read as the disc they hold, with CISO images read as a full disc.'''
+    size = GAMECUBE_DISC_SIZE if size is None else size
+    iso_data = build_image()
+    path = tmp_path / f'Test Game (USA){suffix}'
+    path.write_bytes(build(iso_data))
+    cls = FORMAT_REGISTRY[f'nintendo-gamecube-{fmt}']
+
+    assert cls.file_match(path) is FormatMatch.FULL_MATCH
+    assert NINTENDO_GAMECUBE.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY[f'gamecube-{fmt}'] is cls
+    assert FORMAT_REGISTRY[f'gc-{fmt}'] is cls
+
+    rom = cast(GameCubeDisc, cls(path))
+    assert rom.game_id == 'GTSE01'
+    assert rom.media is OpticalMedia.GCGD
+    assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)
+    assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
+
+    data = rom['data']
+    assert data.seek(0, 2) == size
+    data.seek(0)
+    assert data.read(IMAGE_SIZE) == iso_data
+    assert data.read(0x10) == (bytes(0x10) if size > IMAGE_SIZE else b'')
+
+
+def test_gamecube_container_formats_reject_other_images(tmp_path: Path) -> None:
+    '''WIA and RVZ images MUST only be detected as their own format, and only for GameCube discs.'''
+    iso_data = build_image()
+    wia = tmp_path / 'game.wia'
+    wia.write_bytes(_wia_image(iso_data))
+    rvz = tmp_path / 'game.rvz'
+    rvz.write_bytes(_wrap_gc_in_rvz(iso_data))
+    wii_wia = tmp_path / 'wii.wia'
+    wii_wia.write_bytes(build_wia(disc_type=RVZDiscType.WII, raw=iso_data, iso_file_size=len(iso_data)))
+
+    assert GameCubeWIA.file_match(rvz, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+    assert GameCubeRVZ.file_match(wia, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+    assert GameCubeWIA.file_match(wii_wia) is FormatMatch.BAD_STRUCTURE
+    assert GameCubeGCZ.file_match(wia, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+    assert GameCubeCISO.file_match(wia, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
+
+    big = tmp_path / 'big.ciso'
+    big.write_bytes(build_ciso({-(-GAMECUBE_DISC_SIZE // 0x10000): bytes(0x10000)}, 0x10000))
+    assert GameCubeCISO.file_match(big) is FormatMatch.BAD_STRUCTURE
