@@ -113,8 +113,8 @@ def test_entries(tmp_path: Path) -> None:
     assert parent.items[0].size == 4
     assert parent.items[0].hashes == {
         'crc32': '0a1b2c3d',
-        'md5': '00112233445566778899aabbccddeeff',
-        'sha1': '0123456789abcdef0123456789abcdef01234567',
+        'md5': '00112233445566778899aabbccddeeff',  # pragma: allowlist secret
+        'sha1': '0123456789abcdef0123456789abcdef01234567',  # pragma: allowlist secret
     }
     assert parent.items[0].dump_status is DumpStatus.GOOD
 
@@ -130,7 +130,7 @@ def test_entries(tmp_path: Path) -> None:
     assert clone.items[0].serial == 'TST-0001B'
     assert clone.items[0].extra == {'merge': 'Parent (World).bin'}
     assert clone.items[1].hashes == {}
-    assert clone.items[2].hashes == {'sha1': '89abcdef0123456789abcdef0123456789abcdef'}
+    assert clone.items[2].hashes == {'sha1': '89abcdef0123456789abcdef0123456789abcdef'}  # pragma: allowlist secret
 
     assert (machine.name, machine.category, machine.extra) == ('machine', 'Arcade', {'type': 'machine'})
     assert (bios.extra, bios.items[0].dump_status) == ({'type': 'resource'}, DumpStatus.VERIFIED)

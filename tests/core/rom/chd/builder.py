@@ -28,12 +28,12 @@ if TYPE_CHECKING:
 MAGIC: Final = b'MComprHD'
 
 # SHA-1 digests of the fixture source data, as documented in tests/data/chd.md.
-TRACK1_SHA1: Final = '9c193f7f9f9db5f5d2bd393f317ff0db799d8bec'
-TRACK2_SHA1: Final = 'e5f5843827891a1d7c23fd6802fed1d44f0d405d'
-TRACK3_SHA1: Final = '8fa709d229d7042a80289a518ce69de728a23875'
-RAW_SHA1: Final = 'aed8ff9226e96c0452c938bc7468fb1ee72d45c1'
-DVD_SHA1: Final = '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'
-CHILD_SHA1: Final = '8a99d7cc4453f81352536945ea465e0b3081684a'
+TRACK1_SHA1: Final = '9c193f7f9f9db5f5d2bd393f317ff0db799d8bec'  # pragma: allowlist secret
+TRACK2_SHA1: Final = 'e5f5843827891a1d7c23fd6802fed1d44f0d405d'  # pragma: allowlist secret
+TRACK3_SHA1: Final = '8fa709d229d7042a80289a518ce69de728a23875'  # pragma: allowlist secret
+RAW_SHA1: Final = 'aed8ff9226e96c0452c938bc7468fb1ee72d45c1'  # pragma: allowlist secret
+DVD_SHA1: Final = '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
+CHILD_SHA1: Final = '8a99d7cc4453f81352536945ea465e0b3081684a'  # pragma: allowlist secret
 
 
 def deflate(data: bytes) -> bytes:

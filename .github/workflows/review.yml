@@ -76,21 +76,29 @@ jobs:
         run: uv run --no-sync rumdl check --output-format github .
 
   detect-secrets:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
     name: detect-secrets
     runs-on: ubuntu-latest
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
-      - name: Run detect-secrets
-        uses: reviewdog/action-detect-secrets@v0
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-review
-          detect_secrets_flags: --all-files --force-use-all-plugins --exclude-files '\.git/.*'
+          lfs: true
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --only-dev
+      - name: Run detect-secrets
+        env:
+          UV_NO_SYNC: 'true'
+        run: uv run prek run detect-secrets --all-files
 
   check-labels:
     name: check-labels

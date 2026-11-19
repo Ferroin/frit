@@ -97,8 +97,8 @@ def test_load(tmp_path: Path) -> None:
     assert game.items[0].serial == 'DMG-ABCE'
     assert game.items[0].hashes == {
         'crc32': '0a1b2c3d',
-        'md5': '00112233445566778899aabbccddeeff',
-        'sha1': '0123456789abcdef0123456789abcdef01234567',
+        'md5': '00112233445566778899aabbccddeeff',  # pragma: allowlist secret
+        'sha1': '0123456789abcdef0123456789abcdef01234567',  # pragma: allowlist secret
         'libretro_crc': '0a1b2c3d|crc',
     }
     assert bare.items == ()

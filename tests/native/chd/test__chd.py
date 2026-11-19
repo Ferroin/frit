@@ -24,11 +24,11 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.romtest
 
-DVD_SHA1: Final = '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'
-CHILD_SHA1: Final = '8a99d7cc4453f81352536945ea465e0b3081684a'
-RAW_SHA1: Final = 'aed8ff9226e96c0452c938bc7468fb1ee72d45c1'
-TRACK1_SHA1: Final = '9c193f7f9f9db5f5d2bd393f317ff0db799d8bec'
-TRACK2_SHA1: Final = 'e5f5843827891a1d7c23fd6802fed1d44f0d405d'
+DVD_SHA1: Final = '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
+CHILD_SHA1: Final = '8a99d7cc4453f81352536945ea465e0b3081684a'  # pragma: allowlist secret
+RAW_SHA1: Final = 'aed8ff9226e96c0452c938bc7468fb1ee72d45c1'  # pragma: allowlist secret
+TRACK1_SHA1: Final = '9c193f7f9f9db5f5d2bd393f317ff0db799d8bec'  # pragma: allowlist secret
+TRACK2_SHA1: Final = 'e5f5843827891a1d7c23fd6802fed1d44f0d405d'  # pragma: allowlist secret
 
 # CD frames are stored as 2352 bytes of sector data followed by 96 bytes of subcode.
 CD_FRAME: Final = 2448

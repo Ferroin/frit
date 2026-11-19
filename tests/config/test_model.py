@@ -70,7 +70,7 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'cli': []},
     {'version': 0, 'keys': {}},
     {'version': 0, 'keys': {'unknown': 1}},
-    {'version': 0, 'keys': {'wii_common_key': '00112233445566778899aabbccddeeff'}},
+    {'version': 0, 'keys': {'wii_common_key': '00112233445566778899aabbccddeeff'}},  # pragma: allowlist secret
     {'version': 0, 'keys': {'wii-common-key': 123}},
     {'version': 0, 'keys': {'wii-common-key': ''}},
     {'version': 0, 'keys': {'wii-common-key': '0011'}},
@@ -348,7 +348,7 @@ def test_retroachievements(path: str, tmp_path: Path) -> None:
         context={BASE_DIR_KEY: tmp_path},
     )
     assert config.retroachievements.local_db == tmp_path / path
-    assert config.retroachievements.api_key == 'synthetic-key'
+    assert config.retroachievements.api_key == 'synthetic-key'  # pragma: allowlist secret
     assert 'synthetic-key' not in repr(config)
     dumped = config.model_dump(mode='json')
     assert dumped['retroachievements']['api-key'] == 'synthetic-key'

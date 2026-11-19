@@ -23,6 +23,16 @@ repos:
         id: bandit
         name: bandit
         entry: uv run --locked bandit -r .
+      - id: detect-secrets
+        name: detect-secrets
+        language: system
+        entry: uv run --locked detect-secrets-hook --no-verify
+        types: [file]
+        exclude: |
+          (?x)^tests/(?:
+            core/file/patch/(?:bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors\.json
+            | data/1m-case(?:1\.(?:bps|ips|ups)|2\.(?:bps|ips))
+          )$
       - <<: *required
         id: yamllint
         name: yamllint

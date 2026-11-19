@@ -120,7 +120,7 @@ def test_lookup_key_override(
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
     assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db',
-                         'api_key': 'override-key' if override else 'config-key'}]
+                         'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 
 def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

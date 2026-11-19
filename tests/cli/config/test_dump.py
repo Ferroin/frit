@@ -100,7 +100,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
         'cli': {'autopatch': False},
-        'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},
+        'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
 
 
@@ -138,7 +138,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
         'cli': {'autopatch': False},
         'plugins': {'off': None, 'also_off': False,
-                    'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},
+                    'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }))
     result = CliRunner().invoke(CLI, ('-c', str(source), 'config', 'dump', name))
     assert result.exit_code == 0, result.output

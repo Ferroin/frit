@@ -33,7 +33,7 @@ GAME_LIST: Final = [
         'Points': 300,
         'DateModified': '2023-10-31 19:10:17',
         'ForumTopicID': 4964,
-        'Hashes': ['3D7F3C22A9A5DB9D43C2A1F3A5D6D1B5', 'b6d0d0f48a8a8fbf5d0f7b5d1f8c2d6e'],
+        'Hashes': ['3D7F3C22A9A5DB9D43C2A1F3A5D6D1B5', 'b6d0d0f48a8a8fbf5d0f7b5d1f8c2d6e'],  # pragma: allowlist secret
     },
     {'Title': 'No Hashes', 'ID': 1, 'ConsoleID': 1},
 ]
@@ -41,12 +41,12 @@ GAME_LIST: Final = [
 GAME_HASHES: Final = {
     'Results': [
         {
-            'MD5': '1B1D9AC862C387367E904036114C4825',
+            'MD5': '1B1D9AC862C387367E904036114C4825',  # pragma: allowlist secret
             'Name': 'Sonic The Hedgehog (USA, Europe).md',
             'Labels': ['nointro', 'rapatches'],
             'PatchUrl': 'https://github.com/RetroAchievements/RAPatches/raw/main/MD/Translation/Patch.zip',
         },
-        {'MD5': '51ad4b7ba0d64fd9d55cd0f2ad16b1e2', 'Name': '', 'Labels': None, 'PatchUrl': None},
+        {'MD5': '51ad4b7ba0d64fd9d55cd0f2ad16b1e2', 'Name': '', 'Labels': None, 'PatchUrl': None},  # pragma: allowlist secret
     ],
 }
 
@@ -105,7 +105,7 @@ def test_games(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
         Game(
             id=3684, title='Advanced Busterhawk: Gley Lancer', console_id=1, achievements=29, leaderboards=0, points=300,
             modified='2023-10-31 19:10:17',
-            hashes=(GameHash(md5='3d7f3c22a9a5db9d43c2a1f3a5d6d1b5'), GameHash(md5='b6d0d0f48a8a8fbf5d0f7b5d1f8c2d6e')),
+            hashes=(GameHash(md5='3d7f3c22a9a5db9d43c2a1f3a5d6d1b5'), GameHash(md5='b6d0d0f48a8a8fbf5d0f7b5d1f8c2d6e')),  # pragma: allowlist secret
         ),
         Game(id=1, title='No Hashes', console_id=1),
     )
@@ -120,12 +120,12 @@ def test_game_hashes(client: RetroAchievementsClient, fake_api: FakeAPI) -> None
 
     assert client.game_hashes(1) == (
         GameHash(
-            md5='1b1d9ac862c387367e904036114c4825',
+            md5='1b1d9ac862c387367e904036114c4825',  # pragma: allowlist secret
             name='Sonic The Hedgehog (USA, Europe).md',
             labels=('nointro', 'rapatches'),
             patch_url='https://github.com/RetroAchievements/RAPatches/raw/main/MD/Translation/Patch.zip',
         ),
-        GameHash(md5='51ad4b7ba0d64fd9d55cd0f2ad16b1e2'),
+        GameHash(md5='51ad4b7ba0d64fd9d55cd0f2ad16b1e2'),  # pragma: allowlist secret
     )
 
 

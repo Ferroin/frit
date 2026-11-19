@@ -48,7 +48,7 @@ def undetectable_archive(directory: Path) -> Path:
 # The logo that the boot ROM compares against 0x0104-0x0133, from Pan Docs, The Cartridge Header.
 # https://gbdev.io/pandocs/The_Cartridge_Header.html
 _GB_LOGO: Final = bytes.fromhex(
-    'ceed6666cc0d000b03730083000c000d0008111f8889000edccc6ee6ddddd999bbbb67636e0eecccdddc999fbbb9333e'
+    'ceed6666cc0d000b03730083000c000d0008111f8889000edccc6ee6ddddd999bbbb67636e0eecccdddc999fbbb9333e'  # pragma: allowlist secret
 )
 
 # The strings referenced by the SDSC header of the synthetic Master System ROM.
@@ -105,10 +105,10 @@ def synthetic_sms_rom() -> bytes:
 # The Nintendo logo shared by Game Boy Advance and Nintendo DS cartridge headers, from GBATEK, GBA Cartridge Header.
 # https://problemkaputt.de/gbatek-gba-cartridge-header.htm
 NINTENDO_LOGO: Final = bytes.fromhex(
-    '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e833'
-    '82e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56'
-    'bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb'
-    '88113a9465c07c6387f03cafd625e48b380aac7221d4f807'
+    '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e833'  # pragma: allowlist secret
+    '82e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56'  # pragma: allowlist secret
+    'bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb'  # pragma: allowlist secret
+    '88113a9465c07c6387f03cafd625e48b380aac7221d4f807'  # pragma: allowlist secret
 )
 
 # Synthetic Nintendo DS ROM layout: binary and icon/title locations and sizes, and the total ROM size.

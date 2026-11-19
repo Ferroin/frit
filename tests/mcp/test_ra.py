@@ -60,7 +60,7 @@ def test_key_override(override: bool, get_test_data: Callable[[str], Path], monk
     result = tools['ra_lookup'](data=data, filename='game.sms', source='remote', api_key='override-key' if override else None)
     assert result == {'result': {'matched': False, 'matches': [], 'errors': []}}
     assert recorded == [{'source': 'remote', 'local_db': config.retroachievements.local_db,
-                         'api_key': 'override-key' if override else 'config-key'}]
+                         'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 
 def test_unsupported_hash() -> None:

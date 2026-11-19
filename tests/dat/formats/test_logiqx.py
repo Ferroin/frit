@@ -57,30 +57,34 @@ HEADER: Final = '''\t<header>
 \t</header>
 '''
 
-ENTRIES: Final = '''\t<game name="Parent (World)" id="0001">
+ENTRIES: Final = (
+    '''\t<game name="Parent (World)" id="0001">
 \t\t<description>Parent (World)</description>
 \t\t<category>Games</category>
 \t\t<year>1990</year>
 \t\t<manufacturer>Maker</manufacturer>
 \t\t<release name="Parent (World)" region="USA"/>
 \t\t<release name="Parent (World)" region="EUR"/>
-\t\t<rom name="Parent (World).bin" size="4" crc="0A1B2C3D" md5="00112233445566778899AABBCCDDEEFF" \
-sha1="0123456789abcdef0123456789abcdef01234567" sha256="{sha256}" serial="TST-0001" date="1990-01-01"/>
-\t</game>
+'''
+    '\t\t<rom name="Parent (World).bin" size="4" crc="0A1B2C3D" md5="00112233445566778899AABBCCDDEEFF" '  # pragma: allowlist secret
+    'sha1="0123456789abcdef0123456789abcdef01234567" sha256="{sha256}" serial="TST-0001" date="1990-01-01"/>\n'  # pragma: allowlist secret
+    '''\t</game>
 \t<game name="Clone (Beta)" cloneof="Parent (World)" romof="Parent (World)">
 \t\t<comment>first</comment>
 \t\t<comment>second</comment>
 \t\t<description>Clone (Beta)</description>
 \t\t<rom name="Clone.bin" merge="Parent (World).bin" size="4" crc="0a1b2c3d" status="baddump"/>
 \t\t<rom name="missing.bin" size="8" status="nodump"/>
-\t\t<disk name="clone" sha1="89abcdef0123456789abcdef0123456789abcdef" status="verified"/>
-\t\t<sample name="boom"/>
+'''
+    '\t\t<disk name="clone" sha1="89abcdef0123456789abcdef0123456789abcdef" status="verified"/>\n'  # pragma: allowlist secret
+    '''\t\t<sample name="boom"/>
 \t</game>
 \t<machine name="bios" isbios="yes">
 \t\t<description>BIOS</description>
 \t\t<rom name="bios.rom" size="2" crc="ffffffff"/>
 \t</machine>
-'''.replace('{sha256}', '00' * 32)
+'''
+).replace('{sha256}', '00' * 32)
 
 
 def _dat(header: str = HEADER, entries: str = ENTRIES, prolog: str = PROLOG) -> str:
@@ -152,8 +156,8 @@ def test_entries(tmp_path: Path) -> None:
     assert (item.name, item.size, item.kind, item.dump_status, item.serial) == ('Parent (World).bin', 4, ItemKind.ROM, DumpStatus.GOOD, 'TST-0001')
     assert item.hashes == {
         'crc32': '0a1b2c3d',
-        'md5': '00112233445566778899aabbccddeeff',
-        'sha1': '0123456789abcdef0123456789abcdef01234567',
+        'md5': '00112233445566778899aabbccddeeff',  # pragma: allowlist secret
+        'sha1': '0123456789abcdef0123456789abcdef01234567',  # pragma: allowlist secret
         'sha256': '00' * 32,
     }
     assert item.extra == {'date': '1990-01-01'}

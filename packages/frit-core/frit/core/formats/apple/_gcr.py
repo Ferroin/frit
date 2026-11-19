@@ -33,7 +33,7 @@ _DATA_SEARCH: Final = 0x40
 
 # The 64 valid disk nibbles of 6-and-2 encoding, indexed by the 6-bit value they encode.
 _WRITE_TABLE: Final = bytes.fromhex(
-    '96979a9b9d9e9fa6a7abacadaeafb2b3'
+    '96979a9b9d9e9fa6a7abacadaeafb2b3'  # pragma: allowlist secret
     'b4b5b6b7b9babbbcbdbebfcbcdcecfd3'
     'd6d7d9dadbdcdddedfe5e6e7e9eaebec'
     'edeeeff2f3f4f5f6f7f9fafbfcfdfeff'

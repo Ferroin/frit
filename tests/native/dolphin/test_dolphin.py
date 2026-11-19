@@ -12,7 +12,7 @@ from frit.native.dolphin import DecodeError, decrypt_nfs_blocks, decrypt_wii_sec
 def test_unpack_mixed_records() -> None:
     seed = bytes(range(68))
     whole = unpack_rvz(pack('>I', 0x80008000) + seed, 0, 0x8000)
-    assert whole[:12].hex() == '1d757e0b64346456b7f95f37'
+    assert whole[:12].hex() == '1d757e0b64346456b7f95f37'  # pragma: allowlist secret
 
     record = pack('>I', 9) + b'123456789' + pack('>I', 0x80000009) + seed
     assert unpack_rvz(record, 2083 - 9, 18) == b'123456789' + whole[2083:2092]
@@ -39,12 +39,12 @@ def test_wii_full_and_partial_groups() -> None:
     payload = shake_256(b'Wii RVZ benchmark 0').digest(64 * 0x7c00)
     full = reconstruct_wii_sectors(key, payload, b'', 64)
     assert len(full) == 64 * 0x8000
-    assert sha256(full).hexdigest() == '4c5434ebec62f8aeff22b22cb2b2aec97230aa5bef76c01236ccae28b7331686'
+    assert sha256(full).hexdigest() == '4c5434ebec62f8aeff22b22cb2b2aec97230aa5bef76c01236ccae28b7331686'  # pragma: allowlist secret
 
     exceptions = pack('>H20sH20s', 2, bytes(20), 12, bytes(range(20)))
     partial = reconstruct_wii_sectors(key, b'short', exceptions, 2)
     assert len(partial) == 2 * 0x8000
-    assert sha256(partial).hexdigest() == '706bb1d828952f9f54c8b9777f1f48a51d585336cc381c9872696b30ff7e1610'
+    assert sha256(partial).hexdigest() == '706bb1d828952f9f54c8b9777f1f48a51d585336cc381c9872696b30ff7e1610'  # pragma: allowlist secret
     assert reconstruct_wii_sectors(key, b'', b'', 0) == b''
 
 
@@ -114,7 +114,7 @@ def test_decrypt_nfs_blocks() -> None:
     # each block as the low 8 bytes of its IV, as described for Dolphin's NFS reader (Source/Core/DiscIO/NFSBlob.cpp).
     data = shake_256(b'NFS blocks').digest(3 * 0x8000)
     out = decrypt_nfs_blocks(bytes(range(16)), data, 0x1_0000_0005)
-    assert sha256(out).hexdigest() == 'df4e9cd32c5e37e0b079f8746b29703cbb6647b0ccadccd526ff38f048f660ba'
+    assert sha256(out).hexdigest() == 'df4e9cd32c5e37e0b079f8746b29703cbb6647b0ccadccd526ff38f048f660ba'  # pragma: allowlist secret
     assert decrypt_nfs_blocks(bytes(16), b'', 0) == b''
 
 

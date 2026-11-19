@@ -320,6 +320,9 @@ Further rules for the test suite are in `tests/AGENTS.md`.
 
 ## Testing
 
+- If the detect-secrets check fails, the agent MUST ask the user to review each finding, identify its file and line,
+  and explain what the flagged value does and why it is needed, or state when its need cannot be established. The agent
+  MUST obtain the user’s decision for each finding before adding an exclusion.
 - Every required check except pytest MUST be configured as a pre-commit hook through Prek.
 - Install the pre-commit and commit-msg hooks with `uv run prek install` after syncing the development environment.
 - From the repository root in a configured development environment, all of the following MUST pass before each commit
@@ -328,6 +331,7 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   - `uv run mypy`
   - `uv run ruff check`
   - `uv run bandit -r .`
+  - `uv run prek run detect-secrets --all-files`
   - `uv run yamllint .`
   - `uv run reuse lint`
   - `uv run rumdl check .`

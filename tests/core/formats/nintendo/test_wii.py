@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from frit.core.rom.base import ROM
 
 # Purely synthetic dummy key for unit tests only.
-DUMMY_COMMON_KEY_HEX: Final = '00112233445566778899AABBCCDDEEFF'
+DUMMY_COMMON_KEY_HEX: Final = '00112233445566778899AABBCCDDEEFF'  # pragma: allowlist secret
 DUMMY_COMMON_KEY: Final = bytes.fromhex(DUMMY_COMMON_KEY_HEX)
 DUMMY_TITLE_KEY: Final = bytes.fromhex('FFEEDDCCBBAA99887766554433221100')
 DUMMY_TITLE_ID: Final = b'RSTE01\x00\x00'

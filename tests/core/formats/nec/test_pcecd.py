@@ -50,7 +50,7 @@ NOT_PCE_CD: Final = 'Hashing failed: Not a PC Engine CD'
 
 SCD_DIRECTORY: Final = '240pSuite-PCE-SCD'
 SCD_FILES: Final = ('240pSuite-00.wav', '240pSuite.iso') + tuple(f'240pSuite-{number:02}.wav' for number in range(2, 7))
-CD_ISO_SHA1: Final = '47549615894ab205cd137d56db46979fb533db84'
+CD_ISO_SHA1: Final = '47549615894ab205cd137d56db46979fb533db84'  # pragma: allowlist secret
 
 IPL: Final = {
     'program_sector': 2,

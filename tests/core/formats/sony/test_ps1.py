@@ -53,8 +53,8 @@ if TYPE_CHECKING:
 REAL_DISCS: Final = ('240pTestSuitePS1', '240pTestSuitePS1-EMU')
 
 RA_HASHES: Final = {
-    '240pTestSuitePS1': 'd88a20eb9bd037ab1749cfbd925e847e',
-    '240pTestSuitePS1-EMU': '3555ecd3486e551a16879eb042a3f101',
+    '240pTestSuitePS1': 'd88a20eb9bd037ab1749cfbd925e847e',  # pragma: allowlist secret
+    '240pTestSuitePS1-EMU': '3555ecd3486e551a16879eb042a3f101',  # pragma: allowlist secret
 }
 
 LIBRETRO_IDS: Final = {
