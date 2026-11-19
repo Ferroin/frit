@@ -148,7 +148,7 @@ jobs:
             '
       - name: Bundle the interpreter and smoke-test both frontends
         run: |
-          # PEX 2.107.1 needs platform-file-suffix to pass the cross-build target to science.
+          # PEX 2.107.1 needs platform-file-suffix to pass the cross-build target to scie.
           uv run --python 3.15 build-pex.py --complete-platform dist/platform.json \
             --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
           binary="dist/frit-$PLATFORM$SUFFIX"
