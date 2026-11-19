@@ -3,7 +3,10 @@
 These rules supplement the root `AGENTS.md`, whose requirement language and rules also apply here.
 
 - Code in `frit.core` that uses a `frit.native` package as an accelerator MUST produce the same results and errors
-  whether or not the package is installed, and its tests MUST run against both cases.
+  whether or not the package is installed, and its tests MUST run against both cases. Both cases MUST be covered
+  within a single run of the test suite in the primary development environment, where the package is installed, by
+  making the package unavailable in the tests that cover the case where it is not installed; no separate run without
+  the package is required.
 - Formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or
   `frit.core.formats.sony.psx`. A new format manufacturer MUST get a new label in the labeling configuration.
 - Compound formats MUST NOT be included in `doc/formats/`, including its detail files and summary tables.
