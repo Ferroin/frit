@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import tomllib
 
+lazy from runpy import run_path
+
 lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
@@ -58,3 +60,14 @@ def test_dat_extras_require_matching_dat() -> None:
     '''The core, CLI, config, and MCP distributions MUST provide a `dat` extra depending on the matching frit-dat release.'''
     for name in ('frit-core', 'frit-cli', 'frit-config', 'frit-mcp'):
         assert f'frit-dat=={VERSION}' in project_metadata(name)['optional-dependencies']['dat']
+
+
+def test_pex_wheel_links() -> None:
+    '''The build must offer regular ABI wheels for each target without triggering PEX's free-threaded interpreter selection.'''
+    root = PACKAGES.parent
+    build = run_path(str(root / 'build-pex.py'))
+    links = build['locked_wheel_links'](root / 'uv.lock')
+    assert 'abi3t' not in links
+    crypto = [line for line in links.splitlines() if '/cryptography-' in line and '-abi3-' in line]
+    for platform in ('manylinux', 'win_amd64', 'macosx'):
+        assert any(platform in line and '#sha256=' in line for line in crypto)

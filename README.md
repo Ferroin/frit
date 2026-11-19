@@ -51,3 +51,5 @@ FRIT requires Python 3.15 or newer.
 
 User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](doc/mcp/README.md), [configuration](doc/CONFIG.md), and
 [plugins](doc/PLUGINS.md).
+
+[Build a standalone executable with PEX](doc/packaging.md).
