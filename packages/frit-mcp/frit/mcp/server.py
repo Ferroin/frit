@@ -6,7 +6,6 @@
 import logging
 
 from typing import TYPE_CHECKING, Any, Literal
-
 lazy import os
 lazy import signal
 
@@ -16,10 +15,9 @@ lazy from weakref import WeakSet
 lazy import anyio
 lazy import watchfiles
 
-lazy from mcp.server import MCPServer
-
 lazy from frit.config import CONFIG_FILE_NAMES, Config, ConfigError, MCPConfig, config_dir, load_config, load_plugin_modules, reload_plugin_modules
 lazy from frit.core.version import VERSION
+lazy from mcp.server import MCPServer
 
 lazy from .tools import ToolState, create_tools
 
@@ -247,7 +245,14 @@ async def _watch_config(controller: MCPServerController, config_file: Path | Non
             stop_event=stop_event,
             recursive=False,
         ):
-            if not any(_is_relevant_change(Path(os.path.abspath(path)), desired_dirs, target_paths) for _, path in changes):
+            relevant = False
+            for _, path in changes:
+                abs_path = await anyio.to_thread.run_sync(os.path.abspath, path)
+                if _is_relevant_change(Path(abs_path), desired_dirs, target_paths):
+                    relevant = True
+                    break
+
+            if not relevant:
                 continue
 
             await controller.reload()
