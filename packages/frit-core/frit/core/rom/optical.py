@@ -525,7 +525,7 @@ class LibRetroDescriptorCRC(
        RetroArch's database scanner only reads the tracks of BIN/CUE, GDI, ISO, CHD, and PBP images. Other disc
        images, such as CloneCD and MDS/MDF images, are identified by the CRC32 of the file that was scanned, which is
        the descriptor file (the CCD or MDS file) holding no disc data. The value is that CRC32 of the unpatched `raw`
-       data of the DiscSource the ROM was loaded from, recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
+       part, recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
     __slots__ = (
         '__value',
     )
@@ -534,11 +534,8 @@ class LibRetroDescriptorCRC(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        if not isinstance(rom, OpticalROM) or rom._disc_source is None:
-            raise TypeError('LibRetroDescriptorCRC can only hash optical-media ROMs loaded from a disc source')
-
         crc = 0
-        data = rom._disc_source.raw
+        data = rom['raw']
         data.seek(0)
 
         while block := data.read(0x10_0000):

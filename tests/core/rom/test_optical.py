@@ -490,15 +490,8 @@ def test_libretro_descriptor_crc() -> None:
     '''RetroArch identifies disc images it does not read as disc images by the CRC32 of the scanned file.'''
     data = b'[CloneCD]\r\nVersion=3\r\n'
     rom = _Concrete.__new__(_define(_CD))
-    rom._disc_source = DiscSource(
-        raw=ROMFile(file=BytesIO(data), name='disc.ccd'), files=frozendict(), separate_files=True, tracks=(), libretro_source='disc.ccd',
-        lbas=(),
-    )
+    rom._parts = {'raw': ROMFile(file=BytesIO(data), name='disc.ccd')}
     libretro = LibRetroDescriptorCRC()
     libretro.update(rom)
 
     assert libretro.value == f'{zlib.crc32(data):08X}|crc'
-
-    rom._disc_source = None
-    with pytest.raises(TypeError):
-        libretro.update(rom)
