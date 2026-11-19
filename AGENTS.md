@@ -72,7 +72,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   MUST use that Python version.
 - An existing uv virtualenv SHOULD be made consistent with `uv.lock` by running `uv sync --all-extras` before any work
   is done in it.
-- `uv.lock` MUST be kept consistent with `pyproject.toml`. This SHOULD be verified with `uv lock --check`.
+- `uv.lock` MUST be kept consistent with `pyproject.toml`, which the required `uv lock --check` check verifies.
 - Each Python major/minor version under test MUST use its own uv-managed virtualenv. Compatibility tests MAY use older
   supported interpreters without changing the primary interpreter, and tests with any interpreter other than the primary
   one MUST be run with `uv run --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged.
@@ -352,6 +352,7 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   - `uv run --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
   - `uv run --locked rumdl check .` if Markdown files have changed
   - `uv run --locked typos .` for all changes
+  - `uv lock --check` if any `pyproject.toml` file or `uv.lock` has changed
   - `uv run --locked reuse lint` for all changes
 - The pre-commit hooks and the CI workflows MUST run the required checks with the commands listed here. CI MAY instead
   run them with `uv run --no-sync` after a `uv sync --locked`, Prek MAY add options that only change output, and

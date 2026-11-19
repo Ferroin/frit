@@ -51,6 +51,10 @@ repos:
         id: typos
         name: typos
         entry: uv run --locked typos .
+      - <<: *required
+        id: uv-lock
+        name: uv lock
+        entry: uv lock --check
 
       # Shared native build inputs affect every distribution.
       - &native
