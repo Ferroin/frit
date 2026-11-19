@@ -57,3 +57,8 @@ User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](do
 [plugins](doc/PLUGINS.md).
 
 [Build a standalone executable with PEX](doc/packaging.md).
+
+## Development
+
+After syncing the development dependencies, run `uv run prek install` to install the pre-commit and commit-msg hooks.
+Run `uv run prek run --all-files` to check the whole repository. Run the test suite separately with `uv run pytest`.

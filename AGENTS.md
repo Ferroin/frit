@@ -42,6 +42,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 
 ## Scope of Work
 
+- All new commit messages MUST follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 - Individual commits SHOULD be concise logical groups of changes.
 - Commit messages for commits authored by AI MUST include `Co-Authored-By:` lines recording the models used.
 - Commits that modify code in a way that requires a change to tests SHOULD include the required changes to the tests.
@@ -319,6 +320,8 @@ Further rules for the test suite are in `tests/AGENTS.md`.
 
 ## Testing
 
+- Every required check except pytest MUST be configured as a pre-commit hook through Prek.
+- Install the pre-commit and commit-msg hooks with `uv run prek install` after syncing the development environment.
 - From the repository root in a configured development environment, all of the following MUST pass before each commit
   and before handing back uncommitted work whenever code, configuration, or included data has changed:
   - `uv run pytest` (skipped tests MUST NOT be treated as failures)
@@ -327,3 +330,4 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   - `uv run bandit -r .`
   - `uv run yamllint .`
   - `uv run reuse lint`
+  - `uv run rumdl check .`

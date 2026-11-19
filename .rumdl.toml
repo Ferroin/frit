@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[global]
+exclude = ["**/vendor/**", "packages/*/native/**", "**/LICENSE.md"]
+
+[MD003]
+style = "atx"
+
+[MD004]
+style = "dash"
+
+[MD013]
+line-length = 120
+
+[MD046]
+style = "fenced"

@@ -349,7 +349,8 @@ infra/ci:
               - .github/dependabot.yml
               - .github/scripts/**
               - .github/workflows/**
-              - .mdl-style.rb
+              - .pre-commit-config.yaml
+              - .rumdl.toml
               - .yamllint.yml
 
 infra/packaging:
