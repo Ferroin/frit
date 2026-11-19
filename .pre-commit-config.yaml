@@ -23,7 +23,7 @@ repos:
       - <<: *required
         id: bandit
         name: bandit
-        entry: uv run --locked bandit --quiet -r .  # quiet here so it doesn’t interfere with prek output
+        entry: uv run --locked bandit -c pyproject.toml --quiet -r .  # quiet here so it doesn’t interfere with prek output
       - id: detect-secrets
         name: detect-secrets
         language: system

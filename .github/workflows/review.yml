@@ -211,7 +211,7 @@ jobs:
       - name: Install python dependencies
         run: uv sync --locked --all-extras --no-install-workspace
       - name: Run mypy
-        run: uv run --no-sync mypy .
+        run: uv run --no-sync mypy
 
   pytest:
     name: pytest

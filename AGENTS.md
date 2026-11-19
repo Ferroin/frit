@@ -338,26 +338,32 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   includes its configuration file, its section of a `pyproject.toml` file, its hook in `.pre-commit-config.yaml`, and its
   version in `uv.lock` or `.pre-commit-config.yaml`.
 - The required checks and their conditions are:
-  - `uv run pytest` (skipped tests MUST NOT be treated as failures) if any file has changed other than:
+  - `uv run --locked pytest` (skipped tests MUST NOT be treated as failures) if any file has changed other than:
     - Markdown files outside of `tests/`;
     - `REUSE.toml` and files under `LICENSES/`;
     - files under `.github/` other than those under `.github/scripts/`;
     - configuration files used only by other checks: `.bandit`, `.gersemirc`, `.pre-commit-config.yaml`, `.rumdl.toml`,
       `.yamllint.yml`, and `_typos.toml`.
-  - `uv run bandit -r .` if any Python code has changed
-  - `uv run ruff check` if any Python code or `pyproject.toml` file has changed
-  - `uv run mypy` if any Python or Cython code has changed
-  - `uv run prek run detect-secrets --all-files` for all changes
-  - `uv run yamllint .` if YAML files have changed
-  - `uv run prek run actionlint --all-files` if any file under `.github/workflows/` has changed
-  - `uv run rumdl check .` if Markdown files have changed
-  - `uv run typos .` for all changes
-  - `uv run reuse lint` for all changes
+  - `uv run --locked bandit -c pyproject.toml -r .` if any Python code has changed
+  - `uv run --locked ruff check` if any Python code or `pyproject.toml` file has changed
+  - `uv run --locked mypy` if any Python or Cython code has changed
+  - `uv run --locked prek run detect-secrets --all-files` for all changes
+  - `uv run --locked yamllint .` if YAML files have changed
+  - `uv run --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
+  - `uv run --locked rumdl check .` if Markdown files have changed
+  - `uv run --locked typos .` for all changes
+  - `uv run --locked reuse lint` for all changes
+- The pre-commit hooks and the CI workflows MUST run the required checks with the commands listed here. CI MAY instead
+  run them with `uv run --no-sync` after a `uv sync --locked`, Prek MAY add options that only change output, and
+  `pytest` MAY be given additional coverage reporting options.
+- Every bandit run MUST use `[tool.bandit]` in the root `pyproject.toml` through `-c pyproject.toml`. Bandit also reads
+  `.bandit` from the directory it scans, including runs that specify a configuration, so `.bandit` MUST be kept
+  consistent with `[tool.bandit]`.
 - Other `AGENTS.md` files MAY add required checks, and the rules in this section apply to those checks as well.
 - Checks run through Prek MUST be run with `--all-files`, so that changes that are not staged are also checked.
-- `uv run reuse lint` MUST be run only after every other required check, including those added by other `AGENTS.md`
-  files, has finished. Temporary files that other checks leave in the repository MUST be removed or ignored by Git
-  before it runs, so that it does not flag them.
+- `uv run --locked reuse lint` MUST be run only after every other required check, including those added by other
+  `AGENTS.md` files, has finished. Temporary files that other checks leave in the repository MUST be removed or ignored
+  by Git before it runs, so that it does not flag them.
 - All required checks MUST be run in the primary development environment. If more than one Python minor version is
-  supported, `uv run pytest` MUST also pass with every other supported minor version whenever Python or Cython code has
-  changed, run as described in [Development Environment](#development-environment).
+  supported, `uv run --locked pytest` MUST also pass with every other supported minor version whenever Python or Cython
+  code has changed, run as described in [Development Environment](#development-environment).

@@ -79,7 +79,7 @@ are symbolic links to `native/AGENTS.md`.
 ## Testing
 
 - Whenever native code or its build configuration has changed, all of the following MUST also pass:
-  - `uv run cython-lint packages`
-  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run gersemi --check`
+  - `uv run --locked cython-lint packages`
+  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check`
   - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each changed `frit.native`
     distribution; the output directory MAY be redirected with `-o`, and the built artifacts MUST NOT be committed.
