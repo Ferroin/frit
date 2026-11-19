@@ -28,3 +28,6 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   `frit.core.util.copy_file_data()` SHOULD be used to copy data between file-like objects.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a dedicated file for
   shared helper code.
+- All new tests MUST be profiled in isolation over three runs (for example with `uv run pytest -o addopts='--import-mode=importlib' <test>`), and
+  any test whose average runtime exceeds 20 seconds MUST be marked with `@pytest.mark.timeout(<seconds>)` for an extended timeout equal to 50%
+  longer than its average runtime.
