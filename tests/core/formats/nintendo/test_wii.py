@@ -94,7 +94,7 @@ def _build_decrypted_partition_sectors() -> tuple[bytes, bytes]:
     fst_bytes = fst_entries + str_table
 
     buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
-    # Actually fst_size4 << 2 must >= fst_size; pad fst_bytes to 4 bytes
+    # The FST size is stored divided by 4, so the FST is padded to a multiple of 4 bytes.
     while len(fst_bytes) % 4:
         fst_bytes += b'\x00'
     buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
@@ -114,7 +114,7 @@ def _build_decrypted_partition_sectors() -> tuple[bytes, bytes]:
     buf[dol_off:dol_off + 0xD8] = struct.pack('>54L', *offsets, *([0x80003100] * 18), *sizes)
     buf[0x3400:0x3500] = b'\x55' * 0x100
 
-    # File in sector 1 (0x7C00..) -> wait: 0x8000 is inside sector 1 (starts at 0x7C00)
+    # The file is in sector 1, which starts at 0x7C00.
     buf[file_off:file_off + len(file_content)] = file_content
 
     sec0 = bytes(buf[:WII_SECTOR_DATA_SIZE])
