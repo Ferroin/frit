@@ -14,7 +14,7 @@
      integers).
    - A number of variable-length types are supported.
    - Bit-packed compound fields are supported.
-   - Structures are defined using descriptive dataclasses and enumerables
+   - Structures are defined using descriptive dataclasses and enumerations
      instead of a terse string format.'''
 
 from collections.abc import Callable, Iterator, Mapping, Sequence

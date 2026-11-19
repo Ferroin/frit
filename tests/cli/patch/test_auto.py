@@ -60,7 +60,7 @@ def test_auto_no_patches(tmp_path: Path) -> None:
     assert result.exit_code == 9
 
 
-def test_auto_unapplicable(source_file: Path, tmp_path: Path) -> None:
+def test_auto_inapplicable(source_file: Path, tmp_path: Path) -> None:
     '''Inputs whose patches all fail MUST exit with the patch-failed status.'''
     (tmp_path / 'source.ips').write_bytes(b'not a patch')
     output = tmp_path / 'output'

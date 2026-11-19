@@ -8,7 +8,7 @@
    - Native, commonly referred to as ‘big endian’. Uses the same
      byte ordering that the CPU in the N64 actually sees for the
      cartridge data. Conventionally uses the extension `.z64`, though
-     there are a small number of mis-named ROMs in this format with a
+     there are a small number of misnamed ROMs in this format with a
      `.n64` extension.
    - 32-bit little-endian, commonly referred to as ‘little
      endian’. Uses the format of the data as presented by some early,
@@ -65,7 +65,7 @@ N64_BE_HEADER_REGEX: Final = re.compile(rb'''
 \x80...           # PI BSD DOM1 config flags
 ...[\x0F\x5F\xAF] # Clock rate
 .{4}              # Boot address
-.{4}              # libultra versin
+.{4}              # libultra version
 .{8}              # Checksum
 .{8}              # Reserved
 .{20}             # Game title
@@ -81,7 +81,7 @@ N64_LE_HEADER_REGEX: Final = re.compile(rb'''
 \x40\x12\x37\x80  # PI BSD DOM1 config flags
 [\x0F\x5F\xAF]... # Clock rate
 .{4}              # Boot address
-.{4}              # libultra versin
+.{4}              # libultra version
 .{8}              # Checksum
 .{8}              # Reserved
 .{20}             # Game title
@@ -98,7 +98,7 @@ N64_BS_HEADER_REGEX: Final = re.compile(rb'''
 \x37\x80\x40\x12  # PI BSD DOM1 config flags
 ..[\x0F\x5F\xAF]. # Clock rate
 .{4}              # Boot address
-.{4}              # libultra versin
+.{4}              # libultra version
 .{8}              # Checksum
 .{8}              # Reserved
 .{20}             # Game title
@@ -476,7 +476,7 @@ def _parse_save_type(header: BaseHeader) -> str | None:
        the high four bits of the ROM Version field to encode the save
        type. It originated with the EverDrive64 flashcart, but has since
        been included in the ‘Advanced Homebrew ROM Header’ format
-       that the N64 homebrew communtiy has agreed on.
+       that the N64 homebrew community has agreed on.
 
        Normally, this extension usage is indicated by the ‘Unique
        Code’ (the middle two letters of the game code) being

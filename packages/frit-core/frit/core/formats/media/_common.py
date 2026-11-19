@@ -83,7 +83,7 @@ def require_single_mode1_data(source: DiscSource, *, max_media: OpticalMedia) ->
 
 
 def fs_file(filesystem: ROMFSDir, path: Sequence[str], *, case_insensitive: bool = False) -> ROMFSFile:
-    '''Return the seeked-to-0 ROMFSFile at `path`, or raise ValueError/KeyError.'''
+    '''Return the rewound ROMFSFile at `path`, or raise ValueError/KeyError.'''
     node: ROMFSDir | ROMFSFile = filesystem
 
     for component in path:

@@ -179,7 +179,7 @@ Headerless programs that can only be identified heuristically from their table p
 
 Some emulators claim support for raw Atari Jaguar executables. In practice, actual runtime support for these is almost
 invariably full of holes and does not work for all such files. Because of this, combined with the general difficulty in
-reliably identifying them and the fact that there appears to be no consistent structure beween different files, FRIT
+reliably identifying them and the fact that there appears to be no consistent structure between different files, FRIT
 currently has no plans to support this format.
 
 ### Atari ST

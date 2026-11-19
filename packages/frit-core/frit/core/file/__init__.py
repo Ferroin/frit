@@ -325,8 +325,8 @@ def open_file(
        This uses a small internal LRU cache of the opened and patched
        data to avoid having to handle the processing overhead for
        frequently opened files. Each call returns a new FileObjectInfo
-       with its own SharedFileView objects, so results can be read,
-       seeked, and closed independently of each other, including from
+       with its own SharedFileView objects, so callers can read, seek,
+       and close each view independently, including from
        different threads.
 
        Patch formats with their ID or an alias listed in

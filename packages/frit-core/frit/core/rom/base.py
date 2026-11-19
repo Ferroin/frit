@@ -37,7 +37,7 @@ class ROMMedia(StrEnum):
 
        The values are terse user-friendly descriptions of the media types.
 
-       Optical and magnetic media are covered by separate enumerables
+       Optical and magnetic media are covered by separate enumerations
        in frit.core.rom.optical and frit.core.rom.magnetic respectively.
 
        `UNKNOWN` specifically indicates that the media type cannot be determined.'''

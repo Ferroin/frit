@@ -503,9 +503,9 @@ def _parse_console_type(header: BaseHeader) -> NESConsoleType:
             if not header['NES 2.0'].value:
                 return NESConsoleType.VS_SYSTEM
 
-            ect = header.fields.get_value(int, 'Extended Console Type')
-            ppu_id = ect & 0xf
-            hw_id = ect >> 4
+            extended_console_type = header.fields.get_value(int, 'Extended Console Type')
+            ppu_id = extended_console_type & 0xf
+            hw_id = extended_console_type >> 4
 
             ret = NESConsoleType.VS_SYSTEM
 
@@ -542,9 +542,9 @@ def _parse_console_type(header: BaseHeader) -> NESConsoleType:
             if not header['NES 2.0'].value:
                 return NESConsoleType.UNKNOWN_EXTENDED
 
-            ect = header.fields.get_value(int, 'Extended Console Type') & 0xf
+            extended_console_type = header.fields.get_value(int, 'Extended Console Type') & 0xf
 
-            match ect:
+            match extended_console_type:
                 case 0x0:
                     return NESConsoleType.NES
                 case 0x1:
@@ -598,14 +598,14 @@ def _parse_nes2_cpu_timing(header: BaseHeader) -> NESPPUTiming | None:
             return NESPPUTiming.UNKNOWN
 
 
-def _parse_nes2_ded(header: BaseHeader) -> str | None:
+def _parse_nes2_expansion_device(header: BaseHeader) -> str | None:
     '''Parse the NES 2.0 Default Expansion Device'''
     if not header['NES 2.0'].value:
         return None
 
-    ded = header.fields.get_value(int, 'Default Expansion Device')
+    expansion_device = header.fields.get_value(int, 'Default Expansion Device')
 
-    match ded:
+    match expansion_device:
         case 0x00:
             return 'Unspecified'
         case 0x01:
@@ -735,7 +735,7 @@ def _parse_nes2_ded(header: BaseHeader) -> str | None:
         case 0x40:
             return '小霸王 (Xiǎobàwáng, a.k.a. Subor) Keyboard plus PS/2 mouse and adapter via 0x4017'
         case _:
-            return f'Unknown ({ded:#02X})'
+            return f'Unknown ({expansion_device:#02X})'
 
 
 def _parse_expected_rom_size(header: BaseHeader, file: ROBinary) -> str | int:
@@ -1569,7 +1569,7 @@ class iNESHeader(
         ),
         HeaderDataMeta(
             name='Default Expansion Device',
-            parser=_parse_nes2_ded,
+            parser=_parse_nes2_expansion_device,
             validator=validate_not_unknown,
         ),
         HeaderDataMeta(

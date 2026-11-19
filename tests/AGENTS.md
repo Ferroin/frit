@@ -7,7 +7,7 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   marked with the custom `network` mark for pytest, and MUST be automatically skipped if the required external services
   cannot be accessed for any reason.
 - Individual tests MUST be completely deterministic unless otherwise indicated in these rules. Tests MAY depend on the
-  specific platform they are running on or the stauts of external network services to determine whether they should be
+  specific platform they are running on or the status of external network services to determine whether they should be
   skipped or not.
 - Tests for parsing of externally documented file formats and file name conventions MUST be based on external
   documentation of the format, not on the implementation of the standard in the project. In cases where the external

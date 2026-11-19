@@ -41,7 +41,7 @@ class _ForwardOnly:
         return ret
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
-        raise AssertionError('The source must not be seeked')
+        raise AssertionError('The source does not support seeking')
 
     def tell(self: Self) -> int:
         return self.pos

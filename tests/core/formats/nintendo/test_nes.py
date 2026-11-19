@@ -244,7 +244,7 @@ def test_timing_codes(timing: int, expected: nes.NESPPUTiming, header_factory: H
 def test_expansion_device_codes(code: int, header_factory: HeaderFactory) -> None:
     '''Published device codes MUST produce labels while reserved code 6 remains unknown.'''
     header = header_factory(frozendict({'Default Expansion Device': code}), data=frozendict({'NES 2.0': True}))
-    value = nes._parse_nes2_ded(header)
+    value = nes._parse_nes2_expansion_device(header)
     assert isinstance(value, str) and value
     assert value.startswith('Unknown') is (code == 6)
 
@@ -252,7 +252,7 @@ def test_expansion_device_codes(code: int, header_factory: HeaderFactory) -> Non
 def test_legacy_expansion_devices(header_factory: HeaderFactory) -> None:
     '''Older headers MUST NOT expose extension-device metadata.'''
     header = header_factory(frozendict(), data=frozendict({'NES 2.0': False}))
-    assert nes._parse_nes2_ded(header) is None
+    assert nes._parse_nes2_expansion_device(header) is None
 
 
 @pytest.mark.parametrize('mapper, console, extra', (
