@@ -27,7 +27,8 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash
-from ...rom.optical import CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_cue
+from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroSerial, OpticalMedia,
+                            OpticalROM, _OpticalROMMeta, load_chd, load_cue, load_raw_mode1)
 
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
@@ -263,7 +264,7 @@ class ThreeDODisc(
        the image, joined in the order they are used, and is also the data hashed by the standard hashes.
 
        RetroArch's database scanner has no serial number detection for 3DO discs, so their libretro ID is always
-       the CRC32 of the primary data track, as described for frit.core.rom.optical.LibRetroSerial.
+       the CRC32 of the primary data track for CUE and CHD images, as described for frit.core.rom.optical.LibRetroSerial.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a 3DO disc.'''
     __slots__ = (
@@ -342,7 +343,7 @@ class ThreeDODisc(
         return self.__disc.user_data
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
         data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
         return max(data, key=lambda track: track.size)
@@ -433,6 +434,37 @@ class ThreeDOCHD(
         return load_chd(file)
 
 
+class ThreeDOISO(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (ISO)',
+    id='3do-3do-iso',
+    aliases=frozenset({
+        '3do-iso',
+    }),
+    file_extensions=frozenset({
+        '.iso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAThreeDOHash,
+    lr_crc=LibRetroSerial,
+):
+    '''3DO disc images stored as a single raw Mode 1 data track with 2352-byte sectors.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOISO], file: FileObjectInfo) -> DiscSource:
+        return load_raw_mode1(file)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        # RetroArch only identifies ISO images by serial number, and 3DO discs have no serial number.
+        return None
+
+
 THREEDO: Final = CompoundROMFormat(
     name='3DO Interactive Multiplayer Disc Image',
     id='3do-3do',
@@ -443,6 +475,7 @@ THREEDO: Final = CompoundROMFormat(
     formats=(
         ThreeDOCUE,
         ThreeDOCHD,
+        ThreeDOISO,
     ),
 )
 
@@ -451,5 +484,6 @@ THREEDO: Final = CompoundROMFormat(
 FORMATS: Final = (
     ThreeDOCUE,
     ThreeDOCHD,
+    ThreeDOISO,
     THREEDO,
 )

@@ -893,11 +893,28 @@ def load_iso(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
     if track_type.sector_size != ISO_SECTOR_SIZE:
         raise ValueError(f'{track_type} tracks cannot be stored in ISO images')
 
+    return _load_single_track(file, track_type=track_type)
+
+
+def load_raw_mode1(file: FileObjectInfo) -> DiscSource:
+    '''Load a single Mode 1 CD data track stored as raw 2352-byte sectors.'''
+    source = _load_single_track(file, track_type=CUETrackType.MODE1_2352)
+    header = source.tracks[0].read(16)
+    source.tracks[0].seek(0)
+
+    if header[:12] != b'\x00' + b'\xff' * 10 + b'\x00' or header[15:16] != b'\x01':
+        raise ValueError('Track does not start with a raw Mode 1 sector')
+
+    return source
+
+
+def _load_single_track(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
+    '''Expose a whole file as one track starting at logical block address 0.'''
     size = file.file.seek(0, 2)
     file.file.seek(0)
 
-    if not size or size % ISO_SECTOR_SIZE:
-        raise ValueError('File is not a whole number of 2048-byte sectors')
+    if not size or size % track_type.sector_size:
+        raise ValueError(f'File is not a whole number of {track_type.sector_size}-byte sectors')
 
     name = file.path.name
     track = CUETrack(file.file, start=0, size=size, number=1, track_type=track_type, file_name=name)

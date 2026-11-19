@@ -31,11 +31,11 @@ from tests.core.formats.threedo.conftest import (AUDIO_SECTORS, BLOCK, DIRECTORY
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
-lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, ThreeDODisc
+lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, ThreeDODisc, ThreeDOISO
 lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
-lazy from frit.core.rom.cue import CUESheet, CUETrack
+lazy from frit.core.rom.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.rom.optical import CDUserData
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
@@ -136,6 +136,53 @@ def test_cue(write_disc: DiscWriter) -> None:
     assert _read(rom['track02']) == AUDIO
 
 
+def test_iso(tmp_path: Path) -> None:
+    track = build_track()
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(track)
+
+    assert ThreeDOISO.file_match(path) is FormatMatch.FULL_MATCH
+    assert THREEDO.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = THREEDO(path)
+    assert type(rom) is ThreeDOISO
+    assert rom.volume_header == VOLUME_HEADER
+    assert rom.info['tracks'] == 1
+    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert isinstance(rom['track01'], CUETrack)
+    assert rom['track01'].track_type is CUETrackType.MODE1_2352
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    for part in ('data', 'raw', 'track01'):
+        assert _read(rom[part]) == track
+    assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == _expected_hash(Disc())
+    assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+@pytest.mark.parametrize('invalid', ('empty', 'cooked', 'partial', 'sync', 'mode', 'volume'))
+def test_invalid_iso(invalid: str, tmp_path: Path) -> None:
+    track = bytearray(build_track())
+    match invalid:
+        case 'empty':
+            track.clear()
+        case 'cooked':
+            track = bytearray(build_track(raw=False))
+        case 'partial':
+            track.pop()
+        case 'sync':
+            track[1] = 0
+        case 'mode':
+            track[15] = 2
+        case 'volume':
+            track[16] = 0
+
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(track)
+    assert ThreeDOISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        ThreeDOISO(path)
+
+
 def test_registry_ids() -> None:
     for alias in ('3do-3do-cue', '3do-cue'):
         assert FORMAT_REGISTRY[alias] is ThreeDOCUE
@@ -143,10 +190,13 @@ def test_registry_ids() -> None:
     for alias in ('3do-3do-chd', '3do-chd'):
         assert FORMAT_REGISTRY[alias] is ThreeDOCHD
 
+    for alias in ('3do-3do-iso', '3do-iso'):
+        assert FORMAT_REGISTRY[alias] is ThreeDOISO
+
     for alias in ('3do-3do', '3do'):
         assert FORMAT_REGISTRY[alias] is THREEDO
 
-    assert THREEDO.META.file_extensions == frozenset({'.cue', '.chd'})
+    assert THREEDO.META.file_extensions == frozenset({'.cue', '.chd', '.iso'})
 
 
 def test_separate_files_and_cooked_tracks(write_disc: DiscWriter) -> None:

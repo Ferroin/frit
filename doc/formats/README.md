@@ -131,6 +131,7 @@ can be found by following the link for that format in the tables below. Supporte
 |:--- |:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✔ | ❌ |
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✔ | ✔ |
+| [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✔ | ✔ |
 | [3DO Interactive Multiplayer disc image in ISO format](./UNSUPPORTED.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ❌ | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✔ | ❌ |

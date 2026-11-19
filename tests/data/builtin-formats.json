@@ -167,6 +167,7 @@
    "snk-neo-geo-pocket-color",
    "3do-3do-cue",
    "3do-3do-chd",
+   "3do-3do-iso",
    "tic80-tic80",
    "uzebox-uzebox",
    "wasm4-wasm4",
@@ -366,7 +367,8 @@
    ],
    "3do-3do": [
     "3do-3do-cue",
-    "3do-3do-chd"
+    "3do-3do-chd",
+    "3do-3do-iso"
    ]
   },
   "aliases": [
@@ -385,6 +387,10 @@
    [
     "3do-cue",
     "3do-3do-cue"
+   ],
+   [
+    "3do-iso",
+    "3do-3do-iso"
    ],
    [
     "64dd",
@@ -1928,6 +1934,7 @@
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
    "3do-3do-chd",
+   "3do-3do-iso",
    "tic80-tic80",
    "uzebox-uzebox",
    "wasm4-wasm4",
@@ -2147,7 +2154,8 @@
     "media-umd-video-iso",
     "media-mil-cd-iso",
     "sega-mega-cd-iso",
-    "sega-saturn-iso"
+    "sega-saturn-iso",
+    "3do-3do-iso"
    ],
    ".rvz": [
     "nintendo-gamecube-rvz",
