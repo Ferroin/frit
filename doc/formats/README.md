@@ -324,6 +324,7 @@ verification status.
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✔ | ❌ |
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✔ | ✔ |
+| [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✔ | ❌ |
 | [Sharp X68000 disk image in D88 format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-d88-format) | ❌ | — |

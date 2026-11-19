@@ -18,8 +18,9 @@ lazy from io import BytesIO
 
 import pytest
 
+from frit.core.formats.nintendo.fds import FDS, FDSFWNES, FDSQD, FDSQDTNES
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.nintendo.fds import FDS, FDSQD, FDSQDTNES, FDSFile, FDSImage, FDSSideDirectory, kermit_crc
+lazy from frit.core.formats.nintendo.fds import FDSFile, FDSImage, FDSSideDirectory, kermit_crc
 lazy from frit.core.rom.magnetic import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
 
@@ -56,9 +57,9 @@ def fds_side(blocks: Sequence[bytes]) -> bytes:
     return b''.join(blocks).ljust(FDS_SIDE, b'\0')
 
 
-def qd_side(blocks: Sequence[bytes], *, corrupt: bool = False) -> bytes:
-    data = b''.join(b + (kermit_crc(b) ^ int(corrupt)).to_bytes(2, 'little') for b in blocks)
-    return data.ljust(QD_SIDE, b'\0')
+def qd_side(blocks: Sequence[bytes], *, corrupt: bool = False, tail: bytes = b'') -> bytes:
+    data = b''.join(b + (_kermit(b'\x80' + b) ^ int(corrupt)).to_bytes(2, 'little') for b in blocks)
+    return (data + tail).ljust(QD_SIDE, b'\0')
 
 
 def _write(tmp_path: Path, name: str, data: bytes) -> Path:
@@ -103,9 +104,12 @@ def test_fds(header: bool, tmp_path: Path) -> None:
         + fds_side(side_blocks(((b'DATA', b'd'),), side=1))
     data = (b'FDS\x1a\x02' + bytes(11) if header else b'') + sides
     path = _write(tmp_path, 'game.fds', data)
-    assert FDS.file_match(path) == FormatMatch.FULL_MATCH
-    assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['nintendo-fds']
-    rom = FDS(path)
+    cls = FDSFWNES if header else FDS
+    assert cls.file_match(path) == FormatMatch.FULL_MATCH
+    assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == [cls.META.id]
+    rom = cls(path)
+    if header:
+        assert rom.headers['fwNES Header']['Side Count'].value == 2
     info = rom.headers['FDS Disk Information Block']
     assert (info.offset, info['Game Name'].value, info['Side'].value, info['Manufacturing Date'].value) == \
         (16 if header else 0, 'ABC', 'A', '61-07-23')
@@ -179,6 +183,79 @@ def test_tnes_qd(tmp_path: Path) -> None:
     assert rom.info['bad_block_crcs'] == 0
     cartridge = _write(tmp_path, 'cart.qd', b'TNES\x01' + bytes(11) + bytes(0x2000) + qd_side(side_blocks(())))
     assert FDSQDTNES.file_match(cartridge) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('source_cls,target_cls', (
+    (FDS, FDSFWNES), (FDS, FDSQD),
+    (FDSFWNES, FDS), (FDSFWNES, FDSQD),
+    (FDSQD, FDS), (FDSQD, FDSFWNES),
+    (FDSQDTNES, FDSQD), (FDSQDTNES, FDS), (FDSQDTNES, FDSFWNES),
+))
+def test_conversion(source_cls: type[FDS | FDSFWNES | FDSQD | FDSQDTNES], target_cls: type[FDS | FDSFWNES | FDSQD], tmp_path: Path) -> None:
+    '''Convert two distinct sides, including a hidden file and nonzero bytes following the blocks.'''
+    sides = (side_blocks(((b'MAIN', b'abc'), (b'HIDDEN', b'xyz')), count=1), side_blocks((), side=1))
+    raw = b''.join(fds_side([*blocks, b'leftover']) for blocks in sides)
+    qd = b''.join(qd_side(blocks, tail=b'leftover') for blocks in sides)
+    headered = b'FDS\x1a\x02' + bytes(11) + raw
+    tnes = b'TNES\x64' + bytes(11) + b'B' * 0x2000 + qd
+    images = {FDS: raw, FDSFWNES: headered, FDSQD: qd, FDSQDTNES: tnes}
+    source = source_cls(_write(tmp_path, 'input', images[source_cls]))
+    stream = source['patched']
+    stream.seek(7)
+    target = tmp_path / 'output'
+    target_cls.convert(source, target)
+    assert stream.tell() == 7
+    assert target.read_bytes() == images[target_cls]
+    with pytest.raises(FileExistsError):
+        target_cls.convert(source, target)
+    assert target.read_bytes() == images[target_cls]
+
+
+def test_conversion_failures(tmp_path: Path) -> None:
+    '''Fail without creating output when a later side is invalid or would lose data.'''
+    target = tmp_path / 'output'
+    valid = qd_side(side_blocks(()))
+    for second, message in ((bytes(QD_SIDE), 'invalid disk blocks'), (valid[:-1] + b'X', 'does not fit')):
+        rom = FDSQD(_write(tmp_path, 'input.qd', valid + second))
+        with pytest.raises(ValueError, match=message):
+            FDS.convert(rom, target)
+        assert not target.exists()
+
+
+def test_partial_side_conversion(tmp_path: Path) -> None:
+    '''A partial final side must not disappear when a header is added.'''
+    path = _write(tmp_path, 'partial.fds', fds_side(side_blocks(())) + b'X')
+    assert FDS.file_match(path) < FormatMatch.FULL_MATCH
+    target = tmp_path / 'headered.fds'
+    with pytest.raises(ValueError, match='whole disk sides'):
+        FDSFWNES.convert(FDS(path), target)
+    assert not target.exists()
+
+
+def test_fwnes_side_count_limit(tmp_path: Path) -> None:
+    '''A side count too large for the fwNES header must fail before the output is created.'''
+    path = _write(tmp_path, 'large.fds', fds_side(side_blocks(())))
+    with path.open('r+b') as disk:
+        disk.truncate(256 * FDS_SIDE)
+    target = tmp_path / 'headered.fds'
+    with pytest.raises(ValueError, match='255 sides'):
+        FDSFWNES.convert(FDS(path), target)
+    assert not target.exists()
+
+
+def test_overfull_qd_blocks(tmp_path: Path) -> None:
+    '''A block that exceeds the FDS side capacity must be rejected even if its final bytes are zero.'''
+    rom = FDSQD(_write(tmp_path, 'large.qd', qd_side(side_blocks(((b'LARGE', bytes(FDS_SIDE - 74)),)))))
+    target = tmp_path / 'small.fds'
+    with pytest.raises(ValueError, match='does not fit'):
+        FDS.convert(rom, target)
+    assert not target.exists()
+
+
+def test_bad_fwnes_magic(tmp_path: Path) -> None:
+    '''A disk information block at offset 16 alone must not identify a fwNES image.'''
+    path = _write(tmp_path, 'input.fds', bytes(16) + fds_side(side_blocks(())))
+    assert FDSFWNES.file_match(path) < FormatMatch.FULL_MATCH
 
 
 def test_too_small() -> None:

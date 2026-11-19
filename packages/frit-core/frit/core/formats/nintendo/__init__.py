@@ -20,7 +20,7 @@ from .ds import (
     NintendoDSSuperCard,
     SuperCardHeader,
 )
-from .fds import FDS, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
+from .fds import FDS, FDSFWNES, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
 from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 from .gba import GameBoyAdvance, GBAHeader
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 __all__: Final = (
     'FDS',
     'FDSDiskInfoHeader',
+    'FDSFWNES',
     'FDSQD',
     'FDSQDTNES',
     'QDDiskInfoHeader',

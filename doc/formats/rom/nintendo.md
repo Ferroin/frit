@@ -123,8 +123,19 @@ and the sides are parsed as for plain QD images.
 - **File Extensions**: `.fds`
 - **Format ID**: `nintendo-fds`
 
-The fwNES header is optional. Sides are 65,500 bytes without block CRCs. The disk information block of the first side is
-parsed, and the files of every side, including hidden files, are exposed.
+Images consist of whole 65,500-byte sides without block CRCs. The first side starts at offset zero. Its disk information
+block is parsed, and the files of every side, including hidden files, are exposed.
+
+### Nintendo Famicom Disk System disk image in FDS format with fwNES header
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: fwNES header and internal disk information block
+- **File Extensions**: `.fds`
+- **Format ID**: `nintendo-fds-fwnes`
+
+A 16-byte fwNES header precedes one or more whole 65,500-byte FDS sides. The header signature and first disk
+information block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files.
 
 ## `nintendo_gameboy` plugin
 

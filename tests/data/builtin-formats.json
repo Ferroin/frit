@@ -551,6 +551,10 @@
     "nintendo-fds"
    ],
    [
+    "fds-fwnes",
+    "nintendo-fds-fwnes"
+   ],
+   [
     "fds-qd",
     "nintendo-fds-qd"
    ],
@@ -2219,6 +2223,7 @@
    "nintendo-dsi-digital-decrypted",
    "nintendo-dsi-digital-decrypted-supercard",
    "nintendo-fds",
+   "nintendo-fds-fwnes",
    "nintendo-fds-qd",
    "nintendo-fds-qd-tnes",
    "nintendo-gameboy-cgb-unsupported",
@@ -2537,7 +2542,8 @@
     "microsoft-msx-hdd"
    ],
    ".fds": [
-    "nintendo-fds"
+    "nintendo-fds",
+    "nintendo-fds-fwnes"
    ],
    ".fig": [
     "super-nintendo-entertainment-system-raw",
@@ -2891,6 +2897,7 @@
    "nintendo-dsi-digital-decrypted",
    "nintendo-dsi-digital-decrypted-supercard",
    "nintendo-fds",
+   "nintendo-fds-fwnes",
    "nintendo-fds-qd",
    "nintendo-fds-qd-tnes",
    "nintendo-gameboy-cgb-supported",

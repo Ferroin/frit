@@ -23,23 +23,27 @@
 import re
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
+lazy from typing import cast
 
 from .._platform import Platform
-from ...rom.base import FileSizeConstraint, ROMFSImage
+from ...rom.base import FileSizeConstraint, ROMConverter, ROMFSImage
 from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+lazy from ...file.tempfile import SpooledCompressedTempFile
+lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
     from typing import Any, ClassVar, Final, Self
 
-    from ...rom.base import ROMFSDir, ROMFSFile
+    from ...rom.base import ROM, ROMFSDir, ROMFSFile
     from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -253,12 +257,42 @@ class FDSDiskInfoHeader(
     FixedHeader,
     name='FDS Disk Information Block',
     regex=_DISK_INFO_REGEX,
-    offset=(0, FWNES_HEADER),
+    offset=0,
     required=True,
     fields=_DISK_INFO_FIELDS,
     data=_DISK_INFO_DATA,
 ):
-    '''Class for the disk information block of the first side of FDS images, after an optional fwNES header.'''
+    '''Class for the disk information block of the first side of unheadered FDS images.'''
+    __slots__ = ()
+
+
+class FWNESHeader(
+    FixedHeader,
+    name='fwNES Header',
+    regex=re.compile(rb'FDS\x1a.{12}', re.DOTALL),
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Side Count', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Reserved', type=FieldType.FIXED_STRING, size=11),
+    ),
+    data=(HeaderDataMeta(name='Side Count', type=int),),
+):
+    '''The 16-byte fwNES prefix and its declared number of disk sides.'''
+    __slots__ = ()
+
+
+class FWNESDiskInfoHeader(
+    FixedHeader,
+    name='FDS Disk Information Block',
+    regex=_DISK_INFO_REGEX,
+    offset=FWNES_HEADER,
+    required=True,
+    fields=_DISK_INFO_FIELDS,
+    data=_DISK_INFO_DATA,
+):
+    '''The first disk information block after the fwNES prefix.'''
     __slots__ = ()
 
 
@@ -335,16 +369,12 @@ class _FDSDisk(
         super().__init__(path, **kwargs)
         self._filesystem: FDSImage | None = None
         try:
-            self._filesystem = FDSImage(self._parts['patched'], start=self._start(self._parts['patched']), side_size=self._SIDE, crc=self._CRC)
+            self._filesystem = FDSImage(self._parts['patched'], start=self._START, side_size=self._SIDE, crc=self._CRC)
         except ValueError:
             pass
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
-
-    @classmethod
-    def _start(cls: type[_FDSDisk], file: ROBinary) -> int:
-        return cls._START
 
     @property
     def filesystem(self: Self) -> FDSImage | None:
@@ -359,6 +389,62 @@ class _FDSDisk(
             'files': 0 if filesystem is None else sum(len(side.files) for side in filesystem.sides),
             'bad_block_crcs': None if filesystem is None or not self._CRC else sum(side.bad_crcs for side in filesystem.sides),
         }
+
+
+def _convert_side(data: bytes, side: FDSSide, *, to_qd: bool) -> bytes:
+    '''Translate block trailers and resize only the padding at the end of this side.'''
+    lengths = [0x38, 2]
+    for entry in side.files:
+        lengths.extend((0x10, 1 + entry.size))
+    output = bytearray()
+    position = 0
+    for length in lengths:
+        block = data[position:position + length]
+        output.extend(block)
+        position += length
+        if to_qd:
+            output.extend(kermit_crc(block).to_bytes(2, 'little'))
+        else:
+            position += 2
+    size = QD_SIDE if to_qd else FDS_SIDE
+    remaining = size - len(output)
+    tail = data[position:]
+    if remaining < 0 or any(tail[remaining:]):
+        raise ValueError('Disk side does not fit in the target format')
+    output.extend(tail[:remaining])
+    return bytes(output).ljust(size, b'\0')
+
+
+def _convert_disk(rom: ROM, target: Path, *, to_qd: bool = False, fwnes: bool = False) -> None:
+    '''Convert patched sides, preserving their exact bytes when only the wrapper changes.'''
+    disk = cast(_FDSDisk, rom)
+    source = disk['patched']
+    position = source.tell()
+    try:
+        count, extra = divmod(source.seek(0, 2) - disk._START, disk._SIDE)
+        if count < 1 or extra:
+            raise ValueError('Image must contain whole disk sides')
+        if fwnes and count > 255:
+            raise ValueError('A fwNES header can represent at most 255 sides')
+        prefix = b'FDS\x1a' + count.to_bytes(1) + bytes(11) if fwnes else b''
+        if disk._CRC == to_qd:
+            with target.open('xb') as output:
+                output.write(prefix)
+                copy_file_data(source, output, source_offset=disk._START, target_offset=len(prefix))
+            return
+
+        filesystem = disk.filesystem
+        if filesystem is None:
+            raise ValueError('Cannot convert an image with invalid disk blocks')
+        source.seek(disk._START)
+        with SpooledCompressedTempFile() as converted:
+            converted.write(prefix)
+            for side in filesystem.sides:
+                converted.write(_convert_side(source.read(disk._SIDE), side, to_qd=to_qd))
+            with target.open('xb') as output:
+                copy_file_data(converted, output)
+    finally:
+        source.seek(position)
 
 
 class FDS(
@@ -379,21 +465,50 @@ class FDS(
     ),
     file_size=FileSizeConstraint(
         minimum=FDS_SIDE,
+        alignment=FDS_SIDE,
     ),
+    converter=ROMConverter({
+        'nintendo-fds-fwnes': _convert_disk,
+        'nintendo-fds-qd': _convert_disk,
+        'nintendo-fds-qd-tnes': _convert_disk,
+    }),
     ra_hash=FDSHeaderlessMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
 ):
-    '''Class for Famicom Disk System images in FDS format, with or without a fwNES header.'''
+    '''Class for Famicom Disk System images in unheadered FDS format.'''
     __slots__ = ()
 
     _SIDE: ClassVar[int] = FDS_SIDE
     _CRC: ClassVar[bool] = False
 
-    @classmethod
-    def _start(cls: type[_FDSDisk], file: ROBinary) -> int:
-        file.seek(0)
-        return FWNES_HEADER if file.read(4) == b'FDS\x1a' else 0
+
+class FDSFWNES(
+    _FDSDisk,
+    meta=_MagneticROMMeta,
+    name='Nintendo Famicom Disk System Disk Image (fwNES)',
+    id='nintendo-fds-fwnes',
+    aliases=frozenset({'fds-fwnes'}),
+    file_extensions=frozenset({'.fds'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.QUICK_DISK,),
+    headers=(FWNESHeader, FWNESDiskInfoHeader),
+    file_size=FileSizeConstraint(minimum=FWNES_HEADER + FDS_SIDE, alignment=FDS_SIDE, alignment_offset=FWNES_HEADER),
+    converter=ROMConverter({
+        'nintendo-fds': partial(_convert_disk, fwnes=True),
+        'nintendo-fds-qd': partial(_convert_disk, fwnes=True),
+        'nintendo-fds-qd-tnes': partial(_convert_disk, fwnes=True),
+    }),
+    ra_hash=FDSHeaderlessMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''FDS disk sides preceded by a fwNES header.'''
+    __slots__ = ()
+
+    _START: ClassVar[int] = FWNES_HEADER
+    _SIDE: ClassVar[int] = FDS_SIDE
+    _CRC: ClassVar[bool] = False
 
 
 class FDSQD(
@@ -416,6 +531,11 @@ class FDSQD(
         minimum=QD_SIDE,
         alignment=QD_SIDE,
     ),
+    converter=ROMConverter({
+        'nintendo-fds': partial(_convert_disk, to_qd=True),
+        'nintendo-fds-fwnes': partial(_convert_disk, to_qd=True),
+        'nintendo-fds-qd-tnes': partial(_convert_disk, to_qd=True),
+    }),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     multi_image=True,
@@ -459,6 +579,7 @@ class FDSQDTNES(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     FDS,
+    FDSFWNES,
     FDSQD,
     FDSQDTNES,
 )
