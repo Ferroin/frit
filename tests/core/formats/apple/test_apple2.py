@@ -9,7 +9,6 @@ import pytest
 
 from frit.core.rom.base import ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
-
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.apple._filesystem import DOS33Image, ProDOSFile, ProDOSImage
 lazy from frit.core.formats.apple.apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ

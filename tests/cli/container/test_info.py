@@ -4,11 +4,9 @@
 '''Tests for the container information command.'''
 
 from typing import TYPE_CHECKING
-
 lazy import json
 
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner

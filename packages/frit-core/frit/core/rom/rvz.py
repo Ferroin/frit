@@ -13,7 +13,6 @@ import struct
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, Self
-
 lazy import bisect
 lazy import bz2
 lazy import compression.zstd

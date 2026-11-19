@@ -15,7 +15,6 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self
-
 lazy import random
 lazy import struct
 lazy import sys
@@ -28,7 +27,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.file.container._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, Variant
-
 lazy import frit.core.file.container._torrentzip as torrentzip
 
 lazy from frit.core.file.container.zip import Zip

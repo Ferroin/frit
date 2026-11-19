@@ -8,7 +8,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.rom.fs.fat import MEDIA_GEOMETRY, FATDirectory, FATFile, FATImage
-
 lazy from frit.core.rom.base import ROMFSImage
 lazy from tests.core.formats.microsoft.helpers import SECTOR, Volume, dir_entry, floppy
 

@@ -9,7 +9,6 @@
    and has no signature or header for the cartridge as a whole.'''
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 from .._platform import Platform

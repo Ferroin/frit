@@ -4,7 +4,6 @@
 '''Regression tests for runtime availability of declared public exports.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
@@ -14,8 +13,8 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from typing import Final
     from pathlib import Path
+    from typing import Final
 
     from tests.core.formats.conftest import HeaderFactory
 

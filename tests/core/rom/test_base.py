@@ -8,7 +8,6 @@ import gzip
 import lzma
 
 from typing import TYPE_CHECKING, cast
-
 lazy from dataclasses import replace
 lazy from io import BytesIO
 lazy from zipfile import ZipFile
@@ -18,7 +17,6 @@ import pytest
 from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
-
 lazy from frit.core.file import file_source, open_file
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.node import Archive, CompressedFile, get_node

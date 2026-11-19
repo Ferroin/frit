@@ -7,7 +7,6 @@
    RAR commands. These test the adapter contract, not RAR decoding.'''
 
 from typing import TYPE_CHECKING
-
 lazy import sys
 
 lazy from importlib.util import module_from_spec, spec_from_file_location
@@ -15,7 +14,6 @@ lazy from io import BytesIO
 lazy from unittest.mock import Mock
 
 import pytest
-
 lazy import rarfile
 
 if TYPE_CHECKING:

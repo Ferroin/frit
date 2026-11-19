@@ -11,7 +11,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-
 lazy import av
 
 lazy from av.error import InvalidDataError

@@ -9,14 +9,12 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
-
 lazy from hashlib import sha256
 lazy from pathlib import Path
 
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
-
 lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data, file_size, read_exact, write_all

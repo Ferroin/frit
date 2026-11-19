@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import click
-
 lazy import anyio
 
 lazy from frit.config import ConfigError, MCPConfig, load_config

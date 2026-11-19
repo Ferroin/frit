@@ -10,7 +10,6 @@ import click
 lazy from frit.core.util import write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
-
 lazy from ..util import new_output
 
 

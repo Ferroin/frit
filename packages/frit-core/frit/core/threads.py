@@ -9,7 +9,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 if TYPE_CHECKING:

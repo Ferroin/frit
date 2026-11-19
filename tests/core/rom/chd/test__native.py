@@ -4,7 +4,6 @@
 '''Tests for frit.core.rom.chd._native, and for its use by CHDFile.'''
 
 from typing import TYPE_CHECKING
-
 lazy import struct
 lazy import sys
 

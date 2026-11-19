@@ -8,7 +8,6 @@
    registries of other components.'''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path, PurePosixPath
 
 from .plugin import PluginKind

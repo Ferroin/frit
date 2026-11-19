@@ -7,7 +7,6 @@ import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Self
-
 lazy import sys
 
 lazy from types import ModuleType
@@ -15,7 +14,6 @@ lazy from types import ModuleType
 import pytest
 
 from frit.core.plugin import FritPlugin, PluginRef
-
 lazy import frit.config.plugins as plugins_module
 
 lazy from frit.config import ConfigError

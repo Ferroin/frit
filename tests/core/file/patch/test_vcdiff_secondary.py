@@ -9,7 +9,6 @@ patches produced independently by the pinned reference encoder.
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy from io import BytesIO
 
 import pytest

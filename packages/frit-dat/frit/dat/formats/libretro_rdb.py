@@ -25,7 +25,6 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 
 from frit.dat.base import FileDatabase
-
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
 

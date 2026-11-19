@@ -6,7 +6,6 @@
    The snapshot layout is defined by frit, as documented in the module.'''
 
 from typing import TYPE_CHECKING
-
 lazy import json
 
 lazy from compression import zstd
@@ -16,9 +15,21 @@ lazy from types import SimpleNamespace
 import pytest
 
 from frit.dat.retroachievements.api import Console, Game, GameHash
-from frit.dat.retroachievements.snapshot import (ENTRIES_PER_FILE, INDEX, IndexFile, InvalidSnapshot, Snapshot, SnapshotEntry, SnapshotIndex,
-                                                 chunk_entries, decode_chunk, encode_chunk, prepare_dump, read_snapshot, write_snapshot)
-
+from frit.dat.retroachievements.snapshot import (
+    ENTRIES_PER_FILE,
+    INDEX,
+    IndexFile,
+    InvalidSnapshot,
+    Snapshot,
+    SnapshotEntry,
+    SnapshotIndex,
+    chunk_entries,
+    decode_chunk,
+    encode_chunk,
+    prepare_dump,
+    read_snapshot,
+    write_snapshot,
+)
 lazy from frit.dat.retroachievements import api, snapshot as snapshot_module
 
 if TYPE_CHECKING:

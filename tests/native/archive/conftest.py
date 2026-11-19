@@ -17,7 +17,6 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 lazy from compression import zstd
 
 import pytest

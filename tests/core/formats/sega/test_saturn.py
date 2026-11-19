@@ -17,7 +17,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -26,10 +25,15 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sega.saturn import (LibRetroSaturnSerial, RASaturnHash, libretro_serial,
-                                           parse_device_information, parse_system_id, retroachievements_hash)
+from frit.core.formats.sega.saturn import (
+    LibRetroSaturnSerial,
+    RASaturnHash,
+    libretro_serial,
+    parse_device_information,
+    parse_system_id,
+    retroachievements_hash,
+)
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, SaturnSystemID, build_track, raw_sector, saturn_boot_sector
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
 lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS

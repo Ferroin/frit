@@ -16,7 +16,6 @@ import zlib
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import json
 lazy import os
@@ -30,7 +29,6 @@ from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-
 lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:

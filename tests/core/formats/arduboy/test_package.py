@@ -19,7 +19,6 @@
 import zipfile
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import json
 lazy import zlib
@@ -30,7 +29,6 @@ import pytest
 
 from frit.core.formats.arduboy import ARDUBOY, ARDUBOY_FX, ArduboyFXPackage, ArduboyPackage, ArduboyPackageHeader
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:

@@ -4,7 +4,6 @@
 '''Tests for frit.mcp server creation and tool registration.'''
 
 from typing import TYPE_CHECKING
-
 lazy import importlib.util
 
 lazy import anyio

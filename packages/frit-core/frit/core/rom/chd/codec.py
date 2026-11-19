@@ -16,7 +16,6 @@
 
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
-
 lazy import lzma
 lazy import zlib
 

@@ -14,7 +14,6 @@ import logging
 
 from functools import cache
 from typing import TYPE_CHECKING, Protocol
-
 lazy from importlib import import_module
 
 if TYPE_CHECKING:

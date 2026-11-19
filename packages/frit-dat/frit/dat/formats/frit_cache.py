@@ -30,7 +30,6 @@ import json
 import re
 
 from typing import TYPE_CHECKING, cast, overload
-
 lazy from base64 import b64decode, b64encode
 lazy from compression import zstd
 lazy from pathlib import Path
@@ -38,7 +37,6 @@ lazy from pathlib import Path
 from frit.dat.base import FileDatabase, _DatabaseIndex
 from frit.dat.lru import LRUCache
 from frit.dat.match import MatchKind
-
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
 

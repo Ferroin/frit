@@ -13,15 +13,25 @@
 
 from compression import zstd
 from typing import TYPE_CHECKING
-
 lazy import lzma
 lazy import zlib
 
 import pytest
 
-from frit.core.rom.chd.codec import (CD_FRAME_SIZE, CD_SECTOR_SIZE, CODECS, CDLZMACodec, CDZlibCodec, FLACCodec,
-                                     HuffmanCodec, LZMACodec, ZlibCodec, ZstdCodec, _lzma_dictionary_size, get_codec)
-
+from frit.core.rom.chd.codec import (
+    CD_FRAME_SIZE,
+    CD_SECTOR_SIZE,
+    CODECS,
+    CDLZMACodec,
+    CDZlibCodec,
+    FLACCodec,
+    HuffmanCodec,
+    LZMACodec,
+    ZlibCodec,
+    ZstdCodec,
+    _lzma_dictionary_size,
+    get_codec,
+)
 lazy from frit.core.rom.chd._ecc import SYNC, regenerate
 
 if TYPE_CHECKING:

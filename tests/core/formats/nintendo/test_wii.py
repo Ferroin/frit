@@ -7,7 +7,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import compression.zstd
 lazy import hashlib
 lazy import struct
@@ -20,15 +19,32 @@ lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
-lazy from frit.core.formats.nintendo.wii import (WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc,
-                                                 WiiPartitionType, WiiRegion, _EncryptedWiiDisc, libretro_serial)
+lazy from frit.core.formats.nintendo.wii import (
+    WII_MAGIC,
+    WII_SL_SIZE,
+    LibRetroWiiSerial,
+    RAWiiHash,
+    WiiDisc,
+    WiiPartitionType,
+    WiiRegion,
+    _EncryptedWiiDisc,
+    libretro_serial,
+)
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.gcwii import WII_SL_DISC_SIZE
 lazy from frit.core.rom.optical import OpticalMedia
-lazy from frit.core.rom.rvz import (RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE,
-                                    WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZCompression, RVZDiscType)
+lazy from frit.core.rom.rvz import (
+    RVZ_MAGIC,
+    RVZ_MIN_CHUNK_SIZE,
+    RVZ_VERSION,
+    WII_SECTOR_DATA_SIZE,
+    WII_SECTOR_HEADER_SIZE,
+    WII_SECTOR_SIZE,
+    RVZCompression,
+    RVZDiscType,
+)
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
 

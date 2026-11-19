@@ -20,7 +20,6 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dataclass_field
 from enum import Enum, auto, unique
-
 lazy import struct as _struct
 
 lazy from itertools import batched

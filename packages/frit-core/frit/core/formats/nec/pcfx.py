@@ -4,7 +4,6 @@
 '''ROM formats for NEC PC-FX disc images.'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 from .._helpers._bootable_cd import BootableCD, BootableCDHash
@@ -13,7 +12,6 @@ from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
-
 lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
 
 if TYPE_CHECKING:

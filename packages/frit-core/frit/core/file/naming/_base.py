@@ -6,7 +6,6 @@
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
-
 lazy from threading import RLock
 
 from ...plugin import PLUGIN_MANAGER, PluginKind

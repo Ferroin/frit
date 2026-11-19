@@ -11,7 +11,6 @@ Already normalized images are also accepted by the RUP checksum matcher.
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import zlib
 
 lazy from .exceptions import InvalidSource

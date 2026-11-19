@@ -6,8 +6,16 @@
 from typing import TYPE_CHECKING
 
 lazy from .ps1 import PLAYSTATION, PlayStationCCD, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO, PlayStationMDS, PlayStationPBP
-lazy from .ps2 import (PLAYSTATION_2, PlayStation2CCD, PlayStation2CHD, PlayStation2CHDCD,
-                       PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, PlayStation2MDS)
+lazy from .ps2 import (
+    PLAYSTATION_2,
+    PlayStation2CCD,
+    PlayStation2CHD,
+    PlayStation2CHDCD,
+    PlayStation2CUE,
+    PlayStation2Disc,
+    PlayStation2ISO,
+    PlayStation2MDS,
+)
 lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPNPDRM, PSPPBP, PSPDisc, PSPEbootPBP
 
 if TYPE_CHECKING:

@@ -6,7 +6,6 @@
 lazy from pathlib import Path
 
 import pytest
-
 lazy import click
 
 lazy from frit.cli.container.util import get_container

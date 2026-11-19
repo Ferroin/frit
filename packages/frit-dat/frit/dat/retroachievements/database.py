@@ -6,12 +6,10 @@
 from abc import abstractmethod
 from functools import cached_property
 from typing import TYPE_CHECKING
-
 lazy from dataclasses import replace
 
 from frit.dat.base import ROMDatabase
 from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
-
 lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 

@@ -15,7 +15,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import struct
 
@@ -25,8 +24,15 @@ import pytest
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
-lazy from frit.core.formats.nintendo.gamecube import (GameCubeDisc, GameCubeRegion, LibRetroGameCubeSerial,
-                                                      RAGameCubeHash, libretro_serial, parse_dol_header, parse_header)
+lazy from frit.core.formats.nintendo.gamecube import (
+    GameCubeDisc,
+    GameCubeRegion,
+    LibRetroGameCubeSerial,
+    RAGameCubeHash,
+    libretro_serial,
+    parse_dol_header,
+    parse_header,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical import OpticalMedia

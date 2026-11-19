@@ -11,7 +11,6 @@ import pytest
 lazy from click.testing import CliRunner
 
 from frit.cli._help import HelpTopic
-
 lazy from frit.cli._group import Group
 lazy from frit.cli.util import ExitStatus
 

@@ -14,7 +14,6 @@ from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
 from ...rom.header.core import VariableHeader
 from ...rom.header.data import HeaderData, HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFields
-
 lazy from .wii import _aes_cbc_decrypt
 lazy from ...rom.header.exceptions import BadHeader
 

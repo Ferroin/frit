@@ -11,7 +11,6 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
-
 lazy from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 
 if TYPE_CHECKING:

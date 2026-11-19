@@ -17,7 +17,6 @@ if not sys.version_info >= (3, 15):
     raise RuntimeError('frit requires Python 3.15 or newer.')
 
 from . import file, formats
-
 lazy from .version import VERSION as __version__
 
 if TYPE_CHECKING:

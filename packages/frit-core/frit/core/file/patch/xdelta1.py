@@ -10,14 +10,12 @@ The compatibility decoder accepts the 1.0, 1.0.4, and 1.1/1.2 encodings.
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import zlib
 
 lazy from hashlib import md5
 lazy from pathlib import Path
 
 from .base import Patch, Reader, check_limit, read_at
-
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch

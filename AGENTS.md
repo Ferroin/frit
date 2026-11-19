@@ -201,7 +201,8 @@ The repository is a uv workspace containing independently publishable distributi
 ### Python Code
 
 - All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
-- Imports MUST be sorted consistently with the isort configuration in `pyproject.toml`; `uv run isort .` from the repository root does this.
+- Imports MUST be sorted consistently with the ruff isort configuration in `pyproject.toml`; `uv run ruff check --select I --fix .` from the
+  repository root does this.
 - Strings MUST use single quotes unless double quotes avoid the need to escape characters. Double-quoted literals MAY be used inside f-string
   expressions when required by the configured quote linter’s delimiter or escape-avoidance rules.
 - String formatting SHOULD use f-strings rather than `%`-formatting or `str.format()`, except where deferred formatting or dynamic templates
@@ -287,7 +288,7 @@ Further rules for the test suite are in `tests/AGENTS.md`.
   uncommitted work whenever code, configuration, or included data has changed:
   - `uv run pytest` (skipped tests MUST NOT be treated as failures)
   - `uv run mypy`
-  - `uv run flake8`
+  - `uv run ruff check`
   - `uv run bandit -r .`
   - `uv run yamllint .`
   - `uv run reuse lint`

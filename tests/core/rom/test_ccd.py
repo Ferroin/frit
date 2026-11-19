@@ -9,14 +9,12 @@
    the CCD file gives the LBA of each track as the `PLBA` of its TOC entry.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.rom.cue import CUETrack, CUETrackType
 from tests.disc_descriptors import RAW_SECTOR, DescriptorTrack, write_ccd
-
 lazy from frit.core.rom.ccd import CCDImage
 
 if TYPE_CHECKING:

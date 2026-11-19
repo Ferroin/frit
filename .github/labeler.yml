@@ -346,7 +346,6 @@ infra/ci:
           - any-glob-to-any-file:
               - .bandit
               - .gersemirc
-              - .flake8
               - .github/dependabot.yml
               - .github/scripts/**
               - .github/workflows/**

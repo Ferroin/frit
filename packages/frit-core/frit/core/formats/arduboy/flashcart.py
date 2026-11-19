@@ -16,7 +16,6 @@ import re
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import os
 
 from .._platform import Platform
@@ -26,7 +25,6 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

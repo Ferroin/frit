@@ -4,11 +4,9 @@
 '''Tests for frit.mcp command-line interface.'''
 
 from typing import TYPE_CHECKING, Any
-
 lazy import logging
 
 import pytest
-
 lazy import anyio
 
 lazy from click.testing import CliRunner

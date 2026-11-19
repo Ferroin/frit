@@ -10,14 +10,12 @@
 import struct
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.rom.cue import CUETrack, CUETrackType
 from tests.disc_descriptors import RAW_SECTOR, SUBCODE_SIZE, DescriptorTrack, write_mds
-
 lazy from frit.core.rom.mds import InterleavedTrack, MDSDescriptor
 
 if TYPE_CHECKING:

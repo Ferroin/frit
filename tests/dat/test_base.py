@@ -6,7 +6,6 @@
    Expected hash values for ROMs are computed independently with hashlib and zlib.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import gzip
 lazy import hashlib
 lazy import zlib
@@ -19,7 +18,6 @@ lazy from zipfile import ZipFile
 lazy import pytest
 
 from frit.dat import collection
-
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.sega.sms import SMSModern

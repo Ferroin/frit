@@ -8,7 +8,6 @@ import re
 
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
-
 lazy import struct
 
 from .._platform import Platform
@@ -19,7 +18,6 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
-
 lazy from ...file import FileObjectInfo, FileSource, file_source
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size

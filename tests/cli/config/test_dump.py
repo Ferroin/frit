@@ -7,7 +7,6 @@ import json
 import tomllib
 
 from typing import TYPE_CHECKING
-
 lazy import logging.config
 
 lazy from pathlib import Path

@@ -4,15 +4,21 @@
 '''Tests for frit.core.formats.atari.jaguar.'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import struct
 lazy import zlib
 
 import pytest
 
-lazy from frit.core.formats.atari import (ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer,
-                                          JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader)
+lazy from frit.core.formats.atari import (
+    ATARI_JAGUAR,
+    AtariJaguarDRI,
+    AtariJaguarJ64,
+    AtariJaguarServer,
+    JaguarCartHeader,
+    JaguarDRIHeader,
+    JaguarServerHeader,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat

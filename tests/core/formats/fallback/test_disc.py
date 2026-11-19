@@ -11,7 +11,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import shutil
 
 lazy from io import BytesIO
@@ -23,7 +22,6 @@ from frit.core.rom.base import ROMFSDir, ROMMedia, ROMViewRole
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
 from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.fallback.disc import _GenericDescriptorImage, _image_filesystem, image_media

@@ -8,7 +8,6 @@ import re
 
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, cast
-
 lazy import os
 
 lazy from datetime import datetime
@@ -20,7 +19,6 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-
 lazy from ._heuristics import MIN_SMS_TRAITS, SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size

@@ -17,7 +17,6 @@ import ctypes
 
 from functools import cache
 from typing import TYPE_CHECKING
-
 lazy import sys
 
 lazy from array import array

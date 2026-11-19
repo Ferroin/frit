@@ -16,7 +16,6 @@ lazy from frit.core.types.format import FormatMatch
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-
 lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:

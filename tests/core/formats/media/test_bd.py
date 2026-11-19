@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.media import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO
-
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical import OpticalMedia

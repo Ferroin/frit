@@ -10,7 +10,6 @@
 import pytest
 
 from frit.core.formats._platform import Platform
-
 lazy from frit.dat.retroachievements.consoles import CONSOLE_IDS, console_id
 
 

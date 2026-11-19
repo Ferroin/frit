@@ -12,7 +12,6 @@
    `status` values, and `sample` values.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 lazy import hashlib
 lazy import zlib
@@ -22,7 +21,6 @@ lazy from shutil import copyfile
 import pytest
 
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.formats.clrmamepro import ClrMameProDAT

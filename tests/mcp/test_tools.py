@@ -6,7 +6,6 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy import base64
 lazy import hashlib
 lazy import io

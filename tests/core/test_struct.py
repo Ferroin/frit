@@ -9,11 +9,35 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
-from frit.core.struct import (_FIELD_UNPACKERS, CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType, Structure,
-                              _pack_beats_integer, _pack_compound, _pack_fixed_string, _pack_float, _pack_integer, _pack_packed_bcd,
-                              _pack_pascal_string, _pack_signed_integer, _pack_variable_string, _unpack_beats_integer,
-                              _unpack_compound, _unpack_fixed_string, _unpack_float, _unpack_integer, _unpack_packed_bcd,
-                              _unpack_pascal_string, _unpack_signed_integer, _unpack_variable_string, byte_order_transform)
+from frit.core.struct import (
+    _FIELD_UNPACKERS,
+    CompoundData,
+    CompoundField,
+    CompoundFieldType,
+    Data,
+    Field,
+    FieldType,
+    Structure,
+    _pack_beats_integer,
+    _pack_compound,
+    _pack_fixed_string,
+    _pack_float,
+    _pack_integer,
+    _pack_packed_bcd,
+    _pack_pascal_string,
+    _pack_signed_integer,
+    _pack_variable_string,
+    _unpack_beats_integer,
+    _unpack_compound,
+    _unpack_fixed_string,
+    _unpack_float,
+    _unpack_integer,
+    _unpack_packed_bcd,
+    _unpack_pascal_string,
+    _unpack_signed_integer,
+    _unpack_variable_string,
+    byte_order_transform,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

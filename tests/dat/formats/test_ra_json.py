@@ -8,7 +8,6 @@
    Master System ROM is the MD5 of the whole file, as computed by rcheevos.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 
 lazy from io import BytesIO
@@ -19,7 +18,6 @@ lazy import pytest
 
 from frit.dat.registry import DATABASE_REGISTRY
 from frit.dat.retroachievements.api import Console, Game, GameHash
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.collection import DatabaseCollection

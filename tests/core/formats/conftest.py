@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Protocol, Self
 import pytest
 
 from frit.core.rom.header.core import FixedHeader
-
 lazy from frit.core.rom.header.data import HeaderData
 lazy from frit.core.rom.header.fields import HeaderFields, ImmutableHeaderFieldMap
 

@@ -9,14 +9,12 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 import re
 
 from typing import TYPE_CHECKING, Any, Literal, cast
-
 lazy import sys
 
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationInfo, field_validator
-
 lazy import platformdirs
 
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits

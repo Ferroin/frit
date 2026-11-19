@@ -4,19 +4,16 @@
 '''Tests for filesystem commands and safe recursive extraction.'''
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 lazy from io import BytesIO
 
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner
 
 from frit.cli.util import OutputFormat
-
 lazy import frit.cli.rom.fs as fs_module
 
 lazy from frit.cli.core import CLI

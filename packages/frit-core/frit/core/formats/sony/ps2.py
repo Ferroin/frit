@@ -16,16 +16,28 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-
 lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
 from ...rom.cue import CUETrack, CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_iso, load_mds)
-
+from ...rom.optical import (
+    OPTICAL_MEDIA_TYPES,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_ccd,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_mds,
+)
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
 lazy from ...rom.chd.content import open_chd

@@ -10,7 +10,6 @@ import click
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, get_dat
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-
 lazy from ..util import emit_output
 
 if TYPE_CHECKING:

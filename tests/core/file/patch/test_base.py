@@ -5,7 +5,6 @@
 
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
-
 lazy import os
 lazy import zlib
 
@@ -18,7 +17,6 @@ import pytest
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.types.format import FormatMatch
-
 lazy import frit.core.file.patch.base as base_module
 
 lazy from frit.core.file import open_file

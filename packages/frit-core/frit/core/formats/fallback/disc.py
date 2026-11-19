@@ -9,17 +9,28 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
-from ...rom.optical import (CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC,
-                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds)
+from ...rom.optical import (
+    CHD_MAGIC,
+    OPTICAL_MEDIA_TYPES,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_ccd,
+    load_cue,
+    load_mds,
+)
 from ...types.exceptions import FRITException
-
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
 lazy from ...rom.chd.cd import CHDCD

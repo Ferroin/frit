@@ -10,7 +10,6 @@ including overlapping copies.
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self
-
 lazy import hashlib
 lazy import lzma
 lazy import zlib
@@ -20,7 +19,6 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 
 from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
-
 lazy from .bps import _match_length, _read_at
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .vcdiff_secondary import FGKDecoder, decompress_djw

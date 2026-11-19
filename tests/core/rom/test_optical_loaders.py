@@ -11,7 +11,6 @@
    tests/disc_descriptors.py.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 lazy import shutil
 
@@ -20,7 +19,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.rom.cue import CUETrackType
-
 lazy from frit.core.file import open_file
 lazy from frit.core.rom.optical import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds

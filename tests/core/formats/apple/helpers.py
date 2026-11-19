@@ -18,7 +18,6 @@
      https://applesaucefdc.com/woz/reference2/.'''
 
 from typing import TYPE_CHECKING
-
 lazy import zlib
 
 if TYPE_CHECKING:

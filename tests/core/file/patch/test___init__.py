@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.patch'''
 
 from typing import TYPE_CHECKING, Any, Final, cast
-
 lazy import gzip
 
 lazy from io import BytesIO

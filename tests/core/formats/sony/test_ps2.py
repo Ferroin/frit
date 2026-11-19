@@ -8,7 +8,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import struct
 lazy import zlib
@@ -18,7 +17,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2MDS

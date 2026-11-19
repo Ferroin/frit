@@ -4,11 +4,9 @@
 '''Container class for xz-compressed files.'''
 
 from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
-
 lazy import lzma
 
 from ..node import WritableCompressedFile, get_node
-
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:

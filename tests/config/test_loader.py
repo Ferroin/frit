@@ -4,15 +4,12 @@
 '''Tests for locating and loading configuration files.'''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 import pytest
-
 lazy import platformdirs
 
 from frit.config.loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
-
 lazy from frit.config.model import Config, LoggingConfig
 
 if TYPE_CHECKING:

@@ -17,7 +17,6 @@
    and the Redump `category` element of entries follows Redump DAT files.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 lazy import hashlib
 lazy import zlib
@@ -29,7 +28,6 @@ import pytest
 
 from frit.core.types.format import FormatMatch, InvalidFormat
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.formats.logiqx import LogiqxDAT, _elements
 lazy from frit.dat.match import MatchKind

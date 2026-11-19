@@ -33,15 +33,7 @@ dev = [
     "coverage (>=7.17.2,<8.0.0)",
     "cython (>=3.3.1,<4.0.0)",
     "cython-lint>=0.22.1,<0.23.0",
-    "flake8-2020 (>=1.8.1,<2.0.0)",
-    "flake8 (>=7.5.0,<8.0.0)",
-    "flake8-async (>=26.8.1,<27.0.0)",
-    "flake8-debug (>=0.3.0,<0.4.0)",
-    "flake8-isort (>=7.1.0,<8.0.0)",
-    "flake8-quotes (>=3.4.0,<4.0.0)",
-    "flake8-sfs (>=1.0.1,<2.0.0)",
     "gersemi (>=0.29.2,<0.30.0)",
-    "isort (>=9.0.2,<10.0.0)",
     "mypy (>=2.4.1,<3.0.0)",
     "pydantic (>=2.14.3,<3.0.0)",
     "pytest (>=9.2.0,<10.0.0)",
@@ -50,6 +42,7 @@ dev = [
     "pytest-xdist (>=3.8.0,<4.0.0)",
     "reuse (>=6.3.0,<7.0.0)",
     "ruamel-yaml (>=0.19.1,<0.20.0)",
+    "ruff (>=0.17.5,<0.18.0)",
     "types-pyyaml (>=6.0.12.20261103,<7.0.0)",
     "types-zstd (>=1.5.7.3.20260722,<2.0.0)",
     "yamllint (>=1.38.0,<2.0.0)",
@@ -102,21 +95,43 @@ ignore_missing_imports = true
 max-line-length = 149
 exclude = '(^|/)(\.venv|vendor|packages/[^/]+/native)/'
 
-[tool.isort]
-balanced_wrapping = true
-combine_as_imports = true
-combine_star = true
-include_trailing_comma = false
-known_first_party = ["frit"]
+[tool.ruff]
+# Match the minimum supported Python version.
+target-version = "py315"
 # The 150-character limit includes the newline.
-line_length = 149
-lines_between_types = 1
-remove_redundant_aliases = true
-reverse_relative = true
-# Vendored third-party sources are not ours to reformat.
-extend_skip_glob = ["native/vendor/*", "packages/*/native/*", "packages/*/vendor/*"]
-skip_gitignore = true
-use_parentheses = true
+line-length = 149
+# Vendored third-party sources are not ours to lint.
+extend-exclude = [
+    "native/vendor",
+    "packages/*/native",
+    "packages/*/vendor",
+]
+
+[tool.ruff.lint]
+select = [
+    "ASYNC",
+    "E",
+    "F",
+    "I",
+    "PLC0414",
+    "Q",
+    "T20",
+    "UP031",
+    "UP032",
+    "YTT",
+]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+multiline-quotes = "single"
+docstring-quotes = "single"
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["frit"]
+lines-between-types = 1
+relative-imports-order = "closest-to-furthest"
+split-on-trailing-comma = false
 
 [tool.pytest.ini_options]
 addopts = "-n logical --dist worksteal --maxprocesses 8 --import-mode=importlib"

@@ -4,12 +4,10 @@
 '''Tests for frit.dat.registry, using the test database format from conftest.py.'''
 
 from typing import TYPE_CHECKING
-
 lazy from zipfile import ZipFile
 
 from frit.dat import collection
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
-
 lazy from frit.core.file.node import Archive, get_node
 lazy from frit.core.plugin import PLUGIN_MANAGER, PluginKind
 lazy from frit.core.types.format import FormatMatch

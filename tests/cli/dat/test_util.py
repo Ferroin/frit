@@ -4,14 +4,12 @@
 '''Tests for DAT CLI utility functions.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 lazy import click
 lazy import pytest
 
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy import frit.cli.dat.util as dat_util
 
 lazy from frit.cli.dat.util import get_dat

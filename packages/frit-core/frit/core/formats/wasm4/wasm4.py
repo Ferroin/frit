@@ -15,7 +15,6 @@ import re
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import os
 
 from .._platform import Platform

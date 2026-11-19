@@ -24,13 +24,11 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 import pytest
 
 from frit.core.formats.arduboy import ARDUBOY, ARDUBOY_FX, ArduboyFXHex, ArduboyHex
-
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
 

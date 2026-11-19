@@ -22,7 +22,6 @@ import struct
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 
 lazy from pathlib import Path
@@ -31,9 +30,22 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash, RANotSupported
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia,
-                            OpticalROM, _OpticalROMMeta, libretro_disc_suffix, load_ccd, load_chd, load_cue, load_iso, load_mds)
-
+from ...rom.optical import (
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    libretro_disc_suffix,
+    load_ccd,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_mds,
+)
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException

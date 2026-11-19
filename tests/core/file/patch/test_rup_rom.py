@@ -11,7 +11,6 @@ N64, and Lynx representations and malformed input, not commercial ROMs.
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 lazy from io import BytesIO

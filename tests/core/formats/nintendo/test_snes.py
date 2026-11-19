@@ -4,7 +4,6 @@
 '''Tests for frit.core.formats.nintendo.snes'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 lazy from io import BytesIO
@@ -12,7 +11,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.formats.nintendo import snes
-
 lazy from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
 lazy from frit.core.types.format import FormatMatch
 

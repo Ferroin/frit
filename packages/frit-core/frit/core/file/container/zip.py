@@ -19,11 +19,9 @@
    frit.core.file.container._torrentzip for their details.'''
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
-
 lazy import zipfile
 
 from ..node import CreateFlag, WritableArchive
-
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import copy_file_data

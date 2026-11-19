@@ -17,7 +17,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 lazy from io import BytesIO
@@ -25,7 +24,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.formats.bandai import SUFAMI_TURBO, SufamiTurboHeader, SufamiTurboHeadered, SufamiTurboRaw
-
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.types.format import FormatMatch

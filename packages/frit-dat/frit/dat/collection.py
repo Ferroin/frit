@@ -8,16 +8,13 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, overload
-
 lazy from pathlib import Path
 
 from frit.core.types.info import ObjectInfo
-
 lazy from frit.core.file.node import Archive, get_node
 lazy from frit.core.types.exceptions import FRITException
 
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
-
 lazy from .diskcache import source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache

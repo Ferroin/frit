@@ -9,7 +9,6 @@ from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING
 
 from frit.core.types.info import ObjectInfo
-
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.hash import CRC32, HashlibHash
 

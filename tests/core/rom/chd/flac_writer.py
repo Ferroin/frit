@@ -10,7 +10,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import struct
 
 if TYPE_CHECKING:

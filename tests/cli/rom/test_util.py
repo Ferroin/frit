@@ -4,18 +4,15 @@
 '''Tests for frit.cli.rom.util.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
 
 import pytest
-
 lazy import click
 
 from frit.cli.util import ExitStatus
 from frit.core.rom.exceptions import ROMTooSmall
-
 lazy import frit.cli.rom.util as util_module
 
 lazy from frit.cli.rom.util import get_rom

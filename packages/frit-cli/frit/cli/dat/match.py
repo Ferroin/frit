@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.dat.match import MatchKind
-
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.collection import DatabaseCollection
 

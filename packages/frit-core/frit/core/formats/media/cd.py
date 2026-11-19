@@ -6,7 +6,6 @@
 import io
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
@@ -14,9 +13,21 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (CHD_MAGIC, CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
-                            OpticalMedia, OpticalROM, SiblingFiles, _OpticalROMMeta, load_ccd, load_cue, load_mds)
-
+from ...rom.optical import (
+    CHD_MAGIC,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    SiblingFiles,
+    _OpticalROMMeta,
+    load_ccd,
+    load_cue,
+    load_mds,
+)
 lazy from ...file import open_file
 lazy from ...rom.chd.cd import CHDCD
 lazy from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE

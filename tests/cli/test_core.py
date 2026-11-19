@@ -6,7 +6,6 @@
 import json
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
-
 lazy import importlib
 lazy import importlib.util
 lazy import logging.config
@@ -17,7 +16,6 @@ lazy from pathlib import Path
 lazy from types import ModuleType
 
 import pytest
-
 lazy import click
 lazy import yaml
 
@@ -25,7 +23,6 @@ lazy from click.testing import CliRunner
 
 from frit.core.plugin import FritPlugin
 from frit.core.version import VERSION
-
 lazy import frit.cli.core as core_module
 lazy import frit.config.plugins as plugins_module
 

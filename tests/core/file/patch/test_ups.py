@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.patch.ups'''
 
 from typing import TYPE_CHECKING, Final, cast
-
 lazy import zlib
 
 lazy from io import BytesIO
@@ -12,7 +11,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.file.patch.base import PatchLimits
-
 lazy import frit.core.file.patch.ups as ups_module
 
 lazy from frit.core.file import open_file

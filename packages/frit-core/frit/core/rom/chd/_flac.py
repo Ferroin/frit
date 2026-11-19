@@ -21,7 +21,6 @@ import struct
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import sys
 
 lazy from array import array

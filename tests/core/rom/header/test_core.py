@@ -12,7 +12,6 @@ import pytest
 from frit.core.rom.header.core import FixedHeader, VariableHeader
 from frit.core.rom.header.data import HeaderDataMeta, parse_direct, validate_magic_number, validate_via_header_regex
 from frit.core.rom.header.fields import FieldType, HeaderFieldMeta
-
 lazy from frit.core.rom.header.exceptions import BadHeader
 
 

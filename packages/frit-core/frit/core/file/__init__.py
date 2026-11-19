@@ -13,7 +13,6 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
-
 lazy import weakref
 
 lazy from threading import RLock
@@ -24,7 +23,6 @@ from . import patch
 from ..types.cache import Cache, KeyedLock
 from ..types.file import ROBinaryFile, ROFileBase
 from ..util import PathFingerprint, path_fingerprint
-
 lazy from . import container
 lazy from .node import FileBase, Node, get_node
 lazy from ..types.exceptions import InvalidPath, SoftPatchFailed

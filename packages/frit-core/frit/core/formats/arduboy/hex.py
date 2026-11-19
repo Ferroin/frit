@@ -11,7 +11,6 @@
    driving the pin that selects that chip.'''
 
 from typing import TYPE_CHECKING
-
 lazy from collections import Counter
 
 from .._platform import Platform

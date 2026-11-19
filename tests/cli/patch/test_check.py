@@ -4,7 +4,6 @@
 '''Tests for the patch check command.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
@@ -12,7 +11,6 @@ import pytest
 lazy from click.testing import CliRunner
 
 from frit.cli.util import ExitStatus
-
 lazy import frit.cli.patch.check as check_module
 
 lazy from frit.core.file.patch.ups import UPSPatch

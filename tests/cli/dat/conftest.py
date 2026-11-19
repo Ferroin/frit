@@ -4,7 +4,6 @@
 '''Shared fixtures for frit.cli.dat tests.'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import zlib
 

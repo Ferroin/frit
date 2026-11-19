@@ -9,16 +9,13 @@ ignores `--output-format`.
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import json
 
 import click
-
 lazy import tomli_w
 lazy import yaml
 
 from .._group import Group
-
 lazy from ..util import get_config
 
 if TYPE_CHECKING:

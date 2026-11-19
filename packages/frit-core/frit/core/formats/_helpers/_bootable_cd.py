@@ -4,13 +4,11 @@
 '''Shared loading and matching for bootable CD images.'''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 from ...rom.base import ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
-
 lazy from ...file import open_file
 lazy from ...rom.cue import CUETrackType
 lazy from ...types.exceptions import FRITException

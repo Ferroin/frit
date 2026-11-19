@@ -16,7 +16,6 @@
 '''
 
 from typing import TYPE_CHECKING, Final
-
 lazy import bz2
 lazy import lzma
 lazy import sys

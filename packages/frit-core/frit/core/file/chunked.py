@@ -7,13 +7,11 @@ import logging
 import os
 
 from typing import TYPE_CHECKING, Final, Self, overload
-
 lazy from collections import OrderedDict
 lazy from compression import zstd
 lazy from pathlib import Path
 
 from ..types.file import RWFileBase
-
 lazy from ..util import is_power_of_two
 
 if TYPE_CHECKING:

@@ -10,7 +10,6 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
-
 lazy from itertools import chain
 lazy from pathlib import Path
 lazy from threading import RLock
@@ -19,7 +18,6 @@ from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
 from ..plugin import PLUGIN_MANAGER, PluginKind, PluginManager
-
 lazy from .cache import Cache
 lazy from ..util import PathFingerprint, has_extension, path_fingerprint
 

@@ -13,7 +13,6 @@
    the results with the CRC-32 values of the corresponding No-Intro QD dumps.'''
 
 from typing import TYPE_CHECKING
-
 lazy from hashlib import md5
 lazy from io import BytesIO
 

@@ -24,7 +24,6 @@ import io
 import struct
 
 from typing import TYPE_CHECKING, Final, Self
-
 lazy import zlib
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes

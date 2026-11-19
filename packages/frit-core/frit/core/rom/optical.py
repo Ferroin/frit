@@ -16,7 +16,6 @@ from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
-
 lazy import zlib
 
 lazy from pathlib import Path
@@ -24,7 +23,6 @@ lazy from pathlib import Path
 from .base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from .cue import CUESheet, CUETrack, CUETrackType
 from .hash import DeferredHash, FullHash
-
 lazy from .ccd import CCDImage
 lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd

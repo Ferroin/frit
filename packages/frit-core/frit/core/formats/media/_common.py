@@ -4,13 +4,11 @@
 '''Shared helpers and base classes for generic optical media formats.'''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 from ...rom.cue import CUETrack, CUETrackType
 from ...rom.optical import CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...types.exceptions import FRITException
-
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...rom.chd.content import open_chd

@@ -4,7 +4,6 @@
 '''Logging configuration and live log file reopening for the frit MCP server.'''
 
 from typing import TYPE_CHECKING
-
 lazy import logging
 lazy import os
 lazy import sys

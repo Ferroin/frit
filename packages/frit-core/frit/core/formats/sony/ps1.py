@@ -21,7 +21,6 @@ import struct
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import zlib
 
@@ -33,9 +32,21 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_iso, load_mds)
-
+from ...rom.optical import (
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_ccd,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_mds,
+)
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
 lazy from ...rom.cue import CUETrack

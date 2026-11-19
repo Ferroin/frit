@@ -9,7 +9,6 @@ modern serialization. These patches operate on generic binary data.
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import gzip
 lazy import json
 
@@ -20,7 +19,6 @@ lazy from pathlib import Path
 import pytest
 
 from frit.core.file.patch.base import CreatablePatch, PatchLimits
-
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch import REGISTRY
 lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource

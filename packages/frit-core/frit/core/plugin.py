@@ -13,7 +13,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
-
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract

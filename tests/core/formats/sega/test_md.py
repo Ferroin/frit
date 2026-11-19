@@ -4,7 +4,6 @@
 '''Tests for frit.core.formats.sega.md'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
@@ -12,7 +11,6 @@ import pytest
 from frit.core.formats.sega import md
 from frit.core.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.core.types.format import FormatMatch
-
 lazy import frit.core.formats.sega.md as format_module
 
 lazy from frit.core.file import file_source, open_file

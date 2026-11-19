@@ -6,22 +6,28 @@
 import sys
 
 from typing import TYPE_CHECKING, Any
-
 lazy import base64
 lazy import logging
 lazy import os
 lazy import signal
 
 import pytest
-
 lazy import anyio
 
 lazy import frit.mcp.server as server_module
 
 lazy from frit.config import Config
 lazy from frit.mcp.logging import LogManager
-lazy from frit.mcp.server import (MCPServerController, _available_signals, _is_relevant_change, _SessionTracker,
-                                  _watch_config, _watch_signals, _watch_targets, create_server_controller)
+lazy from frit.mcp.server import (
+    MCPServerController,
+    _available_signals,
+    _is_relevant_change,
+    _SessionTracker,
+    _watch_config,
+    _watch_signals,
+    _watch_targets,
+    create_server_controller,
+)
 lazy from frit.mcp.tools import _SubmissionStore
 
 if TYPE_CHECKING:

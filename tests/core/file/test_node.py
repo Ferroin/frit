@@ -4,7 +4,6 @@
 '''Tests for node locking and archive paths.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import gzip
 lazy import os
 lazy import subprocess
@@ -20,12 +19,22 @@ import pytest
 from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
-
 lazy import frit.core.file.node as node_module
 
 lazy from frit.core.file import open_file
-lazy from frit.core.file.node import (Archive, ArchiveMemberDirectory, ArchiveMemberFile, CompressedFile,
-                                      CreateFlag, Directory, File, FileBase, Node, _node_lock, get_node)
+lazy from frit.core.file.node import (
+    Archive,
+    ArchiveMemberDirectory,
+    ArchiveMemberFile,
+    CompressedFile,
+    CreateFlag,
+    Directory,
+    File,
+    FileBase,
+    Node,
+    _node_lock,
+    get_node,
+)
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.native.archive import ArchiveReader

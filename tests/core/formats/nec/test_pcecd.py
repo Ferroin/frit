@@ -15,7 +15,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -26,7 +25,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from tests.core.formats.nec.conftest import AUDIO_SECTORS, BLOCK, PROGRAM, RAW_SECTOR, Disc, build_track, ipl_block, user_data
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nec import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
 lazy from frit.core.formats.nec.pcecd import CDROM2CCD, CDROM2MDS, RACDROM2Hash, parse_ipl, retroachievements_hash

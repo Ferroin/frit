@@ -6,7 +6,6 @@
 import struct
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import zlib
 
@@ -18,7 +17,6 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.cmac import CMAC
 
 from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPNPDRM, PSPPBP, PlayStationPBP, PSPEbootPBP
-
 lazy from frit.core._psp_plugin import PSPPlugin
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS

@@ -18,7 +18,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy from itertools import islice
 
 if TYPE_CHECKING:

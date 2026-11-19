@@ -4,7 +4,6 @@
 '''Regression tests for conversion dispatch and unsupported conversions.'''
 
 from typing import TYPE_CHECKING
-
 lazy from dataclasses import replace
 lazy from io import BytesIO
 

@@ -21,7 +21,6 @@ from frit.core.version import VERSION
 
 from .frit_cache import DATCache
 from ..registry import DATABASE_REGISTRY
-
 lazy from . import clrmamepro, frit_cache, logiqx, ra_json
 
 if TYPE_CHECKING:

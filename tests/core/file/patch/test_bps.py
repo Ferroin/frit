@@ -6,7 +6,6 @@
 from hashlib import shake_256
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 import pytest
@@ -14,7 +13,6 @@ import pytest
 from frit.core.file.patch.base import PatchLimits
 from frit.core.file.patch.bps import BPSAction, BPSActionID, BPSPatch
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 

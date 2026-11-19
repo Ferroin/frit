@@ -5,8 +5,21 @@
 
 from typing import TYPE_CHECKING
 
-from .ds import (DSiEnhancedHeader, DSiEnhancedSuperCardHeader, DSiHeader, DSiSuperCardHeader, NDSHeader, NDSSuperCardHeader, NintendoDS,
-                 NintendoDSi, NintendoDSiDigital, NintendoDSiDigitalSuperCard, NintendoDSiSuperCard, NintendoDSSuperCard, SuperCardHeader)
+from .ds import (
+    DSiEnhancedHeader,
+    DSiEnhancedSuperCardHeader,
+    DSiHeader,
+    DSiSuperCardHeader,
+    NDSHeader,
+    NDSSuperCardHeader,
+    NintendoDS,
+    NintendoDSi,
+    NintendoDSiDigital,
+    NintendoDSiDigitalSuperCard,
+    NintendoDSiSuperCard,
+    NintendoDSSuperCard,
+    SuperCardHeader,
+)
 from .fds import FDS, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
 from .gameboy import GameBoy, GameBoyColor, GBHeader
 from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA

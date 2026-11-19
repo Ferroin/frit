@@ -7,7 +7,6 @@ import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
-
 lazy import gc
 lazy import sys
 
@@ -17,11 +16,20 @@ lazy from types import ModuleType, SimpleNamespace
 import pytest
 
 from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, PluginUnavailable
-
 lazy import frit.core.plugin as export_module
 
-lazy from frit.core.plugin import (KEEP, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPluginConfig, PluginException,
-                                   PluginInfo, PluginManager, PluginModuleInfo, PluginState, format_plugin)
+lazy from frit.core.plugin import (
+    KEEP,
+    PLUGIN_API_VERSION,
+    PLUGIN_MANAGER,
+    FormatPluginConfig,
+    PluginException,
+    PluginInfo,
+    PluginManager,
+    PluginModuleInfo,
+    PluginState,
+    format_plugin,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

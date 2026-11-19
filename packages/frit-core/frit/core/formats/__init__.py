@@ -19,9 +19,38 @@ from .._psp_plugin import PSPPlugin
 from .._wii_plugin import WiiPlugin
 from ..plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ..version import VERSION
-
-lazy from . import (amstrad, apple, arcade, arduboy, atari, bandai, coleco, elektor, emerson, fairchild, fallback, fujitsu, gce, interton,
-                    magnavox, mattel, media, microsoft, nec, nintendo, pico8, sega, snk, sony, threedo, tic80, uzebox, wasm4, watara, welback)
+lazy from . import (
+    amstrad,
+    apple,
+    arcade,
+    arduboy,
+    atari,
+    bandai,
+    coleco,
+    elektor,
+    emerson,
+    fairchild,
+    fallback,
+    fujitsu,
+    gce,
+    interton,
+    magnavox,
+    mattel,
+    media,
+    microsoft,
+    nec,
+    nintendo,
+    pico8,
+    sega,
+    snk,
+    sony,
+    threedo,
+    tic80,
+    uzebox,
+    wasm4,
+    watara,
+    welback,
+)
 lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:

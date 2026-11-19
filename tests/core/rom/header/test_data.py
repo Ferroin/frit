@@ -4,14 +4,23 @@
 '''Tests using Python 3.14 native deferred annotations, without future stringization.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
 
 import pytest
 
-lazy from frit.core.rom.header.data import (HeaderData, HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_ascii, parse_bool,
-                                            parse_direct, validate_magic_number, validate_not_unknown, validate_via_header_regex)
+lazy from frit.core.rom.header.data import (
+    HeaderData,
+    HeaderDataMeta,
+    HeaderDataValue,
+    ValidationStatus,
+    parse_ascii,
+    parse_bool,
+    parse_direct,
+    validate_magic_number,
+    validate_not_unknown,
+    validate_via_header_regex,
+)
 lazy from frit.core.rom.header.fields import HeaderFields, HeaderFieldValue
 
 if TYPE_CHECKING:

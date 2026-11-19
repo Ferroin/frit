@@ -33,7 +33,6 @@ import re
 
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, cast
-
 lazy import hashlib
 lazy import os
 lazy import struct
@@ -49,7 +48,6 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, p
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.cache import Cache
-
 lazy from ...file import FileObjectInfo, FileSource, file_source
 lazy from ...struct import CompoundData, byte_order_transform
 lazy from ...types.format import FormatMatch

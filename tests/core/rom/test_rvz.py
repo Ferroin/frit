@@ -8,7 +8,6 @@
 import struct
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import io
 lazy import sys
@@ -17,8 +16,20 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from frit.core.rom.rvz import (_LFG, RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE,
-                               WII_SECTOR_SIZE, RVZCompression, RVZDiscType, RVZError, RVZFile, open_image)
+from frit.core.rom.rvz import (
+    _LFG,
+    RVZ_MAGIC,
+    RVZ_MIN_CHUNK_SIZE,
+    RVZ_VERSION,
+    WII_SECTOR_DATA_SIZE,
+    WII_SECTOR_HEADER_SIZE,
+    WII_SECTOR_SIZE,
+    RVZCompression,
+    RVZDiscType,
+    RVZError,
+    RVZFile,
+    open_image,
+)
 from tests.dolphin_images import WIA_CHUNK, build_wia, compress_payload, purge
 
 if TYPE_CHECKING:

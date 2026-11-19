@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.formats.tic80 import TIC80
 lazy from frit.core.registry import FORMAT_REGISTRY
 

@@ -10,7 +10,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import struct
 lazy import zlib
 
@@ -21,7 +20,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.rom.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CHDLogicalFile, ChecksumType, HunkStorage, read_header
-
 lazy from frit.core.rom.chd._native import NativeHunks
 
 from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain

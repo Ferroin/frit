@@ -5,7 +5,6 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 lazy import tarfile
 
 lazy from io import BytesIO

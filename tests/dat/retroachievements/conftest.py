@@ -9,7 +9,6 @@
    without any network access.'''
 
 from typing import TYPE_CHECKING
-
 lazy import json
 
 lazy from urllib.parse import parse_qs, urlsplit

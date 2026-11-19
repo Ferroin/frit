@@ -8,7 +8,6 @@
    Information" (bankswitching) notes for the Atari 2600.'''
 
 from typing import TYPE_CHECKING
-
 lazy from zipfile import ZipFile
 
 import pytest

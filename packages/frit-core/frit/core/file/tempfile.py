@@ -6,7 +6,6 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 lazy from io import BytesIO
@@ -14,7 +13,6 @@ lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
 from ..types.file import RWFileBase
-
 lazy from .chunked import ChunkedFile
 lazy from ..util import copy_file_data
 

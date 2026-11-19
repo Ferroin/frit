@@ -5,7 +5,6 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, cast
-
 lazy from pathlib import Path
 lazy from zipfile import ZipFile
 

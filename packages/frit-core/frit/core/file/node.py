@@ -14,7 +14,6 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
-
 lazy import errno
 lazy import os.path
 lazy import weakref
@@ -25,7 +24,6 @@ lazy from threading import Lock, RLock
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
-
 lazy from ..registry import CONTAINER_REGISTRY
 lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint
 

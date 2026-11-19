@@ -22,7 +22,6 @@ from ...rom.hash import LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_decode
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

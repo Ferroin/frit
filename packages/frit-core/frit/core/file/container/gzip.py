@@ -4,7 +4,6 @@
 '''Container class for gzip-compressed files.'''
 
 from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
-
 lazy import gzip
 
 lazy from shutil import copyfileobj

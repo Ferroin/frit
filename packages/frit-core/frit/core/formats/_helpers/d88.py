@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
-
 lazy from ...rom.base import ROMFile
 lazy from ...rom.fs._filesystem import _Extent, _Stream
 

@@ -7,12 +7,33 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from frit.core.formats.apple._filesystem import (DOS33File, DOS33Image, ProDOSDirectory, ProDOSFile,
-                                                      ProDOSImage, dos33_catalog_sectors, probe_prodos, reorder)
+lazy from frit.core.formats.apple._filesystem import (
+    DOS33File,
+    DOS33Image,
+    ProDOSDirectory,
+    ProDOSFile,
+    ProDOSImage,
+    dos33_catalog_sectors,
+    probe_prodos,
+    reorder,
+)
 lazy from frit.core.rom.base import ROMFSImage
 
-from .helpers import (BLOCK, DISK_525, SECTOR, TRACK, dos33, dos_name, index_block, prodos,
-                      prodos_entry, prodos_header, put_block, swap_order, write_directory)
+from .helpers import (
+    BLOCK,
+    DISK_525,
+    SECTOR,
+    TRACK,
+    dos33,
+    dos_name,
+    index_block,
+    prodos,
+    prodos_entry,
+    prodos_header,
+    put_block,
+    swap_order,
+    write_directory,
+)
 
 
 def _dos(image: bytes) -> DOS33Image:

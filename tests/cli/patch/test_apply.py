@@ -4,7 +4,6 @@
 '''Regression tests for patch application output safety.'''
 
 from typing import TYPE_CHECKING
-
 lazy from types import SimpleNamespace
 
 import pytest
@@ -12,7 +11,6 @@ import pytest
 lazy from click.testing import CliRunner
 
 from frit.core.file.patch import ApplyFailed, InvalidSource
-
 lazy import frit.cli.patch.apply as apply_module
 
 if TYPE_CHECKING:

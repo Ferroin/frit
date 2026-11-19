@@ -6,13 +6,11 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 import click
 
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.diskcache import DiskCache
 

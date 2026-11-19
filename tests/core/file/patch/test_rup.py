@@ -10,7 +10,6 @@ Synthetic payloads exercise generic binary transformations, not ROM parsing.
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import json
 
 lazy from io import BytesIO

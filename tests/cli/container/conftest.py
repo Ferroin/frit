@@ -4,7 +4,6 @@
 '''File fixtures for container command tests.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 lazy from zipfile import ZipFile

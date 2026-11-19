@@ -6,7 +6,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import os
 
@@ -18,7 +17,6 @@ lazy from tempfile import TemporaryDirectory
 from .._platform import Platform
 from ...rom.base import ROM, ROMMedia, ROMPart
 from ...rom.hash import DeferredHash
-
 lazy from ...file.container import _torrentzip
 lazy from ...file.node import Archive, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole

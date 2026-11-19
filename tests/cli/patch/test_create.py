@@ -4,7 +4,6 @@
 '''Regression tests for patch creation and conversion output safety.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy from io import BytesIO
 
 import pytest

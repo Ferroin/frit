@@ -9,7 +9,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import struct
 lazy import zlib
@@ -19,7 +18,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPDisc, psp
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
 lazy from frit.core.registry import FORMAT_REGISTRY

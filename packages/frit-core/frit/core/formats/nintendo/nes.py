@@ -35,7 +35,6 @@ import re
 from dataclasses import dataclass
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING, Final, cast
-
 lazy import os
 lazy import zlib
 
@@ -46,10 +45,16 @@ from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
-from ...rom.header.data import (HeaderDataMeta, HeaderDataValue, ValidationStatus, parse_bool,
-                                parse_direct, validate_not_unknown, validate_via_header_regex)
+from ...rom.header.data import (
+    HeaderDataMeta,
+    HeaderDataValue,
+    ValidationStatus,
+    parse_bool,
+    parse_direct,
+    validate_not_unknown,
+    validate_via_header_regex,
+)
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-
 lazy from ...types.format import FormatMatch
 lazy from ...util import copy_file_data, file_size
 

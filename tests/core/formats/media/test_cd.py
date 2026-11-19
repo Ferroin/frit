@@ -4,17 +4,40 @@
 '''Tests for CD-based generic optical media formats.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.media import (AUDIO_CD, CDEG, CDEGCCD, CDEGCHD, CDEGCUE, CDEGMDS, CDG, CDGCCD, CDGCHD, CDGCUE, CDGMDS,
-                                     ENHANCED_CD, PHOTO_CD, SUPER_VIDEO_CD, VIDEO_CD, AudioCDCCD, AudioCDCHD, AudioCDCUE, EnhancedCDCHD,
-                                     EnhancedCDCUE, PhotoCDCHD, PhotoCDCUE, SuperVideoCDCHD, SuperVideoCDCUE, VideoCDCHD, VideoCDCUE)
-
+from frit.core.formats.media import (
+    AUDIO_CD,
+    CDEG,
+    CDEGCCD,
+    CDEGCHD,
+    CDEGCUE,
+    CDEGMDS,
+    CDG,
+    CDGCCD,
+    CDGCHD,
+    CDGCUE,
+    CDGMDS,
+    ENHANCED_CD,
+    PHOTO_CD,
+    SUPER_VIDEO_CD,
+    VIDEO_CD,
+    AudioCDCCD,
+    AudioCDCHD,
+    AudioCDCUE,
+    EnhancedCDCHD,
+    EnhancedCDCUE,
+    PhotoCDCHD,
+    PhotoCDCUE,
+    SuperVideoCDCHD,
+    SuperVideoCDCUE,
+    VideoCDCHD,
+    VideoCDCUE,
+)
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.media import cd
 lazy from frit.core.registry import FORMAT_REGISTRY

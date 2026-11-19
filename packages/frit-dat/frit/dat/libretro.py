@@ -4,7 +4,6 @@
 '''Shared libretro database fetching and lookup for frontends.'''
 
 from typing import TYPE_CHECKING
-
 lazy import io
 lazy import zipfile
 
@@ -14,7 +13,6 @@ lazy from urllib.parse import urljoin, urlsplit
 
 from frit.core.types.exceptions import FRITException
 from frit.core.version import VERSION
-
 lazy from frit.core.util import copy_file_data
 
 lazy from .collection import DatabaseCollection

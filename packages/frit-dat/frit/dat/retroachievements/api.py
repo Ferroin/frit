@@ -26,7 +26,6 @@ import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import json
 lazy import time
 

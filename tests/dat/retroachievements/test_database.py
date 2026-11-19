@@ -7,13 +7,11 @@
    whole file, as computed by rcheevos for RC_CONSOLE_MASTER_SYSTEM (11).'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 lazy from shutil import copyfile
 
 from frit.dat.retroachievements.api import Console, Game, GameHash
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.match import MatchKind, MatchSubject
 lazy from frit.dat.retroachievements.database import RetroAchievementsLive, game_entry, game_support

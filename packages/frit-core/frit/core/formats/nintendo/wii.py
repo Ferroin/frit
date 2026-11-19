@@ -9,7 +9,6 @@ import struct
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 
 lazy from collections.abc import Mapping
@@ -24,11 +23,19 @@ from ...rom.flat import FlatROM
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from ...file import open_file
-lazy from ...rom.gcwii import (NFS_FIRST_FILE, NFS_KEY_PATH, CISOFile, DiscImageError, GCZFile,
-                               NFSFile, WBFSFile, decrypt_wii_sectors, standard_disc_size)
+lazy from ...rom.gcwii import (
+    NFS_FIRST_FILE,
+    NFS_KEY_PATH,
+    CISOFile,
+    DiscImageError,
+    GCZFile,
+    NFSFile,
+    WBFSFile,
+    decrypt_wii_sectors,
+    standard_disc_size,
+)
 lazy from ...rom.optical import SiblingFiles
 lazy from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZFile, open_image
 lazy from ...types.exceptions import FRITException

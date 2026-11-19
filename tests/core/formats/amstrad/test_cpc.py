@@ -14,13 +14,11 @@
    numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.amstrad.cpc import CPCDSK, CPCExtendedDSK
-
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
 lazy from frit.core.formats.amstrad._dsk import read_dsk

@@ -4,18 +4,15 @@
 '''Tests for DAT format information commands.'''
 
 from typing import TYPE_CHECKING
-
 lazy import errno
 lazy import gzip
 
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner
 
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy import frit.cli.dat.format as format_module
 
 lazy from frit.cli.core import CLI

@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.patch.ppf'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 lazy import pytest

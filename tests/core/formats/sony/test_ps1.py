@@ -16,7 +16,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -27,10 +26,17 @@ import pytest
 
 from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
-
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sony.ps1 import (PlayStationCCD, PlayStationMDS, RAPlayStationHash, libretro_serial, parse_boot_path,
-                                             parse_executable_header, parse_system_config, serial_from_executable)
+lazy from frit.core.formats.sony.ps1 import (
+    PlayStationCCD,
+    PlayStationMDS,
+    RAPlayStationHash,
+    libretro_serial,
+    parse_boot_path,
+    parse_executable_header,
+    parse_system_config,
+    serial_from_executable,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image

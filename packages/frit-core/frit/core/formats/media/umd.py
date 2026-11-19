@@ -10,7 +10,6 @@ from ..sony.psp import PLATFORM, parse_sfo
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
-
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
 

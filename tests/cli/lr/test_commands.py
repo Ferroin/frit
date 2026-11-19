@@ -5,7 +5,6 @@
 
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
-
 lazy import json
 
 import pytest

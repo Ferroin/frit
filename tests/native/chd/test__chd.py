@@ -8,7 +8,6 @@
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 lazy import struct
 
 lazy from binascii import crc_hqx

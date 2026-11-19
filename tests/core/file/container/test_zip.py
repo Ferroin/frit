@@ -4,7 +4,6 @@
 '''Regression tests for archive-to-archive copying.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy from zipfile import ZipFile
 
 import pytest

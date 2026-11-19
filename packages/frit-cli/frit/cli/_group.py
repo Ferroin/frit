@@ -6,7 +6,6 @@
 import functools
 
 from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar
-
 lazy import importlib
 
 import click

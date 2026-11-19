@@ -8,7 +8,6 @@ import logging
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Final, Self, cast
-
 lazy import os
 
 lazy from bisect import bisect_left
@@ -17,7 +16,6 @@ lazy from pathlib import Path
 from .base import CreatablePatch, GenerateFlag, check_limit, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
-
 lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
 lazy from .util import diff_runs, range_overlap, read_patch_data
 lazy from ...types.format import FormatMatch

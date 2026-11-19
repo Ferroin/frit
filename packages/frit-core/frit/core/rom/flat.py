@@ -10,14 +10,12 @@ import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import os
 
 lazy from pathlib import Path
 
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from ..file.patch import DEFAULT_LIMITS
-
 lazy from .header.exceptions import BadHeader
 lazy from ..file import FileObjectInfo, open_file
 lazy from ..types.format import FormatMatch

@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.'''
 
 from typing import TYPE_CHECKING, Final, cast
-
 lazy import gc
 lazy import gzip
 lazy import os
@@ -18,7 +17,6 @@ import pytest
 from frit.core.file.patch.bps import BPSPatch
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
-
 lazy import frit.core.file as export_module
 
 lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file

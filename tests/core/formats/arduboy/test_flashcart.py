@@ -15,7 +15,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 lazy from io import BytesIO
@@ -24,7 +23,6 @@ import pytest
 
 from frit.core.formats.arduboy import ARDUBOY_FX, ArduboyFXFlashCart, ArduboyFXFlashCartHeader
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:

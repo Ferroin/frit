@@ -8,7 +8,6 @@ import logging
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, Any, Final, Self, cast
-
 lazy import os
 lazy import zlib
 
@@ -17,7 +16,6 @@ lazy from pathlib import Path
 from .base import CreatablePatch, check_limit, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
-
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .util import file_crc32, read_patch_data
 lazy from ...types.format import FormatMatch

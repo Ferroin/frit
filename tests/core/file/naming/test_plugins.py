@@ -6,7 +6,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy import sys
 
 lazy from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +17,6 @@ import frit.core.file.naming as naming
 
 from frit.core.file.naming import NameInfo, NameInfoRegistry
 from frit.core.plugin import FritPlugin, PluginKind, PluginManager
-
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginState, format_plugin
 
 if TYPE_CHECKING:

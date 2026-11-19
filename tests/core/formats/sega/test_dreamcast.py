@@ -17,7 +17,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -28,15 +27,47 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sega.dreamcast import (LibRetroDreamcastSerial, RADreamcastHash, libretro_serial,
-                                              parse_device_information, parse_system_id, retroachievements_hash)
-from tests.core.formats.sega.conftest import (AUDIO_SECTORS, BLOCK, BOOT_DATA, HIGH_DENSITY_LBA, RAW_SECTOR, WARNING_DATA, DreamcastSystemID,
-                                              GDTrack, SaturnSystemID, build_track, directory_records, dreamcast_boot_sector,
-                                              dreamcast_checksum, dreamcast_tracks, raw_sector, saturn_boot_sector, volume_sectors)
-
+from frit.core.formats.sega.dreamcast import (
+    LibRetroDreamcastSerial,
+    RADreamcastHash,
+    libretro_serial,
+    parse_device_information,
+    parse_system_id,
+    retroachievements_hash,
+)
+from tests.core.formats.sega.conftest import (
+    AUDIO_SECTORS,
+    BLOCK,
+    BOOT_DATA,
+    HIGH_DENSITY_LBA,
+    RAW_SECTOR,
+    WARNING_DATA,
+    DreamcastSystemID,
+    GDTrack,
+    SaturnSystemID,
+    build_track,
+    directory_records,
+    dreamcast_boot_sector,
+    dreamcast_checksum,
+    dreamcast_tracks,
+    raw_sector,
+    saturn_boot_sector,
+    volume_sectors,
+)
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sega import (DREAMCAST, MIL_CD, MILCDCHD, MILCDCUE, MILCDISO, SATURN,
-                                         DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
+lazy from frit.core.formats.sega import (
+    DREAMCAST,
+    MIL_CD,
+    MILCDCHD,
+    MILCDCUE,
+    MILCDISO,
+    SATURN,
+    DreamcastCHD,
+    DreamcastCUE,
+    DreamcastDisc,
+    DreamcastGDI,
+    MILCDDisc,
+)
 lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDMDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart

@@ -15,7 +15,6 @@ from frit.dat.registry import DATABASE_REGISTRY
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-
 lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:

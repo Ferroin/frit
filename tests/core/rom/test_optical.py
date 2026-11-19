@@ -14,7 +14,6 @@
 
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 lazy from pathlib import Path
@@ -23,9 +22,19 @@ import pytest
 
 from frit.core.rom.cue import CUETrack, CUETrackType
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
-from frit.core.rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, LBAUserData, LibRetroDescriptorCRC,
-                                   LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix)
-
+from frit.core.rom.optical import (
+    OPTICAL_MEDIA_TYPES,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LBAUserData,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    libretro_disc_suffix,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
 lazy from frit.core.types.format import FormatMatch

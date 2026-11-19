@@ -15,7 +15,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -25,9 +24,18 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from tests.core.formats.threedo.conftest import (AUDIO_SECTORS, BLOCK, DIRECTORY_FLAG, LAUNCHME, RAW_SECTOR,
-                                                 ROOT_BLOCK, Disc, Entry, build_track, user_data)
-
+from tests.core.formats.threedo.conftest import (
+    AUDIO_SECTORS,
+    BLOCK,
+    DIRECTORY_FLAG,
+    LAUNCHME,
+    RAW_SECTOR,
+    ROOT_BLOCK,
+    Disc,
+    Entry,
+    build_track,
+    user_data,
+)
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION

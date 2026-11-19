@@ -7,7 +7,6 @@ import contextlib
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
 lazy import base64
 lazy import hashlib
 lazy import importlib.util
@@ -18,8 +17,6 @@ lazy from collections import OrderedDict
 lazy from pathlib import Path
 lazy from threading import Lock, RLock
 
-lazy from mcp.server.mcpserver.exceptions import ToolError
-
 lazy from frit.config.model import MAX_CAT_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
@@ -28,6 +25,7 @@ lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.exceptions import FRITException
+lazy from mcp.server.mcpserver.exceptions import ToolError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator

@@ -13,12 +13,10 @@
 
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
-
 lazy from binascii import crc_hqx
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
-
 lazy from ._timestamps import udf_timestamp
 
 if TYPE_CHECKING:

@@ -10,7 +10,6 @@
 import json
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import zlib
 
@@ -20,12 +19,23 @@ lazy from shutil import copyfile
 import pytest
 
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.formats import frit_cache
-lazy from frit.dat.formats.frit_cache import (FORMAT, HEADER, INDEX, DATCache, chunk_name, decode_entry, decode_extra,
-                                              decode_metadata, encode_entry, encode_extra, encode_metadata, write_cache)
+lazy from frit.dat.formats.frit_cache import (
+    FORMAT,
+    HEADER,
+    INDEX,
+    DATCache,
+    chunk_name,
+    decode_entry,
+    decode_extra,
+    decode_metadata,
+    encode_entry,
+    encode_extra,
+    encode_metadata,
+    write_cache,
+)
 lazy from frit.dat.match import MatchKind, MatchSubject
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
 

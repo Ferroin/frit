@@ -6,11 +6,9 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy import errno
 
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner

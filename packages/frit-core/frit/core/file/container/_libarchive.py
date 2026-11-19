@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 from frit.native.archive import ArchiveReader, is_archive
 
 from ..node import Archive, _ContainerMeta
-
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data
 

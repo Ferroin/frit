@@ -9,7 +9,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import bz2
 lazy import compression.zstd
 lazy import hashlib

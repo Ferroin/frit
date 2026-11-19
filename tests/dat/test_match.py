@@ -11,14 +11,12 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 from frit.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
-
 lazy from frit.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
 
 if TYPE_CHECKING:

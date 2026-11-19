@@ -10,7 +10,6 @@ from abc import ABC, abstractmethod
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, Union, cast, overload
-
 lazy import json
 
 lazy from dataclasses import asdict, is_dataclass

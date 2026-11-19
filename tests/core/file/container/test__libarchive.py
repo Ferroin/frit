@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.container._libarchive.'''
 
 from typing import TYPE_CHECKING
-
 lazy from zipfile import ZipFile
 
 import pytest

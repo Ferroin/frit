@@ -6,7 +6,6 @@
 import logging
 
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
-
 lazy import os
 lazy import sys
 
@@ -16,9 +15,16 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.plugin import FritPlugin, PluginManager
-from frit.core.types.format import (AutodetectionRegistry, CompoundFormat, FormatBase, FormatConflict,
-                                    FormatMatch, InvalidFormat, LiteAutodetectionRegistry, _FormatMeta)
-
+from frit.core.types.format import (
+    AutodetectionRegistry,
+    CompoundFormat,
+    FormatBase,
+    FormatConflict,
+    FormatMatch,
+    InvalidFormat,
+    LiteAutodetectionRegistry,
+    _FormatMeta,
+)
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY

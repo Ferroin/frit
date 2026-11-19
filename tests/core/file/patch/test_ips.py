@@ -4,7 +4,6 @@
 '''Tests for frit.core.file.patch.ips'''
 
 from typing import TYPE_CHECKING, Final, cast
-
 lazy from io import BytesIO
 
 import pytest
@@ -12,7 +11,6 @@ import pytest
 from frit.core.file.patch.base import PatchLimits
 from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from frit.core.file.patch.ips import IPSPatch, IPSRecord, IPSRLERecord, _avoid_eof_marker, _select_variant
-
 lazy import frit.core.file.patch.ips as ips_module
 
 lazy from frit.core.file import open_file

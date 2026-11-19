@@ -34,7 +34,6 @@ import re
 
 from enum import StrEnum
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 from .._platform import Platform
@@ -43,7 +42,6 @@ from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
-
 lazy from ...rom.fs.nitro import NitroROMImage
 lazy from ...rom.header.fields import FieldType, HeaderFieldMeta
 lazy from ...types.format import FormatMatch

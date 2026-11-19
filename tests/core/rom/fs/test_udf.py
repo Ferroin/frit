@@ -12,7 +12,6 @@
 '''
 
 from typing import TYPE_CHECKING, Final
-
 lazy from binascii import crc_hqx
 lazy from io import BytesIO
 

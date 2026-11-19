@@ -17,13 +17,11 @@
    tested against the implementation.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.nec._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, N88File, N88Image, N88Layout
-
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.nec.pc88 import PC88D88
 lazy from frit.core.rom.base import ROMFile

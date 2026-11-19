@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from frit.dat.base import FileDatabase
 from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, normalize_hashes
-
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:

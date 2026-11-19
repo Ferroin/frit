@@ -40,7 +40,6 @@ import struct
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol, Self
-
 lazy import os
 lazy import zlib
 

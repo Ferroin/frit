@@ -4,7 +4,6 @@
 '''Tests for frit.core.rom.flat.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 lazy from io import BytesIO
@@ -16,7 +15,6 @@ import pytest
 from frit.core.formats.nintendo.gameboy import GameBoyColor
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.atari.a2600 import Atari2600

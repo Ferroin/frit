@@ -14,7 +14,6 @@ lazy from frit.core.file.container import REGISTRY
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS
 from .._group import Group
-
 lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:

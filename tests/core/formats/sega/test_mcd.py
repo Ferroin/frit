@@ -15,7 +15,6 @@
 '''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import shutil
 lazy import zlib
@@ -24,11 +23,18 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sega.mcd import (LibRetroMegaCDSerial, RAMegaCDHash, libretro_serial, parse_disc_id,
-                                        parse_regions, parse_system_id, retroachievements_hash, split_product_code)
+from frit.core.formats.sega.mcd import (
+    LibRetroMegaCDSerial,
+    RAMegaCDHash,
+    libretro_serial,
+    parse_disc_id,
+    parse_regions,
+    parse_system_id,
+    retroachievements_hash,
+    split_product_code,
+)
 from frit.core.formats.sega.md import MDRegion
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, BootSector, boot_sector, build_track, raw_sector
-
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
 lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS

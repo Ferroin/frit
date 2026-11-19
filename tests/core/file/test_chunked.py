@@ -4,7 +4,6 @@
 '''Tests for compressed random-access storage using standard binary stream semantics.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import os
 
 lazy from io import BytesIO

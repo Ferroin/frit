@@ -68,7 +68,6 @@
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-
 lazy import bz2
 lazy import lzma
 lazy import warnings
@@ -76,7 +75,6 @@ lazy import zlib
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
-
 lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 
 if TYPE_CHECKING:

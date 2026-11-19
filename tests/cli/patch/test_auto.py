@@ -4,7 +4,6 @@
 '''Regression tests for automatic patch output safety.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 lazy from click.testing import CliRunner

@@ -45,7 +45,6 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
-
 lazy import struct
 lazy import sys
 
@@ -53,7 +52,6 @@ lazy from io import BytesIO
 
 from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
 from ..cue import CUESheet, CUETrackType
-
 lazy from ._native import extract_frames
 lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 

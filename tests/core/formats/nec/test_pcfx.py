@@ -4,7 +4,6 @@
 '''Tests for PCFX disc identification in CUE and CHD images.'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import struct
 

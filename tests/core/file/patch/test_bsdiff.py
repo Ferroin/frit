@@ -11,7 +11,6 @@ These generic binary patches do not parse ROM formats.
 import bz2
 
 from typing import TYPE_CHECKING, cast
-
 lazy import json
 
 lazy from io import BytesIO

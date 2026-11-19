@@ -13,7 +13,6 @@
 
 from dataclasses import MISSING, dataclass, fields
 from typing import TYPE_CHECKING
-
 lazy from collections.abc import Sized
 
 from .info import InfoDict, ObjectInfo

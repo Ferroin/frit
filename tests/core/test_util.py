@@ -5,7 +5,6 @@
 
 from io import BytesIO, UnsupportedOperation
 from typing import TYPE_CHECKING, Self, cast
-
 lazy import gc
 lazy import os
 lazy import weakref
@@ -17,8 +16,21 @@ import pytest
 
 lazy import frit.core.util as export_module
 
-lazy from frit.core.util import (bytes_to_iec, copy_file_data, file_size, get_sig, has_extension, is_1_adic, is_2_adic,
-                                 is_3_adic, is_n_adic, is_power_of_two, path_fingerprint, read_exact, write_all)
+lazy from frit.core.util import (
+    bytes_to_iec,
+    copy_file_data,
+    file_size,
+    get_sig,
+    has_extension,
+    is_1_adic,
+    is_2_adic,
+    is_3_adic,
+    is_n_adic,
+    is_power_of_two,
+    path_fingerprint,
+    read_exact,
+    write_all,
+)
 
 lazy from ..helpers import ShortStream
 

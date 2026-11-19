@@ -5,11 +5,9 @@
 
 from dataclasses import dataclass, field as dataclass_field
 from typing import TYPE_CHECKING, Self, TypeVar, cast
-
 lazy from annotationlib import Format
 
 from ...types.info import InfoDict, InfoProp, ObjectInfo
-
 lazy from ...util import get_sig, is_1_adic, is_2_adic, is_3_adic
 
 if TYPE_CHECKING:

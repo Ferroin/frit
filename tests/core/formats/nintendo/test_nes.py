@@ -4,7 +4,6 @@
 '''Tests for frit.core.formats.nintendo.nes'''
 
 from typing import TYPE_CHECKING
-
 lazy import zlib
 
 lazy from io import BytesIO
@@ -12,9 +11,21 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.formats.nintendo import nes
-from frit.core.formats.nintendo.nes import (_PRG_UNIT, NES, NES2, TNES, UNIF, NESPPUTiming, NESRaw, TNESHeader,
-                                            TNESMirroring, UNIFControllers, UNIFMirroring, UNIFTVStandard, iNES)
-
+from frit.core.formats.nintendo.nes import (
+    _PRG_UNIT,
+    NES,
+    NES2,
+    TNES,
+    UNIF,
+    NESPPUTiming,
+    NESRaw,
+    TNESHeader,
+    TNESMirroring,
+    UNIFControllers,
+    UNIFMirroring,
+    UNIFTVStandard,
+    iNES,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.header.exceptions import BadHeader

@@ -19,7 +19,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 from .._platform import Platform

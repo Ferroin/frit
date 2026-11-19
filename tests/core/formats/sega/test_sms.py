@@ -5,7 +5,6 @@
 
 from itertools import combinations
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
@@ -13,7 +12,6 @@ import pytest
 from frit.core.formats.sega import sms
 from frit.core.types.format import FormatMatch
 from tests.core.formats.sega import z80
-
 lazy from frit.core.formats.sega.sms import SMS, GameGear, SMSLegacy, SMSModern
 lazy from frit.core.registry import FORMAT_REGISTRY
 

@@ -10,7 +10,6 @@ and persistent LZMA secondary streams. Fixtures were produced by xdelta3 3.2.2.
 
 from hashlib import shake_256
 from typing import TYPE_CHECKING, cast
-
 lazy import json
 lazy import zlib
 
@@ -19,7 +18,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.file.patch.base import PatchLimits
-
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from frit.core.file.patch.vcdiff import VCDIFFPatch

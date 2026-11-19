@@ -9,7 +9,6 @@ platform-specific user configuration directory for frit. When several exist, the
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import json
 lazy import tomllib
 

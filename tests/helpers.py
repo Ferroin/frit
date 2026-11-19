@@ -5,7 +5,6 @@
 
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
-
 lazy from zipfile import ZipFile
 
 if TYPE_CHECKING:

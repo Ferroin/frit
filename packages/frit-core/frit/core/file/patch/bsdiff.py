@@ -8,13 +8,11 @@ BSDIFF40 has no source size or checksum; verify() cannot confirm contents.
 '''
 
 from typing import TYPE_CHECKING, Final
-
 lazy import bz2
 
 lazy from pathlib import Path
 
 from .base import Patch, Reader, check_limit, read_at
-
 lazy from .exceptions import InvalidPatch
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact, write_all

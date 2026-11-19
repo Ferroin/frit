@@ -6,7 +6,6 @@
 import json
 
 from typing import TYPE_CHECKING
-
 lazy import os
 lazy import zipfile
 

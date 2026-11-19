@@ -15,7 +15,6 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-
 lazy from ._cas import CASImage
 lazy from ...rom.fs.fat import FATImage
 

@@ -6,7 +6,6 @@
 import logging
 
 from pathlib import Path
-
 lazy from typing import Final, cast
 
 import click
@@ -15,7 +14,6 @@ lazy from frit.core.file.patch import ApplyFailed, InvalidSource
 lazy from frit.core.types.file import ROBinaryFile, RWBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-
 lazy from ..util import ExitStatus, log_message, new_output
 
 _LOGGER: Final = logging.getLogger(__name__)

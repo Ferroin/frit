@@ -9,7 +9,6 @@ from annotationlib import Format
 from threading import Lock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 from weakref import WeakKeyDictionary
-
 lazy import errno
 lazy import inspect
 lazy import os

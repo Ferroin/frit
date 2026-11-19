@@ -9,9 +9,17 @@ from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, open
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical import (OPTICAL_MEDIA_TYPES, LibRetroDescriptorCRC, LibRetroSerial,
-                            OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso, load_mds)
-
+from ...rom.optical import (
+    OPTICAL_MEDIA_TYPES,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    _OpticalROMMeta,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_mds,
+)
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage

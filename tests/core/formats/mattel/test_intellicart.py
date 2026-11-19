@@ -16,13 +16,11 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.formats.mattel import CuttleCart3, CuttleCart3Header, Intellicart, IntellicartHeader, Intellivision
 lazy from frit.core.registry import FORMAT_REGISTRY
 

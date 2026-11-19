@@ -8,13 +8,11 @@ import logging
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, Self
-
 lazy from bisect import bisect_left
 lazy from pathlib import Path
 
 from .base import Patch, Payload, Reader, check_limit, read_at
 from ...types.info import InfoDict, ObjectInfo
-
 lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from .util import range_overlap
 lazy from ...types.format import FormatMatch

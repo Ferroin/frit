@@ -15,7 +15,6 @@ import struct
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 
 lazy from pathlib import Path
@@ -24,7 +23,6 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-
 lazy from ...file import open_file
 lazy from ...rom.gcwii import CISOFile, GCZFile, standard_disc_size
 lazy from ...rom.rvz import RVZDiscType, open_image

@@ -16,7 +16,6 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
 lazy import struct
 lazy import zlib
 

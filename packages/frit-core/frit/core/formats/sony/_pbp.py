@@ -6,13 +6,11 @@
 import struct
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import zlib
 
 from ...rom.base import ROM, ROMFile, ROMPart
 from ...rom.hash import DeferredHash
-
 lazy from ...rom.optical import libretro_disc_suffix
 
 if TYPE_CHECKING:

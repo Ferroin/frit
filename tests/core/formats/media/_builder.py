@@ -4,7 +4,6 @@
 '''Synthetic disc image builders for generic optical media format tests.'''
 
 from typing import TYPE_CHECKING
-
 lazy import struct
 
 lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate

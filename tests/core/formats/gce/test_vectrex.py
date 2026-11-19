@@ -7,11 +7,9 @@
 '''
 
 from typing import TYPE_CHECKING, Any, cast
-
 lazy from io import BytesIO
 
 import pytest
-
 lazy import yaml
 
 lazy from frit.core.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title

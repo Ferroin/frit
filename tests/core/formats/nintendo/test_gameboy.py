@@ -4,13 +4,11 @@
 '''Tests for frit.core.formats.nintendo.gameboy'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.nintendo import gameboy as gb
-
 lazy import frit.core.formats.nintendo.gameboy as format_module
 
 lazy from frit.core.file import file_source, open_file

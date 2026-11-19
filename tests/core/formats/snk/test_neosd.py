@@ -19,7 +19,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 lazy import struct
 
@@ -28,7 +27,6 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.formats.snk import NeoGeoAESNeoSD, NeoSDHeader
 lazy from frit.core.formats.snk.neosd import NeoSDRAHash
 lazy from frit.core.registry import FORMAT_REGISTRY

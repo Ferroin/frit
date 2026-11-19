@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
-
 lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType

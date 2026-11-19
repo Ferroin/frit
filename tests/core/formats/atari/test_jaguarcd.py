@@ -4,7 +4,6 @@
 '''Tests for frit.core.formats.atari.jaguarcd.'''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 lazy from dataclasses import replace

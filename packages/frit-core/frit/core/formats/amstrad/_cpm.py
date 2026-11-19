@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
-
 lazy from ...rom.fs._timestamps import cpm_timestamp
 
 if TYPE_CHECKING:

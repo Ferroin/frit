@@ -4,7 +4,6 @@
 '''Integration tests for RetroAchievements commands.'''
 
 from typing import TYPE_CHECKING
-
 lazy import importlib
 lazy import json
 

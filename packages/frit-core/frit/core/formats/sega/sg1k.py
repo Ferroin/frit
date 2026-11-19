@@ -9,7 +9,6 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-
 lazy from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 
 if TYPE_CHECKING:

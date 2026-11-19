@@ -11,7 +11,6 @@ import re
 
 from functools import cached_property
 from typing import TYPE_CHECKING, overload
-
 lazy from bisect import bisect_right
 lazy from dataclasses import replace
 lazy from itertools import accumulate
@@ -20,7 +19,6 @@ from frit.dat.base import FileDatabase
 from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 from frit.dat.retroachievements.database import HASH, RetroAchievementsDatabase, game_entry
 from frit.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, SnapshotEntry, SnapshotIndex, decode_chunk
-
 lazy from frit.core.file import open_file
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata
 

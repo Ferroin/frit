@@ -6,7 +6,6 @@
    GDI sheets have no formal specification. The offset field, which MAME ignores, is tested as implemented here.'''
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest

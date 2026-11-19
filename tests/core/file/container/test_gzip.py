@@ -4,7 +4,6 @@
 '''Regression tests for GZip construction, creation, and extraction.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 lazy from io import BytesIO

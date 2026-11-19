@@ -10,13 +10,11 @@ from typing import TYPE_CHECKING
 import click
 
 from frit.core.registry import FORMAT_REGISTRY
-
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import FormatMatch
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
-
 lazy from ..patch.util import get_patch
 
 _LOGGER: Final = logging.getLogger(__name__)

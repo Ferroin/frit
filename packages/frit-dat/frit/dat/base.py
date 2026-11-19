@@ -8,13 +8,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, overload
-
 lazy from collections import defaultdict
 lazy from pathlib import Path, PurePosixPath
 
 from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from frit.core.types.info import ObjectInfo
-
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, get_node
 lazy from frit.core.types.exceptions import FRITException

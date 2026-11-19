@@ -5,8 +5,20 @@
 
 from typing import TYPE_CHECKING
 
-from .dreamcast import (DREAMCAST, MIL_CD, MILCDCCD, MILCDCHD, MILCDCUE, MILCDISO, MILCDMDS,
-                        DreamcastCHD, DreamcastCUE, DreamcastDisc, DreamcastGDI, MILCDDisc)
+from .dreamcast import (
+    DREAMCAST,
+    MIL_CD,
+    MILCDCCD,
+    MILCDCHD,
+    MILCDCUE,
+    MILCDISO,
+    MILCDMDS,
+    DreamcastCHD,
+    DreamcastCUE,
+    DreamcastDisc,
+    DreamcastGDI,
+    MILCDDisc,
+)
 from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
 from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS

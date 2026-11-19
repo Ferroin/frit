@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
-
 lazy from .formats.nintendo.wii import WiiWAD, _EncryptedWiiDisc
 lazy from .registry import FORMAT_REGISTRY
 

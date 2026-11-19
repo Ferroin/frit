@@ -11,13 +11,11 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path, PurePath
 
 from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
-
 lazy from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node

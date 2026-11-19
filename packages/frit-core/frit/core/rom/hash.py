@@ -6,7 +6,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, overload
-
 lazy import hashlib
 lazy import zlib
 

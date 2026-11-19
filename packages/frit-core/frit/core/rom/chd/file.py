@@ -29,14 +29,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar, overload
-
 lazy import zlib
 
 lazy from binascii import crc_hqx
 
 from ...types.cache import Cache
 from ...types.file import ROFileBase
-
 lazy from ._bitstream import BitReader, HuffmanDecoder
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec

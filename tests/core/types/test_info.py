@@ -6,13 +6,11 @@
 from dataclasses import dataclass
 from enum import Enum, IntEnum, IntFlag
 from pathlib import Path
-
 lazy import json
 
 lazy from typing import Self, cast
 
 import pytest
-
 lazy import yaml
 
 from frit.core.struct import CompoundField, CompoundFieldType, Data, Field, FieldType, Structure

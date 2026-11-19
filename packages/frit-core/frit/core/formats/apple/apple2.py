@@ -13,7 +13,6 @@ import re
 
 from abc import abstractmethod
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 lazy from io import BytesIO
@@ -26,7 +25,6 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-
 lazy from ._gcr import bits_to_nibbles, decode_disk
 
 if TYPE_CHECKING:

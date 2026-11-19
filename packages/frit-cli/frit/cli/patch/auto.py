@@ -17,7 +17,6 @@ lazy from frit.core.util import copy_file_data
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-
 lazy from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message, new_output
 
 if TYPE_CHECKING:

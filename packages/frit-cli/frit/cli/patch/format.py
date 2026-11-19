@@ -14,7 +14,6 @@ lazy from frit.core.file.patch import REGISTRY
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from .._group import Group
-
 lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
 
 if TYPE_CHECKING:

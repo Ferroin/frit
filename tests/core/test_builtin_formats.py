@@ -10,7 +10,6 @@ regenerated when built-in formats are intentionally added, removed, or reordered
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 lazy import importlib
 lazy import importlib.util
 lazy import json

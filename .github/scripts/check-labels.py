@@ -176,13 +176,13 @@ def validate_labels_config(labels_config: Any) -> bool:
 
     for idx, item in enumerate(labels_config):
         if item.name in seen_labels:
-            print(f'!!! Duplicate label name at index {idx} in labels config.')  # noqa: DB100
+            print(f'!!! Duplicate label name at index {idx} in labels config.')  # noqa: T201
             ret = False
 
         seen_labels.add(item.name)
 
     if ret:
-        print('>>> Labels config has valid syntax.')  # noqa: DB100
+        print('>>> Labels config has valid syntax.')  # noqa: T201
 
     return ret
 
@@ -190,14 +190,14 @@ def validate_labels_config(labels_config: Any) -> bool:
 def validate_labeler_config(labeler_config: Any) -> bool:
     '''Validate the labeler config file.'''
     if not isinstance(labeler_config, dict):
-        print('!!! Top level of labeler configuration is not a mapping.')  # noqa: DB100
+        print('!!! Top level of labeler configuration is not a mapping.')  # noqa: T201
 
     ret = True
 
     labeler_config = LABELER_MAP_ADAPTER.validate_python(labeler_config)
 
     if ret:
-        print('>>> Labeler config has valid syntax.')  # noqa: DB100
+        print('>>> Labeler config has valid syntax.')  # noqa: T201
 
     return ret
 
@@ -208,11 +208,11 @@ def check_labeler_labels(labels: Collection[str], labeler_config: Mapping[str, A
                               if x not in labels}
 
     if missing_labeler_labels:
-        print('!!! Missing labels found in labeler config:' +  # noqa: DB100
+        print('!!! Missing labels found in labeler config:' +  # noqa: T201
               f'{str(missing_labeler_labels)}')
         return False
 
-    print('>>> All labels in labeler config are defined in labels config.')  # noqa: DB100
+    print('>>> All labels in labeler config are defined in labels config.')  # noqa: T201
     return True
 
 
@@ -242,11 +242,11 @@ def check_labeler_globs(labeler_config: Mapping[str, Any]) -> bool:
             pattern = glob.removeprefix('!')
 
             if pattern not in OPTIONAL_GLOBS and next(SRC_DIR.glob(pattern), None) is None:
-                print(f'!!! Glob for {label} in labeler config matches nothing: {glob}')  # noqa: DB100
+                print(f'!!! Glob for {label} in labeler config matches nothing: {glob}')  # noqa: T201
                 ret = False
 
     if ret:
-        print('>>> All globs in labeler config match something in the repository.')  # noqa: DB100
+        print('>>> All globs in labeler config match something in the repository.')  # noqa: T201
 
     return ret
 
@@ -260,12 +260,12 @@ def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[
             missing_labels = {x for x in entry['labels'] if x not in labels}
 
             if missing_labels:
-                print('!!! Missing labels found in dependabot config entry { idx }:' +  # noqa: DB100
+                print('!!! Missing labels found in dependabot config entry { idx }:' +  # noqa: T201
                       f'{str(missing_labels)}')
                 ret = False
 
     if ret:
-        print('>>> All labels in dependabot config are defined in labels config.')  # noqa: DB100
+        print('>>> All labels in dependabot config are defined in labels config.')  # noqa: T201
 
     return ret
 
@@ -273,19 +273,19 @@ def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[
 try:
     LABELS_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'labels.yml')
 except (YAMLError, IOError, OSError):
-    print('!!! Failed to load labels configuration file.')  # noqa: DB100
+    print('!!! Failed to load labels configuration file.')  # noqa: T201
     sys.exit(1)
 
 try:
     LABELER_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'labeler.yml')
 except (YAMLError, IOError, OSError):
-    print('!!! Failed to load labeler configuration file.')  # noqa: DB100
+    print('!!! Failed to load labeler configuration file.')  # noqa: T201
     sys.exit(1)
 
 try:
     DEPENDABOT_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'dependabot.yml')
 except (YAMLError, IOError, OSError):
-    print('!!! Failed to load labeler configuration file.')  # noqa: DB100
+    print('!!! Failed to load labeler configuration file.')  # noqa: T201
     sys.exit(1)
 
 if not all((

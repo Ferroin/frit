@@ -6,8 +6,15 @@
 
 import pytest
 
-lazy from frit.core.rom.fs._timestamps import (cpm_timestamp, fat_timestamps, iso_long_timestamp,
-                                               iso_short_timestamp, iso_timestamp, prodos_timestamps, udf_timestamp)
+lazy from frit.core.rom.fs._timestamps import (
+    cpm_timestamp,
+    fat_timestamps,
+    iso_long_timestamp,
+    iso_short_timestamp,
+    iso_timestamp,
+    prodos_timestamps,
+    udf_timestamp,
+)
 
 
 @pytest.mark.parametrize('fine, expected', ((0, '2024-02-29T12:34:56'), (199, '2024-02-29T12:34:57.990000'), (200, None)))

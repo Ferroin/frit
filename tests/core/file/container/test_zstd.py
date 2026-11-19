@@ -7,7 +7,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy from compression import zstd
 lazy from io import BytesIO
 

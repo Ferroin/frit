@@ -12,8 +12,17 @@ from typing import TYPE_CHECKING
 
 from .cd import CHDCD
 from .dvd import CHDDVD
-from .file import (METADATA_AV, METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2,
-                   METADATA_DVD, METADATA_GD_LEGACY, METADATA_GD_TRACK, METADATA_HARD_DISK, CHDFile)
+from .file import (
+    METADATA_AV,
+    METADATA_CD_LEGACY,
+    METADATA_CD_TRACK_V1,
+    METADATA_CD_TRACK_V2,
+    METADATA_DVD,
+    METADATA_GD_LEGACY,
+    METADATA_GD_TRACK,
+    METADATA_HARD_DISK,
+    CHDFile,
+)
 
 if TYPE_CHECKING:
     from typing import Final

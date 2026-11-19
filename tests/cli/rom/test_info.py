@@ -4,11 +4,9 @@
 '''Tests for ROM information commands.'''
 
 from typing import TYPE_CHECKING
-
 lazy from types import SimpleNamespace
 
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner

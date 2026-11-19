@@ -4,7 +4,6 @@
 '''Tests for RetroAchievements MCP tools.'''
 
 from typing import TYPE_CHECKING
-
 lazy import base64
 lazy import importlib
 

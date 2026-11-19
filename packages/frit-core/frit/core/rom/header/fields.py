@@ -5,12 +5,10 @@
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-
 lazy from typing import Final, Self, cast
 
 from ...struct import CompoundData, CompoundField, CompoundFieldType, Data, Field, FieldType
 from ...types.info import InfoDict, ObjectInfo
-
 lazy from ...types.frozen import deepfreeze
 
 type HeaderFieldValue = int | float | bytes | CompoundData

@@ -9,7 +9,6 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import struct
 
 lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate

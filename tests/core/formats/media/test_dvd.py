@@ -4,7 +4,6 @@
 '''Tests for DVD Video disc image formats.'''
 
 from typing import TYPE_CHECKING
-
 lazy import zlib
 
 lazy from zipfile import ZipFile
@@ -12,7 +11,6 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS
-
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical import OpticalMedia

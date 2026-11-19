@@ -10,7 +10,6 @@ from collections.abc import Collection, Container, Hashable, Iterator, Mapping, 
 from dataclasses import dataclass, field as dc_field
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
 lazy import types
 
 lazy from pathlib import Path
@@ -19,7 +18,6 @@ lazy from types import TracebackType
 from .convert import ROMConverter
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
-
 lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source

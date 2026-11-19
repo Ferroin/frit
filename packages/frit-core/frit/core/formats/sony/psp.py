@@ -12,7 +12,6 @@ import re
 import struct
 
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 lazy import zlib
 
@@ -23,9 +22,18 @@ from ._pbp import LibRetroPBP, RAPSPPBPHash
 from .._platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.hash import DeferredHash
-from ...rom.optical import (OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource,
-                            LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_chd, load_iso)
-
+from ...rom.optical import (
+    OPTICAL_MEDIA_TYPES,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_chd,
+    load_iso,
+)
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, raw_part, read_at, sections

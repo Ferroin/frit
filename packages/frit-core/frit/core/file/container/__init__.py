@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
-
 lazy from . import bzip2, gzip, rar, seven_zip, xz, zip, zstd
 lazy from ...registry import CONTAINER_REGISTRY as REGISTRY
 

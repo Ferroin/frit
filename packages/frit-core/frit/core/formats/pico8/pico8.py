@@ -20,7 +20,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy import os
 lazy import zlib
 

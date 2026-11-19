@@ -4,14 +4,12 @@
 '''ROM format classes for Atari Jaguar CD disc images.'''
 
 from typing import TYPE_CHECKING
-
 lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMPart
 from ...rom.hash import RANotSupported
 from ...rom.optical import DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds
-
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.chd.cd import CHDCD
 lazy from ...rom.chd.content import open_chd

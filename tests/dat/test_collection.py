@@ -4,7 +4,6 @@
 '''Tests for frit.dat.collection, using the test database format from conftest.py.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import gzip
 lazy import json
 
@@ -13,7 +12,6 @@ lazy from zipfile import ZipFile
 lazy import pytest
 
 from frit.dat import collection
-
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.collection import DatabaseCollection, ScanError, populate_cache
 lazy from frit.dat.diskcache import INDEX_FILE, DiskCache

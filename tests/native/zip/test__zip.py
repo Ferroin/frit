@@ -12,7 +12,6 @@
 import random
 
 from typing import TYPE_CHECKING, cast
-
 lazy import zlib
 
 lazy from compression import zstd

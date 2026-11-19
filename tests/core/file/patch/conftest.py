@@ -4,7 +4,6 @@
 '''Test configuration for frit.core.file.patch tests.'''
 
 from typing import TYPE_CHECKING
-
 lazy import gzip
 
 import pytest

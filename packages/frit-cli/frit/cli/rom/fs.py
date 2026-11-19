@@ -6,7 +6,6 @@
 import logging
 
 from typing import TYPE_CHECKING
-
 lazy import os
 
 lazy from pathlib import Path
@@ -18,7 +17,6 @@ lazy from frit.core.rom.fs.access import follow_link, list_entries, resolve_entr
 lazy from frit.core.types.exceptions import FRITException
 
 from .._group import Group
-
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE

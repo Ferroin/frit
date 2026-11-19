@@ -6,7 +6,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-
 lazy import py7zr
 
 lazy import frit.core.file.container.seven_zip as seven_zip

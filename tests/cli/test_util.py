@@ -4,7 +4,6 @@
 '''Tests for CLI utility import behavior.'''
 
 from typing import TYPE_CHECKING
-
 lazy import errno
 lazy import json
 lazy import logging
@@ -16,15 +15,21 @@ lazy from pathlib import Path
 
 import click
 import pytest
-
 lazy import yaml
 
 lazy from click.testing import CliRunner
 
-from frit.cli.util import (OUTPUT_FORMAT_KEY, OutputFormat, autopatch_option, emit_output,
-                           exclude_formats_option, get_output_format, log_message, new_output)
+from frit.cli.util import (
+    OUTPUT_FORMAT_KEY,
+    OutputFormat,
+    autopatch_option,
+    emit_output,
+    exclude_formats_option,
+    get_output_format,
+    log_message,
+    new_output,
+)
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
-
 lazy import frit.cli.util
 
 lazy from frit.config import Config

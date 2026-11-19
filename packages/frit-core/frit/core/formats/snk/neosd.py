@@ -6,7 +6,6 @@
 import re
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 from .._platform import Platform
@@ -16,7 +15,6 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

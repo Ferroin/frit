@@ -26,7 +26,6 @@ import struct
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-
 lazy import hashlib
 
 lazy from pathlib import Path
@@ -35,9 +34,20 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash, RANotSupported
-from ...rom.optical import (CDUserData, ConcatenatedROMPart, DiscSource, LibRetroDescriptorCRC, LibRetroSerial,
-                            OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_chd, load_cue, load_mds)
-
+from ...rom.optical import (
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_ccd,
+    load_chd,
+    load_cue,
+    load_mds,
+)
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat

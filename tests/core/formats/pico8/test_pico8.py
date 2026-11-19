@@ -30,14 +30,12 @@
 import zlib
 
 from typing import TYPE_CHECKING
-
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.pico8 import PICO8, PICO8PNG, PICO8ROM, PICO8PNGHeader, PICO8Text, PICO8TextHeader
 from frit.core.types.format import FormatMatch
-
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:

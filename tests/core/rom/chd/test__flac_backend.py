@@ -9,13 +9,11 @@
 '''
 
 from typing import TYPE_CHECKING
-
 lazy import hashlib
 
 import pytest
 
 from frit.core.rom.chd._flac_backend import BACKENDS, select
-
 lazy import frit.core.rom.chd._flac_backend as backend_module
 lazy import frit.core.rom.chd._flac_libflac as libflac_module
 lazy import frit.core.rom.chd.codec as codec_module

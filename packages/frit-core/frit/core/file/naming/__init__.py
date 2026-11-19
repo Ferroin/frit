@@ -17,7 +17,6 @@ from typing import Final
 
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
-
 lazy from . import nointro, redump, tosec
 lazy from ._base import _REGISTRY as REGISTRY, NameInfo, NameInfoRegistry, NameInfoValue
 

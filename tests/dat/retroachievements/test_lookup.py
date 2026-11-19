@@ -4,7 +4,6 @@
 '''Tests for shared RetroAchievements source selection and lookup.'''
 
 from typing import TYPE_CHECKING
-
 lazy import importlib
 
 import pytest

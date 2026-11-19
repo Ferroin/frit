@@ -14,7 +14,6 @@
 
 from importlib import import_module, reload
 from typing import TYPE_CHECKING, Protocol, cast
-
 lazy import hashlib
 lazy import sys
 lazy import zlib
@@ -26,7 +25,6 @@ import pytest
 from frit.dat import formats
 from frit.dat.formats import libretro_rdb
 from frit.dat.registry import DATABASE_REGISTRY
-
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.dat.formats.libretro_rdb import LibretroRDB

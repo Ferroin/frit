@@ -13,7 +13,6 @@ import io
 import struct
 
 from typing import TYPE_CHECKING
-
 lazy import sys
 lazy import zlib
 
@@ -22,9 +21,20 @@ lazy from hashlib import shake_256
 import pytest
 
 from tests.dolphin_images import WBFS_SECTOR, WBFS_TABLE_SIZE, aes_cbc_encrypt, build_ciso, build_gcz, build_wbfs, nfs_block, nfs_header
-
-lazy from frit.core.rom.gcwii import (GAMECUBE_DISC_SIZE, WII_DL_DISC_SIZE, WII_SL_DISC_SIZE, BlockStream, CISOFile, DiscImageError,
-                                      GCZFile, NFSFile, WBFSFile, decrypt_nfs_blocks, decrypt_wii_sectors, standard_disc_size)
+lazy from frit.core.rom.gcwii import (
+    GAMECUBE_DISC_SIZE,
+    WII_DL_DISC_SIZE,
+    WII_SL_DISC_SIZE,
+    BlockStream,
+    CISOFile,
+    DiscImageError,
+    GCZFile,
+    NFSFile,
+    WBFSFile,
+    decrypt_nfs_blocks,
+    decrypt_wii_sectors,
+    standard_disc_size,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

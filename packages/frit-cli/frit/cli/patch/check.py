@@ -6,7 +6,6 @@
 import logging
 
 from pathlib import Path
-
 lazy from typing import Final, cast
 
 import click
@@ -14,7 +13,6 @@ import click
 lazy from frit.core.types.file import ROBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-
 lazy from ..util import ExitStatus, log_message
 
 _LOGGER: Final = logging.getLogger(__name__)

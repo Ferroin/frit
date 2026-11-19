@@ -4,11 +4,9 @@
 '''Tests for MCP filesystem inspection using submitted synthetic FAT volumes.'''
 
 from typing import TYPE_CHECKING, cast
-
 lazy import base64
 
 import pytest
-
 lazy import anyio
 
 lazy from mcp.server.mcpserver.exceptions import ToolError

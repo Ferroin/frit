@@ -11,13 +11,11 @@ Entry names are metadata and MUST NOT be interpreted as filesystem paths.
 
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
-
 lazy from hashlib import md5
 lazy from io import BytesIO
 lazy from pathlib import Path
 
 from .base import DEFAULT_LIMITS, Patch, PatchLimits, Payload, Reader, _Snapshot, check_limit, read_at
-
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .rup_rom import ROMImage, normalize
 lazy from ..tempfile import SpooledCompressedTempFile

@@ -10,13 +10,11 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
-
 lazy import os
 
 from .data import HeaderData, HeaderDataMeta
 from ...types.info import InfoDict, ObjectInfo
 from ...types.meta import MetaBase, _BaseMetaInfo
-
 lazy from .exceptions import BadHeader
 lazy from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
 lazy from ...struct import Structure

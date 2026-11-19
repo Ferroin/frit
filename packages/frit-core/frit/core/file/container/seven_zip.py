@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, Final, Self, cast
 lazy import py7zr
 
 from ..node import Archive
-
 lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:

@@ -11,7 +11,6 @@ import re
 
 from io import BytesIO
 from typing import TYPE_CHECKING, ClassVar, Self, cast
-
 lazy import hashlib
 lazy import zlib
 

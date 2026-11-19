@@ -5,12 +5,10 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 lazy from compression import zstd
 lazy from shutil import copyfileobj
 
 import pytest
-
 lazy import platformdirs
 
 lazy from .helpers import SYNTHETIC_ROMS
