@@ -3,6 +3,7 @@
 
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
 from libc.stdint cimport uint32_t
+from libc.stdlib cimport free, malloc
 from libc.string cimport memcmp, memcpy, memset
 
 cdef extern from 'wolfssl/wolfcrypt/aes.h' nogil:
@@ -50,6 +51,10 @@ cdef enum:
     _IV_OFFSET = 0x03d0
     _IV_BYTES = 16
     _SEGMENT_HEADER_BYTES = 8
+    _H1_OFFSET = 0x0280
+    _H2_OFFSET = 0x0340
+    _SECTOR_HASH_COUNT = _H0_COUNT + _TABLE_COUNT + _TABLE_COUNT
+    _EXCEPT_RECORD_BYTES = 2 + _DIGEST_BYTES
 
 
 class DecodeError(ValueError):
@@ -62,6 +67,13 @@ class CryptoError(RuntimeError):
 
 cdef uint32_t _read_be32(const unsigned char* src) noexcept nogil:
     return (<uint32_t>src[0] << 24) | (<uint32_t>src[1] << 16) | (<uint32_t>src[2] << 8) | src[3]
+
+
+cdef void _write_be32(unsigned char* dst, uint32_t value) noexcept nogil:
+    dst[0] = <unsigned char>(value >> 24)
+    dst[1] = <unsigned char>(value >> 16)
+    dst[2] = <unsigned char>(value >> 8)
+    dst[3] = <unsigned char>value
 
 
 cdef void _advance(uint32_t* state) noexcept nogil:
@@ -430,3 +442,242 @@ def decrypt_nfs_blocks(bytes key not None, bytes data not None, unsigned long lo
     if status:
         raise CryptoError(f'NFS block decryption failed ({status})')
     return result
+
+
+cdef void _backward(uint32_t* state) noexcept nogil:
+    cdef int i
+    for i in range(_STATE_WORDS - 1, _LAG - 1, -1):
+        state[i] ^= state[i - _LAG]
+    for i in range(_LAG - 1, -1, -1):
+        state[i] ^= state[i + _STATE_WORDS - _LAG]
+
+
+cdef int _find_lfg_seed(const unsigned char* block, Py_ssize_t block_len, unsigned char* seed_out) noexcept nogil:
+    cdef uint32_t state[_STATE_WORDS]
+    cdef unsigned char check[_RESTART_INTERVAL]
+    cdef uint32_t expected_word, bits
+    cdef int i, k
+
+    if block_len < 4 * _STATE_WORDS or block_len > _RESTART_INTERVAL:
+        return 0
+
+    for i in range(_STATE_WORDS):
+        if (block[4 * i] & 0x03) != (block[4 * i + 1] >> 6):
+            return 0
+        state[i] = (
+            (<uint32_t>block[4 * i] << 24)
+            | ((<uint32_t>block[4 * i + 1] & 0x3f) << 18)
+            | (<uint32_t>block[4 * i + 2] << 8)
+            | <uint32_t>block[4 * i + 3]
+        )
+
+    for _ in range(4):
+        _backward(state)
+
+    for i in range(_SEED_WORDS, _STATE_WORDS):
+        expected_word = (state[i - 17] << 23) ^ (state[i - 16] >> 9) ^ state[i - 1]
+        if (state[i] ^ expected_word) & 0xfffcfe7fU:
+            return 0
+
+    state[0] &= 0xfffcffffU
+    for k in range(1, _SEED_WORDS):
+        i = k + 16
+        bits = (state[i] ^ (state[i - 17] << 23) ^ state[i - 1]) & 0x0180U
+        state[k] = (state[k] & 0xfffcffffU) | (bits << 9)
+
+    for i in range(_SEED_WORDS):
+        _write_be32(seed_out + 4 * i, state[i])
+
+    _junk(seed_out, check, block_len, 0)
+    return 1 if memcmp(check, block, block_len) == 0 else 0
+
+
+cdef Py_ssize_t _pack_rvz_impl(
+    const unsigned char* src, Py_ssize_t total, Py_ssize_t offset, unsigned char** out_buf,
+) noexcept nogil:
+    cdef unsigned char seed[4 * _SEED_WORDS]
+    cdef unsigned char* buf = NULL
+    cdef Py_ssize_t pos = 0
+    cdef Py_ssize_t lit_start = 0
+    cdef Py_ssize_t out_pos = 0
+    cdef Py_ssize_t cur_offset, until_restart, block_len, lit_len
+
+    while pos < total:
+        cur_offset = (offset + pos) % _RESTART_INTERVAL
+        until_restart = _RESTART_INTERVAL - cur_offset
+        block_len = until_restart if until_restart < total - pos else total - pos
+        if cur_offset == 0 and block_len >= 4 * _STATE_WORDS:
+            if _find_lfg_seed(src + pos, block_len, seed):
+                if buf == NULL:
+                    buf = <unsigned char*>malloc(<size_t>total)
+                    if buf == NULL:
+                        return -1
+                if pos > lit_start:
+                    lit_len = pos - lit_start
+                    _write_be32(buf + out_pos, <uint32_t>lit_len)
+                    out_pos += 4
+                    memcpy(buf + out_pos, src + lit_start, lit_len)
+                    out_pos += lit_len
+                _write_be32(buf + out_pos, 0x80000000U | <uint32_t>block_len)
+                out_pos += 4
+                memcpy(buf + out_pos, seed, 4 * _SEED_WORDS)
+                out_pos += 4 * _SEED_WORDS
+                pos += block_len
+                lit_start = pos
+                continue
+        pos += block_len
+
+    if buf == NULL:
+        return 0
+    if pos > lit_start:
+        lit_len = pos - lit_start
+        _write_be32(buf + out_pos, <uint32_t>lit_len)
+        out_pos += 4
+        memcpy(buf + out_pos, src + lit_start, lit_len)
+        out_pos += lit_len
+    out_buf[0] = buf
+    return out_pos
+
+
+def pack_rvz(bytes data not None, data_offset):
+    '''Pack a group of disc or decrypted partition data using RVZ LFG junk detection.
+
+       Returns None if no LFG junk blocks are found.'''
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef Py_ssize_t total = len(data)
+    cdef Py_ssize_t offset = data_offset % _RESTART_INTERVAL
+    cdef unsigned char* buf = NULL
+    cdef Py_ssize_t out_len
+    cdef bytes result
+
+    if total < 4 * _STATE_WORDS:
+        return None
+    with nogil:
+        out_len = _pack_rvz_impl(source, total, offset, &buf)
+    if out_len < 0:
+        raise MemoryError()
+    if out_len == 0:
+        return None
+    result = PyBytes_FromStringAndSize(<const char*>buf, out_len)
+    free(buf)
+    return result
+
+
+cdef int _deconstruct(
+    Aes* aes, const unsigned char* data, int sectors, unsigned char* payload_out,
+    unsigned char* exc_out, Py_ssize_t* exc_count_out,
+) noexcept nogil:
+    cdef unsigned char h0[_SECTORS][_H0_BYTES]
+    cdef unsigned char h1[_TABLE_COUNT][_TABLE_BYTES]
+    cdef unsigned char h2[_TABLE_BYTES]
+    cdef unsigned char zero_block[_HEADER_BYTES]
+    cdef unsigned char zero_digest[_DIGEST_BYTES]
+    cdef unsigned char headers[_SECTORS][_HEADER_BYTES]
+    cdef const unsigned char* sector
+    cdef Py_ssize_t exc_count = 0
+    cdef int i, j, status, off
+
+    memset(zero_block, 0, _HEADER_BYTES)
+    for i in range(sectors):
+        sector = data + i * _SECTOR_BYTES
+        status = wc_AesSetIV(aes, zero_block)
+        if status == 0:
+            status = wc_AesCbcDecrypt(aes, headers[i], sector, _HEADER_BYTES)
+        if status == 0:
+            status = wc_AesSetIV(aes, sector + _IV_OFFSET)
+        if status == 0:
+            status = wc_AesCbcDecrypt(aes, payload_out + i * _PAYLOAD_BYTES, sector + _HEADER_BYTES, _PAYLOAD_BYTES)
+        if status:
+            return status
+
+    if sectors < _SECTORS:
+        status = _digest(zero_block, _HEADER_BYTES, zero_digest)
+        if status:
+            return status
+    for i in range(_SECTORS):
+        for j in range(_H0_COUNT):
+            if i < sectors:
+                status = _digest(payload_out + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, h0[i] + j * _DIGEST_BYTES)
+                if status:
+                    return status
+            else:
+                memcpy(h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
+        status = _digest(h0[i], _H0_BYTES, h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
+        if status:
+            return status
+    for i in range(_TABLE_COUNT):
+        status = _digest(h1[i], _TABLE_BYTES, h2 + i * _DIGEST_BYTES)
+        if status:
+            return status
+
+    for i in range(sectors):
+        for j in range(_H0_COUNT):
+            off = j * _DIGEST_BYTES
+            if memcmp(headers[i] + off, h0[i] + off, _DIGEST_BYTES):
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                exc_count += 1
+        for j in range(_TABLE_COUNT):
+            off = _H1_OFFSET + j * _DIGEST_BYTES
+            if memcmp(headers[i] + off, h1[i // _TABLE_COUNT] + j * _DIGEST_BYTES, _DIGEST_BYTES):
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                exc_count += 1
+        for j in range(_TABLE_COUNT):
+            off = _H2_OFFSET + j * _DIGEST_BYTES
+            if memcmp(headers[i] + off, h2 + j * _DIGEST_BYTES, _DIGEST_BYTES):
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
+                exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                exc_count += 1
+
+    exc_count_out[0] = exc_count
+    return 0
+
+
+def deconstruct_wii_sectors(bytes key not None, bytes data not None):
+    '''Decrypt a Wii hash group and return `(decrypted_payload, packed_exceptions)`.'''
+    cdef Aes aes
+    cdef int status
+    cdef Py_ssize_t sectors_ss = len(data) // _SECTOR_BYTES
+    cdef int sectors
+    cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
+    cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
+    cdef unsigned char* payload_dest
+    cdef unsigned char* exc_buf
+    cdef Py_ssize_t exc_count = 0
+    cdef bytes payload_result
+    cdef bytes exc_result
+
+    if len(key) != 16:
+        raise DecodeError('Invalid Wii partition key length')
+    if len(data) % _SECTOR_BYTES:
+        raise DecodeError('Wii sector data is not a whole number of sectors')
+    if sectors_ss > _SECTORS:
+        raise DecodeError('Invalid Wii hash group sector count')
+    if sectors_ss == 0:
+        return b'', b''
+
+    sectors = <int>sectors_ss
+    payload_result = PyBytes_FromStringAndSize(NULL, sectors_ss * _PAYLOAD_BYTES)
+    payload_dest = <unsigned char*>PyBytes_AsString(payload_result)
+    exc_buf = <unsigned char*>malloc(<size_t>(sectors_ss * _SECTOR_HASH_COUNT * _EXCEPT_RECORD_BYTES))
+    if exc_buf == NULL:
+        raise MemoryError()
+
+    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
+    if status == 0:
+        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
+        if status == 0:
+            with nogil:
+                status = _deconstruct(&aes, source, sectors, payload_dest, exc_buf, &exc_count)
+        wc_AesFree(&aes)
+    if status:
+        free(exc_buf)
+        raise CryptoError(f'Wii hash group deconstruction failed ({status})')
+
+    exc_result = PyBytes_FromStringAndSize(<const char*>exc_buf, exc_count * _EXCEPT_RECORD_BYTES)
+    free(exc_buf)
+    return payload_result, exc_result

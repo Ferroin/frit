@@ -6,7 +6,16 @@ from struct import pack
 
 import pytest
 
-from frit.native.dolphin import DecodeError, decrypt_nfs_blocks, decrypt_wii_sectors, reconstruct_wii_sectors, unpack_purge, unpack_rvz
+from frit.native.dolphin import (
+    DecodeError,
+    deconstruct_wii_sectors,
+    decrypt_nfs_blocks,
+    decrypt_wii_sectors,
+    pack_rvz,
+    reconstruct_wii_sectors,
+    unpack_purge,
+    unpack_rvz,
+)
 
 
 def test_unpack_mixed_records() -> None:
@@ -125,3 +134,56 @@ def test_decrypt_nfs_blocks() -> None:
 def test_decrypt_nfs_blocks_rejects_invalid_arguments(key: bytes, data: bytes, message: str) -> None:
     with pytest.raises(DecodeError, match=message):
         decrypt_nfs_blocks(key, data, 0)
+
+
+def test_pack_rvz_roundtrip_and_non_junk() -> None:
+    seed = bytes(range(68))
+    junk = unpack_rvz(pack('>I', 0x80008000) + seed, 0, 0x8000)
+
+    # Non-junk returns None
+    assert pack_rvz(b'short', 0) is None
+    assert pack_rvz(b'A' * 0x8000, 0) is None
+
+    # Full junk block packs to 4 + 68 bytes
+    packed = pack_rvz(junk, 0)
+    assert packed is not None
+    assert len(packed) == 72
+    assert unpack_rvz(packed, 0, 0x8000) == junk
+
+    # Mixed literal + junk + trailing literal with unaligned data_offset
+    prefix = b'HEADER' * 100
+    suffix = b'TRAILER' * 50
+    offset = 0x8000 - len(prefix)
+    mixed = prefix + junk + suffix
+    packed_mixed = pack_rvz(mixed, offset)
+    assert packed_mixed is not None
+    assert unpack_rvz(packed_mixed, offset, len(mixed)) == mixed
+
+
+def test_deconstruct_wii_sectors_roundtrip() -> None:
+    key = bytes(range(16))
+    payload = shake_256(b'Wii deconstruct').digest(64 * 0x7c00)
+    exceptions = pack('>H20sH20s', 0, bytes(range(20)), 0x0340, bytes(20))
+
+    enc_full = reconstruct_wii_sectors(key, payload, exceptions, 64)
+    dec_payload, dec_exc = deconstruct_wii_sectors(key, enc_full)
+    assert dec_payload == payload
+    assert reconstruct_wii_sectors(key, dec_payload, dec_exc, 64) == enc_full
+
+    enc_partial = reconstruct_wii_sectors(key, payload[:3 * 0x7c00], b'', 3)
+    dec_p, dec_e = deconstruct_wii_sectors(key, enc_partial)
+    assert dec_p == payload[:3 * 0x7c00]
+    assert dec_e == b''
+    assert reconstruct_wii_sectors(key, dec_p, dec_e, 3) == enc_partial
+
+    assert deconstruct_wii_sectors(key, b'') == (b'', b'')
+
+
+@pytest.mark.parametrize(('key', 'data', 'message'), [
+    (b'', b'', 'key length'),
+    (bytes(16), bytes(0x7fff), 'whole number of sectors'),
+    (bytes(16), bytes(65 * 0x8000), 'sector count'),
+])
+def test_deconstruct_wii_sectors_rejects_invalid_arguments(key: bytes, data: bytes, message: str) -> None:
+    with pytest.raises(DecodeError, match=message):
+        deconstruct_wii_sectors(key, data)
