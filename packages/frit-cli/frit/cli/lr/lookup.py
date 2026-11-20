@@ -76,7 +76,7 @@ def lookup(
 ) -> None:
     '''Look up a ROM in the local libretro database.
 
-       Supports the same softpatching and format options as rom info dump.
+       Supports the same softpatching and format options as rom info.
        Lookups use libretro.local-db from configuration.'''
     config = get_config()
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)

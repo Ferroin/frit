@@ -12,7 +12,7 @@ import pytest
 lazy from click.testing import CliRunner
 
 lazy from frit.cli.core import CLI
-lazy from frit.cli.rom.info import dump
+lazy from frit.cli.rom.info import info
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.libretro import LibretroFetchError
 
@@ -46,17 +46,17 @@ def lr_config(tmp_path: Path) -> Path:
 
 
 def test_crc_and_options(get_test_data: Callable[[str], Path]) -> None:
-    '''lr crc MUST produce identical output to rom info lrid.'''
-    rom = str(get_test_data('synthetic.sms'))
+    '''lr crc MUST print the libretro CRC of the ROM.'''
+    path = get_test_data('synthetic.sms')
+    expected = SMSModern(path, autopatch=False).hashes['libretro_crc']
     runner = CliRunner()
     for output in ('human', 'yaml', 'json', 'json-terse'):
-        args = ('--output-format', output)
-        new = runner.invoke(CLI, (*args, 'lr', 'crc', '--no-autopatch', rom))
-        old = runner.invoke(CLI, (*args, 'rom', 'info', 'lrid', '--no-autopatch', rom))
-        assert new.exit_code == old.exit_code == 0, new.output
-        assert new.stdout == old.stdout
+        result = runner.invoke(CLI, ('--output-format', output, 'lr', 'crc', '--no-autopatch', str(path)))
+        assert result.exit_code == 0, result.output
+        if output == 'human':
+            assert result.stdout == f'{expected}\n'
     module = import_module('frit.cli.lr.lookup')
-    assert {p.name for p in dump.params} <= {p.name for p in module.lookup.params}
+    assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
 
 
 def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:

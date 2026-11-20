@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 lazy from types import SimpleNamespace
 
-import pytest
+lazy import pytest
 lazy import yaml
 
 lazy from click.testing import CliRunner
@@ -24,26 +24,26 @@ if TYPE_CHECKING:
 INES: Final = 'nintendo-entertainment-system-ines'
 
 
-@pytest.mark.parametrize('command, key', (
-    ('crc', 'crc32'),
-    ('md5', 'md5'),
-    ('sha1', 'sha1'),
-    ('sha256', 'sha256'),
-    ('rahash', 'retroachievements_hash'),
-    ('lrid', 'libretro_crc'),
-))
-def test_hash_commands(command: str, key: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Hash commands MUST print the requested hash of the ROM.'''
+def test_lrid(get_test_data: Callable[[str], Path]) -> None:
+    '''The lrid command MUST print the libretro CRC of the ROM.'''
     path = get_test_data('240pee.nes')
-    result = CliRunner().invoke(info_module.INFO, (command, '--format', INES, '--no-autopatch', str(path)))
+    result = CliRunner().invoke(info_module.lrid, ('--format', INES, '--no-autopatch', str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output == f'{iNES(path, autopatch=False).hashes[key]}\n'
+    assert result.output == f'{iNES(path, autopatch=False).hashes["libretro_crc"]}\n'
 
 
-def test_dump(get_test_data: Callable[[str], Path]) -> None:
-    '''The dump command MUST print the YAML information for the ROM.'''
+def test_rahash(get_test_data: Callable[[str], Path]) -> None:
+    '''The rahash command MUST print the RetroAchievements hash of the ROM.'''
     path = get_test_data('240pee.nes')
-    result = CliRunner().invoke(info_module.INFO, ('dump', '--format', INES, '--no-autopatch', str(path)))
+    result = CliRunner().invoke(info_module.rahash, ('--format', INES, '--no-autopatch', str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert result.output == f'{iNES(path, autopatch=False).hashes["retroachievements_hash"]}\n'
+
+
+def test_info(get_test_data: Callable[[str], Path]) -> None:
+    '''The info command MUST print the YAML information for the ROM.'''
+    path = get_test_data('240pee.nes')
+    result = CliRunner().invoke(info_module.info, ('--format', INES, '--no-autopatch', str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == yaml.safe_load(iNES(path, autopatch=False).yaml)
 

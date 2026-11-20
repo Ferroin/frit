@@ -235,7 +235,7 @@ def test_config_file_missing(tmp_path: Path) -> None:
         assert result.exit_code == 2
 
 
-_ROM_PATCHING_COMMANDS: Final = (('rom', 'convert'), *(('rom', 'info', x) for x in ('dump', 'crc', 'md5', 'sha1', 'sha256', 'rahash', 'lrid')))
+_ROM_PATCHING_COMMANDS: Final = (('rom', 'convert'), ('rom', 'info'), ('ra', 'hash'), ('lr', 'crc'))
 
 
 def _get_command(path: tuple[str, ...]) -> Command:

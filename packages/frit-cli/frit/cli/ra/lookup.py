@@ -80,7 +80,7 @@ def lookup(
 ) -> None:
     '''Look up a ROM by its RetroAchievements hash.
 
-       Supports the same softpatching and format options as rom info dump.
+       Supports the same softpatching and format options as rom info.
        Local lookups use retroachievements.local-db from configuration.
        Remote lookups require an API key from --api-key or configuration.'''
     config = get_config().retroachievements

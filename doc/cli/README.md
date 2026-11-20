@@ -9,8 +9,8 @@ Groups also provide a `help` subcommand, such as `frit rom help info`.
 ```sh
 frit version
 frit rom format detect game.nes
-frit --output-format json rom info dump --no-autopatch game.nes
-frit rom info sha256 --no-autopatch game.nes
+frit --output-format json rom info --no-autopatch game.nes
+frit ra hash --no-autopatch game.nes
 ```
 
 Format detection returns a mapping keyed by format ID; each value contains `match` (the detection level) and `name`. For
@@ -45,7 +45,7 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 
 ## Output and configuration
 
-Global options precede the command group, for example `frit --output-format json rom info dump game.nes`.
+Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
 Human output is intended for interactive use and is not stable across versions; scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
@@ -81,13 +81,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |
-| `rom info dump ROMFILE` | Dump ROM metadata. |
-| `rom info crc ROMFILE` | Print CRC32. |
-| `rom info md5 ROMFILE` | Print MD5. |
-| `rom info sha1 ROMFILE` | Print SHA-1. |
-| `rom info sha256 ROMFILE` | Print SHA-256. |
-| `rom info rahash ROMFILE` | Print the RetroAchievements hash; unsupported formats fail. |
-| `rom info lrid ROMFILE` | Print the libretro ID. |
+| `rom info ROMFILE` | Dump ROM metadata. |
 | `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. |
 | `rom fs ls ROMFILE PATH` | List a directory or the specified file. |
 | `rom fs stat ROMFILE PATH` | Report entry metadata. |
@@ -174,7 +168,7 @@ libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 ## RetroAchievements
 
 Install the `dat` extra (`frit-cli[dat]`) to enable `ra lookup` and `ra offline`.
-`ra hash ROMFILE` is equivalent to `rom info rahash ROMFILE` and is available without the extra.
+`ra hash ROMFILE` prints the RetroAchievements hash of a ROM and is available without the extra.
 
 ```sh
 frit ra hash game.nes
@@ -184,7 +178,7 @@ frit ra lookup --source local game.nes
 frit ra offline /path/to/ra_db --api-key YOUR_KEY
 ```
 
-`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`. It returns the
+`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
 `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
 failures return a nonzero status.
@@ -203,7 +197,7 @@ returns no matches; an absent database directory or invalid snapshot produces an
 ## Libretro
 
 Install the `dat` extra (`frit-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB
-parsing). `lr crc ROMFILE` is equivalent to `rom info lrid ROMFILE` and is available without the extra.
+parsing). `lr crc ROMFILE` prints the libretro CRC of a ROM and is available without the extra.
 
 ```sh
 frit lr crc game.nes
@@ -212,7 +206,7 @@ frit lr fetch --force /path/to/lr_db
 frit lr lookup game.nes
 ```
 
-`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info dump`. It scans
+`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It scans
 `libretro.local-db` for `libretro-rdb` databases using the DAT disk cache and returns the `dat match` structure:
 `matched`, `matches`, and `errors`.
 

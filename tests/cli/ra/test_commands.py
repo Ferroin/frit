@@ -12,7 +12,7 @@ import pytest
 lazy from click.testing import CliRunner
 
 lazy from frit.cli.core import CLI
-lazy from frit.cli.rom.info import dump
+lazy from frit.cli.rom.info import info
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
@@ -30,17 +30,17 @@ def ra_config(tmp_path: Path) -> Path:
 
 
 def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
-    '''ra hash MUST produce identical output to rom info rahash.'''
-    rom = str(get_test_data('synthetic.sms'))
+    '''ra hash MUST print the RetroAchievements hash of the ROM.'''
+    path = get_test_data('synthetic.sms')
+    expected = SMSModern(path, autopatch=False).hashes['retroachievements_hash']
     runner = CliRunner()
     for output in ('human', 'yaml', 'json', 'json-terse'):
-        args = ('--output-format', output)
-        new = runner.invoke(CLI, (*args, 'ra', 'hash', '--no-autopatch', rom))
-        old = runner.invoke(CLI, (*args, 'rom', 'info', 'rahash', '--no-autopatch', rom))
-        assert new.exit_code == old.exit_code == 0, new.output
-        assert new.stdout == old.stdout
+        result = runner.invoke(CLI, ('--output-format', output, 'ra', 'hash', '--no-autopatch', str(path)))
+        assert result.exit_code == 0, result.output
+        if output == 'human':
+            assert result.stdout == f'{expected}\n'
     module = importlib.import_module('frit.cli.ra.lookup')
-    assert {p.name for p in dump.params} <= {p.name for p in module.lookup.params}
+    assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
 
 
 def test_local(ra_config: Path, get_test_data: Callable[[str], Path]) -> None:
