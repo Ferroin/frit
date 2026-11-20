@@ -27,6 +27,9 @@
    The module can be imported into several interpreters of one process,
    as long as they share the GIL of the main interpreter.'''
 
+# Builtins are not called directly, as Cython keeps them in C globals shared by every interpreter importing the module,
+# which then call the builtins of whichever interpreter imported it last.
+import io
 import operator
 import os
 
@@ -222,10 +225,13 @@ _SOURCE_LOCKS = WeakValueDictionary()
 
 cdef object _source_lock(object source):
     '''Return the lock shared by all readers of a source object, which is created when it has none yet.'''
-    lock = _SOURCE_LOCKS.get(id(source))
+    # The address of the source is its identity, as id() returns, which is not called for the reason given above.
+    cdef size_t identity = <size_t><void *>source
+
+    lock = _SOURCE_LOCKS.get(identity)
     if lock is None:
         lock = RLock()
-        _SOURCE_LOCKS[id(source)] = lock
+        _SOURCE_LOCKS[identity] = lock
     return lock
 
 
@@ -501,7 +507,7 @@ cdef class ChdReader:
         self._closed = True
         self._workers = []
         self._owned = isinstance(source, (str, bytes, os.PathLike))
-        self._source = open(source, 'rb') if self._owned else source
+        self._source = io.open(source, 'rb') if self._owned else source
         self._lock = _source_lock(self._source)
         self._parent = parent
         # The reader is only open while the handle is, and nothing else can use it before construction is complete.

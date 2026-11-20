@@ -641,3 +641,17 @@ def test_isolated_subinterpreters() -> None:
     for failure in run_in_subinterpreters('isolated', 'import frit.native.chd._chd', {}):
         assert failure is not None
         assert 'does not support loading in subinterpreters' in failure
+
+
+def test_subinterpreter_builtins(chd_data: Callable[[str], Path]) -> None:
+    '''Builtins MUST be those of the interpreter using the module, not those of the last interpreter importing it.'''
+    code = '''if True:
+        import builtins
+        builtins.open = builtins.id = len
+        import frit.native.chd._chd
+    '''
+
+    assert run_in_subinterpreters('legacy', code, {}) == [None, None]
+
+    with ChdReader(chd_data('dvd-zlib')) as reader:
+        assert sha1(logical(reader)).hexdigest() == DVD_SHA1

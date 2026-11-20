@@ -521,3 +521,17 @@ def test_isolated_subinterpreters() -> None:
     for failure in run_in_subinterpreters('isolated', 'import frit.native.archive._archive', {}):
         assert failure is not None
         assert 'does not support loading in subinterpreters' in failure
+
+
+def test_subinterpreter_builtins(archive: Path) -> None:
+    '''Builtins MUST be those of the interpreter using the module, not those of the last interpreter importing it.'''
+    code = '''if True:
+        import builtins
+        builtins.open = builtins.id = len
+        import frit.native.archive._archive
+    '''
+
+    assert run_in_subinterpreters('legacy', code, {}) == [None, None]
+
+    with ArchiveReader(archive) as reader:
+        assert reader.next_entry() is not None

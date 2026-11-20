@@ -19,6 +19,9 @@
    The module can be imported into several interpreters of one process,
    as long as they share the GIL of the main interpreter.'''
 
+# Builtins are not called directly, as Cython keeps them in C globals shared by every interpreter importing the module,
+# which then call the builtins of whichever interpreter imported it last.
+import io
 import os
 
 from types import MappingProxyType
@@ -393,7 +396,7 @@ cdef class ArchiveReader:
             raise ValueError('Block size must be at least 1')
         self._block_size = block_size
         self._owned = isinstance(source, (str, bytes, os.PathLike))
-        self._source = open(source, 'rb', buffering=0) if self._owned else source
+        self._source = io.open(source, 'rb', buffering=0) if self._owned else source
         self._closed = False
         try:
             self._open()
