@@ -1,6 +1,17 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# cython: language_level=3, freethreading_compatible=False
+
+'''Codecs for the RVZ, WIA, and NFS disc image formats used by Dolphin.
+
+   Every function works only on its arguments and on state of its own, so
+   all of them are safe to call from several threads at once. The GIL is
+   released while the data is processed, except during the wolfCrypt key
+   setup, which caches the result of its first CPU feature check in global
+   state that is not synchronized. The module therefore relies on the GIL,
+   and is not marked as compatible with free-threaded builds.'''
+
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
 from libc.stdint cimport uint32_t
 from libc.stdlib cimport free, malloc
