@@ -33,10 +33,11 @@ wheel.packages = ["frit"]
 # The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
 # supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
 wheel.py-api = "cp315"
-# Cython sources are compiled into the extension module and are not needed at runtime.
-wheel.exclude = ["**.pyx", "**.pxd"]
+# Cython and C sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd", "**.c", "**.h"]
 sdist.include = [
     "native/cmake/**",
+    "native/include/**",
     "native/vendor/wolfssl/COPYING",
     "native/vendor/wolfssl/wolfcrypt/src/**",
     "native/vendor/wolfssl/wolfssl/**",
@@ -49,6 +50,7 @@ cache-keys = [
     { file = "CMakeLists.txt" },
     { file = "frit/**" },
     { file = "native/cmake/**" },
+    { file = "native/include/**" },
     { file = "native/vendor/wolfssl/COPYING" },
     { file = "native/vendor/wolfssl/wolfcrypt/src/**" },
     { file = "native/vendor/wolfssl/wolfssl/**" },

@@ -23,5 +23,5 @@ include("${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeModule.cmake")
 include("${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeDependencies.cmake")
 
 frit_native_require(wolfssl)
-frit_native_add_module(_dolphin PACKAGE frit.native.dolphin)
+frit_native_add_module(_dolphin PACKAGE frit.native.dolphin SOURCES _dolphin_prepare.c)
 target_link_libraries(_dolphin PRIVATE FritNative::wolfssl)

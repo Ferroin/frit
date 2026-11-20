@@ -249,8 +249,9 @@ def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, share
     return failures
 
 
-def test_shared_gil_subinterpreters() -> None:
-    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter.'''
+@pytest.mark.parametrize('name', ('isolated', 'legacy'))
+def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
+    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not.'''
     key = bytes(range(16))
     payload = bytes(range(0x100)) * (3 * 0x7c00 // 0x100)
     code = '''if True:
@@ -262,11 +263,4 @@ def test_shared_gil_subinterpreters() -> None:
     '''
     shared: dict[str, object] = {'key': key, 'payload': payload, 'expected': reconstruct_wii_sectors(key, payload, b'', 3)}
 
-    assert run_in_subinterpreters('legacy', code, shared) == [None, None]
-
-
-def test_isolated_subinterpreters() -> None:
-    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
-    for failure in run_in_subinterpreters('isolated', 'import frit.native.dolphin._dolphin', {}):
-        assert failure is not None
-        assert 'does not support loading in subinterpreters' in failure
+    assert run_in_subinterpreters(name, code, shared) == [None, None]
