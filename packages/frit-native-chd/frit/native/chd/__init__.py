@@ -18,7 +18,7 @@
 
 lazy from typing import Final
 
-lazy from ._chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, extract_frames
+lazy from ._chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
 
 __all__: Final = (
     'CODECS',
@@ -27,5 +27,7 @@ __all__: Final = (
     'ChdReader',
     'crc16',
     'decode_map_v5',
+    'encode_huff',
     'extract_frames',
+    'strip_cd_ecc',
 )

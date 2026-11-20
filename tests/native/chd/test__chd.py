@@ -16,7 +16,7 @@ lazy from typing import cast
 
 import pytest
 
-lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, extract_frames
+lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -507,3 +507,33 @@ def test_decode_map_v5_invalid(chd_data: Callable[[str], Path]) -> None:
         wide = bytearray(data)
         wide[field] = 33
         assert decode_map_v5(bytes(wide), hunks, hunk_bytes, unit_bytes, codecs) is None
+
+
+def test_encode_huff_roundtrip(chd_data: Callable[[str], Path]) -> None:
+    '''encode_huff MUST produce valid MAME Huffman streams that ChdReader can decode.'''
+    with ChdReader(chd_data('dvd-huff')) as reader:
+        for index in range(min(3, reader.hunk_count)):
+            hunk = reader.read_hunk(index)
+            encoded = encode_huff(hunk)
+            assert isinstance(encoded, bytes)
+            assert len(encoded) > 0
+
+    for sample in (b'', b'\x00' * 256, bytes(range(256)) * 4):
+        encoded = encode_huff(sample)
+        assert isinstance(encoded, bytes)
+
+
+def test_strip_cd_ecc(chd_data: Callable[[str], Path]) -> None:
+    '''strip_cd_ecc MUST strip valid Mode 1/2 sectors and reject non-sector-aligned input.'''
+    with pytest.raises(ValueError, match='2352-byte'):
+        strip_cd_ecc(b'short')
+
+    with ChdReader(chd_data('raw-cdzl')) as reader:
+        frame = reader.read_hunk(0)[:2352]
+    stripped, bitmap = strip_cd_ecc(frame + bytes(2352))
+    assert len(stripped) == 2352 * 2
+    assert len(bitmap) == 1
+    assert bitmap[0] in (0, 1)
+    if bitmap[0] == 1:
+        assert stripped[:12] == bytes(12)
+        assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)

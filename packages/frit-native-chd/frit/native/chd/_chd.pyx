@@ -867,3 +867,413 @@ def decode_map_v5(data, Py_ssize_t hunk_count, Py_ssize_t hunk_bytes, Py_ssize_t
     if bits.position > bits.length * 8 or map_crc != ((header[10] << 8) | header[11]):
         raise ValueError('Corrupt CHD map')
     return memoryview(types), memoryview(lengths_column).cast('I'), memoryview(offsets_column).cast('Q'), memoryview(crcs_column).cast('H')
+
+
+# ECMA-130 Annex A GF(2^8) P and Q parity tables for CD-ROM sector verification.
+cdef uint8_t _GF_FORWARD[256]
+cdef uint8_t _GF_BACKWARD[256]
+cdef uint8_t _P_MUL_A[24][256]
+cdef uint8_t _P_MUL_B[24][256]
+cdef uint8_t _Q_MUL_A[43][256]
+cdef uint8_t _Q_MUL_B[43][256]
+
+
+cdef uint8_t _gf_mul(uint8_t a, uint8_t b) noexcept:
+    cdef uint8_t result = 0
+
+    while b:
+        if b & 1:
+            result ^= a
+        a = _GF_FORWARD[a]
+        b >>= 1
+    return result
+
+
+cdef void _init_ecc_tables() noexcept:
+    cdef int i, term, minor
+    cdef uint8_t a, first
+
+    for i in range(256):
+        _GF_FORWARD[i] = <uint8_t>(((i << 1) ^ (0x11d if i & 0x80 else 0)) & 0xff)
+    for i in range(256):
+        _GF_BACKWARD[i ^ _GF_FORWARD[i]] = <uint8_t>i
+    for term in range(24):
+        a = 0
+        for minor in range(24):
+            a = _GF_FORWARD[a ^ (1 if minor == term else 0)]
+        first = _GF_BACKWARD[_GF_FORWARD[a] ^ 1]
+        for i in range(256):
+            _P_MUL_A[term][i] = _gf_mul(first, <uint8_t>i)
+            _P_MUL_B[term][i] = _gf_mul(first ^ 1, <uint8_t>i)
+    for term in range(43):
+        a = 0
+        for minor in range(43):
+            a = _GF_FORWARD[a ^ (1 if minor == term else 0)]
+        first = _GF_BACKWARD[_GF_FORWARD[a] ^ 1]
+        for i in range(256):
+            _Q_MUL_A[term][i] = _gf_mul(first, <uint8_t>i)
+            _Q_MUL_B[term][i] = _gf_mul(first ^ 1, <uint8_t>i)
+
+
+_init_ecc_tables()
+
+
+cdef const uint8_t *_CD_SYNC = b'\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00'
+
+
+cdef bint _sector_ecc_valid(const uint8_t *sector) noexcept nogil:
+    '''Return whether a 2352-byte CD sector has a valid sync pattern and ECMA-130 P/Q parity.'''
+    cdef uint8_t p_a[86]
+    cdef uint8_t p_b[86]
+    cdef uint8_t q_a[52]
+    cdef uint8_t q_b[52]
+    cdef int i, minor, major, start, idx
+    cdef uint8_t mode = sector[0xf]
+    cdef uint8_t val, even, odd
+
+    for i in range(12):
+        if sector[i] != _CD_SYNC[i]:
+            return False
+    if mode != 1 and mode != 2:
+        return False
+
+    for i in range(86):
+        p_a[i] = 0
+        p_b[i] = 0
+    for minor in range(24):
+        start = 0xc + minor * 86
+        for major in range(43):
+            idx = start + major * 2
+            even = 0 if (mode == 2 and idx < 0x10) else sector[idx]
+            odd = 0 if (mode == 2 and idx + 1 < 0x10) else sector[idx + 1]
+            p_a[major * 2] ^= _P_MUL_A[minor][even]
+            p_a[major * 2 + 1] ^= _P_MUL_A[minor][odd]
+            p_b[major * 2] ^= _P_MUL_B[minor][even]
+            p_b[major * 2 + 1] ^= _P_MUL_B[minor][odd]
+    for i in range(86):
+        if p_a[i] != sector[0x81c + i] or p_b[i] != sector[0x872 + i]:
+            return False
+
+    for i in range(52):
+        q_a[i] = 0
+        q_b[i] = 0
+    for minor in range(43):
+        for major in range(52):
+            idx = ((major >> 1) * 86 + (major & 1) + minor * 88) % 2236
+            val = 0 if (mode == 2 and idx < 4) else sector[0xc + idx]
+            q_a[major] ^= _Q_MUL_A[minor][val]
+            q_b[major] ^= _Q_MUL_B[minor][val]
+    for i in range(52):
+        if q_a[i] != sector[0x8c8 + i] or q_b[i] != sector[0x8fc + i]:
+            return False
+    return True
+
+
+def strip_cd_ecc(data, /):
+    '''Verify and strip sync and P/Q parity from 2352-byte CD sectors.
+
+       Returns `(stripped_sectors, ecc_bitmap)` where `ecc_bitmap` has one
+       bit per sector (LSB-first within each byte), set when the sector
+       matched the Mode 1 or Mode 2 sync pattern and ECMA-130 P/Q parity.'''
+    cdef bytes source = _as_bytes(data)
+    cdef Py_ssize_t length = PyBytes_Size(source)
+    cdef Py_ssize_t frames, frame, ecc_bytes, i
+    cdef const uint8_t *inp = <const uint8_t *>PyBytes_AsString(source)
+    cdef bytes out_sectors, out_bitmap
+    cdef uint8_t *sectors_ptr
+    cdef uint8_t *bitmap_ptr
+
+    if length % 2352:
+        raise ValueError('Data does not consist of whole 2352-byte CD sectors')
+    frames = length // 2352
+    ecc_bytes = (frames + 7) >> 3
+    out_sectors = PyBytes_FromStringAndSize(<const char *>inp, length)
+    out_bitmap = PyBytes_FromStringAndSize(NULL, ecc_bytes)
+    sectors_ptr = <uint8_t *>PyBytes_AsString(out_sectors)
+    bitmap_ptr = <uint8_t *>PyBytes_AsString(out_bitmap)
+    with nogil:
+        for i in range(ecc_bytes):
+            bitmap_ptr[i] = 0
+        for frame in range(frames):
+            if _sector_ecc_valid(sectors_ptr + frame * 2352):
+                bitmap_ptr[frame >> 3] |= 1 << (frame & 7)
+                for i in range(12):
+                    sectors_ptr[frame * 2352 + i] = 0
+                for i in range(0x81c, 0x930):
+                    sectors_ptr[frame * 2352 + i] = 0
+    return out_sectors, out_bitmap
+
+
+ctypedef struct _BitWriter:
+    uint8_t *data
+    size_t capacity
+    size_t byte_pos
+    uint64_t bit_buf
+    int bit_count
+
+
+cdef int _bw_init(_BitWriter *bw, size_t initial_cap) noexcept nogil:
+    bw.data = <uint8_t *>malloc(initial_cap)
+    if bw.data is NULL:
+        return -1
+    bw.capacity = initial_cap
+    bw.byte_pos = 0
+    bw.bit_buf = 0
+    bw.bit_count = 0
+    return 0
+
+
+cdef int _bw_ensure(_BitWriter *bw, size_t extra) noexcept nogil:
+    cdef uint8_t *new_data
+    cdef size_t new_cap
+
+    if bw.byte_pos + extra <= bw.capacity:
+        return 0
+    new_cap = bw.capacity * 2
+    while new_cap < bw.byte_pos + extra:
+        new_cap *= 2
+    new_data = <uint8_t *>malloc(new_cap)
+    if new_data is NULL:
+        return -1
+    memcpy(new_data, bw.data, bw.byte_pos)
+    free(bw.data)
+    bw.data = new_data
+    bw.capacity = new_cap
+    return 0
+
+
+cdef inline int _bw_write(_BitWriter *bw, uint64_t value, int count) noexcept nogil:
+    if count == 0:
+        return 0
+    bw.bit_buf = (bw.bit_buf << count) | (value & ((<uint64_t>1 << count) - 1))
+    bw.bit_count += count
+    while bw.bit_count >= 8:
+        if _bw_ensure(bw, 1) < 0:
+            return -1
+        bw.bit_count -= 8
+        bw.data[bw.byte_pos] = <uint8_t>((bw.bit_buf >> bw.bit_count) & 0xff)
+        bw.byte_pos += 1
+    return 0
+
+
+cdef int _bw_flush(_BitWriter *bw) noexcept nogil:
+    if bw.bit_count > 0:
+        if _bw_ensure(bw, 1) < 0:
+            return -1
+        bw.data[bw.byte_pos] = <uint8_t>((bw.bit_buf << (8 - bw.bit_count)) & 0xff)
+        bw.byte_pos += 1
+        bw.bit_count = 0
+    return 0
+
+
+cdef int _build_huff_lengths(const uint64_t *freqs, int num_codes, int max_bits, uint8_t *lengths) noexcept nogil:
+    '''Compute length-limited canonical Huffman code lengths for `num_codes` <= 256.'''
+    cdef uint64_t cur_freq[256]
+    cdef uint64_t weight[512]
+    cdef int parent[512]
+    cdef int active[256]
+    cdef int depth[512]
+    cdef int n_active, i, j, min1, min2, next_node, max_d, root
+
+    for i in range(num_codes):
+        cur_freq[i] = freqs[i]
+        lengths[i] = 0
+
+    while True:
+        n_active = 0
+        for i in range(num_codes):
+            if cur_freq[i] > 0:
+                active[n_active] = i
+                weight[i] = cur_freq[i]
+                parent[i] = -1
+                n_active += 1
+        if n_active == 0:
+            lengths[0] = 1
+            return 0
+        if n_active == 1:
+            lengths[active[0]] = 1
+            return 0
+
+        # Build Huffman tree by repeatedly merging the two lowest-weight roots.
+        next_node = num_codes
+        for i in range(n_active):
+            weight[num_codes + i] = 0
+        # Maintain list of current root indices in `active[0..n_active-1]`.
+        while n_active > 1:
+            min1 = 0
+            min2 = 1
+            if weight[active[min2]] < weight[active[min1]]:
+                min1, min2 = min2, min1
+            for i in range(2, n_active):
+                if weight[active[i]] < weight[active[min1]]:
+                    min2 = min1
+                    min1 = i
+                elif weight[active[i]] < weight[active[min2]]:
+                    min2 = i
+            root = next_node
+            next_node += 1
+            weight[root] = weight[active[min1]] + weight[active[min2]]
+            parent[active[min1]] = root
+            parent[active[min2]] = root
+            parent[root] = -1
+            if min1 > min2:
+                min1, min2 = min2, min1
+            active[min1] = root
+            active[min2] = active[n_active - 1]
+            n_active -= 1
+
+        max_d = 0
+        for i in range(num_codes):
+            if cur_freq[i] > 0:
+                j = i
+                root = 0
+                while parent[j] != -1:
+                    j = parent[j]
+                    root += 1
+                depth[i] = root
+                if root > max_d:
+                    max_d = root
+            else:
+                depth[i] = 0
+
+        if max_d <= max_bits:
+            for i in range(num_codes):
+                lengths[i] = <uint8_t>depth[i]
+            return 0
+
+        # Scale frequencies down and retry so the tree stays within max_bits.
+        for i in range(num_codes):
+            if cur_freq[i] > 1:
+                cur_freq[i] = (cur_freq[i] + 1) >> 1
+
+
+cdef void _assign_canonical_codes(const uint8_t *lengths, int num_codes, uint32_t *codes) noexcept nogil:
+    '''Assign MAME canonical Huffman codes (longer codes get numerically smaller values).'''
+    cdef uint32_t histogram[33]
+    cdef uint32_t start = 0, total, following
+    cdef int length, sym
+
+    for length in range(33):
+        histogram[length] = 0
+    for sym in range(num_codes):
+        histogram[lengths[sym]] += 1
+    for length in range(32, 0, -1):
+        total = start + histogram[length]
+        following = total >> 1
+        histogram[length] = start
+        start = following
+    for sym in range(num_codes):
+        length = lengths[sym]
+        if length:
+            codes[sym] = histogram[length]
+            histogram[length] += 1
+        else:
+            codes[sym] = 0
+
+
+def encode_huff(data, /):
+    '''Encode a bytes-like object using MAME's canonical Huffman codec (`huff`).'''
+    cdef bytes source = _as_bytes(data)
+    cdef const uint8_t *inp = <const uint8_t *>PyBytes_AsString(source)
+    cdef Py_ssize_t length = PyBytes_Size(source)
+    cdef uint64_t freqs[256]
+    cdef uint8_t lengths[256]
+    cdef uint32_t codes[256]
+    cdef uint64_t small_freqs[24]
+    cdef uint8_t small_lengths[24]
+    cdef uint32_t small_codes[24]
+    cdef uint8_t rle_tokens[256]
+    cdef int rle_extra_bits[256]
+    cdef int rle_extra_vals[256]
+    cdef int n_tokens = 0
+    cdef Py_ssize_t i
+    cdef int idx, last, run, start_nz, last_nz, tok
+    cdef _BitWriter bw
+    cdef bytes result
+    cdef int err = 0
+
+    if _bw_init(&bw, <size_t>(length + 512)) < 0:
+        raise MemoryError
+    try:
+        with nogil:
+            for idx in range(256):
+                freqs[idx] = 0
+            for i in range(length):
+                freqs[inp[i]] += 1
+            _build_huff_lengths(freqs, 256, 16, lengths)
+            _assign_canonical_codes(lengths, 256, codes)
+
+            # Export tree using MAME's Huffman-encoded RLE format (import_tree_huffman).
+            for idx in range(24):
+                small_freqs[idx] = 0
+            last = 0
+            idx = 0
+            while idx < 256:
+                if lengths[idx] == last:
+                    run = 1
+                    while idx + run < 256 and lengths[idx + run] == last and run < 255:
+                        run += 1
+                    if run >= 2:
+                        rle_tokens[n_tokens] = 0
+                        if run < 9:
+                            rle_extra_bits[n_tokens] = 3
+                            rle_extra_vals[n_tokens] = run - 2
+                        else:
+                            rle_extra_bits[n_tokens] = 11
+                            rle_extra_vals[n_tokens] = (7 << 8) | (run - 9)
+                        small_freqs[0] += 1
+                        n_tokens += 1
+                        idx += run
+                        continue
+                last = lengths[idx]
+                tok = last + 1
+                rle_tokens[n_tokens] = <uint8_t>tok
+                rle_extra_bits[n_tokens] = 0
+                rle_extra_vals[n_tokens] = 0
+                small_freqs[tok] += 1
+                n_tokens += 1
+                idx += 1
+
+            _build_huff_lengths(small_freqs, 24, 6, small_lengths)
+            _assign_canonical_codes(small_lengths, 24, small_codes)
+
+            start_nz = 24
+            last_nz = 0
+            for idx in range(1, 24):
+                if small_lengths[idx]:
+                    if start_nz == 24:
+                        start_nz = idx
+                    last_nz = idx
+            if start_nz == 24:
+                start_nz = 1
+                last_nz = 0
+            elif start_nz > 8:
+                start_nz = 8
+
+            err |= _bw_write(&bw, small_lengths[0], 3)
+            err |= _bw_write(&bw, start_nz - 1, 3)
+            for idx in range(start_nz, last_nz + 1):
+                err |= _bw_write(&bw, small_lengths[idx], 3)
+            if last_nz < 23:
+                err |= _bw_write(&bw, 7, 3)
+
+            for idx in range(n_tokens):
+                tok = rle_tokens[idx]
+                err |= _bw_write(&bw, small_codes[tok], small_lengths[tok])
+                if rle_extra_bits[idx]:
+                    err |= _bw_write(&bw, rle_extra_vals[idx], rle_extra_bits[idx])
+
+            for i in range(length):
+                tok = inp[i]
+                if _bw_write(&bw, codes[tok], lengths[tok]) < 0:
+                    err = -1
+                    break
+            if err == 0:
+                err = _bw_flush(&bw)
+
+        if err < 0:
+            raise MemoryError
+        result = PyBytes_FromStringAndSize(<const char *>bw.data, bw.byte_pos)
+    finally:
+        free(bw.data)
+    return result
