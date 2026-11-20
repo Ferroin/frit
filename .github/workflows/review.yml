@@ -399,3 +399,14 @@ jobs:
       - name: Run the tests of frit-native-${{ matrix.package }} under ThreadSanitizer
         # The script only uses the standard library, so it does not need the development environment.
         run: python .github/scripts/native-tsan.py ${{ matrix.package }}
+
+  # Every distribution is also built and tested on every supported platform, with warnings in the native extensions
+  # treated as errors, by the same build that is published.
+  build:
+    if: github.event_name == 'pull_request'
+    name: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/artifacts.yml
+    with:
+      werror: true

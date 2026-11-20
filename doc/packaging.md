@@ -31,8 +31,10 @@ PEX writes the executable under `dist/`, for example `dist/frit-linux-x86_64`,
 
 ## Publishing a release
 
-The **Build and publish** workflow builds the workspace distributions and smoke-tests the five standalone executables
-on every pull request. You can download the build artifacts from the workflow run.
+The reusable **Build** workflow (`artifacts.yml`) builds every workspace distribution on every supported platform, tests
+the native wheels with cibuildwheel, and smoke-tests the five standalone executables. The **Review** workflow runs it on
+every pull request, with warnings in the native extensions treated as errors, and you can download the build artifacts
+from that run.
 
 To publish, select the release ref under **Actions → Build and publish → Run workflow**. The workflow uses the version
 in `frit-core` for the release tag (`v<version>`) and executable filenames. After the builds pass, it publishes all
