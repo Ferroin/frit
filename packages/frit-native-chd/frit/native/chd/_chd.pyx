@@ -27,6 +27,8 @@
 import operator
 import os
 
+cimport cython
+
 from concurrent.futures import ThreadPoolExecutor, wait
 from threading import RLock
 from weakref import WeakValueDictionary
@@ -100,11 +102,19 @@ class ChdError(OSError):
     __slots__ = ()
 
 
-# Table for CRC-16/CCITT-FALSE (polynomial 0x1021, initial value 0xffff), as used for the hunks of version 5 CHDs.
-cdef uint16_t _CRC16_TABLE[256]
+ctypedef struct _Tables:
+    # Table for CRC-16/CCITT-FALSE (polynomial 0x1021, initial value 0xffff), as used for the hunks of version 5 CHDs.
+    uint16_t crc16[256]
+    # ECMA-130 Annex A GF(2^8) P and Q parity tables for CD-ROM sector verification.
+    uint8_t gf_forward[256]
+    uint8_t gf_backward[256]
+    uint8_t p_mul_a[24][256]
+    uint8_t p_mul_b[24][256]
+    uint8_t q_mul_a[43][256]
+    uint8_t q_mul_b[43][256]
 
 
-cdef void _init_crc16() noexcept:
+cdef void _init_crc16(_Tables *tables) noexcept:
     cdef uint32_t value
     cdef int index, bits
 
@@ -114,17 +124,73 @@ cdef void _init_crc16() noexcept:
         while bits:
             value = ((value << 1) ^ 0x1021) if value & 0x8000 else value << 1
             bits -= 1
-        _CRC16_TABLE[index] = value & 0xffff
+        tables.crc16[index] = value & 0xffff
 
 
-_init_crc16()
+cdef uint8_t _gf_mul(const _Tables *tables, uint8_t a, uint8_t b) noexcept:
+    cdef uint8_t result = 0
+
+    while b:
+        if b & 1:
+            result ^= a
+        a = tables.gf_forward[a]
+        b >>= 1
+    return result
 
 
-cdef inline uint16_t _crc16(const uint8_t *data, size_t length, uint16_t crc=0xffff) noexcept nogil:
+cdef void _init_ecc_tables(_Tables *tables) noexcept:
+    cdef int i, term, minor
+    cdef uint8_t a, first
+
+    for i in range(256):
+        tables.gf_forward[i] = <uint8_t>(((i << 1) ^ (0x11d if i & 0x80 else 0)) & 0xff)
+    for i in range(256):
+        tables.gf_backward[i ^ tables.gf_forward[i]] = <uint8_t>i
+    for term in range(24):
+        a = 0
+        for minor in range(24):
+            a = tables.gf_forward[a ^ (1 if minor == term else 0)]
+        first = tables.gf_backward[tables.gf_forward[a] ^ 1]
+        for i in range(256):
+            tables.p_mul_a[term][i] = _gf_mul(tables, first, <uint8_t>i)
+            tables.p_mul_b[term][i] = _gf_mul(tables, first ^ 1, <uint8_t>i)
+    for term in range(43):
+        a = 0
+        for minor in range(43):
+            a = tables.gf_forward[a ^ (1 if minor == term else 0)]
+        first = tables.gf_backward[tables.gf_forward[a] ^ 1]
+        for i in range(256):
+            tables.q_mul_a[term][i] = _gf_mul(tables, first, <uint8_t>i)
+            tables.q_mul_b[term][i] = _gf_mul(tables, first ^ 1, <uint8_t>i)
+
+
+@cython.final
+cdef class _TableStore:
+    '''The lookup tables of the module.
+
+       They are kept in an object of the module instead of in C globals,
+       which would be shared by every interpreter importing the module and
+       rewritten by each of them. Code using the tables without the GIL
+       MUST hold a reference to the object while doing so.'''
+    cdef _Tables tables
+
+    def __cinit__(self):
+        _init_crc16(&self.tables)
+        _init_ecc_tables(&self.tables)
+
+
+_TABLE_STORE = _TableStore()
+
+
+cdef _TableStore _table_store():
+    return _TABLE_STORE
+
+
+cdef inline uint16_t _crc16(const _Tables *tables, const uint8_t *data, size_t length, uint16_t crc=0xffff) noexcept nogil:
     cdef size_t index
 
     for index in range(length):
-        crc = <uint16_t>((crc << 8) ^ _CRC16_TABLE[((crc >> 8) ^ data[index]) & 0xff])
+        crc = <uint16_t>((crc << 8) ^ tables.crc16[((crc >> 8) ^ data[index]) & 0xff])
     return crc
 
 
@@ -138,10 +204,11 @@ def crc16(data, /):
     cdef bytes source = _as_bytes(data)
     cdef const uint8_t *buffer = <const uint8_t *>PyBytes_AsString(source)
     cdef size_t length = PyBytes_Size(source)
+    cdef _TableStore store = _table_store()
     cdef uint16_t result
 
     with nogil:
-        result = _crc16(buffer, length)
+        result = _crc16(&store.tables, buffer, length)
     return result
 
 
@@ -301,13 +368,6 @@ cdef int _close_callback(void *data) noexcept nogil:
     return 0
 
 
-cdef core_file_callbacks _CALLBACKS
-_CALLBACKS.fsize = _size_callback
-_CALLBACKS.fread = _read_callback
-_CALLBACKS.fclose = _close_callback
-_CALLBACKS.fseek = _seek_callback
-
-
 cdef class _Handle:
     '''A libchdr handle for a reader, along with private handles for each of its parents.
 
@@ -320,8 +380,17 @@ cdef class _Handle:
        parents, which have to outlive the handle.'''
     cdef chd_file *chd
     cdef list streams
+    # libchdr keeps a pointer to the callbacks, which are therefore kept here rather than in a C global shared by all
+    # interpreters, and outlive the files opened with them.
+    cdef core_file_callbacks callbacks
     # The thread state that released the GIL around the libchdr call in progress on this handle, if any.
     cdef PyThreadState *thread_state
+
+    def __cinit__(self):
+        self.callbacks.fsize = _size_callback
+        self.callbacks.fread = _read_callback
+        self.callbacks.fclose = _close_callback
+        self.callbacks.fseek = _seek_callback
 
     def __dealloc__(self):
         self.close()
@@ -357,7 +426,7 @@ cdef chd_file *_open_chd(ChdReader reader, _Handle owner, chd_error *result):
     owner.streams.insert(0, stream)
     stream.callback.thread_state = &owner.thread_state
     _release(&owner.thread_state)
-    result[0] = chd_open_core_file_callbacks(&_CALLBACKS, <void *>&stream.callback, CHD_OPEN_READ, parent, &handle)
+    result[0] = chd_open_core_file_callbacks(&owner.callbacks, <void *>&stream.callback, CHD_OPEN_READ, parent, &handle)
     _reacquire(&owner.thread_state)
     return handle
 
@@ -655,8 +724,10 @@ cdef class ChdReader:
         cdef char *buffer
         cdef size_t length = self.hunk_bytes
         cdef bint valid
+        cdef _TableStore store
 
         try:
+            store = _table_store()
             while self._batch_next < len(self._batch_indices):
                 position = self._batch_next
                 self._batch_next += 1
@@ -666,7 +737,7 @@ cdef class ChdReader:
                 buffer = PyBytes_AsString(data)
                 _release(&handle.thread_state)
                 result = chd_read(handle.chd, number, buffer)
-                valid = result == CHDERR_NONE and (expected == _NO_CHECKSUM or _crc16(<uint8_t *>buffer, length) == expected)
+                valid = result == CHDERR_NONE and (expected == _NO_CHECKSUM or _crc16(&store.tables, <uint8_t *>buffer, length) == expected)
                 _reacquire(&handle.thread_state)
                 pending = handle.take_pending()
                 if pending is not None:
@@ -851,6 +922,7 @@ def decode_map_v5(data, Py_ssize_t hunk_count, Py_ssize_t hunk_bytes, Py_ssize_t
     cdef Py_ssize_t index
     cdef int length_bits, self_bits, parent_bits, value, code, stored, last = 0
     cdef uint16_t map_crc = 0xffff
+    cdef _TableStore store = _table_store()
     cdef bytes types, lengths_column, offsets_column, crcs_column
     cdef uint8_t *types_out
     cdef uint32_t *lengths_out
@@ -959,7 +1031,7 @@ def decode_map_v5(data, Py_ssize_t hunk_count, Py_ssize_t hunk_bytes, Py_ssize_t
             _put_be(raw + 1, entry_length, 3)
             _put_be(raw + 4, entry_offset, 6)
             _put_be(raw + 10, crc, 2)
-            map_crc = _crc16(raw, 12, map_crc)
+            map_crc = _crc16(&store.tables, raw, 12, map_crc)
             if code <= _V5_CODEC_3 and code >= codec_count:
                 raise ValueError('CHD map references an undefined codec')
             types_out[index] = stored
@@ -973,59 +1045,7 @@ def decode_map_v5(data, Py_ssize_t hunk_count, Py_ssize_t hunk_bytes, Py_ssize_t
     return memoryview(types), memoryview(lengths_column).cast('I'), memoryview(offsets_column).cast('Q'), memoryview(crcs_column).cast('H')
 
 
-# ECMA-130 Annex A GF(2^8) P and Q parity tables for CD-ROM sector verification.
-cdef uint8_t _GF_FORWARD[256]
-cdef uint8_t _GF_BACKWARD[256]
-cdef uint8_t _P_MUL_A[24][256]
-cdef uint8_t _P_MUL_B[24][256]
-cdef uint8_t _Q_MUL_A[43][256]
-cdef uint8_t _Q_MUL_B[43][256]
-
-
-cdef uint8_t _gf_mul(uint8_t a, uint8_t b) noexcept:
-    cdef uint8_t result = 0
-
-    while b:
-        if b & 1:
-            result ^= a
-        a = _GF_FORWARD[a]
-        b >>= 1
-    return result
-
-
-cdef void _init_ecc_tables() noexcept:
-    cdef int i, term, minor
-    cdef uint8_t a, first
-
-    for i in range(256):
-        _GF_FORWARD[i] = <uint8_t>(((i << 1) ^ (0x11d if i & 0x80 else 0)) & 0xff)
-    for i in range(256):
-        _GF_BACKWARD[i ^ _GF_FORWARD[i]] = <uint8_t>i
-    for term in range(24):
-        a = 0
-        for minor in range(24):
-            a = _GF_FORWARD[a ^ (1 if minor == term else 0)]
-        first = _GF_BACKWARD[_GF_FORWARD[a] ^ 1]
-        for i in range(256):
-            _P_MUL_A[term][i] = _gf_mul(first, <uint8_t>i)
-            _P_MUL_B[term][i] = _gf_mul(first ^ 1, <uint8_t>i)
-    for term in range(43):
-        a = 0
-        for minor in range(43):
-            a = _GF_FORWARD[a ^ (1 if minor == term else 0)]
-        first = _GF_BACKWARD[_GF_FORWARD[a] ^ 1]
-        for i in range(256):
-            _Q_MUL_A[term][i] = _gf_mul(first, <uint8_t>i)
-            _Q_MUL_B[term][i] = _gf_mul(first ^ 1, <uint8_t>i)
-
-
-_init_ecc_tables()
-
-
-cdef const uint8_t *_CD_SYNC = b'\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00'
-
-
-cdef bint _sector_ecc_valid(const uint8_t *sector) noexcept nogil:
+cdef bint _sector_ecc_valid(const _Tables *tables, const uint8_t *sector) noexcept nogil:
     '''Return whether a 2352-byte CD sector has a valid sync pattern and ECMA-130 P/Q parity.'''
     cdef uint8_t p_a[86]
     cdef uint8_t p_b[86]
@@ -1035,8 +1055,11 @@ cdef bint _sector_ecc_valid(const uint8_t *sector) noexcept nogil:
     cdef uint8_t mode = sector[0xf]
     cdef uint8_t val, even, odd
 
-    for i in range(12):
-        if sector[i] != _CD_SYNC[i]:
+    # The sync pattern is a zero byte, ten 0xff bytes, and another zero byte.
+    if sector[0] != 0 or sector[11] != 0:
+        return False
+    for i in range(1, 11):
+        if sector[i] != 0xff:
             return False
     if mode != 1 and mode != 2:
         return False
@@ -1050,10 +1073,10 @@ cdef bint _sector_ecc_valid(const uint8_t *sector) noexcept nogil:
             idx = start + major * 2
             even = 0 if (mode == 2 and idx < 0x10) else sector[idx]
             odd = 0 if (mode == 2 and idx + 1 < 0x10) else sector[idx + 1]
-            p_a[major * 2] ^= _P_MUL_A[minor][even]
-            p_a[major * 2 + 1] ^= _P_MUL_A[minor][odd]
-            p_b[major * 2] ^= _P_MUL_B[minor][even]
-            p_b[major * 2 + 1] ^= _P_MUL_B[minor][odd]
+            p_a[major * 2] ^= tables.p_mul_a[minor][even]
+            p_a[major * 2 + 1] ^= tables.p_mul_a[minor][odd]
+            p_b[major * 2] ^= tables.p_mul_b[minor][even]
+            p_b[major * 2 + 1] ^= tables.p_mul_b[minor][odd]
     for i in range(86):
         if p_a[i] != sector[0x81c + i] or p_b[i] != sector[0x872 + i]:
             return False
@@ -1065,8 +1088,8 @@ cdef bint _sector_ecc_valid(const uint8_t *sector) noexcept nogil:
         for major in range(52):
             idx = ((major >> 1) * 86 + (major & 1) + minor * 88) % 2236
             val = 0 if (mode == 2 and idx < 4) else sector[0xc + idx]
-            q_a[major] ^= _Q_MUL_A[minor][val]
-            q_b[major] ^= _Q_MUL_B[minor][val]
+            q_a[major] ^= tables.q_mul_a[minor][val]
+            q_b[major] ^= tables.q_mul_b[minor][val]
     for i in range(52):
         if q_a[i] != sector[0x8c8 + i] or q_b[i] != sector[0x8fc + i]:
             return False
@@ -1086,6 +1109,7 @@ def strip_cd_ecc(data, /):
     cdef bytes out_sectors, out_bitmap
     cdef uint8_t *sectors_ptr
     cdef uint8_t *bitmap_ptr
+    cdef _TableStore store = _table_store()
 
     if length % 2352:
         raise ValueError('Data does not consist of whole 2352-byte CD sectors')
@@ -1099,7 +1123,7 @@ def strip_cd_ecc(data, /):
         for i in range(ecc_bytes):
             bitmap_ptr[i] = 0
         for frame in range(frames):
-            if _sector_ecc_valid(sectors_ptr + frame * 2352):
+            if _sector_ecc_valid(&store.tables, sectors_ptr + frame * 2352):
                 bitmap_ptr[frame >> 3] |= 1 << (frame & 7)
                 for i in range(12):
                     sectors_ptr[frame * 2352 + i] = 0
