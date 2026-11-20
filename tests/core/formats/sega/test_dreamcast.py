@@ -685,3 +685,42 @@ def test_mil_cd_ccd_mds(write_disc: DiscWriter) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = write_disc([('AUDIO', bytes(4 * RAW_SECTOR)), ('MODE1/2352', dreamcast_tracks(filesystem=False)[2].data)], name='milcd')
     check_descriptor_formats(cue, MILCDCUE, MILCDCCD, MILCDMDS)
+
+
+@pytest.mark.parametrize('source', ('chd', 'cue'))
+def test_convert_to_gdi(source: str, write_gd_cue: GDWriter, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    tracks = dreamcast_tracks(raw=source == 'chd', pregap=3 if source == 'cue' else 0)
+    rom = DreamcastCHD(get_test_data('dreamcast-synthetic.chd')) if source == 'chd' else DreamcastCUE(write_gd_cue(tracks))
+    sheet = tmp_path / 'exported disc.gdi'
+    DreamcastGDI.convert(rom, sheet)
+    lines = sheet.read_text().splitlines()
+    assert lines[0] == str(len(tracks))
+    for number, (track, line) in enumerate(zip(tracks, lines[1:], strict=True), 1):
+        audio = track.mode == 'AUDIO'
+        size = BLOCK if track.mode == 'MODE1/2048' else RAW_SECTOR
+        name = f'exported disc (Track {number:02}).{"raw" if audio else "bin"}'
+        offset = track.pregap * size
+        assert line == f'{number} {track.lba} {0 if audio else 4} {size} "{name}" {offset}'
+        assert (tmp_path / name).read_bytes() == bytes(offset) + track.data
+    result = DreamcastGDI(sheet)
+    assert result.system_id == rom.system_id
+    assert result.hashes['retroachievements_hash'] == _ra_hash()
+
+
+def test_gdi_conversion_failure(write_gd_cue: GDWriter, tmp_path: Path) -> None:
+    cue = write_gd_cue(dreamcast_tracks())
+    rom = DreamcastCUE(cue)
+    collision = tmp_path / 'export (Track 02).raw'
+    collision.write_bytes(b'existing')
+    before = set(tmp_path.iterdir())
+    with pytest.raises(FileExistsError):
+        DreamcastGDI.convert(rom, tmp_path / 'export.gdi')
+    assert collision.read_bytes() == b'existing'
+    with pytest.raises(InvalidFormat, match='filename'):
+        DreamcastGDI.convert(rom, tmp_path / 'bad"name.gdi')
+    original = cue.read_text()
+    for old, new, message in (('TRACK 05', 'TRACK 06', 'layout'), ('TRACK 04 AUDIO', 'TRACK 04 MODE2/2352', 'MODE2/2352')):
+        cue.write_text(original.replace(old, new))
+        with pytest.raises(InvalidFormat, match=message):
+            DreamcastGDI.convert(DreamcastCUE(cue), tmp_path / 'bad.gdi')
+    assert set(tmp_path.iterdir()) == before

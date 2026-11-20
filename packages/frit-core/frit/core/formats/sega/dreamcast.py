@@ -694,6 +694,7 @@ class DreamcastGDI(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
+    converter=optical_converter('gdi', 'sega-dreamcast', 'chd', 'cue'),
 ):
     '''Dreamcast disc images in GDI format.
 

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Conversion of decoded optical media to CUE/BIN and single-track disc images.'''
+'''Conversion of decoded optical media to CUE/BIN, GDI and single-track disc images.'''
 
 from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING
@@ -128,6 +128,9 @@ def _convert(rom: ROM, target: Path, *, destination: str) -> None:
         lbas = (0,)
     else:
         tracks, lbas = source.tracks, source.lbas
+    if destination == 'gdi':
+        _write_gdi(tracks, lbas, target)
+        return
     if destination != 'cue':
         if len(tracks) != 1 or tracks[0].stored_pregap or lbas[0] != 0:
             raise InvalidFormat('ISO output requires one data track starting at LBA 0 without a stored pregap')
@@ -143,6 +146,38 @@ def _convert(rom: ROM, target: Path, *, destination: str) -> None:
         return
 
     _write_cue(tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM)
+
+
+def _track_stream(track: CUETrack) -> ROBinary:
+    if track.stored_pregap:
+        count = track.stored_pregap * track.sector_size
+        return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
+    return track
+
+
+def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path) -> None:
+    lines = [str(len(tracks))]
+    end = 0
+    with ExitStack() as cleanup:
+        with _output(target) as sheet:
+            for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
+                if track.number != number or number > 99 or lba < end or not track.size or track.size % track.sector_size:
+                    raise InvalidFormat('Track layout cannot be represented in a GDI sheet')
+                if track.track_type not in (CUETrackType.MODE1_2048, CUETrackType.MODE1_2352, CUETrackType.AUDIO):
+                    raise InvalidFormat(f'Cannot store {track.track_type} track in a GDI image')
+                audio = track.track_type is CUETrackType.AUDIO
+                suffix = 'raw' if audio else 'bin'
+                binary = target.with_name(f'{target.stem} (Track {number:02}).{suffix}')
+                if '"' in binary.name or binary.name.splitlines() != [binary.name]:
+                    raise InvalidFormat('Output filename cannot be quoted in a GDI sheet')
+                offset = track.stored_pregap * track.sector_size
+                lines.append(f'{number} {lba} {0 if audio else 4} {track.sector_size} "{binary.name}" {offset}')
+                with _output(binary) as output:
+                    copy_file_data(_track_stream(track), output)
+                cleanup.callback(binary.unlink)
+                end = lba + track.size // track.sector_size
+            sheet.write(('\n'.join(lines) + '\n').encode())
+        cleanup.pop_all()
 
 
 def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool) -> None:
@@ -165,14 +200,11 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
                 lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {track.track_type}'))
                 if gap:
                     lines.append(f'    PREGAP {_msf(gap)}')
-                stream: ROBinary = track
                 if stored:
                     lines.append('    INDEX 00 00:00:00')
-                    count = stored * track.sector_size
-                    stream = ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
                 lines.append(f'    INDEX 01 {_msf(stored)}')
                 with _output(binary) as output:
-                    copy_file_data(stream, output)
+                    copy_file_data(_track_stream(track), output)
                 cleanup.callback(binary.unlink)
                 if track.postgap:
                     lines.append(f'    POSTGAP {_msf(track.postgap)}')
