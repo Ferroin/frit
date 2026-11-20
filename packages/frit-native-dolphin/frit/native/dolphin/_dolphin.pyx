@@ -9,8 +9,10 @@
    all of them are safe to call from several threads at once. The GIL is
    released while the data is processed, except during the wolfCrypt key
    setup, which caches the result of its first CPU feature check in global
-   state that is not synchronized. The module therefore relies on the GIL,
-   and is not marked as compatible with free-threaded builds.
+   state that is not synchronized. A key is therefore set up once while the
+   module is executed, so that the check is normally complete before keys
+   are set up anywhere else. The module relies on the GIL for the rest, and
+   is not marked as compatible with free-threaded builds.
 
    The module can be imported into several interpreters of one process,
    as long as they share the GIL of the main interpreter.'''
@@ -87,6 +89,27 @@ class DecodeError(ValueError):
 
 class CryptoError(RuntimeError):
     '''An operation in wolfCrypt failed.'''
+
+
+cdef void _check_aes_support() noexcept:
+    '''Make wolfCrypt check for and cache the support of the CPU for AES instructions.
+
+       wolfCrypt does so during the first key setup in the process, without
+       synchronization. Doing it while the module is executed, holding the
+       GIL, normally completes it before any other thread, including one of
+       another interpreter with a GIL of its own, can set up a key. Only
+       the first executions of the module in two such interpreters at the
+       same time can still overlap, writing the same values.'''
+    cdef Aes aes
+    cdef unsigned char key[16]
+
+    memset(key, 0, 16)
+    if wc_AesInit(&aes, NULL, INVALID_DEVID) == 0:
+        wc_AesSetKey(&aes, key, 16, NULL, AES_ENCRYPTION)
+        wc_AesFree(&aes)
+
+
+_check_aes_support()
 
 
 cdef uint32_t _read_be32(const unsigned char* src) noexcept nogil:
@@ -307,7 +330,7 @@ def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes ex
     group = <_HashGroup*>malloc(sizeof(_HashGroup))
     if group == NULL:
         raise MemoryError()
-    # wolfCrypt caches its first AES feature check during key setup.
+    # wolfCrypt caches its first AES feature check during key setup, which _check_aes_support() normally completed.
     status = wc_AesInit(&aes, NULL, INVALID_DEVID)
     if status == 0:
         status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_ENCRYPTION)
