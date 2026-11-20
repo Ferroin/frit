@@ -57,6 +57,15 @@ cdef enum:
     _EXCEPT_RECORD_BYTES = 2 + _DIGEST_BYTES
 
 
+ctypedef struct _HashGroup:
+    # The hash tables of a hash group and the sector headers holding them. They are too large to be kept on the
+    # stack of threads with a small one, such as those of musl, and are therefore allocated on the heap.
+    unsigned char h0[_SECTORS][_H0_BYTES]
+    unsigned char h1[_TABLE_COUNT][_TABLE_BYTES]
+    unsigned char h2[_TABLE_BYTES]
+    unsigned char headers[_SECTORS][_HEADER_BYTES]
+
+
 class DecodeError(ValueError):
     '''Malformed RVZ packing, WIA PURGE data, Wii hash exceptions, or encrypted data.'''
 
@@ -191,15 +200,11 @@ cdef int _digest(const unsigned char* data, uint32_t size, unsigned char* dest) 
 
 
 cdef int _reconstruct(
-    Aes* aes, const unsigned char* data, const unsigned char* overrides, Py_ssize_t overrides_size,
+    Aes* aes, _HashGroup* group, const unsigned char* data, const unsigned char* overrides, Py_ssize_t overrides_size,
     int sectors, unsigned char* output,
 ) noexcept nogil:
-    cdef unsigned char h0[_SECTORS][_H0_BYTES]
-    cdef unsigned char h1[_TABLE_COUNT][_TABLE_BYTES]
-    cdef unsigned char h2[_TABLE_BYTES]
     cdef unsigned char zero_block[_HEADER_BYTES]
     cdef unsigned char zero_digest[_DIGEST_BYTES]
-    cdef unsigned char headers[_SECTORS][_HEADER_BYTES]
     cdef unsigned char* sector
     cdef int i, j, status, offset
     cdef Py_ssize_t entry
@@ -212,36 +217,36 @@ cdef int _reconstruct(
     for i in range(_SECTORS):
         for j in range(_H0_COUNT):
             if i < sectors:
-                status = _digest(data + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, h0[i] + j * _DIGEST_BYTES)
+                status = _digest(data + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, group.h0[i] + j * _DIGEST_BYTES)
                 if status:
                     return status
             else:
-                memcpy(h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
-        status = _digest(h0[i], _H0_BYTES, h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
+                memcpy(group.h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
+        status = _digest(group.h0[i], _H0_BYTES, group.h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
         if status:
             return status
     for i in range(_TABLE_COUNT):
-        status = _digest(h1[i], _TABLE_BYTES, h2 + i * _DIGEST_BYTES)
+        status = _digest(group.h1[i], _TABLE_BYTES, group.h2 + i * _DIGEST_BYTES)
         if status:
             return status
 
     for i in range(sectors):
-        memset(headers[i], 0, _HEADER_BYTES)
-        memcpy(headers[i], h0[i], _H0_BYTES)
-        memcpy(headers[i] + 0x0280, h1[i // _TABLE_COUNT], _TABLE_BYTES)
-        memcpy(headers[i] + 0x0340, h2, _TABLE_BYTES)
+        memset(group.headers[i], 0, _HEADER_BYTES)
+        memcpy(group.headers[i], group.h0[i], _H0_BYTES)
+        memcpy(group.headers[i] + 0x0280, group.h1[i // _TABLE_COUNT], _TABLE_BYTES)
+        memcpy(group.headers[i] + 0x0340, group.h2, _TABLE_BYTES)
 
     entry = 0
     while entry < overrides_size:
         offset = (<int>overrides[entry] << 8) | overrides[entry + 1]
-        memcpy(headers[offset // _HEADER_BYTES] + offset % _HEADER_BYTES, overrides + entry + 2, _DIGEST_BYTES)
+        memcpy(group.headers[offset // _HEADER_BYTES] + offset % _HEADER_BYTES, overrides + entry + 2, _DIGEST_BYTES)
         entry += 2 + _DIGEST_BYTES
 
     for i in range(sectors):
         sector = output + i * _SECTOR_BYTES
         status = wc_AesSetIV(aes, zero_block)
         if status == 0:
-            status = wc_AesCbcEncrypt(aes, sector, headers[i], _HEADER_BYTES)
+            status = wc_AesCbcEncrypt(aes, sector, group.headers[i], _HEADER_BYTES)
         if status == 0:
             status = wc_AesSetIV(aes, sector + 0x03d0)
         if status == 0:
@@ -261,6 +266,7 @@ def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes ex
     cdef const unsigned char* data
     cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
     cdef unsigned char* destination
+    cdef _HashGroup* group
     cdef bytes result
 
     if len(key) != 16:
@@ -278,14 +284,18 @@ def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes ex
     data = <const unsigned char*>PyBytes_AsString(payload)
     result = PyBytes_FromStringAndSize(NULL, sectors * _SECTOR_BYTES)
     destination = <unsigned char*>PyBytes_AsString(result)
+    group = <_HashGroup*>malloc(sizeof(_HashGroup))
+    if group == NULL:
+        raise MemoryError()
     # wolfCrypt caches its first AES feature check during key setup.
     status = wc_AesInit(&aes, NULL, INVALID_DEVID)
     if status == 0:
         status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_ENCRYPTION)
         if status == 0:
             with nogil:
-                status = _reconstruct(&aes, data, overrides, exception_size, sectors, destination)
+                status = _reconstruct(&aes, group, data, overrides, exception_size, sectors, destination)
         wc_AesFree(&aes)
+    free(group)
     if status:
         raise CryptoError(f'Wii hash group reconstruction failed ({status})')
     return result
@@ -452,9 +462,11 @@ cdef void _backward(uint32_t* state) noexcept nogil:
         state[i] ^= state[i + _STATE_WORDS - _LAG]
 
 
-cdef int _find_lfg_seed(const unsigned char* block, Py_ssize_t block_len, unsigned char* seed_out) noexcept nogil:
+cdef int _find_lfg_seed(
+    const unsigned char* block, Py_ssize_t block_len, unsigned char* seed_out, unsigned char* check,
+) noexcept nogil:
+    '''Find the seed of the LFG junk in a block, using `check`, of _RESTART_INTERVAL bytes, to verify it.'''
     cdef uint32_t state[_STATE_WORDS]
-    cdef unsigned char check[_RESTART_INTERVAL]
     cdef uint32_t expected_word, bits
     cdef int i, k
 
@@ -497,20 +509,25 @@ cdef Py_ssize_t _pack_rvz_impl(
 ) noexcept nogil:
     cdef unsigned char seed[4 * _SEED_WORDS]
     cdef unsigned char* buf = NULL
+    # Too large for the stack of threads with a small one, as for _HashGroup.
+    cdef unsigned char* check = <unsigned char*>malloc(_RESTART_INTERVAL)
     cdef Py_ssize_t pos = 0
     cdef Py_ssize_t lit_start = 0
     cdef Py_ssize_t out_pos = 0
     cdef Py_ssize_t cur_offset, until_restart, block_len, lit_len
 
+    if check == NULL:
+        return -1
     while pos < total:
         cur_offset = (offset + pos) % _RESTART_INTERVAL
         until_restart = _RESTART_INTERVAL - cur_offset
         block_len = until_restart if until_restart < total - pos else total - pos
         if cur_offset == 0 and block_len >= 4 * _STATE_WORDS:
-            if _find_lfg_seed(src + pos, block_len, seed):
+            if _find_lfg_seed(src + pos, block_len, seed, check):
                 if buf == NULL:
                     buf = <unsigned char*>malloc(<size_t>total)
                     if buf == NULL:
+                        free(check)
                         return -1
                 if pos > lit_start:
                     lit_len = pos - lit_start
@@ -527,6 +544,7 @@ cdef Py_ssize_t _pack_rvz_impl(
                 continue
         pos += block_len
 
+    free(check)
     if buf == NULL:
         return 0
     if pos > lit_start:
@@ -564,15 +582,11 @@ def pack_rvz(bytes data not None, data_offset):
 
 
 cdef int _deconstruct(
-    Aes* aes, const unsigned char* data, int sectors, unsigned char* payload_out,
+    Aes* aes, _HashGroup* group, const unsigned char* data, int sectors, unsigned char* payload_out,
     unsigned char* exc_out, Py_ssize_t* exc_count_out,
 ) noexcept nogil:
-    cdef unsigned char h0[_SECTORS][_H0_BYTES]
-    cdef unsigned char h1[_TABLE_COUNT][_TABLE_BYTES]
-    cdef unsigned char h2[_TABLE_BYTES]
     cdef unsigned char zero_block[_HEADER_BYTES]
     cdef unsigned char zero_digest[_DIGEST_BYTES]
-    cdef unsigned char headers[_SECTORS][_HEADER_BYTES]
     cdef const unsigned char* sector
     cdef Py_ssize_t exc_count = 0
     cdef int i, j, status, off
@@ -582,7 +596,7 @@ cdef int _deconstruct(
         sector = data + i * _SECTOR_BYTES
         status = wc_AesSetIV(aes, zero_block)
         if status == 0:
-            status = wc_AesCbcDecrypt(aes, headers[i], sector, _HEADER_BYTES)
+            status = wc_AesCbcDecrypt(aes, group.headers[i], sector, _HEADER_BYTES)
         if status == 0:
             status = wc_AesSetIV(aes, sector + _IV_OFFSET)
         if status == 0:
@@ -597,40 +611,40 @@ cdef int _deconstruct(
     for i in range(_SECTORS):
         for j in range(_H0_COUNT):
             if i < sectors:
-                status = _digest(payload_out + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, h0[i] + j * _DIGEST_BYTES)
+                status = _digest(payload_out + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, group.h0[i] + j * _DIGEST_BYTES)
                 if status:
                     return status
             else:
-                memcpy(h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
-        status = _digest(h0[i], _H0_BYTES, h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
+                memcpy(group.h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
+        status = _digest(group.h0[i], _H0_BYTES, group.h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
         if status:
             return status
     for i in range(_TABLE_COUNT):
-        status = _digest(h1[i], _TABLE_BYTES, h2 + i * _DIGEST_BYTES)
+        status = _digest(group.h1[i], _TABLE_BYTES, group.h2 + i * _DIGEST_BYTES)
         if status:
             return status
 
     for i in range(sectors):
         for j in range(_H0_COUNT):
             off = j * _DIGEST_BYTES
-            if memcmp(headers[i] + off, h0[i] + off, _DIGEST_BYTES):
+            if memcmp(group.headers[i] + off, group.h0[i] + off, _DIGEST_BYTES):
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
-                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, group.headers[i] + off, _DIGEST_BYTES)
                 exc_count += 1
         for j in range(_TABLE_COUNT):
             off = _H1_OFFSET + j * _DIGEST_BYTES
-            if memcmp(headers[i] + off, h1[i // _TABLE_COUNT] + j * _DIGEST_BYTES, _DIGEST_BYTES):
+            if memcmp(group.headers[i] + off, group.h1[i // _TABLE_COUNT] + j * _DIGEST_BYTES, _DIGEST_BYTES):
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
-                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, group.headers[i] + off, _DIGEST_BYTES)
                 exc_count += 1
         for j in range(_TABLE_COUNT):
             off = _H2_OFFSET + j * _DIGEST_BYTES
-            if memcmp(headers[i] + off, h2 + j * _DIGEST_BYTES, _DIGEST_BYTES):
+            if memcmp(group.headers[i] + off, group.h2 + j * _DIGEST_BYTES, _DIGEST_BYTES):
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES] = <unsigned char>((i * _HEADER_BYTES + off) >> 8)
                 exc_out[exc_count * _EXCEPT_RECORD_BYTES + 1] = <unsigned char>((i * _HEADER_BYTES + off) & 0xff)
-                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, headers[i] + off, _DIGEST_BYTES)
+                memcpy(exc_out + exc_count * _EXCEPT_RECORD_BYTES + 2, group.headers[i] + off, _DIGEST_BYTES)
                 exc_count += 1
 
     exc_count_out[0] = exc_count
@@ -647,6 +661,7 @@ def deconstruct_wii_sectors(bytes key not None, bytes data not None):
     cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
     cdef unsigned char* payload_dest
     cdef unsigned char* exc_buf
+    cdef _HashGroup* group
     cdef Py_ssize_t exc_count = 0
     cdef bytes payload_result
     cdef bytes exc_result
@@ -666,14 +681,19 @@ def deconstruct_wii_sectors(bytes key not None, bytes data not None):
     exc_buf = <unsigned char*>malloc(<size_t>(sectors_ss * _SECTOR_HASH_COUNT * _EXCEPT_RECORD_BYTES))
     if exc_buf == NULL:
         raise MemoryError()
+    group = <_HashGroup*>malloc(sizeof(_HashGroup))
+    if group == NULL:
+        free(exc_buf)
+        raise MemoryError()
 
     status = wc_AesInit(&aes, NULL, INVALID_DEVID)
     if status == 0:
         status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
         if status == 0:
             with nogil:
-                status = _deconstruct(&aes, source, sectors, payload_dest, exc_buf, &exc_count)
+                status = _deconstruct(&aes, group, source, sectors, payload_dest, exc_buf, &exc_count)
         wc_AesFree(&aes)
+    free(group)
     if status:
         free(exc_buf)
         raise CryptoError(f'Wii hash group deconstruction failed ({status})')

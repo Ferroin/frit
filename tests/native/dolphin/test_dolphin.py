@@ -3,6 +3,7 @@
 
 from hashlib import sha1, sha256, shake_256
 from struct import pack
+lazy from threading import Thread, stack_size
 
 import pytest
 
@@ -187,3 +188,28 @@ def test_deconstruct_wii_sectors_roundtrip() -> None:
 def test_deconstruct_wii_sectors_rejects_invalid_arguments(key: bytes, data: bytes, message: str) -> None:
     with pytest.raises(DecodeError, match=message):
         deconstruct_wii_sectors(key, data)
+
+
+def test_small_thread_stack() -> None:
+    '''Every function MUST work on threads with a small stack, such as those of musl, whose default is 128 KiB.'''
+    key = bytes(range(16))
+    payload = bytes(range(0x100)) * (64 * 0x7c00 // 0x100)
+    junk = unpack_rvz(pack('>I', 0x80008000) + bytes(range(68)), 0, 0x8000)
+    results: list[object] = []
+
+    def run() -> None:
+        encrypted = reconstruct_wii_sectors(key, payload, b'', 64)
+        results.append(deconstruct_wii_sectors(key, encrypted) == (payload, b''))
+        packed = pack_rvz(junk, 0)
+        results.append(packed is not None and unpack_rvz(packed, 0, 0x8000) == junk)
+
+    previous = stack_size(0x10000)
+
+    try:
+        thread = Thread(target=run)
+        thread.start()
+        thread.join()
+    finally:
+        stack_size(previous)
+
+    assert results == [True, True]
