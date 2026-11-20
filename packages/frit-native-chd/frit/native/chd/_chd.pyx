@@ -336,6 +336,8 @@ cdef class ChdReader:
         self._source = open(source, 'rb') if self._owned else source
         self._lock = RLock()
         self._parent = parent
+        # The reader is only open while the handle is, and nothing else can use it before construction is complete.
+        self._closed = False
         try:
             self._acquire()
             try:
@@ -343,6 +345,7 @@ cdef class ChdReader:
             finally:
                 self._release()
         except BaseException:
+            self._closed = True
             self._parent = None
             if self._owned:
                 self._source.close()
@@ -353,7 +356,6 @@ cdef class ChdReader:
         self.hunk_count = header.totalhunks
         self.logical_bytes = header.logicalbytes
         self.unit_bytes = header.unitbytes
-        self._closed = False
 
     def __dealloc__(self):
         # The handles release their libchdr state themselves.
@@ -366,14 +368,18 @@ cdef class ChdReader:
         self.close()
 
     cdef int _acquire(self) except -1:
-        '''Mark the reader and its parents, which libchdr reads from directly, as in use.'''
+        '''Mark the reader and its parents, which libchdr reads from directly, as in use.
+
+           The reader itself is checked here as well as before the arguments
+           of a call are processed, as processing them can run arbitrary
+           code that closes it.'''
         cdef ChdReader reader = self
 
         while reader is not None:
             if reader._busy:
                 raise RuntimeError('ChdReader is already in use, possibly by another thread')
-            if reader is not self and reader._closed:
-                raise ValueError('I/O operation on CHD with a closed parent')
+            if reader._closed:
+                raise ValueError('I/O operation on closed CHD' if reader is self else 'I/O operation on CHD with a closed parent')
             reader = reader._parent
         reader = self
         while reader is not None:

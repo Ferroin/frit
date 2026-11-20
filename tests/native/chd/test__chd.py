@@ -293,6 +293,27 @@ def test_reentrant_use(chd_data: Callable[[str], Path]) -> None:
         assert sha1(logical(child)).hexdigest() == CHILD_SHA1
 
 
+def test_closed_by_arguments(chd_data: Callable[[str], Path]) -> None:
+    '''A reader closed while the arguments of a call are processed MUST raise instead of reading from libchdr.'''
+    reader = ChdReader(chd_data('dvd-zlib'))
+
+    class Closing(int):
+        __slots__ = ()
+
+        def __ge__(self: Self, other: object) -> bool:
+            reader.close()
+            return isinstance(other, int) and int(self) >= other
+
+    for read in (lambda: reader.read_hunk(Closing(0)), lambda: reader.read_hunks([0], checksums=[Closing(0)], threads=2)):
+        with pytest.raises(ValueError, match='closed CHD'):
+            read()
+
+        assert reader.closed
+        reader = ChdReader(chd_data('dvd-zlib'))
+
+    reader.close()
+
+
 @pytest.mark.parametrize('name', ('dvd-flac', 'dvd-zlib', 'raw-cdlz', 'cd-cdzs'))
 @pytest.mark.parametrize('threads', (1, 3, 64))
 def test_read_hunks(name: str, threads: int, chd_data: Callable[[str], Path]) -> None:
