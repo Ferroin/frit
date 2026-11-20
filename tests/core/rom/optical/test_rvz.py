@@ -1038,3 +1038,130 @@ def test_rvz_reconstruction_fallbacks() -> None:
     for exceptions in ([(0, b'\xAA' * 19)], [(0x3F0, b'\xAA' * 20)]):
         with pytest.raises(ValueError):
             _reconstruct_wii_sectors(key, data, exceptions, 1)
+
+
+@pytest.mark.parametrize('codec', [
+    RVZCompression.NONE,
+    RVZCompression.BZIP2,
+    RVZCompression.LZMA,
+    RVZCompression.LZMA2,
+    RVZCompression.ZSTD,
+])
+@pytest.mark.parametrize('chunk_size', [0x8000, 0x20000, 0x200000])
+def test_write_rvz_gamecube_roundtrip(codec: RVZCompression, chunk_size: int) -> None:
+    '''write_rvz() MUST round-trip GameCube discs with junk, zero, and literal blocks for all codecs and chunk sizes.'''
+    from frit.core.rom.optical.rvz import write_rvz
+
+    dhead = b'GALE01\x00\x00' + b'\x00' * 20 + b'\xc2\x33\x9f\x3d' + b'\x00' * (0x80 - 32)
+    seed = bytes(range(68))
+    junk = _LFG(seed).generate(0x8000)
+    # Build an image with header + literal data + LFG junk + zero block + trailing partial block.
+    disc = bytearray(dhead + b'GAME_DATA_BLOCK_' * ((0x8000 - 0x80) // 16))
+    disc.extend(junk)
+    disc.extend(bytes(0x8000))
+    disc.extend(b'END!' * 256)
+    if chunk_size >= 0x200000:
+        # Ensure at least one full group and one partial group for 2 MiB chunk size.
+        disc.extend(junk * 64)
+
+    out = io.BytesIO()
+    write_rvz(out, io.BytesIO(bytes(disc)), disc_type=RVZDiscType.GAMECUBE, compression=codec, chunk_size=chunk_size)
+
+    out.seek(0)
+    rvz = RVZFile(out)
+    assert rvz.disc_type is RVZDiscType.GAMECUBE
+    assert rvz.compression is codec
+    assert rvz.chunk_size == chunk_size
+    assert rvz.iso_file_size == len(disc)
+    assert rvz.open_disc().read() == bytes(disc)
+
+
+@pytest.mark.parametrize('chunk_size', [0x8000, 0x20000, 0x200000, 0x400000])
+def test_write_rvz_wii_partitions_and_exceptions(chunk_size: int) -> None:
+    '''write_rvz() MUST decrypt Wii partitions, preserve hash exceptions, and round-trip identically.'''
+    from frit.core.rom.optical.rvz import _reconstruct_wii_sectors_python, write_rvz
+
+    common_key = bytes(range(16))
+    title_id = b'RSTE01\x00\x00'
+    title_key = bytes(range(0x10, 0x20))
+    enc_title_key = Cipher(algorithms.AES(common_key), modes.CBC(title_id + bytes(8))).encryptor()
+    enc_key_bytes = enc_title_key.update(title_key) + enc_title_key.finalize()
+
+    part_off = 0x50000
+    data_rel = 0x10000  # 0x60000, aligned to 0x8000
+    n_sectors = 66 if chunk_size >= 0x200000 else 6
+    part_dec = bytearray(n_sectors * WII_SECTOR_DATA_SIZE)
+    part_dec[:0x400] = b'PART' * 0x100
+    # Include an LFG junk block inside a sector payload (aligned to 0x8000 within partition data).
+    part_dec[0x8000:0x10000] = _LFG(bytes(range(68))).generate(0x8000)
+
+    disc_size = part_off + data_rel + n_sectors * WII_SECTOR_SIZE + 0x8000
+    disc = bytearray(disc_size)
+    disc[0:6] = b'RSTE01'
+    disc[0x18:0x1C] = b'\x5d\x1c\x9e\xa3'
+    # Partition table at 0x40000: 1 partition in group 0 at 0x40020.
+    disc[0x40000:0x40008] = struct.pack('>II', 1, 0x40020 >> 2)
+    disc[0x40020:0x40028] = struct.pack('>II', part_off >> 2, 0)
+    # Partition ticket + data offset/size.
+    disc[part_off + 0x1BF:part_off + 0x1CF] = enc_key_bytes
+    disc[part_off + 0x1DC:part_off + 0x1E4] = title_id
+    disc[part_off + 0x2B8:part_off + 0x2C0] = struct.pack('>II', data_rel >> 2, (n_sectors * WII_SECTOR_SIZE) >> 2)
+
+    # Reconstruct sectors in 64-sector hash groups, with an exception in the first sector.
+    excs = [(20, b'\xDE\xAD\xBE\xEF' * 5)]
+    for hg_start in range(0, n_sectors, 64):
+        hg_count = min(64, n_sectors - hg_start)
+        hg_dec = bytes(part_dec[hg_start * WII_SECTOR_DATA_SIZE:(hg_start + hg_count) * WII_SECTOR_DATA_SIZE])
+        hg_enc = _reconstruct_wii_sectors_python(title_key, hg_dec, excs if hg_start == 0 else [], hg_count)
+        dest = part_off + data_rel + hg_start * WII_SECTOR_SIZE
+        disc[dest:dest + len(hg_enc)] = hg_enc
+
+    out = io.BytesIO()
+    write_rvz(
+        out,
+        io.BytesIO(bytes(disc)),
+        disc_type=RVZDiscType.WII,
+        compression=RVZCompression.ZSTD,
+        chunk_size=chunk_size,
+        common_key=common_key,
+    )
+    out.seek(0)
+    rvz = RVZFile(out)
+    assert len(rvz.partitions) == 1
+    assert rvz.open_disc().read() == bytes(disc)
+
+    # Without common_key, Wii disc is stored as raw_data and still round-trips identically.
+    out_raw = io.BytesIO()
+    write_rvz(out_raw, io.BytesIO(bytes(disc)), disc_type=RVZDiscType.WII, compression=RVZCompression.NONE)
+    out_raw.seek(0)
+    rvz_raw = RVZFile(out_raw)
+    assert len(rvz_raw.partitions) == 0
+    assert rvz_raw.open_disc().read() == bytes(disc)
+
+
+def test_write_rvz_validation_errors() -> None:
+    '''write_rvz() MUST reject invalid codecs, chunk sizes, and truncated sources.'''
+    from frit.core.rom.optical.rvz import validate_rvz_chunk_size, validate_rvz_compression, write_rvz
+
+    with pytest.raises(ValueError, match='PURGE'):
+        validate_rvz_compression(RVZCompression.PURGE)
+    with pytest.raises(ValueError, match='Unknown'):
+        validate_rvz_compression('invalid')
+    with pytest.raises(TypeError, match='RVZCompression'):
+        validate_rvz_compression(123)
+    with pytest.raises(TypeError, match='integer'):
+        validate_rvz_chunk_size(True)
+    with pytest.raises(ValueError, match='power of two'):
+        validate_rvz_chunk_size(0x18000)
+    with pytest.raises(ValueError, match='multiple'):
+        validate_rvz_chunk_size(0x300000)
+
+    with pytest.raises(RVZError, match='Truncated'):
+        from frit.core.rom.optical.rvz import _read_source_at
+
+        _read_source_at(io.BytesIO(b'abc'), 0, 10)
+    assert validate_rvz_compression('ZSTD') is RVZCompression.ZSTD
+    assert validate_rvz_chunk_size(0x20000) == 0x20000
+    out_empty = io.BytesIO()
+    write_rvz(out_empty, io.BytesIO(b'\x00' * 0x80), disc_type=RVZDiscType.GAMECUBE)
+    assert RVZFile(io.BytesIO(out_empty.getvalue())).iso_file_size == 0x80
