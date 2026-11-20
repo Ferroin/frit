@@ -1,5 +1,22 @@
 # File formats
 
+## Current Generation Support
+
+FRIT **WILL NOT** add support for ROMs for any of the following systems at any point in the foreseeable future:
+
+- Nintendo Switch
+- Nintendo Switch 2
+- Sony Play Station 4
+- Sony Play Station 5
+- Xbox One
+- Xbox One X/S
+- Xbox Series X/S
+
+All of these systems are still new enough that their manufacturers are being aggressive about anything seen
+as circumventing their DRM and/or encryption, meaning that implementing support for ROM formats for them is a
+significant legal risk. I (obviously) do not want this project shut down, you almost certainly don’t want it
+shut down, so don’t bug me about support for these.
+
 ## ROM formats
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.

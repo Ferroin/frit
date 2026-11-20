@@ -52,13 +52,34 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 
 FRIT requires Python 3.15 or newer.
 
-User documentation: [CLI commands](doc/cli/README.md), [MCP server and tools](doc/mcp/README.md),
-[configuration](doc/CONFIG.md), and
-[plugins](doc/PLUGINS.md).
+## User Documentation
 
-[Build a standalone executable with PEX](doc/packaging.md).
+- [CLI commands](doc/cli/README.md)
+- [MCP server and tools](doc/mcp/README.md)
+- [configuration](doc/CONFIG.md)
+- [plugins](doc/PLUGINS.md)
 
-## Development
+## Developer Documentation
 
-After syncing the development dependencies, run `uv run prek install` to install the pre-commit and commit-msg hooks.
-Run `uv run prek run --all-files` to check the whole repository. Run the test suite separately with `uv run pytest`.
+- [Build a standalone executable with PEX](doc/packaging.md).
+
+## Encrypted ROMs
+
+All major consoles and handhelds from the seventh generation onwards have utilized some level of encryption or other
+obfuscation-based DRM for at least some of their software. However, most emulation software for these platforms
+explicitly requires decrypted ROMs, or possibly the decryption keys themselves.
+
+Actually dealing with that decryption is a legally complex issue, with overreaching on this being a common reason
+for emulation projects to be shut down.
+
+We have essentially the same fundamental stance about this as the Dolphin Emulator does: Decryption (and possible
+reencryption) of ROMs is a matter of platform migration, which is a generally protected activity in most countries
+IP laws (and most importantly, has an explicit exception allowing it in the DMCA).
+
+However, we take a slightly more conversvative stance as far as actually handling it. Encrypted formats are treated
+as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of
+working with encrypted ROMs must supply their own decryption keys as part of the plugin configuration for the
+plugins that provide those ROM formats.
+
+Additionally, we officially do not endorse, condone, or in any other way support use of our handling of encrypted
+ROMs for the purpose of piracy or other forms of circumvention of DRM.
