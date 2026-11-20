@@ -27,5 +27,8 @@ race:tzset_internal
 
 # The interpreter is not instrumented, so ThreadSanitizer sees the copies it
 # makes of data shared with a subinterpreter, through memcpy(), and their
-# release, through free(), but not the synchronization that orders them.
-race:_sharednsitem_clear
+# release, through free(), but not the synchronization that orders them. The
+# pattern matches every function handling that data, such as
+# _sharednsitem_clear() and _sharedns_free_pending(), as builds of the
+# interpreter inline different ones.
+race:_sharedns

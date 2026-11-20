@@ -12,7 +12,9 @@
    runtime preloaded into the uninstrumented interpreter. Any data race that
    is not covered by native/tsan.supp fails the run.
 
-   Only Linux on x86-64 and aarch64 with GCC or Clang is supported.'''
+   Only Linux on x86-64 and aarch64 with GCC or Clang is supported. The
+   debug symbols of the C library SHOULD be installed, as some of the
+   suppressions match functions internal to it.'''
 
 from pathlib import Path
 from typing import Final

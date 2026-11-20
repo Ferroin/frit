@@ -383,8 +383,9 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
+      # The debug symbols of the C library let ThreadSanitizer name its internal functions, which suppressions match.
+      - name: Install native build dependencies and C library debug symbols
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }} libc6-dbg
       # The ThreadSanitizer runtime of older GCC releases cannot handle the address space layout randomization of
       # current kernels, which use more random bits than it expects.
       - name: Reduce address space layout randomization for ThreadSanitizer
