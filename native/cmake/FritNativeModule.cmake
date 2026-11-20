@@ -12,12 +12,18 @@ packages.
 
   .. code-block:: cmake
 
-    frit_native_add_module(<target> PACKAGE <package>)
+    frit_native_add_module(<target> PACKAGE <package> [SOURCES <source>...])
 
   Add ``<target>``, an extension module compiled from ``<target>.pyx`` in
   the source directory of the Python package ``<package>``, which is
   located relative to the calling project using its dotted name. The module
   is installed into that package.
+
+  Handwritten C sources of the module are listed after ``SOURCES``, relative
+  to the source directory of the package. They are compiled as C11 with a
+  stricter set of warnings than the generated module, and can include the
+  headers next to them and those under ``native/include/``. The module is
+  then also linked against the threads library of the platform.
 
   The module is built against CPython's Limited API for
   ``FRIT_NATIVE_SABI_VERSION``, with a file name that every supported
@@ -31,7 +37,7 @@ packages.
 
 ``FRIT_NATIVE_WERROR``
   When enabled, warnings from Cython and from the C compiler for the
-  generated module are treated as errors.
+  generated module and the handwritten sources are treated as errors.
 #]=======================================================================]
 
 include_guard(GLOBAL)
@@ -44,11 +50,15 @@ option(FRIT_NATIVE_WERROR "Treat Cython and C compiler warnings in the bindings 
 
 find_package(Python REQUIRED COMPONENTS Interpreter Development.SABIModule)
 
+# The headers shared by the handwritten C sources of all modules.
+set(_FRIT_NATIVE_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../include")
+
 function(frit_native_add_module target)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "" "PACKAGE" "")
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "PACKAGE" "SOURCES")
 
     string(REPLACE "." "/" package_path "${arg_PACKAGE}")
-    set(source "${CMAKE_CURRENT_SOURCE_DIR}/${package_path}/${target}.pyx")
+    set(package_dir "${CMAKE_CURRENT_SOURCE_DIR}/${package_path}")
+    set(source "${package_dir}/${target}.pyx")
     set(output "${CMAKE_CURRENT_BINARY_DIR}/${target}.c")
     set(flags -3 --module-name "${arg_PACKAGE}.${target}")
 
@@ -77,19 +87,48 @@ function(frit_native_add_module target)
         set_target_properties(${target} PROPERTIES SUFFIX ".abi3.so")
     endif()
 
+    # Warnings are set per source file, as the generated module and the
+    # handwritten sources are held to different warning sets.
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        # Stricter warning sets are not usable, as the generated code is outside of our control.
-        target_compile_options(${target} PRIVATE -Wall)
+        # Stricter warning sets are not usable for the generated module, as its code is outside of our control.
+        set(generated_options -Wall)
+        set(handwritten_options
+            -std=c11
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+            -Wshadow
+            -Wstrict-prototypes
+            -Wmissing-prototypes
+            -Wundef
+            -Wcast-qual
+            -Wwrite-strings
+        )
 
         if(FRIT_NATIVE_WERROR)
             target_compile_options(${target} PRIVATE -Werror)
         endif()
     elseif(MSVC)
-        target_compile_options(${target} PRIVATE /W3)
+        set(generated_options /W3)
+        set(handwritten_options /std:c11 /W4)
 
         if(FRIT_NATIVE_WERROR)
             target_compile_options(${target} PRIVATE /WX)
         endif()
+    endif()
+
+    set_source_files_properties("${output}" PROPERTIES COMPILE_OPTIONS "${generated_options}")
+
+    if(arg_SOURCES)
+        list(TRANSFORM arg_SOURCES PREPEND "${package_dir}/")
+        target_sources(${target} PRIVATE ${arg_SOURCES})
+        target_include_directories(${target} PRIVATE "${package_dir}" "${_FRIT_NATIVE_INCLUDE_DIR}")
+        set_source_files_properties(${arg_SOURCES} PROPERTIES COMPILE_OPTIONS "${handwritten_options}")
+
+        find_package(Threads REQUIRED)
+        target_link_libraries(${target} PRIVATE Threads::Threads)
     endif()
 
     if(APPLE)

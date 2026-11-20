@@ -47,8 +47,8 @@ are symbolic links to `native/AGENTS.md`.
 
 ## Native Code
 
-- Cython is the only language currently in use for native extensions. Introducing handwritten C, C++, or Rust sources
-  requires adding style and linting rules for that language to this document in the same change.
+- Cython and handwritten C are the only languages currently in use for native extensions. Introducing handwritten C++
+  or Rust sources requires adding style and linting rules for that language to this document in the same change.
 - The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
   - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public
     interface MUST instead be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub
@@ -74,8 +74,46 @@ are symbolic links to `native/AGENTS.md`.
   for MSVC), which the `FRIT_NATIVE_WERROR` CMake option enforces. Warnings in vendored code are exempt.
 - CMake files under `native/` and `packages/frit-native-*/` MUST be formatted with gersemi using the configuration in
   `.gersemirc`.
+- The C globals of an extension module and of the libraries linked into it are shared by every interpreter of the
+  process. In a module declared compatible with subinterpreters that have a GIL of their own, global state that a
+  linked library initializes lazily on first use without synchronization MUST be initialized through
+  `frit_native_call_once()` from `native/include/frit_native_once.h`, in a call made while the module is executed,
+  before anything else can use the library.
 - Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public
   interface SHOULD still be exercised by tests, and those tests MUST go through the public interface of the package.
+
+## Handwritten C
+
+- Handwritten C MUST only be used for what Cython cannot express, such as synchronization shared by every interpreter of
+  the process. It MUST NOT use the Python C API; everything that touches Python objects belongs in the Cython module.
+- Handwritten C sources of an extension module MUST be placed next to its `.pyx` file, named after the module with a
+  suffix for their purpose, such as `_chd_prepare.c`, and MUST be listed in the `SOURCES` of its
+  `frit_native_add_module()` call. Headers shared by several distributions MUST be placed under `native/include/`.
+- Every function or variable that is not declared in a header for use by another file MUST be `static`. Functions with
+  external linkage MUST be named `frit_native_<package>_<name>`, and MUST be declared in a header next to the source
+  with the same name, which the source includes first. Functions in shared headers MUST be `static inline`, and their
+  names MUST start with `frit_native_`.
+- Headers MUST use include guards named `FRIT_NATIVE_<NAME>_H`, where `<NAME>` is the file name of the header in
+  all-caps without its extension, leading underscore, or `frit_native_` prefix, such as `FRIT_NATIVE_CHD_PREPARE_H` for
+  `_chd_prepare.h` and `FRIT_NATIVE_ONCE_H` for `frit_native_once.h`. They MUST NOT rely on being included after any
+  other header.
+- Sources MUST be C11 without compiler extensions. Platform-specific code MUST be selected with preprocessor
+  conditionals on macros predefined by the compiler, and every supported platform MUST be handled.
+- Identifiers MUST be `snake_case`, and macros and enumeration constants MUST be all-caps with a `FRIT_NATIVE_`
+  prefix, except macros that configure system headers, such as `WIN32_LEAN_AND_MEAN`.
+- Each file MUST start with a block comment holding its copyright and license header, and each function or variable
+  declared in a header MUST be documented with a block comment preceding it. Comments MUST use the block comment
+  syntax.
+- Code MUST be indented with 4 spaces, without tabs, and lines MUST NOT exceed 149 characters. The opening brace of a
+  function MUST be on a line of its own, other opening braces MUST end the line of their statement, and the bodies of
+  `if`, `else`, `for`, `while`, and `do` MUST always be enclosed in braces. Preprocessor directives nested in
+  conditionals MUST be indented by 2 spaces per level after the `#`.
+- Results of calls that are deliberately ignored MUST be cast to `void`, with a comment stating why ignoring them is
+  safe.
+- `frit_native_add_module()` compiles handwritten sources with `-Wall -Wextra -Wpedantic -Wconversion
+  -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wundef -Wcast-qual -Wwrite-strings` on GCC and
+  Clang and `/W4` on MSVC, and they MUST build without warnings under them, which the `FRIT_NATIVE_WERROR` CMake option
+  enforces. These warning sets MUST NOT be reduced, and warnings MUST NOT be disabled within the sources.
 
 ## Testing
 
@@ -93,6 +131,7 @@ are symbolic links to `native/AGENTS.md`.
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
   distribution:
   - `native/cmake/FritNativeModule.cmake`: every distribution;
+  - `native/include/`: `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
   - `native/cmake/FritNativeDependencies.cmake` and `native/cmake/FritNativeWolfCrypt.cmake`, which it includes:
     `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
   - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-archive` and `frit-native-chd`;

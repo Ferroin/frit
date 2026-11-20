@@ -8,6 +8,7 @@ not a package and is never installed.
 | `cmake/FritNativeDependencies.cmake` | CMake module that builds the vendored libraries statically and exposes them to a package |
 | `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against the stable ABI |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
+| `include/frit_native_once.h` | Process-wide one-time initialization for the handwritten C sources of extension modules |
 | `vendor/` | Git submodules pinning the releases of the third-party libraries shared between packages |
 
 A package uses it through a `native` symbolic link to this directory in its own project directory, which keeps the

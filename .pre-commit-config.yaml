@@ -117,7 +117,12 @@ repos:
         entry: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-zip/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)|vendor/(bzip2|wolfssl|xz|zlib|zstd)$)'
+        exclude: |
+          (?x)\.md$|^native/(?:
+            cmake/(?:bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)
+            | include/
+            | vendor/(?:bzip2|wolfssl|xz|zlib|zstd)$
+          )
         priority: 20
 
   - repo: https://github.com/rhysd/actionlint
