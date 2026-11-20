@@ -12,6 +12,7 @@
    state that is not synchronized. The module therefore relies on the GIL,
    and is not marked as compatible with free-threaded builds.'''
 
+cimport cython
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
 from libc.stdint cimport uint32_t
 from libc.stdlib cimport free, malloc
@@ -104,6 +105,9 @@ cdef void _advance(uint32_t* state) noexcept nogil:
         state[i] ^= state[i - _LAG]
 
 
+# The helpers marked with cdivision use C division, which matches Python division as every operand is non-negative and
+# every divisor is a nonzero constant. Python division would need the GIL to report division by zero, which cannot happen.
+@cython.cdivision(True)
 cdef void _junk(const unsigned char* seed, unsigned char* out, Py_ssize_t size, Py_ssize_t skip) noexcept nogil:
     cdef uint32_t state[_STATE_WORDS]
     cdef int i, word, byte_index, rounds
@@ -140,6 +144,7 @@ cdef void _junk(const unsigned char* seed, unsigned char* out, Py_ssize_t size, 
         byte_index = 0
 
 
+@cython.cdivision(True)
 cdef int _unpack(
     const unsigned char* src, Py_ssize_t length, Py_ssize_t offset, Py_ssize_t expected, unsigned char* out,
 ) noexcept nogil:
@@ -210,6 +215,7 @@ cdef int _digest(const unsigned char* data, uint32_t size, unsigned char* dest) 
     return status
 
 
+@cython.cdivision(True)
 cdef int _reconstruct(
     Aes* aes, _HashGroup* group, const unsigned char* data, const unsigned char* overrides, Py_ssize_t overrides_size,
     int sectors, unsigned char* output,
@@ -515,6 +521,7 @@ cdef int _find_lfg_seed(
     return 1 if memcmp(check, block, block_len) == 0 else 0
 
 
+@cython.cdivision(True)
 cdef Py_ssize_t _pack_rvz_impl(
     const unsigned char* src, Py_ssize_t total, Py_ssize_t offset, unsigned char** out_buf,
 ) noexcept nogil:
@@ -592,6 +599,7 @@ def pack_rvz(bytes data not None, data_offset):
     return result
 
 
+@cython.cdivision(True)
 cdef int _deconstruct(
     Aes* aes, _HashGroup* group, const unsigned char* data, int sectors, unsigned char* payload_out,
     unsigned char* exc_out, Py_ssize_t* exc_count_out,
