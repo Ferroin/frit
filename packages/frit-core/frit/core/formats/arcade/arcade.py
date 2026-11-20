@@ -14,8 +14,10 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
+from .._neogeo import unpack
 from .._platform import Platform
 from ...rom.base import ROM, ROMMedia, ROMPart
+from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash
 lazy from ...file.container import _torrentzip
 lazy from ...file.node import Archive, Directory, get_node
@@ -198,6 +200,7 @@ class ArcadeROM(
     platform=Platform.ARCADE,
     media_types=(ROMMedia.DIGITAL_DIR, ROMMedia.DIGITAL_ARCHIVE),
     supports_softpatching=False,
+    converter=ROMConverter({'snk-neo-geo-aes-neosd': unpack}),
     ra_hash=ArcadeRAHash,
     lr_crc=ArcadeLibretroCRC,
     multi_file=True,

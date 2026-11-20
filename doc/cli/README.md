@@ -22,6 +22,27 @@ ROM information, conversion, and filesystem commands support softpatching. Autom
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
+## Convert Neo Geo cartridges
+
+```sh
+frit rom convert mslug.zip neosd mslug.neo
+frit rom convert mslug.neo arcade output/mslug.zip
+```
+
+Use a fresh destination for each conversion. Arcade input can also be an extracted set directory. The arcade output is
+a ZIP containing game chips. Use the emulator's set name for the ZIP and provide its Neo Geo BIOS separately.
+For a set with unrecognizable filenames, pass `--input-format arcade`.
+FRIT verifies recognized layouts by chip size and hash,
+restores their chip labels and boundaries, and handles interleaved sprite lanes and cataloged program bank swaps.
+See the [layout DAT option](../CONFIG.md#neo-geo-layout-catalog)
+to supply another catalog.
+
+For an unknown NeoSD image, filenames use its lowercase hexadecimal NGH number (at least three digits) and socket, such
+as `001-p1.p1`. Nonempty P, S, M, V1 and V2 regions get sockets P1, S1, M1, V11 and V21. Even and odd sprite bytes
+go to C1 and C2. Unknown arcade inputs need numbered socket labels. FRIT orders them numerically, assigns V2x sockets
+to the second sample region, and interleaves each C pair. Generic layouts do not implement board-specific encryption
+or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadata. FRIT rebuilds the header on import.
+
 ## Output and configuration
 
 Global options precede the command group, for example `frit --output-format json rom info dump game.nes`.

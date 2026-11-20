@@ -190,6 +190,23 @@ The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A w
 is first used if no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose
 format is disabled are ignored when looking for softpatches.
 
+#### Neo Geo layout catalog
+
+The `snk_neosd` plugin accepts `layout_dat`, a path to a local DAT. The default is `null`, which uses the bundled
+MAME chip layouts. With `frit-dat` installed, the configured DAT replaces the recognized set list in both directions.
+
+```yaml
+plugins:
+  frit.core.formats:
+    snk_neosd:
+      layout_dat: /data/neo-geo.dat
+```
+
+The DAT must use an enabled DAT format and contain complete game entries with chip names, sizes and CRC32 or SHA-1.
+Entries matching a bundled chip set can rename its files while retaining its board wiring. Other entries use conventional
+numbered socket labels and linear banks with paired C lanes. FRIT skips unusable entries. A missing dependency, unreadable
+DAT or catalog with no usable layouts causes conversion to fail. Reload the plugin to reread an edited DAT.
+
 #### Wii Common Key
 
 The built-in `frit.core.formats` plugin `nintendo_wii` accepts `wii_common_key`, an optional hexadecimal string encoding

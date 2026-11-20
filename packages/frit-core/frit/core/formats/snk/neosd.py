@@ -8,8 +8,10 @@ import re
 from typing import TYPE_CHECKING
 lazy import hashlib
 
+from .._neogeo import pack
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import FixedHeader
@@ -117,6 +119,7 @@ class NeoGeoAESNeoSD(
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=_HEADER_SIZE + 1),
     headers=(NeoSDHeader,),
+    converter=ROMConverter({'arcade': pack}),
     ra_hash=NeoSDRAHash,
     lr_crc=LibRetroCRC,
 ):

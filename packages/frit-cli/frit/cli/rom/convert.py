@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import click
 
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.format import CompoundFormat
+lazy from frit.core.types.format import CompoundFormat, InvalidFormat
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -56,7 +56,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.argument('INPUTFILE', type=click.Path(
     exists=True,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -115,4 +115,8 @@ def convert(
         log_message(_LOGGER, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    R.convert(rom, outputfile)
+    try:
+        R.convert(rom, outputfile)
+    except InvalidFormat as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc))
+        ctx.exit(ExitStatus.BAD_ROM)

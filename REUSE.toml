@@ -114,3 +114,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = "tests/data/gba-dvd.gba.zst"
 SPDX-FileCopyrightText = "Hpmason"
 SPDX-License-Identifier = "Apache-2.0 OR MIT OR Zlib"
+
+# Chip layout facts from mamedev/mame at f186445270e2c51c400d62336962c9a08b2065c9, hash/neogeo.xml.
+[[annotations]]
+path = "packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt"
+SPDX-FileCopyrightText = "MAME contributors"
+SPDX-License-Identifier = "CC0-1.0"

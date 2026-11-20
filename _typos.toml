@@ -6,6 +6,8 @@ ignore-hidden = false
 extend-exclude = [
     ".git",
     "**/vendor/**",
+    # Generated upstream titles, chip labels and checksums.
+    "packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt",
     # Third-party homebrew ROMs and their accompanying files.
     "tests/data/240p*",
     "tests/data/gb240p.gb.zst",
