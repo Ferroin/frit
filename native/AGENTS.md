@@ -79,6 +79,12 @@ are symbolic links to `native/AGENTS.md`.
   linked library initializes lazily on first use without synchronization MUST be initialized through
   `frit_native_call_once()` from `native/include/frit_native_once.h`, in a call made while the module is executed,
   before anything else can use the library.
+- Cython modules MUST NOT call builtins by name, or use any other construct for which Cython keeps Python objects in C
+  globals, as those globals are shared by every interpreter of the process and are replaced by each import with objects
+  of the importing interpreter. Builtins MUST instead be reached through a module, such as `io.open`, or replaced with a
+  C expression, such as `<size_t><void *>obj` in place of `id(obj)`. `frit_native_add_module()` enforces this by
+  failing the build when the generated C source declares a Python object at file scope with static storage, through
+  `native/cmake/FritNativeCheckGenerated.cmake`; that check MUST NOT be weakened to let such a declaration through.
 - Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public
   interface SHOULD still be exercised by tests, and those tests MUST go through the public interface of the package.
 
@@ -130,7 +136,8 @@ are symbolic links to `native/AGENTS.md`.
   changes to the files under `native/` that its build uses. Files under `native/` are used as follows, and a changed
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
   distribution:
-  - `native/cmake/FritNativeModule.cmake`: every distribution;
+  - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
+    distribution;
   - `native/include/`: `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
   - `native/cmake/FritNativeDependencies.cmake` and `native/cmake/FritNativeWolfCrypt.cmake`, which it includes:
     `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;

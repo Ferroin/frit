@@ -6,6 +6,7 @@ not a package and is never installed.
 | Path | Contents |
 |------|----------|
 | `cmake/FritNativeDependencies.cmake` | CMake module that builds the vendored libraries statically and exposes them to a package |
+| `cmake/FritNativeCheckGenerated.cmake` | CMake script that rejects generated modules keeping Python objects in C globals |
 | `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against the stable ABI |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
 | `include/frit_native_once.h` | Process-wide one-time initialization for the handwritten C sources of extension modules |

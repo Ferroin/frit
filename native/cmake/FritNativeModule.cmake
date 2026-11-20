@@ -33,6 +33,10 @@ packages.
   module object, so that it can declare support for subinterpreters with
   the ``subinterpreters_compatible`` Cython directive.
 
+  The generated C source is checked with ``FritNativeCheckGenerated``, and
+  the build fails if Cython kept Python objects of the module in C globals,
+  which would be shared by every interpreter of the process.
+
   The caller links whatever the module needs to ``<target>``.
 
 ``FRIT_NATIVE_WERROR``
@@ -49,6 +53,9 @@ set(FRIT_NATIVE_SABI_VERSION 3.15)
 option(FRIT_NATIVE_WERROR "Treat Cython and C compiler warnings in the bindings as errors." OFF)
 
 find_package(Python REQUIRED COMPONENTS Interpreter Development.SABIModule)
+
+# The check of the generated C source of every module.
+set(_FRIT_NATIVE_CHECK_GENERATED "${CMAKE_CURRENT_LIST_DIR}/FritNativeCheckGenerated.cmake")
 
 # The headers shared by the handwritten C sources of all modules.
 set(_FRIT_NATIVE_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../include")
@@ -69,7 +76,8 @@ function(frit_native_add_module target)
     add_custom_command(
         OUTPUT "${output}"
         COMMAND Python::Interpreter -m cython ${flags} --depfile -o "${output}" "${source}"
-        DEPENDS "${source}"
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${output}" -P "${_FRIT_NATIVE_CHECK_GENERATED}"
+        DEPENDS "${source}" "${_FRIT_NATIVE_CHECK_GENERATED}"
         DEPFILE "${output}.dep"
         COMMENT "Generating C source for ${arg_PACKAGE}.${target}"
         VERBATIM
