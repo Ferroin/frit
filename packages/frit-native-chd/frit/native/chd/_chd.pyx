@@ -24,8 +24,11 @@
    on the GIL: the module is therefore not marked as compatible with
    free-threaded builds.
 
-   The module can be imported into several interpreters of one process,
-   including subinterpreters with a GIL of their own.'''
+   State that the linked libraries initialize lazily, without
+   synchronization, on first use is initialized once per process, in a call
+   that every execution of the module waits for, before anything else can
+   use them. The module can therefore be imported into several interpreters
+   of one process, including subinterpreters with a GIL of their own.'''
 
 # Builtins are not called directly, as Cython keeps them in C globals shared by every interpreter importing the module,
 # which then call the builtins of whichever interpreter imported it last.
@@ -89,6 +92,11 @@ cdef extern from 'libchdr/chd.h' nogil:
     const chd_header *chd_get_header(chd_file *)
     chd_error chd_read(chd_file *, uint32_t, void *)
 
+cdef extern from '_chd_prepare.h' nogil:
+    void frit_native_chd_prepare()
+
+
+frit_native_chd_prepare()
 
 # The codecs for compressed hunks that the linked libchdr can decode.
 CODECS = frozenset({'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'})

@@ -42,12 +42,13 @@ wheel.packages = ["frit"]
 # The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
 # supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
 wheel.py-api = "cp315"
-# Cython sources are compiled into the extension module and are not needed at runtime.
-wheel.exclude = ["**.pyx", "**.pxd"]
+# Cython and C sources are compiled into the extension module and are not needed at runtime.
+wheel.exclude = ["**.pyx", "**.pxd", "**.c", "**.h"]
 # The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
 sdist.include = [
     "vendor/libchdr/**",
     "native/cmake/**",
+    "native/include/**",
     "native/vendor/bzip2/**",
     "native/vendor/xz/**",
     "native/vendor/zlib/**",
@@ -65,9 +66,11 @@ cache-keys = [
     { file = "frit/**/*.pyi" },
     { file = "frit/**/*.pyx" },
     { file = "frit/**/*.pxd" },
+    { file = "frit/**/*.[ch]" },
     { file = "vendor/libchdr/CMakeLists.txt" },
     { file = "vendor/libchdr/src/*.c" },
     { file = "native/cmake/**" },
+    { file = "native/include/**" },
     # Files that change with every release of the shared vendored libraries.
     { file = "native/vendor/zlib/zlib.h" },
     { file = "native/vendor/zstd/lib/zstd.h" },

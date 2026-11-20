@@ -47,6 +47,6 @@ add_subdirectory("${LIBCHDR_SOURCE_DIR}" libchdr EXCLUDE_FROM_ALL)
 # libchdr does not expose its version at runtime, so it is taken from its build system.
 get_directory_property(LIBCHDR_VERSION DIRECTORY "${LIBCHDR_SOURCE_DIR}" DEFINITION chdr_VERSION)
 
-frit_native_add_module(_chd PACKAGE frit.native.chd)
+frit_native_add_module(_chd PACKAGE frit.native.chd SOURCES _chd_prepare.c)
 target_link_libraries(_chd PRIVATE chdr-static)
 target_compile_definitions(_chd PRIVATE "FRIT_LIBCHDR_VERSION=\"${LIBCHDR_VERSION}\"")
