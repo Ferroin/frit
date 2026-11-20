@@ -11,9 +11,10 @@ authors = [
 ]
 # The bindings use the license of libchdr itself. The remaining terms are those of the libraries linked into the extension: the LZMA SDK
 # (public domain), dr_flac (used under MIT-0), zlib (Zlib), and zstd (used under BSD-3-Clause).
-license = "BSD-3-Clause AND LicenseRef-Public-Domain AND MIT-0 AND Zlib"
+license = "BSD-3-Clause AND LicenseRef-Public-Domain AND MIT-0 AND Zlib AND MITNFA"
 license-files = [
     "LICENSE.md",
+    "native/include/LICENSE.md",
     "vendor/libchdr/LICENSE.txt",
     "vendor/libchdr/deps/lzma-25.01/LICENSE",
     "vendor/libchdr/include/dr_libs/dr_flac.h",

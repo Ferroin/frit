@@ -44,6 +44,12 @@ are symbolic links to `native/AGENTS.md`.
   licenses under which those libraries are used.
 - A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its
   own code, so that `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
+- Helper code that is shared between `frit.native` distributions and compiled or linked into their extension modules,
+  such as the headers under `native/include/`, is not the own code of any of them, and MUST be licensed under `MITNFA`
+  instead of the license for new code in the root `AGENTS.md`, unless that would make it incompatible with the license
+  of a distribution that uses it, in which case the user MUST be asked which license to use. Its license text, with its
+  copyright notice, is `native/include/LICENSE.md`, which every distribution using such code MUST list in its
+  `license-files`, and its `license` expression MUST include `MITNFA`.
 
 ## Native Code
 

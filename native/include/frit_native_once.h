@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 Austin S. Hemmelgarn
- * SPDX-License-Identifier: CC0-1.0
+ * SPDX-License-Identifier: MITNFA
  */
 
 /*

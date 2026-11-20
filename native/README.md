@@ -10,6 +10,7 @@ not a package and is never installed.
 | `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against the stable ABI |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
 | `tsan.supp` | ThreadSanitizer suppressions for `.github/scripts/native-tsan.py`, which runs the tests of each package under ThreadSanitizer |
+| `include/LICENSE.md` | The MITNFA license of the helpers under `include/`, which every package linking them ships |
 | `include/frit_native_once.h` | Process-wide one-time initialization for the handwritten C sources of extension modules |
 | `vendor/` | Git submodules pinning the releases of the third-party libraries shared between packages |
 

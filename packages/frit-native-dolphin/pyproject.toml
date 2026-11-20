@@ -9,8 +9,8 @@ description = "Ferroin's ROM Indexing Tool (native helpers for Dolphin disc imag
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
-license = "GPL-3.0-or-later"
-license-files = ["LICENSE.md", "native/vendor/wolfssl/COPYING"]
+license = "GPL-3.0-or-later AND MITNFA"
+license-files = ["LICENSE.md", "native/include/LICENSE.md", "native/vendor/wolfssl/COPYING"]
 readme = "README.md"
 requires-python = ">=3.15,<4.0"
 classifiers = [

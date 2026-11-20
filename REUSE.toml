@@ -18,6 +18,12 @@ path = ["doc/**.md", "native/README.md", "packages/*/README.md", "tests/data/*.m
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
+# The license text shipped with the helpers shared by the native extensions, which use the license of those helpers.
+[[annotations]]
+path = "native/include/LICENSE.md"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "MITNFA"
+
 # The license text shipped with the native libarchive bindings, which use the license of libarchive itself.
 [[annotations]]
 path = "packages/frit-native-archive/LICENSE.md"
