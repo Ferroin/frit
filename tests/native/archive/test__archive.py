@@ -5,6 +5,7 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import _interpreters
 lazy import tarfile
 
 lazy from io import BytesIO
@@ -16,7 +17,7 @@ lazy from frit.native.archive import FILTERS, FORMATS, LIBARCHIVE_VERSION, LIBRA
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Final, Self
+    from typing import Final, Literal, Self
 
 MEMBERS: Final = (
     ('first.bin', bytes(range(0x100)) * 0x40),
@@ -472,3 +473,51 @@ def test_iso9660_stream(name: str, native_test_data: Callable[[str], Path]) -> N
         assert hello.size == 28
         reader.seek_entry(hello)
         assert reader.read() == b'ISO filesystem test payload\n'
+
+
+def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
+    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+
+       The subinterpreters use the named configuration, and check whether
+       extension modules support them in either case.'''
+    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+
+    try:
+        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+    finally:
+        for interpreter in interpreters:
+            _interpreters.destroy(interpreter)
+
+    return [None if failure is None else failure.formatted for failure in failures]
+
+
+def test_shared_gil_subinterpreters(archive: Path) -> None:
+    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter, from any of their threads.'''
+    with ArchiveReader(archive) as reader:
+        expected = tuple((entry.pathname, reader.read()) for entry in reader)
+
+    code = '''if True:
+        from io import BytesIO
+        from threading import Thread
+        from frit.native.archive import ArchiveReader
+
+        def members(source):
+            with ArchiveReader(source) as reader:
+                return tuple((entry.pathname, reader.read()) for entry in reader)
+
+        results = []
+        thread = Thread(target=lambda: results.append(members(BytesIO(open(path, 'rb').read()))))
+        thread.start()
+        thread.join()
+        assert results == [members(path)] == [expected]
+    '''
+
+    assert run_in_subinterpreters('legacy', code, {'path': str(archive), 'expected': expected}) == [None, None]
+
+
+def test_isolated_subinterpreters() -> None:
+    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
+    for failure in run_in_subinterpreters('isolated', 'import frit.native.archive._archive', {}):
+        assert failure is not None
+        assert 'does not support loading in subinterpreters' in failure

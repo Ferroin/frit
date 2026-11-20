@@ -8,6 +8,7 @@
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import _interpreters
 lazy import struct
 
 lazy from binascii import crc_hqx
@@ -22,7 +23,7 @@ lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, c
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Final, Self
+    from typing import Final, Literal, Self
 
 pytestmark = pytest.mark.romtest
 
@@ -600,3 +601,43 @@ def test_strip_cd_ecc(chd_data: Callable[[str], Path]) -> None:
     if bitmap[0] == 1:
         assert stripped[:12] == bytes(12)
         assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)
+
+
+def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
+    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+
+       The subinterpreters use the named configuration, and check whether
+       extension modules support them in either case.'''
+    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+
+    try:
+        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+    finally:
+        for interpreter in interpreters:
+            _interpreters.destroy(interpreter)
+
+    return [None if failure is None else failure.formatted for failure in failures]
+
+
+def test_shared_gil_subinterpreters(chd_data: Callable[[str], Path]) -> None:
+    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter, from any of their threads.'''
+    code = '''if True:
+        from hashlib import sha1
+        from frit.native.chd import ChdReader, crc16
+
+        with ChdReader(path) as reader:
+            data = b''.join(reader.read_hunks(range(reader.hunk_count), threads=3))
+            assert sha1(data[:reader.logical_bytes]).hexdigest() == expected
+
+        assert crc16(b'123456789') == 0x29b1
+    '''
+
+    assert run_in_subinterpreters('legacy', code, {'path': str(chd_data('dvd-zlib')), 'expected': DVD_SHA1}) == [None, None]
+
+
+def test_isolated_subinterpreters() -> None:
+    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
+    for failure in run_in_subinterpreters('isolated', 'import frit.native.chd._chd', {}):
+        assert failure is not None
+        assert 'does not support loading in subinterpreters' in failure

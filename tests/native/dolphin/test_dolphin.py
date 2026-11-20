@@ -3,6 +3,9 @@
 
 from hashlib import sha1, sha256, shake_256
 from struct import pack
+from typing import TYPE_CHECKING
+lazy import _interpreters
+
 lazy from threading import Thread, stack_size
 
 import pytest
@@ -17,6 +20,9 @@ from frit.native.dolphin import (
     unpack_purge,
     unpack_rvz,
 )
+
+if TYPE_CHECKING:
+    from typing import Literal
 
 
 def test_unpack_mixed_records() -> None:
@@ -213,3 +219,43 @@ def test_small_thread_stack() -> None:
         stack_size(previous)
 
     assert results == [True, True]
+
+
+def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
+    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+
+       The subinterpreters use the named configuration, and check whether
+       extension modules support them in either case.'''
+    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+
+    try:
+        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+    finally:
+        for interpreter in interpreters:
+            _interpreters.destroy(interpreter)
+
+    return [None if failure is None else failure.formatted for failure in failures]
+
+
+def test_shared_gil_subinterpreters() -> None:
+    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter.'''
+    key = bytes(range(16))
+    payload = bytes(range(0x100)) * (3 * 0x7c00 // 0x100)
+    code = '''if True:
+        from frit.native.dolphin import deconstruct_wii_sectors, reconstruct_wii_sectors
+
+        encrypted = reconstruct_wii_sectors(key, payload, b'', 3)
+        assert encrypted == expected
+        assert deconstruct_wii_sectors(key, encrypted) == (payload, b'')
+    '''
+    shared: dict[str, object] = {'key': key, 'payload': payload, 'expected': reconstruct_wii_sectors(key, payload, b'', 3)}
+
+    assert run_in_subinterpreters('legacy', code, shared) == [None, None]
+
+
+def test_isolated_subinterpreters() -> None:
+    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
+    for failure in run_in_subinterpreters('isolated', 'import frit.native.dolphin._dolphin', {}):
+        assert failure is not None
+        assert 'does not support loading in subinterpreters' in failure

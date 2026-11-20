@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-3-Clause
 
-# cython: language_level=3, freethreading_compatible=False
+# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=shared_gil
 
 '''Read-only libchdr bindings for frit.
 
@@ -22,7 +22,10 @@
    reader, or on readers that share a parent, are detected and raise
    RuntimeError instead of corrupting the state of libchdr, which relies
    on the GIL: the module is therefore not marked as compatible with
-   free-threaded builds.'''
+   free-threaded builds.
+
+   The module can be imported into several interpreters of one process,
+   as long as they share the GIL of the main interpreter.'''
 
 import operator
 import os

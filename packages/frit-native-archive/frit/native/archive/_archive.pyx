@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-2-Clause
 
-# cython: language_level=3, freethreading_compatible=False
+# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=shared_gil
 
 '''Read-only libarchive bindings for frit.
 
@@ -14,7 +14,10 @@
    A reader is not safe for concurrent use. Overlapping calls on a single
    reader are detected and raise RuntimeError instead of corrupting the
    state of libarchive, which relies on the GIL: the module is therefore
-   not marked as compatible with free-threaded builds.'''
+   not marked as compatible with free-threaded builds.
+
+   The module can be imported into several interpreters of one process,
+   as long as they share the GIL of the main interpreter.'''
 
 import os
 

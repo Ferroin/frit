@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-3-Clause
 
-# cython: language_level=3, freethreading_compatible=False
+# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=shared_gil
 
 '''Streaming compressors for the deterministic ZIP formats used by frit.
 
@@ -13,7 +13,10 @@
    single compressor are detected and raise RuntimeError instead of
    corrupting the state of the native library, which relies on the GIL:
    the module is therefore not marked as compatible with free-threaded
-   builds.'''
+   builds.
+
+   The module can be imported into several interpreters of one process,
+   as long as they share the GIL of the main interpreter.'''
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size

@@ -12,6 +12,7 @@
 import random
 
 from typing import TYPE_CHECKING, cast
+lazy import _interpreters
 lazy import zlib
 
 lazy from compression import zstd
@@ -22,7 +23,7 @@ from frit.native.zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, Deflat
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Final
+    from typing import Final, Literal
 
 # Data that is partly incompressible and partly highly compressible, and larger than the default zstd job size at level 19.
 DATA: Final = random.Random(0).randbytes(0x30_0000) + b'compressible' * 0x30_0000
@@ -151,3 +152,48 @@ def test_context_manager(factory: Callable[[], DeflateCompressor | ZstdCompresso
         compressor.compress(b'data')
 
     assert compressor.closed
+
+
+def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
+    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+
+       The subinterpreters use the named configuration, and check whether
+       extension modules support them in either case.'''
+    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+
+    try:
+        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+    finally:
+        for interpreter in interpreters:
+            _interpreters.destroy(interpreter)
+
+    return [None if failure is None else failure.formatted for failure in failures]
+
+
+def test_shared_gil_subinterpreters() -> None:
+    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter.'''
+    data = bytes(range(0x100)) * 0x40
+
+    with ZstdCompressor(3, workers=2) as compressor:
+        expected = compressor.compress(data) + compressor.finish()
+
+    code = '''if True:
+        import zlib
+        from frit.native.zip import DeflateCompressor, ZstdCompressor
+
+        with DeflateCompressor(9) as compressor:
+            assert zlib.decompress(compressor.compress(data) + compressor.finish(), -15) == data
+
+        with ZstdCompressor(3, workers=2) as compressor:
+            assert compressor.compress(data) + compressor.finish() == expected
+    '''
+
+    assert run_in_subinterpreters('legacy', code, {'data': data, 'expected': expected}) == [None, None]
+
+
+def test_isolated_subinterpreters() -> None:
+    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
+    for failure in run_in_subinterpreters('isolated', 'import frit.native.zip._zip', {}):
+        assert failure is not None
+        assert 'does not support loading in subinterpreters' in failure

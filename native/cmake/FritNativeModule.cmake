@@ -23,7 +23,9 @@ packages.
   ``FRIT_NATIVE_SABI_VERSION``, with a file name that every supported
   version recognizes for the stable ABI. Only its initialization function
   is exported, so that libraries linked statically into it cannot clash
-  with other copies of them in the process.
+  with other copies of them in the process. Its Python state is kept per
+  module object, so that it can declare support for subinterpreters with
+  the ``subinterpreters_compatible`` Cython directive.
 
   The caller links whatever the module needs to ``<target>``.
 
@@ -64,7 +66,8 @@ function(frit_native_add_module target)
     )
 
     python_add_library(${target} MODULE USE_SABI ${FRIT_NATIVE_SABI_VERSION} "${output}")
-    target_compile_definitions(${target} PRIVATE CYTHON_LIMITED_API=1)
+    # Cython only declares the subinterpreter support of a module when its state is kept per module object.
+    target_compile_definitions(${target} PRIVATE CYTHON_LIMITED_API=1 CYTHON_USE_MODULE_STATE=1)
 
     # The suffix CMake derives from the interpreter running the build is not
     # necessarily one that older supported versions recognize, so the suffix
