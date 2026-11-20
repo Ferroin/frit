@@ -8,7 +8,7 @@
    All file data is pulled through Python-level read and seek calls on a
    binary stream, so the same code path serves files on disk and virtual
    streams. The GIL is released while libchdr runs, and reacquired only
-   for those calls.
+   for those calls, with the thread state that released it.
 
    Each libchdr handle keeps its own position in the source, and seeks to
    it before every read while holding a lock that is shared by all handles
@@ -33,6 +33,7 @@ from weakref import WeakValueDictionary
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
+from cpython.pystate cimport PyThreadState
 from libc.stdint cimport int32_t, int64_t, uint8_t, uint16_t, uint32_t, uint64_t
 from libc.stdlib cimport free, malloc
 from libc.string cimport memcpy
@@ -42,13 +43,23 @@ cdef extern from *:
     const char *FRIT_LIBCHDR_VERSION
 
 
-cdef extern from 'libchdr/chd.h' nogil:
+cdef extern from 'Python.h':
+    # The thread state is saved and restored explicitly, rather than with `with nogil` and `with gil`, so that the
+    # callbacks reacquire the GIL with the thread state of the interpreter and thread that released it.
+    PyThreadState *PyEval_SaveThread()
+    void PyEval_RestoreThread(PyThreadState *)
+
+
+# The callbacks are not declared nogil, as they reacquire the GIL themselves before performing any Python operation.
+cdef extern from 'libchdr/chd.h':
     ctypedef struct core_file_callbacks:
         uint64_t (*fsize)(void *) noexcept
         size_t (*fread)(void *, size_t, size_t, void *) noexcept
         int (*fclose)(void *) noexcept
         int (*fseek)(void *, int64_t, int) noexcept
 
+
+cdef extern from 'libchdr/chd.h' nogil:
     ctypedef struct chd_file:
         pass
 
@@ -148,21 +159,51 @@ cdef object _source_lock(object source):
     return lock
 
 
+ctypedef struct _Callback:
+    # The stream the callbacks are made for, which is borrowed, and the location of the thread state that released
+    # the GIL around the libchdr call making them, which belongs to the handle of the stream and is NULL while the GIL
+    # is held.
+    void *stream
+    PyThreadState **thread_state
+
+
+cdef inline void _release(PyThreadState **thread_state) noexcept:
+    '''Release the GIL, which MUST be held, saving the thread state at the given location.'''
+    thread_state[0] = PyEval_SaveThread()
+
+
+cdef inline bint _reacquire(PyThreadState **thread_state) noexcept:
+    '''Reacquire the GIL with the thread state saved by _release(), and return whether it was released.
+
+       libchdr closes files while the GIL is held, which does not call
+       back into Python, but this keeps any callback made then working.'''
+    cdef PyThreadState *state = thread_state[0]
+
+    if state is NULL:
+        return False
+    thread_state[0] = NULL
+    PyEval_RestoreThread(state)
+    return True
+
+
 cdef class _Stream:
     '''The position of one libchdr handle in a source shared with other handles.'''
     cdef object source
     cdef object lock
     cdef int64_t position
     cdef object pending
+    cdef _Callback callback
 
     def __cinit__(self, source, lock):
         self.source = source
         self.lock = lock
         self.position = 0
         self.pending = None
+        self.callback.stream = <void *>self
+        self.callback.thread_state = NULL
 
 
-cdef uint64_t _size_callback(void *data) noexcept with gil:
+cdef uint64_t _size(void *data) noexcept:
     cdef _Stream stream = <_Stream>data
 
     try:
@@ -173,7 +214,7 @@ cdef uint64_t _size_callback(void *data) noexcept with gil:
         return <uint64_t>-1
 
 
-cdef size_t _read_callback(void *buffer, size_t size, size_t count, void *data) noexcept with gil:
+cdef size_t _read(void *buffer, size_t size, size_t count, void *data) noexcept:
     cdef _Stream stream = <_Stream>data
     cdef size_t wanted = size * count
     cdef size_t done = 0
@@ -201,7 +242,7 @@ cdef size_t _read_callback(void *buffer, size_t size, size_t count, void *data) 
         return 0
 
 
-cdef int _seek_callback(void *data, int64_t offset, int whence) noexcept with gil:
+cdef int _seek(void *data, int64_t offset, int whence) noexcept:
     cdef _Stream stream = <_Stream>data
     position = None
 
@@ -221,6 +262,38 @@ cdef int _seek_callback(void *data, int64_t offset, int whence) noexcept with gi
     except BaseException as exc:
         stream.pending = exc
         return -1
+
+
+# The callbacks are called without the GIL, and MUST NOT perform any Python operation before reacquiring it. They
+# therefore only hand the stream on as a plain pointer to the functions doing the work.
+cdef uint64_t _size_callback(void *data) noexcept:
+    cdef _Callback *callback = <_Callback *>data
+    cdef bint released = _reacquire(callback.thread_state)
+    cdef uint64_t result = _size(callback.stream)
+
+    if released:
+        _release(callback.thread_state)
+    return result
+
+
+cdef size_t _read_callback(void *buffer, size_t size, size_t count, void *data) noexcept:
+    cdef _Callback *callback = <_Callback *>data
+    cdef bint released = _reacquire(callback.thread_state)
+    cdef size_t result = _read(buffer, size, count, callback.stream)
+
+    if released:
+        _release(callback.thread_state)
+    return result
+
+
+cdef int _seek_callback(void *data, int64_t offset, int whence) noexcept:
+    cdef _Callback *callback = <_Callback *>data
+    cdef bint released = _reacquire(callback.thread_state)
+    cdef int result = _seek(callback.stream, offset, whence)
+
+    if released:
+        _release(callback.thread_state)
+    return result
 
 
 cdef int _close_callback(void *data) noexcept nogil:
@@ -247,6 +320,8 @@ cdef class _Handle:
        parents, which have to outlive the handle.'''
     cdef chd_file *chd
     cdef list streams
+    # The thread state that released the GIL around the libchdr call in progress on this handle, if any.
+    cdef PyThreadState *thread_state
 
     def __dealloc__(self):
         self.close()
@@ -270,18 +345,20 @@ cdef class _Handle:
         return None
 
 
-cdef chd_file *_open_chd(ChdReader reader, list streams, chd_error *result):
+cdef chd_file *_open_chd(ChdReader reader, _Handle owner, chd_error *result):
     cdef chd_file *parent = NULL
     cdef chd_file *handle = NULL
     cdef _Stream stream = _Stream(reader._source, reader._lock)
 
     if reader._parent is not None:
-        parent = _open_chd(reader._parent, streams, result)
+        parent = _open_chd(reader._parent, owner, result)
         if parent is NULL:
             return NULL
-    streams.insert(0, stream)
-    with nogil:
-        result[0] = chd_open_core_file_callbacks(&_CALLBACKS, <void *>stream, CHD_OPEN_READ, parent, &handle)
+    owner.streams.insert(0, stream)
+    stream.callback.thread_state = &owner.thread_state
+    _release(&owner.thread_state)
+    result[0] = chd_open_core_file_callbacks(&_CALLBACKS, <void *>&stream.callback, CHD_OPEN_READ, parent, &handle)
+    _reacquire(&owner.thread_state)
     return handle
 
 
@@ -291,7 +368,7 @@ cdef _Handle _open_handle(ChdReader reader):
     cdef chd_error result = CHDERR_NONE
 
     handle.streams = []
-    handle.chd = _open_chd(reader, handle.streams, &result)
+    handle.chd = _open_chd(reader, handle, &result)
     pending = handle.take_pending()
     if handle.chd is NULL or pending is not None:
         # The file is only handed back on success, in which case a failure of a source still invalidates it.
@@ -445,8 +522,9 @@ cdef class ChdReader:
         buffer = PyBytes_AsString(data)
         self._acquire()
         try:
-            with nogil:
-                result = chd_read(self._handle.chd, number, buffer)
+            _release(&self._handle.thread_state)
+            result = chd_read(self._handle.chd, number, buffer)
+            _reacquire(&self._handle.thread_state)
             pending = self._handle.take_pending()
             if pending is not None:
                 raise pending
@@ -586,9 +664,10 @@ cdef class ChdReader:
                 expected = self._batch_checksums[position]
                 data = PyBytes_FromStringAndSize(NULL, length)
                 buffer = PyBytes_AsString(data)
-                with nogil:
-                    result = chd_read(handle.chd, number, buffer)
-                    valid = result == CHDERR_NONE and (expected == _NO_CHECKSUM or _crc16(<uint8_t *>buffer, length) == expected)
+                _release(&handle.thread_state)
+                result = chd_read(handle.chd, number, buffer)
+                valid = result == CHDERR_NONE and (expected == _NO_CHECKSUM or _crc16(<uint8_t *>buffer, length) == expected)
+                _reacquire(&handle.thread_state)
                 pending = handle.take_pending()
                 if pending is not None:
                     self._fail_batch(pending)

@@ -8,7 +8,8 @@
    All archive data is pulled through Python-level read and seek calls on
    a binary stream, so the same code path serves files on disk and virtual
    streams such as tracks of a disc image. The GIL is released while
-   libarchive runs, and reacquired only for those calls.
+   libarchive runs, and reacquired only for those calls, with the thread
+   state that released it.
 
    A reader is not safe for concurrent use. Overlapping calls on a single
    reader are detected and raise RuntimeError instead of corrupting the
@@ -23,7 +24,15 @@ from stat import S_IFDIR, S_IFLNK, S_IFREG
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
+from cpython.pystate cimport PyThreadState
 from libc.errno cimport EIO
+
+
+cdef extern from 'Python.h':
+    # The thread state is saved and restored explicitly, rather than with `with nogil` and `with gil`, so that the
+    # callbacks reacquire the GIL with the thread state of the interpreter that released it.
+    PyThreadState *PyEval_SaveThread()
+    void PyEval_RestoreThread(PyThreadState *)
 
 
 cdef extern from 'archive.h' nogil:
@@ -35,9 +44,6 @@ cdef extern from 'archive.h' nogil:
 
     cdef struct archive_entry:
         pass
-
-    ctypedef la_ssize_t archive_read_callback(archive *, void *, const void **) noexcept
-    ctypedef la_int64_t archive_seek_callback(archive *, void *, la_int64_t, int) noexcept
 
     const int ARCHIVE_EOF
     const int ARCHIVE_OK
@@ -73,8 +79,6 @@ cdef extern from 'archive.h' nogil:
     int archive_read_support_format_zip(archive *)
 
     int archive_read_set_callback_data(archive *, void *)
-    int archive_read_set_read_callback(archive *, archive_read_callback *)
-    int archive_read_set_seek_callback(archive *, archive_seek_callback *)
     int archive_read_open1(archive *)
 
     int archive_read_next_header(archive *, archive_entry **)
@@ -83,6 +87,15 @@ cdef extern from 'archive.h' nogil:
     int archive_errno(archive *)
     const char *archive_error_string(archive *)
     void archive_set_error(archive *, int, const char *, ...)
+
+
+# The callbacks are not declared nogil, as they reacquire the GIL themselves before performing any Python operation.
+cdef extern from 'archive.h':
+    ctypedef la_ssize_t archive_read_callback(archive *, void *, const void **) noexcept
+    ctypedef la_int64_t archive_seek_callback(archive *, void *, la_int64_t, int) noexcept
+
+    int archive_read_set_read_callback(archive *, archive_read_callback *) nogil
+    int archive_read_set_seek_callback(archive *, archive_seek_callback *) nogil
 
 
 cdef extern from 'archive_entry.h' nogil:
@@ -248,7 +261,33 @@ cdef bint _matches(Entry entry, object key):
     return entry.index == key if isinstance(key, int) else entry.pathname == key
 
 
-cdef la_ssize_t _read_callback(archive *handle, void *data, const void **buffer) noexcept with gil:
+ctypedef struct _Callback:
+    # The reader the callbacks are made for, which is borrowed, and the thread state that released the GIL around the
+    # libarchive call making them, which is NULL while the GIL is held.
+    void *reader
+    PyThreadState *thread_state
+
+
+cdef inline void _release(_Callback *callback) noexcept:
+    '''Release the GIL, which MUST be held, saving the thread state in the callback data.'''
+    callback.thread_state = PyEval_SaveThread()
+
+
+cdef inline bint _reacquire(_Callback *callback) noexcept:
+    '''Reacquire the GIL with the thread state saved by _release(), and return whether it was released.
+
+       libarchive does not make callbacks from calls made while holding
+       the GIL, but this keeps them working if it ever does.'''
+    cdef PyThreadState *state = callback.thread_state
+
+    if state is NULL:
+        return False
+    callback.thread_state = NULL
+    PyEval_RestoreThread(state)
+    return True
+
+
+cdef la_ssize_t _read(void *data, const void **buffer) noexcept:
     cdef ArchiveReader reader = <ArchiveReader>data
 
     try:
@@ -261,11 +300,11 @@ cdef la_ssize_t _read_callback(archive *handle, void *data, const void **buffer)
         return PyBytes_Size(chunk)
     except BaseException as exc:
         reader._pending = exc
-        archive_set_error(handle, EIO, '%s', <const char *>'Reading from the archive source failed')
+        archive_set_error(reader._handle, EIO, '%s', <const char *>'Reading from the archive source failed')
         return ARCHIVE_FATAL
 
 
-cdef la_int64_t _seek_callback(archive *handle, void *data, la_int64_t offset, int whence) noexcept with gil:
+cdef la_int64_t _seek(void *data, la_int64_t offset, int whence) noexcept:
     cdef ArchiveReader reader = <ArchiveReader>data
 
     try:
@@ -273,8 +312,30 @@ cdef la_int64_t _seek_callback(archive *handle, void *data, la_int64_t offset, i
         return reader._source.seek(offset, whence)
     except BaseException as exc:
         reader._pending = exc
-        archive_set_error(handle, EIO, '%s', <const char *>'Seeking in the archive source failed')
+        archive_set_error(reader._handle, EIO, '%s', <const char *>'Seeking in the archive source failed')
         return ARCHIVE_FATAL
+
+
+# The callbacks are called without the GIL, and MUST NOT perform any Python operation before reacquiring it. They
+# therefore only hand the reader on as a plain pointer to the functions doing the work.
+cdef la_ssize_t _read_callback(archive *handle, void *data, const void **buffer) noexcept:
+    cdef _Callback *callback = <_Callback *>data
+    cdef bint released = _reacquire(callback)
+    cdef la_ssize_t result = _read(callback.reader, buffer)
+
+    if released:
+        _release(callback)
+    return result
+
+
+cdef la_int64_t _seek_callback(archive *handle, void *data, la_int64_t offset, int whence) noexcept:
+    cdef _Callback *callback = <_Callback *>data
+    cdef bint released = _reacquire(callback)
+    cdef la_int64_t result = _seek(callback.reader, offset, whence)
+
+    if released:
+        _release(callback)
+    return result
 
 
 cdef class ArchiveReader:
@@ -304,6 +365,7 @@ cdef class ArchiveReader:
     cdef tuple _filters
     cdef Py_ssize_t _block_size
     cdef bytes _chunk
+    cdef _Callback _callback
     cdef object _pending
     cdef Entry _current
     cdef Py_ssize_t _next_index
@@ -314,6 +376,8 @@ cdef class ArchiveReader:
 
     def __cinit__(self, source, /, *, formats=None, filters=(), Py_ssize_t block_size=0x10000):
         self._closed = True
+        self._callback.reader = <void *>self
+        self._callback.thread_state = NULL
         self._formats = tuple(sorted(FORMATS if formats is None else frozenset(formats)))
         self._filters = tuple(sorted(frozenset(filters)))
         if not self._formats:
@@ -419,11 +483,12 @@ cdef class ArchiveReader:
             for name in self._formats:
                 if _format(name)(handle) < ARCHIVE_WARN:
                     self._fail()
-            archive_read_set_callback_data(handle, <void *>self)
+            archive_read_set_callback_data(handle, <void *>&self._callback)
             archive_read_set_read_callback(handle, _read_callback)
             archive_read_set_seek_callback(handle, _seek_callback)
-            with nogil:
-                result = archive_read_open1(handle)
+            _release(&self._callback)
+            result = archive_read_open1(handle)
+            _reacquire(&self._callback)
             if result < ARCHIVE_WARN or self._pending is not None:
                 self._fail()
         finally:
@@ -452,8 +517,9 @@ cdef class ArchiveReader:
             # libarchive treats reading past the end of the archive as a fatal programming error.
             if self._eof:
                 return None
-            with nogil:
-                result = archive_read_next_header(self._handle, &raw)
+            _release(&self._callback)
+            result = archive_read_next_header(self._handle, &raw)
+            _reacquire(&self._callback)
             if result < ARCHIVE_WARN or self._pending is not None:
                 self._fail()
             if result == ARCHIVE_EOF:
@@ -507,8 +573,9 @@ cdef class ArchiveReader:
         cdef char *buffer = PyBytes_AsString(data)
         cdef la_ssize_t count
 
-        with nogil:
-            count = archive_read_data(self._handle, buffer, size)
+        _release(&self._callback)
+        count = archive_read_data(self._handle, buffer, size)
+        _reacquire(&self._callback)
         if count < 0 or self._pending is not None:
             self._fail()
         return data if count == size else data[:count]
