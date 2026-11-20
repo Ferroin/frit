@@ -509,6 +509,7 @@ class CDROM2CHD(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'ccd', 'cue', 'mds', plugin_id='nec_pcecd'),
 ):
     '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

@@ -573,6 +573,7 @@ class SaturnCHD(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
+    converter=optical_converter('chd-cd', 'sega-saturn', 'ccd', 'cue', 'iso', 'mds', plugin_id='sega_saturn'),
 ):
     '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

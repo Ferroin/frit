@@ -279,6 +279,7 @@ class GenericCHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-auto', 'unknown', 'ccd', 'cue', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
 ):
     '''Disc images in MAME CHD format that do not match any more specific format.
 

@@ -392,6 +392,7 @@ class PlayStation2CHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cue', 'iso', 'mds', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
 
@@ -445,6 +446,7 @@ class PlayStation2CHDCD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cue', 'iso', 'mds', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 

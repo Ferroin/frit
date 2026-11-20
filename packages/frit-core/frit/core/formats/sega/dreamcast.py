@@ -758,6 +758,7 @@ class DreamcastCHD(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
+    converter=optical_converter('chd-cd', 'sega-dreamcast', 'cue', 'gdi', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -973,6 +974,7 @@ class MILCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'media-mil-cd', 'ccd', 'cue', 'iso', 'mds', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()

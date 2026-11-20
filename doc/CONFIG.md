@@ -254,6 +254,29 @@ plugins:
       amctrl_1cf4: null
 ```
 
+#### CHD conversion options
+
+Built-in `frit.core.formats` plugins for platforms that support converting disc images to CHD accept options selecting the
+compression codecs (up to four, or `[]` for uncompressed) and hunk size used when writing version 5 CHD images:
+
+- Plugins supporting CD-style CHD output (`atari_jaguarcd`, `fallback_disc`, `media_cd`, `media_sacd`, `nec_pcecd`,
+  `nec_pcfx`, `sega_dreamcast`, `sega_mcd`, `sega_saturn`, `snk_neocd`, `sony_ps1`, `sony_ps2`, `threedo_threedo`)
+  accept `chd_cd_compression` (default `["cdlz", "cdzl", "cdfl"]`) and `chd_cd_hunk_size` (default `19584`, a positive
+  multiple of 2448 bytes).
+- Plugins supporting DVD-style CHD output (`fallback_disc`, `media_bd`, `media_dvd`, `media_sacd`, `media_umd`,
+  `sony_ps2`, `sony_psp`) accept `chd_dvd_compression` (default `["lzma", "zlib", "huff", "flac"]`) and
+  `chd_dvd_hunk_size` (default `4096`, a positive multiple of 2048 bytes).
+
+```yaml
+plugins:
+  frit.core.formats:
+    sony_ps2:
+      chd_cd_compression: ["cdzs"]
+      chd_cd_hunk_size: 19584
+      chd_dvd_compression: ["zstd"]
+      chd_dvd_hunk_size: 8192
+```
+
 #### Format priorities
 
 Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of

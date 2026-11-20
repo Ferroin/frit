@@ -143,6 +143,7 @@ class NeoGeoCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'ccd', 'cue', 'mds', plugin_id='snk_neocd'),
 ):
     '''SNK Neo Geo CD disc images in CHD format.'''
     __slots__ = ()

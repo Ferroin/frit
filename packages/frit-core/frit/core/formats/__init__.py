@@ -15,6 +15,7 @@
 
 from typing import TYPE_CHECKING
 
+from .._chd_plugin import chd_plugin
 from .._neosd_plugin import NeoSDPlugin
 from .._psp_plugin import PSPPlugin
 from .._wii_plugin import WiiPlugin
@@ -129,7 +130,40 @@ _MODULES: Final = (
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in ROM formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
-_CONFIGURED_PLUGINS: Final = frozendict({('nintendo', 'wii'): WiiPlugin, ('snk', 'neosd'): NeoSDPlugin, ('sony', 'psp'): PSPPlugin})
+_CHD_PLUGINS: Final = frozendict({
+    ('atari', 'jaguarcd'): (True, False),
+    ('fallback', 'disc'): (True, True),
+    ('media', 'bd'): (False, True),
+    ('media', 'cd'): (True, False),
+    ('media', 'dvd'): (False, True),
+    ('media', 'sacd'): (True, True),
+    ('media', 'umd'): (False, True),
+    ('nec', 'pcecd'): (True, False),
+    ('nec', 'pcfx'): (True, False),
+    ('sega', 'dreamcast'): (True, False),
+    ('sega', 'mcd'): (True, False),
+    ('sega', 'saturn'): (True, False),
+    ('snk', 'neocd'): (True, False),
+    ('sony', 'ps1'): (True, False),
+    ('sony', 'ps2'): (True, True),
+    ('threedo', 'threedo'): (True, False),
+})
+_CONFIGURED_PLUGINS: Final = frozendict({
+    ('nintendo', 'wii'): WiiPlugin,
+    ('snk', 'neosd'): NeoSDPlugin,
+    ('sony', 'psp'): PSPPlugin,
+    **{
+        key: chd_plugin(
+            f'{key[0]}_{key[1]}',
+            module=__name__,
+            name=f'Built-in {key[0]} {key[1]} ROM formats',
+            target_module=f'{__name__}.{key[0]}.{key[1]}',
+            cd=cd,
+            dvd=dvd,
+        )
+        for key, (cd, dvd) in _CHD_PLUGINS.items()
+    },
+})
 FRIT_PLUGINS: Final = frozendict({
     f'{manufacturer}_{module}': _CONFIGURED_PLUGINS[manufacturer, module] if (manufacturer, module) in _CONFIGURED_PLUGINS else format_plugin(
         f'{manufacturer}_{module}',

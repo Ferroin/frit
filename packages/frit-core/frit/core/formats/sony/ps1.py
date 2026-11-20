@@ -751,6 +751,7 @@ class PlayStationCHD(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'sony-playstation-1', 'ccd', 'cue', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
 

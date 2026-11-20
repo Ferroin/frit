@@ -101,6 +101,7 @@ class DVDVideoCHD(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-dvd', 'media-dvd-video', 'chd-cd', 'cue', 'iso', 'mds', plugin_id='media_dvd'),
 ):
     '''DVD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()

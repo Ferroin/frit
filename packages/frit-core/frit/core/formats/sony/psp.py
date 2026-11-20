@@ -399,6 +399,7 @@ class PSPCHD(
     aliases=frozenset({'sony-psp-chd', 'playstation-portable-chd', 'psp-chd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'npdrm', 'pbp', plugin_id='sony_psp'),
 ):
     '''PSP game UMD in DVD-style CHD format (`chdman createdvd`). Parent CHDs are unsupported.'''
     __slots__ = ()

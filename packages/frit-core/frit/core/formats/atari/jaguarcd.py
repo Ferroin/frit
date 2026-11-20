@@ -278,6 +278,7 @@ class AtariJaguarCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'ccd', 'cue', 'mds', plugin_id='atari_jaguarcd'),
 ):
     '''Class for Atari Jaguar CD disc images in CHD format.'''
     __slots__ = ()

@@ -496,6 +496,7 @@ class ThreeDOCHD(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', '3do-3do', 'ccd', 'cue', 'iso', 'mds', plugin_id='threedo_threedo'),
 ):
     '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

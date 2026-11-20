@@ -682,6 +682,11 @@ class OpticalROM(
         return self._disc_source
 
     @property
+    def _has_subcodes(self: Self) -> bool:
+        '''Whether the ROM holds separate subcode data not included in its track streams.'''
+        return False
+
+    @property
     def info(self: Self) -> InfoDict:
         return super().info | {
             'serial': self.serial,

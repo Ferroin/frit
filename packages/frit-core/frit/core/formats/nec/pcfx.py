@@ -138,6 +138,7 @@ class PCFXCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'nec-pc-fx', 'ccd', 'cue', 'mds', plugin_id='nec_pcfx'),
 ):
     '''NEC PC-FX disc images in CHD format.'''
     __slots__ = ()

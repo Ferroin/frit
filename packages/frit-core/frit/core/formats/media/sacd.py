@@ -83,6 +83,7 @@ class SACDCHD(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-dvd', 'media-sacd', 'chd-cd', 'cue', 'iso', plugin_id='media_sacd'),
 ):
     '''Super Audio CD disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -103,6 +104,7 @@ class SACDCHDCD(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-cd', 'media-sacd', 'chd', 'cue', 'iso', plugin_id='media_sacd'),
 ):
     '''Super Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()

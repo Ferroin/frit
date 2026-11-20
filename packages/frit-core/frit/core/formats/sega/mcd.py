@@ -630,6 +630,7 @@ class MegaCDCHD(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
+    converter=optical_converter('chd-cd', 'sega-mega-cd', 'ccd', 'cue', 'iso', 'mds', plugin_id='sega_mcd'),
 ):
     '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

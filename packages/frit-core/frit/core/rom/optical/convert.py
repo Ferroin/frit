@@ -10,10 +10,13 @@ lazy from functools import partial
 from ..convert import ROMConverter
 lazy from .base import OpticalMedia, OpticalROM
 lazy from .chd._ecc import SYNC, regenerate_many
+lazy from .chd.cd import write_cd_chd
+lazy from .chd.dvd import DVD_SECTOR_SIZE, write_dvd_chd
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from ..base import ROMFile
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
+lazy from ..._chd_plugin import get_cd_options, get_dvd_options
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data
 
@@ -107,10 +110,55 @@ def _write_iso(track: CUETrack, output: BinaryIO, *, raw: bool) -> None:
         track.seek(position)
 
 
-def _convert(rom: ROM, target: Path, *, destination: str) -> None:
+def _convert_chd(rom: OpticalROM, target: Path, *, destination: str, plugin_id: str) -> None:
+    if rom._has_subcodes:
+        raise InvalidFormat('CHD output does not preserve subcode data')
+    source = rom._conversion_source
+    if destination == 'chd-auto':
+        destination = 'chd-dvd' if source is None or source.dvd else 'chd-cd'
+    if destination == 'chd-dvd':
+        stream: ROBinary
+        if source is None:
+            stream = rom['data']
+            logical_bytes = stream.size
+        else:
+            tracks, lbas = source.tracks, source.lbas
+            if len(tracks) != 1 or tracks[0].stored_pregap or tracks[0].postgap or lbas[0] != 0:
+                raise InvalidFormat('DVD CHD output requires one data track starting at LBA 0 without pregaps or postgaps')
+            if tracks[0].track_type not in (CUETrackType.MODE1_2048, CUETrackType.MODE2_2048):
+                raise InvalidFormat(f'DVD CHD output cannot store {tracks[0].track_type} tracks without losing data')
+            stream = tracks[0]
+            logical_bytes = tracks[0].size
+        if not logical_bytes or logical_bytes % DVD_SECTOR_SIZE:
+            raise InvalidFormat('DVD CHD output requires a positive whole number of 2048-byte sectors')
+        codecs, hunk_size = get_dvd_options(plugin_id)
+        with _output(target) as output:
+            write_dvd_chd(output, stream, logical_bytes=logical_bytes, hunk_bytes=hunk_size, codecs=codecs)
+        return
+
+    if source is None:
+        data = rom['data']
+        if not data.size or data.size % DVD_SECTOR_SIZE:
+            raise InvalidFormat('CD CHD output requires a positive whole number of 2048-byte sectors')
+        tracks = (CUETrack(data, start=0, size=data.size, number=1, track_type=CUETrackType.MODE1_2048),)
+        lbas = (0,)
+    else:
+        tracks, lbas = source.tracks, source.lbas
+    codecs, hunk_size = get_cd_options(plugin_id)
+    with _output(target) as output:
+        try:
+            write_cd_chd(output, tracks, lbas, gd_rom=rom.media == OpticalMedia.GD_ROM, hunk_bytes=hunk_size, codecs=codecs)
+        except ValueError as exc:
+            raise InvalidFormat(str(exc)) from exc
+
+
+def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -> None:
     assert isinstance(rom, OpticalROM)
     if 'disc02' in rom:
         raise InvalidFormat('The output format holds only one disc')
+    if destination in ('chd-cd', 'chd-dvd', 'chd-auto'):
+        _convert_chd(rom, target, destination=destination, plugin_id=plugin_id)
+        return
     source = rom._conversion_source
     tracks: tuple[CUETrack, ...]
     lbas: tuple[int, ...]
@@ -213,7 +261,7 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
         cleanup.pop_all()
 
 
-def optical_converter(destination: str, platform_id: str, *sources: str) -> ROMConverter:
+def optical_converter(destination: str, platform_id: str, *sources: str, plugin_id: str = '') -> ROMConverter:
     '''Register other disc encodings belonging to the same platform as input formats.'''
-    convert = partial(_convert, destination=destination)
+    convert = partial(_convert, destination=destination, plugin_id=plugin_id)
     return ROMConverter({f'{platform_id}-{source}': convert for source in sources})

@@ -8,7 +8,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
+from ._chd_plugin import _DVD_OPTIONS, CHDDVDPluginConfig
+from .plugin import FormatPlugin, PluginKind
 lazy from .formats.sony.psp import PSPNPDRM
 lazy from .registry import FORMAT_REGISTRY
 
@@ -25,8 +26,8 @@ def _key(value: str | None) -> bytes:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class PSPPluginConfig(FormatPluginConfig):
-    '''Optional KIRK and AMCTRL key material for fixed-key NPDRM discs.'''
+class PSPPluginConfig(CHDDVDPluginConfig):
+    '''Optional KIRK and AMCTRL key material for fixed-key NPDRM discs, plus DVD CHD options.'''
 
     kirk_38: str | None = field(default=None, repr=False)
     kirk_39: str | None = field(default=None, repr=False)
@@ -51,6 +52,7 @@ class PSPPlugin(
     def plugin_load(self: Self) -> None:
         super().plugin_load()
         config = self.config
+        _DVD_OPTIONS['sony_psp'] = (tuple(config.chd_dvd_compression), config.chd_dvd_hunk_size)
         values = (config.kirk_38, config.kirk_39, config.kirk_63, config.amctrl_1cd4, config.amctrl_1ce4, config.amctrl_1cf4)
         if all(value is None for value in values):
             return
@@ -62,5 +64,6 @@ class PSPPlugin(
             PSPNPDRM._keys = (kirk_38, kirk_39, kirk_63, amctrl_1cd4, amctrl_1ce4, amctrl_1cf4)
 
     def plugin_unload(self: Self) -> None:
+        _DVD_OPTIONS.pop('sony_psp', None)
         PSPNPDRM._keys = None
         super().plugin_unload()

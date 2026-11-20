@@ -99,6 +99,7 @@ class UMDVideoCHD(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'iso', plugin_id='media_umd'),
 ):
     '''UMD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
