@@ -189,6 +189,7 @@ def test_mcp_config() -> None:
         'host': '0.0.0.0',
         'port': 9000,
         'max-cat-size': 16 << 20,
+        'submission-cache-size': 4,
     }
     assert Config.model_validate(data) == config
 

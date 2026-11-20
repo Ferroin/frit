@@ -86,7 +86,7 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    emit_output(rom.serializable_info, rom.yaml)
+    emit_output(rom.serializable_info, lambda: rom.yaml)
 
 
 @click.command()

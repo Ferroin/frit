@@ -26,6 +26,8 @@ type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 
 #: Default for `MCPConfig.max_cat_size`.
 MAX_CAT_SIZE: Final = 16 << 20
+#: Default for `MCPConfig.submission_cache_size`.
+SUBMISSION_CACHE_SIZE: Final = 4
 
 #: Default for `DatCacheConfig.disk_entries`.
 DAT_DISK_ENTRIES: Final = 1000
@@ -228,6 +230,9 @@ class MCPConfig(_Model):
     #: Maximum number of bytes `rom_fs_cat` returns in one call, or `None` (`-1` in config) for no limit.
     #: Written as `max-cat-size` in configuration files.
     max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size')
+    #: Maximum number of submitted files kept cached by the MCP server.
+    #: Written as `submission-cache-size` in configuration files.
+    submission_cache_size: int = Field(default=SUBMISSION_CACHE_SIZE, alias='submission-cache-size', ge=0)
 
     @field_validator('max_cat_size', mode='before')
     @classmethod

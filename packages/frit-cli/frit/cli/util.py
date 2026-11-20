@@ -140,17 +140,17 @@ def get_config() -> Config:
     return Config(version=0) if config is None else cast(Config, config)
 
 
-def emit_output(data: Any, human: str | None) -> None:
+def emit_output(data: Any, human: str | Callable[[], str] | None) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as
        YAML and JSON, with missing values as None so that they are
        written as null. `human` is the text printed in the human-friendly
-       format. In the strict YAML format, a top-level string is
-       always quoted.'''
+       format, or a callable returning it. In the strict YAML format, a
+       top-level string is always quoted.'''
     match get_output_format():
         case OutputFormat.HUMAN:
-            click.echo(human)
+            click.echo(human() if callable(human) else human)
         case OutputFormat.YAML:
             click.echo(yaml.dump(
                 data,

@@ -17,7 +17,7 @@ lazy from collections import OrderedDict
 lazy from pathlib import Path
 lazy from threading import Lock, RLock
 
-lazy from frit.config.model import MAX_CAT_SIZE
+from frit.config.model import MAX_CAT_SIZE, SUBMISSION_CACHE_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -43,8 +43,6 @@ type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionReg
 #: Number of Base64 characters decoded at once by _decode_chunks() and hashed at once by _text_digest(), which MUST be a multiple
 #: of four.
 DECODE_CHUNK_SIZE: Final = 4 << 20
-#: Number of submitted files kept by each _SubmissionStore.
-SUBMISSION_CACHE_SIZE: Final = 4
 
 
 def _decode_chunks(data: str) -> Iterator[bytes]:
@@ -106,7 +104,7 @@ class _Submission:
         self.users = 0
         self.evicted = False
         self.lock = RLock()
-        self.roms: dict[tuple[str | None, tuple[str, ...], tuple[str, ...]], ROM] = {}
+        self.roms: dict[tuple[str | None, tuple[str, ...], tuple[str, ...]], tuple[RLock, ROM]] = {}
 
 
 class _SubmissionStore:
@@ -213,6 +211,21 @@ class _SubmissionStore:
             if remove:
                 self.__remove(entry)
 
+    def set_maxsize(self: Self, maxsize: int) -> None:
+        '''Update the maximum number of cached submissions, evicting any excess unused entries.'''
+        with self.__lock:
+            self.__maxsize = maxsize
+            removed: list[_Submission] = []
+
+            while len(self.__entries) > self.__maxsize:
+                _, old = self.__entries.popitem(last=False)
+                old.evicted = True
+                if not old.users:
+                    removed.append(old)
+
+        for entry in removed:
+            self.__remove(entry)
+
     def clear(self: Self) -> None:
         '''Evict all stored submissions, removing unused ones immediately.'''
         with self.__lock:
@@ -286,14 +299,17 @@ class ToolState:
     __slots__ = ('snapshot', 'submissions')
 
     def __init__(self: Self, config: Config) -> None:
-        self.submissions = _SubmissionStore()
+        cache_size = config.mcp.submission_cache_size if config.mcp is not None else SUBMISSION_CACHE_SIZE
+        self.submissions = _SubmissionStore(maxsize=cache_size)
         self.snapshot = _ToolSnapshot.from_config(config)
         set_max_threads(config.max_threads)
 
     def update(self: Self, config: Config) -> None:
         '''Apply `config` to core settings and tool snapshots, and clear cached submissions.'''
         set_max_threads(config.max_threads)
+        cache_size = config.mcp.submission_cache_size if config.mcp is not None else SUBMISSION_CACHE_SIZE
         self.snapshot = _ToolSnapshot.from_config(config)
+        self.submissions.set_maxsize(cache_size)
         self.submissions.clear()
 
 
@@ -366,11 +382,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
         key = (format, skip_rom, skip_container)
 
-        with submissions.submission(data, filename) as entry, entry.lock:
-            if key not in entry.roms:
-                entry.roms[key] = _load_rom(entry.path, filename, format, skip_rom, skip_container)
+        with submissions.submission(data, filename) as entry:
+            with entry.lock:
+                if key not in entry.roms:
+                    entry.roms[key] = (RLock(), _load_rom(entry.path, filename, format, skip_rom, skip_container))
 
-            yield entry.roms[key]
+                rom_lock, rom = entry.roms[key]
+
+            with rom_lock:
+                yield rom
 
     def _load_rom(path: Path, filename: str, format: str | None, skip_rom: tuple[str, ...], skip_container: tuple[str, ...]) -> ROM:
         '''Load a ROM from a submitted file, converting errors to ToolError.'''
