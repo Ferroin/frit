@@ -22,10 +22,12 @@
    and DVDs, are built on top of CHDFile in other modules.
 '''
 
+import hashlib
 import struct
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar, overload
@@ -35,7 +37,7 @@ lazy from binascii import crc_hqx
 
 from ....types.cache import Cache
 from ....types.file import ROFileBase
-lazy from ._bitstream import BitReader, HuffmanDecoder
+lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
 lazy from ....threads import get_max_threads
@@ -43,7 +45,7 @@ lazy from ....util import read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final, Self
+    from typing import BinaryIO, Final, Self
 
     from .codec import CHDCodec
     from ....types.file import ROBinary
@@ -745,3 +747,252 @@ class CHDLogicalFile(ROFileBase):
     @property
     def chd(self: Self) -> CHDFile:
         return self._chd
+
+
+def _serialize_metadata(entries: Sequence[MetadataEntry], start: int) -> bytes:
+    '''Serialize metadata entries as a linked chain starting at file offset `start`.'''
+    result = bytearray()
+    for index, entry in enumerate(entries):
+        following = 0 if index == len(entries) - 1 else start + len(result) + 0x10 + len(entry.data)
+        result += struct.pack('>4sIQ', entry.tag, (entry.flags << 24) | (len(entry.data) & 0xffffff), following) + entry.data
+    return bytes(result)
+
+
+def _overall_sha1(raw_sha1: bytes, metadata: Sequence[MetadataEntry]) -> bytes:
+    '''Compute the combined raw+metadata SHA-1 stored in a CHD header.'''
+    items = [
+        (entry.tag, hashlib.sha1(entry.data, usedforsecurity=False).digest())
+        for entry in metadata
+        if entry.flags & 1
+    ]
+    items.sort(key=lambda item: item)
+    digest = hashlib.sha1(raw_sha1, usedforsecurity=False)
+    for tag, meta_sha1 in items:
+        digest.update(tag)
+        digest.update(meta_sha1)
+    return digest.digest()
+
+
+def _compress_hunk(data: bytes, codecs: tuple[CHDCodec, ...]) -> tuple[int, bytes, int]:
+    '''Compress `data` with each codec in `codecs`, returning `(code, payload, crc16)`.'''
+    crc = crc_hqx(data, 0xffff)
+    best_code = _V5Code.NONE
+    best_data = data
+    for index, codec in enumerate(codecs):
+        try:
+            compressed = codec.compress(data)
+        except ValueError:
+            continue
+        if len(compressed) < len(best_data):
+            best_code = _V5Code(index)
+            best_data = compressed
+    return best_code, best_data, crc
+
+
+def _rle_encode_v5_codes(codes: Sequence[int]) -> list[int]:
+    '''Run-length encode a sequence of `_V5Code` values into Huffman symbols.'''
+    symbols: list[int] = []
+    index = 0
+    total = len(codes)
+    while index < total:
+        code = codes[index]
+        symbols.append(code)
+        index += 1
+        run = 0
+        while index + run < total and codes[index + run] == code and run < 274:
+            run += 1
+        if run >= 3:
+            if run < 19:
+                symbols.extend((_V5Code.RLE_SMALL, run - 3))
+            else:
+                rem = run - 19
+                symbols.extend((_V5Code.RLE_LARGE, rem >> 4, rem & 0xf))
+            index += run
+    return symbols
+
+
+def _encode_map_v5(
+    entries: Sequence[tuple[int, int, int, int]],
+    first_offset: int,
+) -> bytes:
+    '''Encode a compressed version 5 hunk map from `(code, length, offset_or_target, crc)` tuples.'''
+    hunk_count = len(entries)
+    map_codes: list[int] = []
+    extra: list[tuple[int, int, int, int]] = []
+    raw = bytearray()
+    last_self = 0
+    length_bits = 1
+    self_bits = 1
+    for code, length, target, crc in entries:
+        if code == _V5Code.SELF:
+            if target == last_self:
+                map_code = _V5Code.SELF_0
+            elif target == last_self + 1:
+                map_code = _V5Code.SELF_1
+            else:
+                map_code = _V5Code.SELF
+                self_bits = max(self_bits, target.bit_length())
+            map_codes.append(map_code)
+            last_self = target
+            extra.append((map_code, 0, target, 0))
+            raw += bytes((_V5Code.SELF,)) + bytes(3) + target.to_bytes(6, 'big') + bytes(2)
+        else:
+            map_codes.append(code)
+            if code != _V5Code.NONE:
+                length_bits = max(length_bits, length.bit_length())
+            extra.append((code, length, target, crc))
+            raw += bytes((code,)) + length.to_bytes(3, 'big') + target.to_bytes(6, 'big') + crc.to_bytes(2, 'big')
+
+    symbols = _rle_encode_v5_codes(map_codes) if hunk_count else []
+    freqs = [0] * 16
+    for sym in symbols:
+        freqs[sym] += 1
+    encoder = HuffmanEncoder(freqs, 8)
+    bits = BitWriter()
+    encoder.export_tree_rle(bits)
+    for sym in symbols:
+        encoder.encode(bits, sym)
+    for code, length, target, crc in extra:
+        if code == _V5Code.SELF:
+            bits.write(target, self_bits)
+        elif code in (_V5Code.SELF_0, _V5Code.SELF_1):
+            continue
+        elif code == _V5Code.NONE:
+            bits.write(crc, 16)
+        else:
+            bits.write(length, length_bits)
+            bits.write(crc, 16)
+
+    map_data = bits.tobytes()
+    map_crc = crc_hqx(raw, 0xffff)
+    header = struct.pack('>I', len(map_data)) + first_offset.to_bytes(6, 'big') + struct.pack(
+        '>HBBBB', map_crc, length_bits, self_bits, 0, 0,
+    )
+    return header + map_data
+
+
+def write_chd(
+    output: BinaryIO,
+    data: ROBinary,
+    *,
+    logical_bytes: int,
+    hunk_bytes: int,
+    unit_bytes: int,
+    codecs: Sequence[str] = (),
+    metadata: Sequence[MetadataEntry] = (),
+) -> None:
+    '''Write a version 5 CHD file to `output` from `data`.
+
+       `output` must be a seekable binary stream opened for writing.
+       `codecs` selects up to four compression codec tags (empty for
+       uncompressed). `hunk_bytes` must be a positive multiple of
+       `unit_bytes`.'''
+    if logical_bytes <= 0:
+        raise ValueError('CHD logical size must be positive')
+    if hunk_bytes <= 0 or unit_bytes <= 0 or hunk_bytes % unit_bytes:
+        raise ValueError('Invalid CHD hunk or unit size')
+    if len(codecs) > 4:
+        raise ValueError('CHD v5 supports at most four codecs')
+
+    codec_objs = tuple(get_codec(tag, hunk_bytes) for tag in codecs)
+    hunk_count = -(-logical_bytes // hunk_bytes)
+    raw_hash = hashlib.sha1(usedforsecurity=False)
+    data.seek(0)
+
+    if not codec_objs:
+        # Uncompressed v5 CHD: 124-byte header + 4-byte-per-hunk map, then data blocks, then metadata.
+        map_offset = CHDHeaderV5.LENGTH
+        data_start_block = -(-(map_offset + 4 * hunk_count) // hunk_bytes)
+        output.seek(data_start_block * hunk_bytes)
+        next_block = data_start_block
+        blocks: list[int] = []
+        remaining = logical_bytes
+        for _ in range(hunk_count):
+            to_read = min(hunk_bytes, remaining)
+            chunk = read_exact(data, to_read)
+            raw_hash.update(chunk)
+            remaining -= to_read
+            if len(chunk) < hunk_bytes:
+                chunk += bytes(hunk_bytes - len(chunk))
+            if any(chunk):
+                output.write(chunk)
+                blocks.append(next_block)
+                next_block += 1
+            else:
+                blocks.append(0)
+        meta_offset = next_block * hunk_bytes if metadata else 0
+        if metadata:
+            output.seek(meta_offset)
+            output.write(_serialize_metadata(metadata, meta_offset))
+        output.seek(map_offset)
+        output.write(b''.join(struct.pack('>I', block) for block in blocks))
+    else:
+        meta_offset = CHDHeaderV5.LENGTH if metadata else 0
+        meta_bytes = _serialize_metadata(metadata, meta_offset) if metadata else b''
+        first_offset = CHDHeaderV5.LENGTH + len(meta_bytes)
+        output.seek(CHDHeaderV5.LENGTH)
+        if meta_bytes:
+            output.write(meta_bytes)
+
+        current_offset = first_offset
+        seen: dict[bytes, int] = {}
+        entries: list[tuple[int, int, int, int]] = []
+        remaining = logical_bytes
+        workers = min(get_max_threads(), hunk_count)
+        batch_size = max(workers, 1)
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            hunk_index = 0
+            while hunk_index < hunk_count:
+                batch_count = min(batch_size, hunk_count - hunk_index)
+                to_compress: list[bytes] = []
+                batch_slots: list[tuple[int, int] | None] = []
+                for offset_in_batch in range(batch_count):
+                    to_read = min(hunk_bytes, remaining)
+                    chunk = read_exact(data, to_read)
+                    raw_hash.update(chunk)
+                    remaining -= to_read
+                    if len(chunk) < hunk_bytes:
+                        chunk += bytes(hunk_bytes - len(chunk))
+                    digest = hashlib.sha1(chunk, usedforsecurity=False).digest()
+                    target = seen.get(digest)
+                    if target is not None:
+                        batch_slots.append((_V5Code.SELF, target))
+                    else:
+                        idx = hunk_index + offset_in_batch
+                        seen[digest] = idx
+                        batch_slots.append(None)
+                        to_compress.append(chunk)
+
+                if to_compress:
+                    if workers > 1:
+                        results = list(executor.map(lambda c: _compress_hunk(c, codec_objs), to_compress))
+                    else:
+                        results = [_compress_hunk(c, codec_objs) for c in to_compress]
+                    compressed_iter = iter(results)
+                else:
+                    compressed_iter = iter(())
+
+                for slot in batch_slots:
+                    if slot is not None:
+                        entries.append((_V5Code.SELF, 0, slot[1], 0))
+                    else:
+                        code, payload, crc = next(compressed_iter)
+                        output.write(payload)
+                        entries.append((code, len(payload), current_offset, crc))
+                        current_offset += len(payload)
+                hunk_index += batch_count
+
+        map_offset = current_offset
+        output.write(_encode_map_v5(entries, first_offset))
+
+    raw_sha1 = raw_hash.digest()
+    sha1 = _overall_sha1(raw_sha1, metadata)
+    tags = [tag.encode('latin-1') for tag in codecs] + [bytes(4)] * (4 - len(codecs))
+    header = struct.pack(
+        '>8sII4s4s4s4sQQQII20s20s20s',
+        MAGIC, CHDHeaderV5.LENGTH, 5, *tags, logical_bytes, map_offset, meta_offset,
+        hunk_bytes, unit_bytes, raw_sha1, sha1, bytes(20),
+    )
+    output.seek(0)
+    output.write(header)

@@ -239,3 +239,189 @@ class HuffmanDecoder:
             raise ValueError('Truncated Huffman data') from exc
         bits.skip(position - start)
         return bytes(output)
+
+
+class BitWriter:
+    '''Write big-endian bit fields to an internal buffer.'''
+    __slots__ = ('_data', '_buffer', '_count')
+
+    def __init__(self: Self) -> None:
+        self._data = bytearray()
+        self._buffer = 0
+        self._count = 0
+
+    def write(self: Self, value: int, count: int) -> None:
+        '''Append the low `count` bits of `value`.'''
+        if count == 0:
+            return
+        self._buffer = (self._buffer << count) | (value & ((1 << count) - 1))
+        self._count += count
+        while self._count >= 8:
+            self._count -= 8
+            self._data.append((self._buffer >> self._count) & 0xff)
+        self._buffer &= (1 << self._count) - 1
+
+    def tobytes(self: Self) -> bytes:
+        '''Flush any remaining bits with zero padding and return the written bytes.'''
+        if self._count:
+            return bytes(self._data) + bytes((((self._buffer << (8 - self._count)) & 0xff),))
+        return bytes(self._data)
+
+
+def _huffman_lengths(freqs: list[int], max_bits: int) -> list[int]:
+    '''Compute length-limited canonical Huffman code lengths for `freqs`.'''
+    import heapq
+
+    num_codes = len(freqs)
+    cur = list(freqs)
+    while True:
+        active = [(freq, sym) for sym, freq in enumerate(cur) if freq > 0]
+        if not active:
+            lengths = [0] * num_codes
+            lengths[0] = 1
+            return lengths
+        if len(active) == 1:
+            lengths = [0] * num_codes
+            lengths[active[0][1]] = 1
+            return lengths
+        heap: list[tuple[int, int, tuple[int, ...]]] = [(freq, sym, (sym,)) for freq, sym in active]
+        heapq.heapify(heap)
+        depths = [0] * num_codes
+        next_id = num_codes
+        while len(heap) > 1:
+            f1, _, syms1 = heapq.heappop(heap)
+            f2, _, syms2 = heapq.heappop(heap)
+            combined = syms1 + syms2
+            for sym in combined:
+                depths[sym] += 1
+            heapq.heappush(heap, (f1 + f2, next_id, combined))
+            next_id += 1
+        if max(depths) <= max_bits:
+            return depths
+        cur = [(freq + 1) >> 1 if freq > 1 else freq for freq in cur]
+
+
+def _canonical_codes(lengths: list[int]) -> list[int]:
+    '''Assign MAME canonical Huffman codes (longer codes get numerically smaller values).'''
+    histogram = [0] * 33
+    for length in lengths:
+        histogram[length] += 1
+    start = 0
+    for length in range(32, 0, -1):
+        total = start + histogram[length]
+        following = total >> 1
+        histogram[length] = start
+        start = following
+    codes = [0] * len(lengths)
+    for sym, length in enumerate(lengths):
+        if length:
+            codes[sym] = histogram[length]
+            histogram[length] += 1
+    return codes
+
+
+class HuffmanEncoder:
+    '''Encoder for MAME canonical Huffman trees.'''
+    __slots__ = ('_num_codes', '_max_bits', '_lengths', '_codes')
+
+    def __init__(self: Self, freqs: list[int], max_bits: int) -> None:
+        self._num_codes = len(freqs)
+        self._max_bits = max_bits
+        self._lengths = _huffman_lengths(freqs, max_bits)
+        self._codes = _canonical_codes(self._lengths)
+
+    @property
+    def lengths(self: Self) -> list[int]:
+        return self._lengths
+
+    def encode(self: Self, bits: BitWriter, symbol: int) -> None:
+        bits.write(self._codes[symbol], self._lengths[symbol])
+
+    def export_tree_rle(self: Self, bits: BitWriter) -> None:
+        '''Export code lengths using simple run-length encoding.'''
+        width = 5 if self._max_bits >= 16 else 4 if self._max_bits >= 8 else 3
+        lengths = self._lengths
+        num_codes = self._num_codes
+        index = 0
+        while index < num_codes:
+            length = lengths[index]
+            run = 1
+            while index + run < num_codes and lengths[index + run] == length and run < (1 << width) + 2:
+                run += 1
+            if length != 1 and run >= 3:
+                bits.write(1, width)
+                bits.write(length, width)
+                bits.write(run - 3, width)
+                index += run
+            elif length == 1:
+                bits.write(1, width)
+                bits.write(1, width)
+                index += 1
+            else:
+                bits.write(length, width)
+                index += 1
+
+    def export_tree_huffman(self: Self, bits: BitWriter) -> None:
+        '''Export code lengths using MAME's Huffman-encoded RLE format.'''
+        lengths = self._lengths
+        num_codes = self._num_codes
+        rle_bits = (num_codes - 9).bit_length()
+        max_run = 9 + (1 << rle_bits) - 1
+        tokens: list[tuple[int, int, int]] = []
+        small_freqs = [0] * 24
+        last = 0
+        index = 0
+        while index < num_codes:
+            if lengths[index] == last:
+                run = 1
+                while index + run < num_codes and lengths[index + run] == last and run < max_run:
+                    run += 1
+                if run >= 2:
+                    if run < 9:
+                        tokens.append((0, run - 2, 3))
+                    else:
+                        tokens.append((0, (7 << rle_bits) | (run - 9), 3 + rle_bits))
+                    small_freqs[0] += 1
+                    index += run
+                    continue
+            last = lengths[index]
+            token = last + 1
+            tokens.append((token, 0, 0))
+            small_freqs[token] += 1
+            index += 1
+
+        small = HuffmanEncoder(small_freqs, 6)
+        small_lengths = small.lengths
+        non_zero = [idx for idx in range(1, 24) if small_lengths[idx]]
+        start = min(non_zero[0], 8) if non_zero else 1
+        end = non_zero[-1] if non_zero else 0
+
+        bits.write(small_lengths[0], 3)
+        bits.write(start - 1, 3)
+        for idx in range(start, end + 1):
+            bits.write(small_lengths[idx], 3)
+        if end < 23:
+            bits.write(7, 3)
+
+        for token, extra_val, extra_bits in tokens:
+            small.encode(bits, token)
+            if extra_bits:
+                bits.write(extra_val, extra_bits)
+
+    def encode_bytes(self: Self, bits: BitWriter, data: bytes) -> None:
+        codes = self._codes
+        lengths = self._lengths
+        for byte in data:
+            bits.write(codes[byte], lengths[byte])
+
+
+def encode_huff(data: bytes) -> bytes:
+    '''Encode `data` using MAME's canonical Huffman codec (`huff`).'''
+    freqs = [0] * 256
+    for byte in data:
+        freqs[byte] += 1
+    encoder = HuffmanEncoder(freqs, 16)
+    bits = BitWriter()
+    encoder.export_tree_huffman(bits)
+    encoder.encode_bytes(bits, data)
+    return bits.tobytes()

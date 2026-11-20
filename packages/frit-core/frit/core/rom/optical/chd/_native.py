@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
     from ....types.file import ROBinary
 
+lazy from ._bitstream import encode_huff as _py_encode_huff
+lazy from ._ecc import strip_cd_ecc as _py_strip_cd_ecc
+
 _LOGGER: Final = logging.getLogger(__name__)
 
 #: A hunk map as decoded by frit.native.chd: the compression type, length, offset, and CRC-16 of each hunk.
@@ -42,18 +45,23 @@ class _Native:
     reader: type[ChdReader]
     error: type[ChdError]
     decode_map_v5: Callable[[bytes, int, int, int, int], NativeMap | None]
+    encode_huff: Callable[[bytes], bytes]
     extract_frames: Callable[[bytes, int, int, int], bytes]
+    strip_cd_ecc: Callable[[bytes], tuple[bytes, bytes]]
 
 
 @cache
 def _load() -> _Native | None:
     '''Return the parts of frit.native.chd that are used, or None if it is not installed.'''
     try:
-        from frit.native.chd import ChdError, ChdReader, decode_map_v5, extract_frames
+        from frit.native.chd import ChdError, ChdReader, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
     except ImportError as exc:
         _LOGGER.debug('libchdr backend unavailable: %s', exc)
         return None
-    return _Native(reader=ChdReader, error=ChdError, decode_map_v5=decode_map_v5, extract_frames=extract_frames)
+    return _Native(
+        reader=ChdReader, error=ChdError, decode_map_v5=decode_map_v5, encode_huff=encode_huff,
+        extract_frames=extract_frames, strip_cd_ecc=strip_cd_ecc,
+    )
 
 
 def decode_map_v5(data: bytes, *, hunk_count: int, hunk_bytes: int, unit_bytes: int, codec_count: int) -> NativeMap | None:
@@ -66,6 +74,12 @@ def decode_map_v5(data: bytes, *, hunk_count: int, hunk_bytes: int, unit_bytes: 
     return None if loaded is None else loaded.decode_map_v5(data, hunk_count, hunk_bytes, unit_bytes, codec_count)
 
 
+def encode_huff(data: bytes) -> bytes:
+    '''Encode `data` using MAME's canonical Huffman codec (`huff`).'''
+    loaded = _load()
+    return _py_encode_huff(data) if loaded is None else loaded.encode_huff(data)
+
+
 def extract_frames(data: bytes, *, frame_size: int, offset: int, size: int) -> bytes:
     '''Return the `size` bytes at `offset` within each frame of `frame_size` bytes in `data`, joined together.'''
     loaded = _load()
@@ -73,6 +87,12 @@ def extract_frames(data: bytes, *, frame_size: int, offset: int, size: int) -> b
         return loaded.extract_frames(data, frame_size, offset, size)
     view = memoryview(data)
     return b''.join(view[start + offset:start + offset + size] for start in range(0, len(data), frame_size))
+
+
+def strip_cd_ecc(data: bytes) -> tuple[bytes, bytes]:
+    '''Verify and strip sync and P/Q parity from 2352-byte CD sectors.'''
+    loaded = _load()
+    return _py_strip_cd_ecc(data) if loaded is None else loaded.strip_cd_ecc(data)
 
 
 class NativeHunks:

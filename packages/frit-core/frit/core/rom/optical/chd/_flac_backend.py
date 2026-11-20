@@ -39,11 +39,24 @@ class FLACDecode(Protocol):
     def __call__(self: Self, data: bytes, samples: int, *, big_endian: bool, trailer: _Trailer | None = None) -> tuple[bytes, int]: ...
 
 
+class FLACEncode(Protocol):
+    '''Signature shared by the `encode()` functions of FLAC encoder backends.'''
+    __slots__ = ()
+
+    def __call__(self: Self, data: bytes, *, big_endian: bool) -> bytes: ...
+
+
 def _pyav() -> FLACDecode:
     # Importing PyAV here surfaces a missing or broken installation immediately.
     import_module('av')
     from ._flac_av import decode
     return decode
+
+
+def _pyav_encode() -> FLACEncode:
+    import_module('av')
+    from ._flac_av import encode
+    return encode
 
 
 def _libflac() -> FLACDecode:
@@ -57,10 +70,20 @@ def _python() -> FLACDecode:
     return decode
 
 
+def _python_encode() -> FLACEncode:
+    from ._flac import encode
+    return encode
+
+
 BACKENDS: Final = (
     ('PyAV', _pyav),
     ('libFLAC', _libflac),
     ('Python', _python),
+)
+
+ENCODE_BACKENDS: Final = (
+    ('PyAV', _pyav_encode),
+    ('Python', _python_encode),
 )
 
 
@@ -73,4 +96,16 @@ def select() -> tuple[str, FLACDecode]:
         except (ImportError, OSError) as exc:
             _LOGGER.debug('FLAC backend %s unavailable: %s', name, exc)
     name, loader = BACKENDS[-1]
+    return name, loader()
+
+
+@cache
+def select_encoder() -> tuple[str, FLACEncode]:
+    '''Return the name and encode function of the first available encoder backend.'''
+    for name, loader in ENCODE_BACKENDS[:-1]:
+        try:
+            return name, loader()
+        except (ImportError, OSError) as exc:
+            _LOGGER.debug('FLAC encoder backend %s unavailable: %s', name, exc)
+    name, loader = ENCODE_BACKENDS[-1]
     return name, loader()

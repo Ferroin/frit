@@ -169,3 +169,37 @@ def regenerate(sector: bytearray | memoryview) -> None:
 
        The sector mode is read from the header byte at offset 0xf.'''
     regenerate_many((sector,))
+
+
+def strip_cd_ecc(data: bytes) -> tuple[bytes, bytes]:
+    '''Verify and strip sync and P/Q parity from 2352-byte CD sectors.
+
+       Returns `(stripped_sectors, ecc_bitmap)` where `ecc_bitmap` has one
+       bit per sector (LSB-first within each byte), set when the sector
+       matched the Mode 1 or Mode 2 sync pattern and ECMA-130 P/Q parity.'''
+    if len(data) % 2352:
+        raise ValueError('Data does not consist of whole 2352-byte CD sectors')
+    frames = len(data) // 2352
+    output = bytearray(data)
+    bitmap = bytearray((frames + 7) // 8)
+    candidates: list[tuple[int, bytearray, bytes]] = []
+    for frame in range(frames):
+        offset = frame * 2352
+        sector = output[offset:offset + 2352]
+        mode = sector[_MODE]
+        if sector[:0xc] == SYNC and mode in (1, 2):
+            header = bytes(sector[_HEADER])
+            if mode == 2:
+                sector[_HEADER] = bytes(4)
+            candidates.append((frame, sector, header))
+    if candidates:
+        p_inputs = [bytes(sector[0xc:_P_PARITY.start]) for _, sector, _ in candidates]
+        q_inputs = [bytes(sector[0xc:_Q_PARITY.start]) for _, sector, _ in candidates]
+        for (frame, sector, header), p_parity, q_parity in zip(candidates, _P.parity(p_inputs), _Q.parity(q_inputs), strict=True):
+            sector[_HEADER] = header
+            if sector[_P_PARITY] == p_parity and sector[_Q_PARITY] == q_parity:
+                bitmap[frame >> 3] |= 1 << (frame & 7)
+                base = frame * 2352
+                output[base:base + 0xc] = bytes(0xc)
+                output[base + _P_PARITY.start:base + _Q_PARITY.stop] = bytes(_Q_PARITY.stop - _P_PARITY.start)
+    return bytes(output), bytes(bitmap)

@@ -1,0 +1,206 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for CHD v5 write support, codecs, and native/pure-Python parity.'''
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.rom.optical.chd import _bitstream, _ecc, _flac, _flac_av, _flac_backend, _native
+from frit.core.rom.optical.chd.cd import CHDCD, write_cd_chd
+from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE, HuffmanCodec, get_codec
+from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
+from frit.core.rom.optical.chd.file import CHDFile, HunkStorage, MetadataEntry, write_chd
+from frit.core.rom.optical.cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
+from frit.core.threads import get_max_threads, set_max_threads
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
+@pytest.fixture
+def without_native(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    '''Force pure-Python paths by disabling frit.native.chd.'''
+    monkeypatch.setattr(_native, '_load', lambda: None)
+    yield
+
+
+def test_huff_encode_roundtrip(without_native: None) -> None:
+    '''Huffman encoding MUST round-trip with HuffmanDecoder for empty, constant, and varied data.'''
+    codec = HuffmanCodec(4096)
+    for sample in (b'', b'\x00' * 128, bytes(range(256)) * 4, bytes((i * 13) & 0xff for i in range(4096))):
+        encoded = _bitstream.encode_huff(sample)
+        assert codec.decompress(encoded, len(sample)) == sample
+
+    # Trigger max-bits scaling on a skewed distribution (> 16 bits in unbounded tree).
+    freqs = [1 << i for i in range(20)]
+    skewed = b''.join(bytes((sym,)) * f for sym, f in enumerate(freqs))
+    encoded = _bitstream.encode_huff(skewed)
+    assert codec.decompress(encoded, len(skewed)) == skewed
+
+    bits = _bitstream.BitWriter()
+    bits.write(0, 0)
+    assert bits.tobytes() == b''
+
+
+def test_strip_cd_ecc_parity(without_native: None) -> None:
+    '''Pure-Python strip_cd_ecc MUST match regenerate_many for Mode 1 and Mode 2 sectors.'''
+    mode1 = bytearray(2352)
+    mode1[15] = 1
+    mode1[16:2064] = b'A' * 2048
+    mode2 = bytearray(2352)
+    mode2[12:16] = b'\x01\x02\x03\x02'
+    mode2[16:2064] = b'B' * 2048
+    _ecc.regenerate_many((mode1, mode2))
+    bad = bytearray(2352)
+    raw = bytes(mode1) + bytes(mode2) + bytes(bad)
+
+    stripped, bitmap = _ecc.strip_cd_ecc(raw)
+    assert bitmap == b'\x03'
+    assert stripped[:12] == bytes(12)
+    assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)
+    assert stripped[2352 + 12:2352 + 16] == b'\x01\x02\x03\x02'
+    assert stripped[2352 * 2:] == bytes(bad)
+
+    with pytest.raises(ValueError, match='2352-byte'):
+        _ecc.strip_cd_ecc(b'short')
+
+
+def test_flac_encode_backends() -> None:
+    '''Both PyAV and pure-Python FLAC encoders MUST round-trip 16-bit stereo PCM.'''
+    pcm = b'\x00\x00\x00\x00' * 256 + bytes((i * 19) & 0xff for i in range(1024))
+    for big_endian in (False, True):
+        for encoder in (_flac_av.encode, _flac.encode):
+            encoded = encoder(pcm, big_endian=big_endian)
+            decoded, consumed = _flac.decode(encoded, len(pcm) // 4, big_endian=big_endian)
+            assert decoded == pcm
+            assert consumed == len(encoded)
+
+    assert _flac.encode(b'', big_endian=False) == b''
+    with pytest.raises(ValueError, match='stereo'):
+        _flac.encode(b'\x00\x00\x00', big_endian=False)
+    with pytest.raises(ValueError, match='stereo'):
+        _flac_av.encode(b'\x00\x00\x00', big_endian=False)
+    name, _ = _flac_backend.select_encoder()
+    assert name in ('PyAV', 'Python')
+
+
+@pytest.mark.parametrize('tag', ('zlib', 'zstd', 'lzma', 'huff', 'flac'))
+def test_dvd_codecs_roundtrip(tag: str) -> None:
+    '''All DVD codecs MUST compress and decompress identically.'''
+    codec = get_codec(tag, 4096)
+    data = (b'DVD test payload! ' * 300)[:4096]
+    compressed = codec.compress(data)
+    assert codec.decompress(compressed, 4096) == data
+
+
+@pytest.mark.parametrize('tag', ('cdzl', 'cdzs', 'cdlz', 'cdfl'))
+def test_cd_codecs_roundtrip(tag: str) -> None:
+    '''All CD codecs MUST compress and decompress identically.'''
+    hunk_bytes = 4 * CD_FRAME_SIZE
+    codec = get_codec(tag, hunk_bytes)
+    sector = bytearray(2352)
+    sector[15] = 1
+    sector[16:2064] = b'C' * 2048
+    _ecc.regenerate(sector)
+    data = (bytes(sector) + bytes(96)) * 4
+    compressed = codec.compress(data)
+    assert codec.decompress(compressed, hunk_bytes) == data
+
+
+def test_write_chd_uncompressed_and_compressed() -> None:
+    '''write_chd MUST support uncompressed, compressed, deduplicated, and multi-threaded writes.'''
+    block = (b'Block data 12345' * 256)[:4096]
+    data = block + bytes(4096) + block * 4 + b'tail' * 256
+    buf = BytesIO()
+    write_chd(
+        buf,
+        BytesIO(data),
+        logical_bytes=len(data),
+        hunk_bytes=4096,
+        unit_bytes=2048,
+        codecs=(),
+        metadata=(MetadataEntry(tag=b'DVD ', flags=1, data=b'\x00'),),
+    )
+    buf.seek(0)
+    chd = CHDFile(buf)
+    assert chd.read_logical(0, len(data)) == data
+    assert chd.hunk_map[1].storage is HunkStorage.UNALLOCATED
+
+    prev_threads = get_max_threads()
+    set_max_threads(2)
+    try:
+        buf_comp = BytesIO()
+        write_chd(
+            buf_comp,
+            BytesIO(data),
+            logical_bytes=len(data),
+            hunk_bytes=4096,
+            unit_bytes=2048,
+            codecs=('lzma', 'zlib', 'huff', 'flac'),
+            metadata=(MetadataEntry(tag=b'DVD ', flags=1, data=b'\x00'),),
+        )
+    finally:
+        set_max_threads(prev_threads)
+
+    buf_comp.seek(0)
+    chd_comp = CHDFile(buf_comp)
+    assert chd_comp.read_logical(0, len(data)) == data
+    assert any(entry.storage is HunkStorage.SELF for entry in chd_comp.hunk_map)
+
+
+def test_write_chd_python_fallback(without_native: None) -> None:
+    '''CHD writing MUST produce valid CHDs even when frit.native.chd is unavailable.'''
+    data = (b'Python fallback!' * 512)[:8192]
+    buf = BytesIO()
+    write_dvd_chd(buf, BytesIO(data), logical_bytes=len(data), hunk_bytes=4096, codecs=('huff', 'zlib'))
+    buf.seek(0)
+    chd = CHDDVD(CHDFile(buf))
+    assert chd.read() == data
+
+
+def test_write_cd_and_gd_chd() -> None:
+    '''write_cd_chd MUST support multi-track CDs, pregaps, postgaps, and GD-ROMs.'''
+    t1 = CUETrack(BytesIO(b'\x01' * (5 * 2048)), start=0, size=5 * 2048, number=1, track_type=CUETrackType.MODE1_2048)
+    raw_audio = b'\x12\x34' * (3 * 588 * 2)
+    t2 = CUETrack(
+        BytesIO(raw_audio), start=2 * 2352, size=2352, number=2, track_type=CUETrackType.AUDIO, stored_pregap=2, postgap=1,
+    )
+    buf = BytesIO()
+    write_cd_chd(buf, (t1, t2), (0, 7), hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzl',))
+    buf.seek(0)
+    cd = CHDCD(CHDFile(buf))
+    assert cd.lbas == (0, 7)
+    assert cd.tracks[0].read() == b'\x01' * (5 * 2048)
+    assert cd.tracks[1].read() == raw_audio[2 * 2352:]
+
+    gd1 = CUETrack(BytesIO(b'\x02' * (4 * 2352)), start=0, size=4 * 2352, number=1, track_type=CUETrackType.MODE1_2352)
+    gd2 = CUETrack(BytesIO(b'\x03' * (4 * 2352)), start=0, size=4 * 2352, number=2, track_type=CUETrackType.MODE1_2352)
+    gd_buf = BytesIO()
+    write_cd_chd(gd_buf, (gd1, gd2), (0, HIGH_DENSITY_LBA), gd_rom=True, hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzs',))
+    gd_buf.seek(0)
+    gd_cd = CHDCD(CHDFile(gd_buf))
+    assert gd_cd.gd_rom
+    assert gd_cd.lbas == (0, HIGH_DENSITY_LBA)
+
+
+def test_write_chd_validation_errors() -> None:
+    '''Invalid write_chd, write_dvd_chd, and write_cd_chd parameters MUST raise ValueError.'''
+    with pytest.raises(ValueError, match='positive'):
+        write_chd(BytesIO(), BytesIO(), logical_bytes=0, hunk_bytes=4096, unit_bytes=2048)
+    with pytest.raises(ValueError, match='hunk or unit'):
+        write_chd(BytesIO(), BytesIO(b'x'), logical_bytes=1, hunk_bytes=4096, unit_bytes=2000)
+    with pytest.raises(ValueError, match='at most four'):
+        write_chd(BytesIO(), BytesIO(b'x' * 4096), logical_bytes=4096, hunk_bytes=4096, unit_bytes=2048, codecs=('zlib',) * 5)
+    with pytest.raises(ValueError, match='2048-byte'):
+        write_dvd_chd(BytesIO(), BytesIO(b'x'), logical_bytes=1)
+    with pytest.raises(ValueError, match='multiple of 2048'):
+        write_dvd_chd(BytesIO(), BytesIO(bytes(2048)), logical_bytes=2048, hunk_bytes=2049)
+    with pytest.raises(ValueError, match='CD-specific'):
+        write_dvd_chd(BytesIO(), BytesIO(bytes(2048)), logical_bytes=2048, codecs=('cdzl',))
+    with pytest.raises(ValueError, match='multiple of 2448'):
+        write_cd_chd(BytesIO(), (), (), hunk_bytes=2048)
+    with pytest.raises(ValueError, match='between 1 and 99'):
+        write_cd_chd(BytesIO(), (), ())

@@ -313,3 +313,82 @@ def locate_end(data: bytes, block_sizes: Sequence[int], trailer: Callable[[bytes
         if trailer(data[end:]) and _crc16(view[start:end]) == 0:
             return end
     raise ValueError('Unable to locate the end of the FLAC data')
+
+
+def _utf8_encode(value: int) -> bytes:
+    if value < 0x80:
+        return bytes((value,))
+    extra = 1
+    while value >= 1 << (5 * extra + 6):
+        extra += 1
+    first = ((0xff << (7 - extra)) & 0xff) | (value >> (6 * extra))
+    rest = [0x80 | ((value >> (6 * i)) & 0x3f) for i in range(extra - 1, -1, -1)]
+    return bytes((first, *rest))
+
+
+_BLOCK_CODES: Final = frozendict({
+    192: 1,
+    576: 2,
+    1152: 3,
+    2304: 4,
+    4608: 5,
+    256: 8,
+    512: 9,
+    1024: 10,
+    2048: 11,
+    4096: 12,
+})
+
+
+def encode(data: bytes, *, big_endian: bool) -> bytes:
+    '''Encode 16-bit stereo PCM `data` as bare FLAC frames in pure Python.'''
+    if len(data) % 4:
+        raise ValueError('FLAC PCM data must be a whole number of 16-bit stereo samples')
+    if not data:
+        return b''
+    order = '>' if big_endian else '<'
+    samples = array('h', data)
+    if (order == '>') != (sys.byteorder == 'big'):
+        samples.byteswap()
+    total = len(samples) // 2
+    out = bytearray()
+    frame_num = 0
+    for start in range(0, total, 4608):
+        count = min(4608, total - start)
+        if count in _BLOCK_CODES:
+            size_code = _BLOCK_CODES[count]
+            size_extra = b''
+        elif count <= 256:
+            size_code = 6
+            size_extra = bytes((count - 1,))
+        else:
+            size_code = 7
+            size_extra = struct.pack('>H', count - 1)
+        header = (
+            struct.pack('>HBB', 0xfff8, (size_code << 4) | 9, (1 << 4) | (4 << 1))
+            + _utf8_encode(frame_num)
+            + size_extra
+        )
+        header += bytes((_crc8(header),))
+        frame = bytearray(header)
+        left = samples[start * 2:(start + count) * 2:2]
+        right = samples[start * 2 + 1:(start + count) * 2:2]
+        # Subframe header: 1 bit pad (0), 6 bits kind (0=constant, 1=verbatim), 1 bit wasted (0).
+        # Both kinds are byte-aligned!
+        for channel in (left, right):
+            first = channel[0]
+            if all(s == first for s in channel):
+                frame.append(0x00)
+                frame.extend(struct.pack('>h', first))
+            else:
+                frame.append(0x02)
+                if sys.byteorder != 'big':
+                    be = array('h', channel)
+                    be.byteswap()
+                    frame.extend(be.tobytes())
+                else:
+                    frame.extend(channel.tobytes())
+        frame.extend(struct.pack('>H', _crc16(memoryview(frame))))
+        out.extend(frame)
+        frame_num += 1
+    return bytes(out)

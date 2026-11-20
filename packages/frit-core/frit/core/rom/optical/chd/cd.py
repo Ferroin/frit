@@ -50,16 +50,20 @@ lazy import sys
 
 lazy from io import BytesIO
 
-from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK
-from ..cue import CUESheet, CUETrackType
+from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK, MetadataEntry, write_chd
+from ..cue import HIGH_DENSITY_LBA, CUESheet, CUETrackType
+from ...base import ROMFile
+from ....types.file import ROFileBase
 lazy from ._native import extract_frames
 lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from collections.abc import Sequence
+    from typing import BinaryIO, Final, Self
 
     from .file import CHDFile
     from ..cue import CUETrack
+    from ....types.file import ROBinary
 
 # Number, type, subcode, frames, padding, pregap, postgap, pregap type, whether the pregap is stored, and GD-ROM padding frames.
 type _RawTrack = tuple[int, CHDTrackType, str, int, int, int, int, CHDTrackType | None, bool, int]
@@ -398,3 +402,204 @@ class CHDCD:
     @property
     def name(self: Self) -> str:
         return self._name
+
+
+DEFAULT_CD_HUNK_SIZE: Final = 19_584
+DEFAULT_CD_CODECS: Final = ('cdlz', 'cdzl', 'cdfl')
+
+_CUE_TO_CHD_TYPE: Final = frozendict({
+    CUETrackType.MODE1_2048: CHDTrackType.MODE1,
+    CUETrackType.MODE1_2352: CHDTrackType.MODE1_RAW,
+    CUETrackType.MODE2_2048: CHDTrackType.MODE2_FORM1,
+    CUETrackType.MODE2_2324: CHDTrackType.MODE2_FORM2,
+    CUETrackType.MODE2_2336: CHDTrackType.MODE2,
+    CUETrackType.MODE2_2352: CHDTrackType.MODE2_RAW,
+    CUETrackType.AUDIO: CHDTrackType.AUDIO,
+})
+
+
+class _CDFrameStream(ROFileBase):
+    '''Sequential read-only stream of 2448-byte CHD CD frames across tracks.'''
+    __slots__ = ('_segments', '_total_bytes', '_position', '_seg_idx', '_seg_offset', '_buffer')
+
+    def __init__(self: Self, segments: Sequence[tuple[ROBinary, int, int, bool, int]]) -> None:
+        # Each segment is `(stream, data_frames, sector_size, audio, pad_frames)` where `pad_frames` includes
+        # both GD-ROM padding and 4-frame track alignment padding.
+        self._segments = tuple(segments)
+        self._total_bytes = sum((data_frames + pad_frames) * CD_FRAME_SIZE for _, data_frames, _, _, pad_frames in self._segments)
+        self._position = 0
+        self._seg_idx = 0
+        self._seg_offset = 0
+        self._buffer = bytearray()
+
+    @property
+    def name(self: Self) -> str:
+        return 'CHD CD frames'
+
+    @property
+    def closed(self: Self) -> bool:
+        return False
+
+    def close(self: Self) -> None:
+        return None
+
+    def tell(self: Self) -> int:
+        return self._position
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence == 0 and offset == 0:
+            self._position = 0
+            self._seg_idx = 0
+            self._seg_offset = 0
+            self._buffer.clear()
+            for stream, _, _, _, _ in self._segments:
+                stream.seek(0)
+            return 0
+        raise NotImplementedError('Sequential stream only supports seek(0)')
+
+    def read(self: Self, size: int = -1) -> bytes:
+        target = self._total_bytes - self._position if size < 0 else min(size, self._total_bytes - self._position)
+        while len(self._buffer) < target and self._seg_idx < len(self._segments):
+            stream, data_frames, sector_size, audio, pad_frames = self._segments[self._seg_idx]
+            if self._seg_offset < data_frames:
+                batch = min(64, data_frames - self._seg_offset)
+                raw = stream.read(batch * sector_size)
+                if len(raw) != batch * sector_size:
+                    raise ValueError('Truncated CD track data')
+                if audio:
+                    swapped = bytearray(len(raw))
+                    swapped[0::2] = raw[1::2]
+                    swapped[1::2] = raw[0::2]
+                    raw = bytes(swapped)
+                pad_per_sector = CD_FRAME_SIZE - sector_size
+                if sector_size == CD_FRAME_SIZE:
+                    self._buffer.extend(raw)
+                else:
+                    padding = bytes(pad_per_sector)
+                    for idx in range(0, len(raw), sector_size):
+                        self._buffer.extend(raw[idx:idx + sector_size])
+                        self._buffer.extend(padding)
+                self._seg_offset += batch
+            elif self._seg_offset < data_frames + pad_frames:
+                zero_frames = data_frames + pad_frames - self._seg_offset
+                self._buffer.extend(bytes(zero_frames * CD_FRAME_SIZE))
+                self._seg_offset += zero_frames
+            else:
+                self._seg_idx += 1
+                self._seg_offset = 0
+        out = bytes(self._buffer[:target])
+        del self._buffer[:target]
+        self._position += len(out)
+        return out
+
+
+def _track_source(track: CUETrack) -> ROBinary:
+    if track.stored_pregap:
+        count = track.stored_pregap * track.sector_size
+        return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
+    return track
+
+
+@dataclass(slots=True, kw_only=True)
+class _TrackSpec:
+    number: int
+    chd_type: CHDTrackType
+    frames: int
+    pregap: int
+    pregap_stored: bool
+    postgap: int
+    gd_pad: int
+    stream: ROBinary
+    sector_size: int
+    is_audio: bool
+
+
+def write_cd_chd(
+    output: BinaryIO,
+    tracks: Sequence[CUETrack],
+    lbas: Sequence[int],
+    *,
+    gd_rom: bool = False,
+    hunk_bytes: int = DEFAULT_CD_HUNK_SIZE,
+    codecs: Sequence[str] = DEFAULT_CD_CODECS,
+) -> None:
+    '''Write a version 5 CD-style or GD-ROM CHD image from `tracks` and `lbas`.'''
+    if hunk_bytes <= 0 or hunk_bytes % CD_FRAME_SIZE:
+        raise ValueError('CD CHD hunk size must be a positive multiple of 2448 bytes')
+    if not tracks or len(tracks) != len(lbas) or len(tracks) > _MAX_TRACKS:
+        raise ValueError('CD CHD requires between 1 and 99 tracks')
+
+    specs: list[_TrackSpec] = []
+    end = 0
+    crossed_hd = False
+    for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
+        if track.number != number:
+            raise ValueError('CD tracks must be numbered consecutively from 1')
+        if track.track_type not in _CUE_TO_CHD_TYPE:
+            raise ValueError(f'Unsupported CD track type for CHD: {track.track_type}')
+        if not track.size or track.size % track.sector_size:
+            raise ValueError('CD track size is not a whole number of sectors')
+
+        chd_type = _CUE_TO_CHD_TYPE[track.track_type]
+        stored = track.stored_pregap
+        gap = lba - end - stored
+        if gd_rom and lba >= HIGH_DENSITY_LBA and not crossed_hd:
+            if not specs:
+                raise ValueError('GD-ROM must have a single-density track before the high-density area')
+            prev_pad = HIGH_DENSITY_LBA - end
+            if prev_pad < 0:
+                raise ValueError('GD-ROM single-density tracks exceed the high-density LBA')
+            specs[-1].frames += prev_pad
+            specs[-1].gd_pad += prev_pad
+            crossed_hd = True
+            gap = lba - HIGH_DENSITY_LBA - stored
+        if gap < 0 or (gap > 0 and stored > 0):
+            raise ValueError('Track layout cannot be represented in CHD metadata')
+
+        data_frames = stored + track.size // track.sector_size
+        specs.append(_TrackSpec(
+            number=number,
+            chd_type=chd_type,
+            frames=data_frames,
+            pregap=stored if stored else gap,
+            pregap_stored=stored > 0,
+            postgap=track.postgap,
+            gd_pad=0,
+            stream=_track_source(track),
+            sector_size=track.sector_size,
+            is_audio=chd_type is CHDTrackType.AUDIO,
+        ))
+        end = lba + track.size // track.sector_size + track.postgap
+
+    metadata: list[MetadataEntry] = []
+    segments: list[tuple[ROBinary, int, int, bool, int]] = []
+    total_frames = 0
+    for spec in specs:
+        pgtype = f'V{spec.chd_type}' if spec.pregap_stored else 'MODE1'
+        if gd_rom:
+            text = (
+                f'TRACK:{spec.number} TYPE:{spec.chd_type} SUBTYPE:NONE FRAMES:{spec.frames} PAD:{spec.gd_pad} '
+                f'PREGAP:{spec.pregap} PGTYPE:{pgtype} PGSUB:NONE POSTGAP:{spec.postgap}\0'
+            )
+            tag = METADATA_GD_TRACK
+        else:
+            text = (
+                f'TRACK:{spec.number} TYPE:{spec.chd_type} SUBTYPE:NONE FRAMES:{spec.frames} '
+                f'PREGAP:{spec.pregap} PGTYPE:{pgtype} PGSUB:NONE POSTGAP:{spec.postgap}\0'
+            )
+            tag = METADATA_CD_TRACK_V2
+        metadata.append(MetadataEntry(tag=tag, flags=1, data=text.encode('ascii')))
+        align_pad = -spec.frames % _TRACK_PADDING
+        data_frames = spec.frames - spec.gd_pad
+        segments.append((spec.stream, data_frames, spec.sector_size, spec.is_audio, spec.gd_pad + align_pad))
+        total_frames += spec.frames + align_pad
+
+    write_chd(
+        output,
+        _CDFrameStream(segments),
+        logical_bytes=total_frames * CD_FRAME_SIZE,
+        hunk_bytes=hunk_bytes,
+        unit_bytes=CD_FRAME_SIZE,
+        codecs=codecs,
+        metadata=tuple(metadata),
+    )

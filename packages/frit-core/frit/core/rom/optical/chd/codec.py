@@ -23,7 +23,8 @@ lazy from compression import zstd
 
 lazy from ._bitstream import BitReader, HuffmanDecoder
 lazy from ._ecc import SYNC, regenerate_many
-lazy from ._flac_backend import select as select_flac
+lazy from ._flac_backend import select as select_flac, select_encoder as select_flac_encoder
+lazy from ._native import encode_huff, extract_frames, strip_cd_ecc
 
 if TYPE_CHECKING:
     from typing import ClassVar, Final, Self
@@ -67,6 +68,10 @@ class CHDCodec(ABC):
            Raises ValueError if the data is corrupt or decompresses to a
            different length.'''
 
+    @abstractmethod
+    def compress(self: Self, data: bytes) -> bytes:
+        '''Compress a hunk of `data`.'''
+
     def decompress_partial(self: Self, data: bytes, length: int) -> tuple[bytes, bool]:
         '''Decompress `data` into exactly `length` bytes, possibly omitting redundant data.
 
@@ -96,6 +101,10 @@ class ZlibCodec(CHDCodec):
         except zlib.error as exc:
             raise ValueError(f'Corrupt Deflate data: {exc}') from exc
 
+    def compress(self: Self, data: bytes) -> bytes:
+        compressor = zlib.compressobj(9, zlib.DEFLATED, -15)
+        return compressor.compress(data) + compressor.flush()
+
 
 class ZstdCodec(CHDCodec):
     '''Single Zstandard frames.'''
@@ -109,6 +118,9 @@ class ZstdCodec(CHDCodec):
             return _exact(decompressor.decompress(data, length), length)
         except zstd.ZstdError as exc:
             raise ValueError(f'Corrupt Zstandard data: {exc}') from exc
+
+    def compress(self: Self, data: bytes) -> bytes:
+        return zstd.compress(data)
 
 
 def _lzma_dictionary_size(hunk_bytes: int) -> int:
@@ -144,6 +156,10 @@ class LZMACodec(CHDCodec):
         except lzma.LZMAError as exc:
             raise ValueError(f'Corrupt LZMA data: {exc}') from exc
 
+    def compress(self: Self, data: bytes) -> bytes:
+        compressor = lzma.LZMACompressor(lzma.FORMAT_RAW, filters=self._filters)
+        return compressor.compress(data) + compressor.flush()
+
 
 class HuffmanCodec(CHDCodec):
     '''Bytes coded with a single Huffman-compressed tree, as used by MAME.'''
@@ -159,6 +175,9 @@ class HuffmanCodec(CHDCodec):
         if bits.overflowed:
             raise ValueError('Truncated Huffman data')
         return result
+
+    def compress(self: Self, data: bytes) -> bytes:
+        return encode_huff(data)
 
 
 def _is_deflate(data: bytes, length: int) -> bool:
@@ -181,18 +200,24 @@ class FLACCodec(CHDCodec):
     '''FLAC-compressed 16-bit stereo samples preceded by a byte order marker.
 
        Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend.'''
-    __slots__ = ('_decode',)
+    __slots__ = ('_decode', '_encode')
 
     TAG = 'flac'
 
     def __init__(self: Self, hunk_bytes: int) -> None:
         super().__init__(hunk_bytes)
         self._decode = select_flac()[1]
+        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         if not data or length % 4:
             raise ValueError('Invalid CHD FLAC hunk')
         return self._decode(data[1:], length // 4, big_endian=_flac_endianness(data[0]))[0]
+
+    def compress(self: Self, data: bytes) -> bytes:
+        if len(data) % 4:
+            raise ValueError('Invalid CHD FLAC hunk')
+        return b'L' + self._encode(data, big_endian=False)
 
 
 class _CDCodec(CHDCodec):
@@ -217,6 +242,12 @@ class _CDCodec(CHDCodec):
             result[offset + CD_SECTOR_SIZE:offset + CD_FRAME_SIZE] = subcode[frame * CD_SUBCODE_SIZE:(frame + 1) * CD_SUBCODE_SIZE]
         return result
 
+    @staticmethod
+    def _deinterleave(data: bytes) -> tuple[bytes, bytes]:
+        sectors = extract_frames(data, frame_size=CD_FRAME_SIZE, offset=0, size=CD_SECTOR_SIZE)
+        subcode = extract_frames(data, frame_size=CD_FRAME_SIZE, offset=CD_SECTOR_SIZE, size=CD_SUBCODE_SIZE)
+        return sectors, subcode
+
 
 class _CDGenericCodec(_CDCodec):
     '''CD codecs with an ECC bitmap and separately compressed sector data and subcode.'''
@@ -240,6 +271,15 @@ class _CDGenericCodec(_CDCodec):
            The sync pattern of sectors with stripped parity is restored, but their parity is left zeroed, in which case
            the data is reported as incomplete.'''
         return self._decode(data, length, regenerate=False)
+
+    def compress(self: Self, data: bytes) -> bytes:
+        self._frames(len(data))
+        sectors, subcode = self._deinterleave(data)
+        stripped, bitmap = strip_cd_ecc(sectors)
+        base = self._base.compress(stripped)
+        sub = self._subcode.compress(subcode)
+        length_bytes = 2 if len(data) < 0x10000 else 3
+        return bitmap + len(base).to_bytes(length_bytes, 'big') + base + sub
 
     def _decode(self: Self, data: bytes, length: int, *, regenerate: bool) -> tuple[bytes, bool]:
         frames = self._frames(length)
@@ -298,7 +338,7 @@ class CDFLACCodec(_CDCodec):
        backends that cannot report where the FLAC frames end, the subcode is
        identified as a complete Deflate stream ending exactly at the end of
        the hunk.'''
-    __slots__ = ('_subcode', '_decode')
+    __slots__ = ('_subcode', '_decode', '_encode')
 
     TAG = 'cdfl'
 
@@ -306,6 +346,7 @@ class CDFLACCodec(_CDCodec):
         super().__init__(hunk_bytes)
         self._subcode = ZlibCodec(self._frames(hunk_bytes) * CD_SUBCODE_SIZE)
         self._decode = select_flac()[1]
+        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         frames = self._frames(length)
@@ -313,6 +354,11 @@ class CDFLACCodec(_CDCodec):
         sectors, consumed = self._decode(data, frames * CD_SECTOR_SIZE // 4, big_endian=True, trailer=lambda rest: _is_deflate(rest, size))
         subcode = self._subcode.decompress(data[consumed:], size)
         return bytes(self._interleave(sectors, subcode, frames))
+
+    def compress(self: Self, data: bytes) -> bytes:
+        self._frames(len(data))
+        sectors, subcode = self._deinterleave(data)
+        return self._encode(sectors, big_endian=True) + self._subcode.compress(subcode)
 
 
 CODECS: Final = frozendict({

@@ -54,3 +54,31 @@ def decode(data: bytes, samples: int, *, big_endian: bool, trailer: Callable[[by
         output = bytearray(swapped.tobytes())
     consumed = len(data) if trailer is None else locate_end(data, list(map(lambda frame: frame.samples, frames)), trailer)
     return bytes(output), consumed
+
+
+def encode(data: bytes, *, big_endian: bool) -> bytes:
+    '''Encode 16-bit stereo PCM `data` as bare FLAC frames.'''
+    if len(data) % 4:
+        raise ValueError('FLAC PCM data must be a whole number of 16-bit stereo samples')
+    if big_endian != (sys.byteorder == 'big'):
+        swapped = array('h', data)
+        swapped.byteswap()
+        pcm = swapped.tobytes()
+    else:
+        pcm = data
+    context = av.CodecContext.create('flac', 'w')
+    context.sample_rate = 44_100
+    context.layout = 'stereo'
+    context.format = 's16'
+    context.open()
+    samples = len(pcm) // 4
+    frame_size = context.frame_size or samples
+    packets: list[bytes] = []
+    for offset in range(0, samples, frame_size):
+        count = min(frame_size, samples - offset)
+        frame = av.AudioFrame(format='s16', layout='stereo', samples=count)
+        frame.sample_rate = 44_100
+        frame.planes[0].update(pcm[offset * 4:(offset + count) * 4])
+        packets.extend(bytes(pkt) for pkt in context.encode(frame))
+    packets.extend(bytes(pkt) for pkt in context.encode(None))
+    return b''.join(packets)
