@@ -20,7 +20,7 @@ lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP, RAPSPPBPHash
 from .._platform import Platform
-from ...rom.base import ROM, CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
+from ...rom.base import ROM, CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
@@ -37,11 +37,12 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
-lazy from ._pbp import BlockImage, raw_part, read_at, sections
+lazy from ._pbp import BlockImage, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.chd.content import open_chd
 lazy from ...rom.optical.chd.dvd import CHDDVD
+lazy from ...rom.optical.convert import open_output
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -434,10 +435,44 @@ class PSPCHDCD(
         return load_chd(file)
 
 
+def _convert_psp_pbp(rom: ROM, target: Path) -> None:
+    assert isinstance(rom, PSPDisc)
+    source = rom._conversion_source
+    assert source is not None
+    data = CDUserData(source.tracks[0])
+    size = data.size
+    if not 0 < size <= OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size or size % 2048:
+        raise InvalidFormat('UMD image must be a positive whole number of 2048-byte sectors within UMD capacity')
+
+    sfo = _file(rom.filesystem, _SFO_PATH).read()
+    sectors = size // 2048
+    sectors_per_block = 16
+    block_size = sectors_per_block * 2048
+    block_count = (sectors + sectors_per_block - 1) // sectors_per_block
+    table_offset = 0x100
+    data_offset = table_offset + block_count * _NPUMD_BLOCK.size
+
+    header = bytearray(table_offset)
+    header[:8] = b'NPUMDIMG'
+    struct.pack_into('<I', header, 0x0c, sectors_per_block)
+    struct.pack_into('<I', header, 0x64, sectors - 1)
+    struct.pack_into('<I', header, 0x6c, table_offset)
+
+    with open_output(target) as output:
+        write_pbp_header(output, sfo)
+        output.write(header)
+        for index in range(block_count):
+            output.write(_NPUMD_BLOCK.pack(0, 0, 0, 0, data_offset + index * block_size, block_size, 4, 0))
+        data.seek(0)
+        while block := data.read(block_size):
+            output.write(block.ljust(block_size, b'\0'))
+
+
 class PSPPBP(
     PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (PBP)',
     id='sony-playstation-portable-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP,
+    converter=ROMConverter({f'sony-playstation-portable-{source}': _convert_psp_pbp for source in ('chd', 'chd-cd', 'cso', 'iso', 'npdrm')}),
 ):
     '''PSP PBP with a plaintext NPUMDIMG header and unencrypted ISO blocks.'''
     __slots__ = ()

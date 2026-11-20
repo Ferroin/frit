@@ -29,7 +29,7 @@ lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
+from ...rom.base import CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
@@ -48,15 +48,17 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
-lazy from ._pbp import BlockImage, raw_part, read_at, sections
+lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
+lazy from ...rom.optical.chd._ecc import regenerate_many
+lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Iterator, Sequence
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
@@ -69,6 +71,9 @@ PLATFORM: Final = Platform.SONY_PLAYSTATION
 _PBP_BLOCK: Final = struct.Struct('<IH26x')
 _PBP_SECTOR_SIZE: Final = 2352
 _PBP_BLOCK_SIZE: Final = 16 * _PBP_SECTOR_SIZE
+_PS1_PBP_DATA_START: Final = 0x10_0000
+_PS1_PBP_MAX_BLOCKS: Final = (_PS1_PBP_DATA_START - 0x4000) // _PBP_BLOCK.size
+_XA_FORM1_SUBHEADER: Final = b'\x00\x00\x08\x00\x00\x00\x08\x00'
 _SECTOR_SIZE: Final = 0x800
 _EXE_MAGIC: Final = b'PS-X EXE'
 
@@ -897,10 +902,129 @@ def _pbp_disc(file: FileObjectInfo, disc: ROMFile) -> DiscSource:
     )
 
 
+def _encode_bcd(value: int) -> int:
+    tens, ones = divmod(value, 10)
+    return (tens << 4) | ones
+
+
+def _encode_msf(frames: int) -> bytes:
+    minutes, rem = divmod(frames, 4500)
+    seconds, frame = divmod(rem, 75)
+    return bytes(map(_encode_bcd, (minutes, seconds, frame)))
+
+
+def _raw_ps1_sectors(track: CUETrack, first_lba: int) -> Iterator[bytes]:
+    stream = track_stream(track)
+    sector_size = track.sector_size
+    stream.seek(0)
+    while data := stream.read(16 * sector_size):
+        if sector_size == _PBP_SECTOR_SIZE:
+            yield data
+            continue
+        sectors = []
+        for index in range(0, len(data), sector_size):
+            sector = bytearray(_PBP_SECTOR_SIZE)
+            sector[12:15] = _encode_msf(first_lba + index // sector_size + 150)
+            sector[15] = 2
+            if sector_size == 2336:
+                sector[16:] = data[index:index + 2336]
+            else:
+                sector[16:24] = _XA_FORM1_SUBHEADER
+                sector[24:2072] = data[index:index + 2048]
+                sector[2072:2076] = edc32(sector[16:2072]).to_bytes(4, 'little')
+            sectors.append(sector)
+        regenerate_many(sectors)
+        yield b''.join(sectors)
+        first_lba += len(sectors)
+
+
+def _convert_ps1_pbp(rom: ROM, target: Path) -> None:
+    assert isinstance(rom, PlayStationDisc)
+    source = rom._conversion_source
+    assert source is not None
+    tracks, lbas = source.tracks, source.lbas
+    toc_tracks: list[tuple[int, int, int, int]] = []
+    gaps: list[int] = []
+    end = 0
+
+    for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
+        if track.number != number or number > 99 or not track.size or track.size % track.sector_size:
+            raise InvalidFormat('Track layout cannot be represented in a PlayStation PBP image')
+        if track.track_type not in (CUETrackType.MODE2_2352, CUETrackType.MODE2_2336, CUETrackType.MODE2_2048, CUETrackType.AUDIO):
+            raise InvalidFormat(f'Cannot store {track.track_type} track in a PlayStation PBP image')
+        stored = track.stored_pregap
+        if number == 1:
+            if lba != stored:
+                raise InvalidFormat('Track 1 image must start at LBA 0')
+            gap = 0
+            pregap = 0
+        else:
+            gap = lba - end - stored
+            if gap < 0:
+                raise InvalidFormat('Track layout cannot be represented in a PlayStation PBP image')
+            pregap = end
+        gaps.append(gap)
+        toc_tracks.append((0x01 if track.track_type is CUETrackType.AUDIO else 0x41, number, pregap, lba))
+        end = lba + track.size // track.sector_size
+
+    if not 0 < end + 150 < 450000 or (end + 15) // 16 > _PS1_PBP_MAX_BLOCKS:
+        raise InvalidFormat('Disc exceeds PlayStation PBP capacity')
+
+    sfo_entries: dict[str, str | int] = {'CATEGORY': 'ME'}
+    if rom.serial is not None:
+        sfo_entries['DISC_ID'] = rom.serial.replace('-', '')
+    sfo = build_sfo(sfo_entries)
+
+    with open_output(target) as output:
+        write_pbp_header(output, sfo)
+        psar_start = output.tell()
+        output.write(bytes(_PS1_PBP_DATA_START))
+
+        header = bytearray(_PS1_PBP_DATA_START)
+        header[:12] = b'PSISOIMG0000'
+        struct.pack_into('<I', header, 0xbfc, _PS1_PBP_DATA_START)
+        header[0x800:0x80a] = bytes((toc_tracks[0][0], 0, 0xa0, 0, 0, 0, 0, 1, 0, 0))
+        header[0x80a:0x814] = bytes((toc_tracks[-1][0], 0, 0xa1, 0, 0, 0, 0, _encode_bcd(len(toc_tracks)), 0, 0))
+        header[0x814:0x81e] = bytes((0x01, 0, 0xa2, 0, 0, 0, 0)) + _encode_msf(end + 150)
+        for index, (kind, number, pregap, start) in enumerate(toc_tracks):
+            offset = 0x81e + index * 10
+            header[offset:offset + 10] = bytes((kind, 0, _encode_bcd(number))) + _encode_msf(pregap + 150) + b'\0' + _encode_msf(start + 150)
+
+        buffer = bytearray()
+        block_index = 0
+        data_offset = 0
+
+        def write_block(block: bytes) -> None:
+            nonlocal block_index, data_offset
+            encoder = zlib.compressobj(wbits=-15)
+            compressed = encoder.compress(block) + encoder.flush()
+            payload = compressed if len(compressed) < _PBP_BLOCK_SIZE else block
+            struct.pack_into('<IH', header, 0x4000 + block_index * _PBP_BLOCK.size, data_offset, len(payload))
+            output.write(payload)
+            data_offset += len(payload)
+            block_index += 1
+
+        for track, lba, gap in zip(tracks, lbas, gaps, strict=True):
+            if gap:
+                buffer += bytes(gap * _PBP_SECTOR_SIZE)
+            for chunk in _raw_ps1_sectors(track, lba - track.stored_pregap):
+                buffer += chunk
+                while len(buffer) >= _PBP_BLOCK_SIZE:
+                    write_block(bytes(buffer[:_PBP_BLOCK_SIZE]))
+                    del buffer[:_PBP_BLOCK_SIZE]
+
+        if buffer:
+            write_block(bytes(buffer).ljust(_PBP_BLOCK_SIZE, b'\0'))
+
+        output.seek(psar_start)
+        output.write(header)
+
+
 class PlayStationPBP(
     PlayStationDisc, meta=_OpticalROMMeta, name='Sony PlayStation Disc Image (PBP)',
     id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
+    converter=ROMConverter({f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'iso', 'mds')}),
 ):
     '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
     __slots__ = ()

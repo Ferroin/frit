@@ -34,7 +34,8 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def _output(path: Path) -> Iterator[BinaryIO]:
+def open_output(path: Path) -> Iterator[BinaryIO]:
+    '''Open a new output file exclusively, removing it if writing fails.'''
     stream = path.open('xb')
     try:
         with stream:
@@ -59,6 +60,14 @@ def _edc_entry(value: int) -> int:
 _EDC: Final = tuple(map(_edc_entry, range(256)))
 
 
+def edc32(data: bytes | bytearray) -> int:
+    '''Compute the ECMA-130 32-bit EDC over a sector slice.'''
+    edc = 0
+    for value in data:
+        edc = (edc >> 8) ^ _EDC[(edc ^ value) & 255]
+    return edc
+
+
 def _raw_mode1(data: bytes, first: int) -> bytes:
     '''Encode cooked Mode 1 sectors with the address, EDC and parity specified by ECMA-130.'''
     sectors = []
@@ -68,10 +77,7 @@ def _raw_mode1(data: bytes, first: int) -> bytes:
         sector[12:15] = bytes.fromhex(_msf(first + index // 2048 + 150).replace(':', ''))
         sector[15] = 1
         sector[16:2064] = data[index:index + 2048]
-        edc = 0
-        for value in sector[:2064]:
-            edc = (edc >> 8) ^ _EDC[(edc ^ value) & 255]
-        sector[2064:2068] = edc.to_bytes(4, 'little')
+        sector[2064:2068] = edc32(sector[:2064]).to_bytes(4, 'little')
         sectors.append(sector)
     regenerate_many(sectors)
     return b''.join(sectors)
@@ -136,7 +142,7 @@ def _convert_chd(rom: OpticalROM, target: Path, *, destination: str, plugin_id: 
         if not logical_bytes or logical_bytes % DVD_SECTOR_SIZE:
             raise InvalidFormat('DVD CHD output requires a positive whole number of 2048-byte sectors')
         codecs, hunk_size = get_dvd_options(plugin_id)
-        with _output(target) as output:
+        with open_output(target) as output:
             write_dvd_chd(output, stream, logical_bytes=logical_bytes, hunk_bytes=hunk_size, codecs=codecs)
         return
 
@@ -149,7 +155,7 @@ def _convert_chd(rom: OpticalROM, target: Path, *, destination: str, plugin_id: 
     else:
         tracks, lbas = source.tracks, source.lbas
     codecs, hunk_size = get_cd_options(plugin_id)
-    with _output(target) as output:
+    with open_output(target) as output:
         try:
             write_cd_chd(output, tracks, lbas, gd_rom=rom.media == OpticalMedia.GD_ROM, hunk_bytes=hunk_size, codecs=codecs)
         except ValueError as exc:
@@ -173,7 +179,7 @@ def _convert_rvz(rom: OpticalROM, target: Path, *, plugin_id: str) -> None:
         common_key = None
 
     compression, block_size = get_rvz_options(plugin_id)
-    with _output(target) as output:
+    with open_output(target) as output:
         write_rvz(
             output,
             source,
@@ -234,7 +240,7 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
     if source is None:
         data = rom['data']
         if destination == 'disc':
-            with _output(target) as output:
+            with open_output(target) as output:
                 copy_file_data(data, output)
                 if rom.META.id == 'nintendo-wii-nfs':
                     # NFS stores the partitions decrypted. Indicate this in the ISO disc header.
@@ -251,7 +257,7 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
     if destination != 'cue':
         if len(tracks) != 1 or tracks[0].stored_pregap or lbas[0] != 0:
             raise InvalidFormat('ISO output requires one data track starting at LBA 0 without a stored pregap')
-        with _output(target) as output:
+        with open_output(target) as output:
             _write_iso(tracks[0], output, raw=destination == 'raw')
             if destination in ('iso9660', 'udf'):
                 output.flush()
@@ -265,7 +271,8 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
     _write_cue(tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM)
 
 
-def _track_stream(track: CUETrack) -> ROBinary:
+def track_stream(track: CUETrack) -> ROBinary:
+    '''Return a stream covering a track's stored pregap (if any) and track data.'''
     if track.stored_pregap:
         count = track.stored_pregap * track.sector_size
         return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
@@ -276,7 +283,7 @@ def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
     lines = [str(len(tracks))]
     end = 0
     with ExitStack() as cleanup:
-        with _output(target) as sheet:
+        with open_output(target) as sheet:
             for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
                 if track.number != number or number > 99 or lba < end or not track.size or track.size % track.sector_size:
                     raise InvalidFormat('Track layout cannot be represented in a GDI sheet')
@@ -289,8 +296,8 @@ def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
                     raise InvalidFormat('Output filename cannot be quoted in a GDI sheet')
                 offset = track.stored_pregap * track.sector_size
                 lines.append(f'{number} {lba} {0 if audio else 4} {track.sector_size} "{binary.name}" {offset}')
-                with _output(binary) as output:
-                    copy_file_data(_track_stream(track), output)
+                with open_output(binary) as output:
+                    copy_file_data(track_stream(track), output)
                 cleanup.callback(binary.unlink)
                 end = lba + track.size // track.sector_size
             sheet.write(('\n'.join(lines) + '\n').encode())
@@ -301,7 +308,7 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
     lines: list[str] = []
     end = 0
     with ExitStack() as cleanup:
-        with _output(target) as sheet:
+        with open_output(target) as sheet:
             for track, lba in zip(tracks, lbas, strict=True):
                 suffix = '' if len(tracks) == 1 else f' (Track {track.number:02})'
                 binary = target.with_name(f'{target.stem}{suffix}.bin')
@@ -320,8 +327,8 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
                 if stored:
                     lines.append('    INDEX 00 00:00:00')
                 lines.append(f'    INDEX 01 {_msf(stored)}')
-                with _output(binary) as output:
-                    copy_file_data(_track_stream(track), output)
+                with open_output(binary) as output:
+                    copy_file_data(track_stream(track), output)
                 cleanup.callback(binary.unlink)
                 if track.postgap:
                     lines.append(f'    POSTGAP {_msf(track.postgap)}')

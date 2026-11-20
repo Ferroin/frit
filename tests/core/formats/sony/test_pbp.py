@@ -16,17 +16,38 @@ import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.cmac import CMAC
 
-from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPNPDRM, PSPPBP, PlayStationCUE, PlayStationPBP, PSPEbootPBP
+from frit.core.formats.sony import (
+    PLAYSTATION_PORTABLE,
+    PSPCHD,
+    PSPCHDCD,
+    PSPCSO,
+    PSPISO,
+    PSPNPDRM,
+    PSPPBP,
+    PlayStationCCD,
+    PlayStationCHD,
+    PlayStationCUE,
+    PlayStationISO,
+    PlayStationMDS,
+    PlayStationPBP,
+    PSPEbootPBP,
+)
 lazy from frit.core._psp_plugin import PSPPlugin
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.sony._lzrc import decompress_lzrc
+lazy from frit.core.formats.sony._pbp import build_sfo
+lazy from frit.core.formats.sony.ps1 import _convert_ps1_pbp
+lazy from frit.core.formats.sony.psp import _convert_psp_pbp
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
+lazy from frit.core.rom.optical.base import DiscSource
+lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 
 lazy from .conftest import RAW_SECTOR, Disc, build_track, exe
-lazy from .psp_builder import image, sfo
+lazy from .psp_builder import chd as psp_chd, image, sfo
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -295,3 +316,199 @@ def test_lzrc_bounds() -> None:
     for payload, size in ((_LZRC_A, 2047), (_LZRC_A, 2049), (_LZRC_A[:7], 2048), (b'\x80\0\0\0\x01', 1), (b'', 1)):
         with pytest.raises(ValueError):
             decompress_lzrc(payload, size)
+
+
+def test_build_sfo() -> None:
+    from frit.core.formats.sony.psp import parse_sfo
+
+    encoded = build_sfo({'CATEGORY': 'ME', 'DISC_ID': 'SLUS00000', 'PARENTAL_LEVEL': 1})
+    assert parse_sfo(encoded) == {'CATEGORY': 'ME', 'DISC_ID': 'SLUS00000', 'PARENTAL_LEVEL': 1}
+
+
+def _cso_bytes(data: bytes, block_size: int = 2048) -> bytes:
+    count = len(data) // block_size
+    start = 0x18 + (count + 1) * 4
+    offsets = []
+    blocks = bytearray()
+    for index in range(count):
+        offsets.append((start + len(blocks)) | 0x8000_0000)
+        blocks += data[index * block_size:(index + 1) * block_size]
+    offsets.append(start + len(blocks))
+    return struct.pack('<4sIQIBB2x', b'CISO', 0, len(data), block_size, 1, 0) + struct.pack(f'<{count + 1}I', *offsets) + blocks
+
+
+def test_convert_to_psp_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 25 sectors exercises partial final block padding in NPUMDIMG.
+    data = image() + b'\0' * 2048
+    assert len(data) == 25 * 2048
+    iso_path = tmp_path / 'game.iso'
+    iso_path.write_bytes(data)
+    cso_path = tmp_path / 'game.cso'
+    cso_path.write_bytes(_cso_bytes(data))
+    chd_path = tmp_path / 'game.chd'
+    chd_path.write_bytes(psp_chd(data, cd=False))
+    chd_cd_path = tmp_path / 'game_cd.chd'
+    chd_cd_path.write_bytes(psp_chd(data, cd=True))
+
+    assert PSPPBP.META.converter is not None
+    assert PSPPBP.META.converter.formats == frozenset({
+        'sony-playstation-portable-chd',
+        'sony-playstation-portable-chd-cd',
+        'sony-playstation-portable-cso',
+        'sony-playstation-portable-iso',
+        'sony-playstation-portable-npdrm',
+    })
+
+    for index, (fmt, source_path) in enumerate((
+        (PSPISO, iso_path),
+        (PSPCSO, cso_path),
+        (PSPCHD, chd_path),
+        (PSPCHDCD, chd_cd_path),
+    )):
+        source_rom = fmt(source_path)
+        target = tmp_path / f'out_{index}.pbp'
+        PSPPBP.convert(source_rom, target)
+        pbp_rom = PSPPBP(target)
+        assert pbp_rom['data'].read() == data
+        assert pbp_rom.serial == 'UCUS00001'
+        assert pbp_rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
+
+    names = ('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4', 'amctrl_1cf4')
+    keys = tuple(hashlib.sha256(name.encode()).digest()[:16] for name in names)
+    settings = dict(zip(names, (key.hex() for key in keys), strict=True))
+    npdrm_path = tmp_path / 'encrypted.pbp'
+    npdrm_path.write_bytes(_pbp(sfo(), archive=_encrypted_npumd(data, keys, compressed=False)))
+    manager = PluginManager()
+    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
+    monkeypatch.setattr(PSPPlugin, 'REGISTRY', lambda: registry)
+    monkeypatch.setattr(PSPNPDRM, '_keys', None)
+    manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'sony_psp'))
+    try:
+        manager.reload_plugin('frit.core.formats', 'sony_psp', settings)
+        npdrm_rom = PSPNPDRM(npdrm_path)
+        out_npdrm = tmp_path / 'from_npdrm.pbp'
+        PSPPBP.convert(npdrm_rom, out_npdrm)
+        assert PSPPBP(out_npdrm)['data'].read() == data
+    finally:
+        manager.shutdown()
+
+    bad_rom = PSPISO(iso_path)
+    bad_track = CUETrack(bad_rom['data'], start=0, size=100, number=1, track_type=CUETrackType.MODE1_2048)
+    monkeypatch.setattr(bad_rom, '_disc_source', DiscSource(
+        raw=bad_rom['raw'], files=frozendict({'bad': bad_rom['data']}),
+        separate_files=False, tracks=(bad_track,), libretro_source='bad', lbas=(0,),
+    ))
+    with pytest.raises(InvalidFormat, match='2048-byte sectors'):
+        _convert_psp_pbp(bad_rom, tmp_path / 'bad.pbp')
+
+
+def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    track1 = build_track(Disc(files={'SLUS_000.00': exe(), 'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_000.00;1\n'}))
+    audio = b'\x7f' * (2 * RAW_SECTOR)
+    cue_path = tmp_path / 'game.cue'
+    bin1_path = tmp_path / 'game (Track 01).bin'
+    bin2_path = tmp_path / 'game (Track 02).bin'
+    bin1_path.write_bytes(track1)
+    bin2_path.write_bytes(audio)
+    start_lba = len(track1) // RAW_SECTOR
+    # Include a 2-sector unstored pregap before track 2 to exercise gap padding.
+    gap_lba = start_lba + 2
+    cue_path.write_text(
+        f'FILE "{bin1_path.name}" BINARY\n'
+        '  TRACK 01 MODE2/2352\n'
+        '    INDEX 01 00:00:00\n'
+        f'FILE "{bin2_path.name}" BINARY\n'
+        '  TRACK 02 AUDIO\n'
+        '    PREGAP 00:00:02\n'
+        '    INDEX 01 00:00:00\n',
+    )
+    cue_rom = PlayStationCUE(cue_path)
+
+    chd_path = tmp_path / 'game.chd'
+    PlayStationCHD.convert(cue_rom, chd_path)
+    chd_rom = PlayStationCHD(chd_path)
+
+    iso_path = tmp_path / 'single.iso'
+    bin1_single = tmp_path / 'single.bin'
+    bin1_single.write_bytes(track1)
+    cue_single = tmp_path / 'single.cue'
+    cue_single.write_text(f'FILE "{bin1_single.name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    PlayStationISO.convert(PlayStationCUE(cue_single), iso_path)
+    iso_rom = PlayStationISO(iso_path)
+
+    # Synthesize CCD and MDS descriptors referencing a single-track image.
+    ccd_rom = PlayStationCCD(write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE2', data=track1, lba=0),), name='ccd_disc'))
+    mds_rom = PlayStationMDS(write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE2', data=track1, lba=0),), name='mds_disc'))
+
+    assert PlayStationPBP.META.converter is not None
+    assert PlayStationPBP.META.converter.formats == frozenset({
+        'sony-playstation-1-ccd',
+        'sony-playstation-1-chd',
+        'sony-playstation-1-cue',
+        'sony-playstation-1-iso',
+        'sony-playstation-1-mds',
+    })
+
+    for name, src_rom, expected_track2 in (
+        ('cue', cue_rom, audio),
+        ('chd', chd_rom, audio),
+        ('iso', iso_rom, None),
+        ('ccd', ccd_rom, None),
+        ('mds', mds_rom, None),
+    ):
+        target = tmp_path / f'{name}.pbp'
+        PlayStationPBP.convert(src_rom, target)
+        pbp_rom = PlayStationPBP(target)
+        assert pbp_rom.serial == 'SLUS-00000'
+        assert pbp_rom.boot_executable == 'SLUS_000.00'
+        assert pbp_rom.hashes['retroachievements_hash'] == src_rom.hashes['retroachievements_hash']
+        assert pbp_rom.hashes['libretro_crc'] == 'SLUS-00000|serial'
+        if expected_track2 is not None:
+            assert pbp_rom['track02'].read() == expected_track2
+            assert pbp_rom._conversion_source is not None
+            assert pbp_rom._conversion_source.lbas == (0, gap_lba)
+
+    # Exercise MODE2_2336 sector wrapping, partial final block padding, and missing serial.
+    raw_2336 = b''.join(track1[i + 16:i + RAW_SECTOR] for i in range(0, len(track1), RAW_SECTOR))
+    mem_2336 = tmp_path / 't2336.bin'
+    mem_2336.write_bytes(raw_2336)
+    with open_file(mem_2336) as opened_2336:
+        t2336 = CUETrack(opened_2336.file, start=0, size=len(raw_2336), number=1, track_type=CUETrackType.MODE2_2336)
+        monkeypatch.setattr(iso_rom, '_disc_source', DiscSource(
+            raw=iso_rom['raw'], files=frozendict({'t': t2336}), separate_files=False,
+            tracks=(t2336,), libretro_source='', lbas=(0,),
+        ))
+        out_2336 = tmp_path / 'out_2336.pbp'
+        _convert_ps1_pbp(iso_rom, out_2336)
+        assert PlayStationPBP(out_2336).hashes['retroachievements_hash'] == cue_rom.hashes['retroachievements_hash']
+
+    no_serial_track = build_track(Disc(files={'PSX.EXE': exe()}))[:23 * RAW_SECTOR]
+    no_serial_bin = tmp_path / 'noserial.bin'
+    no_serial_bin.write_bytes(no_serial_track)
+    no_serial_cue = tmp_path / 'noserial.cue'
+    no_serial_cue.write_text(f'FILE "{no_serial_bin.name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    no_serial_rom = PlayStationCUE(no_serial_cue)
+    assert no_serial_rom.serial is None
+    out_noserial = tmp_path / 'noserial.pbp'
+    PlayStationPBP.convert(no_serial_rom, out_noserial)
+    assert PlayStationPBP(out_noserial).boot_executable == 'PSX.EXE'
+
+    # Exercise error branches in _convert_ps1_pbp.
+    def check_bad(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], match: str) -> None:
+        monkeypatch.setattr(iso_rom, '_disc_source', DiscSource(
+            raw=iso_rom['raw'], files=frozendict({'t': iso_rom['data']}), separate_files=False,
+            tracks=tracks, libretro_source='', lbas=lbas,
+        ))
+        with pytest.raises(InvalidFormat, match=match):
+            _convert_ps1_pbp(iso_rom, tmp_path / 'err.pbp')
+
+    t_bad_num = CUETrack(iso_rom['data'], start=0, size=2048, number=2, track_type=CUETrackType.MODE2_2048)
+    check_bad((t_bad_num,), (0,), 'Track layout')
+    t_bad_type = CUETrack(iso_rom['data'], start=0, size=2048, number=1, track_type=CUETrackType.MODE1_2048)
+    check_bad((t_bad_type,), (0,), 'Cannot store')
+    t_ok = CUETrack(iso_rom['data'], start=0, size=2048, number=1, track_type=CUETrackType.MODE2_2048)
+    check_bad((t_ok,), (1,), 'LBA 0')
+    t_two = CUETrack(iso_rom['data'], start=0, size=2048, number=2, track_type=CUETrackType.MODE2_2048)
+    check_bad((t_ok, t_two), (0, 0), 'Track layout')
+    t_huge = CUETrack(iso_rom['data'], start=0, size=450000 * 2048, number=1, track_type=CUETrackType.MODE2_2048)
+    check_bad((t_huge,), (0,), 'exceeds')
