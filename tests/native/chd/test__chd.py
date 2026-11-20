@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import _interpreters
 lazy import struct
+lazy import subprocess
+lazy import sys
 
 lazy from binascii import crc_hqx
 lazy from hashlib import sha1
@@ -631,6 +633,72 @@ def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, share
     return failures
 
 
+# The number of new processes run_first_use() runs, and the script it runs in each of them.
+FIRST_USE_PROCESSES: Final = 3
+FIRST_USE_SCRIPT: Final = '''if True:
+    import ast
+    import ctypes
+    import importlib.machinery
+    import importlib.util
+    import sys
+    import threading
+    import _interpreters
+
+    module, code, shared = sys.argv[1], sys.argv[2], ast.literal_eval(sys.argv[3])
+
+    # The extension is only mapped, without being executed, so that it is known to the ThreadSanitizer runtime of GCC,
+    # which can only symbolize the modules that were mapped when it first symbolized anything.
+    package = importlib.util.find_spec(module)
+    name = module.rpartition('.')[2]
+    ctypes.CDLL(importlib.machinery.PathFinder.find_spec(f'{module}._{name}', package.submodule_search_locations).origin)
+    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+    barrier = threading.Barrier(len(interpreters))
+    failures = []
+
+    # The subinterpreters import the module at the same time, and then use it at the same time, so that
+    # ThreadSanitizer also sees the first use, which the locks taken during the imports could order otherwise.
+    def run(interpreter):
+        for step in (f'import {module}', code):
+            barrier.wait()
+            failure = _interpreters.exec(interpreter, step, shared)
+            if failure is not None:
+                failures.append(failure.formatted)
+                barrier.abort()
+                return
+
+    threads = [threading.Thread(target=run, args=(interpreter,)) for interpreter in interpreters]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    for interpreter in interpreters:
+        _interpreters.destroy(interpreter)
+
+    sys.exit('\\n'.join(failures) or None)
+'''
+
+
+def run_first_use(code: str, shared: dict[str, object]) -> subprocess.CompletedProcess[str]:
+    '''Run code in a new process, in two subinterpreters with a GIL of their own, after importing the module in both.
+
+       The module is not used in the process before, so this exercises its
+       first import and first use in the process, and the initialization of
+       the libraries linked into it, from both of them in parallel.
+       ThreadSanitizer, when preloaded, is inherited by the process, and
+       makes it fail on races. As the order of the threads can still hide a
+       race from it, several processes are run, until one of them fails.'''
+    command = (sys.executable, '-I', '-c', FIRST_USE_SCRIPT, 'frit.native.chd', code, repr(shared))
+
+    for _ in range(FIRST_USE_PROCESSES):
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+
+        if result.returncode != 0:
+            break
+
+    return result
+
+
 @pytest.mark.parametrize('name', ('isolated', 'legacy'))
 def test_subinterpreters(name: Literal['isolated', 'legacy'], chd_data: Callable[[str], Path]) -> None:
     '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not, from any of their threads.'''
@@ -659,3 +727,19 @@ def test_subinterpreter_builtins(chd_data: Callable[[str], Path]) -> None:
 
     with ChdReader(chd_data('dvd-zlib')) as reader:
         assert sha1(logical(reader)).hexdigest() == DVD_SHA1
+
+
+def test_first_use_in_subinterpreters(chd_data: Callable[[str], Path]) -> None:
+    '''The module MUST work when its first use in the process is by several subinterpreters with a GIL of their own at once.'''
+    code = '''if True:
+        from hashlib import sha1
+        from frit.native.chd import ChdReader
+
+        with ChdReader(path) as reader:
+            data = b''.join(reader.read_hunks(range(reader.hunk_count), threads=3))
+            assert sha1(data[:reader.logical_bytes]).hexdigest() == expected
+    '''
+
+    result = run_first_use(code, {'path': str(chd_data('dvd-flac')), 'expected': DVD_SHA1})
+
+    assert result.returncode == 0, result.stderr

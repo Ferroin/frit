@@ -16,6 +16,10 @@ They also supplement `tests/AGENTS.md` and `native/AGENTS.md`; the latter govern
     elsewhere is enough to run the tests;
   - they MUST pass when run that way with plain `pytest`, and this MUST be verified whenever any file in
     `tests/native/<package>/`, including its `conftest.py`, or any of the listed files changes.
+- The tests of a package whose extension is declared compatible with subinterpreters that have a GIL of their own MUST
+  include a test of its first import and first use in a new process, by two such subinterpreters at the same time, as
+  `run_first_use()` does, as that is where lazily initialized global state is set up. The test MUST NOT use the
+  extension in the main interpreter of that process, so that ThreadSanitizer can see races in that initialization.
 - That verification is a required check under the rules of the root `AGENTS.md`, and MUST be performed from the
   repository root with the following procedure, where `<tmp>` is a new directory outside of the repository and `X.Y` is
   the Python version of the primary development environment:

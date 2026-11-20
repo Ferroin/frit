@@ -5,6 +5,8 @@ from hashlib import sha1, sha256, shake_256
 from struct import pack
 from typing import TYPE_CHECKING
 lazy import _interpreters
+lazy import subprocess
+lazy import sys
 
 lazy from threading import Thread, stack_size
 
@@ -22,7 +24,7 @@ from frit.native.dolphin import (
 )
 
 if TYPE_CHECKING:
-    from typing import Literal
+    from typing import Final, Literal
 
 
 def test_unpack_mixed_records() -> None:
@@ -249,6 +251,72 @@ def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, share
     return failures
 
 
+# The number of new processes run_first_use() runs, and the script it runs in each of them.
+FIRST_USE_PROCESSES: Final = 3
+FIRST_USE_SCRIPT: Final = '''if True:
+    import ast
+    import ctypes
+    import importlib.machinery
+    import importlib.util
+    import sys
+    import threading
+    import _interpreters
+
+    module, code, shared = sys.argv[1], sys.argv[2], ast.literal_eval(sys.argv[3])
+
+    # The extension is only mapped, without being executed, so that it is known to the ThreadSanitizer runtime of GCC,
+    # which can only symbolize the modules that were mapped when it first symbolized anything.
+    package = importlib.util.find_spec(module)
+    name = module.rpartition('.')[2]
+    ctypes.CDLL(importlib.machinery.PathFinder.find_spec(f'{module}._{name}', package.submodule_search_locations).origin)
+    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
+    interpreters = [_interpreters.create(config) for _ in range(2)]
+    barrier = threading.Barrier(len(interpreters))
+    failures = []
+
+    # The subinterpreters import the module at the same time, and then use it at the same time, so that
+    # ThreadSanitizer also sees the first use, which the locks taken during the imports could order otherwise.
+    def run(interpreter):
+        for step in (f'import {module}', code):
+            barrier.wait()
+            failure = _interpreters.exec(interpreter, step, shared)
+            if failure is not None:
+                failures.append(failure.formatted)
+                barrier.abort()
+                return
+
+    threads = [threading.Thread(target=run, args=(interpreter,)) for interpreter in interpreters]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    for interpreter in interpreters:
+        _interpreters.destroy(interpreter)
+
+    sys.exit('\\n'.join(failures) or None)
+'''
+
+
+def run_first_use(code: str, shared: dict[str, object]) -> subprocess.CompletedProcess[str]:
+    '''Run code in a new process, in two subinterpreters with a GIL of their own, after importing the module in both.
+
+       The module is not used in the process before, so this exercises its
+       first import and first use in the process, and the initialization of
+       the libraries linked into it, from both of them in parallel.
+       ThreadSanitizer, when preloaded, is inherited by the process, and
+       makes it fail on races. As the order of the threads can still hide a
+       race from it, several processes are run, until one of them fails.'''
+    command = (sys.executable, '-I', '-c', FIRST_USE_SCRIPT, 'frit.native.dolphin', code, repr(shared))
+
+    for _ in range(FIRST_USE_PROCESSES):
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+
+        if result.returncode != 0:
+            break
+
+    return result
+
+
 @pytest.mark.parametrize('name', ('isolated', 'legacy'))
 def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
     '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not.'''
@@ -264,3 +332,18 @@ def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
     shared: dict[str, object] = {'key': key, 'payload': payload, 'expected': reconstruct_wii_sectors(key, payload, b'', 3)}
 
     assert run_in_subinterpreters(name, code, shared) == [None, None]
+
+
+def test_first_use_in_subinterpreters() -> None:
+    '''The module MUST work when its first use in the process is by several subinterpreters with a GIL of their own at once.'''
+    code = '''if True:
+        from frit.native.dolphin import deconstruct_wii_sectors, reconstruct_wii_sectors
+
+        key = bytes(range(16))
+        payload = bytes(range(0x100)) * (3 * 0x7c00 // 0x100)
+        assert deconstruct_wii_sectors(key, reconstruct_wii_sectors(key, payload, b'', 3)) == (payload, b'')
+    '''
+
+    result = run_first_use(code, {})
+
+    assert result.returncode == 0, result.stderr
