@@ -382,6 +382,12 @@ cdef class ArchiveReader:
         self._pending = None
         return 0
 
+    cdef int _check_handle(self) except -1:
+        '''Raise if the archive could not be reopened by the most recent rewind.'''
+        if self._handle is NULL:
+            raise ValueError('Archive could not be reopened, rewind() it again before use')
+        return 0
+
     cdef void _free(self) noexcept:
         if self._handle is not NULL:
             archive_read_free(self._handle)
@@ -394,17 +400,19 @@ cdef class ArchiveReader:
         cdef archive *handle
         cdef int result
 
-        self._free()
-        self._next_index = 0
-        self._touched = False
-        self._eof = False
-        self._source.seek(0)
-        handle = archive_read_new()
-        if handle is NULL:
-            raise MemoryError
-        self._handle = handle
+        # The reader is marked as in use before the handle is freed, as the source can run arbitrary code while
+        # seeking, including code that tries to use the reader, and can release the GIL.
         self._acquire()
         try:
+            self._free()
+            self._next_index = 0
+            self._touched = False
+            self._eof = False
+            self._source.seek(0)
+            handle = archive_read_new()
+            if handle is NULL:
+                raise MemoryError
+            self._handle = handle
             for name in self._filters:
                 if _filter(name)(handle) < ARCHIVE_WARN:
                     self._fail()
@@ -439,6 +447,7 @@ cdef class ArchiveReader:
 
         self._acquire()
         try:
+            self._check_handle()
             self._current = None
             # libarchive treats reading past the end of the archive as a fatal programming error.
             if self._eof:
@@ -511,6 +520,7 @@ cdef class ArchiveReader:
            entry. ValueError is raised if there is no current entry.'''
         self._acquire()
         try:
+            self._check_handle()
             if self._current is None:
                 raise ValueError('No current archive entry to read from')
             self._touched = True
@@ -527,10 +537,6 @@ cdef class ArchiveReader:
 
     def rewind(self):
         '''Start reading the archive again from its first entry.'''
-        if self._closed:
-            raise ValueError('I/O operation on closed archive')
-        if self._busy:
-            raise RuntimeError('ArchiveReader is already in use, possibly by another thread')
         self._open()
 
     def close(self):

@@ -360,6 +360,65 @@ def test_reentrant_use(archive: Path) -> None:
         assert not reader.closed
 
 
+def test_reentrant_rewind(archive: Path) -> None:
+    '''Using a reader from the source while it rewinds MUST raise instead of using the released libarchive state.'''
+    class Reentrant(FailingSource):
+        __slots__ = ('attempt',)
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.attempt: Callable[[], object] | None = None
+
+        def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+            if self.attempt is not None and (offset, whence) == (0, 0):
+                self.attempt()
+
+            return super().seek(offset, whence)
+
+    source = Reentrant(archive.read_bytes())
+
+    with ArchiveReader(source, formats=('zip',)) as reader:
+        for attempt in (reader.next_entry, reader.read, reader.rewind, reader.close):
+            source.attempt = attempt
+
+            with pytest.raises(RuntimeError, match='already in use'):
+                reader.rewind()
+
+            source.attempt = None
+
+        assert not reader.closed
+        reader.rewind()
+        assert reader.next_entry() is not None
+
+
+def test_failed_rewind(archive: Path) -> None:
+    '''A reader whose rewind failed MUST raise when used until it is rewound successfully.'''
+    class Unseekable(FailingSource):
+        __slots__ = ()
+
+        def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+            if self.fail_seek:
+                raise LookupError('simulated seek failure')
+
+            return super().seek(offset, whence)
+
+    source = Unseekable(archive.read_bytes())
+
+    with ArchiveReader(source, formats=('zip',)) as reader:
+        source.fail_seek = True
+
+        with pytest.raises(LookupError, match='simulated seek failure'):
+            reader.rewind()
+
+        for attempt in (reader.next_entry, reader.read):
+            with pytest.raises(ValueError, match='could not be reopened'):
+                attempt()
+
+        source.fail_seek = False
+        reader.rewind()
+        assert reader.next_entry() is not None
+
+
 def test_filter_and_symlink(tmp_path: Path) -> None:
     '''Filters MUST be applied when requested, and symbolic links MUST expose their target.'''
     path = tmp_path / 'links.tar.gz'
