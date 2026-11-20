@@ -16,6 +16,7 @@ lazy import _interpreters
 lazy import zlib
 
 lazy from compression import zstd
+lazy from threading import Thread
 
 import pytest
 
@@ -155,24 +156,36 @@ def test_context_manager(factory: Callable[[], DeflateCompressor | ZstdCompresso
 
 
 def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
-    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+    '''Run code in two subinterpreters at the same time, and return the formatted exception each raised, if any.
 
        The subinterpreters use the named configuration, and check whether
        extension modules support them in either case.'''
     config = _interpreters.new_config(name, check_multi_interp_extensions=True)
     interpreters = [_interpreters.create(config) for _ in range(2)]
+    failures: list[str | None] = [None] * len(interpreters)
+
+    def run(index: int) -> None:
+        failure = _interpreters.exec(interpreters[index], code, shared)
+        failures[index] = None if failure is None else failure.formatted
 
     try:
-        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+        threads = [Thread(target=run, args=(index,)) for index in range(len(interpreters))]
+
+        for thread in threads:
+            thread.start()
+
+        for thread in threads:
+            thread.join()
     finally:
         for interpreter in interpreters:
             _interpreters.destroy(interpreter)
 
-    return [None if failure is None else failure.formatted for failure in failures]
+    return failures
 
 
-def test_shared_gil_subinterpreters() -> None:
-    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter.'''
+@pytest.mark.parametrize('name', ('isolated', 'legacy'))
+def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
+    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not.'''
     data = bytes(range(0x100)) * 0x40
 
     with ZstdCompressor(3, workers=2) as compressor:
@@ -189,11 +202,5 @@ def test_shared_gil_subinterpreters() -> None:
             assert compressor.compress(data) + compressor.finish() == expected
     '''
 
-    assert run_in_subinterpreters('legacy', code, {'data': data, 'expected': expected}) == [None, None]
+    assert run_in_subinterpreters(name, code, {'data': data, 'expected': expected}) == [None, None]
 
-
-def test_isolated_subinterpreters() -> None:
-    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
-    for failure in run_in_subinterpreters('isolated', 'import frit.native.zip._zip', {}):
-        assert failure is not None
-        assert 'does not support loading in subinterpreters' in failure

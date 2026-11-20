@@ -9,6 +9,7 @@ lazy import _interpreters
 lazy import tarfile
 
 lazy from io import BytesIO
+lazy from threading import Thread
 lazy from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
@@ -476,24 +477,36 @@ def test_iso9660_stream(name: str, native_test_data: Callable[[str], Path]) -> N
 
 
 def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
-    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+    '''Run code in two subinterpreters at the same time, and return the formatted exception each raised, if any.
 
        The subinterpreters use the named configuration, and check whether
        extension modules support them in either case.'''
     config = _interpreters.new_config(name, check_multi_interp_extensions=True)
     interpreters = [_interpreters.create(config) for _ in range(2)]
+    failures: list[str | None] = [None] * len(interpreters)
+
+    def run(index: int) -> None:
+        failure = _interpreters.exec(interpreters[index], code, shared)
+        failures[index] = None if failure is None else failure.formatted
 
     try:
-        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+        threads = [Thread(target=run, args=(index,)) for index in range(len(interpreters))]
+
+        for thread in threads:
+            thread.start()
+
+        for thread in threads:
+            thread.join()
     finally:
         for interpreter in interpreters:
             _interpreters.destroy(interpreter)
 
-    return [None if failure is None else failure.formatted for failure in failures]
+    return failures
 
 
-def test_shared_gil_subinterpreters(archive: Path) -> None:
-    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter, from any of their threads.'''
+@pytest.mark.parametrize('name', ('isolated', 'legacy'))
+def test_subinterpreters(name: Literal['isolated', 'legacy'], archive: Path) -> None:
+    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not, from any of their threads.'''
     with ArchiveReader(archive) as reader:
         expected = tuple((entry.pathname, reader.read()) for entry in reader)
 
@@ -513,15 +526,7 @@ def test_shared_gil_subinterpreters(archive: Path) -> None:
         assert results == [members(path)] == [expected]
     '''
 
-    assert run_in_subinterpreters('legacy', code, {'path': str(archive), 'expected': expected}) == [None, None]
-
-
-def test_isolated_subinterpreters() -> None:
-    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
-    for failure in run_in_subinterpreters('isolated', 'import frit.native.archive._archive', {}):
-        assert failure is not None
-        assert 'does not support loading in subinterpreters' in failure
-
+    assert run_in_subinterpreters(name, code, {'path': str(archive), 'expected': expected}) == [None, None]
 
 def test_subinterpreter_builtins(archive: Path) -> None:
     '''Builtins MUST be those of the interpreter using the module, not those of the last interpreter importing it.'''

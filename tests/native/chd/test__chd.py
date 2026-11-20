@@ -604,24 +604,36 @@ def test_strip_cd_ecc(chd_data: Callable[[str], Path]) -> None:
 
 
 def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
-    '''Run code in two subinterpreters alive at the same time, and return the formatted exception each raised, if any.
+    '''Run code in two subinterpreters at the same time, and return the formatted exception each raised, if any.
 
        The subinterpreters use the named configuration, and check whether
        extension modules support them in either case.'''
     config = _interpreters.new_config(name, check_multi_interp_extensions=True)
     interpreters = [_interpreters.create(config) for _ in range(2)]
+    failures: list[str | None] = [None] * len(interpreters)
+
+    def run(index: int) -> None:
+        failure = _interpreters.exec(interpreters[index], code, shared)
+        failures[index] = None if failure is None else failure.formatted
 
     try:
-        failures = [_interpreters.exec(interpreter, code, shared) for interpreter in interpreters]
+        threads = [Thread(target=run, args=(index,)) for index in range(len(interpreters))]
+
+        for thread in threads:
+            thread.start()
+
+        for thread in threads:
+            thread.join()
     finally:
         for interpreter in interpreters:
             _interpreters.destroy(interpreter)
 
-    return [None if failure is None else failure.formatted for failure in failures]
+    return failures
 
 
-def test_shared_gil_subinterpreters(chd_data: Callable[[str], Path]) -> None:
-    '''The module MUST work in several subinterpreters sharing the GIL of the main interpreter, from any of their threads.'''
+@pytest.mark.parametrize('name', ('isolated', 'legacy'))
+def test_subinterpreters(name: Literal['isolated', 'legacy'], chd_data: Callable[[str], Path]) -> None:
+    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not, from any of their threads.'''
     code = '''if True:
         from hashlib import sha1
         from frit.native.chd import ChdReader, crc16
@@ -633,15 +645,7 @@ def test_shared_gil_subinterpreters(chd_data: Callable[[str], Path]) -> None:
         assert crc16(b'123456789') == 0x29b1
     '''
 
-    assert run_in_subinterpreters('legacy', code, {'path': str(chd_data('dvd-zlib')), 'expected': DVD_SHA1}) == [None, None]
-
-
-def test_isolated_subinterpreters() -> None:
-    '''The module MUST refuse to load in subinterpreters with a GIL of their own.'''
-    for failure in run_in_subinterpreters('isolated', 'import frit.native.chd._chd', {}):
-        assert failure is not None
-        assert 'does not support loading in subinterpreters' in failure
-
+    assert run_in_subinterpreters(name, code, {'path': str(chd_data('dvd-zlib')), 'expected': DVD_SHA1}) == [None, None]
 
 def test_subinterpreter_builtins(chd_data: Callable[[str], Path]) -> None:
     '''Builtins MUST be those of the interpreter using the module, not those of the last interpreter importing it.'''

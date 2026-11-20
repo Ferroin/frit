@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-3-Clause
 
-# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=shared_gil
+# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=own_gil
 
 '''Read-only libchdr bindings for frit.
 
@@ -25,7 +25,7 @@
    free-threaded builds.
 
    The module can be imported into several interpreters of one process,
-   as long as they share the GIL of the main interpreter.'''
+   including subinterpreters with a GIL of their own.'''
 
 # Builtins are not called directly, as Cython keeps them in C globals shared by every interpreter importing the module,
 # which then call the builtins of whichever interpreter imported it last.
