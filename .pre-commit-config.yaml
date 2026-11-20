@@ -93,7 +93,7 @@ repos:
         entry: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-archive/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/zlib-1\.1\.3/|vendor/wolfssl$)'
+        exclude: '\.md$|^native/(cmake/zlib-1\.1\.3/|tsan\.supp$|vendor/wolfssl$)'
         priority: 20
       - <<: *native
         id: build-chd
@@ -101,7 +101,7 @@ repos:
         entry: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|wolfssl|xz)$)'
+        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|tsan\.supp$|vendor/(bzip2|wolfssl|xz)$)'
         priority: 20
       - <<: *native
         id: build-dolphin
@@ -109,7 +109,7 @@ repos:
         entry: uv build --package frit-native-dolphin -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|vendor/(bzip2|xz|zlib|zstd)$)'
+        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|tsan\.supp$|vendor/(bzip2|xz|zlib|zstd)$)'
         priority: 20
       - <<: *native
         id: build-zip
@@ -121,6 +121,7 @@ repos:
           (?x)\.md$|^native/(?:
             cmake/(?:bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)
             | include/
+            | tsan\.supp$
             | vendor/(?:bzip2|wolfssl|xz|zlib|zstd)$
           )
         priority: 20

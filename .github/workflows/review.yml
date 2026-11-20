@@ -361,3 +361,40 @@ jobs:
           enable-cache: true
       - name: Build ${{ matrix.package }} with warnings treated as errors
         run: uv build --package ${{ matrix.package }} -C cmake.define.FRIT_NATIVE_WERROR=ON
+
+  native-tsan:
+    name: native-tsan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - archive
+          - chd
+          - dolphin
+          - zip
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          lfs: true
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
+      # The ThreadSanitizer runtime of older GCC releases cannot handle the address space layout randomization of
+      # current kernels, which use more random bits than it expects.
+      - name: Reduce address space layout randomization for ThreadSanitizer
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Run the tests of frit-native-${{ matrix.package }} under ThreadSanitizer
+        # The script only uses the standard library, so it does not need the development environment.
+        run: python .github/scripts/native-tsan.py ${{ matrix.package }}

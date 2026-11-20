@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+#
+# ThreadSanitizer suppressions for .github/scripts/native-tsan.py. Every entry
+# MUST name a race outside of the code of this repository that cannot be fixed
+# here, and MUST explain why it is safe.
+
+# The Limited API runtime of Cython writes these process-wide globals on every
+# execution of a module, without synchronization, and always with the same
+# values. This is unchanged on the development branch of Cython as of
+# 2026-11-19, where a comment calls it a harmless race.
+race:__Pyx_init_co_variable
+race:__Pyx_init_co_variables
+race:__Pyx_init_tpflags_variables
+
+# Cython keeps the method tables of extension types with C methods in
+# process-wide globals, which it fills in, with the same function pointers,
+# whenever a module is executed, while other interpreters can call through
+# them. This is also unchanged on the development branch of Cython.
+race:__Pyx_modinit_Exttype_*
+
+# glibc serializes the time zone state that mktime() and localtime() update in
+# tzset_internal() with a lock internal to the C library, which
+# ThreadSanitizer cannot see, as the C library is neither instrumented nor
+# intercepted there. libarchive converts DOS times with mktime().
+race:tzset_internal
+
+# The interpreter is not instrumented, so ThreadSanitizer sees the copies it
+# makes of data shared with a subinterpreter, through memcpy(), and their
+# release, through free(), but not the synchronization that orders them.
+race:_sharednsitem_clear

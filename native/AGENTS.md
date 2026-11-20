@@ -85,6 +85,13 @@ are symbolic links to `native/AGENTS.md`.
   C expression, such as `<size_t><void *>obj` in place of `id(obj)`. `frit_native_add_module()` enforces this by
   failing the build when the generated C source declares a Python object at file scope with static storage, through
   `native/cmake/FritNativeCheckGenerated.cmake`; that check MUST NOT be weakened to let such a declaration through.
+- The tests of every `frit.native` distribution MUST pass under ThreadSanitizer, as run by
+  `.github/scripts/native-tsan.py`, which the `native-tsan` job of the review workflow runs for each of them. It
+  SHOULD also be run on Linux before work on native code is handed back, with `uv run --locked
+  .github/scripts/native-tsan.py [<package>...]`, and its output MUST be reported if it is not run or fails.
+- Entries in `native/tsan.supp` MUST only cover races outside of the code of this repository that cannot be fixed here,
+  or reports caused by the parts of the process that are not instrumented, and each MUST explain why it is safe. New
+  entries MUST NOT be added without confirmation from the user.
 - Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public
   interface SHOULD still be exercised by tests, and those tests MUST go through the public interface of the package.
 
@@ -138,6 +145,7 @@ are symbolic links to `native/AGENTS.md`.
   distribution:
   - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
     distribution;
+  - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
   - `native/include/`: `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
   - `native/cmake/FritNativeDependencies.cmake` and `native/cmake/FritNativeWolfCrypt.cmake`, which it includes:
     `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
