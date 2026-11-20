@@ -16,7 +16,7 @@ import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.cmac import CMAC
 
-from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPNPDRM, PSPPBP, PlayStationPBP, PSPEbootPBP
+from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPNPDRM, PSPPBP, PlayStationCUE, PlayStationPBP, PSPEbootPBP
 lazy from frit.core._psp_plugin import PSPPlugin
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS
@@ -257,6 +257,12 @@ def test_playstation_pbp(tmp_path: Path, compression: int, multi: bool, relative
         assert rom['disc02'].read() == second + audio
         assert rom['disc02_track02'].read() == audio
         assert rom['fs1'] is rom['disc02_track01']
+        with pytest.raises(InvalidFormat, match='one disc'):
+            PlayStationCUE.convert(rom, tmp_path / 'export.cue')
+    else:
+        sheet = tmp_path / 'export.cue'
+        PlayStationCUE.convert(rom, sheet)
+        assert PlayStationCUE(sheet)['data'].read() == first + audio
 
 
 @pytest.mark.parametrize('payload', (b'', b'\0PBP', struct.pack('<4s9I', b'\0PBP', 0x10000, 0x29, *([0x28] * 7))))

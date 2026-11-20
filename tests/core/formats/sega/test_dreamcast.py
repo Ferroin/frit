@@ -194,6 +194,10 @@ def test_gdi(write_gdi: GDWriter) -> None:
 
     rom = DREAMCAST(gdi)
     assert type(rom) is DreamcastGDI
+    sheet = gdi.with_suffix('.cue')
+    DreamcastCUE.convert(rom, sheet)
+    assert 'REM HIGH-DENSITY AREA' in sheet.read_text()
+    _check_disc(DreamcastCUE(sheet))
     _check_disc(rom)
     assert sorted(rom) == ['data', *(f'file{n:02}' for n in range(1, 6)), 'fs0', 'fs1', 'raw', *(f'track{n:02}' for n in range(1, 6))]
     assert _read(rom['raw']) == gdi.read_bytes()

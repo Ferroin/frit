@@ -144,13 +144,19 @@ class _Region(ROMPart):
 class CUETrack(_Region):
     '''Raw track data, bounded to exclude adjacent tracks and stored pregaps.
 
-       `file_name` is the name given by the FILE command containing the track, exactly as written in the sheet.'''
-    __slots__ = ('_number', '_track_type', '_file_name')
+       `file_name` is the name given by the FILE command containing the track, exactly as written in the sheet.
+       `stored_pregap` and `postgap` give the lengths in sectors of stored INDEX 00 data and the unstored POSTGAP.'''
+    __slots__ = ('_number', '_track_type', '_file_name', 'stored_pregap', 'postgap')
 
-    def __init__(self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType, file_name: str = '') -> None:
+    def __init__(
+        self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType, file_name: str = '',
+        stored_pregap: int = 0, postgap: int = 0,
+    ) -> None:
         if start < 0 or size <= 0 or not 1 <= number <= 99:
             raise ValueError('Invalid CUE track region')
         super().__init__(file, start=start, size=size, name=f'Track {number:02}')
+        self.stored_pregap = stored_pregap
+        self.postgap = postgap
         self._number = number
         self._track_type = track_type
         self._file_name = file_name
@@ -302,6 +308,7 @@ def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -
             raise ValueError('CUE file is not aligned to track sector size')
         tracks.append(CUETrack(
             source, start=start, size=end - start, number=spec.number, track_type=spec.track_type, file_name=group.name,
+            stored_pregap=(start - boundary) // spec.track_type.sector_size, postgap=spec.gaps.get('POSTGAP', 0),
         ))
     return tuple(tracks), tuple(lbas), position + frame + (total - boundaries[-1]) // sector_size
 

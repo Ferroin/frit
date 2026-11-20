@@ -139,6 +139,11 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
             assert rom['file02'].read() == data_track
         else:
             assert sorted(rom) == ['data', 'raw', 'track01', 'track02']
+            exported = tmp_path / 'converted.cue'
+            AtariJaguarCDCUE.convert(rom, exported)
+            data = AtariJaguarCDCUE(exported)['data']
+            data.seek(0)
+            assert data.read() == data_track
 
 
 def test_jaguar_cd_invalid(tmp_path: Path) -> None:

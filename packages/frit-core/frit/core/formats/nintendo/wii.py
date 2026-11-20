@@ -23,6 +23,7 @@ from ...rom.flat import FlatROM
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical_convert import optical_converter
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from ...file import open_file
 lazy from ...rom.gcwii import (
@@ -655,6 +656,7 @@ class WiiISO(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
+    converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia'),
 ):
     '''Nintendo Wii Optical Disc images in ISO format.'''
     __slots__ = ()

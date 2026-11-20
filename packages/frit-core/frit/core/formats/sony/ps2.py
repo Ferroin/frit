@@ -38,6 +38,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
 lazy from ...rom.chd.content import open_chd
@@ -278,6 +279,7 @@ class PlayStation2CUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'iso', 'mds'),
 ):
     '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
 
@@ -474,6 +476,7 @@ class PlayStation2ISO(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cue', 'mds'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 

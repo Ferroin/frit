@@ -10,6 +10,7 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical_convert import optical_converter
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -68,6 +69,7 @@ class BDVideoCUE(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-bd-video', 'chd', 'chd-cd', 'iso'),
 ):
     '''BD-Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -128,6 +130,7 @@ class BDVideoISO(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue'),
 ):
     '''BD-Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()

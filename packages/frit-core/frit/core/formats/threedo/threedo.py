@@ -41,6 +41,7 @@ from ...rom.optical import (
     load_mds,
     load_raw_mode1,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -407,6 +408,7 @@ class ThreeDOCUE(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', '3do-3do', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''3DO disc images in BIN/CUE format.
 
@@ -520,6 +522,7 @@ class ThreeDOISO(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('raw', '3do-3do', 'ccd', 'chd', 'cue', 'mds'),
 ):
     '''3DO disc images stored as a single raw Mode 1 data track with 2352-byte sectors.'''
     __slots__ = ()

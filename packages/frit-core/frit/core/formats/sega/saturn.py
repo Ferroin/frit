@@ -46,6 +46,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -481,6 +482,7 @@ class SaturnCUE(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
+    converter=optical_converter('cue', 'sega-saturn', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Saturn disc images in BIN/CUE format.
 
@@ -598,6 +600,7 @@ class SaturnISO(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
+    converter=optical_converter('iso', 'sega-saturn', 'ccd', 'chd', 'cue', 'mds'),
 ):
     '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
 

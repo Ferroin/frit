@@ -280,6 +280,9 @@ def test_cso_legacy_and_partial_block(tmp_path: Path) -> None:
     path = tmp_path / 'legacy.cso'
     path.write_bytes(_cso(data, version=0, shift=0, block_size=8192))
     rom = PSPCSO(path)
+    target = tmp_path / 'export.iso'
+    PSPISO.convert(rom, target)
+    assert target.read_bytes() == data
     rom['data'].seek(-2049, 2)
     assert rom['data'].read() == data[-2049:]
 

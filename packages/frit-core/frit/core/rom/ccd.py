@@ -168,6 +168,7 @@ class CCDImage:
                 track_type = CUETrackType.CDI_2352
             tracks.append(CUETrack(
                 image, start=start, size=offset - start, number=number, track_type=track_type, file_name=image_name,
+                stored_pregap=lba - index0,
             ))
         self._tracks = tuple(tracks)
         self._lbas = tuple(starts[number][1] for number in numbers)

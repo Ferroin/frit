@@ -34,6 +34,7 @@ from ...rom.optical import (
     load_chd,
     load_iso,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
@@ -314,6 +315,7 @@ class PSPISO(
     aliases=frozenset({'sony-psp-iso', 'playstation-portable-iso', 'psp-iso'}),
     file_extensions=frozenset({'.iso'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp'),
 ):
     '''PSP game UMD image containing cooked 2048-byte sectors.'''
     __slots__ = ()

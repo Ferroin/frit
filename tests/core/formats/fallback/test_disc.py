@@ -393,6 +393,9 @@ def test_chd_dvd_filesystem(get_test_data: Callable[[str], Path], tmp_path: Path
     rom = GenericCHD(path)
     assert isinstance(rom['fs0'], parser)
     assert rom['fs0'] is rom['track01']
+    target = tmp_path / 'export.iso'
+    (GenericISO9660 if parser is ISO9660Image else GenericUDF).convert(rom, target)
+    assert target.read_bytes() == data
     assert 'fs1' not in rom
 
 

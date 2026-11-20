@@ -714,6 +714,17 @@ def test_wii_nfs(tmp_path: Path) -> None:
     assert data.read(len(iso_bytes)) == iso_bytes
 
 
+def test_nfs_conversion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    iso, _, _ = _plain_wii_iso()
+    path = _write_nfs(tmp_path / 'title', iso)
+    # Exercise every populated block without writing the zero padding of a full Wii disc.
+    monkeypatch.setattr('frit.core.formats.nintendo.wii.standard_disc_size', lambda *_args, **_kwargs: len(iso))
+    target = tmp_path / 'decrypted.iso'
+    WiiISO.convert(WiiNFS(path), target)
+    assert target.read_bytes() == iso[:0x61] + bytes([1]) + iso[0x62:]
+    _check_boot_file(WiiISO(target))
+
+
 @pytest.mark.parametrize(('options', 'message'), [
     ({'name': 'hif_000001.nfs'}, 'must start with'),
     ({'directory': 'other'}, 'must start with'),

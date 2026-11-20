@@ -10,6 +10,7 @@ from ..sony.psp import PLATFORM, parse_sfo
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical_convert import optical_converter
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
 
@@ -77,6 +78,7 @@ class UMDVideoCUE(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-umd-video', 'chd', 'chd-cd', 'iso'),
 ):
     '''UMD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -137,6 +139,7 @@ class UMDVideoISO(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue'),
 ):
     '''UMD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()

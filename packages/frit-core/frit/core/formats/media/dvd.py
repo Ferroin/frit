@@ -20,6 +20,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...rom.cue import CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -79,6 +80,7 @@ class DVDVideoCUE(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-dvd-video', 'chd', 'chd-cd', 'iso', 'mds'),
 ):
     '''DVD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -139,6 +141,7 @@ class DVDVideoISO(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'media-dvd-video', 'chd', 'chd-cd', 'cue', 'mds'),
 ):
     '''DVD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()

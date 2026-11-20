@@ -53,6 +53,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -724,6 +725,7 @@ class DreamcastCUE(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
+    converter=optical_converter('cue', 'sega-dreamcast', 'chd', 'gdi'),
 ):
     '''Dreamcast disc images in BIN/CUE format.
 
@@ -903,6 +905,7 @@ class MILCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-mil-cd', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -989,6 +992,7 @@ class MILCDISO(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'media-mil-cd', 'ccd', 'chd', 'cue', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()

@@ -47,6 +47,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -535,6 +536,7 @@ class MegaCDCUE(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
+    converter=optical_converter('cue', 'sega-mega-cd', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Mega CD disc images in BIN/CUE format.
 
@@ -656,6 +658,7 @@ class MegaCDISO(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
+    converter=optical_converter('iso', 'sega-mega-cd', 'ccd', 'chd', 'cue', 'mds'),
 ):
     '''Mega CD disc images in ISO format, holding only track 1 with 2048-byte sectors.
 

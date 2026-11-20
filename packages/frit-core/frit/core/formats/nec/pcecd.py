@@ -48,6 +48,7 @@ from ...rom.optical import (
     load_cue,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -396,6 +397,7 @@ class CDROM2CUE(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'nec-pc-engine-cd', 'ccd', 'chd', 'mds'),
 ):
     '''CD-ROM² disc images in BIN/CUE format.
 

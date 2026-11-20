@@ -12,6 +12,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
+from ...rom.optical_convert import optical_converter
 lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
 
 if TYPE_CHECKING:
@@ -73,6 +74,7 @@ class PCFXCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'nec-pc-fx', 'ccd', 'chd', 'mds'),
 ):
     '''NEC PC-FX disc images in CUE format.'''
     __slots__ = ()

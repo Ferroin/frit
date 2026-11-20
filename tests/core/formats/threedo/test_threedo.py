@@ -168,6 +168,22 @@ def test_iso(tmp_path: Path) -> None:
     assert rom.hashes['libretro_crc'] == 'Not Supported'
 
 
+@pytest.mark.parametrize('raw', (True, False))
+def test_convert_iso(write_disc: DiscWriter, tmp_path: Path, raw: bool) -> None:
+    source = build_track(raw=raw)
+    cue = ThreeDOCUE(write_disc((('MODE1/2352' if raw else 'MODE1/2048', source),)))
+    path = tmp_path / 'converted.iso'
+    ThreeDOISO.convert(cue, path)
+    assert ThreeDOISO(path).volume_header == cue.volume_header
+    sectors = path.read_bytes()
+    if raw:
+        assert sectors == source
+    else:
+        assert sectors[12:16] == bytes.fromhex('00020001')
+        assert b''.join(sectors[i + 16:i + 2064] for i in range(0, len(sectors), 2352)) == source
+        assert any(sectors[2064:2068]) and any(sectors[2076:2352])
+
+
 @pytest.mark.parametrize('invalid', ('empty', 'cooked', 'partial', 'sync', 'mode', 'volume'))
 def test_invalid_iso(invalid: str, tmp_path: Path) -> None:
     track = bytearray(build_track())

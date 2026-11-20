@@ -47,6 +47,7 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
 lazy from ...rom.cue import CUETrack
@@ -658,6 +659,7 @@ class PlayStationCUE(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'sony-playstation-1', 'ccd', 'chd', 'iso', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in BIN/CUE format.
 
@@ -779,6 +781,7 @@ class PlayStationISO(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso', 'sony-playstation-1', 'ccd', 'chd', 'cue', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -883,6 +886,7 @@ def _pbp_disc(file: FileObjectInfo, disc: ROMFile) -> DiscSource:
         sectors_tracks.append(CUETrack(
             image, start=(start - stored_pregap) * _PBP_SECTOR_SIZE, size=(end - start) * _PBP_SECTOR_SIZE,
             number=index + 1, track_type=kind, file_name=name,
+            stored_pregap=start - stored_pregap if index == 0 else start - pregap,
         ))
         lbas.append(start)
 

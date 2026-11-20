@@ -6,12 +6,13 @@
 import io
 
 from typing import TYPE_CHECKING
+lazy from dataclasses import replace
 lazy from pathlib import Path
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.cue import CUETrackType
+from ...rom.cue import CUETrack, CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import (
     CHD_MAGIC,
@@ -28,12 +29,14 @@ from ...rom.optical import (
     load_cue,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 lazy from ...file import open_file
 lazy from ...rom.chd.cd import CHDCD
 lazy from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 lazy from ...rom.chd.content import open_chd
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.gcwii import BlockStream
 lazy from ...rom.mds import InterleavedTrack
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -44,7 +47,6 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMPart
-    from ...rom.cue import CUETrack
     from ...types.file import ROBinary
 
 _SUBCODE_PACK_SIZE: Final = 24
@@ -220,9 +222,48 @@ def _analyze_enhanced(source: DiscSource) -> dict[str, ROMPart]:
     return parts
 
 
+def _graphics_block(track: CUETrack, sub: ROBinary, *, linear: bool, index: int) -> bytes:
+    '''Interleave a batch of audio sectors with their complete R-W graphics data.'''
+    first = index * 64
+    count = min(64, track.size // CD_SECTOR_SIZE + track.stored_pregap - first)
+    offset = track.start // CD_SECTOR_SIZE if linear else track.stored_pregap
+    sub.seek((offset - track.stored_pregap + first) * CD_SUBCODE_SIZE)
+    graphics = sub.read(count * CD_SUBCODE_SIZE)
+    if len(graphics) != count * CD_SUBCODE_SIZE:
+        raise InvalidFormat('Truncated CD graphics subchannel data')
+    if linear:
+        graphics = _deinterleaved_to_interleaved(graphics)
+    track.file.seek(track.start + (first - track.stored_pregap) * CD_SECTOR_SIZE)
+    audio = track.file.read(count * CD_SECTOR_SIZE)
+    if len(audio) != count * CD_SECTOR_SIZE:
+        raise InvalidFormat('Truncated CD audio data')
+    return b''.join(
+        audio[i * CD_SECTOR_SIZE:(i + 1) * CD_SECTOR_SIZE] + graphics[i * CD_SUBCODE_SIZE:(i + 1) * CD_SUBCODE_SIZE]
+        for i in range(count)
+    )
+
+
+def _graphics_track(track: CUETrack, sub: ROBinary | None, *, linear: bool) -> CUETrack:
+    size = track.size // CD_SECTOR_SIZE * CD_FRAME_SIZE
+    pregap = track.stored_pregap * CD_FRAME_SIZE
+    if isinstance(track, InterleavedTrack):
+        stream: ROBinary = track.file
+        start = track.start
+    elif sub is not None:
+        def read_block(index: int) -> bytes:
+            return _graphics_block(track, sub, linear=linear, index=index)
+        stream = BlockStream(size + pregap, 64 * CD_FRAME_SIZE, read_block)
+        start = pregap
+    else:
+        return track
+    return CUETrack(
+        stream, start=start, size=size, number=track.number, track_type=CUETrackType.CDG, stored_pregap=track.stored_pregap, postgap=track.postgap,
+    )
+
+
 class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     '''Base class for CD-based generic media disc images.'''
-    __slots__ = ('__source', '__track_parts')
+    __slots__ = ('__source', '__track_parts', '__subcodes')
 
     def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
         super().__init__(path, skip_container_formats=skip_container_formats)
@@ -230,6 +271,7 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         try:
             self.__source, subcodes = self._load(open_file(path, skip_container_formats=skip_container_formats))
             self._disc_source = self.__source
+            self.__subcodes = subcodes
             self.__track_parts = self._analyze(self.__source, subcodes)
         except ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
@@ -277,6 +319,18 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             return FormatMatch.BAD_STRUCTURE
 
         return FormatMatch.FULL_MATCH if match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @property
+    def _conversion_source(self: Self) -> DiscSource:
+        if self.META.platform not in (Platform.CD_G, Platform.CD_EG):
+            return self.__source
+        linear = '.ccd' in self.META.file_extensions
+        sub = SiblingFiles(self.path.parent, self.skip_container_formats)[f'{self.path.stem}.sub'] if linear else None
+        tracks = tuple(
+            _graphics_track(track, sub if linear else self.__subcodes.get(track.number), linear=linear)
+            for track in self.__source.tracks
+        )
+        return replace(self.__source, tracks=tracks)
 
     @property
     def _hash_data(self: Self) -> ROMPart:
@@ -344,6 +398,7 @@ class AudioCDCUE(
     name='Audio CD Disc Image (BIN/CUE)', id='media-audio-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-audio-cd', 'ccd', 'chd', 'mds'),
 ):
     '''Audio CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -398,6 +453,7 @@ class CDGCUE(
     name='CD+G Disc Image (BIN/CUE)', id='media-cdg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-cdg', 'ccd', 'chd', 'mds'),
 ):
     '''CD+G disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -451,6 +507,7 @@ class CDEGCUE(
     name='CD+EG Disc Image (BIN/CUE)', id='media-cdeg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-cdeg', 'ccd', 'chd', 'mds'),
 ):
     '''CD+EG disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -504,6 +561,7 @@ class VideoCDCUE(
     name='Video CD Disc Image (BIN/CUE)', id='media-vcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-vcd', 'ccd', 'chd', 'mds'),
 ):
     '''Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -558,6 +616,7 @@ class SuperVideoCDCUE(
     name='Super Video CD Disc Image (BIN/CUE)', id='media-svcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-svcd', 'ccd', 'chd', 'mds'),
 ):
     '''Super Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -612,6 +671,7 @@ class PhotoCDCUE(
     name='Photo CD Disc Image (BIN/CUE)', id='media-pcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-pcd', 'ccd', 'chd', 'mds'),
 ):
     '''Photo CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -666,6 +726,7 @@ class EnhancedCDCUE(
     name='Enhanced CD Disc Image (BIN/CUE)', id='media-enhanced-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'media-enhanced-cd', 'ccd', 'chd', 'mds'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in BIN/CUE format.'''
     __slots__ = ()

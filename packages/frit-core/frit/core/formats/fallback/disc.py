@@ -30,6 +30,7 @@ from ...rom.optical import (
     load_cue,
     load_mds,
 )
+from ...rom.optical_convert import optical_converter
 from ...types.exceptions import FRITException
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
@@ -168,6 +169,7 @@ class GenericCUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'unknown', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
@@ -648,6 +650,7 @@ class GenericISO9660(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('iso9660', 'unknown', 'ccd', 'chd', 'cue', 'mds', 'udf'),
 ):
     '''Images of an ISO 9660 filesystem with 2048-byte sectors that do not match any more specific format.'''
     __slots__ = ()
@@ -673,6 +676,7 @@ class GenericUDF(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('udf', 'unknown', 'ccd', 'chd', 'cue', 'iso9660', 'mds'),
 ):
     '''Images of a UDF filesystem that do not match any more specific format.
 

@@ -127,7 +127,15 @@ Hash commands print raw strings in human mode and strings in structured modes.
 
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
 support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
-availability depends on the input and output format pair.
+availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
+to list its supported inputs.
+
+For example, `frit rom convert game.chd sega-saturn-cue game.cue` writes a CUE sheet and one sibling BIN per track.
+For single-track discs the BIN uses the sheet’s basename. Multi-track discs use names such as `game (Track 01).bin`.
+Each output path must be available. ISO conversion requires a single data track whose user data the target can hold.
+Mixed-mode discs, stored pregaps, and Mode 2 Form 2 sectors require CUE/BIN. The 3DO ISO target writes raw Mode 1 sectors.
+GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks its partitions as decrypted.
+Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.
 

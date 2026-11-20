@@ -677,6 +677,11 @@ class OpticalROM(
         )
 
     @property
+    def _conversion_source(self: Self) -> DiscSource | None:
+        '''Track layout for export, or None for a flat disc data stream.'''
+        return self._disc_source
+
+    @property
     def info(self: Self) -> InfoDict:
         return super().info | {
             'serial': self.serial,

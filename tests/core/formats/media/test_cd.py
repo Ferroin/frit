@@ -132,6 +132,11 @@ def test_cdg_and_cdeg(
     chd = tmp_path / 'karaoke.chd'
     chd.write_bytes(build_cd_chd([('AUDIO', 'NONE', audio, None), ('AUDIO', 'RW', audio, sub)]))
 
+    exported = tmp_path / 'export.cue'
+    expected_cue.convert(expected_chd(chd), exported)
+    assert (tmp_path / 'export (Track 02).bin').read_bytes() == cdg_bin
+    assert expected_cue.file_match(exported) is FormatMatch.FULL_MATCH
+
     for path, fmt, bad_fmt in ((cue, expected_cue, other_cue), (chd, expected_chd, other_chd)):
         assert fmt.file_match(path) is FormatMatch.FULL_MATCH
         assert bad_fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
@@ -306,6 +311,14 @@ def test_cdg_ccd_mds(
         assert other.file_match(path) is FormatMatch.BAD_STRUCTURE
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
         assert fmt(path).hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+
+        sheet = tmp_path / f'export-{path.suffix[1:]}.cue'
+        target = CDEGCUE if mode == 2 else CDGCUE
+        target.convert(fmt(path), sheet)
+        assert target.file_match(sheet) is FormatMatch.FULL_MATCH
+        assert sheet.with_name(f'{sheet.stem} (Track 02).bin').read_bytes() == b''.join(
+            bytes(RAW_SECTOR_SIZE) + graphics[i:i + 96] for i in range(0, len(graphics), 96)
+        )
 
     (tmp_path / 'karaoke.sub').write_bytes(_linear(q_only * 2))
     assert AudioCDCCD(ccd).media is OpticalMedia.CD

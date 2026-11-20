@@ -333,6 +333,10 @@ def test_gamecube_rvz_and_compound(tmp_path: Path) -> None:
     assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)
     assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
 
+    target = tmp_path / 'decoded.iso'
+    GameCubeISO.convert(rom, target)
+    assert target.read_bytes() == iso_data
+
     for alias in ('nintendo-gamecube-rvz', 'gamecube-rvz', 'gc-rvz'):
         assert FORMAT_REGISTRY[alias] is GameCubeRVZ
 

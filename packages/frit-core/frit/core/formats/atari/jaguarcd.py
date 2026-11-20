@@ -10,6 +10,7 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMPart
 from ...rom.hash import RANotSupported
 from ...rom.optical import DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds
+from ...rom.optical_convert import optical_converter
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.chd.cd import CHDCD
 lazy from ...rom.chd.content import open_chd
@@ -140,6 +141,16 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
 
     @property
+    def _conversion_source(self: Self) -> DiscSource:
+        source = self.__source
+        if isinstance(source, DiscSource):
+            return source
+        return DiscSource(
+            raw=self['raw'], files=frozendict(source.files), separate_files=False, tracks=source.tracks,
+            lbas=source.lbas, libretro_source=str(self.path),
+        )
+
+    @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
 
@@ -178,6 +189,7 @@ class AtariJaguarCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'atari-jaguar-cd', 'ccd', 'chd', 'mds'),
 ):
     '''Class for Atari Jaguar CD disc images in BIN/CUE format.'''
     __slots__ = ()

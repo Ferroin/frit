@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Optical conversion through the registered ROM formats.'''
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+lazy from frit.core.formats.fallback.disc import GenericCCD, GenericCUE, GenericISO9660, GenericMDS, GenericUDF
+lazy from frit.core.formats.sega.saturn import SaturnCHD, SaturnCUE, SaturnISO
+lazy from frit.core.types.format import InvalidFormat
+lazy from tests.core.formats.media._builder import build_iso9660, write_cue
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+
+@pytest.mark.parametrize('mode', ('MODE1/2048', 'MODE1/2352', 'MODE2/2048', 'MODE2/2336', 'MODE2/2352'))
+def test_iso_roundtrip(tmp_path: Path, mode: str) -> None:
+    iso = build_iso9660({'DATA.TXT': b'round trip'})
+    size = int(mode.split('/')[1])
+    offset = {2048: 0, 2336: 8, 2352: 16 if mode.startswith('MODE1') else 24}[size]
+    sectors = b''.join(bytes(offset) + iso[i:i + 2048] + bytes(size - offset - 2048) for i in range(0, len(iso), 2048))
+    rom = GenericCUE(write_cue(tmp_path, [(mode, sectors)]))
+    output = tmp_path / 'result.iso'
+    GenericISO9660.convert(rom, output)
+    assert output.read_bytes() == iso
+    sheet = tmp_path / 'round trip.cue'
+    GenericCUE.convert(GenericISO9660(output), sheet)
+    assert sheet.with_suffix('.bin').read_bytes() == iso
+    assert GenericCUE(sheet)['track01'].size == len(iso)
+    with pytest.raises(InvalidFormat, match='udf'):
+        GenericUDF.convert(rom, tmp_path / 'bad.iso')
+    assert not (tmp_path / 'bad.iso').exists()
+
+
+@pytest.mark.parametrize('mode,subheader', (
+    ('AUDIO', b''), ('CDG', b''), ('MODE2/2324', b''), ('MODE2/2336', bytes.fromhex('0000200000002000')),
+    ('MODE2/2352', bytes(16) + bytes.fromhex('0000000001000000')),
+))
+def test_unrepresentable_sector(tmp_path: Path, mode: str, subheader: bytes) -> None:
+    size = {'AUDIO': 2352, 'CDG': 2448}.get(mode) or int(mode.split('/')[1])
+    image = GenericCUE(write_cue(tmp_path, [(mode, subheader.ljust(size, b'\0'))]))
+    output = tmp_path / 'bad.iso'
+    with pytest.raises(InvalidFormat):
+        GenericISO9660.convert(image, output)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize('stored', (True, False))
+def test_mixed_mode(tmp_path: Path, stored: bool) -> None:
+    data = bytes([0x11]) * 2352
+    audio = bytes([0x22]) * 2352
+    tracks = (DescriptorTrack(number=1, mode='MODE1', data=data, lba=0), DescriptorTrack(number=2, mode='AUDIO', data=audio, lba=6, pregap=5))
+    image = GenericCCD(write_ccd(tmp_path, tracks)) if stored else GenericMDS(write_mds(tmp_path, tracks))
+    sheet = tmp_path / 'result.cue'
+    collision = tmp_path / 'result (Track 02).bin'
+    collision.write_bytes(b'existing')
+    before = set(tmp_path.iterdir())
+    with pytest.raises(FileExistsError):
+        GenericCUE.convert(image, sheet)
+    assert set(tmp_path.iterdir()) == before
+    assert collision.read_bytes() == b'existing'
+    collision.unlink()
+    GenericCUE.convert(image, sheet)
+    assert collision.read_bytes() == (bytes(5 * 2352) if stored else b'') + audio
+    assert ('INDEX 01 00:00:05' if stored else 'PREGAP 00:00:05') in sheet.read_text()
+    assert GenericCUE(sheet)['track02'].read() == audio
+    with pytest.raises(InvalidFormat, match='one data track'):
+        GenericISO9660.convert(image, tmp_path / 'bad.iso')
+    assert not (tmp_path / 'bad.iso').exists()
+
+
+def test_platform_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    source = SaturnCHD(get_test_data('saturn-synthetic.chd'))
+    sheet = tmp_path / 'result.cue'
+    SaturnCUE.convert(source, sheet)
+    assert SaturnCUE(sheet).hashes['sha1'] == source.hashes['sha1']
+    with pytest.raises(InvalidFormat):
+        SaturnISO.convert(source, tmp_path / 'result.iso')
+    with pytest.raises(InvalidFormat, match='filename'):
+        SaturnCUE.convert(source, tmp_path / 'bad"name.cue')
+    assert GenericCUE.convert(source, sheet) is NotImplemented

@@ -12,6 +12,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
 from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
+from ...rom.optical_convert import optical_converter
 lazy from ...rom.base import ROMFSFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
@@ -78,6 +79,7 @@ class NeoGeoCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
+    converter=optical_converter('cue', 'snk-neo-geo-cd', 'ccd', 'chd', 'mds'),
 ):
     '''SNK Neo Geo CD disc images in CUE format.'''
     __slots__ = ()
