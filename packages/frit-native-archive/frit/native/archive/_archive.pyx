@@ -16,8 +16,11 @@
    state of libarchive, which relies on the GIL: the module is therefore
    not marked as compatible with free-threaded builds.
 
-   The module can be imported into several interpreters of one process,
-   including subinterpreters with a GIL of their own.'''
+   State that the linked libraries initialize lazily, without
+   synchronization, on first use is initialized once per process, in a call
+   that every execution of the module waits for, before anything else can
+   use them. The module can therefore be imported into several interpreters
+   of one process, including subinterpreters with a GIL of their own.'''
 
 # Builtins are not called directly, as Cython keeps them in C globals shared by every interpreter importing the module,
 # which then call the builtins of whichever interpreter imported it last.
@@ -39,6 +42,10 @@ cdef extern from 'Python.h':
     # callbacks reacquire the GIL with the thread state of the interpreter that released it.
     PyThreadState *PyEval_SaveThread()
     void PyEval_RestoreThread(PyThreadState *)
+
+
+cdef extern from '_archive_prepare.h' nogil:
+    void frit_native_archive_prepare()
 
 
 cdef extern from 'archive.h' nogil:
@@ -122,6 +129,8 @@ ctypedef int (*_Support)(archive *) noexcept nogil
 
 # Size of the pieces in which an entry is read when no size limit is given.
 DEF _READ_ALL_CHUNK = 0x10_0000
+
+frit_native_archive_prepare()
 
 # Mask selecting the file type bits of a mode.
 DEF _S_IFMT = 0o170000
