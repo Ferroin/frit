@@ -12,6 +12,8 @@ lazy import struct
 
 lazy from binascii import crc_hqx
 lazy from hashlib import sha1
+lazy from threading import Thread
+lazy from time import sleep
 lazy from typing import cast
 
 import pytest
@@ -291,6 +293,46 @@ def test_reentrant_use(chd_data: Callable[[str], Path]) -> None:
 
         parent_source.attempt = None
         assert sha1(logical(child)).hexdigest() == CHILD_SHA1
+
+
+def test_shared_source(chd_data: Callable[[str], Path]) -> None:
+    '''Readers sharing a source MUST NOT use it at the same time from different threads.'''
+    class Tracking(FailingSource):
+        __slots__ = ('inside', 'overlaps')
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.inside = 0
+            self.overlaps = 0
+
+        def read(self: Self, size: int = -1, /) -> bytes:
+            self.inside += 1
+            self.overlaps += self.inside > 1
+            # Give the other thread a chance to use the source while this one is in the middle of a read.
+            sleep(0.001)
+            data = super().read(size)
+            self.inside -= 1
+
+            return data
+
+    source = Tracking(chd_data('dvd-zlib').read_bytes())
+
+    with ChdReader(source) as first, ChdReader(source) as second:
+        results: dict[int, list[bytes | None]] = {}
+        count = min(first.hunk_count, 0x10)
+        threads = [
+            Thread(target=lambda key=key, reader=reader: results.__setitem__(key, reader.read_hunks(range(count))))
+            for key, reader in enumerate((first, second))
+        ]
+
+        for thread in threads:
+            thread.start()
+
+        for thread in threads:
+            thread.join()
+
+        assert source.overlaps == 0
+        assert results[0] == results[1] == [first.read_hunk(index) for index in range(count)]
 
 
 def test_closed_by_arguments(chd_data: Callable[[str], Path]) -> None:

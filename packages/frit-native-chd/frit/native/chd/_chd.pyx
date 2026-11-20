@@ -12,8 +12,11 @@
 
    Each libchdr handle keeps its own position in the source, and seeks to
    it before every read while holding a lock that is shared by all handles
-   reading the same source. Several handles can therefore read one source,
-   which read_hunks() uses to decode hunks on several threads at once.
+   of all readers reading the same source object. Several handles can
+   therefore read one source, which read_hunks() uses to decode hunks on
+   several threads at once, and several readers can share one source.
+   Other uses of a source shared with a reader are not synchronized with
+   it, and MUST NOT overlap with calls on the reader.
 
    A reader is not safe for concurrent use. Overlapping calls on a single
    reader, or on readers that share a parent, are detected and raise
@@ -26,6 +29,7 @@ import os
 
 from concurrent.futures import ThreadPoolExecutor, wait
 from threading import RLock
+from weakref import WeakValueDictionary
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
@@ -128,6 +132,20 @@ def crc16(data, /):
     with nogil:
         result = _crc16(buffer, length)
     return result
+
+
+# The locks of the sources of all readers, keyed by the identity of the source. The identity cannot be reused while
+# the lock exists, as every reader and stream holding the lock also holds the source.
+_SOURCE_LOCKS = WeakValueDictionary()
+
+
+cdef object _source_lock(object source):
+    '''Return the lock shared by all readers of a source object, which is created when it has none yet.'''
+    lock = _SOURCE_LOCKS.get(id(source))
+    if lock is None:
+        lock = RLock()
+        _SOURCE_LOCKS[id(source)] = lock
+    return lock
 
 
 cdef class _Stream:
@@ -290,7 +308,8 @@ cdef class ChdReader:
        `source` is either a path, which is opened and owned by the reader,
        or a seekable binary stream with read() and seek() methods, which
        remains owned by the caller. The position of the stream is not
-       preserved.
+       preserved. A stream MAY be shared by several readers, which
+       synchronize their use of it.
 
        `parent` is the reader for the parent of a CHD that has one. Its
        source is used to read hunks the CHD does not store itself, so it
@@ -334,7 +353,7 @@ cdef class ChdReader:
         self._workers = []
         self._owned = isinstance(source, (str, bytes, os.PathLike))
         self._source = open(source, 'rb') if self._owned else source
-        self._lock = RLock()
+        self._lock = _source_lock(self._source)
         self._parent = parent
         # The reader is only open while the handle is, and nothing else can use it before construction is complete.
         self._closed = False
