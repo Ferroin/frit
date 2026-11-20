@@ -277,6 +277,28 @@ plugins:
       chd_dvd_hunk_size: 8192
 ```
 
+#### RVZ conversion options
+
+The built-in `frit.core.formats` plugins `nintendo_gamecube` and `nintendo_wii` accept options controlling the compression
+algorithm and block size used when converting disc images to RVZ:
+
+- `rvz_compression`: compression algorithm name (`none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case).
+  Defaults to `zstd`, matching Dolphin's default.
+- `rvz_block_size`: uncompressed block (chunk) size in bytes. Values below 2 MiB (`2097152`) must be a power of two at
+  least `32768`, and larger values must be a positive multiple of 2 MiB. Defaults to `131072` (128 KiB), matching
+  Dolphin's default.
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_gamecube:
+      rvz_compression: zstd
+      rvz_block_size: 131072
+    nintendo_wii:
+      rvz_compression: zstd
+      rvz_block_size: 131072
+```
+
 #### Format priorities
 
 Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of

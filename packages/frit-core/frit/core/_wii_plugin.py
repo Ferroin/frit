@@ -8,7 +8,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
+from ._rvz_plugin import RVZPluginConfig, register_rvz_options, unregister_rvz_options
+from .plugin import FormatPlugin, PluginKind
 lazy from .formats.nintendo.wii import WiiWAD, _EncryptedWiiDisc
 lazy from .registry import FORMAT_REGISTRY
 
@@ -19,8 +20,8 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class WiiPluginConfig(FormatPluginConfig):
-    '''Wii format options, including optional common keys for encrypted Wii titles.'''
+class WiiPluginConfig(RVZPluginConfig):
+    '''Wii format options, including optional common keys for encrypted Wii titles and RVZ conversion options.'''
 
     wii_common_key: str | None = field(default=None, repr=False)
     wii_korean_common_key: str | None = field(default=None, repr=False)
@@ -65,11 +66,13 @@ class WiiPlugin(
 
     def plugin_load(self: Self) -> None:
         super().plugin_load()
+        register_rvz_options('nintendo_wii', self.config)
         keys = (self.config.wii_common_key, self.config.wii_korean_common_key, self.config.vwii_common_key)
         WiiWAD._keys = tuple(bytes.fromhex(key) if key is not None else None for key in keys)
         _EncryptedWiiDisc._common_key = WiiWAD._keys[0]
 
     def plugin_unload(self: Self) -> None:
+        unregister_rvz_options('nintendo_wii')
         WiiWAD._keys = ()
         _EncryptedWiiDisc._common_key = None
         super().plugin_unload()

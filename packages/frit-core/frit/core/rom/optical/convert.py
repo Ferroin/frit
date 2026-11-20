@@ -3,8 +3,10 @@
 
 '''Conversion of decoded optical media to CUE/BIN, GDI and single-track disc images.'''
 
+import io
+
 from contextlib import ExitStack, contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy from functools import partial
 
 from ..convert import ROMConverter
@@ -13,10 +15,12 @@ lazy from .chd._ecc import SYNC, regenerate_many
 lazy from .chd.cd import write_cd_chd
 lazy from .chd.dvd import DVD_SECTOR_SIZE, write_dvd_chd
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
+lazy from .rvz import RVZDiscType, write_rvz
 lazy from ..base import ROMFile
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ..._chd_plugin import get_cd_options, get_dvd_options
+lazy from ..._rvz_plugin import get_rvz_options
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data
 
@@ -152,12 +156,77 @@ def _convert_chd(rom: OpticalROM, target: Path, *, destination: str, plugin_id: 
             raise InvalidFormat(str(exc)) from exc
 
 
+def _convert_rvz(rom: OpticalROM, target: Path, *, plugin_id: str) -> None:
+    if rom.META.id.startswith('nintendo-wii-'):
+        disc_type = RVZDiscType.WII
+        if rom.META.id == 'nintendo-wii-nfs':
+            source: ROBinary = _NFSUnencryptedStream(rom['data'])
+            common_key: bytes | None = None
+        else:
+            from ...formats.nintendo.wii import _EncryptedWiiDisc
+
+            source = rom['data']
+            common_key = _EncryptedWiiDisc._common_key
+    else:
+        disc_type = RVZDiscType.GAMECUBE
+        source = rom['data']
+        common_key = None
+
+    compression, block_size = get_rvz_options(plugin_id)
+    with _output(target) as output:
+        write_rvz(
+            output,
+            source,
+            disc_type=disc_type,
+            compression=compression,
+            chunk_size=block_size,
+            common_key=common_key,
+        )
+
+
+class _NFSUnencryptedStream:
+    '''Wrap an NFS disc stream so byte 0x61 in the disc header marks partitions as unencrypted.'''
+    __slots__ = (
+        '__pos',
+        '__source',
+    )
+
+    def __init__(self: Self, source: ROBinary) -> None:
+        self.__source = source
+        self.__pos = 0
+
+    @property
+    def size(self: Self) -> int:
+        return self.__source.seek(0, io.SEEK_END)
+
+    def tell(self: Self) -> int:
+        return self.__pos
+
+    def seek(self: Self, offset: int, whence: int = io.SEEK_SET) -> int:
+        self.__pos = self.__source.seek(offset, whence)
+        return self.__pos
+
+    def read(self: Self, size: int = -1) -> bytes:
+        start = self.__pos
+        self.__source.seek(start)
+        data = self.__source.read(size)
+        self.__pos = start + len(data)
+        if start <= 0x61 < self.__pos:
+            buf = bytearray(data)
+            buf[0x61 - start] = 1
+            return bytes(buf)
+        return data
+
+
 def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -> None:
     assert isinstance(rom, OpticalROM)
     if 'disc02' in rom:
         raise InvalidFormat('The output format holds only one disc')
     if destination in ('chd-cd', 'chd-dvd', 'chd-auto'):
         _convert_chd(rom, target, destination=destination, plugin_id=plugin_id)
+        return
+    if destination == 'rvz':
+        _convert_rvz(rom, target, plugin_id=plugin_id)
         return
     source = rom._conversion_source
     tracks: tuple[CUETrack, ...]

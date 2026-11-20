@@ -781,6 +781,7 @@ class WiiRVZ(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
+    converter=optical_converter('rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'nfs', 'wbfs', 'wia', plugin_id='nintendo_wii'),
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''
     __slots__ = ()
@@ -790,7 +791,10 @@ class WiiRVZ(
         return open_image(file.file, wia=False, disc_type=RVZDiscType.WII).open_disc()
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        return _open_rvz_partitions(open_image(opened.file, wia=False, disc_type=RVZDiscType.WII), self._partitions)
+        image = open_image(opened.file, wia=False, disc_type=RVZDiscType.WII)
+        if image.partitions:
+            return _open_rvz_partitions(image, self._partitions)
+        return _open_disc_partitions(self._disc_file, self._partitions, _EncryptedWiiDisc._common_key)
 
 
 class WiiWIA(

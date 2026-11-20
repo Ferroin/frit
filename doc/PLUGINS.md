@@ -35,7 +35,8 @@ Every plugin that provides formats, including all of the built-in ones, accepts 
 [autodetection priorities](CONFIG.md#format-priorities) of its formats.
 
 The built-in `nintendo_wii` plugin also manages the [Wii common keys](CONFIG.md#wii-common-key), including their load,
-unload, and reload lifecycle.
+unload, and reload lifecycle, and both `nintendo_gamecube` and `nintendo_wii` accept
+[RVZ conversion options](CONFIG.md#rvz-conversion-options).
 
 The [MCP server](mcp/README.md) applies changes to the `plugins` section when it
 [reloads its configuration](CONFIG.md#reloading), loading, unloading, and reloading plugins as needed. The

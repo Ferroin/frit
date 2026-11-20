@@ -465,6 +465,7 @@ class GameCubeRVZ(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
+    converter=optical_converter('rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'wia', plugin_id='nintendo_gamecube'),
 ):
     '''GameCube disc images in RVZ format.'''
     __slots__ = ()

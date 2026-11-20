@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from .._chd_plugin import chd_plugin
 from .._neosd_plugin import NeoSDPlugin
 from .._psp_plugin import PSPPlugin
+from .._rvz_plugin import GameCubePlugin
 from .._wii_plugin import WiiPlugin
 from ..plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ..version import VERSION
@@ -149,6 +150,7 @@ _CHD_PLUGINS: Final = frozendict({
     ('threedo', 'threedo'): (True, False),
 })
 _CONFIGURED_PLUGINS: Final = frozendict({
+    ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('snk', 'neosd'): NeoSDPlugin,
     ('sony', 'psp'): PSPPlugin,
