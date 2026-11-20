@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 lazy from frit.core.file import open_file
-lazy from frit.core.rom.cue import CUETrackType
-lazy from frit.core.rom.optical import load_cue
+lazy from frit.core.rom.optical.base import load_cue
+lazy from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.rom.base import ROMPart
-    from frit.core.rom.optical import OpticalROM
+    from frit.core.rom.optical.base import OpticalROM
 
 RAW_SECTOR: Final = 2352
 SUBCODE_SIZE: Final = 96
@@ -166,7 +166,7 @@ def write_mds(
 
 
 def tracks_from_cue(cue: Path) -> tuple[DescriptorTrack, ...]:
-    '''The tracks of a BIN/CUE image as read by frit.core.rom.optical.load_cue(), with pregaps filling gaps between them.'''
+    '''The tracks of a BIN/CUE image as read by frit.core.rom.optical.base.load_cue(), with pregaps filling gaps between them.'''
     with open_file(cue) as opened:
         source = load_cue(opened)
         tracks = []

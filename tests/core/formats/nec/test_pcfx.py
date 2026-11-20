@@ -11,7 +11,7 @@ import pytest
 
 lazy from frit.core.formats.nec.pcfx import PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:

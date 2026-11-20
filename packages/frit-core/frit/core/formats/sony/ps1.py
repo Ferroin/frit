@@ -30,9 +30,8 @@ lazy from pathlib import Path
 from ._pbp import LibRetroPBP
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile
-from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash
-from ...rom.optical import (
+from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
@@ -47,11 +46,12 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrackType
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
-lazy from ...rom.cue import CUETrack
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
+lazy from ...rom.optical.cue import CUETrack
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -695,7 +695,7 @@ class PlayStationCCD(
 ):
     '''PlayStation disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -725,7 +725,7 @@ class PlayStationMDS(
 ):
     '''PlayStation disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod
@@ -785,7 +785,7 @@ class PlayStationISO(
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
-       Images are loaded as described for frit.core.rom.optical.load_iso(), with track 1 treated as a Mode 2 Form 1 data
+       Images are loaded as described for frit.core.rom.optical.base.load_iso(), with track 1 treated as a Mode 2 Form 1 data
        track. Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only
        by serial number, so the libretro ID is `Not Supported` when it detects none.'''
     __slots__ = ()

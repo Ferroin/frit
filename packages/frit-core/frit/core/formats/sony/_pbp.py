@@ -11,7 +11,7 @@ lazy import zlib
 
 from ...rom.base import ROM, ROMFile, ROMPart
 from ...rom.hash import DeferredHash
-lazy from ...rom.optical import libretro_disc_suffix
+lazy from ...rom.optical.base import libretro_disc_suffix
 
 if TYPE_CHECKING:
     from collections.abc import Callable

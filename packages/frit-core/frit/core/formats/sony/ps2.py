@@ -20,9 +20,8 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
-from ...rom.cue import CUETrack, CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
     ConcatenatedROMPart,
@@ -38,12 +37,13 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
-lazy from ...rom.chd.content import open_chd
-lazy from ...rom.chd.dvd import CHDDVD
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -315,7 +315,7 @@ class PlayStation2CCD(
 ):
     '''PlayStation 2 CD-ROM disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -347,7 +347,7 @@ class PlayStation2MDS(
 ):
     '''PlayStation 2 CD-ROM and DVD-ROM disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file. The medium
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file. The medium
        recorded in the MDS file selects between CD-ROM and DVD-ROM, and the layer count of DVD-ROMs is estimated from
        the size of track 1.'''
     __slots__ = ()
@@ -480,7 +480,7 @@ class PlayStation2ISO(
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
-       Images are loaded as described for frit.core.rom.optical.load_iso(). CD-ROM images dumped as 2048-byte
+       Images are loaded as described for frit.core.rom.optical.base.load_iso(). CD-ROM images dumped as 2048-byte
        sectors are reported as single-layer DVD-ROMs because ISO images carry no media metadata. RetroArch
        identifies ISO images only by serial number, so the libretro ID is `Not Supported` when it detects none.'''
     __slots__ = ()

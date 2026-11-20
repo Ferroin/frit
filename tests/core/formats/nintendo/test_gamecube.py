@@ -34,9 +34,9 @@ lazy from frit.core.formats.nintendo.gamecube import (
     parse_header,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.gcwii import GAMECUBE_DISC_SIZE
-lazy from frit.core.rom.optical import OpticalMedia
-lazy from frit.core.rom.rvz import RVZCompression, RVZDiscType
+lazy from frit.core.rom.optical.base import OpticalMedia
+lazy from frit.core.rom.optical.gcwii import GAMECUBE_DISC_SIZE
+lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gcz, build_wia
 
@@ -257,7 +257,7 @@ def test_base_load_not_implemented(image: Path) -> None:
 def _wrap_gc_in_rvz(disc_data: bytes, disc_type: int = 1) -> bytes:
     import compression.zstd
 
-    from frit.core.rom.rvz import RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, RVZCompression
+    from frit.core.rom.optical.rvz import RVZ_MAGIC, RVZ_MIN_CHUNK_SIZE, RVZ_VERSION, RVZCompression
 
     chunk_size = RVZ_MIN_CHUNK_SIZE
     dhead = disc_data[:0x80]

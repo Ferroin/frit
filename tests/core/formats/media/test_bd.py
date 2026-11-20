@@ -10,7 +10,7 @@ import pytest
 from frit.core.formats.media import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue

@@ -71,11 +71,11 @@ lazy from frit.core.formats.sega import (
 lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDMDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
-lazy from frit.core.rom.cue import CUETrack, CUETrackType
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
-lazy from frit.core.rom.optical import CDUserData, OpticalMedia
+lazy from frit.core.rom.optical.base import CDUserData, OpticalMedia
+lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:

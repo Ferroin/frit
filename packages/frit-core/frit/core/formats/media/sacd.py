@@ -9,16 +9,16 @@ from ._common import PRIORITY, SingleTrackMediaDisc, load_dvd_chd, require_singl
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
-from ...rom.optical_convert import optical_converter
-lazy from ...rom.cue import CUETrackType
+from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical.convert import optical_converter
+lazy from ...rom.optical.cue import CUETrackType
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
     from ...file import FileObjectInfo
     from ...rom.base import ROMPart
-    from ...rom.optical import DiscSource
+    from ...rom.optical.base import DiscSource
     from ...types.info import InfoDict
 
 PLATFORM: Final = Platform.SUPER_AUDIO_CD

@@ -12,9 +12,8 @@ lazy from pathlib import Path
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.cue import CUETrack, CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     CHD_MAGIC,
     CDUserData,
     ConcatenatedROMPart,
@@ -29,15 +28,16 @@ from ...rom.optical import (
     load_cue,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ...file import open_file
-lazy from ...rom.chd.cd import CHDCD
-lazy from ...rom.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
-lazy from ...rom.chd.content import open_chd
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
-lazy from ...rom.gcwii import BlockStream
-lazy from ...rom.mds import InterleavedTrack
+lazy from ...rom.optical.chd.cd import CHDCD
+lazy from ...rom.optical.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.gcwii import BlockStream
+lazy from ...rom.optical.mds import InterleavedTrack
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:

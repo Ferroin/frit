@@ -1,0 +1,747 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Version-independent access to the hunks and metadata of CHD files.
+
+   CHDFile parses the header, hunk map, and metadata of CHD versions 3, 4, and
+   5 from a seekable binary stream, which the caller continues to own. Header
+   parsing and map decoding are performed by per-version `CHDHeader`
+   subclasses registered in `HEADER_VERSIONS`, so support for further versions
+   only requires a new subclass. Each map is normalized into a sequence of
+   `HunkEntry` records describing where and how each hunk is stored, which is
+   also the representation a future writer would serialize.
+
+   Hunks are decompressed on demand and cached. Every hunk is verified against
+   the checksum stored in its map entry. Compressed hunks are decompressed with
+   libchdr when the optional frit.native.chd package is installed, and with the
+   pure Python codecs otherwise, with identical results. With libchdr, reads of
+   logical data decompress the hunks they cover together, on as many threads as
+   frit.core.threads allows, and read ahead so that each read uses all of them.
+   The package also decodes compressed version 5 hunk maps, again with identical
+   results. Hunks stored in a parent CHD require that parent to be supplied. Content-specific views, such as those for CDs
+   and DVDs, are built on top of CHDFile in other modules.
+'''
+
+import struct
+
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import IntEnum, unique
+from typing import TYPE_CHECKING, ClassVar, overload
+lazy import zlib
+
+lazy from binascii import crc_hqx
+
+from ....types.cache import Cache
+from ....types.file import ROFileBase
+lazy from ._bitstream import BitReader, HuffmanDecoder
+lazy from ._native import NativeHunks, NativeMap, decode_map_v5
+lazy from .codec import LEGACY_CODECS, get_codec
+lazy from ....threads import get_max_threads
+lazy from ....util import read_exact
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Final, Self
+
+    from .codec import CHDCodec
+    from ....types.file import ROBinary
+
+MAGIC: Final = b'MComprHD'
+
+# Metadata tags relevant to the content types currently understood.
+METADATA_CD_TRACK_V1: Final = b'CHTR'
+METADATA_CD_TRACK_V2: Final = b'CHT2'
+METADATA_CD_LEGACY: Final = b'CHCD'
+METADATA_GD_TRACK: Final = b'CHGD'
+METADATA_GD_LEGACY: Final = b'CHGT'
+METADATA_DVD: Final = b'DVD '
+METADATA_HARD_DISK: Final = b'GDDD'
+METADATA_AV: Final = b'AVAV'
+
+# Number of decoded hunk maps kept by CHDHeader.read_map().
+MAP_CACHE_SIZE: Final = 4
+
+
+@unique
+class HunkStorage(IntEnum):
+    '''How a hunk is stored, independent of the CHD version.'''
+    __slots__ = ()
+
+    COMPRESSED = 0
+    UNCOMPRESSED = 1
+    MINI = 2
+    SELF = 3
+    PARENT = 4
+    UNALLOCATED = 5
+
+
+@unique
+class ChecksumType(IntEnum):
+    __slots__ = ()
+
+    NONE = 0
+    CRC16 = 1
+    CRC32 = 2
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HunkEntry:
+    '''Normalized location of a single hunk.
+
+       `offset` is a file offset for compressed and uncompressed hunks, the
+       eight data bytes for mini hunks, a hunk number for self references, and
+       a byte offset into the parent's logical data for parent references.
+       `codec` indexes `CHDHeader.codecs` for compressed hunks.'''
+    storage: HunkStorage
+    offset: int = 0
+    length: int = 0
+    codec: int = 0
+    checksum: int = 0
+    checksum_type: ChecksumType = ChecksumType.NONE
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MetadataEntry:
+    tag: bytes
+    flags: int
+    data: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CHDHeader(ABC):
+    '''Version-specific CHD header contents.
+
+       Hashes absent from a version are None. `codecs` lists the codec tags
+       that compressed hunk entries refer to by index.'''
+    version: int
+    codecs: tuple[str, ...]
+    hunk_bytes: int
+    hunk_count: int
+    unit_bytes: int
+    logical_bytes: int
+    meta_offset: int
+    sha1: bytes | None
+    raw_sha1: bytes | None
+    md5: bytes | None
+    parent_sha1: bytes | None
+    parent_md5: bytes | None
+
+    VERSION: ClassVar[int]
+    LENGTH: ClassVar[int]
+
+    @classmethod
+    @abstractmethod
+    def parse(cls: type[Self], data: bytes) -> Self:
+        '''Parse a header of LENGTH bytes, including the common prefix.'''
+
+    def read_map(self: Self, file: ROBinary) -> Sequence[HunkEntry]:
+        '''Read and normalize the hunk map.
+
+           Decoded maps are cached by header and raw map contents, so that
+           opening the same CHD repeatedly, as format detection does, only
+           decodes its map once. Only the raw map is read on a cache hit.'''
+        key = (self, self._read_map_data(file))
+        try:
+            return _MAP_CACHE[key]
+        except KeyError:
+            pass
+        entries = self._decode_map(key[1])
+        _MAP_CACHE[key] = entries
+        return entries
+
+    @abstractmethod
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
+        '''Read the raw, still encoded hunk map.'''
+
+    @abstractmethod
+    def _decode_map(self: Self, data: bytes) -> Sequence[HunkEntry]:
+        '''Decode a raw hunk map returned by _read_map_data().'''
+
+    @property
+    def has_parent(self: Self) -> bool:
+        return any(self.parent_sha1 or b'') or any(self.parent_md5 or b'')
+
+
+def _nonzero(value: bytes) -> bytes | None:
+    return value if any(value) else None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _LegacyHeader(CHDHeader):
+    '''Shared handling for the 16-byte map entries of v3 and v4 headers.'''
+    flags: int
+
+    _ENTRY: ClassVar[struct.Struct] = struct.Struct('>QIHBB')
+    _STORAGE: ClassVar[frozendict[int, HunkStorage]] = frozendict({
+        1: HunkStorage.COMPRESSED,
+        2: HunkStorage.UNCOMPRESSED,
+        3: HunkStorage.MINI,
+        4: HunkStorage.SELF,
+        5: HunkStorage.PARENT,
+    })
+
+    @staticmethod
+    def _codecs(compression: int) -> tuple[str, ...]:
+        if compression == 0:
+            return ()
+        if compression == 3:
+            raise NotImplementedError('Unsupported CHD codec: A/V')
+        if compression not in LEGACY_CODECS:
+            raise ValueError(f'Unknown CHD compression type: {compression}')
+        return (LEGACY_CODECS[compression],)
+
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
+        file.seek(self.LENGTH)
+        return read_exact(file, self.hunk_count * self._ENTRY.size)
+
+    def _decode_map(self: Self, data: bytes) -> tuple[HunkEntry, ...]:
+        entries = []
+        for offset, crc, length_low, length_high, flags in self._ENTRY.iter_unpack(data):
+            if (flags & 0xf) not in self._STORAGE:
+                raise ValueError(f'Invalid CHD map entry type: {flags & 0xf}')
+            storage = self._STORAGE[flags & 0xf]
+            if storage is HunkStorage.COMPRESSED and not self.codecs:
+                raise ValueError('CHD map references an undefined codec')
+            # Parent references index hunks, which share the child's hunk size.
+            entries.append(HunkEntry(
+                storage=storage,
+                offset=offset * self.hunk_bytes if storage is HunkStorage.PARENT else offset,
+                length=length_low | (length_high << 16),
+                checksum=crc,
+                checksum_type=ChecksumType.NONE if flags & 0x10 else ChecksumType.CRC32,
+            ))
+        return tuple(entries)
+
+    @property
+    def has_parent(self: Self) -> bool:
+        return bool(self.flags & 1)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CHDHeaderV3(_LegacyHeader):
+    VERSION = 3
+    LENGTH = 120
+
+    @classmethod
+    def parse(cls: type[Self], data: bytes) -> Self:
+        flags, compression, hunks, logical, meta, md5, parent_md5, hunk_bytes, sha1, parent_sha1 = \
+            struct.unpack_from('>IIIQQ16s16sI20s20s', data, 0x10)
+        return cls(
+            version=3, codecs=cls._codecs(compression), hunk_bytes=hunk_bytes, hunk_count=hunks, unit_bytes=hunk_bytes,
+            logical_bytes=logical, meta_offset=meta, sha1=sha1, raw_sha1=None, md5=md5, parent_sha1=_nonzero(parent_sha1),
+            parent_md5=_nonzero(parent_md5), flags=flags,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CHDHeaderV4(_LegacyHeader):
+    VERSION = 4
+    LENGTH = 108
+
+    @classmethod
+    def parse(cls: type[Self], data: bytes) -> Self:
+        flags, compression, hunks, logical, meta, hunk_bytes, sha1, parent_sha1, raw_sha1 = \
+            struct.unpack_from('>IIIQQI20s20s20s', data, 0x10)
+        return cls(
+            version=4, codecs=cls._codecs(compression), hunk_bytes=hunk_bytes, hunk_count=hunks, unit_bytes=hunk_bytes,
+            logical_bytes=logical, meta_offset=meta, sha1=sha1, raw_sha1=raw_sha1, md5=None, parent_sha1=_nonzero(parent_sha1),
+            parent_md5=None, flags=flags,
+        )
+
+
+@unique
+class _V5Code(IntEnum):
+    '''Compression types used in compressed v5 maps.'''
+    __slots__ = ()
+
+    CODEC_0 = 0
+    CODEC_1 = 1
+    CODEC_2 = 2
+    CODEC_3 = 3
+    NONE = 4
+    SELF = 5
+    PARENT = 6
+    RLE_SMALL = 7
+    RLE_LARGE = 8
+    SELF_0 = 9
+    SELF_1 = 10
+    PARENT_SELF = 11
+    PARENT_0 = 12
+    PARENT_1 = 13
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CHDHeaderV5(CHDHeader):
+    map_offset: int
+
+    VERSION = 5
+    LENGTH = 124
+
+    @classmethod
+    def parse(cls: type[Self], data: bytes) -> Self:
+        *tags, logical, map_offset, meta, hunk_bytes, unit_bytes, raw_sha1, sha1, parent_sha1 = \
+            struct.unpack_from('>4s4s4s4sQQQII20s20s20s', data, 0x10)
+        codecs = []
+        for tag in tags:
+            if tag == bytes(4):
+                break
+            codecs.append(tag.decode('latin-1'))
+        if not hunk_bytes or not unit_bytes or hunk_bytes % unit_bytes:
+            raise ValueError('Invalid CHD hunk or unit size')
+        return cls(
+            version=5, codecs=tuple(codecs), hunk_bytes=hunk_bytes, hunk_count=-(-logical // hunk_bytes), unit_bytes=unit_bytes,
+            logical_bytes=logical, meta_offset=meta, sha1=sha1, raw_sha1=raw_sha1, md5=None, parent_sha1=_nonzero(parent_sha1),
+            parent_md5=None, map_offset=map_offset,
+        )
+
+    def _read_map_data(self: Self, file: ROBinary) -> bytes:
+        file.seek(self.map_offset)
+        if not self.codecs:
+            return read_exact(file, self.hunk_count * 4)
+        header = read_exact(file, 0x10)
+        return header + read_exact(file, int.from_bytes(header[0:4], 'big'))
+
+    def _decode_map(self: Self, data: bytes) -> Sequence[HunkEntry]:
+        if not self.codecs:
+            return tuple(
+                HunkEntry(storage=HunkStorage.UNCOMPRESSED, offset=block * self.hunk_bytes, length=self.hunk_bytes) if block
+                else HunkEntry(storage=HunkStorage.PARENT if self.has_parent else HunkStorage.UNALLOCATED, offset=index * self.hunk_bytes)
+                for index, (block,) in enumerate(struct.iter_unpack('>I', data))
+            )
+        native = decode_map_v5(
+            data, hunk_count=self.hunk_count, hunk_bytes=self.hunk_bytes, unit_bytes=self.unit_bytes, codec_count=len(self.codecs),
+        )
+        if native is not None:
+            return _NativeHunkMap(native, self.unit_bytes)
+        header = data[:0x10]
+        offset = int.from_bytes(header[4:10], 'big')
+        length_bits, self_bits, parent_bits = header[12:15]
+        bits = BitReader(data, 0x10)
+        decoder = HuffmanDecoder(16, 8)
+        decoder.import_tree_rle(bits)
+        codes = []
+        last = 0
+        repeat = 0
+        for _ in range(self.hunk_count):
+            if repeat:
+                repeat -= 1
+            else:
+                value = decoder.decode(bits)
+                if value == _V5Code.RLE_SMALL:
+                    repeat = 2 + decoder.decode(bits)
+                elif value == _V5Code.RLE_LARGE:
+                    repeat = 2 + 16 + (decoder.decode(bits) << 4)
+                    repeat += decoder.decode(bits)
+                else:
+                    last = value
+            codes.append(last)
+        entries = []
+        raw = bytearray()
+        last_self = 0
+        last_parent = 0
+        units_per_hunk = self.hunk_bytes // self.unit_bytes
+        for index, code in enumerate(codes):
+            storage = HunkStorage.COMPRESSED
+            entry_offset = 0
+            entry_length = 0
+            crc = 0
+            match code:
+                case _V5Code.CODEC_0 | _V5Code.CODEC_1 | _V5Code.CODEC_2 | _V5Code.CODEC_3 | _V5Code.NONE:
+                    if code == _V5Code.NONE:
+                        storage = HunkStorage.UNCOMPRESSED
+                        entry_length = self.hunk_bytes
+                    else:
+                        entry_length = bits.read(length_bits)
+                    entry_offset = offset
+                    offset += entry_length
+                    crc = bits.read(16)
+                case _V5Code.SELF:
+                    storage = HunkStorage.SELF
+                    entry_offset = last_self = bits.read(self_bits)
+                case _V5Code.SELF_0 | _V5Code.SELF_1:
+                    storage = HunkStorage.SELF
+                    last_self += code == _V5Code.SELF_1
+                    entry_offset = last_self
+                case _V5Code.PARENT:
+                    storage = HunkStorage.PARENT
+                    entry_offset = last_parent = bits.read(parent_bits)
+                case _V5Code.PARENT_SELF:
+                    storage = HunkStorage.PARENT
+                    entry_offset = last_parent = index * units_per_hunk
+                case _V5Code.PARENT_0 | _V5Code.PARENT_1:
+                    storage = HunkStorage.PARENT
+                    last_parent += units_per_hunk if code == _V5Code.PARENT_1 else 0
+                    entry_offset = last_parent
+                case _:
+                    raise ValueError(f'Invalid CHD map entry type: {code}')
+            # The map checksum covers MAME's 12-byte in-memory map entries.
+            stored = {HunkStorage.SELF: _V5Code.SELF, HunkStorage.PARENT: _V5Code.PARENT}.get(storage, code)
+            raw += bytes((stored,)) + entry_length.to_bytes(3, 'big') + entry_offset.to_bytes(6, 'big') + crc.to_bytes(2, 'big')
+            if storage is HunkStorage.COMPRESSED and code >= len(self.codecs):
+                raise ValueError('CHD map references an undefined codec')
+            entries.append(HunkEntry(
+                storage=storage,
+                offset=entry_offset * self.unit_bytes if storage is HunkStorage.PARENT else entry_offset,
+                length=entry_length,
+                codec=code if storage is HunkStorage.COMPRESSED else 0,
+                checksum=crc,
+                checksum_type=ChecksumType.CRC16 if storage in (HunkStorage.COMPRESSED, HunkStorage.UNCOMPRESSED) else ChecksumType.NONE,
+            ))
+        if bits.overflowed or crc_hqx(raw, 0xffff) != int.from_bytes(header[10:12], 'big'):
+            raise ValueError('Corrupt CHD map')
+        return tuple(entries)
+
+
+class _NativeHunkMap(Sequence[HunkEntry]):
+    '''A version 5 hunk map decoded by frit.native.chd, whose entries are only normalized when they are first used.
+
+       Normalizing all entries of a large map up front would take longer
+       than decoding it.'''
+    __slots__ = ('_types', '_lengths', '_offsets', '_crcs', '_unit_bytes', '_entries')
+
+    def __init__(self: Self, decoded: NativeMap, unit_bytes: int) -> None:
+        self._types, self._lengths, self._offsets, self._crcs = decoded
+        self._unit_bytes = unit_bytes
+        self._entries: list[HunkEntry | None] = [None] * len(self._types)
+
+    def __len__(self: Self) -> int:
+        return len(self._entries)
+
+    @overload
+    def __getitem__(self: Self, index: int) -> HunkEntry: ...
+
+    @overload
+    def __getitem__(self: Self, index: slice) -> tuple[HunkEntry, ...]: ...
+
+    def __getitem__(self: Self, index: int | slice) -> HunkEntry | tuple[HunkEntry, ...]:
+        if isinstance(index, slice):
+            return tuple(map(self.__getitem__, range(len(self._entries))[index]))
+        entry = self._entries[index]
+        if entry is None:
+            entry = self._entries[index] = self._entry(index)
+        return entry
+
+    def _entry(self: Self, index: int) -> HunkEntry:
+        offset = self._offsets[index]
+        match self._types[index]:
+            case _V5Code.SELF:
+                return HunkEntry(storage=HunkStorage.SELF, offset=offset)
+            case _V5Code.PARENT:
+                return HunkEntry(storage=HunkStorage.PARENT, offset=offset * self._unit_bytes)
+            case code:
+                return HunkEntry(
+                    storage=HunkStorage.UNCOMPRESSED if code == _V5Code.NONE else HunkStorage.COMPRESSED, offset=offset,
+                    length=self._lengths[index], codec=0 if code == _V5Code.NONE else code, checksum=self._crcs[index],
+                    checksum_type=ChecksumType.CRC16,
+                )
+
+
+_MAP_CACHE: Final[Cache[tuple[CHDHeader, bytes], Sequence[HunkEntry]]] = Cache(maxsize=MAP_CACHE_SIZE)
+
+HEADER_VERSIONS: Final = frozendict({
+    header.VERSION: header for header in (CHDHeaderV3, CHDHeaderV4, CHDHeaderV5)
+})
+
+
+def read_header(file: ROBinary) -> CHDHeader:
+    '''Parse the header of a CHD file, raising ValueError if it is not one.
+
+       Recognized but unsupported versions raise NotImplementedError.'''
+    file.seek(0)
+    prefix = file.read(0x10)
+    if len(prefix) < 0x10 or prefix[:8] != MAGIC:
+        raise ValueError('Not a CHD file')
+    length, version = struct.unpack_from('>II', prefix, 8)
+    if version not in HEADER_VERSIONS:
+        raise NotImplementedError(f'Unsupported CHD version: {version}')
+    header_type = HEADER_VERSIONS[version]
+    if length != header_type.LENGTH:
+        raise ValueError('Invalid CHD header length')
+    return header_type.parse(prefix + read_exact(file, length - 0x10))
+
+
+def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
+    entries = []
+    seen = set()
+    while offset:
+        if offset in seen:
+            raise ValueError('CHD metadata chain contains a loop')
+        seen.add(offset)
+        file.seek(offset)
+        tag, length, following = struct.unpack('>4sIQ', read_exact(file, 0x10))
+        entries.append(MetadataEntry(tag=tag, flags=length >> 24, data=read_exact(file, length & 0xffffff)))
+        offset = following
+    return tuple(entries)
+
+
+class CHDFile:
+    '''Random access to the hunks, logical data, and metadata of a CHD file.
+
+       `parent` must be supplied when the CHD has a parent; it is only used to
+       read hunks the child does not store itself. The parent's SHA-1 is
+       checked against the child's header when the header records one.
+
+       Hunks and logical data can be read partially, in which case codecs may
+       leave redundant data that is costly to recompute zeroed, as described
+       for CHDCodec.decompress_partial(). The checksums of hunks that are not
+       read completely cannot be verified, and are not checked.'''
+    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache', '_native', '_cache_hunks')
+
+    def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
+        self._file = file
+        self._header = read_header(file)
+        if self._header.has_parent:
+            if parent is None:
+                raise ValueError('CHD requires a parent')
+            if self._header.parent_sha1 is not None and parent.header.sha1 != self._header.parent_sha1:
+                raise ValueError('CHD parent does not match')
+            if self._header.parent_md5 is not None and parent.header.md5 != self._header.parent_md5:
+                raise ValueError('CHD parent does not match')
+        self._parent = parent if self._header.has_parent else None
+        self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
+        self._map = self._header.read_map(file)
+        self._metadata = _read_metadata(file, self._header.meta_offset)
+        # Hunks read ahead on other threads are cached, so the cache has to be able to hold one for each thread.
+        self._cache_hunks = max(cache_hunks, get_max_threads())
+        self._cache: Cache[int, bytes] = Cache(maxsize=self._cache_hunks)
+        self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
+        self._native: NativeHunks | None = NativeHunks.open(
+            file,
+            hunk_bytes=self._header.hunk_bytes,
+            hunk_count=len(self._map),
+            parent=None if self._parent is None else self._parent._native,
+            has_parent=self._parent is not None,
+        )
+
+    @property
+    def header(self: Self) -> CHDHeader:
+        return self._header
+
+    @property
+    def hunk_map(self: Self) -> Sequence[HunkEntry]:
+        return self._map
+
+    @property
+    def codecs(self: Self) -> tuple[CHDCodec, ...]:
+        return self._codecs
+
+    @property
+    def metadata(self: Self) -> tuple[MetadataEntry, ...]:
+        '''All metadata entries, in file order.'''
+        return self._metadata
+
+    def find_metadata(self: Self, tag: bytes) -> Iterator[MetadataEntry]:
+        '''Yield the metadata entries with the given tag, in order.'''
+        return (entry for entry in self._metadata if entry.tag == tag)
+
+    def read_hunk(self: Self, index: int, *, partial: bool = False) -> bytes:
+        '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.'''
+        if not 0 <= index < len(self._map):
+            raise IndexError('CHD hunk index out of range')
+        try:
+            return self._cache[index]
+        except KeyError:
+            pass
+        if partial:
+            try:
+                return self._partial_cache[index]
+            except KeyError:
+                pass
+        data, complete = self._read_hunk(index, frozenset(), partial)
+        if complete:
+            self._cache[index] = data
+        else:
+            self._partial_cache[index] = data
+        return data
+
+    def _read_hunk(self: Self, index: int, visited: frozenset[int], partial: bool) -> tuple[bytes, bool]:
+        '''Read a hunk, returning its data and whether it is complete.'''
+        entry = self._map[index]
+        size = self._header.hunk_bytes
+        complete = True
+        match entry.storage:
+            case HunkStorage.COMPRESSED:
+                # Data from libchdr is always complete, and is only used if it passes the same verification as data
+                # from the Python codecs, which otherwise decode the hunk and report any error in it.
+                native = None if self._native is None else self._native.read(index)
+                if native is not None and self._valid(entry, native):
+                    return native, True
+                self._file.seek(entry.offset)
+                codec = self._codecs[entry.codec]
+                compressed = read_exact(self._file, entry.length)
+                data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
+            case HunkStorage.UNCOMPRESSED:
+                self._file.seek(entry.offset)
+                data = read_exact(self._file, size)
+            case HunkStorage.MINI:
+                data = (entry.offset.to_bytes(8, 'big') * -(-size // 8))[:size]
+            case HunkStorage.SELF:
+                if entry.offset in visited or entry.offset >= len(self._map):
+                    raise ValueError('Invalid CHD self reference')
+                return self._read_hunk(entry.offset, visited | {index}, partial)
+            case HunkStorage.PARENT:
+                if self._parent is None:
+                    raise ValueError('CHD parent hunk referenced without a parent')
+                # Whether a partial read of the parent is complete is not known, so it is never treated as complete.
+                return self._parent.read_logical(entry.offset, size, partial=partial), not partial
+            case HunkStorage.UNALLOCATED:
+                return bytes(size), True
+            case _:
+                raise RuntimeError
+        if not complete:
+            return data, False
+        if not self._valid(entry, data):
+            raise ValueError(f'CHD hunk {index} failed checksum verification')
+        return data, True
+
+    @staticmethod
+    def _valid(entry: HunkEntry, data: bytes) -> bool:
+        '''Check the complete contents of a hunk against the checksum in its map entry, if it has one.'''
+        match entry.checksum_type:
+            case ChecksumType.CRC16:
+                return crc_hqx(data, 0xffff) == entry.checksum
+            case ChecksumType.CRC32:
+                return zlib.crc32(data) == entry.checksum
+            case _:
+                return True
+
+    def read_logical(self: Self, offset: int, size: int, *, partial: bool = False) -> bytes:
+        '''Read up to `size` bytes of logical data starting at `offset`.
+
+           Reads are truncated at the end of the logical data. If `partial` is
+           set, hunks are read as for read_hunk() with `partial` set.'''
+        size = max(0, min(size, self._header.logical_bytes - offset))
+        hunk_bytes = self._header.hunk_bytes
+        last = (offset + size - 1) // hunk_bytes
+        decoded = self._read_native(offset // hunk_bytes, last) if size else {}
+        chunks = []
+        while size:
+            hunk, start = divmod(offset, hunk_bytes)
+            data = decoded.get(hunk)
+            chunk = (self.read_hunk(hunk, partial=partial) if data is None else data)[start:start + size]
+            chunks.append(chunk)
+            offset += len(chunk)
+            size -= len(chunk)
+        # Hunks read ahead are cached along with the last hunk read, which the following read is likely to start in. This is
+        # only done once the read is complete, so that they cannot push hunks it still needs out of the cache.
+        for index, data in decoded.items():
+            if index >= last:
+                self._cache[index] = data
+        return b''.join(chunks)
+
+    def _read_native(self: Self, first: int, last: int) -> dict[int, bytes]:
+        '''Decompress the hunks from `first` to `last` that are not cached with libchdr, all at once.
+
+           This covers compressed hunks, and hunks that refer to another
+           hunk of the same CHD that is compressed. Hunks that libchdr cannot
+           decode or that fail verification are left out of the result, to
+           be read by read_hunk() instead, as are all others. When several
+           threads may be used and any hunk has to be decompressed, the hunks
+           following `last` are read ahead as well, so that at least as many
+           hunks as threads are decoded, counting from the first hunk that
+           has to be.'''
+        if self._native is None:
+            return {}
+        cache = self._cache
+        sources = {
+            index: source for index in range(first, last + 1) if index not in cache and (source := self._compressed_source(index)) is not None
+        }
+        if not sources:
+            return {}
+        end = min(len(self._map), last + 1 + self._cache_hunks, min(sources) + get_max_threads())
+        for index in range(last + 1, end):
+            if index not in cache and (source := self._compressed_source(index)) is not None:
+                sources[index] = source
+        indices = sorted(set(sources.values()))
+        if len(indices) < 2:
+            return {}
+        entries = [self._map[index] for index in indices]
+        checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
+        decoded = {}
+        for index, entry, data in zip(indices, entries, self._native.read_many(indices, checksums, get_max_threads()), strict=True):
+            if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
+                decoded[index] = data
+        return {index: decoded[source] for index, source in sources.items() if source in decoded}
+
+    def _compressed_source(self: Self, index: int) -> int | None:
+        '''Return the index of the compressed hunk holding the data of a hunk, following references within the CHD.
+
+           None is returned for hunks whose data is not stored in a
+           compressed hunk, and for invalid references, which are left to
+           read_hunk() to report.'''
+        hunk_map = self._map
+        visited = set()
+        entry = hunk_map[index]
+        while entry.storage is HunkStorage.SELF:
+            visited.add(index)
+            index = entry.offset
+            if index in visited or index >= len(hunk_map):
+                return None
+            entry = hunk_map[index]
+        return index if entry.storage is HunkStorage.COMPRESSED else None
+
+    @property
+    def logical_bytes(self: Self) -> int:
+        return self._header.logical_bytes
+
+
+class CHDLogicalFile(ROFileBase):
+    '''Read-only file view of the logical data of a CHDFile.
+
+       Closing the view does not close the underlying stream.'''
+    __slots__ = ('_chd', '_position', '_closed', '_name')
+
+    def __init__(self: Self, chd: CHDFile, *, name: str = 'CHD') -> None:
+        self._chd = chd
+        self._position = 0
+        self._closed = False
+        self._name = name
+
+    def _check(self: Self) -> None:
+        if self._closed:
+            raise ValueError('I/O operation on closed file')
+
+    def read(self: Self, size: int = -1) -> bytes:
+        self._check()
+        if size < 0:
+            size = max(0, self._chd.logical_bytes - self._position)
+        data = self._chd.read_logical(self._position, size)
+        self._position += len(data)
+        return data
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        self._check()
+        match whence:
+            case 0:
+                position = offset
+            case 1:
+                position = self._position + offset
+            case 2:
+                position = self._chd.logical_bytes + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+        if position < 0:
+            raise ValueError('Negative seek position')
+        self._position = position
+        return position
+
+    def tell(self: Self) -> int:
+        self._check()
+        return self._position
+
+    def close(self: Self) -> None:
+        self._closed = True
+
+    @property
+    def closed(self: Self) -> bool:
+        return self._closed
+
+    @property
+    def name(self: Self) -> str:
+        return self._name
+
+    @property
+    def chd(self: Self) -> CHDFile:
+        return self._chd

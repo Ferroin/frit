@@ -15,7 +15,7 @@ from .._platform import Platform
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     CHD_MAGIC,
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -30,13 +30,13 @@ from ...rom.optical import (
     load_cue,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
-lazy from ...rom.chd.cd import CHDCD
-lazy from ...rom.chd.content import open_chd
-lazy from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
+lazy from ...rom.optical.chd.cd import CHDCD
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -46,8 +46,8 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMFSImage, ROMPart
-    from ...rom.chd.dvd import CHDDVD
-    from ...rom.cue import CUETrack
+    from ...rom.optical.chd.dvd import CHDDVD
+    from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -56,7 +56,7 @@ PLATFORM: Final = Platform.UNKNOWN
 # Exceptions raised by the disc loaders and filesystem parsers for files that do not have the expected structure.
 _ERRORS: Final = (FRITException, KeyError, NotImplementedError, OSError, ValueError)
 
-# The remark that starts the high-density area of a GD-ROM in a CUE sheet, as split into words by frit.core.rom.cue.
+# The remark that starts the high-density area of a GD-ROM in a CUE sheet, as split into words by frit.core.rom.optical.cue.
 _HIGH_DENSITY_REMARK: Final = ('REM', 'HIGH-DENSITY', 'AREA')
 
 # Media types that filesystem images are assumed to be from, by increasing capacity.
@@ -173,7 +173,7 @@ class GenericCUE(
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
-       Any CUE sheet that frit.core.rom.optical.load_cue() can load matches. In addition to the parts required by
+       Any CUE sheet that frit.core.rom.optical.base.load_cue() can load matches. In addition to the parts required by
        OpticalROM, `file01` and onwards are the files named by the CUE sheet, in the order they appear, and the
        `data` part is the data of those files joined in that order, which is also the data hashed by the standard
        hashes. Data tracks holding an ISO 9660 or UDF filesystem, checked in that order, are exposed as that
@@ -498,7 +498,7 @@ class GenericCCD(
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
 ):
-    '''CloneCD (CCD/IMG) disc images, loaded by frit.core.rom.optical.load_ccd(), that do not match any more specific
+    '''CloneCD (CCD/IMG) disc images, loaded by frit.core.rom.optical.base.load_ccd(), that do not match any more specific
        format. `file01` is the IMG file.'''
     __slots__ = ()
 
@@ -529,7 +529,7 @@ class GenericMDS(
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
 ):
-    '''Alcohol 120% MDS/MDF CD-ROM and DVD-ROM disc images, loaded by frit.core.rom.optical.load_mds(), that do not
+    '''Alcohol 120% MDS/MDF CD-ROM and DVD-ROM disc images, loaded by frit.core.rom.optical.base.load_mds(), that do not
        match any more specific format. `file01` is the MDF file.'''
     __slots__ = ()
 

@@ -15,9 +15,9 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
 lazy from frit.core.formats.atari.jaguarcd import AtariJaguarCDCCD, AtariJaguarCDMDS
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:

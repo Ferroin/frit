@@ -9,7 +9,7 @@ import pytest
 
 lazy from frit.core.formats.media._common import fs_file, require_single_mode1_data
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
-lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia
 
 lazy from ._builder import build_iso9660
 
@@ -32,8 +32,8 @@ def test_filesystem_lookup() -> None:
 @pytest.mark.parametrize('size', (1, 0x800, 847_001_600))
 def test_disc_capacity(size: int) -> None:
     from frit.core.rom.base import ROMFile
-    from frit.core.rom.cue import CUETrack, CUETrackType
-    from frit.core.rom.optical import DiscSource
+    from frit.core.rom.optical.base import DiscSource
+    from frit.core.rom.optical.cue import CUETrack, CUETrackType
 
     # Capacity checks inspect the declared track size without reading its payload.
     with BytesIO(b'') as file:

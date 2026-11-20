@@ -24,9 +24,8 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash, RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
@@ -41,7 +40,8 @@ from ...rom.optical import (
     load_mds,
     load_raw_mode1,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrackType
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.cue import CUETrack
+    from ...rom.optical.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.THREEDO
@@ -276,7 +276,7 @@ class ThreeDODisc(
        the image, joined in the order they are used, and is also the data hashed by the standard hashes.
 
        RetroArch's database scanner has no serial number detection for 3DO discs, so their libretro ID is always
-       the CRC32 of the primary data track for CUE and CHD images, as described for frit.core.rom.optical.LibRetroSerial.
+       the CRC32 of the primary data track for CUE and CHD images, as described for frit.core.rom.optical.base.LibRetroSerial.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a 3DO disc.'''
     __slots__ = (
@@ -412,7 +412,7 @@ class ThreeDOCUE(
 ):
     '''3DO disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(). `file01` and onwards are the files
+       CUE sheets are loaded as described for frit.core.rom.optical.base.load_cue(). `file01` and onwards are the files
        named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
 
@@ -442,7 +442,7 @@ class ThreeDOCCD(
 ):
     '''3DO disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -471,7 +471,7 @@ class ThreeDOMDS(
 ):
     '''3DO disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod
@@ -497,7 +497,7 @@ class ThreeDOCHD(
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
 ):
-    '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.load_chd().'''
+    '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
 
     @classmethod

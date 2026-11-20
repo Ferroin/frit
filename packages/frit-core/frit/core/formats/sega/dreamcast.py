@@ -32,9 +32,8 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...rom.hash import DeferredHash, RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     CD_USER_DATA_SIZE,
     CDUserData,
     ConcatenatedROMPart,
@@ -53,7 +52,8 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -66,7 +66,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.cue import CUETrack
+    from ...rom.optical.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
 # A data track located on the disc: its LBA and its user data.
@@ -354,7 +354,7 @@ def libretro_serial(data: bytes, name: str) -> str | None:
 
        `data` is the start of the first data track as stored in the disc image, and `name` is the name of the file
        it was read from, which selects the disc suffix as described for
-       frit.core.rom.optical.libretro_disc_suffix(). This replicates detect_dc_game() in RetroArch, which is only
+       frit.core.rom.optical.base.libretro_disc_suffix(). This replicates detect_dc_game() in RetroArch, which is only
        used when detect_system() finds `SEGA SEGAKATANA` 16 bytes into the track. That is where the copy of the
        system ID in track 1 is located in tracks with full 2352-byte sectors, so None is returned for tracks with
        2048-byte sectors, which RetroArch identifies by CRC32 instead. Discs that RetroArch would identify as
@@ -455,7 +455,7 @@ class LibRetroDreamcastSerial(
     '''Deferred hash for the libretro playlist ID of a Dreamcast disc.
 
        This is `<serial>|serial` when libretro_serial() detects a serial number. Otherwise, it is the CRC32 of the
-       primary data track as described for frit.core.rom.optical.LibRetroSerial. Unlike that class, the disc
+       primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
        suffix is not appended to every serial number, as RetroArch omits it for some product numbers.'''
     __slots__ = (
         '__value',
@@ -698,7 +698,7 @@ class DreamcastGDI(
 ):
     '''Dreamcast disc images in GDI format.
 
-       GDI sheets are loaded as described for frit.core.rom.optical.load_gdi(). `file01` and onwards are the files
+       GDI sheets are loaded as described for frit.core.rom.optical.base.load_gdi(). `file01` and onwards are the files
        named by the GDI sheet, in order of the tracks they hold.'''
     __slots__ = ()
 
@@ -730,8 +730,8 @@ class DreamcastCUE(
 ):
     '''Dreamcast disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(), and must mark the start of the
-       high-density area with a `REM HIGH-DENSITY AREA` remark, as described for frit.core.rom.cue. `file01` and
+       CUE sheets are loaded as described for frit.core.rom.optical.base.load_cue(), and must mark the start of the
+       high-density area with a `REM HIGH-DENSITY AREA` remark, as described for frit.core.rom.optical.cue. `file01` and
        onwards are the files named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
 
@@ -759,7 +759,7 @@ class DreamcastCHD(
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
 ):
-    '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.load_chd().'''
+    '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
 
     @classmethod
@@ -931,7 +931,7 @@ class MILCDCCD(
 ):
     '''Dreamcast MIL-CD disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -954,7 +954,7 @@ class MILCDMDS(
 ):
     '''Dreamcast MIL-CD disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod

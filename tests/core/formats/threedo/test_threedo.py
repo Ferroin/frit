@@ -43,8 +43,8 @@ lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, Thre
 lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
-lazy from frit.core.rom.cue import CUESheet, CUETrack, CUETrackType
-lazy from frit.core.rom.optical import CDUserData
+lazy from frit.core.rom.optical.base import CDUserData
+lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 

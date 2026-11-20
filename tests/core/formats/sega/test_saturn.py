@@ -39,8 +39,8 @@ lazy from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, S
 lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
-lazy from frit.core.rom.cue import CUETrack
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 

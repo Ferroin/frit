@@ -12,7 +12,7 @@ import pytest
 lazy from frit.core.formats.snk.neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
-lazy from tests.core.rom.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
 
 if TYPE_CHECKING:

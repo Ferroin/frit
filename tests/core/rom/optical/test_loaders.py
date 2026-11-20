@@ -1,0 +1,309 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.rom.optical.base
+
+   The CUE sheets used here follow the CUE sheet syntax described by the CDRWIN user guide, as for
+   tests/core/rom/optical/test_cue.py, and the GDI sheets the syntax described for tests/core/rom/optical/test_gdi.py. The CHD cases
+   reuse the CHD test data described in tests/data/chd.md and tests/data/dreamcast.md. ISO images are sequences of
+   2048-byte sectors holding only the user data of each sector of a data track, as written by `chdman extractcd` and
+   other ripping tools for single-track discs. CloneCD and MDS/MDF images are written as described in
+   tests/disc_descriptors.py.'''
+
+from typing import TYPE_CHECKING
+lazy import gzip
+lazy import shutil
+
+lazy from zipfile import ZipFile
+
+import pytest
+
+from frit.core.rom.optical.cue import CUETrackType
+lazy from frit.core.file import open_file
+lazy from frit.core.rom.optical.base import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Final
+
+_SECTOR: Final = 2352
+_CUE: Final = 'FILE "{name}" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+
+
+def test_sibling_files(tmp_path: Path) -> None:
+    '''Files next to a CUE sheet are opened on first use, and kept in that order.'''
+    (tmp_path / 'b.bin').write_bytes(b'b')
+    (tmp_path / 'a.bin').write_bytes(b'a')
+    files = SiblingFiles(tmp_path)
+
+    assert len(files) == 0
+    assert files['b.bin'].read() == b'b'
+    assert files['a.bin'] is files['a.bin']
+    assert list(files) == ['b.bin', 'a.bin']
+    assert len(files) == 2
+    assert files.path('a.bin') == tmp_path / 'a.bin'
+
+    with pytest.raises(KeyError):
+        files['missing.bin']
+
+
+def test_sibling_files_skip_container_formats(tmp_path: Path) -> None:
+    '''Sibling files MUST be opened with the excluded container formats, which MUST be inherited by sheets.'''
+    compressed = gzip.compress(b'b')
+    (tmp_path / 'b.bin.gz').write_bytes(compressed)
+
+    assert SiblingFiles(tmp_path)['b.bin.gz'].read() == b'b'
+    assert SiblingFiles(tmp_path, ('gzip',))['b.bin.gz'].read() == compressed
+
+    (tmp_path / 'disc.bin.gz').write_bytes(gzip.compress(b'\x01' * _SECTOR))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(_CUE.format(name='disc.bin.gz'))
+
+    with open_file(cue) as opened:
+        track = load_cue(opened).files['disc.bin.gz']
+        track.seek(0)
+        assert track.read() == b'\x01' * _SECTOR
+
+    # Read without decompression, the track is no longer a whole number of sectors.
+    with open_file(cue, skip_container_formats=('gzip',)) as opened, pytest.raises(ValueError, match='not aligned'):
+        load_cue(opened)
+
+
+def test_load_cue(tmp_path: Path) -> None:
+    (tmp_path / 'disc.bin').write_bytes(b'\x01' * _SECTOR)
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(_CUE.format(name='disc.bin'))
+
+    with open_file(cue) as opened:
+        source = load_cue(opened)
+
+        assert source.raw.read() == cue.read_bytes()
+        assert list(source.files) == ['disc.bin']
+        assert source.separate_files
+        assert [track.number for track in source.tracks] == [1]
+        assert source.libretro_source == str(tmp_path / 'disc.bin')
+        assert source.lbas == (0,)
+
+
+def test_load_cue_latin1(tmp_path: Path) -> None:
+    (tmp_path / 'd\xe9j\xe0.bin').write_bytes(bytes(_SECTOR))
+    cue = tmp_path / 'latin1.cue'
+    cue.write_bytes(_CUE.format(name='d\xe9j\xe0.bin').encode('latin-1'))
+
+    with open_file(cue) as opened:
+        assert list(load_cue(opened).files) == ['d\xe9j\xe0.bin']
+
+
+def test_load_cue_in_archive(tmp_path: Path) -> None:
+    '''BIN files are found next to the CUE sheet within an archive.'''
+    archive = tmp_path / 'disc.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.writestr('dir/disc.cue', _CUE.format(name='disc.bin'))
+        zf.writestr('dir/disc.bin', b'\x02' * _SECTOR)
+
+    with open_file(archive / 'dir' / 'disc.cue') as opened:
+        data = load_cue(opened).files['disc.bin']
+        data.seek(0)
+        assert data.read() == b'\x02' * _SECTOR
+
+
+def test_load_cue_too_large(tmp_path: Path) -> None:
+    cue = tmp_path / 'large.cue'
+    cue.write_bytes(_CUE.format(name='disc.bin').encode().ljust(MAX_CUE_SIZE + 1, b'\n'))
+
+    with open_file(cue) as opened, pytest.raises(ValueError, match='too large'):
+        load_cue(opened)
+
+
+def test_load_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    path = tmp_path / 'cd.chd'
+    shutil.copyfile(get_test_data('chd-cd.chd'), path)
+
+    with open_file(path) as opened:
+        source = load_chd(opened)
+
+        assert source.raw.read() == path.read_bytes()
+        assert not source.separate_files
+        assert len(source.files) == len(source.tracks)
+        assert source.libretro_source == str(path)
+        assert len(source.lbas) == len(source.tracks)
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a GD-ROM'):
+        load_chd(opened, gd_rom=True)
+
+
+@pytest.mark.romtest
+def test_load_gd_rom_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    path = tmp_path / 'gd.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), path)
+
+    with open_file(path) as opened:
+        source = load_chd(opened, gd_rom=True)
+
+        assert [track.number for track in source.tracks] == [1, 2, 3, 4, 5]
+        assert source.lbas == (0, 20, 45000, 45020, 45024)
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a CD'):
+        load_chd(opened)
+
+
+def test_load_gdi(tmp_path: Path) -> None:
+    '''RetroArch reads the serial number from the first track of a GDI sheet that is not an audio track.'''
+    (tmp_path / 'track01.raw').write_bytes(b'\x01' * _SECTOR)
+    (tmp_path / 'track02.bin').write_bytes(b'\x02' * _SECTOR)
+    gdi = tmp_path / 'disc.gdi'
+    gdi.write_text('2\n1 0 0 2352 track01.raw 0\n2 45000 4 2352 track02.bin 0\n')
+
+    with open_file(gdi) as opened:
+        source = load_gdi(opened)
+
+        assert source.raw.read() == gdi.read_bytes()
+        assert list(source.files) == ['track01.raw', 'track02.bin']
+        assert source.separate_files
+        assert [track.number for track in source.tracks] == [1, 2]
+        assert source.lbas == (0, 45000)
+        assert source.libretro_source == str(tmp_path / 'track02.bin')
+
+    gdi.write_text('1\n1 0 0 2352 track01.raw 0\n')
+
+    with open_file(gdi) as opened:
+        assert load_gdi(opened).libretro_source == str(tmp_path / 'track01.raw')
+
+    gdi.write_bytes(b'1\n1 0 0 2352 track01.raw 0\n'.ljust(MAX_CUE_SIZE + 1, b'\n'))
+
+    with open_file(gdi) as opened, pytest.raises(ValueError, match='too large to be a GDI sheet'):
+        load_gdi(opened)
+
+
+def test_load_chd_rejects_other_files(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    dvd = tmp_path / 'dvd.chd'
+    shutil.copyfile(get_test_data('chd-dvd-zlib.chd'), dvd)
+    other = tmp_path / 'other.chd'
+    other.write_bytes(b'not a CHD file')
+
+    with open_file(dvd) as opened, pytest.raises(ValueError, match='does not contain a CD'):
+        load_chd(opened)
+
+    with open_file(other) as opened, pytest.raises(ValueError, match='not a CHD file'):
+        load_chd(opened)
+
+
+def test_load_iso(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    data = bytes(range(256)) * 16
+    path.write_bytes(data)
+
+    with open_file(path) as opened:
+        source = load_iso(opened, track_type=CUETrackType.MODE1_2048)
+
+        assert source.raw.read() == data
+        assert list(source.files) == ['disc.iso']
+        assert not source.separate_files
+        assert source.libretro_source == str(path)
+        assert source.lbas == (0,)
+        assert len(source.tracks) == 1
+
+        track = source.tracks[0]
+        assert track.number == 1
+        assert track.track_type is CUETrackType.MODE1_2048
+        assert track.file_name == 'disc.iso'
+        assert track.read() == data
+
+
+@pytest.mark.parametrize('size', (0, 0x7ff, 0x801, 2352))
+def test_load_iso_partial_sectors(size: int, tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(bytes(size))
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='whole number of 2048-byte sectors'):
+        load_iso(opened, track_type=CUETrackType.MODE2_2048)
+
+
+@pytest.mark.parametrize('track_type', (CUETrackType.MODE1_2352, CUETrackType.MODE2_2336, CUETrackType.AUDIO))
+def test_load_iso_rejects_raw_track_types(track_type: CUETrackType, tmp_path: Path) -> None:
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(bytes(0x800))
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='cannot be stored in ISO images'):
+        load_iso(opened, track_type=track_type)
+
+
+def test_load_ccd(tmp_path: Path) -> None:
+    '''The IMG file next to the CCD file holds the tracks, and is the only file of the source.'''
+    data = b'\x01' * _SECTOR * 2
+    ccd = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=data, lba=0),), sub=bytes(96 * 2))
+
+    with open_file(ccd) as opened:
+        source = load_ccd(opened)
+        assert source.raw.read() == ccd.read_bytes()
+        assert list(source.files) == ['disc.img']
+        assert source.separate_files is True
+        assert source.lbas == (0,)
+        assert source.dvd is False
+        assert source.libretro_source == str(ccd)
+        source.tracks[0].seek(0)
+        assert source.tracks[0].read() == data
+
+
+def test_load_ccd_latin1(tmp_path: Path) -> None:
+    ccd = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='AUDIO', data=bytes(_SECTOR), lba=0),))
+    ccd.write_bytes(ccd.read_bytes() + b'; caf\xe9\r\n')
+
+    with open_file(ccd) as opened:
+        assert load_ccd(opened).tracks[0].track_type is CUETrackType.AUDIO
+
+
+def test_load_ccd_invalid(tmp_path: Path) -> None:
+    ccd = tmp_path / 'disc.ccd'
+    ccd.write_bytes(b'[CloneCD]\n')
+
+    with open_file(ccd) as opened, pytest.raises(KeyError):
+        load_ccd(opened)
+
+    (tmp_path / 'disc.img').write_bytes(b'')
+    with open_file(ccd) as opened, pytest.raises(ValueError, match='no tracks'):
+        load_ccd(opened)
+
+    ccd.write_bytes(bytes(MAX_CUE_SIZE + 1))
+    with open_file(ccd) as opened, pytest.raises(ValueError, match='too large'):
+        load_ccd(opened)
+
+
+def test_load_mds(tmp_path: Path) -> None:
+    data = b'\x01' * _SECTOR * 2
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=data, lba=0),))
+
+    with open_file(mds) as opened:
+        source = load_mds(opened)
+        assert source.raw.read() == mds.read_bytes()
+        assert list(source.files) == ['disc.mdf']
+        assert source.separate_files is True
+        assert source.dvd is False
+        assert source.libretro_source == str(mds)
+
+        with pytest.raises(ValueError, match='does not hold a DVD'):
+            load_mds(opened, dvd=True)
+
+        assert load_mds(opened, dvd=None).dvd is False
+
+
+def test_load_mds_dvd(tmp_path: Path) -> None:
+    mds = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=bytes(4096), lba=0, sector_size=2048),), dvd=True)
+
+    with open_file(mds) as opened:
+        assert load_mds(opened, dvd=True).dvd is True
+        assert load_mds(opened, dvd=None).dvd is True
+
+        with pytest.raises(ValueError, match='does not hold a CD'):
+            load_mds(opened)
+
+
+def test_load_mds_invalid(tmp_path: Path) -> None:
+    path = tmp_path / 'disc.mds'
+    path.write_bytes(b'not an MDS file')
+
+    with open_file(path) as opened, pytest.raises(ValueError, match='not an MDS file'):
+        load_mds(opened)

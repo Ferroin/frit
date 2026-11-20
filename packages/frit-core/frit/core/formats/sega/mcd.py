@@ -29,9 +29,8 @@ lazy from pathlib import Path
 from .md import MDRegion
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.cue import CUETrackType
 from ...rom.hash import DeferredHash, RANotSupported
-from ...rom.optical import (
+from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
@@ -47,7 +46,8 @@ from ...rom.optical import (
     load_iso,
     load_mds,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrackType
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.cue import CUETrack
+    from ...rom.optical.cue import CUETrack
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SEGA_MEGA_CD
@@ -257,7 +257,7 @@ def libretro_serial(data: bytes, name: str) -> str | None:
     '''Detect the serial number RetroArch's database scanner finds for a Mega CD disc, including any disc suffix.
 
        `data` is the start of track 1 as stored in the disc image, and `name` is the name of the file it was read
-       from, which selects the disc suffix as described for frit.core.rom.optical.libretro_disc_suffix(). This
+       from, which selects the disc suffix as described for frit.core.rom.optical.base.libretro_disc_suffix(). This
        replicates detect_scd_game() in RetroArch, which is only used when detect_system() finds `SEGADISCSYSTEM`
        16 bytes into the track. That is where it is located in tracks with full 2352-byte sectors, so None is
        returned for tracks with 2048-byte sectors, which RetroArch identifies by CRC32 instead. Discs that
@@ -331,7 +331,7 @@ class LibRetroMegaCDSerial(
     '''Deferred hash for the libretro playlist ID of a Mega CD disc.
 
        This is `<serial>|serial` when libretro_serial() detects a serial number. Otherwise, it is the CRC32 of the
-       primary data track as described for frit.core.rom.optical.LibRetroSerial. Unlike that class, the disc
+       primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
        suffix is not appended to every serial number, as RetroArch omits it for some Mega CD product codes.'''
     __slots__ = (
         '__value',
@@ -540,7 +540,7 @@ class MegaCDCUE(
 ):
     '''Mega CD disc images in BIN/CUE format.
 
-       CUE sheets are loaded as described for frit.core.rom.optical.load_cue(). `file01` and onwards are the files
+       CUE sheets are loaded as described for frit.core.rom.optical.base.load_cue(). `file01` and onwards are the files
        named by the CUE sheet, in the order they appear.'''
     __slots__ = ()
 
@@ -572,7 +572,7 @@ class MegaCDCCD(
 ):
     '''Mega CD disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -603,7 +603,7 @@ class MegaCDMDS(
 ):
     '''Mega CD disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod
@@ -631,7 +631,7 @@ class MegaCDCHD(
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
 ):
-    '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.load_chd().'''
+    '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
 
     @classmethod
@@ -662,7 +662,7 @@ class MegaCDISO(
 ):
     '''Mega CD disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
-       Images are loaded as described for frit.core.rom.optical.load_iso(), with track 1 treated as a Mode 1 data track.
+       Images are loaded as described for frit.core.rom.optical.base.load_iso(), with track 1 treated as a Mode 1 data track.
        Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only by
        serial number, so the libretro ID is `Not Supported` when it detects none.'''
     __slots__ = ()

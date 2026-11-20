@@ -22,11 +22,11 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
-from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical.convert import optical_converter
 lazy from ...file import open_file
-lazy from ...rom.gcwii import CISOFile, GCZFile, standard_disc_size
-lazy from ...rom.rvz import RVZDiscType, open_image
+lazy from ...rom.optical.gcwii import CISOFile, GCZFile, standard_disc_size
+lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -233,7 +233,7 @@ def libretro_serial(game_code: str, source: str) -> str | None:
     '''The serial number RetroArch's detect_gc_game() (tasks/task_database_cue.c) derives for a GameCube disc.
 
        This is `DL-DOL-`, the game code, the multi-disc suffix described for
-       frit.core.rom.optical.libretro_disc_suffix() derived from `source`, a hyphen, and a region derived from the
+       frit.core.rom.optical.base.libretro_disc_suffix() derived from `source`, a hyphen, and a region derived from the
        fourth character of the game code as in `_LIBRETRO_REGIONS`. None is returned when RetroArch detects no
        serial number: when the game code starts with a NUL byte or space, or its fourth character is not one of
        those regions. A game code with a NUL byte elsewhere also gives None, as RetroArch then reads an

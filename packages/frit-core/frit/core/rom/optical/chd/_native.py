@@ -1,0 +1,121 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Optional decompression of CHD hunks with libchdr, and native helpers for reading CHDs.
+
+   When the optional frit.native.chd package is installed, CHDFile uses it
+   to decompress hunks, which is much faster than the pure Python codecs,
+   and can decompress several hunks on separate threads at once. It is
+   strictly an accelerator: headers and metadata are always parsed in
+   Python, every hunk it returns is still verified against the checksum in
+   the hunk map, and anything it cannot open or decode is handled by the
+   pure Python codecs instead, which also produce the errors for corrupt
+   data. The package also decodes the compressed hunk maps of version 5
+   CHDs and extracts sector data from CD frames, with the same results and
+   errors as the Python code used without it. Results therefore do not
+   depend on whether the package is installed.
+'''
+
+import logging
+
+from dataclasses import dataclass
+from functools import cache
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from typing import Final, Self
+
+    from frit.native.chd import ChdError, ChdReader
+
+    from ....types.file import ROBinary
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+#: A hunk map as decoded by frit.native.chd: the compression type, length, offset, and CRC-16 of each hunk.
+type NativeMap = tuple[memoryview[int], memoryview[int], memoryview[int], memoryview[int]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Native:
+    '''The parts of frit.native.chd that are used.'''
+    reader: type[ChdReader]
+    error: type[ChdError]
+    decode_map_v5: Callable[[bytes, int, int, int, int], NativeMap | None]
+    extract_frames: Callable[[bytes, int, int, int], bytes]
+
+
+@cache
+def _load() -> _Native | None:
+    '''Return the parts of frit.native.chd that are used, or None if it is not installed.'''
+    try:
+        from frit.native.chd import ChdError, ChdReader, decode_map_v5, extract_frames
+    except ImportError as exc:
+        _LOGGER.debug('libchdr backend unavailable: %s', exc)
+        return None
+    return _Native(reader=ChdReader, error=ChdError, decode_map_v5=decode_map_v5, extract_frames=extract_frames)
+
+
+def decode_map_v5(data: bytes, *, hunk_count: int, hunk_bytes: int, unit_bytes: int, codec_count: int) -> NativeMap | None:
+    '''Decode a compressed version 5 hunk map natively, as described for frit.native.chd.decode_map_v5().
+
+       None is returned if frit.native.chd is not installed, or if it
+       leaves the map to the Python code. ValueError is raised for invalid
+       or corrupt maps.'''
+    loaded = _load()
+    return None if loaded is None else loaded.decode_map_v5(data, hunk_count, hunk_bytes, unit_bytes, codec_count)
+
+
+def extract_frames(data: bytes, *, frame_size: int, offset: int, size: int) -> bytes:
+    '''Return the `size` bytes at `offset` within each frame of `frame_size` bytes in `data`, joined together.'''
+    loaded = _load()
+    if loaded is not None:
+        return loaded.extract_frames(data, frame_size, offset, size)
+    view = memoryview(data)
+    return b''.join(view[start + offset:start + offset + size] for start in range(0, len(data), frame_size))
+
+
+class NativeHunks:
+    '''Hunks of a CHD file as decompressed by libchdr.'''
+    __slots__ = ('_reader', '_error')
+
+    def __init__(self: Self, reader: ChdReader, error: type[ChdError]) -> None:
+        self._reader = reader
+        self._error = error
+
+    @classmethod
+    def open(cls: type[Self], file: ROBinary, *, hunk_bytes: int, hunk_count: int, parent: NativeHunks | None, has_parent: bool) -> Self | None:
+        '''Open a CHD file with libchdr, returning None if that is not possible.
+
+           `hunk_bytes` and `hunk_count` are the values from the parsed
+           header, which libchdr has to agree with. `parent` is the result
+           of this method for the parent CHD, which libchdr requires in
+           order to open a CHD that has one.'''
+        loaded = _load()
+        if loaded is None or (has_parent and parent is None):
+            return None
+        reader_type, error = loaded.reader, loaded.error
+        try:
+            reader = reader_type(file, parent=parent._reader if has_parent and parent is not None else None)
+        except error as exc:
+            _LOGGER.debug('libchdr cannot open CHD: %s', exc)
+            return None
+        if reader.hunk_bytes != hunk_bytes or reader.hunk_count != hunk_count:
+            reader.close()
+            return None
+        return cls(reader, error)
+
+    def read(self: Self, index: int) -> bytes | None:
+        '''Return the contents of a hunk, or None if libchdr cannot decode it.'''
+        try:
+            return self._reader.read_hunk(index)
+        except self._error:
+            return None
+
+    def read_many(self: Self, indices: Sequence[int], checksums: Sequence[int | None], threads: int) -> list[bytes | None]:
+        '''Return the contents of several hunks, decoded on up to `threads` threads at once.
+
+           `checksums` holds the expected CRC-16 of each hunk, or None for
+           hunks that have none. The result holds None for hunks that
+           libchdr cannot decode or that do not match their checksum.'''
+        return self._reader.read_hunks(indices, checksums=checksums, threads=threads)

@@ -10,7 +10,7 @@ import pytest
 from frit.core.formats.media import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 lazy from ._builder import SECTOR_SIZE, build_cd_chd, build_dvd_chd, write_cue

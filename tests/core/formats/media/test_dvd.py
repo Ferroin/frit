@@ -13,7 +13,7 @@ import pytest
 from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS
 lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.optical import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, write_mds
 

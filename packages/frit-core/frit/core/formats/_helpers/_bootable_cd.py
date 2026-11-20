@@ -8,9 +8,9 @@ lazy from pathlib import Path
 
 from ...rom.base import ROMFile
 from ...rom.hash import DeferredHash
-from ...rom.optical import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
+from ...rom.optical.base import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
 lazy from ...file import open_file
-lazy from ...rom.cue import CUETrackType
+lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.cue import CUETrack
-    from ...rom.optical import DiscSource
+    from ...rom.optical.base import DiscSource
+    from ...rom.optical.cue import CUETrack
     from ...types.info import InfoDict
 
 

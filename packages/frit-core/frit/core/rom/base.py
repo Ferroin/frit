@@ -38,7 +38,7 @@ class ROMMedia(StrEnum):
        The values are terse user-friendly descriptions of the media types.
 
        Optical and magnetic media are covered by separate enumerations
-       in frit.core.rom.optical and frit.core.rom.magnetic respectively.
+       in frit.core.rom.optical.base and frit.core.rom.magnetic respectively.
 
        `UNKNOWN` specifically indicates that the media type cannot be determined.'''
     UNKNOWN = 'Unknown'

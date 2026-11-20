@@ -9,19 +9,19 @@ lazy import hashlib
 from .._helpers._bootable_cd import BootableCD, BootableCDHash
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
-from ...rom.cue import CUETrackType
 from ...rom.hash import RANotSupported
-from ...rom.optical import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
-from ...rom.optical_convert import optical_converter
-lazy from ...rom.optical import CDUserData, load_ccd, load_chd, load_cue, load_mds
+from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
+from ...rom.optical.convert import optical_converter
+from ...rom.optical.cue import CUETrackType
+lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final, Self
 
     from ...file import FileObjectInfo
-    from ...rom.cue import CUETrack
-    from ...rom.optical import DiscSource
+    from ...rom.optical.base import DiscSource
+    from ...rom.optical.cue import CUETrack
 
 
 PLATFORM: Final = Platform.NEC_PC_FX
@@ -98,7 +98,7 @@ class PCFXCCD(
 ):
     '''NEC PC-FX disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -120,7 +120,7 @@ class PCFXMDS(
 ):
     '''NEC PC-FX disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod

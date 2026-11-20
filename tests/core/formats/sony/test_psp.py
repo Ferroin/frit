@@ -22,9 +22,9 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
-lazy from frit.core.rom.chd._native import NativeHunks
 lazy from frit.core.rom.fs.iso9660 import ISO9660File
-lazy from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 from .psp_builder import EXECUTABLE, SFO_ENTRIES, chd, image, sfo

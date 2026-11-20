@@ -117,12 +117,19 @@ component/rom/fs:
               - packages/frit-core/frit/core/rom/fs/**
               - tests/core/rom/fs/**
 
+component/rom/optical:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/optical/**
+              - tests/core/rom/optical/**
+
 component/rom/chd:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - packages/frit-core/frit/core/rom/chd/**
-              - tests/core/rom/chd/**
+              - packages/frit-core/frit/core/rom/optical/chd/**
+              - tests/core/rom/optical/chd/**
 
 component/types:
   - any:

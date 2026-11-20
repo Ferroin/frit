@@ -22,7 +22,7 @@ from ._pbp import LibRetroPBP, RAPSPPBPHash
 from .._platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.hash import DeferredHash
-from ...rom.optical import (
+from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
     ConcatenatedROMPart,
@@ -34,15 +34,15 @@ from ...rom.optical import (
     load_chd,
     load_iso,
 )
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.convert import optical_converter
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, raw_part, read_at, sections
 lazy from ...file import open_file
-lazy from ...rom.chd.content import open_chd
-lazy from ...rom.chd.dvd import CHDDVD
-lazy from ...rom.cue import CUETrack, CUETrackType
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.dvd import CHDDVD
+lazy from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 

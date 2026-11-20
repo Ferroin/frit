@@ -100,6 +100,9 @@
 - name: component/rom/fs
   description: Issues and PRs involving ROM filesystem parsing.
   color: *component
+- name: component/rom/optical
+  description: Issues and PRs involving optical-media ROM handling and disc image helpers.
+  color: *component
 - name: component/rom/chd
   description: Issues and PRs involving CHD support.
   color: *component

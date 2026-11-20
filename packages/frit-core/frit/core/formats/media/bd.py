@@ -9,18 +9,18 @@ from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, open
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
-from ...rom.optical_convert import optical_converter
-lazy from ...rom.cue import CUETrackType
+from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical.convert import optical_converter
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical.cue import CUETrackType
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
     from ...file import FileObjectInfo
     from ...rom.base import ROMPart
-    from ...rom.optical import DiscSource
+    from ...rom.optical.base import DiscSource
     from ...types.info import InfoDict
 
 PLATFORM: Final = Platform.BD_VIDEO

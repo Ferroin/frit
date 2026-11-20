@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import struct
 
-lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, cht2, deflate
+lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

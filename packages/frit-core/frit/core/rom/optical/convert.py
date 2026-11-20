@@ -1,0 +1,219 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Conversion of decoded optical media to CUE/BIN, GDI and single-track disc images.'''
+
+from contextlib import ExitStack, contextmanager
+from typing import TYPE_CHECKING
+lazy from functools import partial
+
+from ..convert import ROMConverter
+lazy from .base import OpticalMedia, OpticalROM
+lazy from .chd._ecc import SYNC, regenerate_many
+lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
+lazy from ..base import ROMFile
+lazy from ..fs.iso9660 import ISO9660Image
+lazy from ..fs.udf import UDFImage
+lazy from ...types.format import InvalidFormat
+lazy from ...util import copy_file_data
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+    from typing import BinaryIO, Final
+
+    from ..base import ROM
+    from ...types.file import ROBinary
+
+
+@contextmanager
+def _output(path: Path) -> Iterator[BinaryIO]:
+    stream = path.open('xb')
+    try:
+        with stream:
+            yield stream
+    except BaseException:
+        path.unlink()
+        raise
+
+
+def _msf(frames: int) -> str:
+    if not 0 <= frames < 450000:
+        raise InvalidFormat('Sector address exceeds the range of a CD timestamp')
+    return f'{frames // 4500:02}:{frames // 75 % 60:02}:{frames % 75:02}'
+
+
+def _edc_entry(value: int) -> int:
+    for _ in range(8):
+        value = (value >> 1) ^ (0xd8018001 if value & 1 else 0)
+    return value
+
+
+_EDC: Final = tuple(map(_edc_entry, range(256)))
+
+
+def _raw_mode1(data: bytes, first: int) -> bytes:
+    '''Encode cooked Mode 1 sectors with the address, EDC and parity specified by ECMA-130.'''
+    sectors = []
+    for index in range(0, len(data), 2048):
+        sector = bytearray(2352)
+        sector[:12] = SYNC
+        sector[12:15] = bytes.fromhex(_msf(first + index // 2048 + 150).replace(':', ''))
+        sector[15] = 1
+        sector[16:2064] = data[index:index + 2048]
+        edc = 0
+        for value in sector[:2064]:
+            edc = (edc >> 8) ^ _EDC[(edc ^ value) & 255]
+        sector[2064:2068] = edc.to_bytes(4, 'little')
+        sectors.append(sector)
+    regenerate_many(sectors)
+    return b''.join(sectors)
+
+
+def _write_iso(track: CUETrack, output: BinaryIO, *, raw: bool) -> None:
+    size = track.sector_size
+    kind = track.track_type
+    if kind in (CUETrackType.AUDIO, CUETrackType.CDG, CUETrackType.MODE2_2324) or track.size % size:
+        raise InvalidFormat(f'Cannot store {kind} track in an ISO image')
+    if raw and size == 2352:
+        position = track.tell()
+        try:
+            track.seek(0)
+            header = track.read(16)
+        finally:
+            track.seek(position)
+        if header[:12] != SYNC or header[15] != 1:
+            raise InvalidFormat('3DO raw ISO requires a Mode 1 sector header')
+    if (raw and size == 2352) or (not raw and size == 2048):
+        copy_file_data(track, output)
+        return
+    position = track.tell()
+    try:
+        track.seek(0)
+        for start in range(0, track.size, 128 * size):
+            data = track.read(min(128 * size, track.size - start))
+            if raw:
+                output.write(_raw_mode1(data, start // size))
+            else:
+                offset = 16 if size == 2352 else 0
+                if kind is not CUETrackType.MODE1_2352:
+                    if any(value & 0x20 for value in data[offset + 2::size]) or any(
+                        data[i + offset:i + offset + 4] != data[i + offset + 4:i + offset + 8] for i in range(0, len(data), size)
+                    ):
+                        raise InvalidFormat('ISO requires Mode 2 Form 1 sectors with matching XA subheaders')
+                    offset += 8
+                output.write(b''.join(data[i + offset:i + offset + 2048] for i in range(0, len(data), size)))
+    finally:
+        track.seek(position)
+
+
+def _convert(rom: ROM, target: Path, *, destination: str) -> None:
+    assert isinstance(rom, OpticalROM)
+    if 'disc02' in rom:
+        raise InvalidFormat('The output format holds only one disc')
+    source = rom._conversion_source
+    tracks: tuple[CUETrack, ...]
+    lbas: tuple[int, ...]
+    if source is None:
+        data = rom['data']
+        if destination == 'disc':
+            with _output(target) as output:
+                copy_file_data(data, output)
+                if rom.META.id == 'nintendo-wii-nfs':
+                    # NFS stores the partitions decrypted. Indicate this in the ISO disc header.
+                    output.seek(0x61)
+                    output.write(b'\x01')
+            return
+        tracks = (CUETrack(data, start=0, size=data.size, number=1, track_type=CUETrackType.MODE1_2048),)
+        lbas = (0,)
+    else:
+        tracks, lbas = source.tracks, source.lbas
+    if destination == 'gdi':
+        _write_gdi(tracks, lbas, target)
+        return
+    if destination != 'cue':
+        if len(tracks) != 1 or tracks[0].stored_pregap or lbas[0] != 0:
+            raise InvalidFormat('ISO output requires one data track starting at LBA 0 without a stored pregap')
+        with _output(target) as output:
+            _write_iso(tracks[0], output, raw=destination == 'raw')
+            if destination in ('iso9660', 'udf'):
+                output.flush()
+                try:
+                    with target.open('rb') as check:
+                        (ISO9660Image if destination == 'iso9660' else UDFImage)(check)
+                except (NotImplementedError, ValueError) as exc:
+                    raise InvalidFormat(f'Disc does not contain a {destination} filesystem') from exc
+        return
+
+    _write_cue(tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM)
+
+
+def _track_stream(track: CUETrack) -> ROBinary:
+    if track.stored_pregap:
+        count = track.stored_pregap * track.sector_size
+        return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
+    return track
+
+
+def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path) -> None:
+    lines = [str(len(tracks))]
+    end = 0
+    with ExitStack() as cleanup:
+        with _output(target) as sheet:
+            for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
+                if track.number != number or number > 99 or lba < end or not track.size or track.size % track.sector_size:
+                    raise InvalidFormat('Track layout cannot be represented in a GDI sheet')
+                if track.track_type not in (CUETrackType.MODE1_2048, CUETrackType.MODE1_2352, CUETrackType.AUDIO):
+                    raise InvalidFormat(f'Cannot store {track.track_type} track in a GDI image')
+                audio = track.track_type is CUETrackType.AUDIO
+                suffix = 'raw' if audio else 'bin'
+                binary = target.with_name(f'{target.stem} (Track {number:02}).{suffix}')
+                if '"' in binary.name or binary.name.splitlines() != [binary.name]:
+                    raise InvalidFormat('Output filename cannot be quoted in a GDI sheet')
+                offset = track.stored_pregap * track.sector_size
+                lines.append(f'{number} {lba} {0 if audio else 4} {track.sector_size} "{binary.name}" {offset}')
+                with _output(binary) as output:
+                    copy_file_data(_track_stream(track), output)
+                cleanup.callback(binary.unlink)
+                end = lba + track.size // track.sector_size
+            sheet.write(('\n'.join(lines) + '\n').encode())
+        cleanup.pop_all()
+
+
+def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool) -> None:
+    lines: list[str] = []
+    end = 0
+    with ExitStack() as cleanup:
+        with _output(target) as sheet:
+            for track, lba in zip(tracks, lbas, strict=True):
+                suffix = '' if len(tracks) == 1 else f' (Track {track.number:02})'
+                binary = target.with_name(f'{target.stem}{suffix}.bin')
+                if '"' in binary.name or binary.name.splitlines() != [binary.name]:
+                    raise InvalidFormat('Output filename cannot be quoted in a CUE sheet')
+                stored = track.stored_pregap
+                gap = lba - end - stored
+                if gd_rom and lba >= HIGH_DENSITY_LBA and (not lines or end <= HIGH_DENSITY_LBA):
+                    lines.append('REM HIGH-DENSITY AREA')
+                    gap = lba - HIGH_DENSITY_LBA - stored
+                if gap < 0 or track.size % track.sector_size:
+                    raise InvalidFormat('Track layout cannot be represented in a CUE sheet')
+                lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {track.track_type}'))
+                if gap:
+                    lines.append(f'    PREGAP {_msf(gap)}')
+                if stored:
+                    lines.append('    INDEX 00 00:00:00')
+                lines.append(f'    INDEX 01 {_msf(stored)}')
+                with _output(binary) as output:
+                    copy_file_data(_track_stream(track), output)
+                cleanup.callback(binary.unlink)
+                if track.postgap:
+                    lines.append(f'    POSTGAP {_msf(track.postgap)}')
+                end = lba + track.size // track.sector_size + track.postgap
+            sheet.write(('\n'.join(lines) + '\n').encode())
+        cleanup.pop_all()
+
+
+def optical_converter(destination: str, platform_id: str, *sources: str) -> ROMConverter:
+    '''Register other disc encodings belonging to the same platform as input formats.'''
+    convert = partial(_convert, destination=destination)
+    return ROMConverter({f'{platform_id}-{source}': convert for source in sources})

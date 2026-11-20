@@ -6,15 +6,24 @@
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from ...rom.cue import CUETrack, CUETrackType
-from ...rom.optical import CHD_MAGIC, OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
+from ...rom.optical.base import (
+    CHD_MAGIC,
+    OPTICAL_MEDIA_TYPES,
+    CDUserData,
+    ConcatenatedROMPart,
+    DiscSource,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+)
+from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.exceptions import FRITException
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
-lazy from ...rom.chd.content import open_chd
-lazy from ...rom.chd.dvd import CHDDVD
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:

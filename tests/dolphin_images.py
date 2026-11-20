@@ -18,7 +18,7 @@ lazy import zlib
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from frit.core.rom.rvz import RVZCompression, RVZDiscType
+from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 
 if TYPE_CHECKING:
     from typing import Final

@@ -33,9 +33,9 @@ lazy from frit.core.formats.nintendo.wii import (
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-lazy from frit.core.rom.gcwii import WII_SL_DISC_SIZE
-lazy from frit.core.rom.optical import OpticalMedia
-lazy from frit.core.rom.rvz import (
+lazy from frit.core.rom.optical.base import OpticalMedia
+lazy from frit.core.rom.optical.gcwii import WII_SL_DISC_SIZE
+lazy from frit.core.rom.optical.rvz import (
     RVZ_MAGIC,
     RVZ_MIN_CHUNK_SIZE,
     RVZ_VERSION,

@@ -21,15 +21,15 @@ from frit.core.formats.fallback import GenericCCD, GenericCHD, GenericCUE, Gener
 from frit.core.rom.base import ROMFSDir, ROMMedia, ROMViewRole
 from frit.core.rom.fs.iso9660 import ISO9660Image
 from frit.core.rom.fs.udf import UDFImage
-from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.fallback.disc import _GenericDescriptorImage, _image_filesystem, image_media
 lazy from frit.core.formats.sega import DreamcastCHD
 lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
-lazy from frit.core.rom.cue import CUETrack
+lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.chd.builder import LegacyHunk, build_legacy
+lazy from tests.core.rom.optical.chd.builder import LegacyHunk, build_legacy
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
 
 if TYPE_CHECKING:

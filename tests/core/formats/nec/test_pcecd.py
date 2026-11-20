@@ -33,8 +33,8 @@ lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
-lazy from frit.core.rom.cue import CUESheet, CUETrack
-lazy from frit.core.rom.optical import CDUserData
+lazy from frit.core.rom.optical.base import CDUserData
+lazy from frit.core.rom.optical.cue import CUESheet, CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 

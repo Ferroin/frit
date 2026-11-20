@@ -9,12 +9,22 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMPart
 from ...rom.hash import RANotSupported
-from ...rom.optical import DiscSource, LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, OpticalROM, _OpticalROMMeta, load_ccd, load_cue, load_mds
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.base import (
+    DiscSource,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    OpticalROM,
+    _OpticalROMMeta,
+    load_ccd,
+    load_cue,
+    load_mds,
+)
+from ...rom.optical.convert import optical_converter
 lazy from ...file import FileObjectInfo, open_file
-lazy from ...rom.chd.cd import CHDCD
-lazy from ...rom.chd.content import open_chd
-lazy from ...rom.cue import CUETrackType
+lazy from ...rom.optical.chd.cd import CHDCD
+lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -218,7 +228,7 @@ class AtariJaguarCDCCD(
 ):
     '''Atari Jaguar CD disc images in CloneCD (CCD/IMG) format.
 
-       Images are loaded as described for frit.core.rom.optical.load_ccd(). `file01` is the IMG file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_ccd(). `file01` is the IMG file.'''
     __slots__ = ()
 
     @classmethod
@@ -245,7 +255,7 @@ class AtariJaguarCDMDS(
 ):
     '''Atari Jaguar CD disc images in Alcohol 120% MDS/MDF format.
 
-       Images are loaded as described for frit.core.rom.optical.load_mds(). `file01` is the MDF file.'''
+       Images are loaded as described for frit.core.rom.optical.base.load_mds(). `file01` is the MDF file.'''
     __slots__ = ()
 
     @classmethod

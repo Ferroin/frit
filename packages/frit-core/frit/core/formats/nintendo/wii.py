@@ -22,11 +22,12 @@ from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSIm
 from ...rom.flat import FlatROM
 from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
-from ...rom.optical import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
-from ...rom.optical_convert import optical_converter
+from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical.convert import optical_converter
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from ...file import open_file
-lazy from ...rom.gcwii import (
+lazy from ...rom.optical.base import SiblingFiles
+lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,
     NFS_KEY_PATH,
     CISOFile,
@@ -37,8 +38,7 @@ lazy from ...rom.gcwii import (
     decrypt_wii_sectors,
     standard_disc_size,
 )
-lazy from ...rom.optical import SiblingFiles
-lazy from ...rom.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZFile, open_image
+lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZFile, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 

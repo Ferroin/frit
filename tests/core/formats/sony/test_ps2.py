@@ -22,11 +22,11 @@ lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStat
 lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2MDS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
-lazy from frit.core.rom.chd._native import NativeHunks
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
-lazy from frit.core.rom.optical import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
 
 if TYPE_CHECKING:
