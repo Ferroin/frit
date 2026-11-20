@@ -30,11 +30,11 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 - Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for
   this purpose in `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the
   repository if not.
-- `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be used for temporary storage in a file-like object, and
-  `frit.core.util.copy_file_data()` SHOULD be used to copy data between file-like objects.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a
   dedicated file for shared helper code.
 - All new tests MUST be profiled in isolation over three runs (for example with
   `uv run pytest -o addopts='--import-mode=importlib' <test>`), and any test whose average runtime exceeds 20 seconds
   MUST be marked with `@pytest.mark.timeout(<seconds>)` for an extended timeout equal to 50% longer than its average
   runtime.
+- Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be
+  approved by the user.

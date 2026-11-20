@@ -272,8 +272,7 @@ package.
   - for callback parameter types in arity-checking type guards, when inspection establishes parameter count but not
     parameter domains; callback return types SHOULD remain generic or concrete.
 - Imports from a module MUST be under an `if TYPE_CHECKING:` guard when all of them are used only for type checking, and
-  MUST all remain outside it in that file if any is used at runtime. The import of `TYPE_CHECKING` itself counts as a
-  runtime import.
+  MUST all remain outside it in that file if any is used at runtime. The `typing` module MUST be treated as a runtime import.
 - Runtime imports at module scope MUST use explicit Python 3.15 lazy imports (`lazy import` or `lazy from ... import`),
   except imports used immediately during module initialization. Imports used by module-level expressions, decorators,
   base classes, or runtime guards MUST remain eager. Future imports and imports inside functions, class bodies, or
@@ -290,6 +289,8 @@ package.
   affected scope, justification, and measured coverage MUST be documented in the commit description.
 - Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a
   case-by-case basis.
+- `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be used for temporary storage in a file-like object, and
+  `frit.core.util.copy_file_data()` SHOULD be used to copy data between file-like objects.
 
 ### JSON
 
@@ -299,13 +300,6 @@ package.
   or positional/chunked test vectors in `tests/core/file/patch/`).
 - Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or
   `name` in `*_vectors.json`) unless array order is semantically significant.
-
-## Tests
-
-- Marking tests as skipped or as expected failures when not explicitly required by the other requirements MUST be
-  approved by the user.
-
-Further rules for the test suite are in `tests/AGENTS.md`.
 
 ## Handling dependencies and version compatibility
 
