@@ -474,41 +474,45 @@ cdef class ArchiveReader:
         self._chunk = None
         self._current = None
 
-    cdef int _open(self) except -1:
-        '''(Re)start reading the archive from the beginning of the source.'''
+    cdef int _open_locked(self) except -1:
+        '''(Re)start reading the archive from the beginning of the source. Caller MUST hold _busy.'''
         cdef archive *handle
         cdef int result
 
+        self._free()
+        self._next_index = 0
+        self._touched = False
+        self._eof = False
+        self._source.seek(0)
+        handle = archive_read_new()
+        if handle is NULL:
+            raise MemoryError
+        self._handle = handle
+        for name in self._filters:
+            if _filter(name)(handle) < ARCHIVE_WARN:
+                self._fail()
+        for name in self._formats:
+            if _format(name)(handle) < ARCHIVE_WARN:
+                self._fail()
+        archive_read_set_callback_data(handle, <void *>&self._callback)
+        archive_read_set_read_callback(handle, _read_callback)
+        archive_read_set_seek_callback(handle, _seek_callback)
+        _release(&self._callback)
+        result = archive_read_open1(handle)
+        _reacquire(&self._callback)
+        if result < ARCHIVE_WARN or self._pending is not None:
+            self._fail()
+        return 0
+
+    cdef int _open(self) except -1:
+        '''(Re)start reading the archive from the beginning of the source.'''
         # The reader is marked as in use before the handle is freed, as the source can run arbitrary code while
         # seeking, including code that tries to use the reader, and can release the GIL.
         self._acquire()
         try:
-            self._free()
-            self._next_index = 0
-            self._touched = False
-            self._eof = False
-            self._source.seek(0)
-            handle = archive_read_new()
-            if handle is NULL:
-                raise MemoryError
-            self._handle = handle
-            for name in self._filters:
-                if _filter(name)(handle) < ARCHIVE_WARN:
-                    self._fail()
-            for name in self._formats:
-                if _format(name)(handle) < ARCHIVE_WARN:
-                    self._fail()
-            archive_read_set_callback_data(handle, <void *>&self._callback)
-            archive_read_set_read_callback(handle, _read_callback)
-            archive_read_set_seek_callback(handle, _seek_callback)
-            _release(&self._callback)
-            result = archive_read_open1(handle)
-            _reacquire(&self._callback)
-            if result < ARCHIVE_WARN or self._pending is not None:
-                self._fail()
+            return self._open_locked()
         finally:
             self._busy = False
-        return 0
 
     @property
     def closed(self):
@@ -520,30 +524,34 @@ cdef class ArchiveReader:
         '''The entry whose data read() returns, or None before the first entry and after the last one.'''
         return self._current
 
-    def next_entry(self):
-        '''Advance to the next entry and return it, or return None at the end of the archive.'''
+    cdef Entry _next_entry_locked(self):
+        '''Advance to the next entry and return it, or return None at the end of the archive. Caller MUST hold _busy.'''
         cdef archive_entry *raw = NULL
         cdef int result
 
+        self._check_handle()
+        self._current = None
+        # libarchive treats reading past the end of the archive as a fatal programming error.
+        if self._eof:
+            return None
+        _release(&self._callback)
+        result = archive_read_next_header(self._handle, &raw)
+        _reacquire(&self._callback)
+        if result < ARCHIVE_WARN or self._pending is not None:
+            self._fail()
+        if result == ARCHIVE_EOF:
+            self._eof = True
+            return None
+        self._current = _entry(raw, self._next_index)
+        self._next_index += 1
+        self._touched = False
+        return self._current
+
+    def next_entry(self):
+        '''Advance to the next entry and return it, or return None at the end of the archive.'''
         self._acquire()
         try:
-            self._check_handle()
-            self._current = None
-            # libarchive treats reading past the end of the archive as a fatal programming error.
-            if self._eof:
-                return None
-            _release(&self._callback)
-            result = archive_read_next_header(self._handle, &raw)
-            _reacquire(&self._callback)
-            if result < ARCHIVE_WARN or self._pending is not None:
-                self._fail()
-            if result == ARCHIVE_EOF:
-                self._eof = True
-                return None
-            self._current = _entry(raw, self._next_index)
-            self._next_index += 1
-            self._touched = False
-            return self._current
+            return self._next_entry_locked()
         finally:
             self._busy = False
 
@@ -555,33 +563,39 @@ cdef class ArchiveReader:
            by searching forward from the current position and then from
            the start of the archive. KeyError is raised, and no entry is
            current, if there is no such entry.'''
-        cdef Entry entry = self._current
+        cdef Entry entry
         cdef Py_ssize_t start
 
         if isinstance(key, Entry):
             key = (<Entry>key).index
         elif not isinstance(key, (int, str)):
             raise TypeError(f'Archive entries are selected by index, name, or Entry, not {type(key).__name__}')
-        if entry is not None and not self._touched and _matches(entry, key):
-            return entry
-        by_index = isinstance(key, int)
-        if by_index and key < self._next_index:
-            self.rewind()
-        start = self._next_index
-        entry = self.next_entry()
-        while entry is not None:
-            if _matches(entry, key):
+
+        self._acquire()
+        try:
+            entry = self._current
+            if entry is not None and not self._touched and _matches(entry, key):
                 return entry
-            entry = self.next_entry()
-        if not by_index and start:
-            self.rewind()
-            entry = self.next_entry()
-            while entry is not None and entry.index < start:
+            by_index = isinstance(key, int)
+            if by_index and key < self._next_index:
+                self._open_locked()
+            start = self._next_index
+            entry = self._next_entry_locked()
+            while entry is not None:
                 if _matches(entry, key):
                     return entry
-                entry = self.next_entry()
-        self._current = None
-        raise KeyError(key)
+                entry = self._next_entry_locked()
+            if not by_index and start:
+                self._open_locked()
+                entry = self._next_entry_locked()
+                while entry is not None and entry.index < start:
+                    if _matches(entry, key):
+                        return entry
+                    entry = self._next_entry_locked()
+            self._current = None
+            raise KeyError(key)
+        finally:
+            self._busy = False
 
     cdef bytes _read(self, Py_ssize_t size):
         cdef bytes data = PyBytes_FromStringAndSize(NULL, size)

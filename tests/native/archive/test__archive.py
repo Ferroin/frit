@@ -351,7 +351,7 @@ def test_reentrant_use(archive: Path) -> None:
     source = Reentrant(archive.read_bytes())
 
     with ArchiveReader(source, formats=('zip',), block_size=0x400) as reader:
-        for attempt in (reader.next_entry, reader.read, reader.rewind, reader.close):
+        for attempt in (reader.next_entry, reader.read, reader.rewind, reader.close, lambda: reader.seek_entry('first.bin')):
             reader.rewind()
             reader.seek_entry('first.bin')
             source.attempt = attempt
@@ -363,6 +363,53 @@ def test_reentrant_use(archive: Path) -> None:
             source.attempt = None
 
         assert not reader.closed
+
+
+def test_seek_entry_holds_busy_across_steps(archive: Path) -> None:
+    '''Concurrent calls on an ArchiveReader during seek_entry MUST raise RuntimeError instead of interleaving.'''
+    from threading import Event, Thread
+
+    entered = Event()
+    release = Event()
+    armed = False
+
+    class PausingSource(FailingSource):
+        __slots__ = ()
+
+        def read(self: Self, size: int = -1, /) -> bytes:
+            nonlocal armed
+            if armed:
+                armed = False
+                entered.set()
+                release.wait(timeout=5)
+            return super().read(size)
+
+    source = PausingSource(archive.read_bytes())
+
+    with ArchiveReader(source, formats=('zip',), block_size=0x400) as reader:
+        armed = True
+        seek_errors: list[BaseException] = []
+
+        def seeker() -> None:
+            try:
+                reader.seek_entry('last.bin')
+            except BaseException as exc:  # pragma: no cover
+                seek_errors.append(exc)
+
+        thread = Thread(target=seeker)
+        thread.start()
+        assert entered.wait(timeout=5)
+
+        with pytest.raises(RuntimeError, match='already in use'):
+            reader.seek_entry('first.bin')
+        with pytest.raises(RuntimeError, match='already in use'):
+            reader.next_entry()
+
+        release.set()
+        thread.join(timeout=5)
+        assert seek_errors == []
+        assert reader.entry is not None
+        assert reader.entry.pathname == 'last.bin'
 
 
 def test_reentrant_rewind(archive: Path) -> None:
