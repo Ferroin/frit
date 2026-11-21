@@ -1306,7 +1306,8 @@ class PluginManager:
     @property
     def closed(self: Self) -> bool:
         '''Whether `shutdown()` has been called.'''
-        return self._closed
+        with self._lock:
+            return self._closed
 
     def _check_open(self: Self) -> None:
         '''Raise PluginException if the manager has been shut down.'''

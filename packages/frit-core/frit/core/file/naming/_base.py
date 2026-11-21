@@ -46,14 +46,17 @@ class NameInfoRegistry:
     @property
     def plugin_manager(self: Self) -> PluginManager | None:
         '''The manager used for lazy loading and automatic ownership cleanup.'''
-        return self._plugin_manager
+        with self.__lock:
+            return self._plugin_manager
 
     @plugin_manager.setter
     def plugin_manager(self: Self, manager: PluginManager | None) -> None:
-        if self._plugin_manager is not None:
-            self._plugin_manager.untrack_registry(self)
+        with self.__lock:
+            previous = self._plugin_manager
+            self._plugin_manager = manager
 
-        self._plugin_manager = manager
+        if previous is not None:
+            previous.untrack_registry(self)
 
         if manager is not None:
             manager.track_registry(self)
