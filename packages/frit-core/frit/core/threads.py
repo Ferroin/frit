@@ -32,7 +32,8 @@ def set_max_threads(count: int | None) -> None:
 
 def get_max_threads() -> int:
     '''Return the largest number of threads that may be used for parallel processing, which is at least 1.'''
-    return _MAX_THREADS if _MAX_THREADS is not None else os.process_cpu_count() or 1
+    limit = _MAX_THREADS
+    return limit if limit is not None else os.process_cpu_count() or 1
 
 
 __all__: Final = (

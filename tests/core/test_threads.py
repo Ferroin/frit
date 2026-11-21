@@ -33,3 +33,41 @@ def test_invalid(value: object) -> None:
     '''Limits other than None and positive integers MUST be rejected.'''
     with pytest.raises(ValueError):
         set_max_threads(cast('int', value))
+
+
+def test_concurrent_get_set() -> None:
+    '''get_max_threads() MUST always return a positive int while set_max_threads() toggles between int and None.'''
+    from threading import Barrier, Event, Thread
+
+    stop = Event()
+    barrier = Barrier(3)
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        barrier.wait()
+        try:
+            for _ in range(500):
+                set_max_threads(2)
+                set_max_threads(None)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            set_max_threads(None)
+            stop.set()
+
+    def reader() -> None:
+        barrier.wait()
+        try:
+            while not stop.is_set():
+                val = get_max_threads()
+                assert isinstance(val, int) and val >= 1
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=writer), Thread(target=reader), Thread(target=reader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
