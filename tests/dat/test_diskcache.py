@@ -14,13 +14,15 @@ lazy from zipfile import ZipFile
 import pytest
 
 lazy from frit.dat.collection import DatabaseCollection
-lazy from frit.dat.diskcache import INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
+lazy from frit.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
 lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache, chunk_name
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from frit.dat.base import FileDatabase
+
+    from .conftest import FakeMsvcrt
 
 
 def _write(path: Path, name: str, *entries: str) -> Path:
@@ -35,6 +37,10 @@ def _write(path: Path, name: str, *entries: str) -> Path:
 
 def _index(directory: Path) -> list[dict[str, object]]:
     return cast('list[dict[str, object]]', json.loads((directory / INDEX_FILE).read_text())['entries'])
+
+
+def _pending(directory: Path) -> list[str]:
+    return cast('list[str]', json.loads((directory / INDEX_FILE).read_text()).get('pending', []))
 
 
 def _age(path: Path, seconds: float) -> None:
@@ -168,7 +174,7 @@ def test_load_failures(test_format: type[FileDatabase], tmp_path: Path, monkeypa
     def broken(*args: object, **kwargs: object) -> None:
         raise OSError('boom')
 
-    monkeypatch.setattr(DiskCache, 'lookup', broken)
+    monkeypatch.setattr(DiskCache, '_DiskCache__lookup', broken)
     monkeypatch.setattr(DiskCache, 'store', broken)
     assert isinstance(cache.load(dat, test_format), test_format)
     assert 'Could not read the DAT cache' in caplog.text
@@ -337,13 +343,29 @@ def test_size_ignores_vanished_files(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert stats.size == 0
 
 
-def test_without_locking(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The cache MUST work on platforms without advisory locks.'''
-    monkeypatch.setattr('frit.dat.diskcache.os.name', 'nt')
-    cache = DiskCache(tmp_path / 'cache')
-    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+def test_windows_locking(test_format: type[FileDatabase], tmp_path: Path, fake_windows: FakeMsvcrt) -> None:
+    '''The cache MUST lock its index and keep directories being read with the byte-range locks of Windows.'''
+    import gc
 
+    cache = DiskCache(tmp_path / 'cache', max_entries=1)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    cache.store(test_format(dat_a))
+    reader = cache.load(dat_a, test_format)
+    assert isinstance(reader, DATCache)
+    entry_dir = reader.path.parent
+
+    cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert entry_dir.exists()
+    assert _pending(tmp_path / 'cache') == [entry_dir.name]
+    assert [e.name for e in reader] == ['Game A']
+
+    del reader
+    gc.collect()
     assert cache.stat().entries == 1
+    assert not entry_dir.exists()
+    assert _pending(tmp_path / 'cache') == []
+    # Every lock taken was released.
+    assert all(not ranges for ranges in fake_windows.ranges.values())
 
 
 def test_flush_skips_stale_reads(test_format: type[FileDatabase], tmp_path: Path) -> None:
@@ -480,6 +502,109 @@ def test_eviction_deferred_while_datcache_reader_alive(test_format: type[FileDat
     assert entry_dir.exists()
 
     assert [e.name for e in reader2] == ['Game A1', 'Game A2']
+    assert _pending(cache_dir) == [entry_dir.name]
     del reader2
     gc.collect()
+
+    # The directory is deleted by the next use of the cache once no reader holds it.
+    assert entry_dir.exists()
+    cache.stat()
     assert not entry_dir.exists()
+    assert not entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}').exists()
+    assert _pending(cache_dir) == []
+
+
+def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A directory locked by a reader in another process MUST NOT be deleted until that reader is gone.'''
+    import subprocess
+    import sys
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    header = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    entry_dir = header.parent
+    lock_path = entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}')
+    # The lock load() takes on the directory of a cache it opens, held by another process.
+    script = (
+        'import sys\n'
+        'from pathlib import Path\n'
+        'from frit.dat._filelock import FileLock\n'
+        'lock = FileLock(Path(sys.argv[1]), shared=True)\n'
+        'lock.acquire()\n'
+        'print("locked", flush=True)\n'
+        'sys.stdin.read()\n'
+    )
+    reader = subprocess.Popen(
+        [sys.executable, '-c', script, str(lock_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+
+    try:
+        assert reader.stdout is not None and reader.stdout.readline() == 'locked\n'
+        cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+        assert (entry_dir / HEADER).is_file()
+        assert _pending(cache_dir) == [entry_dir.name]
+        cache.prune()
+        assert entry_dir.exists()
+    finally:
+        reader.communicate(timeout=10.0)
+
+    cache.prune()
+    assert not entry_dir.exists()
+    assert _pending(cache_dir) == []
+
+
+def test_invalid_pending_names_ignored(tmp_path: Path) -> None:
+    '''Pending directory names that are not plain names of directories in the cache MUST be ignored.'''
+    cache_dir = tmp_path / 'cache'
+    (cache_dir / 'stale').mkdir(parents=True)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    index = {'version': 0, 'entries': [], 'pending': ['..', '../outside', '', '.', 7, 'stale', 'gone']}
+    (cache_dir / INDEX_FILE).write_text(json.dumps(index))
+
+    assert DiskCache(cache_dir).stat().entries == 0
+    assert outside.exists()
+    assert not (cache_dir / 'stale').exists()
+    assert _pending(cache_dir) == []
+
+    (cache_dir / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': [], 'pending': 'stale'}))
+    assert DiskCache(cache_dir).stat().entries == 0
+
+
+def test_undeletable_directory_stays_pending(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A directory that cannot be deleted completely MUST stay pending, so that deleting it is retried.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    entry_dir = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A'))).parent
+    monkeypatch.setattr('frit.dat.diskcache.shutil.rmtree', lambda *args, **kwargs: None)
+
+    cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert entry_dir.exists()
+    assert _pending(cache_dir) == [entry_dir.name]
+
+    monkeypatch.undo()
+    cache.prune()
+    assert not entry_dir.exists()
+    assert _pending(cache_dir) == []
+
+
+def test_load_interrupted_releases_directory(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error other than a failure to read the cache MUST propagate from load() without leaving the directory locked.'''
+    class Interrupted(BaseException):
+        pass
+
+    def interrupted(*args: object, **kwargs: object) -> None:
+        raise Interrupted
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    entry_dir = cache.store(test_format(dat_a)).parent
+    monkeypatch.setattr(DATCache, '__init__', interrupted)
+
+    with pytest.raises(Interrupted):
+        cache.load(dat_a, test_format)
+
+    cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert not entry_dir.exists()
+    assert _pending(cache_dir) == []

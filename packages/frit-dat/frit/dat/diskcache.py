@@ -17,22 +17,31 @@
    - `modified`: When the cache was written, in seconds since the epoch.
    - `read`: When the cache was last used, in seconds since the epoch.
 
+   The index may also have `pending`, a list of the names of subdirectories
+   that are no longer used, but that could not be deleted yet, as they were
+   being read.
+
    A cache entry is only used if the file the database was loaded from,
    or the archive holding it, was not modified after the entry was
    written. Otherwise the entry is removed and the database is loaded
    from its file again.
 
    Changes to the index are written to a temporary file that then
-   replaces the index. On platforms that support it, an advisory lock on
-   `index.lock` keeps processes sharing a cache from overwriting each
-   other's changes.'''
+   replaces the index. An advisory lock on `index.lock` keeps threads and
+   processes sharing a cache from overwriting each other's changes.
+
+   Each subdirectory also has a lock file next to it, named after it with
+   `.lock` appended. Databases opened from the cache by load() hold a
+   shared lock on it for as long as they exist, and a subdirectory is only
+   deleted while its lock can be taken exclusively. Subdirectories that are
+   locked when their entries are removed are added to `pending` instead,
+   and deleted by a later use of the cache once they are not.'''
 
 import json
 import logging
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import Lock, local
 from typing import TYPE_CHECKING, TypedDict, cast
 lazy import os
 lazy import shutil
@@ -41,10 +50,12 @@ lazy import uuid
 lazy import weakref
 
 lazy from pathlib import Path
+lazy from threading import Lock
 
 from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat._filelock import FileLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
@@ -62,11 +73,10 @@ INDEX_FILE: Final = 'index.json'
 LOCK_FILE: Final = 'index.lock'
 '''The name of the lock file of a disk cache.'''
 
+DIR_LOCK_SUFFIX: Final = '.lock'
+'''The suffix added to the name of a cache subdirectory to name its lock file.'''
+
 _DIR_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
-_LEASE_LOCK: Final = Lock()
-_ACTIVE_DIRS: Final[dict[Path, int]] = {}
-_PENDING_DELETE: Final[set[Path]] = set()
-_LOOKUP_STATE: Final = local()
 
 DEFAULT_MAX_ENTRIES: Final = 1000
 '''The default largest number of databases kept in a disk cache.'''
@@ -154,46 +164,51 @@ def _complete(directory: Path) -> bool:
     return (directory / INDEX).is_file() and all((directory / chunk_name(n)).is_file() for n in range(count))
 
 
-def _acquire_lease(directory: Path) -> Path:
-    '''Record an active in-process reader for `directory` so it is not deleted while in use.'''
-    resolved = directory.resolve()
-
-    with _LEASE_LOCK:
-        _ACTIVE_DIRS[resolved] = _ACTIVE_DIRS.get(resolved, 0) + 1
-
-    return resolved
+def _lock_path(directory: Path) -> Path:
+    '''Return the path of the lock file of a cache directory, which is next to it.'''
+    return directory.with_name(f'{directory.name}{DIR_LOCK_SUFFIX}')
 
 
-def _release_lease(resolved: Path) -> None:
-    '''Release an active in-process reader lease, deleting the directory if eviction was deferred.'''
-    should_delete = False
-
-    with _LEASE_LOCK:
-        remaining = _ACTIVE_DIRS.get(resolved, 0) - 1
-
-        if remaining > 0:
-            _ACTIVE_DIRS[resolved] = remaining
-        else:
-            _ACTIVE_DIRS.pop(resolved, None)
-
-            if resolved in _PENDING_DELETE:
-                _PENDING_DELETE.discard(resolved)
-                should_delete = True
-
-    if should_delete:
-        shutil.rmtree(resolved, ignore_errors=True)
+def _valid_dir_name(value: object) -> bool:
+    '''Return True if a value read from an index names a directory directly in the cache directory.'''
+    return isinstance(value, str) and value not in ('', '.', '..') and Path(value).name == value
 
 
-def _delete_dir(directory: Path) -> None:
-    '''Delete a cache entry directory, deferring removal while in-process readers hold a lease on it.'''
-    resolved = directory.resolve()
+def _delete_dir(directory: Path) -> bool:
+    '''Delete a cache directory and its lock file, unless a reader holds the lock, returning whether it was deleted.
 
-    with _LEASE_LOCK:
-        if resolved in _ACTIVE_DIRS:
-            _PENDING_DELETE.add(resolved)
-            return
+       The caller MUST hold the lock of the index, so that no reader can
+       lock the directory once this has.'''
+    lock = FileLock(_lock_path(directory))
 
-    shutil.rmtree(directory, ignore_errors=True)
+    if not lock.acquire(blocking=False):
+        return False
+
+    try:
+        shutil.rmtree(directory, ignore_errors=True)
+    finally:
+        lock.release()
+
+    if directory.exists():
+        return False
+
+    _lock_path(directory).unlink(missing_ok=True)
+    return True
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Index:
+    '''The contents of the index of a disk cache, changed in place while it is locked.'''
+    entries: list[_Entry]
+    pending: list[str]
+
+    def dump(self: Self) -> str:
+        data: dict[str, object] = {'version': 0, 'entries': self.entries}
+
+        if self.pending:
+            data['pending'] = self.pending
+
+        return json.dumps(data, separators=(',', ':'), ensure_ascii=False)
 
 
 class DiskCache:
@@ -233,69 +248,77 @@ class DiskCache:
         return self.__max_entries
 
     @contextmanager
-    def __locked(self: Self) -> Iterator[list[_Entry]]:
-        '''Lock the index and yield its entries. Changes made to the list are written back.'''
+    def __locked(self: Self) -> Iterator[_Index]:
+        '''Lock the index and yield its contents. Changes made to them are written back.
+
+           Pending subdirectories that are no longer being read are deleted
+           first.'''
         with _DIR_LOCKS.hold(self.__directory.resolve()):
             self.__directory.mkdir(parents=True, exist_ok=True)
 
-            with open(self.__directory / LOCK_FILE, 'a+b') as lock:
-                if os.name == 'posix':
-                    import fcntl
-                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            with FileLock(self.__directory / LOCK_FILE):
+                index = self.__read_index()
+                before = index.dump()
+                index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name)]
+                yield index
 
-                try:
-                    entries = self.__read_index()
-                    before = json.dumps(entries)
-                    yield entries
+                if index.dump() != before:
+                    self.__write_index(index)
 
-                    if json.dumps(entries) != before:
-                        self.__write_index(entries)
-                finally:
-                    if os.name == 'posix':
-                        fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
-
-    def __read_index(self: Self) -> list[_Entry]:
+    def __read_index(self: Self) -> _Index:
         try:
             data = json.loads((self.__directory / INDEX_FILE).read_bytes())
         except FileNotFoundError:
-            return []
+            return _Index(entries=[], pending=[])
         except (OSError, ValueError) as exc:
             _LOGGER.warning(f'Ignoring unreadable DAT cache index in {self.__directory}: {exc}')
-            return []
+            return _Index(entries=[], pending=[])
 
         if not isinstance(data, dict) or data.get('version') != 0 or not isinstance(data.get('entries'), list):
             _LOGGER.warning(f'Ignoring invalid DAT cache index in {self.__directory}')
-            return []
+            return _Index(entries=[], pending=[])
 
-        return [cast('_Entry', e) for e in data['entries'] if _valid_entry(e)]
+        pending = data.get('pending')
 
-    def __write_index(self: Self, entries: list[_Entry]) -> None:
+        return _Index(
+            entries=[cast('_Entry', e) for e in data['entries'] if _valid_entry(e)],
+            pending=[cast('str', p) for p in pending if _valid_dir_name(p)] if isinstance(pending, list) else [],
+        )
+
+    def __write_index(self: Self, index: _Index) -> None:
         tmp = self.__directory / f'.{INDEX_FILE}.{uuid.uuid4().hex}'
-        tmp.write_text(json.dumps({'version': 0, 'entries': entries}, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
+        tmp.write_text(index.dump(), encoding='utf-8')
         os.replace(tmp, self.__directory / INDEX_FILE)
 
-    def __remove(self: Self, entries: list[_Entry], remove: Collection[int]) -> PruneResult:
-        '''Remove the entries at the given positions from the index list and delete their directories.'''
+    def __remove(self: Self, index: _Index, remove: Collection[int]) -> PruneResult:
+        '''Remove the entries at the given positions from the index and delete their directories.
+
+           Directories that are being read are added to the pending
+           directories of the index instead.'''
         freed = 0
 
         for n in sorted(remove, reverse=True):
-            directory = self.__directory / entries.pop(n)['dir']
+            name = index.entries.pop(n)['dir']
+            directory = self.__directory / name
             freed += _tree_size(directory)
-            _delete_dir(directory)
+
+            if not _delete_dir(directory):
+                index.pending.append(name)
 
         return PruneResult(removed=len(remove), freed=freed)
 
-    def __prune(self: Self, entries: list[_Entry], required: int) -> PruneResult:
+    def __prune(self: Self, index: _Index, required: int) -> PruneResult:
+        entries = index.entries
         missing = {n for n, e in enumerate(entries) if source_file(Path(e['path'])) is None}
         broken = {n for n, e in enumerate(entries) if n not in missing and not _complete(self.__directory / e['dir'])}
-        result = self.__remove(entries, missing | broken)
+        result = self.__remove(index, missing | broken)
 
         excess = len(entries) + required - self.__max_entries
         evicted = 0
 
         if excess > 0:
             oldest = sorted(range(len(entries)), key=lambda n: entries[n]['read'])[:excess]
-            extra = self.__remove(entries, oldest)
+            extra = self.__remove(index, oldest)
             evicted = extra.removed
             result = PruneResult(
                 removed=result.removed + extra.removed,
@@ -328,8 +351,8 @@ class DiskCache:
         if not self.__directory.exists():
             return PruneResult(removed=0, freed=0)
 
-        with self.__locked() as entries:
-            return self.__prune(entries, required)
+        with self.__locked() as index:
+            return self.__prune(index, required)
 
     def stat(self: Self) -> CacheStats:
         '''Return the number of databases in the cache and the total apparent size of the cache directory.
@@ -338,8 +361,8 @@ class DiskCache:
         if not self.__directory.exists():
             return CacheStats(entries=0, size=0)
 
-        with self.__locked() as entries:
-            return CacheStats(entries=len(entries), size=_tree_size(self.__directory))
+        with self.__locked() as index:
+            return CacheStats(entries=len(index.entries), size=_tree_size(self.__directory))
 
     @staticmethod
     def __key(path: Path, fmt: str) -> tuple[str, str]:
@@ -354,8 +377,8 @@ class DiskCache:
 
         key = self.__key(path, fmt)
 
-        with self.__locked() as entries:
-            for entry in entries:
+        with self.__locked() as index:
+            for entry in index.entries:
                 if (entry['path'], entry['format']) != key:
                     continue
 
@@ -369,15 +392,27 @@ class DiskCache:
 
            An entry for a database whose file was modified after the entry
            was written is removed, and None is returned. The time of use of
-           an entry that is returned is recorded by the next flush().'''
+           an entry that is returned is recorded by the next flush().
+
+           Unlike the caches load() opens, the cache returned can be deleted
+           by other users of the disk cache at any time.'''
+        return self.__lookup(path, fmt, lock=False)[0]
+
+    def __lookup(self: Self, path: Path, fmt: str, /, *, lock: bool) -> tuple[Path | None, FileLock | None]:
+        '''Look up a cache as described for lookup(), also returning a shared lock on its directory if `lock` is True.
+
+           The lock is taken while the index is locked, so the directory
+           cannot be deleted in between.'''
         source = source_file(path)
 
         if source is None:
-            return None
+            return None, None
 
         key = self.__key(path, fmt)
 
-        with self.__locked() as entries:
+        with self.__locked() as index:
+            entries = index.entries
+
             for n, entry in enumerate(entries):
                 if (entry['path'], entry['format']) != key:
                     continue
@@ -386,18 +421,21 @@ class DiskCache:
 
                 if source.stat().st_mtime > entry['modified'] or not (directory / HEADER).is_file():
                     _LOGGER.info(f'Discarding outdated DAT cache entry for {path}')
-                    self.__remove(entries, (n,))
-                    return None
+                    self.__remove(index, (n,))
+                    return None, None
 
                 with self.__reads_lock:
                     self.__reads[(*key, entry['dir'])] = time.time()
 
-                if getattr(_LOOKUP_STATE, 'acquire_lease', False):
-                    _LOOKUP_STATE.leased_dir = _acquire_lease(directory)
+                reader = None
 
-                return directory / HEADER
+                if lock:
+                    reader = FileLock(_lock_path(directory), shared=True)
+                    reader.acquire()
 
-        return None
+                return directory / HEADER, reader
+
+        return None, None
 
     def __store(self: Self, database: FileDatabase) -> StoreResult:
         path = database.path
@@ -419,11 +457,11 @@ class DiskCache:
             shutil.rmtree(directory, ignore_errors=True)
             raise
 
-        with self.__locked() as entries:
-            existing = [n for n, e in enumerate(entries) if (e['path'], e['format']) == key]
-            self.__remove(entries, existing)
-            prune = self.__prune(entries, 1)
-            entries.append({'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started})
+        with self.__locked() as index:
+            existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
+            self.__remove(index, existing)
+            prune = self.__prune(index, 1)
+            index.entries.append({'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started})
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)
 
@@ -449,11 +487,11 @@ class DiskCache:
             if not self.__reads:
                 return
 
-        with self.__locked() as entries:
+        with self.__locked() as index:
             with self.__reads_lock:
                 reads, self.__reads = self.__reads, {}
 
-            for entry in entries:
+            for entry in index.entries:
                 when = reads.get((entry['path'], entry['format'], entry['dir']))
 
                 if when is not None and when > entry['read']:
@@ -485,35 +523,25 @@ class DiskCache:
         if issubclass(fmt, DATCache) or source_file(path) is None:
             return loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 
-        _LOOKUP_STATE.acquire_lease = True
-        _LOOKUP_STATE.leased_dir = None
-
         try:
-            header = self.lookup(path, fmt.META.id)
+            header, reader = self.__lookup(path, fmt.META.id, lock=True)
         except OSError as exc:
             _LOGGER.warning(f'Could not read the DAT cache in {self.__directory}: {exc}')
-            header = None
-        finally:
-            _LOOKUP_STATE.acquire_lease = False
-            lease_dir: Path | None = _LOOKUP_STATE.leased_dir
-            _LOOKUP_STATE.leased_dir = None
+            header, reader = None, None
 
-        if header is not None:
-            attached = False
-
+        if header is not None and reader is not None:
             try:
                 dat = DATCache(header, mem_entries=mem_entries)
-
-                if lease_dir is not None:
-                    weakref.finalize(dat, _release_lease, lease_dir)
-                    attached = True
-
-                return dat
             except (FRITException, OSError, ValueError) as exc:
+                reader.release()
                 _LOGGER.warning(f'Could not load the cached copy of {path}, loading it directly: {exc}')
-            finally:
-                if lease_dir is not None and not attached:
-                    _release_lease(lease_dir)
+            except BaseException:
+                reader.release()
+                raise
+            else:
+                # The directory is kept until the database is no longer used.
+                weakref.finalize(dat, reader.release)
+                return dat
 
         database = loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 

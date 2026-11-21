@@ -149,7 +149,8 @@ of the DAT and when the entry was written and last used.
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
 that are missing any of their files, and then the least recently used entries, until no more than
 [`cache.dat.disk-entries`](../CONFIG.md#cache) DATs remain. `cache prune` runs the same steps without making room for a
-new entry.
+new entry. The files of an entry that is removed while another command or the MCP server is still reading it are kept
+until it has finished, and are deleted the next time the cache is used.
 
 [`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching.
 Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
