@@ -135,6 +135,11 @@ package.
 - Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply
   it with `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()`
   returns, counting the calling thread. Parallel processing in `frit.core` MUST honor the same limit.
+- Code that uses threads in addition to the calling thread MUST reserve them with `frit.core.threads.reserve_threads()`
+  for as long as they are used, and MUST use only as many as were reserved, doing the work on the calling thread alone
+  when none were, so that operations running at once share the limit instead of each using it in full. Code that
+  cannot work correctly with fewer threads, such as code whose output depends on the number of threads, MUST document
+  why, and MUST count the calling thread as one of the threads it uses without reserving it.
 - Code in `frit.core` and `frit.native` MUST NOT import from `frit.config`, and their distributions MUST NOT declare a
   dependency on `frit-config`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all
@@ -292,6 +297,38 @@ package.
   or positional/chunked test vectors in `tests/core/file/patch/`).
 - Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or
   `name` in `*_vectors.json`) unless array order is semantically significant.
+
+## Concurrency
+
+- All newly written code MUST be thread safe: it MUST behave correctly when called concurrently from multiple threads,
+  both with the GIL and on free-threaded Python builds, without relying on the GIL to make sequences of operations
+  atomic. In particular:
+  - Module-level and class-level state, caches, and registries MUST be synchronized, including check-then-act
+    sequences, which MUST read shared state once or hold a lock across the whole sequence.
+  - Objects shared by other objects, such as streams read by several views, MUST be synchronized wherever they are
+    used. Code that seeks a stream it does not own exclusively and then reads or writes at that position MUST hold
+    `frit.core.util.stream_lock()` for that stream across both steps.
+  - Classes whose individual instances are not meant to be used from several threads at once, such as file-like
+    objects with their own position, MAY leave their instance state unsynchronized, but MUST document this, and MUST
+    still be safe when different instances are used from different threads at once.
+  - Locks MUST be acquired in a consistent order, and code MUST NOT wait for a lock while holding one that the holder
+    of the other may wait for, including Python's import locks when importing modules while holding a lock.
+- All persistent on-disk structures that frit creates or modifies, such as caches, their indexes, and snapshots, MUST be
+  safe for concurrent access by multiple threads and multiple processes, on every platform frit supports. In
+  particular:
+  - Readers MUST never observe partially written data. Files MUST be written under a temporary or otherwise unused
+    name and moved into place with a single atomic `os.replace()`, or published by atomically replacing the file that
+    refers to them.
+  - Concurrent modifications MUST be serialized with advisory file locks that work across processes on every
+    supported platform, such as `frit.dat._filelock.FileLock` within `frit.dat`, in addition to any locks used within
+    the process.
+  - Data MUST NOT be deleted or overwritten while another thread or process may still be reading it. Deletion MUST be
+    deferred until no reader holds a lock on it, or the data MUST be kept until readers that started before it was
+    replaced can no longer need it.
+  - Names, paths, and other values read back from on-disk structures MUST be validated before they are used to access
+    or delete files, so that damaged or edited structures cannot make frit access or delete anything outside them.
+- New and modified code that is subject to these rules SHOULD have tests that show it is safe for concurrent use, such
+  as tests checking that locks are held, or tests running several threads or processes at once.
 
 ## Handling dependencies and version compatibility
 
