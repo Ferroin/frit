@@ -1615,3 +1615,62 @@ def test_reload_dependent_loaded_by_other(monkeypatch: pytest.MonkeyPatch, manag
 
     assert [e for e in events if e[0] == 'load'] == [('load', 'a'), ('load', 'b'), ('load', 'c')]
     assert _pids(manager, PluginState.LOADED) == {'a', 'b', 'c'}
+
+
+def test_import_time_calls_do_not_deadlock(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''track_registry() and add_default_module() MUST NOT deadlock with an active load_plugin_module() holding _lock.'''
+    from threading import Event, Thread
+
+    import_entered = Event()
+    other_done = Event()
+    real_import = export_module.import_module
+    dep_mod = f'{_MODNAME}_dep'
+
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'dep': _dep()}, modname=dep_mod)
+    _install_module(monkeypatch, {'a': _dep(), 'waiter': _dep(f'{dep_mod}:dep')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'waiter'))
+    manager.load_plugins(PluginKind.ROM)
+    assert _pids(manager, PluginState.BLOCKED) == {'waiter'}
+
+    target_mod = f'{_MODNAME}_import_race'
+    _install_module(monkeypatch, {'x': _dep()}, modname=target_mod)
+
+    def blocking_import(name: str, package: str | None = None) -> ModuleType:
+        if name == target_mod:
+            import_entered.set()
+            assert other_done.wait(timeout=5.0), 'Deadlock detected between import lock and PluginManager._lock'
+        return real_import(name, package)
+
+    monkeypatch.setattr(export_module, 'import_module', blocking_import)
+
+    class _DummyRegistry:
+        __slots__ = ('__weakref__',)
+
+        def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
+            return ()
+
+    reg = _DummyRegistry()
+    errors: list[BaseException] = []
+
+    def importer() -> None:
+        try:
+            assert import_entered.wait(timeout=5.0)
+            manager.track_registry(reg)
+            manager.add_default_module(dep_mod)
+            manager.untrack_registry(reg)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            other_done.set()
+
+    thread = Thread(target=importer)
+    thread.start()
+    manager.load_plugin_module(target_mod, config=_deps(events, 'x'))
+    thread.join(timeout=5.0)
+
+    assert not thread.is_alive()
+    assert errors == []
+    assert dep_mod in manager.default_modules
+    # The active operation drained _defaults_changed and unblocked waiter before returning.
+    assert _pids(manager, PluginState.UNLOADED) >= {'waiter'}

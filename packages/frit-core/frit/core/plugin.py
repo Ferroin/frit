@@ -16,7 +16,7 @@ from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract
-lazy from threading import RLock
+lazy from threading import Lock, RLock
 lazy from weakref import ref as weakref
 
 from .types.exceptions import FRITException
@@ -629,6 +629,8 @@ class PluginManager:
         '_closed',
         '_configs',
         '_defaults',
+        '_defaults_changed',
+        '_defaults_lock',
         '_depth',
         '_disabled',
         '_hooks',
@@ -638,6 +640,7 @@ class PluginManager:
         '_pending',
         '_plugins',
         '_registries',
+        '_registries_lock',
         '_resume',
         '_states',
     )
@@ -648,6 +651,8 @@ class PluginManager:
         self._closed = False
         self._configs: dict[_Ident, _ConfigValues] = dict()
         self._defaults: list[str] = list()
+        self._defaults_changed = False
+        self._defaults_lock = Lock()
         self._depth = 0
         self._disabled: set[str] = set()
         self._hooks = 0
@@ -657,6 +662,7 @@ class PluginManager:
         self._pending: list[_Ident] = list()
         self._plugins: dict[_Ident, FritPlugin] = dict()
         self._registries: dict[int, weakref[TrackedRegistry]] = dict()
+        self._registries_lock = Lock()
         self._resume: set[_Ident] = set()
         self._states: dict[_Ident, PluginState] = dict()
 
@@ -670,11 +676,21 @@ class PluginManager:
                 yield
 
                 if self._depth == 1:
-                    while self._pending:
-                        ident = self._pending.pop(0)
+                    while True:
+                        with self._defaults_lock:
+                            changed = self._defaults_changed
+                            self._defaults_changed = False
 
-                        if self._states.get(ident) is PluginState.UNLOADED:
-                            self._load(ident, (), immediate=True)
+                        if changed:
+                            self._retry_blocked()
+
+                        if self._pending:
+                            ident = self._pending.pop(0)
+
+                            if self._states.get(ident) is PluginState.UNLOADED:
+                                self._load(ident, (), immediate=True)
+                        elif not changed:
+                            break
             finally:
                 self._depth -= 1
 
@@ -702,24 +718,29 @@ class PluginManager:
 
            Registries are tracked through weak references, so tracking a
            registry does not keep it alive.'''
-        with self._lock:
+        with self._registries_lock:
             # Registries are mappings, which are not hashable, so they are keyed by identity.
             self._registries[id(registry)] = weakref(registry)
 
     def untrack_registry(self: Self, registry: TrackedRegistry) -> None:
         '''Stop tracking a registry passed to `track_registry()`. Untracking a registry that is not tracked does nothing.'''
-        with self._lock:
+        with self._registries_lock:
             self._registries.pop(id(registry), None)
 
     def _cleanup(self: Self, plugin: FritPlugin) -> None:
         '''Unregister every format registered by a plugin from the tracked registries.'''
-        for key, ref in tuple(self._registries.items()):
-            registry = ref()
+        with self._registries_lock:
+            registries: list[TrackedRegistry] = []
 
-            if registry is None:
-                del self._registries[key]
-                continue
+            for key, ref in tuple(self._registries.items()):
+                registry = ref()
 
+                if registry is None:
+                    del self._registries[key]
+                else:
+                    registries.append(registry)
+
+        for registry in registries:
             try:
                 registry.unregister_owner(plugin)
             except Exception:
@@ -750,7 +771,7 @@ class PluginManager:
         modname = ref.module
 
         if modname not in self._modules:
-            return modname not in self._disabled and (modname in self._defaults or modname in self._advertised_modules())
+            return modname not in self._disabled and (modname in self.default_modules or modname in self._advertised_modules())
 
         return self._states.get(_ident(ref)) in (PluginState.UNLOADED, PluginState.LOADING, PluginState.LOADED)
 
@@ -870,7 +891,7 @@ class PluginManager:
     @property
     def default_modules(self: Self) -> tuple[str, ...]:
         '''The default plugin modules, in the order they were added.'''
-        with self._lock:
+        with self._defaults_lock:
             return tuple(self._defaults)
 
     def add_default_module(self: Self, modname: str) -> None:
@@ -878,10 +899,22 @@ class PluginManager:
 
            Adding a module that was already added does nothing. See the
            class docstring for when default modules are loaded.'''
-        with self._operation():
-            if modname not in self._defaults:
-                self._defaults.append(modname)
-                self._retry_blocked()
+        with self._defaults_lock:
+            if modname in self._defaults:
+                return
+
+            self._defaults.append(modname)
+            self._defaults_changed = True
+
+        # Avoid blocking on self._lock so module import-time calls cannot deadlock with a thread
+        # holding self._lock while importing a plugin module; the active operation will drain
+        # _defaults_changed before releasing self._lock.
+        if self._lock.acquire(blocking=False):
+            try:
+                with self._operation():
+                    pass
+            finally:
+                self._lock.release()
 
     def disable_module(self: Self, modname: str) -> None:
         '''Prevent a plugin module from being loaded, including as a default module or to provide a required plugin.
@@ -911,7 +944,7 @@ class PluginManager:
         with self._operation():
             self._check_open()
 
-            for modname in tuple(self._defaults):
+            for modname in self.default_modules:
                 if modname in self._modules or modname in self._disabled:
                     continue
 
@@ -926,7 +959,7 @@ class PluginManager:
         modname, pid = dep
 
         if modname not in self._modules:
-            if modname in self._disabled or not (modname in self._defaults or modname in self._advertised_modules()):
+            if modname in self._disabled or not (modname in self.default_modules or modname in self._advertised_modules()):
                 return _Result.BLOCKED
 
             try:
