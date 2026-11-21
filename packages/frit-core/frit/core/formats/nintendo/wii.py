@@ -927,7 +927,8 @@ class WiiWAD(
         file = self._parts['patched']
         ticket = _read_at(file, tmd.layout.ticket, 0x1F2)
         index = ticket[0x1F1]
-        if index < len(self._keys) and (key := self._keys[index]) is not None:
+        keys = self._keys
+        if index < len(keys) and (key := keys[index]) is not None:
             iv = ticket[0x1DC:0x1E4] + bytes(8)
             title_key = _aes_cbc_decrypt(key, iv, ticket[0x1BF:0x1CF])
             self._parts['fs0'] = _ContentFS(file, tmd, title_key)
