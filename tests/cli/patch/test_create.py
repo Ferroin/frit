@@ -10,7 +10,7 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy import frit.cli.patch.create as create_module
+lazy import frit.frontend.cli.patch.create as create_module
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.file.patch.ups import UPSPatch

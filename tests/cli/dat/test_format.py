@@ -13,11 +13,11 @@ lazy import yaml
 lazy from click.testing import CliRunner
 
 from frit.dat.registry import DATABASE_REGISTRY
-lazy import frit.cli.dat.format as format_module
+lazy import frit.frontend.cli.dat.format as format_module
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.dat.format import FORMAT_CMD, detect, format_info
-lazy from frit.cli.util import ExitStatus
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.dat.format import FORMAT_CMD, detect, format_info
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path

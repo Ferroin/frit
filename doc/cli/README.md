@@ -77,7 +77,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | Command | Purpose |
 | --- | --- |
 | `version` | Print the installed version. |
-| `mcp` | Start the MCP server (when `frit.mcp` is installed). |
+| `mcp` | Start the MCP server (when `frit.frontend.mcp` is installed). |
 | `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |

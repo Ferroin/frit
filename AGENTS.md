@@ -101,10 +101,10 @@ package.
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
-| `packages/frit-cli/` | `frit-cli` distribution, with `frit.cli` under `frit/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
-| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
+| `packages/frit-cli/` | `frit-cli` distribution, with `frit.frontend.cli` under `frit/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
+| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
 | `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-cli`, and `frit-mcp` through their `dat` extras |
-| `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.mcp` under `frit/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
+| `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.frontend.mcp` under `frit/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
@@ -115,19 +115,19 @@ package.
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
-| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.cli`, `tests/native/` for `frit.native` |
+| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.frontend.cli`, `tests/native/` for `frit.native` |
 | `doc/` | User-facing documentation (see [User documentation](#user-documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
-- Code in `frit.core` MUST NOT import from `frit.cli`, and code in `frit.native` MUST NOT import from `frit.core` or
-  `frit.cli`.
+- Code in `frit.core` MUST NOT import from `frit.frontend.cli`, and code in `frit.native` MUST NOT import from
+  `frit.core` or `frit.frontend.cli`.
 - Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than
   `frit.core`, except for an optional conditional dependency on `frit.dat`.
-- Code in `frit.dat` MUST NOT import from, or declare a dependency on, `frit.cli` or `frit.mcp`.
+- Code in `frit.dat` MUST NOT import from, or declare a dependency on, `frit.frontend.cli` or `frit.frontend.mcp`.
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config`
-  configuration named after that frontend, such as `cli` for `frit.cli`. Options that are, or could be, used by more
-  than one frontend MUST be placed outside of frontend sections.
+  configuration named after that frontend, such as `cli` for `frit.frontend.cli`. Options that are, or could be, used by
+  more than one frontend MUST be placed outside of frontend sections.
 - Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply
   it with `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()`
   returns, counting the calling thread. Parallel processing in `frit.core` MUST honor the same limit.
@@ -139,7 +139,7 @@ package.
   extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
   independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files
   directly.
-- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.cli` MUST keep working, with reduced
+- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.frontend.cli` MUST keep working, with reduced
   performance or reduced functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` and `frit-mcp`
@@ -175,8 +175,8 @@ package.
     SHOULD link to `doc/CONFIG.md` instead.
   - `doc/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins. How
     plugins are configured MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
-  - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.cli`.
-  - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.mcp`.
+  - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.frontend.cli`.
+  - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.frontend.mcp`.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
     described in `packages/frit-core/AGENTS.md`.
 - Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the

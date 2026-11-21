@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.cli.format_id.'''
+'''Tests for frit.frontend.cli.format_id.'''
 
 from typing import TYPE_CHECKING
 
@@ -10,8 +10,8 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-from frit.cli.format_id import FormatIDType
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
+from frit.frontend.cli.format_id import FormatIDType
 
 if TYPE_CHECKING:
     from pathlib import Path

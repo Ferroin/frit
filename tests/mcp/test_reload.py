@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for live configuration/plugin reloading and log file reopening in frit.mcp.'''
+'''Tests for live configuration/plugin reloading and log file reopening in frit.frontend.mcp.'''
 
 import sys
 
@@ -14,11 +14,11 @@ lazy import signal
 import pytest
 lazy import anyio
 
-lazy import frit.mcp.server as server_module
+lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config
-lazy from frit.mcp.logging import LogManager
-lazy from frit.mcp.server import (
+lazy from frit.frontend.mcp.logging import LogManager
+lazy from frit.frontend.mcp.server import (
     MCPServerController,
     _available_signals,
     _is_relevant_change,
@@ -28,7 +28,7 @@ lazy from frit.mcp.server import (
     _watch_targets,
     create_server_controller,
 )
-lazy from frit.mcp.tools import _SubmissionStore
+lazy from frit.frontend.mcp.tools import _SubmissionStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -197,7 +197,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
         '    - patch_info\n'
     )
 
-    with caplog.at_level(logging.INFO, logger='frit.mcp.server'):
+    with caplog.at_level(logging.INFO, logger='frit.frontend.mcp.server'):
         ok = anyio.run(controller.reload)
 
     assert ok is True
@@ -226,14 +226,14 @@ def test_controller_reload_errors_preserve_state(
 
     # Invalid config file
     cfg_path.write_text('version: 99\n')
-    with caplog.at_level(logging.ERROR, logger='frit.mcp.server'):
+    with caplog.at_level(logging.ERROR, logger='frit.frontend.mcp.server'):
         assert anyio.run(controller.reload) is False
     assert controller.config is original_config
     assert 'Failed to reload configuration' in caplog.text
 
     # Valid config file, failing plugin reload
     cfg_path.write_text('version: 0\nplugins:\n  _missing_mod: true\n')
-    with caplog.at_level(logging.ERROR, logger='frit.mcp.server'):
+    with caplog.at_level(logging.ERROR, logger='frit.frontend.mcp.server'):
         assert anyio.run(controller.reload) is False
     assert controller.config is original_config
     assert 'Failed to reload plugins' in caplog.text

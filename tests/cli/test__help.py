@@ -10,9 +10,9 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-from frit.cli._help import HelpTopic
-lazy from frit.cli._group import Group
-lazy from frit.cli.util import ExitStatus
+from frit.frontend.cli._help import HelpTopic
+lazy from frit.frontend.cli._group import Group
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from typing import Final

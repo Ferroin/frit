@@ -6,8 +6,8 @@
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.version import version
 lazy from frit.core.version import VERSION
+lazy from frit.frontend.cli.version import version
 
 
 def test_version() -> None:

@@ -37,7 +37,7 @@ dat = [
 ]
 
 [project.scripts]
-frit-mcp = "frit.mcp.__main__:main"
+frit-mcp = "frit.frontend.mcp.__main__:main"
 
 [tool.uv.sources]
 frit-config = { workspace = true }
@@ -46,7 +46,7 @@ frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
-module-name = "frit.mcp"
+module-name = "frit.frontend.mcp"
 module-root = ""
 
 [build-system]

@@ -12,11 +12,11 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.patch.info import info
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.file.patch import load_patch
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.patch.info import info
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

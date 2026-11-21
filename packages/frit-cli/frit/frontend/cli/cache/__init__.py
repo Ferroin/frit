@@ -15,7 +15,7 @@ CACHE: Final = Group(
     help='Commands for inspecting and cleaning the caches kept by frit.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'prune': 'frit.cli.cache.commands.prune',
-        'stat': 'frit.cli.cache.commands.stat',
+        'prune': 'frit.frontend.cli.cache.commands.prune',
+        'stat': 'frit.frontend.cli.cache.commands.stat',
     }),
 )

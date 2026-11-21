@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.mcp server creation and tool registration.'''
+'''Tests for frit.frontend.mcp server creation and tool registration.'''
 
 from typing import TYPE_CHECKING
 lazy import importlib.util
@@ -12,10 +12,10 @@ lazy import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
-lazy import frit.mcp.server as server_module
+lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
-lazy from frit.mcp.server import create_server
+lazy from frit.frontend.mcp.server import create_server
 
 if TYPE_CHECKING:
     from typing import Final

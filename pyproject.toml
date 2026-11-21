@@ -175,7 +175,7 @@ xfail_strict = true
 [tool.coverage.run]
 branch = true
 # Explicit packages include unimported modules; the shared frit namespace alone does not discover all of them.
-source_pkgs = ["frit.core", "frit.cli", "frit.config", "frit.dat", "frit.mcp"]
+source_pkgs = ["frit.core", "frit.frontend.cli", "frit.config", "frit.dat", "frit.frontend.mcp"]
 
 [tool.coverage.report]
 exclude_also = [

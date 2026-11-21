@@ -15,7 +15,7 @@ lazy from frit.config import Config
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
-lazy from frit.mcp.tools import create_tools
+lazy from frit.frontend.mcp.tools import create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable

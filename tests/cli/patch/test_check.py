@@ -10,8 +10,8 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-from frit.cli.util import ExitStatus
-lazy import frit.cli.patch.check as check_module
+from frit.frontend.cli.util import ExitStatus
+lazy import frit.frontend.cli.patch.check as check_module
 
 lazy from frit.core.file.patch.ups import UPSPatch
 

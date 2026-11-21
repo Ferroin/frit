@@ -19,7 +19,8 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-from frit.cli.util import (
+from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
+from frit.frontend.cli.util import (
     OUTPUT_FORMAT_KEY,
     OutputFormat,
     autopatch_option,
@@ -29,8 +30,7 @@ from frit.cli.util import (
     log_message,
     new_output,
 )
-from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
-lazy import frit.cli.util
+lazy import frit.frontend.cli.util
 
 lazy from frit.config import Config
 
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 def test_runtime_imports() -> None:
     '''Runtime dependencies MUST be deferred on 3.15+, with type-only imports absent.'''
-    source = Path(__file__).parents[2] / 'packages' / 'frit-cli' / 'frit' / 'cli' / 'util.py'
+    source = Path(__file__).parents[2] / 'packages' / 'frit-cli' / 'frit' / 'frontend' / 'cli' / 'util.py'
     script = '''
 import importlib.util
 import sys
@@ -310,7 +310,7 @@ def _exclude_config_command(exclude_test_formats: tuple[str, ...]) -> None:
 def test_exclude_formats_config(arguments: tuple[str, ...], expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
     '''The configured exclusions MUST be used only when the option is not given, and `none` or empty MUST override them.'''
     config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['ALPHA']}})
-    monkeypatch.setattr(frit.cli.util, 'get_config', lambda: config)
+    monkeypatch.setattr(frit.frontend.cli.util, 'get_config', lambda: config)
     result = CliRunner().invoke(_exclude_config_command, arguments)
     assert result.exit_code == 0, result.output
     assert result.output == f'{expected!r}\n'
@@ -344,7 +344,7 @@ def test_autopatch_option(
     '''`--autopatch/--no-autopatch` MUST default to the `cli.autopatch` configuration key, and MUST override it when given.'''
     if configured is not None:
         config = Config.model_validate({'version': 0, 'cli': {'autopatch': configured}})
-        monkeypatch.setattr(frit.cli.util, 'get_config', lambda: config)
+        monkeypatch.setattr(frit.frontend.cli.util, 'get_config', lambda: config)
     result = CliRunner().invoke(_autopatch_command, arguments)
     assert result.exit_code == 0, result.output
     assert result.output == f'{expected!r}\n'

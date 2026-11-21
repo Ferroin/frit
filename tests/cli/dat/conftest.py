@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Shared fixtures for frit.cli.dat tests.'''
+'''Shared fixtures for frit.frontend.cli.dat tests.'''
 
 from typing import TYPE_CHECKING
 lazy import hashlib

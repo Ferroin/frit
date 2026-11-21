@@ -17,10 +17,10 @@ LR: Final = Group(
     help='Commands for libretro databases.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'crc': 'frit.cli.rom.info.lrid',
+        'crc': 'frit.frontend.cli.rom.info.lrid',
         **({
-            'fetch': 'frit.cli.lr.fetch.fetch',
-            'lookup': 'frit.cli.lr.lookup.lookup',
+            'fetch': 'frit.frontend.cli.lr.fetch.fetch',
+            'lookup': 'frit.frontend.cli.lr.lookup.lookup',
         } if importlib.util.find_spec('frit.dat') is not None else {}),
     }),
 )

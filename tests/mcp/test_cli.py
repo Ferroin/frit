@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.mcp command-line interface.'''
+'''Tests for frit.frontend.mcp command-line interface.'''
 
 from typing import TYPE_CHECKING, Any
 lazy import logging
@@ -11,8 +11,8 @@ lazy import anyio
 
 lazy from click.testing import CliRunner
 
-lazy from frit.mcp.cli import main
-lazy from frit.mcp.server import MCPServerController
+lazy from frit.frontend.mcp.cli import main
+lazy from frit.frontend.mcp.server import MCPServerController
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -139,13 +139,13 @@ def test_cli_logging_options(tmp_path: Path, monkeypatch: Any) -> None:
 
 
 def test_main_module(monkeypatch: Any) -> None:
-    '''Invoking frit.mcp.__main__ MUST execute the CLI.'''
+    '''Invoking frit.frontend.mcp.__main__ MUST execute the CLI.'''
     import runpy
 
     monkeypatch.setattr(MCPServerController, 'run_async', _noop_run)
     monkeypatch.setattr('sys.argv', ['frit-mcp', '--transport', 'stdio'])
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('frit.mcp', run_name='__main__')
+        runpy.run_module('frit.frontend.mcp', run_name='__main__')
     assert exc.value.code == 0
 
 

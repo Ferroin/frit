@@ -17,10 +17,10 @@ RA: Final = Group(
     help='Commands for RetroAchievements.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'hash': 'frit.cli.rom.info.rahash',
+        'hash': 'frit.frontend.cli.rom.info.rahash',
         **({
-            'lookup': 'frit.cli.ra.lookup.lookup',
-            'offline': 'frit.cli.ra.offline.offline',
+            'lookup': 'frit.frontend.cli.ra.lookup.lookup',
+            'offline': 'frit.frontend.cli.ra.offline.offline',
         } if importlib.util.find_spec('frit.dat') is not None else {}),
     }),
 )

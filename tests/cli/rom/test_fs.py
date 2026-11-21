@@ -13,12 +13,12 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-from frit.cli.util import OutputFormat
-lazy import frit.cli.rom.fs as fs_module
+from frit.frontend.cli.util import OutputFormat
+lazy import frit.frontend.cli.rom.fs as fs_module
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.rom import ROM
 lazy from frit.core.rom.fs.fat import FATImage
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.rom import ROM
 lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
 lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 

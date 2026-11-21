@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 _MCP_COMMAND: Final = 'mcp'
-_MCP_INVOCATION_KEY: Final = 'frit.cli.mcp_invocation'
+_MCP_INVOCATION_KEY: Final = 'frit.frontend.cli.mcp_invocation'
 
 
 class _RootGroup(Group):
@@ -128,16 +128,16 @@ CLI: Final = _RootGroup(
     help="Ferroin's ROM Indexing Tool CLI",
     callback=cb,
     lazy_commands=frozendict({
-        **({'cache': 'frit.cli.cache.CACHE'} if importlib.util.find_spec('frit.dat') is not None else {}),
-        'config': 'frit.cli.config.CONFIG',
-        'container': 'frit.cli.container.CONTAINER',
-        **({'dat': 'frit.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
-        **({_MCP_COMMAND: 'frit.mcp.cli.main'} if importlib.util.find_spec('frit.mcp') is not None else {}),
-        'patch': 'frit.cli.patch.PATCH',
-        'rom': 'frit.cli.rom.ROM',
-        'lr': 'frit.cli.lr.LR',
-        'ra': 'frit.cli.ra.RA',
-        'version': 'frit.cli.version.version',
+        **({'cache': 'frit.frontend.cli.cache.CACHE'} if importlib.util.find_spec('frit.dat') is not None else {}),
+        'config': 'frit.frontend.cli.config.CONFIG',
+        'container': 'frit.frontend.cli.container.CONTAINER',
+        **({'dat': 'frit.frontend.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
+        **({_MCP_COMMAND: 'frit.frontend.mcp.cli.main'} if importlib.util.find_spec('frit.frontend.mcp') is not None else {}),
+        'patch': 'frit.frontend.cli.patch.PATCH',
+        'rom': 'frit.frontend.cli.rom.ROM',
+        'lr': 'frit.frontend.cli.lr.LR',
+        'ra': 'frit.frontend.cli.ra.RA',
+        'version': 'frit.frontend.cli.version.version',
     }),
     params=(
         click.Option(

@@ -8,7 +8,7 @@ lazy import gzip
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
+lazy from frit.frontend.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -112,8 +112,8 @@ def test_auto_exclude_container_formats(tmp_path: Path) -> None:
 
 def test_auto_apply_patch_limits(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
     '''Automatic patching MUST enforce the configured `limits.patch` resource limits.'''
-    from frit.cli.core import CLI
-    from frit.cli.util import ExitStatus
+    from frit.frontend.cli.core import CLI
+    from frit.frontend.cli.util import ExitStatus
 
     cfg = tmp_path / 'config.yaml'
     cfg.write_text('version: 0\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')

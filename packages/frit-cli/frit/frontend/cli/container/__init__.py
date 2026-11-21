@@ -12,7 +12,7 @@ CONTAINER: Final = Group(
     help='Commands for handling container files, such as archives and compressed files.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'format': 'frit.cli.container.format.FORMAT_CMD',
-        'info': 'frit.cli.container.info.info',
+        'format': 'frit.frontend.cli.container.format.FORMAT_CMD',
+        'info': 'frit.frontend.cli.container.info.info',
     }),
 )

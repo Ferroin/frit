@@ -12,6 +12,6 @@ CONFIG: Final = Group(
     help='Commands for handling frit configuration.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'dump': 'frit.cli.config.dump.DUMP',
+        'dump': 'frit.frontend.cli.config.dump.DUMP',
     }),
 )

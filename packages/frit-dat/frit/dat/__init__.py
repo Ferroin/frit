@@ -4,7 +4,7 @@
 '''ROM database handling for frit.
 
 This package handles parsing DAT files and other ROM databases, and matching ROMs against them. It is an optional
-dependency of `frit.core`, `frit.cli`, and `frit.mcp`, which are installed with it through their `dat` extras.
+dependency of `frit.core`, `frit.frontend.cli`, and `frit.frontend.mcp`, which are installed with it through their `dat` extras.
 
 Database file formats are registered with `frit.dat.registry.DATABASE_REGISTRY`. Individual databases are subclasses of
 `frit.dat.base.ROMDatabase`, and `frit.dat.collection.DatabaseCollection` finds and matches against many databases at once.

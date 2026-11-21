@@ -10,12 +10,12 @@ lazy import click
 lazy import pytest
 
 from frit.dat.registry import DATABASE_REGISTRY
-lazy import frit.cli.dat.util as dat_util
+lazy import frit.frontend.cli.dat.util as dat_util
 
-lazy from frit.cli.dat.util import get_dat
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.formats.logiqx import LogiqxDAT
+lazy from frit.frontend.cli.dat.util import get_dat
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path

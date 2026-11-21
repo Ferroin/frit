@@ -241,7 +241,7 @@ class MCPConfig(_Model):
 
 
 class CliConfig(_Model):
-    '''Configuration specific to the `frit.cli` frontend.'''
+    '''Configuration specific to the `frit.frontend.cli` frontend.'''
 
     #: Whether to automatically softpatch ROMs with discovered patches by default, corresponding to the
     #: `--autopatch/--no-autopatch` CLI options. Only boolean values are accepted.

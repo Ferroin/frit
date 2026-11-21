@@ -11,9 +11,9 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.util import ExitStatus
 lazy from frit.dat.diskcache import DiskCache
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path

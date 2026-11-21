@@ -35,7 +35,7 @@ dat = [
 ]
 
 [project.scripts]
-frit = "frit.cli.__main__:main"
+frit = "frit.frontend.cli.__main__:main"
 
 [tool.uv.sources]
 frit-config = { workspace = true }
@@ -44,7 +44,7 @@ frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
-module-name = "frit.cli"
+module-name = "frit.frontend.cli"
 module-root = ""
 
 [build-system]

@@ -23,14 +23,14 @@ lazy from click.testing import CliRunner
 
 from frit.core.plugin import FritPlugin
 from frit.core.version import VERSION
-lazy import frit.cli.core as core_module
 lazy import frit.config.plugins as plugins_module
+lazy import frit.frontend.cli.core as core_module
 
-lazy from frit.cli.core import CLI
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
-lazy from frit.mcp.cli import main as mcp_main
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.mcp.cli import main as mcp_main
 
 if TYPE_CHECKING:
     from click import Command, Group
@@ -310,8 +310,10 @@ def test_optional_command_availability(monkeypatch: pytest.MonkeyPatch, name: st
     assert name in CLI.lazy_commands
     orig_find_spec = importlib.util.find_spec
 
+    target = 'frit.frontend.mcp' if name == 'mcp' else f'frit.{name}'
+
     try:
-        monkeypatch.setattr(importlib.util, 'find_spec', lambda module: None if module == f'frit.{name}' else orig_find_spec(module))
+        monkeypatch.setattr(importlib.util, 'find_spec', lambda module: None if module == target else orig_find_spec(module))
         reloaded = importlib.reload(core_module)
         assert name not in reloaded.CLI.lazy_commands
         result = CliRunner().invoke(reloaded.CLI, (name, '--help'))

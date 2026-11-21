@@ -11,10 +11,10 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.rom.info import info
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.libretro import LibretroFetchError
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.rom.info import info
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,7 +55,7 @@ def test_crc_and_options(get_test_data: Callable[[str], Path]) -> None:
         assert result.exit_code == 0, result.output
         if output == 'human':
             assert result.stdout == f'{expected}\n'
-    module = import_module('frit.cli.lr.lookup')
+    module = import_module('frit.frontend.cli.lr.lookup')
     assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
 
 
@@ -88,7 +88,7 @@ def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
 
 def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''lr fetch MUST download to configured or explicit path, prompt on existing files, and support --force without -f.'''
-    module = import_module('frit.cli.lr.fetch')
+    module = import_module('frit.frontend.cli.lr.fetch')
     calls: list[tuple[str, Path]] = []
 
     def fake_fetch(source_url: str, target_dir: Path) -> tuple[Path, ...]:

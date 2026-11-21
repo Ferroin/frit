@@ -7,7 +7,7 @@
 
    This package is the core library, distributed as `frit-core`. The
    command-line interface is distributed separately as `frit-cli`,
-   which provides the frit.cli package in the same namespace.'''
+   which provides the frit.frontend.cli package in the same namespace.'''
 
 import sys
 

@@ -12,9 +12,9 @@ ROM: Final = Group(
     help='Commands for handling ROM files.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'convert': 'frit.cli.rom.convert.convert',
-        'format': 'frit.cli.rom.format.FORMAT_CMD',
-        'fs': 'frit.cli.rom.fs.FS',
-        'info': 'frit.cli.rom.info.info',
+        'convert': 'frit.frontend.cli.rom.convert.convert',
+        'format': 'frit.frontend.cli.rom.format.FORMAT_CMD',
+        'fs': 'frit.frontend.cli.rom.fs.FS',
+        'info': 'frit.frontend.cli.rom.info.info',
     }),
 )

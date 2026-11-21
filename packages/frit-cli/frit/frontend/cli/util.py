@@ -112,13 +112,13 @@ class OutputFormat(Enum):
     JSON_TERSE = 'json-terse'
 
 
-OUTPUT_FORMAT_KEY: Final = 'frit.cli.output_format'
+OUTPUT_FORMAT_KEY: Final = 'frit.frontend.cli.output_format'
 
 #: Value of the `--exclude-*-formats` options that excludes no formats.
 NO_FORMATS: Final = 'none'
 
 #: Key in `click.Context.meta` holding the effective `frit.config.Config` for the current invocation.
-CONFIG_KEY: Final = 'frit.cli.config'
+CONFIG_KEY: Final = 'frit.frontend.cli.config'
 
 
 def get_output_format() -> OutputFormat:

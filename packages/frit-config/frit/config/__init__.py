@@ -3,7 +3,7 @@
 
 '''Configuration handling for frit frontends.
 
-This package parses and validates configuration for `frit.cli` and future frontends. It depends only on `frit.core`,
+This package parses and validates configuration for `frit.frontend.cli` and future frontends. It depends only on `frit.core`,
 which it uses to load plugins, and `frit.core` and the `frit.native` packages remain usable without it.
 
 The configuration is described by the Pydantic models in `frit.config.model`, configuration files are located and

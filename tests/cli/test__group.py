@@ -12,7 +12,7 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli._group import Group
+lazy from frit.frontend.cli._group import Group
 
 
 def _callback(ctx: click.Context) -> None:

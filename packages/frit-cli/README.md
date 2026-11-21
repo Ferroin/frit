@@ -1,6 +1,6 @@
 # frit-cli: Command-line interface for FRIT
 
-`frit-cli` provides the `frit` command and the `frit.cli` Python package, the command-line interface for FRIT
+`frit-cli` provides the `frit` command and the `frit.frontend.cli` Python package, the command-line interface for FRIT
 (Ferroin’s ROM Indexing Tool). It is built on [`frit-core`](https://pypi.org/project/frit-core/), which provides
 the underlying `frit.core` library.
 

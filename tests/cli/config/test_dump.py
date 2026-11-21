@@ -16,9 +16,9 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.config.dump import DUMP
-lazy from frit.cli.core import CLI
 lazy from frit.config import Config, load_config_file
+lazy from frit.frontend.cli.config.dump import DUMP
+lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
     from collections.abc import Callable

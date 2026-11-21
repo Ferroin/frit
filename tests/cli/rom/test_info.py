@@ -11,10 +11,10 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-lazy import frit.cli.rom.info as info_module
+lazy import frit.frontend.cli.rom.info as info_module
 
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.formats.nintendo.nes import iNES
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

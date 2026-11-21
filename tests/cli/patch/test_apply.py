@@ -11,7 +11,7 @@ import pytest
 lazy from click.testing import CliRunner
 
 from frit.core.file.patch import ApplyFailed, InvalidSource
-lazy import frit.cli.patch.apply as apply_module
+lazy import frit.frontend.cli.patch.apply as apply_module
 
 if TYPE_CHECKING:
     from pathlib import Path

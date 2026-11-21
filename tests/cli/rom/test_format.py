@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.cli.rom.format.'''
+'''Tests for frit.frontend.cli.rom.format.'''
 
 from typing import TYPE_CHECKING
 lazy import errno
@@ -11,10 +11,10 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-lazy import frit.cli.rom.format as format_module
+lazy import frit.frontend.cli.rom.format as format_module
 
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.frontend.cli.util import ExitStatus
 
 lazy from ...helpers import undetectable_archive
 

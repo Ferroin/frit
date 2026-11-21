@@ -9,8 +9,8 @@
    matching release of `frit-core`.
 
    The actual entrypoint for the CLI interface is the main() function
-   in frit.cli.__main__, which is what the `frit` command runs. The CLI
-   can also be run with `python -m frit.cli`.'''
+   in frit.frontend.cli.__main__, which is what the `frit` command runs. The CLI
+   can also be run with `python -m frit.frontend.cli`.'''
 
 from typing import TYPE_CHECKING
 

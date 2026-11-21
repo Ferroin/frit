@@ -11,11 +11,11 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy from frit.cli.core import CLI
-lazy from frit.cli.rom.info import info
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.rom.info import info
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,7 +39,7 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
         assert result.exit_code == 0, result.output
         if output == 'human':
             assert result.stdout == f'{expected}\n'
-    module = importlib.import_module('frit.cli.ra.lookup')
+    module = importlib.import_module('frit.frontend.cli.ra.lookup')
     assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
 
 
@@ -75,7 +75,7 @@ def test_missing_key(
 def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Offline MUST pass the selected key and destination to the snapshot writer.'''
     ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'configured-key'}}))
-    module = importlib.import_module('frit.cli.ra.offline')
+    module = importlib.import_module('frit.frontend.cli.ra.offline')
     keys: list[str] = []
     roots: list[Path] = []
 
@@ -105,7 +105,7 @@ def test_lookup_key_override(
 ) -> None:
     '''CLI lookup MUST pass through the requested source and overriding API key.'''
     ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'config-key'}}))
-    module = importlib.import_module('frit.cli.ra.lookup')
+    module = importlib.import_module('frit.frontend.cli.ra.lookup')
     recorded: list[dict[str, object]] = []
 
     def lookup(rom: object, **kwargs: object) -> tuple[()]:
@@ -125,7 +125,7 @@ def test_lookup_key_override(
 
 def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Offline MUST report API and write failures as command errors.'''
-    module = importlib.import_module('frit.cli.ra.offline')
+    module = importlib.import_module('frit.frontend.cli.ra.offline')
 
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError('synthetic failure')

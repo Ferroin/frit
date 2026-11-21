@@ -9,9 +9,9 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy import frit.cli.rom.convert as convert_module
+lazy import frit.frontend.cli.rom.convert as convert_module
 
-lazy from frit.cli.util import ExitStatus
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

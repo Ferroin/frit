@@ -12,9 +12,9 @@ DAT: Final = Group(
     help='Commands for handling DAT files.',
     callback=lambda x: None,
     lazy_commands=frozendict({
-        'cache': 'frit.cli.dat.cache.cache',
-        'format': 'frit.cli.dat.format.FORMAT_CMD',
-        'info': 'frit.cli.dat.info.info',
-        'match': 'frit.cli.dat.match.match',
+        'cache': 'frit.frontend.cli.dat.cache.cache',
+        'format': 'frit.frontend.cli.dat.format.FORMAT_CMD',
+        'info': 'frit.frontend.cli.dat.info.info',
+        'match': 'frit.frontend.cli.dat.match.match',
     }),
 )

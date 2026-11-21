@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.cli.rom.util.'''
+'''Tests for frit.frontend.cli.rom.util.'''
 
 from typing import TYPE_CHECKING
 lazy from io import BytesIO
@@ -11,14 +11,14 @@ lazy from zipfile import ZipFile
 import pytest
 lazy import click
 
-from frit.cli.util import ExitStatus
 from frit.core.rom.exceptions import ROMTooSmall
-lazy import frit.cli.rom.util as util_module
+from frit.frontend.cli.util import ExitStatus
+lazy import frit.frontend.cli.rom.util as util_module
 
-lazy from frit.cli.rom.util import get_rom
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend.cli.rom.util import get_rom
 
 lazy from ...helpers import undetectable_archive
 

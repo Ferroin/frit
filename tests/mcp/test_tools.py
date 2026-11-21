@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.mcp tool implementations.'''
+'''Tests for frit.frontend.mcp tool implementations.'''
 
 import logging
 
@@ -22,8 +22,8 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import Config
 lazy from frit.core.threads import get_max_threads, set_max_threads
-lazy from frit.mcp import tools as tools_module
-lazy from frit.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
+lazy from frit.frontend.mcp import tools as tools_module
+lazy from frit.frontend.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

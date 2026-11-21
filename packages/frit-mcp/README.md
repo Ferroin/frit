@@ -1,6 +1,6 @@
 # frit-mcp: MCP server frontend for FRIT
 
-`frit-mcp` provides the `frit-mcp` command and the `frit.mcp` Python package, the MCP server frontend for FRIT
+`frit-mcp` provides the `frit-mcp` command and the `frit.frontend.mcp` Python package, the MCP server frontend for FRIT
 (Ferroin’s ROM Indexing Tool). It is built on [`frit-core`](https://pypi.org/project/frit-core/), which provides
 the underlying `frit.core` library.
 

@@ -1,19 +1,19 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.cli.container.util.'''
+'''Tests for frit.frontend.cli.container.util.'''
 
 lazy from pathlib import Path
 
 import pytest
 lazy import click
 
-lazy from frit.cli.container.util import get_container
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.container.gzip import GZip
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend.cli.container.util import get_container
+lazy from frit.frontend.cli.util import ExitStatus
 
 
 @pytest.mark.parametrize('fmt', (None, 'zip'))

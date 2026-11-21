@@ -12,13 +12,13 @@ lazy import anyio
 lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
-lazy import frit.mcp.tools as tools_module
+lazy import frit.frontend.mcp.tools as tools_module
 
 lazy from frit.config import Config
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.fs.access import resolve_path
-lazy from frit.mcp.server import create_server
-lazy from frit.mcp.tools import create_tools
+lazy from frit.frontend.mcp.server import create_server
+lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
 lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 

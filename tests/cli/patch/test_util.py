@@ -12,13 +12,13 @@ import pytest
 lazy import click
 
 from frit.core.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
-lazy import frit.cli.patch.util as util_module
+lazy import frit.frontend.cli.patch.util as util_module
 
-lazy from frit.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
-lazy from frit.cli.util import ExitStatus
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.file.patch.ups import UPSPatch
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -59,7 +59,7 @@ def test_parse_failure(
             get_patch(ctx, ips_file, fmt)
     assert exit.value.exit_code == ExitStatus.BAD_PATCH
     assert f'Parsing {ips_file} as ips patch failed' in caplog.text
-    assert any(record.name == 'frit.cli.patch.util' and 'as a ips patch' in record.message for record in caplog.records)
+    assert any(record.name == 'frit.frontend.cli.patch.util' and 'as a ips patch' in record.message for record in caplog.records)
 
 
 @pytest.mark.parametrize('value, expected', (('9', 9), ('0x10', 0x10), ('-1', -1)))
