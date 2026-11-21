@@ -214,8 +214,10 @@ class FormatBase(
             _match_state(file, args, kwargs),
         )
 
-        if key in cls._MATCH_CACHE:
+        try:
             return cls._MATCH_CACHE[key]
+        except KeyError:
+            pass
 
         ret = cls._match_format(file, *args, **kwargs)
         cls._MATCH_CACHE[key] = ret

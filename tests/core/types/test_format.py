@@ -1061,3 +1061,41 @@ def test_registry_concurrent_read_write(tmp_path: Path) -> None:
     reg_pm.plugin_manager = manager2
     reg_pm.plugin_manager = None
     assert reg_pm.plugin_manager is None
+
+
+def test_file_match_cache_concurrent_eviction(tmp_path: Path) -> None:
+    '''FormatBase.file_match() MUST NOT raise KeyError when _MATCH_CACHE is evicted concurrently.'''
+    from threading import Barrier, Event, Thread
+
+    sample = tmp_path / 'sample.test'
+    sample.write_bytes(b'data')
+    expected = _FirstFormat.file_match(sample)
+    stop = Event()
+    barrier = Barrier(3)
+    errors: list[BaseException] = []
+
+    def clear_loop() -> None:
+        barrier.wait()
+        try:
+            for _ in range(200):
+                _FirstFormat._MATCH_CACHE.clear()
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            stop.set()
+
+    def match_loop() -> None:
+        barrier.wait()
+        try:
+            while not stop.is_set():
+                assert _FirstFormat.file_match(sample) == expected
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=clear_loop), Thread(target=match_loop), Thread(target=match_loop)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
