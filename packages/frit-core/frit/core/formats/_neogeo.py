@@ -8,6 +8,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache
+from threading import Lock
 from typing import TYPE_CHECKING
 lazy import hashlib
 lazy import struct
@@ -141,14 +142,21 @@ def socket_layout(chips: Sequence[Chip]) -> tuple[Chip, ...]:
     return tuple(result)
 
 
+_CATALOG_LOCK: Final = Lock()
+
+
 class Catalog:
     '''The NeoSD plugin owns the optional DAT path for both conversion directions.'''
     __slots__ = ()
     path: ClassVar[Path | None] = None
+    _generation: ClassVar[int] = 0
 
     @classmethod
     def layouts(cls: type[Catalog]) -> tuple[Layout, ...]:
-        return builtin_catalog() if cls.path is None else _dat_catalog(cls.path)
+        with _CATALOG_LOCK:
+            path = cls.path
+            generation = cls._generation
+        return builtin_catalog() if path is None else _dat_catalog(path, generation)
 
 
 def _safe_label(name: str) -> bool:
@@ -156,7 +164,7 @@ def _safe_label(name: str) -> bool:
 
 
 @cache
-def _dat_catalog(path: Path) -> tuple[Layout, ...]:
+def _dat_catalog(path: Path, _generation: int = 0) -> tuple[Layout, ...]:
     try:
         from frit.dat.registry import DATABASE_REGISTRY
     except ImportError as exc:
@@ -201,8 +209,10 @@ def _dat_catalog(path: Path) -> tuple[Layout, ...]:
 
 
 def configure_catalog(path: str | None) -> None:
-    Catalog.path = Path(path).expanduser() if path else None
-    _dat_catalog.cache_clear()
+    with _CATALOG_LOCK:
+        Catalog.path = Path(path).expanduser() if path else None
+        Catalog._generation += 1
+        _dat_catalog.cache_clear()
 
 
 def _identify(name: str, data: bytes) -> Chip:

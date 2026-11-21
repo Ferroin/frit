@@ -153,3 +153,47 @@ def test_hash_limit() -> None:
     hasher.update(b'ignored')
     hasher.update(b'also ignored')
     assert hasher.value == expected.hexdigest()
+
+
+def test_catalog_concurrent_configure(tmp_path: Path) -> None:
+    '''Catalog.layouts() MUST NOT raise AttributeError when configure_catalog() toggles path concurrently.'''
+    from threading import Barrier, Event, Thread
+
+    from frit.core.formats._neogeo import Catalog, configure_catalog
+    from frit.core.types.format import InvalidFormat
+
+    missing = str(tmp_path / 'missing.dat')
+    stop = Event()
+    barrier = Barrier(3)
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        barrier.wait()
+        try:
+            for _ in range(100):
+                configure_catalog(missing)
+                configure_catalog(None)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            configure_catalog(None)
+            stop.set()
+
+    def reader() -> None:
+        barrier.wait()
+        try:
+            while not stop.is_set():
+                try:
+                    assert Catalog.layouts()
+                except InvalidFormat:
+                    pass
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=writer), Thread(target=reader), Thread(target=reader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
