@@ -120,6 +120,8 @@ class SpooledCompressedTempFile(RWFileBase):
         '__max_size',
         '__mem',
         '__size',
+        # Patch storage locks are associated with instances through a WeakKeyDictionary.
+        '__weakref__',
     )
 
     def __init__(

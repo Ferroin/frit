@@ -449,6 +449,15 @@ def _copy_target(target: RWBinaryFile, offset: int, position: int, length: int) 
 
 def _read_at(file: ROBinary, offset: int, size: int) -> bytes:
     '''Read a bounded region using absolute positioning.'''
+    from .base import _storage_lock
+
+    lock = _storage_lock(file)
+
+    if lock is not None:
+        with lock:
+            file.seek(offset)
+            return file.read(size)
+
     file.seek(offset)
     return file.read(size)
 

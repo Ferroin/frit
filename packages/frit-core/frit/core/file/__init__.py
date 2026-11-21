@@ -90,7 +90,7 @@ class _OpenFileState:
     )
 
     def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch],
-                 source: FileSource, unpatched_source: FileSource) -> None:
+                 owned_patches: Sequence[patch.Patch], source: FileSource, unpatched_source: FileSource) -> None:
         self.file = file
         self.unpatched_file = unpatched_file
         self.patches = tuple(patches)
@@ -99,7 +99,7 @@ class _OpenFileState:
         self.lock = RLock()
         self.__cached = True
         self.__views = 0
-        self.__finalizer = weakref.finalize(self, _close_streams, file, unpatched_file, self.patches)
+        self.__finalizer = weakref.finalize(self, _close_streams, file, unpatched_file, tuple(owned_patches))
 
     @property
     def closed(self: Self) -> bool:
@@ -374,6 +374,7 @@ def open_file(
             raise InvalidPath
 
         applied_patches: list[patch.Patch] = []
+        owned_patches: list[patch.Patch] = []
         patched = file
 
         if autopatch:
@@ -385,6 +386,7 @@ def open_file(
                 limits=patch_limits,
             )
             applied_patches.extend(autopatches)
+            owned_patches.extend(autopatches)
 
         if patches:
             for p in patches:
@@ -399,7 +401,9 @@ def open_file(
                                 case []:
                                     raise SoftPatchFailed(f'Could not determine format of {p} patch file')
                                 case [(fmt, _)]:
-                                    applied_patches.append(patch.load_patch(foi, fmt, limits=patch_limits))
+                                    loaded = patch.load_patch(foi, fmt, limits=patch_limits)
+                                    applied_patches.append(loaded)
+                                    owned_patches.append(loaded)
                                 case _:
                                     raise SoftPatchFailed(f'Multiple patch formats match {p}')
                     case patch.Patch():
@@ -417,6 +421,7 @@ def open_file(
             file=patched,
             unpatched_file=file,
             patches=applied_patches,
+            owned_patches=owned_patches,
             source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
             unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),
         )

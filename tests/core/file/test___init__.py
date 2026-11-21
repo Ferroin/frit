@@ -496,3 +496,68 @@ def test_open_file_patch_limits(tmp_path: Path) -> None:
     with open_file(rom, autopatch=True, patch_limits=tight) as info:
         assert info.patches == ()
         assert info.file.read(1) == DATA[:1]
+
+
+def test_open_file_caller_patch_not_closed_on_eviction_and_concurrent_apply(tmp_path: Path) -> None:
+    '''Caller-supplied Patch objects MUST NOT be closed on cache eviction and MUST support concurrent apply() and with_source().'''
+    from io import BytesIO
+    from threading import Barrier, Thread
+
+    from frit.core.file import _OPEN_FILE_CACHE
+    from frit.core.file.patch.vcdiff import VCDIFFPatch
+    from frit.core.file.tempfile import SpooledCompressedTempFile
+
+    source_data = b'A' * 8192 + b'B' * 8192
+    target_data = b'A' * 8192 + b'C' * 8192
+    patch_path = tmp_path / 'change.xdelta'
+    patch_path.write_bytes(VCDIFFPatch.generate(BytesIO(source_data), BytesIO(target_data)))
+
+    rom_a = tmp_path / 'a.bin'
+    rom_b = tmp_path / 'b.bin'
+    rom_a.write_bytes(source_data)
+    rom_b.write_bytes(source_data)
+
+    shared_patch = VCDIFFPatch(patch_path)
+    try:
+        with open_file(rom_a, patches=(shared_patch,)) as info:
+            assert info.file.read() == target_data
+
+        _OPEN_FILE_CACHE.clear()
+        assert not shared_patch.closed
+
+        barrier = Barrier(4)
+        errors: list[BaseException] = []
+
+        def worker(rom_path: Path, copy_source: bool) -> None:
+            barrier.wait()
+            try:
+                for _ in range(15):
+                    if copy_source:
+                        with shared_patch.with_source(BytesIO(source_data)) as bound:
+                            assert bound.read() == target_data
+                    else:
+                        with SpooledCompressedTempFile() as out_buf:
+                            shared_patch.apply(BytesIO(source_data), out_buf)
+                            out_buf.seek(0)
+                            assert out_buf.read() == target_data
+                        with open_file(rom_path, patches=(shared_patch,)) as foi:
+                            assert foi.file.read() == target_data
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [
+            Thread(target=worker, args=(rom_a, False)),
+            Thread(target=worker, args=(rom_b, False)),
+            Thread(target=worker, args=(rom_a, True)),
+            Thread(target=worker, args=(rom_b, True)),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+        assert not shared_patch.closed
+    finally:
+        shared_patch.close()
+        assert shared_patch.closed

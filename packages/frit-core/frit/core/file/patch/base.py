@@ -9,8 +9,10 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
+from weakref import WeakKeyDictionary
 lazy from hashlib import sha256
 lazy from pathlib import Path
+lazy from threading import RLock
 
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
@@ -57,7 +59,24 @@ def check_limit(size: int, maximum: int | None, label: str) -> None:
         raise InvalidPatch(f'{label} exceeds configured resource budget')
 
 
+_STORAGE_LOCKS: Final[WeakKeyDictionary[object, RLock]] = WeakKeyDictionary()
+
+
+def _storage_lock(file: object) -> RLock | None:
+    try:
+        return _STORAGE_LOCKS.get(file)
+    except TypeError:
+        return None
+
+
 def read_at(file: ROBinary, offset: int, size: int) -> bytes:
+    lock = _storage_lock(file)
+
+    if lock is not None:
+        with lock:
+            file.seek(offset)
+            return read_exact(file, size)
+
     file.seek(offset)
     return read_exact(file, size)
 
@@ -195,6 +214,7 @@ class Patch(
         '_source_size',
         '_source_verified',
         '_storage',
+        '_storage_lock',
         '_temp',
         '_temp_populated',
     )
@@ -215,6 +235,8 @@ class Patch(
         self._temp: SpooledCompressedTempFile | None = None
         self._temp_populated = False
         self._storage: RWBinaryFile = SpooledCompressedTempFile()
+        self._storage_lock = RLock()
+        _STORAGE_LOCKS[self._storage] = self._storage_lock
 
         try:
             if isinstance(patch, _Snapshot):
@@ -249,10 +271,9 @@ class Patch(
         '''Copy the first size bytes of stream, or all of it, into the storage, enforcing the patch size limit.'''
         size = file_size(stream) if size is None else size
         check_limit(size, self._limits.max_patch_size, f'{self.META.id.upper()} patch')
-        stream.seek(0)
 
         for offset in range(0, size, 65536):
-            write_all(self._storage, read_exact(stream, min(65536, size - offset)))
+            write_all(self._storage, read_at(stream, offset, min(65536, size - offset)))
 
         self._patch_size = size
 
@@ -361,7 +382,8 @@ class Patch(
             if self._temp is not None:
                 self._temp.close()
         finally:
-            self._storage.close()
+            with self._storage_lock:
+                self._storage.close()
 
     @property
     def info(self: Self) -> InfoDict:
