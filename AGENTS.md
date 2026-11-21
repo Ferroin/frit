@@ -139,6 +139,10 @@ package.
   dependency on `frit-config`.
 - The `frit` namespace package MUST NOT contain an `__init__.py` or any other files directly, as it is shared by all
   distributions.
+- `frit.frontend` is a namespace package nested in the `frit` namespace. Every end-user facing frontend interface for
+  FRIT, such as a command-line interface or a server, MUST live under it, in a package named after the frontend and
+  distributed as its own independently publishable distribution named `frit-frontend-<name>`, from
+  `packages/frit-frontend-<name>/`. `frit.frontend` itself MUST NOT contain an `__init__.py` or any other files directly.
 - `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native
   extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
   independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files
