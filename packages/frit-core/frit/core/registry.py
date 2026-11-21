@@ -46,7 +46,8 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
     __slots__ = ()
 
     def _detection_order(self: Self) -> list[type[ROM]]:
-        return sorted(self._formats.values(), key=lambda x: (not x.META.multi_file, self.priority(x)))
+        with self._lock:
+            return sorted(self._formats.values(), key=lambda x: (not x.META.multi_file, self.priority(x)))
 
     def match(
         self: Self,

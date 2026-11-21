@@ -990,3 +990,74 @@ def test_alias_shadowed_on_registration(caplog: pytest.LogCaptureFixture) -> Non
         f'Format alias aliased of compound-test-aliased ({__name__}._AliasedFormat) is shadowed by higher-priority format '
         f'compound-test-clash ({__name__}._AliasClashFormat)',
     ]
+
+
+def test_registry_concurrent_read_write(tmp_path: Path) -> None:
+    '''Concurrent registry reads MUST NOT raise or see torn state while formats are registered and unregistered.'''
+    from threading import Barrier, Event, Thread
+
+    sample = tmp_path / 'sample.test'
+    sample.write_bytes(b'data')
+
+    for registry_cls in (AutodetectionRegistry, LiteAutodetectionRegistry):
+        registry: Any = registry_cls(plugin_manager=None)
+        registry.register(_FirstFormat)
+        stop = Event()
+        barrier = Barrier(3)
+        errors: list[BaseException] = []
+
+        def writer(reg: Any = registry) -> None:
+            barrier.wait()
+            try:
+                for _ in range(100):
+                    reg.register(_AliasedFormat)
+                    reg.register(_AliasClashFormat)
+                    reg.unregister(_AliasClashFormat)
+                    reg.unregister(_AliasedFormat)
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                stop.set()
+
+        def reader(reg: Any = registry) -> None:
+            barrier.wait()
+            try:
+                while not stop.is_set():
+                    len(reg)
+                    tuple(reg)
+                    _ = reg.formats
+                    _ = reg.aliases
+                    _ = reg.extensions
+                    _ = reg.generation
+                    _ = reg.priority(_AliasedFormat)
+                    _ = 'aliased' in reg
+                    reg.detect_format(sample)
+                    try:
+                        resolved = reg.resolve('aliased')
+                        assert resolved in ('compound-test-aliased', 'compound-test-clash')
+                    except KeyError:
+                        pass
+                    try:
+                        fmt = reg['aliased']
+                        assert fmt in (_AliasedFormat, _AliasClashFormat)
+                    except KeyError:
+                        pass
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [Thread(target=writer), Thread(target=reader), Thread(target=reader)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+
+    # Also exercise re-assigning the same plugin_manager (no-op branch) and switching managers.
+    manager1 = PluginManager()
+    manager2 = PluginManager()
+    reg_pm: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry(plugin_manager=manager1)
+    reg_pm.plugin_manager = manager1
+    reg_pm.plugin_manager = manager2
+    reg_pm.plugin_manager = None
+    assert reg_pm.plugin_manager is None

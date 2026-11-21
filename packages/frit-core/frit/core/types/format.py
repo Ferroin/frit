@@ -476,16 +476,19 @@ class _RegistryBase(Generic[T, M]):
     @property
     def plugin_manager(self: Self) -> PluginManager | None:
         '''The plugin manager plugins are loaded from, which also tracks the registry with `PluginManager.track_registry()`.'''
-        return self._plugin_manager
+        with self._lock:
+            return self._plugin_manager
 
     @plugin_manager.setter
     def plugin_manager(self: Self, manager: PluginManager | None) -> None:
-        if self._plugin_manager is not None:
-            self._plugin_manager.untrack_registry(self)
+        with self._lock:
+            old = self._plugin_manager
+            self._plugin_manager = manager
 
-        self._plugin_manager = manager
+        if old is not None and old is not manager:
+            old.untrack_registry(self)
 
-        if manager is not None:
+        if manager is not None and manager is not old:
             manager.track_registry(self)
 
     @property
@@ -496,7 +499,8 @@ class _RegistryBase(Generic[T, M]):
     @property
     def generation(self: Self) -> int:
         '''A counter that increases whenever the set of active formats, or the names they are active for, changes.'''
-        return self._generation
+        with self._lock:
+            return self._generation
 
     def _load_plugins(self: Self) -> None:
         '''Load the plugins providing formats for this registry, if a plugin kind and plugin manager are set.'''
@@ -504,12 +508,15 @@ class _RegistryBase(Generic[T, M]):
 
         if self._plugin_kind is not None and manager is not None and not manager.closed:
             manager.load_plugins(self._plugin_kind)
+            warn = False
 
-            if not self._checked_empty:
-                self._checked_empty = True
+            with self._lock:
+                if not self._checked_empty:
+                    self._checked_empty = True
+                    warn = not (self._formats.keys() | self._compound.keys()) - self._required
 
-                if not (self._formats.keys() | self._compound.keys()) - self._required:
-                    _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
+            if warn:
+                _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
 
     def _order_key(self: Self, reg: _Registration) -> tuple[int, int]:
         '''Return the sort key deciding which of several formats claiming a name is active, smallest first.
@@ -577,19 +584,21 @@ class _RegistryBase(Generic[T, M]):
 
     def _find(self: Self, fmt: type[T] | CompoundFormat[T, M] | str) -> _Registration | None:
         '''Return the registration of a format, or of the active format with an ID, or None if there is none.'''
-        if isinstance(fmt, str):
-            reg = self._active.get(fmt)
-            return reg if reg is not None and reg.fmt.META.id == fmt else None
+        with self._lock:
+            if isinstance(fmt, str):
+                reg = self._active.get(fmt)
+                return reg if reg is not None and reg.fmt.META.id == fmt else None
 
-        return next((reg for reg in self._registrations if reg.fmt is fmt), None)
+            return next((reg for reg in self._registrations if reg.fmt is fmt), None)
 
     def priority(self: Self, fmt: type[T] | CompoundFormat[T, M], /) -> int:
         '''Return the priority a registered format is registered under.
 
            Formats that are not registered fall back to their `META.priority` value.'''
-        reg = self._active.get(fmt.META.id)
-        reg = reg if reg is not None and reg.fmt is fmt else self._find(fmt)
-        return reg.priority if reg is not None else fmt.META.priority
+        with self._lock:
+            reg = self._active.get(fmt.META.id)
+            reg = reg if reg is not None and reg.fmt is fmt else self._find(fmt)
+            return reg.priority if reg is not None else fmt.META.priority
 
     def _check_conflicts(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, priority: int) -> None:
         '''Raise FormatConflict if registering a format would break the guarantees given for register().'''
@@ -760,11 +769,17 @@ class _RegistryBase(Generic[T, M]):
 
     def __len__(self: Self) -> int:
         self._load_plugins()
-        return len(self._formats) + len(self._compound)
+
+        with self._lock:
+            return len(self._formats) + len(self._compound)
 
     def __iter__(self: Self) -> Iterator[str]:
         self._load_plugins()
-        return chain(self._formats, self._compound)
+
+        with self._lock:
+            keys = (*self._formats, *self._compound)
+
+        return iter(keys)
 
     def __contains__(self: Self, key: Any) -> bool:
         self._load_plugins()
@@ -772,11 +787,8 @@ class _RegistryBase(Generic[T, M]):
 
     def _contains(self: Self, key: Any) -> bool:
         '''Check membership as `in` does, without loading plugins.'''
-        return any((
-            key in {x for x in self._formats.keys()},
-            key in {x for x in self._compound.keys()},
-            key in {x for x in self._aliases.keys()},
-        ))
+        with self._lock:
+            return key in self._formats or key in self._compound or key in self._aliases
 
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
@@ -784,7 +796,10 @@ class _RegistryBase(Generic[T, M]):
         self._load_plugins()
         ret: dict[str, tuple[type[T], ...]] = dict()
 
-        for f in self._formats.values():
+        with self._lock:
+            formats = tuple(self._formats.values())
+
+        for f in formats:
             for ext in f.META.file_extensions:
                 if ext not in ret:
                     ret[ext] = (f,)
@@ -797,19 +812,25 @@ class _RegistryBase(Generic[T, M]):
     def formats(self: Self) -> frozendict[str, type[T]]:
         '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
         self._load_plugins()
-        return frozendict(self._formats)
+
+        with self._lock:
+            return frozendict(self._formats)
 
     @property
     def compound(self: Self) -> frozendict[str, CompoundFormat[T, M]]:
         '''A frozendict mapping format IDs to registered compound formats.'''
         self._load_plugins()
-        return frozendict(self._compound)
+
+        with self._lock:
+            return frozendict(self._compound)
 
     @property
     def aliases(self: Self) -> frozendict[str, str]:
         '''A frozendict mapping aliases for registered formats to format IDs.'''
         self._load_plugins()
-        return frozendict(self._aliases)
+
+        with self._lock:
+            return frozendict(self._aliases)
 
     def resolve(self: Self, fmt: str) -> str:
         '''Resolve a format ID to its canonical form.
@@ -820,12 +841,13 @@ class _RegistryBase(Generic[T, M]):
            that defines it as an alias.
 
            Otherwise, returns the format ID unmodified.'''
-        if fmt not in self:
-            raise KeyError
-        elif fmt in self._aliases:
-            return self._aliases[fmt]
+        self._load_plugins()
 
-        return fmt
+        with self._lock:
+            if not self._contains(fmt):
+                raise KeyError
+
+            return self._aliases.get(fmt, fmt)
 
     def normalize_excluded(self: Self, ids: Iterable[str]) -> tuple[str, ...]:
         '''Normalize a collection of format IDs to exclude from use.
@@ -835,7 +857,10 @@ class _RegistryBase(Generic[T, M]):
            alias as it was registered. IDs that do not match are logged as
            a warning and dropped. The result keeps the order of `ids`.'''
         self._load_plugins()
-        lookup = {x.lower(): x for x in chain(self._formats, self._compound, self._aliases)}
+
+        with self._lock:
+            lookup = {x.lower(): x for x in chain(self._formats, self._compound, self._aliases)}
+
         ids = tuple(ids)
 
         if unknown := [x for x in ids if x.lower() not in lookup]:
@@ -847,7 +872,9 @@ class _RegistryBase(Generic[T, M]):
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
         self._load_plugins()
-        extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
+
+        with self._lock:
+            extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
 
         return has_extension(Path(name).name, extensions)
 
@@ -856,7 +883,8 @@ class _RegistryBase(Generic[T, M]):
 
            Formats are ordered by their registered priority, and formats
            with the same priority keep the order they were registered in.'''
-        return sorted(self._formats.values(), key=self.priority)
+        with self._lock:
+            return sorted(self._formats.values(), key=self.priority)
 
     def match(
         self: Self,
@@ -965,8 +993,9 @@ class _RegistryBase(Generic[T, M]):
                     ret.append((f, r))
 
         if ret and not return_all:
-            top = min(map(lambda x: self.priority(x[0]), ret))
-            ret = list(filter(lambda x: self.priority(x[0]) == top, ret))
+            with self._lock:
+                top = min(map(lambda x: self.priority(x[0]), ret))
+                ret = list(filter(lambda x: self.priority(x[0]) == top, ret))
 
         return ret if ret or return_all else undetectable
 
@@ -994,19 +1023,22 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
     def _get(self: Self, key: str) -> type[T] | CompoundFormat[T, M]:
         '''Look up a format as indexing does, without loading plugins.'''
-        if key in self._formats:
-            return self._formats[key]
-        elif key in self._compound:
-            return self._compound[key]
-        elif key in self._aliases:
-            if self._aliases[key] in self._formats:
-                return self._formats[self._aliases[key]]
-            elif self._aliases[key] in self._compound:
-                return self._compound[self._aliases[key]]
+        with self._lock:
+            if key in self._formats:
+                return self._formats[key]
+            elif key in self._compound:
+                return self._compound[key]
+            elif key in self._aliases:
+                target = self._aliases[key]
 
-            raise RuntimeError
+                if target in self._formats:
+                    return self._formats[target]
+                elif target in self._compound:
+                    return self._compound[target]
 
-        raise KeyError
+                raise RuntimeError
+
+            raise KeyError
 
     def register(
         self: Self,
@@ -1050,10 +1082,11 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
 
     def _get(self: Self, key: str) -> type[T]:
         '''Look up a format as indexing does, without loading plugins.'''
-        try:
-            return self._formats[key]
-        except KeyError:
-            return self._formats[self._aliases[key]]
+        with self._lock:
+            try:
+                return self._formats[key]
+            except KeyError:
+                return self._formats[self._aliases[key]]
 
     def register(
         self: Self,
