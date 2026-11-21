@@ -264,3 +264,80 @@ def test_hashes_retry_after_read_failure() -> None:
 
     assert hashes['md5'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
     assert hashes['libretro_crc'] == f'{hashes["crc32"]}|crc'
+
+
+def test_hashes_concurrent_full_and_deferred() -> None:
+    '''Concurrent full and deferred hash lookups MUST NOT corrupt stream reads or raise spurious recursion errors.'''
+    from threading import Barrier, Thread
+    from time import sleep
+
+    data = bytes(range(256)) * 0x1000 * 2
+
+    class SlowStream(BytesIO):
+        __slots__ = ('inside', 'overlaps')
+
+        def __init__(self: Self, raw: bytes) -> None:
+            super().__init__(raw)
+            self.inside = 0
+            self.overlaps = 0
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            self.inside += 1
+            if self.inside > 1:
+                self.overlaps += 1
+            sleep(0.005)
+            try:
+                return super().read(size)
+            finally:
+                self.inside -= 1
+
+    class SlowDeferred(DeferredHash, name='slow_deferred'):
+        __slots__ = ('_value',)
+
+        def __init__(self: Self) -> None:
+            self._value = ''
+
+        def update(self: Self, rom: ROM) -> None:
+            sleep(0.02)
+            self._value = f'deferred:{rom.hashes["crc32"]}'
+
+        @property
+        def value(self: Self) -> str:
+            return self._value
+
+    stream = SlowStream(data)
+    rom = _FakeROM(b'')
+    rom._hash_data = stream
+    hashes = Hashes(cast('ROM', rom), SlowDeferred, LibRetroCRC)
+    rom.hashes = hashes
+
+    expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    expected_sha1 = hashlib.sha1(data, usedforsecurity=False).hexdigest()
+
+    barrier = Barrier(4)
+    results: dict[str, str | None] = {}
+    errors: list[BaseException] = []
+
+    def lookup(key: str, slot: str) -> None:
+        barrier.wait()
+        try:
+            results[slot] = hashes[key]
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [
+        Thread(target=lookup, args=('md5', 'md5')),
+        Thread(target=lookup, args=('sha1', 'sha1')),
+        Thread(target=lookup, args=('retroachievements_hash', 'ra1')),
+        Thread(target=lookup, args=('retroachievements_hash', 'ra2')),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert stream.overlaps == 0
+    assert results['md5'] == expected_md5
+    assert results['sha1'] == expected_sha1
+    assert results['ra1'] == results['ra2'] == f'deferred:{hashes["crc32"]}'

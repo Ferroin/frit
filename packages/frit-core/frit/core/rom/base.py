@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 lazy import types
 
 lazy from pathlib import Path
+lazy from threading import Lock
 lazy from types import TracebackType
 
 from .convert import ROMConverter
@@ -494,6 +495,7 @@ class ROM(
         '_parts',
         '__path',
         '__hashes',
+        '__hashes_lock',
         '__skip_container_formats',
     )
 
@@ -511,6 +513,7 @@ class ROM(
         self._parts: dict[str, ROMPart] = dict()
         self.__path = path
         self.__hashes: Hashes | None = None
+        self.__hashes_lock = Lock()
         self.__skip_container_formats = frozenset(skip_container_formats)
 
     @classmethod
@@ -801,14 +804,20 @@ class ROM(
     @property
     def hashes(self: Self) -> Hashes:
         '''A mapping of hash names to specific hashes for the ROM.'''
-        if self.__hashes is None:
-            self.__hashes = Hashes(
-                rom=self,
-                ra_hash=self.META.ra_hash,
-                lr_crc=self.META.lr_crc,
-            )
+        hashes = self.__hashes
 
-        return self.__hashes
+        if hashes is not None:
+            return hashes
+
+        with self.__hashes_lock:
+            if self.__hashes is None:
+                self.__hashes = Hashes(
+                    rom=self,
+                    ra_hash=self.META.ra_hash,
+                    lr_crc=self.META.lr_crc,
+                )
+
+            return self.__hashes
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

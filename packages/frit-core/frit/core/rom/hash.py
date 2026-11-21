@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, overload
 lazy import hashlib
 lazy import zlib
 
+lazy from threading import RLock
+
 from ..types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
@@ -344,6 +346,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         '__computed',
         '__factories',
         '__in_progress',
+        '__lock',
         '__rom',
     )
 
@@ -351,6 +354,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__rom = rom
         self.__computed: dict[str, ROMHash | None] = {}
         self.__in_progress: set[str] = set()
+        self.__lock = RLock()
         self.__factories = frozendict({
             'crc32': CRC32,
             'md5': lambda: HashlibHash('md5'),
@@ -376,11 +380,12 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
     def __getitem__(self: Self, key: str) -> str | None: ...
 
     def __getitem__(self: Self, key: str) -> str | None:
-        if key not in self.__computed:
-            self.__compute(key)
+        with self.__lock:
+            if key not in self.__computed:
+                self.__compute(key)
 
-        result = self.__computed[key]
-        return result.value if result is not None else None
+            result = self.__computed[key]
+            return result.value if result is not None else None
 
     def __compute(self: Self, key: str) -> None:
         if key in self.__in_progress:
