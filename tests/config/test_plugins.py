@@ -8,6 +8,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Self
 lazy import sys
+lazy import threading
 
 lazy from types import ModuleType
 
@@ -352,3 +353,50 @@ def test_reload_default_manager(monkeypatch: pytest.MonkeyPatch, manager: Plugin
     reload_plugin_modules(_config({}), _config({_FIRST: True}))
 
     assert [i.module for i in manager.modules()] == [_FIRST]
+
+
+def test_concurrent_reload_is_serialized(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Concurrent calls to reload_plugin_modules on the same manager MUST NOT interleave.'''
+    entered = threading.Event()
+    release = threading.Event()
+    active = 0
+    overlapped = False
+    orig_refresh = PluginManager.refresh_advertised_modules
+
+    def traced_refresh(self: PluginManager) -> None:
+        nonlocal active, overlapped
+        active += 1
+
+        if active > 1:
+            overlapped = True
+
+        orig_refresh(self)
+
+        if not entered.is_set():
+            entered.set()
+            release.wait(timeout=5)
+
+        active -= 1
+
+    monkeypatch.setattr(PluginManager, 'refresh_advertised_modules', traced_refresh)
+
+    errors: list[BaseException] = []
+
+    def worker(modname: str) -> None:
+        try:
+            reload_plugin_modules(_config({}), _config({modname: True}), manager)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    t1 = threading.Thread(target=worker, args=(_FIRST,))
+    t2 = threading.Thread(target=worker, args=(_SECOND,))
+    t1.start()
+    assert entered.wait(timeout=5)
+    t2.start()
+    release.set()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+
+    assert not errors
+    assert not overlapped
+    assert {i.module for i in manager.modules()} == {_FIRST, _SECOND}
