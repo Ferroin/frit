@@ -948,8 +948,6 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 info = _sanitize_paths(dat.serializable_info, _safe_filename(filename))
                 return {'result': info}
 
-        dat_match_lock = Lock()
-
         def dat_match(
             data: str,
             filename: str,
@@ -1001,23 +999,23 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     dat_label = str(cfg.dats)
                     disk_cache = DiskCache(cfg.cache.dat_path, max_entries=cfg.cache.dat.disk_entries)
 
-                with dat_match_lock:
-                    try:
-                        collection = DatabaseCollection.scan(
-                            dat_path,
-                            recursive=recursive,
-                            formats=dat_fmt_seq,
-                            skip_formats=skip_dat,
-                            skip_container_formats=skip_container,
-                            strict=strict,
-                            mem_entries=cfg.cache.dat.mem_entries,
-                            disk_cache=disk_cache,
-                        )
-                    except (FRITException, OSError, ValueError) as e:
-                        raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
+                try:
+                    collection = DatabaseCollection.scan(
+                        dat_path,
+                        recursive=recursive,
+                        formats=dat_fmt_seq,
+                        skip_formats=skip_dat,
+                        skip_container_formats=skip_container,
+                        strict=strict,
+                        mem_entries=cfg.cache.dat.mem_entries,
+                        disk_cache=disk_cache,
+                    )
+                except (FRITException, OSError, ValueError) as e:
+                    raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
 
-                    with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-                        matches = collection.match(rom, minimum=match_kind)
+                # Concurrent calls share the threads they may use through frit.core.threads.reserve_threads().
+                with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+                    matches = collection.match(rom, minimum=match_kind)
 
                 output: dict[str, Any] = {
                     'matched': bool(matches),

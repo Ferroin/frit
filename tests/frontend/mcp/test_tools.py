@@ -5,7 +5,7 @@
 
 import logging
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 lazy import base64
 lazy import hashlib
 lazy import io
@@ -841,6 +841,47 @@ def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
     assert first['matched'] is True
     assert DiskCache(cache_dir / 'dats').stat().entries == 1
     assert not (cache_home / 'dats').exists()
+
+
+def test_dat_match_runs_concurrently(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Concurrent dat_match calls MUST NOT wait for each other, as the threads they use are shared through reserve_threads().'''
+    from threading import Barrier, BrokenBarrierError, Thread
+
+    from frit.dat.collection import DatabaseCollection
+
+    rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
+    rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
+    dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
+    tools = create_tools(Config(version=0))
+    barrier = Barrier(2, timeout=5.0)
+    scan = DatabaseCollection.scan
+
+    def scan_together(*args: Any, **kwargs: Any) -> DatabaseCollection:
+        # Each call waits here until the other one arrives, which never happens if the calls are serialized.
+        barrier.wait()
+        return scan(*args, **kwargs)
+
+    monkeypatch.setattr(DatabaseCollection, 'scan', staticmethod(scan_together))
+    results: list[bool] = []
+    errors: list[BaseException] = []
+
+    def call() -> None:
+        try:
+            result = tools['dat_match'](data=rom_b64, filename='sample.lnx', dat_data=dat_b64, dat_filename='custom.dat')
+            results.append(result['result']['matched'])
+        except (BrokenBarrierError, ToolError) as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=call) for _ in range(2)]
+
+    for thread in threads:
+        thread.start()
+
+    for thread in threads:
+        thread.join(timeout=10.0)
+
+    assert errors == []
+    assert results == [True, True]
 
 
 def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixture) -> None:
