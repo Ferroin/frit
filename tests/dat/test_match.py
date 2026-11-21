@@ -173,3 +173,60 @@ def test_rom_matcher_match() -> None:
     assert Matcher().match(rom) == ()
     assert Matcher().match(rom, minimum=MatchKind.NAME) == ()
     assert calls == [(rom, MatchKind.IDENTIFIER), (rom, MatchKind.NAME)]
+
+
+def test_subject_view_hashes_concurrent() -> None:
+    '''Concurrent SubjectView.hashes reads MUST serialize hashing and return identical, uncorrupted digests.'''
+    from hashlib import sha256
+    from io import BytesIO
+    from threading import Barrier, Thread
+    from time import sleep
+
+    from frit.core.rom.base import ROMPart, ROMView, ROMViewRole
+    from frit.dat.match import SubjectView
+
+    payload = b'0123456789abcdef' * 0x1_4000  # > 1 MiB so multiple reads happen
+
+    class SlowStream(BytesIO):
+        __slots__ = ('inside', 'overlaps')
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.inside = 0
+            self.overlaps = 0
+
+        @property
+        def size(self: Self) -> int:
+            return len(payload)
+
+        def read(self: Self, size: int | None = -1) -> bytes:
+            self.inside += 1
+            if self.inside > 1:
+                self.overlaps += 1
+            sleep(0.01)
+            try:
+                return super().read(size)
+            finally:
+                self.inside -= 1
+
+    stream = SlowStream(payload)
+    sv = SubjectView(ROMView(name='game.bin', role=ROMViewRole.STORED, part='data', data=cast('ROMPart', stream)))
+    expected_sha256 = sha256(payload).hexdigest()
+
+    barrier = Barrier(4)
+    results: list[frozendict[str, str]] = []
+
+    def worker() -> None:
+        barrier.wait()
+        results.append(sv.hashes)
+
+    threads = [Thread(target=worker) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert stream.overlaps == 0
+    assert len(results) == 4
+    assert all(r['sha256'] == expected_sha256 for r in results)
+    assert all(r is results[0] for r in results)

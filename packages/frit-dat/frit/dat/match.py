@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING
+lazy from threading import Lock
 
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.rom.base import ROMViewRole
@@ -59,12 +60,14 @@ class SubjectView(ObjectInfo):
        of them is needed, and are kept for the life of the view.'''
     __slots__ = (
         '__hashes',
+        '__lock',
         '__view',
     )
 
     def __init__(self: Self, view: ROMView, /) -> None:
         self.__view = view
         self.__hashes: frozendict[str, str] | None = None
+        self.__lock = Lock()
 
     @property
     def view(self: Self) -> ROMView:
@@ -85,23 +88,29 @@ class SubjectView(ObjectInfo):
     @property
     def hashes(self: Self) -> frozendict[str, str]:
         '''A mapping of the names of the FILE_HASHES to their values for the data of the view.'''
-        if self.__hashes is None:
-            states = {
-                'sha256': HashlibHash('sha256'),
-                'sha1': HashlibHash('sha1'),
-                'md5': HashlibHash('md5'),
-                'crc32': CRC32(),
-            }
-            data = self.__view.data
-            data.seek(0)
+        hashes = self.__hashes
 
-            while block := data.read(_BLOCK_SIZE):
-                for state in states.values():
-                    state.update(block)
+        if hashes is not None:
+            return hashes
 
-            self.__hashes = frozendict({k: v.value for k, v in states.items()})
+        with self.__lock:
+            if self.__hashes is None:
+                states = {
+                    'sha256': HashlibHash('sha256'),
+                    'sha1': HashlibHash('sha1'),
+                    'md5': HashlibHash('md5'),
+                    'crc32': CRC32(),
+                }
+                data = self.__view.data
+                data.seek(0)
 
-        return self.__hashes
+                while block := data.read(_BLOCK_SIZE):
+                    for state in states.values():
+                        state.update(block)
+
+                self.__hashes = frozendict({k: v.value for k, v in states.items()})
+
+            return self.__hashes
 
     @property
     def info(self: Self) -> InfoDict:
