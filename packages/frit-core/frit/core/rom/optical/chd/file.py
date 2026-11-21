@@ -28,6 +28,7 @@ import struct
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar, overload
@@ -949,10 +950,11 @@ def write_chd(
         seen: dict[bytes, int] = {}
         entries: list[tuple[int, int, int, int]] = []
         remaining = logical_bytes
-        workers = min(get_max_threads(), hunk_count)
-        batch_size = max(workers, 1)
+        max_threads = get_max_threads()
+        workers = min(max_threads - 1, max(hunk_count - 1, 0))
+        batch_size = max(min(max_threads, hunk_count), 1)
 
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        with (ThreadPoolExecutor(max_workers=workers) if workers > 0 else nullcontext()) as executor:
             hunk_index = 0
             while hunk_index < hunk_count:
                 batch_count = min(batch_size, hunk_count - hunk_index)
@@ -976,8 +978,10 @@ def write_chd(
                         to_compress.append(chunk)
 
                 if to_compress:
-                    if workers > 1:
-                        results = list(executor.map(lambda c: _compress_hunk(c, codec_objs), to_compress))
+                    if executor is not None and len(to_compress) > 1:
+                        futures = [executor.submit(_compress_hunk, c, codec_objs) for c in to_compress[1:]]
+                        first = _compress_hunk(to_compress[0], codec_objs)
+                        results = [first, *(f.result() for f in futures)]
                     else:
                         results = [_compress_hunk(c, codec_objs) for c in to_compress]
                     compressed_iter = iter(results)

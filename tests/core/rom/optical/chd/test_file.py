@@ -344,3 +344,41 @@ def test_partial_parent_and_self_references() -> None:
 
     assert [chd.read_hunk(i, partial=True) for i in range(3)] == expected
     assert [chd.read_hunk(i) for i in range(3)] == expected
+
+
+def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''write_chd MUST count the calling thread toward get_max_threads().'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    import frit.core.rom.optical.chd.file as chd_file
+
+    from frit.core.rom.optical.chd.file import write_chd
+    from frit.core.threads import get_max_threads, set_max_threads
+
+    recorded: list[int | None] = []
+    orig_executor = ThreadPoolExecutor
+
+    def tracking_executor(*, max_workers: int | None = None) -> ThreadPoolExecutor:
+        recorded.append(max_workers)
+        return orig_executor(max_workers=max_workers)
+
+    monkeypatch.setattr(chd_file, 'ThreadPoolExecutor', tracking_executor)
+    previous = get_max_threads()
+    payload = bytes(range(256)) * 16  # 4096 bytes = 4 hunks of 1024 bytes
+
+    try:
+        set_max_threads(1)
+        out1 = BytesIO()
+        write_chd(out1, BytesIO(payload), logical_bytes=len(payload), hunk_bytes=1024, unit_bytes=1024, codecs=('zlib',))
+        assert recorded == []
+        out1.seek(0)
+        assert CHDFile(out1).read_hunk(0) == payload[:1024]
+
+        set_max_threads(2)
+        out2 = BytesIO()
+        write_chd(out2, BytesIO(payload), logical_bytes=len(payload), hunk_bytes=1024, unit_bytes=1024, codecs=('zlib',))
+        assert recorded == [1]
+        out2.seek(0)
+        assert CHDFile(out2).read_hunk(3) == payload[3072:4096]
+    finally:
+        set_max_threads(previous)
