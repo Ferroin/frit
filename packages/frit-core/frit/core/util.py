@@ -6,13 +6,15 @@
 import logging
 
 from annotationlib import Format
-from threading import Lock
+from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 from weakref import WeakKeyDictionary
 lazy import errno
+lazy import functools
 lazy import inspect
 lazy import os
 lazy import warnings
+lazy import weakref
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -127,6 +129,51 @@ def is_2_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any], T]]:
 def is_3_adic[T](c: Callable[..., T]) -> TypeGuard[Callable[[Any, Any, Any], T]]:
     '''Type guard to check that a function takes exactly 3 parameters.'''
     return is_n_adic(c, 3)
+
+
+_STREAM_LOCKS: Final[dict[int, tuple[weakref.ReferenceType[object], RLock]]] = {}
+# Reentrant, as the callbacks of weak references can run while it is held, during garbage collection.
+_STREAM_LOCKS_LOCK: Final = RLock()
+_SHARED_STREAM_LOCK: Final = RLock()
+
+
+def _forget_stream(key: int, ref: weakref.ReferenceType[object]) -> None:
+    '''Remove the lock of a stream that no longer exists, unless the identity of the stream has already been reused.'''
+    with _STREAM_LOCKS_LOCK:
+        entry = _STREAM_LOCKS.get(key)
+
+        if entry is not None and entry[0] is ref:
+            del _STREAM_LOCKS[key]
+
+
+def stream_lock(stream: object) -> RLock:
+    '''Return the lock serializing access to `stream` by the objects that read it at their own positions.
+
+       Objects that keep their own position in a stream that other objects
+       also read, such as views of parts of a file, MUST hold this lock from
+       seeking the stream until they have finished reading at that position,
+       so that other threads cannot move the stream in between. The lock is
+       reentrant, and the same lock is returned for a stream for as long as
+       it exists.
+
+       Streams that do not support weak references all share one lock,
+       which serializes their use more broadly than necessary.'''
+    key = id(stream)
+
+    with _STREAM_LOCKS_LOCK:
+        entry = _STREAM_LOCKS.get(key)
+
+        if entry is not None and entry[0]() is stream:
+            return entry[1]
+
+        try:
+            ref = weakref.ref(stream, functools.partial(_forget_stream, key))
+        except TypeError:
+            return _SHARED_STREAM_LOCK
+
+        lock = RLock()
+        _STREAM_LOCKS[key] = (ref, lock)
+        return lock
 
 
 def _stream_position(stream: ROBinary | WRBinary) -> int | None:
@@ -296,5 +343,6 @@ __all__: Final = (
     'path_fingerprint',
     'PathFingerprint',
     'read_exact',
+    'stream_lock',
     'write_all',
 )

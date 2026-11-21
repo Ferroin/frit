@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 lazy import types
 
 lazy from pathlib import Path
-lazy from threading import Lock, RLock
+lazy from threading import Lock
 lazy from types import TracebackType
 
 from .convert import ROMConverter
@@ -25,7 +25,7 @@ lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, get_node
 lazy from ..registry import FORMAT_REGISTRY
-lazy from ..util import has_extension
+lazy from ..util import has_extension, stream_lock
 
 if TYPE_CHECKING:
     from ..file.patch import Patch
@@ -257,7 +257,11 @@ class ROMFile(ROMPart):
        return no data. Seeking to a negative position raises ValueError.
 
        The position of the underlying file is preserved by the
-       constructor, but not by reads.'''
+       constructor, but not by reads. Positioning and reading the
+       underlying file is done while holding its
+       frit.core.util.stream_lock(), so several views of one file can be
+       read from different threads. __weakref__ is included in __slots__ so
+       that views can be passed to stream_lock() as the file of other views.'''
     __slots__ = (
         '__file',
         '__lock',
@@ -265,6 +269,7 @@ class ROMFile(ROMPart):
         '__size',
         '__start',
         '__offset',
+        '__weakref__',
     )
 
     def __init__(
@@ -274,23 +279,23 @@ class ROMFile(ROMPart):
         name: str,
         start: int = 0,
         size: int = -1,
-        lock: RLock | None = None,
     ) -> None:
         if start < 0 or (size < 0 and size != -1):
             raise ValueError('Start and size must be nonnegative, or size must be -1')
 
         self.__file = file
-        self.__lock = lock
+        self.__lock = stream_lock(file)
         self.__name = name
         self.__start = start
         self.__offset = 0
 
-        cur = file.tell()
+        with self.__lock:
+            cur = file.tell()
 
-        try:
-            file_sz = file.seek(0, 2)
-        finally:
-            file.seek(cur, 0)
+            try:
+                file_sz = file.seek(0, 2)
+            finally:
+                file.seek(cur, 0)
 
         if start > file_sz or (start == file_sz and (size > 0 or file_sz == 0 and size != 0)):
             raise ROMTooSmall
@@ -308,13 +313,10 @@ class ROMFile(ROMPart):
         if size == 0:
             return b''
 
-        if self.__lock is not None:
-            with self.__lock:
-                self.__file.seek(self.__start + self.__offset, 0)
-                ret = self.__file.read(size)
-        else:
+        with self.__lock:
             self.__file.seek(self.__start + self.__offset, 0)
             ret = self.__file.read(size)
+
         self.__offset += len(ret)
         return ret
 

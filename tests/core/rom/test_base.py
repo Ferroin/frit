@@ -27,7 +27,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import flat
 lazy from frit.core.rom.exceptions import ROMTooSmall
 
-lazy from ...helpers import ambiguous_archive, undetectable_archive
+lazy from ...helpers import LockCheckedStream, ambiguous_archive, undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -434,6 +434,18 @@ def test_rom_file_data_source(tmp_path: Path) -> None:
         assert file_source(ROMFile(file=info.file, name='part', start=2, size=4)) is None
 
     assert ROMFile(file=BytesIO(b'abcd'), name='plain').data_source is None
+
+
+def test_rom_file_holds_stream_lock() -> None:
+    '''Views of a shared file MUST position and read it only while holding its stream_lock(), and keep their own positions.'''
+    source = LockCheckedStream(b'abcdefgh')
+    first = ROMFile(file=source, name='first', start=0, size=4)
+    second = ROMFile(file=source, name='second', start=4)
+
+    assert first.read(2) == b'ab'
+    assert second.read(2) == b'ef'
+    assert first.read() == b'cd'
+    assert second.read() == b'gh'
 
 
 @pytest.mark.parametrize('suffix, compress', (

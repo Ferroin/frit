@@ -29,6 +29,7 @@ lazy from frit.core.util import (
     is_power_of_two,
     path_fingerprint,
     read_exact,
+    stream_lock,
     write_all,
 )
 
@@ -415,3 +416,50 @@ def test_write_all_negative_buffer_size(data: bytes) -> None:
     with BytesIO() as file:
         write_all(file, data, buffer_size=-1)
         assert file.getvalue() == data
+
+
+def test_stream_lock_identity() -> None:
+    '''stream_lock() MUST return one reentrant lock for each stream, and different locks for different streams.'''
+    first = BytesIO(b'first')
+    second = BytesIO(b'second')
+    lock = stream_lock(first)
+
+    assert stream_lock(first) is lock
+    assert stream_lock(second) is not lock
+
+    with lock:
+        with stream_lock(first):
+            assert getattr(lock, '_is_owned')()
+
+
+def test_stream_lock_forgets_collected_streams() -> None:
+    '''The lock of a stream MUST be dropped once the stream is collected, and a reused identity MUST get a new lock.'''
+    stream = BytesIO()
+    key = id(stream)
+    stream_lock(stream)
+    assert key in export_module._STREAM_LOCKS
+
+    del stream
+    gc.collect()
+    assert key not in export_module._STREAM_LOCKS
+
+    # An entry whose stream was collected without its callback having run yet MUST NOT be returned for a new stream.
+    other = BytesIO()
+    stale: weakref.ReferenceType[object] = weakref.ref(BytesIO())
+    gc.collect()
+    old_lock = export_module.RLock()
+    export_module._STREAM_LOCKS[id(other)] = (stale, old_lock)
+    assert stream_lock(other) is not old_lock
+
+    # The callback of the stale entry MUST NOT remove the entry that replaced it.
+    export_module._forget_stream(id(other), stale)
+    assert export_module._STREAM_LOCKS[id(other)][1] is stream_lock(other)
+
+
+def test_stream_lock_unreferenceable() -> None:
+    '''Streams that do not support weak references MUST share one lock.'''
+    class Unreferenceable:
+        __slots__ = ()
+
+    assert stream_lock(Unreferenceable()) is stream_lock(Unreferenceable())
+    assert stream_lock(Unreferenceable()) is not stream_lock(BytesIO())

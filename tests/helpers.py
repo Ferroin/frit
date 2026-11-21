@@ -7,6 +7,8 @@ from io import BytesIO
 from typing import TYPE_CHECKING, Final
 lazy from zipfile import ZipFile
 
+lazy from frit.core.util import stream_lock
+
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
     from pathlib import Path
@@ -21,6 +23,30 @@ class ShortStream(BytesIO):
 
     def write(self: Self, data: Buffer, /) -> int:
         return super().write(bytes(data)[:1])
+
+
+def assert_stream_lock_held(stream: object) -> None:
+    '''Raise AssertionError if the calling thread does not hold the frit.core.util.stream_lock() of `stream`.'''
+    assert getattr(stream_lock(stream), '_is_owned')(), 'Shared stream used without holding its stream_lock()'
+
+
+class LockCheckedStream(BytesIO):
+    '''A stream that raises AssertionError if it is read, or positioned other than relative to its end, without holding
+       the lock that frit.core.util.stream_lock() returns for it.
+
+       Seeking relative to the end is allowed, as it is used to find the size of a stream, and does not affect reads made
+       while holding the lock.'''
+    __slots__ = ()
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        assert_stream_lock_held(self)
+        return super().read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+        if whence != 2:
+            assert_stream_lock_held(self)
+
+        return super().seek(offset, whence)
 
 
 def ambiguous_archive(get_test_data: Callable[[str], Path], directory: Path) -> Path:
