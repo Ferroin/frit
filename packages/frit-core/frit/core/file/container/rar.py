@@ -41,22 +41,32 @@ try:
     ):
         '''Container class for handling of RAR archive files.'''
         __slots__ = (
-            '__rar_ref',
+            '__members',
         )
 
         def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
             super().__init__(path, skip_container_formats=skip_container_formats)
 
-            self.__rar_ref = rarfile.RarFile(self.path, mode='r')
+            with self._handle() as handle:
+                self.__members = tuple(cast(list[str], cast(rarfile.RarFile, handle).namelist()))
+
+        def _open_handle(self: Self) -> rarfile.RarFile:
+            return rarfile.RarFile(self.path, mode='r')
+
+        @staticmethod
+        def _close_handle(handle: object) -> None:
+            cast(rarfile.RarFile, handle).close()
 
         @property
         def members(self: Self) -> Sequence[str]:
-            return cast(list[str], self.__rar_ref.namelist())
+            return self.__members
 
         def open_member(self: Self, member: str) -> ROBinaryFile:
             # Member streams decompress again from the start to seek backwards, so they are wrapped to only be read sequentially.
-            stream = cast('ROBinaryFile', self.__rar_ref.open(member, mode='r'))
-            return SpooledSequentialFile(stream, cast(int, self.__rar_ref.getinfo(member).file_size))
+            with self._handle() as handle:
+                archive = cast(rarfile.RarFile, handle)
+                stream = cast('ROBinaryFile', archive.open(member, mode='r'))
+                return SpooledSequentialFile(stream, cast(int, archive.getinfo(member).file_size))
 
         @classmethod
         def _structure_match(cls: type[RAR], path: Path) -> bool:

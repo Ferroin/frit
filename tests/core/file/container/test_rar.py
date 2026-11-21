@@ -65,7 +65,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(rarfile, 'is_rarfile', detect)
     archive = module.RAR(path)
     constructor.assert_called_once_with(path, mode='r')
-    assert archive.members == ['member']
+    assert archive.members == ('member',)
     with archive.open_member('member') as member:
         assert member.read() == b'contents'
     backend.open.assert_called_once_with('member', mode='r')
