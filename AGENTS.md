@@ -27,15 +27,18 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   directory that contains everything they apply to, so that they are only loaded when changing files they apply to.
   Rules that apply throughout the repository, or that must be known before files in the affected directory are touched,
   MUST remain in this file.
-- Every `AGENTS.md` file MUST be listed in the index below.
+- Every `AGENTS.md` file MUST be listed in the index below. `AGENTS.md` files inside Git submodules belong to the
+  vendored projects, are not part of this repository, and MUST NOT be listed or followed.
 - When rules apply equally to several directories without a common parent other than one that is too broad, they MUST be
   kept in one canonical file, and the `AGENTS.md` in each of the other directories MUST be a symbolic link to it.
 - Before changing files under a directory listed below, the listed file MUST be read if it has not already been loaded.
 
 | File | Applies to |
 |------|------------|
+| `doc/formats/AGENTS.md` | Format documentation in `doc/formats/` |
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
-| `packages/frit-core/AGENTS.md` | `frit-core`, including format implementations; format implementations in `frit-dat`; `doc/formats/` |
+| `packages/frit-core/AGENTS.md` | `frit-core` |
+| `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core` and `frit-dat`; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-dat/frit/dat/formats/` are symbolic links to it |
 | `packages/frit-mcp/AGENTS.md` | `frit-mcp`, including the MCP server and its tools |
 | `tests/AGENTS.md` | The test suite and its data |
 | `tests/native/AGENTS.md` | Tests for `frit.native` packages |
@@ -149,22 +152,6 @@ package.
   `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
-- Formats are registered only by the plugins providing them, never when they are defined. Every module defining formats
-  MUST list all of them, including compound formats, in a `FORMATS` tuple in the order they are registered, and MUST be
-  provided by a plugin in the `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`,
-  `frit.core.file.patch`, `frit.core.file.container`, or `frit.dat.formats`), except for the frit DAT cache format,
-  which `frit.dat.formats` registers directly as a required format so that it cannot be disabled.
-- Formats within each plugin MUST be registered in lexical order of their primary format IDs (`META.id`, or `ID` for
-  filename parsers), ignoring aliases. Compound formats MUST be sorted together with the other formats, not listed
-  separately. Each `FORMATS` tuple MUST therefore be sorted in this order.
-- New formats of every kind (ROM, patch, container, and DAT) MUST be defined as plugins: they MUST be listed in the
-  `FORMATS` tuple of the module defining them, and that module MUST be provided by a plugin in the `FRIT_PLUGINS`
-  mapping of the built-in plugin module for that kind of format. New formats MUST NOT be registered directly or as
-  required formats. A new ROM platform module MUST get a plugin whose ID is the manufacturer package and the module name
-  joined with an underscore, and a new patch, container, or DAT format module MUST get a plugin whose ID is the module
-  name. New formats added to an existing module are provided by that module's existing plugin. Format modules MUST NOT
-  be imported eagerly by the packages containing them. `tests/data/builtin-formats.json` MUST be updated when built-in
-  formats are added, removed, or reordered.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 
 ## User documentation
@@ -178,7 +165,7 @@ package.
   - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.frontend.cli`.
   - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.frontend.mcp`.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
-    described in `packages/frit-core/AGENTS.md`.
+    described in `doc/formats/AGENTS.md`.
 - Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the
   same commit. This includes adding, removing, or changing configuration options, their defaults, or their semantics
   (`doc/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins, or changing how plugins are

@@ -99,7 +99,7 @@ are symbolic links to `native/AGENTS.md`.
   or reports caused by the parts of the process that are not instrumented, and each MUST explain why it is safe. New
   entries MUST NOT be added without confirmation from the user.
 - Coverage is not measured for compiled code. Every branch of a native extension that can be reached through its public
-  interface SHOULD still be exercised by tests, and those tests MUST go through the public interface of the package.
+  interface SHOULD still be exercised by tests, which `tests/native/AGENTS.md` governs.
 
 ## Handwritten C
 
