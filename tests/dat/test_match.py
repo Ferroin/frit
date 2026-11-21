@@ -230,3 +230,36 @@ def test_subject_view_hashes_concurrent() -> None:
     assert len(results) == 4
     assert all(r['sha256'] == expected_sha256 for r in results)
     assert all(r is results[0] for r in results)
+
+
+def test_match_subject_identifier_concurrent() -> None:
+    '''Concurrent MatchSubject.identifier() calls MUST compute each identifier at most once.'''
+    from threading import Barrier, Thread
+    from time import sleep
+
+    calls = 0
+
+    class CountingHashes(dict[str, str]):
+        def __getitem__(self: Self, key: str) -> str:
+            nonlocal calls
+            calls += 1
+            sleep(0.01)
+            return super().__getitem__(key)
+
+    rom = FakeROM(hashes=CountingHashes({'libretro_crc': 'ABC|serial'}))
+    subject = MatchSubject(cast('ROM', rom))
+    barrier = Barrier(4)
+    results: list[str | None] = []
+
+    def worker() -> None:
+        barrier.wait()
+        results.append(subject.identifier('libretro_crc'))
+
+    threads = [Thread(target=worker) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert calls == 1
+    assert results == ['ABC|serial'] * 4

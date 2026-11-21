@@ -130,6 +130,7 @@ class MatchSubject:
        most once, only when a database needs them.'''
     __slots__ = (
         '__identifiers',
+        '__lock',
         '__rom',
         '__views',
     )
@@ -138,6 +139,7 @@ class MatchSubject:
         self.__rom = rom
         self.__views = tuple(SubjectView(view) for view in rom.match_views)
         self.__identifiers: dict[str, str | None] = {}
+        self.__lock = Lock()
 
     @property
     def rom(self: Self) -> ROM:
@@ -163,11 +165,12 @@ class MatchSubject:
         if name not in IDENTIFIERS:
             raise KeyError(name)
 
-        if name not in self.__identifiers:
-            value = self.__rom.hashes[name]
-            self.__identifiers[name] = None if value in INVALID_IDENTIFIERS else value
+        with self.__lock:
+            if name not in self.__identifiers:
+                value = self.__rom.hashes[name]
+                self.__identifiers[name] = None if value in INVALID_IDENTIFIERS else value
 
-        return self.__identifiers[name]
+            return self.__identifiers[name]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
