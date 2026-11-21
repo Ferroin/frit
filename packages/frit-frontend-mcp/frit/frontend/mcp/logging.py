@@ -101,10 +101,11 @@ class LogManager:
             if self.__console_handler is None:
                 console = logging.StreamHandler(sys.stderr)
                 console.setFormatter(formatter)
+                console.setLevel(console_level)
                 root.addHandler(console)
                 self.__console_handler = console
-
-            self.__console_handler.setLevel(console_level)
+            else:
+                self.__console_handler.setLevel(console_level)
 
             if log_file is None:
                 self._close_file_handler(root)
@@ -117,10 +118,11 @@ class LogManager:
                 if self.__file_handler is None:
                     file_handler = _ManagedFileHandler(target)
                     file_handler.setFormatter(formatter)
+                    file_handler.setLevel(normalized_level)
                     root.addHandler(file_handler)
                     self.__file_handler = file_handler
-
-                self.__file_handler.setLevel(normalized_level)
+                else:
+                    self.__file_handler.setLevel(normalized_level)
 
             root_level = 'ERROR' if log_file is not None and normalized_level == 'CRITICAL' else normalized_level
             root.setLevel(root_level)
