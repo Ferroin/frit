@@ -22,21 +22,27 @@ _LOG_DATEFMT: Final = '%Y-%m-%d %H:%M:%S'
 
 
 class _ManagedFileHandler(logging.FileHandler):
-    '''FileHandler that refuses to reopen its stream after being permanently closed.'''
+    '''FileHandler that refuses to reopen its stream after being permanently closed.
+
+       The flag is separate from `logging.Handler._closed`, which close() also sets when LogManager.reopen()
+       closes the stream only to open it again.'''
+    __slots__ = ('__retired',)
 
     def __init__(self: Self, filename: str) -> None:
-        self._closed = False
+        self.__retired = False
         super().__init__(filename)
 
     def emit(self: Self, record: logging.LogRecord) -> None:
-        if self._closed:
+        # handle() holds the handler lock while calling this, so the flag cannot change during the call.
+        if self.__retired:
             return
         super().emit(record)
 
     def close_permanently(self: Self) -> None:
+        '''Flush and close the stream, and drop any records emitted afterward instead of reopening the file.'''
         self.acquire()
         try:
-            self._closed = True
+            self.__retired = True
             self.flush()
             self.close()
         finally:

@@ -93,6 +93,25 @@ def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> Non
         manager.close()
 
 
+def test_log_manager_logs_after_reopen(tmp_path: Path) -> None:
+    '''LogManager.reopen MUST keep writing records to the reopened log file.'''
+    log = tmp_path / 'reopened.log'
+    manager = LogManager()
+    logger = logging.getLogger('frit.test.reopen')
+
+    try:
+        manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log)}}))
+        logger.warning('before reopen')
+        manager.reopen()
+        logger.warning('after reopen')
+    finally:
+        manager.close()
+
+    text = log.read_text()
+    assert 'before reopen' in text
+    assert 'after reopen' in text
+
+
 def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
     '''LogManager.reopen MUST reopen the active file handle and honor CLI overrides.'''
     cli_log = tmp_path / 'cli.log'
