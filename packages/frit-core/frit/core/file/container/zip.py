@@ -18,8 +18,10 @@
    as invalid flag values, and `zip` is the default instead. See
    frit.core.file.container._torrentzip for their details.'''
 
+import zipfile
+
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
-lazy import zipfile
+lazy from threading import RLock
 
 from ..node import CreateFlag, WritableArchive
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
@@ -27,11 +29,40 @@ lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
     from pathlib import Path
+    from typing import IO, Literal
 
     from ..node import CreateFlagValue
     from ...types.file import ROBinary, ROBinaryFile
+
+
+class _LockedZipFile(zipfile.ZipFile):
+    '''ZipFile subclass that serializes _fileRefCnt updates across open(), close(), and _fpclose().'''
+    __slots__ = ('__ref_lock',)
+
+    def __init__(self: Self, file: Path) -> None:
+        self.__ref_lock = RLock()
+        super().__init__(file, mode='r')
+
+    def open(
+        self: Self,
+        name: str | zipfile.ZipInfo,
+        mode: Literal['r', 'w'] = 'r',
+        pwd: bytes | None = None,
+        *,
+        force_zip64: bool = False,
+    ) -> IO[bytes]:
+        with self.__ref_lock:
+            return super().open(name, mode=mode, pwd=pwd, force_zip64=force_zip64)
+
+    def close(self: Self) -> None:
+        with self.__ref_lock:
+            super().close()
+
+    def _fpclose(self: Self, fp: IO[bytes]) -> None:
+        with self.__ref_lock:
+            cast('Callable[[zipfile.ZipFile, IO[bytes]], None]', getattr(zipfile.ZipFile, '_fpclose'))(self, fp)
 
 
 class Zip(
@@ -68,7 +99,7 @@ class Zip(
             self.__members = tuple(cast(zipfile.ZipFile, handle).namelist())
 
     def _open_handle(self: Self) -> zipfile.ZipFile:
-        return zipfile.ZipFile(self.path, mode='r')
+        return _LockedZipFile(self.path)
 
     @staticmethod
     def _close_handle(handle: object) -> None:

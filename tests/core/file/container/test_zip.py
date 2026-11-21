@@ -175,3 +175,52 @@ def test_create_directory(tmp_path: Path) -> None:
 
     with ZipFile(target) as archive:
         assert {name: archive.read(name) for name in archive.namelist()} == {'a.bin': b'first', 'nested/b.bin': b'second'}
+
+
+def test_concurrent_open_member_and_eviction(tmp_path: Path) -> None:
+    '''Concurrent open_member(), close(), and handle eviction on a shared Zip node MUST NOT corrupt _fileRefCnt.'''
+    from threading import Barrier, Event, Thread
+
+    from frit.core.file.node import _ARCHIVE_HANDLES
+
+    archive_path = tmp_path / 'concurrent.zip'
+    payloads = {f'file{i}.bin': bytes([i]) * 4096 for i in range(8)}
+    with ZipFile(archive_path, mode='w') as zf:
+        for name, data in payloads.items():
+            zf.writestr(name, data)
+
+    node = Zip(archive_path)
+    stop = Event()
+    barrier = Barrier(5)
+    errors: list[BaseException] = []
+
+    def evictor() -> None:
+        barrier.wait()
+        try:
+            for _ in range(100):
+                _ARCHIVE_HANDLES.clear()
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            stop.set()
+
+    def reader(offset: int) -> None:
+        barrier.wait()
+        names = tuple(payloads)
+        try:
+            i = offset
+            while not stop.is_set():
+                name = names[i % len(names)]
+                i += 1
+                with node.open_member(name) as stream:
+                    assert stream.read() == payloads[name]
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=evictor), *(Thread(target=reader, args=(i,)) for i in range(4))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
