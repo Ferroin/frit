@@ -608,3 +608,25 @@ def test_load_interrupted_releases_directory(test_format: type[FileDatabase], tm
     cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
     assert not entry_dir.exists()
     assert _pending(cache_dir) == []
+
+
+@pytest.mark.parametrize('name', ('..', '.', '', '../outside', 'nested/dir'))
+def test_invalid_entry_directories_ignored(test_format: type[FileDatabase], tmp_path: Path, name: str) -> None:
+    '''Entries whose directory is not a plain name of a directory in the cache MUST be ignored, and never deleted.'''
+    cache_dir = tmp_path / 'cache'
+    cache_dir.mkdir()
+    outside = tmp_path / 'outside'
+    (outside / 'kept').mkdir(parents=True)
+    (cache_dir / 'nested' / 'dir').mkdir(parents=True)
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    entry = {'path': str(dat), 'format': 'frit-test-db', 'dir': name, 'modified': 0, 'read': 0}
+    (cache_dir / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': [entry]}))
+    cache = DiskCache(cache_dir)
+
+    # The entry is outdated, so it would be removed and its directory deleted if it were used.
+    assert cache.lookup(dat, 'frit-test-db') is None
+    cache.prune()
+    assert cache.stat().entries == 0
+    assert (outside / 'kept').is_dir()
+    assert (cache_dir / 'nested' / 'dir').is_dir()
+    assert tmp_path.is_dir()

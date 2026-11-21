@@ -136,7 +136,8 @@ def _valid_entry(value: object) -> bool:
 
     strings = all(isinstance(value.get(k), str) for k in ('path', 'format', 'dir'))
     times = all(type(value.get(k)) in (int, float) for k in ('modified', 'read'))
-    return strings and times
+    # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
+    return strings and times and _valid_dir_name(value['dir'])
 
 
 def _tree_size(path: Path) -> int:
