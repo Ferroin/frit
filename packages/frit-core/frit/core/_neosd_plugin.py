@@ -26,9 +26,15 @@ class NeoSDPlugin(
     __slots__ = ()
 
     def plugin_load(self: Self) -> None:
-        super().plugin_load()
         configure_catalog(self.config.layout_dat)
+        try:
+            super().plugin_load()
+        except BaseException:
+            configure_catalog(None)
+            raise
 
     def plugin_unload(self: Self) -> None:
-        configure_catalog(None)
-        super().plugin_unload()
+        try:
+            super().plugin_unload()
+        finally:
+            configure_catalog(None)

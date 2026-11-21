@@ -65,14 +65,22 @@ class WiiPlugin(
     __slots__ = ()
 
     def plugin_load(self: Self) -> None:
-        super().plugin_load()
         register_rvz_options('nintendo_wii', self.config)
         keys = (self.config.wii_common_key, self.config.wii_korean_common_key, self.config.vwii_common_key)
         WiiWAD._keys = tuple(bytes.fromhex(key) if key is not None else None for key in keys)
         _EncryptedWiiDisc._common_key = WiiWAD._keys[0]
+        try:
+            super().plugin_load()
+        except BaseException:
+            unregister_rvz_options('nintendo_wii')
+            WiiWAD._keys = ()
+            _EncryptedWiiDisc._common_key = None
+            raise
 
     def plugin_unload(self: Self) -> None:
-        unregister_rvz_options('nintendo_wii')
-        WiiWAD._keys = ()
-        _EncryptedWiiDisc._common_key = None
-        super().plugin_unload()
+        try:
+            super().plugin_unload()
+        finally:
+            unregister_rvz_options('nintendo_wii')
+            WiiWAD._keys = ()
+            _EncryptedWiiDisc._common_key = None

@@ -1674,3 +1674,74 @@ def test_import_time_calls_do_not_deadlock(monkeypatch: pytest.MonkeyPatch, mana
     assert dep_mod in manager.default_modules
     # The active operation drained _defaults_changed and unblocked waiter before returning.
     assert _pids(manager, PluginState.UNLOADED) >= {'waiter'}
+
+
+def test_builtin_option_plugins_publish_before_register_and_rollback(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Built-in option/key plugins MUST publish options before format registration and roll back if registration fails.'''
+    from frit.core._chd_plugin import CHDPluginConfig, chd_plugin, get_cd_options, get_dvd_options
+    from frit.core._neosd_plugin import NeoSDConfig, NeoSDPlugin
+    from frit.core._psp_plugin import PSPPlugin, PSPPluginConfig
+    from frit.core._rvz_plugin import GameCubePlugin, RVZPluginConfig, get_rvz_options
+    from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
+    from frit.core.formats._neogeo import Catalog
+    from frit.core.formats.nintendo.wii import WiiWAD, _EncryptedWiiDisc
+    from frit.core.formats.sony.psp import PSPNPDRM
+    from frit.core.rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
+    from frit.core.rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
+    from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression
+
+    observed: list[object] = []
+
+    def failing_super_load(self: FormatPlugin[Any]) -> None:
+        if isinstance(self, GameCubePlugin):
+            observed.append(get_rvz_options('nintendo_gamecube'))
+        elif isinstance(self, WiiPlugin):
+            observed.append((get_rvz_options('nintendo_wii'), WiiWAD._keys, _EncryptedWiiDisc._common_key))
+        elif isinstance(self, PSPPlugin):
+            observed.append((get_dvd_options('sony_psp'), PSPNPDRM._keys))
+        elif isinstance(self, NeoSDPlugin):
+            observed.append(Catalog.path)
+        else:
+            observed.append((get_cd_options('test_chd'), get_dvd_options('test_chd')))
+        raise PluginException('simulated registration failure')
+
+    monkeypatch.setattr(FormatPlugin, 'plugin_load', failing_super_load)
+
+    chd_cls = chd_plugin('test_chd', module=__name__, name='Test CHD', target_module='frit.core.formats.sony.ps1', cd=True, dvd=True)
+    with pytest.raises(PluginException, match='simulated registration failure'):
+        chd_cls(CHDPluginConfig(chd_cd_compression=('cdzl',), chd_dvd_compression=('zstd',))).plugin_load()
+    assert observed.pop() == ((('cdzl',), DEFAULT_CD_HUNK_SIZE), (('zstd',), DEFAULT_DVD_HUNK_SIZE))
+    assert get_cd_options('test_chd') == (DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE)
+    assert get_dvd_options('test_chd') == (DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE)
+
+    with pytest.raises(PluginException, match='simulated registration failure'):
+        GameCubePlugin(RVZPluginConfig(rvz_compression=RVZCompression.NONE)).plugin_load()
+    assert observed.pop() == (RVZCompression.NONE, RVZ_DEFAULT_CHUNK_SIZE)
+    assert get_rvz_options('nintendo_gamecube') == (RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE)
+
+    key_hex = '00' * 16
+    with pytest.raises(PluginException, match='simulated registration failure'):
+        WiiPlugin(WiiPluginConfig(wii_common_key=key_hex)).plugin_load()
+    assert observed.pop() == (
+        (RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE),
+        (bytes.fromhex(key_hex), None, None),
+        bytes.fromhex(key_hex),
+    )
+    assert WiiWAD._keys == ()
+    assert _EncryptedWiiDisc._common_key is None
+    assert get_rvz_options('nintendo_wii') == (RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE)
+
+    with pytest.raises(PluginException, match='simulated registration failure'):
+        PSPPlugin(PSPPluginConfig(
+            chd_dvd_compression=('zstd',),
+            kirk_38=key_hex, kirk_39=key_hex, kirk_63=key_hex,
+            amctrl_1cd4=key_hex, amctrl_1ce4=key_hex, amctrl_1cf4=key_hex,
+        )).plugin_load()
+    assert observed.pop() == ((('zstd',), DEFAULT_DVD_HUNK_SIZE), (bytes.fromhex(key_hex),) * 6)
+    assert PSPNPDRM._keys is None
+    assert get_dvd_options('sony_psp') == (DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE)
+
+    with pytest.raises(PluginException, match='simulated registration failure'):
+        NeoSDPlugin(NeoSDConfig(layout_dat='/tmp/fake.dat')).plugin_load()
+    assert observed.pop() is not None
+    assert Catalog.path is None
