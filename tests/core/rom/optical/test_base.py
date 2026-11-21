@@ -38,6 +38,7 @@ from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import LockCheckedStream, assert_stream_lock_held
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -293,6 +294,48 @@ def test_concatenated_rom_part() -> None:
     for position, whence in ((-1, 0), (-11, 2), (0, 3)):
         with pytest.raises(ValueError):
             part.seek(position, whence)
+
+
+class _LockCheckedTrack(CUETrack):
+    '''A track that raises AssertionError if it is read or positioned without holding its stream_lock().'''
+    __slots__ = ()
+
+    def read(self: Self, size: int = -1) -> bytes:
+        assert_stream_lock_held(self)
+        return super().read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence != 2:
+            assert_stream_lock_held(self)
+
+        return super().seek(offset, whence)
+
+
+class _LockCheckedUserData(CDUserData):
+    '''User data that raises AssertionError if it is read or positioned without holding its stream_lock().'''
+    __slots__ = ()
+
+    def read(self: Self, size: int = -1) -> bytes:
+        assert_stream_lock_held(self)
+        return super().read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence != 2:
+            assert_stream_lock_held(self)
+
+        return super().seek(offset, whence)
+
+
+@pytest.mark.parametrize('mode', (CUETrackType.MODE1_2048, CUETrackType.MODE1_2352))
+def test_views_hold_stream_lock(mode: CUETrackType) -> None:
+    '''CDUserData, LBAUserData, and ConcatenatedROMPart MUST position and read the streams they view only while holding their stream_lock().'''
+    raw = b''.join(_sector(index, mode.sector_size, 0 if mode.sector_size == 0x800 else 16) for index in range(2))
+    track = _LockCheckedTrack(LockCheckedStream(raw), start=0, size=len(raw), number=1, track_type=mode)
+    expected = b''.join(_sector(index, 0x800, 0) for index in range(2))
+
+    assert CDUserData(track).read() == expected
+    assert LBAUserData(((1, _LockCheckedUserData(track)),), name='area').read() == bytes(0x800) + expected
+    assert ConcatenatedROMPart((track, LockCheckedStream(b'tail')), name='joined').read() == raw + b'tail'
 
 
 def test_concatenated_rom_part_truncated() -> None:

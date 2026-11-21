@@ -30,9 +30,11 @@ lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, MDSDescriptor
 lazy from ...file import file_source, open_file
 lazy from ...types.exceptions import FRITException
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from threading import RLock
 
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
@@ -173,14 +175,19 @@ class CDUserData(ROMPart):
        and executables are read by most software. A trailing partial sector is ignored.
 
        Seeking past the end is allowed, and reads there return no data. Seeking to a negative position raises
-       ValueError. Tracks without 2048-byte user data, such as audio tracks, raise ValueError.'''
+       ValueError. Tracks without 2048-byte user data, such as audio tracks, raise ValueError.
+
+       The track is positioned and read while holding its frit.core.util.stream_lock(), as for the views of shared
+       streams described there. __weakref__ is included in __slots__ so that views can be passed to stream_lock().'''
     __slots__ = (
+        '__lock',
         '__name',
         '__offset',
         '__position',
         '__sector_size',
         '__size',
         '__track',
+        '__weakref__',
     )
 
     def __init__(self: Self, track: CUETrack, /, *, name: str | None = None) -> None:
@@ -188,6 +195,7 @@ class CDUserData(ROMPart):
             raise ValueError(f'{track.track_type} tracks do not contain 2048-byte user data')
 
         self.__track = track
+        self.__lock = stream_lock(track)
         self.__name = track.name if name is None else name
         self.__offset = _USER_DATA_OFFSETS[track.track_type]
         self.__sector_size = track.sector_size
@@ -199,8 +207,9 @@ class CDUserData(ROMPart):
         count = remaining if size < 0 else min(size, remaining)
 
         if self.__sector_size == CD_USER_DATA_SIZE:
-            self.__track.seek(self.__position)
-            ret = self.__track.read(count)
+            with self.__lock:
+                self.__track.seek(self.__position)
+                ret = self.__track.read(count)
             self.__position += len(ret)
             return ret
 
@@ -209,8 +218,9 @@ class CDUserData(ROMPart):
         while count:
             sector, within = divmod(self.__position, CD_USER_DATA_SIZE)
             length = min(count, CD_USER_DATA_SIZE - within)
-            self.__track.seek(sector * self.__sector_size + self.__offset + within)
-            chunks.append(self.__track.read(length))
+            with self.__lock:
+                self.__track.seek(sector * self.__sector_size + self.__offset + within)
+                chunks.append(self.__track.read(length))
             self.__position += length
             count -= length
 
@@ -255,21 +265,25 @@ class LBAUserData(ROMPart):
        ends at the end of the last track.
 
        Seeking past the end is allowed, and reads there return no data. Seeking to a negative position raises
-       ValueError, as do tracks that overlap or are not in order.'''
+       ValueError, as do tracks that overlap or are not in order.
+
+       Each track is positioned and read while holding its frit.core.util.stream_lock(). __weakref__ is included in
+       __slots__ so that views can be passed to stream_lock(), such as by filesystems read from them.'''
     __slots__ = (
         '__name',
         '__position',
         '__size',
         '__tracks',
+        '__weakref__',
     )
 
     def __init__(self: Self, tracks: Sequence[tuple[int, CDUserData]], /, *, name: str) -> None:
-        self.__tracks = tuple((lba * CD_USER_DATA_SIZE, data) for lba, data in tracks)
+        self.__tracks = tuple((lba * CD_USER_DATA_SIZE, data, stream_lock(data)) for lba, data in tracks)
         self.__name = name
         self.__position = 0
         self.__size = 0
 
-        for start, data in self.__tracks:
+        for start, data, _ in self.__tracks:
             if start < self.__size:
                 raise ValueError('Tracks overlap or are not in order')
 
@@ -281,7 +295,7 @@ class LBAUserData(ROMPart):
         end = self.__position + count
         chunks = []
 
-        for start, data in self.__tracks:
+        for start, data, lock in self.__tracks:
             if self.__position >= end:
                 break
 
@@ -294,8 +308,9 @@ class LBAUserData(ROMPart):
                 self.__position += gap
 
             if self.__position < end:
-                data.seek(self.__position - start)
-                chunk = data.read(end - self.__position)
+                with lock:
+                    data.seek(self.__position - start)
+                    chunk = data.read(end - self.__position)
                 chunks.append(chunk)
                 self.__position += len(chunk)
 
@@ -335,19 +350,30 @@ class ConcatenatedROMPart(ROMPart):
 
        The size of each stream is determined once, when the view is created, by seeking to its end. The positions
        of the streams are not preserved. Seeking past the end is allowed, and reads there return no data. Seeking to
-       a negative position raises ValueError. A stream that ends early while being read raises ValueError.'''
+       a negative position raises ValueError. A stream that ends early while being read raises ValueError.
+
+       Each stream is positioned and read while holding its frit.core.util.stream_lock(). __weakref__ is included in
+       __slots__ so that views can be passed to stream_lock(), such as by filesystems read from them.'''
     __slots__ = (
+        '__locks',
         '__name',
         '__position',
         '__sizes',
         '__streams',
+        '__weakref__',
     )
 
     def __init__(self: Self, streams: Sequence[ROBinary], /, *, name: str) -> None:
         self.__streams = tuple(streams)
-        self.__sizes = tuple(stream.seek(0, 2) for stream in self.__streams)
+        self.__locks = tuple(map(stream_lock, self.__streams))
+        self.__sizes = tuple(self.__size_of(stream, lock) for stream, lock in zip(self.__streams, self.__locks, strict=True))
         self.__name = name
         self.__position = 0
+
+    @staticmethod
+    def __size_of(stream: ROBinary, lock: RLock) -> int:
+        with lock:
+            return stream.seek(0, 2)
 
     @property
     def streams(self: Self) -> tuple[ROBinary, ...]:
@@ -360,7 +386,7 @@ class ConcatenatedROMPart(ROMPart):
         offset = self.__position
         chunks = []
 
-        for stream, length in zip(self.__streams, self.__sizes, strict=True):
+        for stream, length, lock in zip(self.__streams, self.__sizes, self.__locks, strict=True):
             if not count:
                 break
 
@@ -368,18 +394,19 @@ class ConcatenatedROMPart(ROMPart):
                 offset -= length
                 continue
 
-            stream.seek(offset)
+            with lock:
+                stream.seek(offset)
 
-            while count and offset < length:
-                data = stream.read(min(count, length - offset))
+                while count and offset < length:
+                    data = stream.read(min(count, length - offset))
 
-                if not data:
-                    raise ValueError('Truncated stream data')
+                    if not data:
+                        raise ValueError('Truncated stream data')
 
-                chunks.append(data)
-                offset += len(data)
-                count -= len(data)
-                self.__position += len(data)
+                    chunks.append(data)
+                    offset += len(data)
+                    count -= len(data)
+                    self.__position += len(data)
 
             offset = 0
 

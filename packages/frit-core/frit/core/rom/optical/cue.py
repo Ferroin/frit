@@ -37,6 +37,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from ..base import ROMPart
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -79,11 +80,16 @@ class CUETrackType(StrEnum):
 
 
 class _Region(ROMPart):
-    '''A bounded view with a cursor independent of other views of the stream.'''
-    __slots__ = ('_file', '_start', '_size', '_position', '_name')
+    '''A bounded view with a cursor independent of other views of the stream.
+
+       The stream is positioned and read while holding its frit.core.util.stream_lock(), which is shared with the other
+       views of it, such as the other tracks of a file, so different views can be read from different threads.
+       __weakref__ is included in __slots__ so that views can be passed to stream_lock() as the stream of other views.'''
+    __slots__ = ('_file', '_lock', '_start', '_size', '_position', '_name', '__weakref__')
 
     def __init__(self: Self, file: ROBinary, *, start: int, size: int, name: str) -> None:
         self._file = file
+        self._lock = stream_lock(file)
         self._start = start
         self._size = size
         self._position = 0
@@ -94,14 +100,15 @@ class _Region(ROMPart):
         if size >= 0:
             remaining = min(size, remaining)
         chunks = []
-        while remaining:
-            self._file.seek(self._start + self._position)
-            chunk = self._file.read(remaining)
-            if not chunk:
-                raise ValueError('Truncated CUE data')
-            self._position += len(chunk)
-            remaining -= len(chunk)
-            chunks.append(chunk)
+        with self._lock:
+            while remaining:
+                self._file.seek(self._start + self._position)
+                chunk = self._file.read(remaining)
+                if not chunk:
+                    raise ValueError('Truncated CUE data')
+                self._position += len(chunk)
+                remaining -= len(chunk)
+                chunks.append(chunk)
         return b''.join(chunks)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:

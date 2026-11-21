@@ -17,6 +17,7 @@ import pytest
 from frit.core.rom.optical.cue import CUETrack, CUETrackType
 from tests.disc_descriptors import RAW_SECTOR, SUBCODE_SIZE, DescriptorTrack, write_mds
 lazy from frit.core.rom.optical.mds import InterleavedTrack, MDSDescriptor
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -229,3 +230,15 @@ def test_missing_data_file(tmp_path: Path) -> None:
 
     with pytest.raises(KeyError):
         MDSDescriptor(BytesIO(mds.read_bytes()), files={}, name='disc.mds')
+
+
+def test_interleaved_track_holds_stream_lock() -> None:
+    '''Interleaved tracks MUST position and read their file only while holding its stream_lock().'''
+    sector = bytes(range(256)) * 9 + bytes(48)
+    data = (sector + b'S' * SUBCODE_SIZE) * 2
+    track = InterleavedTrack(
+        LockCheckedStream(data), start=0, sectors=2, skip=SUBCODE_SIZE, number=1, track_type=CUETrackType.MODE1_2352,
+    )
+
+    assert track.read() == sector * 2
+    assert track.read_skipped(2) == b'S' * SUBCODE_SIZE * 2

@@ -127,24 +127,26 @@ class InterleavedTrack(CUETrack):
             remaining = min(size, remaining)
         sector_size = self.sector_size
         chunks = []
-        while remaining:
-            sector, within = divmod(self._position, sector_size)
-            length = min(remaining, sector_size - within)
-            self._file.seek(self._start + sector * (sector_size + self._skip) + within)
-            chunk = self._file.read(length)
-            if len(chunk) != length:
-                raise ValueError('Truncated MDF data')
-            self._position += length
-            remaining -= length
-            chunks.append(chunk)
+        with self._lock:
+            while remaining:
+                sector, within = divmod(self._position, sector_size)
+                length = min(remaining, sector_size - within)
+                self._file.seek(self._start + sector * (sector_size + self._skip) + within)
+                chunk = self._file.read(length)
+                if len(chunk) != length:
+                    raise ValueError('Truncated MDF data')
+                self._position += length
+                remaining -= length
+                chunks.append(chunk)
         return b''.join(chunks)
 
     def read_skipped(self: Self, sectors: int) -> bytes:
         '''The data stored after each of the first `sectors` sectors, joined in order.'''
         chunks = []
-        for sector in range(min(sectors, self.size // self.sector_size)):
-            self._file.seek(self._start + sector * (self.sector_size + self._skip) + self.sector_size)
-            chunks.append(self._file.read(self._skip))
+        with self._lock:
+            for sector in range(min(sectors, self.size // self.sector_size)):
+                self._file.seek(self._start + sector * (self.sector_size + self._skip) + self.sector_size)
+                chunks.append(self._file.read(self._skip))
         return b''.join(chunks)
 
     @property

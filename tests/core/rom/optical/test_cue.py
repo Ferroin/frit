@@ -17,6 +17,7 @@ import pytest
 
 lazy from frit.core.rom.base import ROMPart
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -365,3 +366,17 @@ TRACK 03 AUDIO
     with pytest.raises(ValueError, match='overlaps the high-density area'):
         sheet('FILE a.bin BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nREM HIGH-DENSITY AREA\nTRACK 02 AUDIO\nPREGAP 10:00:00\nINDEX 01 00:00:02',
               files)
+
+
+def test_tracks_hold_stream_lock() -> None:
+    '''Tracks of one file MUST position and read it only while holding its stream_lock(), and keep their own positions.'''
+    text = 'FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n  TRACK 02 MODE1/2048\n    INDEX 01 00:00:01\n'
+    payload = b'A' * 2048 + b'B' * 2048
+    image = CUESheet(LockCheckedStream(text.encode()), files={'disc.bin': LockCheckedStream(payload)}, name='disc.cue')
+    first, second = image.tracks
+
+    assert first.read(1024) == b'A' * 1024
+    assert second.read(1024) == b'B' * 1024
+    assert first.read() == b'A' * 1024
+    assert second.read() == b'B' * 1024
+    assert image.read() == text.encode()
