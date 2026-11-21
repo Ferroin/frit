@@ -46,6 +46,7 @@ lazy from compression import zstd
 lazy from datetime import UTC, datetime
 lazy from tempfile import mkdtemp
 
+from frit.core.types.cache import KeyedLock
 from frit.core.types.format import InvalidFormat
 
 lazy from .api import Console, Game, GameHash
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from .api import RetroAchievementsClient
 
 FORMAT: Final = 'frit-ra-json'
+_SNAPSHOT_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
 VERSION: Final = 1
 INDEX: Final = 'index.json'
 CHUNK_EXTENSION: Final = '.json.zst'
@@ -344,6 +346,7 @@ def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
        left partially written. Returns the path of the snapshot directory.'''
     target = root / str(snapshot.console.id)
     staging = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.new.')
+    old: str | None = None
 
     try:
         files = []
@@ -356,15 +359,27 @@ def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
         index = SnapshotIndex(console=snapshot.console, created=snapshot.created, files=tuple(files))
         (root / staging / INDEX).write_bytes(index.to_json())
 
-        if target.exists():
-            old = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.old.')
-            os.replace(target, os.path.join(old, 'snapshot'))
-            os.replace(staging, target)
-            shutil.rmtree(old)
-        else:
-            os.replace(staging, target)
+        with _SNAPSHOT_LOCKS.hold(target.resolve()):
+            if target.exists():
+                old = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.old.')
+                old_snapshot = os.path.join(old, 'snapshot')
+                os.replace(target, old_snapshot)
+
+                try:
+                    os.replace(staging, target)
+                except BaseException:
+                    if not target.exists():
+                        os.replace(old_snapshot, target)
+                    raise
+
+                shutil.rmtree(old)
+                old = None
+            else:
+                os.replace(staging, target)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
+        if old is not None:
+            shutil.rmtree(old, ignore_errors=True)
         raise
 
     return target
@@ -375,15 +390,16 @@ def read_snapshot(directory: Path) -> Snapshot:
 
        Games are listed in the order their first entries appear, with
        their hashes in the order of their entries.'''
-    index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
-    games: dict[int, Game] = {}
+    with _SNAPSHOT_LOCKS.hold(directory.resolve()):
+        index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
+        games: dict[int, Game] = {}
 
-    for file in index.files:
-        for entry in decode_chunk((directory / file.name).read_bytes(), index.console.id):
-            existing = games.get(entry.game.id)
-            games[entry.game.id] = entry.game if existing is None else replace(existing, hashes=existing.hashes + entry.game.hashes)
+        for file in index.files:
+            for entry in decode_chunk((directory / file.name).read_bytes(), index.console.id):
+                existing = games.get(entry.game.id)
+                games[entry.game.id] = entry.game if existing is None else replace(existing, hashes=existing.hashes + entry.game.hashes)
 
-    return Snapshot(console=index.console, created=index.created, games=tuple(games.values()))
+        return Snapshot(console=index.console, created=index.created, games=tuple(games.values()))
 
 
 def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]) -> tuple[GameHash, ...]:

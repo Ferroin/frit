@@ -5,6 +5,8 @@
 
 from typing import TYPE_CHECKING
 lazy import io
+lazy import os
+lazy import tempfile
 lazy import zipfile
 
 lazy from http.client import HTTPConnection, HTTPException, HTTPSConnection
@@ -112,8 +114,15 @@ def fetch_database(
             extracted: list[Path] = []
             for info, dest in members:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(info, 'r') as src, dest.open('wb') as dst:
-                    copy_file_data(src, dst)
+                fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f'.{dest.name}.', suffix='.tmp')
+                tmp = Path(tmp_name)
+                try:
+                    with os.fdopen(fd, 'wb') as dst, archive.open(info, 'r') as src:
+                        copy_file_data(src, dst)
+                    os.replace(tmp, dest)
+                except BaseException:
+                    tmp.unlink(missing_ok=True)
+                    raise
                 extracted.append(dest)
             return tuple(extracted)
     except zipfile.BadZipFile as exc:

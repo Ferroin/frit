@@ -311,3 +311,38 @@ def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI
     assert [params for endpoint, params in fake_api.requests if endpoint == 'API_GetGameHashes.php'] == [{'i': '1'}]
     assert datetime.fromisoformat(read_snapshot(paths[1]).created).tzinfo == UTC
     assert clock.sleeps == [1.0, 1.0, 1.0]
+
+
+def test_write_and_read_snapshot_concurrent(tmp_path: Path) -> None:
+    '''Concurrent write_snapshot and read_snapshot calls MUST NOT observe missing directories or leave temp directories.'''
+    from threading import Barrier, Thread
+
+    write_snapshot(SNAPSHOT, tmp_path)
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        barrier.wait()
+        try:
+            for _ in range(5):
+                write_snapshot(SNAPSHOT, tmp_path)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    def reader() -> None:
+        barrier.wait()
+        try:
+            for _ in range(10):
+                loaded = read_snapshot(tmp_path / '11')
+                assert loaded.console == CONSOLE
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [Thread(target=writer), Thread(target=writer), Thread(target=reader), Thread(target=reader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert [p.name for p in tmp_path.iterdir()] == ['11']

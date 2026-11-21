@@ -180,3 +180,35 @@ def test_lookup_database(tmp_path: Path, get_test_data: Callable[[str], Path], m
     monkeypatch.setattr(libretro, 'LIBRETRO_RDB_AVAILABLE', False)
     with pytest.raises(LibretroFetchError, match='msgpack'):
         lookup_database(rom, local_db=db_dir)
+
+
+def test_fetch_database_concurrent_atomic(tmp_path: Path) -> None:
+    '''Concurrent fetch_database calls MUST atomically replace files without corruption or leftover temp files.'''
+    from threading import Barrier, Thread
+
+    rdb_a = _make_rdb(({'name': 'Game A', 'crc': bytes.fromhex('11111111')},))
+    rdb_b = _make_rdb(({'name': 'Game B', 'crc': bytes.fromhex('22222222')},))
+    zip_a = _make_zip({'System.rdb': rdb_a})
+    zip_b = _make_zip({'System.rdb': rdb_b})
+    dest = tmp_path / 'lr_db'
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def worker(payload: bytes) -> None:
+        barrier.wait()
+        try:
+            for _ in range(5):
+                fetch_database('https://example.com/db.zip', dest, transport=lambda _: payload)
+                content = (dest / 'System.rdb').read_bytes()
+                assert content in (rdb_a, rdb_b)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [Thread(target=worker, args=(zip_a if i % 2 == 0 else zip_b,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert [p.name for p in dest.iterdir()] == ['System.rdb']
