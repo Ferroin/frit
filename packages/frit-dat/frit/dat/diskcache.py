@@ -32,14 +32,15 @@ import logging
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import Lock, local
 from typing import TYPE_CHECKING, TypedDict, cast
 lazy import os
 lazy import shutil
 lazy import time
 lazy import uuid
+lazy import weakref
 
 lazy from pathlib import Path
-lazy from threading import Lock
 
 from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
@@ -62,6 +63,10 @@ LOCK_FILE: Final = 'index.lock'
 '''The name of the lock file of a disk cache.'''
 
 _DIR_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
+_LEASE_LOCK: Final = Lock()
+_ACTIVE_DIRS: Final[dict[Path, int]] = {}
+_PENDING_DELETE: Final[set[Path]] = set()
+_LOOKUP_STATE: Final = local()
 
 DEFAULT_MAX_ENTRIES: Final = 1000
 '''The default largest number of databases kept in a disk cache.'''
@@ -149,6 +154,48 @@ def _complete(directory: Path) -> bool:
     return (directory / INDEX).is_file() and all((directory / chunk_name(n)).is_file() for n in range(count))
 
 
+def _acquire_lease(directory: Path) -> Path:
+    '''Record an active in-process reader for `directory` so it is not deleted while in use.'''
+    resolved = directory.resolve()
+
+    with _LEASE_LOCK:
+        _ACTIVE_DIRS[resolved] = _ACTIVE_DIRS.get(resolved, 0) + 1
+
+    return resolved
+
+
+def _release_lease(resolved: Path) -> None:
+    '''Release an active in-process reader lease, deleting the directory if eviction was deferred.'''
+    should_delete = False
+
+    with _LEASE_LOCK:
+        remaining = _ACTIVE_DIRS.get(resolved, 0) - 1
+
+        if remaining > 0:
+            _ACTIVE_DIRS[resolved] = remaining
+        else:
+            _ACTIVE_DIRS.pop(resolved, None)
+
+            if resolved in _PENDING_DELETE:
+                _PENDING_DELETE.discard(resolved)
+                should_delete = True
+
+    if should_delete:
+        shutil.rmtree(resolved, ignore_errors=True)
+
+
+def _delete_dir(directory: Path) -> None:
+    '''Delete a cache entry directory, deferring removal while in-process readers hold a lease on it.'''
+    resolved = directory.resolve()
+
+    with _LEASE_LOCK:
+        if resolved in _ACTIVE_DIRS:
+            _PENDING_DELETE.add(resolved)
+            return
+
+    shutil.rmtree(directory, ignore_errors=True)
+
+
 class DiskCache:
     '''A disk cache of parsed ROM databases in a directory.
 
@@ -234,7 +281,7 @@ class DiskCache:
         for n in sorted(remove, reverse=True):
             directory = self.__directory / entries.pop(n)['dir']
             freed += _tree_size(directory)
-            shutil.rmtree(directory, ignore_errors=True)
+            _delete_dir(directory)
 
         return PruneResult(removed=len(remove), freed=freed)
 
@@ -344,6 +391,10 @@ class DiskCache:
 
                 with self.__reads_lock:
                     self.__reads[(*key, entry['dir'])] = time.time()
+
+                if getattr(_LOOKUP_STATE, 'acquire_lease', False):
+                    _LOOKUP_STATE.leased_dir = _acquire_lease(directory)
+
                 return directory / HEADER
 
         return None
@@ -434,17 +485,35 @@ class DiskCache:
         if issubclass(fmt, DATCache) or source_file(path) is None:
             return loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 
+        _LOOKUP_STATE.acquire_lease = True
+        _LOOKUP_STATE.leased_dir = None
+
         try:
             header = self.lookup(path, fmt.META.id)
         except OSError as exc:
             _LOGGER.warning(f'Could not read the DAT cache in {self.__directory}: {exc}')
             header = None
+        finally:
+            _LOOKUP_STATE.acquire_lease = False
+            lease_dir: Path | None = _LOOKUP_STATE.leased_dir
+            _LOOKUP_STATE.leased_dir = None
 
         if header is not None:
+            attached = False
+
             try:
-                return DATCache(header, mem_entries=mem_entries)
+                dat = DATCache(header, mem_entries=mem_entries)
+
+                if lease_dir is not None:
+                    weakref.finalize(dat, _release_lease, lease_dir)
+                    attached = True
+
+                return dat
             except (FRITException, OSError, ValueError) as exc:
                 _LOGGER.warning(f'Could not load the cached copy of {path}, loading it directly: {exc}')
+            finally:
+                if lease_dir is not None and not attached:
+                    _release_lease(lease_dir)
 
         database = loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 

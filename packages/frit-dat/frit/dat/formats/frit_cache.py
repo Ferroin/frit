@@ -347,6 +347,7 @@ class DATCache(
         '__count',
         '__fallback',
         '__source',
+        '__weakref__',
     )
 
     def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:

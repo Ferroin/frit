@@ -451,3 +451,35 @@ def test_concurrent_lookup_flush_and_put(
 
     assert errors == []
     assert len(_index(cache_dir)) == 5
+
+
+def test_eviction_deferred_while_datcache_reader_alive(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Evicting a cache entry MUST NOT delete its directory while DATCache readers loaded from it are still alive.'''
+    import gc
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A1', 'Game A2')
+    dat_b = _write(tmp_path / 'b.testdb', 'B', 'Game B1')
+
+    cache.put(test_format(dat_a))
+    reader1 = cache.load(dat_a, test_format)
+    reader2 = cache.load(dat_a, test_format)
+    assert isinstance(reader1, DATCache)
+    assert isinstance(reader2, DATCache)
+    entry_dir = reader1.path.parent
+
+    # Evict dat_a by storing dat_b (max_entries=1).
+    cache.put(test_format(dat_b))
+    assert entry_dir.exists()
+
+    # Lazy chunk reads on both readers must still succeed after eviction.
+    assert [e.name for e in reader1] == ['Game A1', 'Game A2']
+    del reader1
+    gc.collect()
+    assert entry_dir.exists()
+
+    assert [e.name for e in reader2] == ['Game A1', 'Game A2']
+    del reader2
+    gc.collect()
+    assert not entry_dir.exists()
