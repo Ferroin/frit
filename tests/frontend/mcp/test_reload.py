@@ -407,3 +407,80 @@ def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
         assert configured_key() is None
     finally:
         manager.shutdown()
+
+
+def test_reload_waits_for_inflight_tool_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''MCPServerController.reload() MUST wait for in-flight tool calls before mutating plugins and tool state.'''
+    from threading import Barrier, Event, Thread
+
+    import frit.frontend.mcp.server as server_module
+    import frit.frontend.mcp.tools as tools_module
+
+    cfg = tmp_path / 'config.yaml'
+    cfg.write_text('version: 0\n')
+    controller = create_server_controller(config_file=cfg)
+
+    events: list[str] = []
+    both_started = Barrier(3)
+    allow_first_finish = Event()
+    allow_second_finish = Event()
+    real_registry = tools_module.FORMAT_REGISTRY
+    call_count = 0
+
+    class BlockingRegistry:
+        __slots__ = ()
+
+        def keys(self: object) -> object:
+            nonlocal call_count
+            call_count += 1
+            mine = call_count
+            events.append(f'tool_{mine}_start')
+            both_started.wait(timeout=5.0)
+            gate = allow_first_finish if mine == 1 else allow_second_finish
+            assert gate.wait(timeout=5.0)
+            events.append(f'tool_{mine}_end')
+            return real_registry.keys()
+
+    def slow_reload_plugins(old: object, new: object) -> None:
+        events.append('reload_plugins')
+
+    monkeypatch.setattr(server_module, 'reload_plugin_modules', slow_reload_plugins)
+    monkeypatch.setattr(tools_module, 'FORMAT_REGISTRY', BlockingRegistry())
+
+    async def scenario() -> None:
+        async def do_reload() -> None:
+            assert await controller.reload() is True
+
+        async def release_tools() -> None:
+            await anyio.sleep(0.05)
+            # Release one reader while the second is still active; reload MUST still wait.
+            allow_first_finish.set()
+            await anyio.sleep(0.05)
+            assert 'reload_plugins' not in events
+            allow_second_finish.set()
+
+        tool_errors: list[BaseException] = []
+
+        def invoke_tool() -> None:
+            try:
+                anyio.run(lambda: controller.server.call_tool('rom_format_list', {}))
+            except BaseException as exc:
+                tool_errors.append(exc)
+
+        workers = [Thread(target=invoke_tool), Thread(target=invoke_tool)]
+        for worker in workers:
+            worker.start()
+        both_started.wait(timeout=5.0)
+
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(do_reload)
+            tg.start_soon(release_tools)
+
+        for worker in workers:
+            worker.join(timeout=5.0)
+            assert not worker.is_alive()
+        assert tool_errors == []
+
+    anyio.run(scenario)
+    assert events[-1] == 'reload_plugins'
+    assert set(events[:-1]) == {'tool_1_start', 'tool_2_start', 'tool_1_end', 'tool_2_end'}

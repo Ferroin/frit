@@ -165,8 +165,13 @@ class MCPServerController:
                 _LOGGER.error(f'Failed to reload configuration: {e}')
                 return False
 
+            def _apply_reload() -> None:
+                with self.__tool_state.write_lock():
+                    reload_plugin_modules(self.__config, new_config)
+                    self.__tool_state.update(new_config)
+
             try:
-                reload_plugin_modules(self.__config, new_config)
+                await anyio.to_thread.run_sync(_apply_reload)
             except ConfigError as e:
                 _LOGGER.error(f'Failed to reload plugins: {e}')
                 return False
@@ -177,8 +182,6 @@ class MCPServerController:
             for field in _NON_RELOADABLE_MCP_FIELDS:
                 if getattr(old_mcp, field) != getattr(new_mcp, field):
                     _LOGGER.warning(f'Configuration option mcp.{field} changed; a restart is required for this change to take effect')
-
-            self.__tool_state.update(new_config)
 
             old_disabled = frozenset(old_mcp.disabled_tools)
             new_disabled = frozenset(new_mcp.disabled_tools)

@@ -8,6 +8,7 @@ import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 lazy import base64
+lazy import functools
 lazy import hashlib
 lazy import importlib.util
 lazy import os
@@ -15,7 +16,7 @@ lazy import tempfile
 
 lazy from collections import OrderedDict
 lazy from pathlib import Path
-lazy from threading import Lock, RLock
+lazy from threading import Condition, Lock, RLock
 
 from frit.config.model import MAX_CAT_SIZE, SUBMISSION_CACHE_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
@@ -293,16 +294,70 @@ class _ToolSnapshot:
         )
 
 
+class _RWLock:
+    '''Writer-preferring reader-writer lock coordinating concurrent tool calls with live reloads.'''
+
+    __slots__ = ('__cond', '__readers', '__writers_waiting', '__writing')
+
+    def __init__(self: Self) -> None:
+        self.__cond = Condition(Lock())
+        self.__readers = 0
+        self.__writers_waiting = 0
+        self.__writing = False
+
+    @contextlib.contextmanager
+    def read(self: Self) -> Generator[None, None, None]:
+        with self.__cond:
+            self.__cond.wait_for(lambda: not self.__writing and self.__writers_waiting == 0)
+            self.__readers += 1
+
+        try:
+            yield
+        finally:
+            with self.__cond:
+                self.__readers -= 1
+
+                if self.__readers == 0:
+                    self.__cond.notify_all()
+
+    @contextlib.contextmanager
+    def write(self: Self) -> Generator[None, None, None]:
+        with self.__cond:
+            self.__writers_waiting += 1
+
+            try:
+                self.__cond.wait_for(lambda: not self.__writing and self.__readers == 0)
+                self.__writing = True
+            finally:
+                self.__writers_waiting -= 1
+
+        try:
+            yield
+        finally:
+            with self.__cond:
+                self.__writing = False
+                self.__cond.notify_all()
+
+
 class ToolState:
     '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.'''
 
-    __slots__ = ('snapshot', 'submissions')
+    __slots__ = ('__rwlock', 'snapshot', 'submissions')
 
     def __init__(self: Self, config: Config) -> None:
         cache_size = config.mcp.submission_cache_size if config.mcp is not None else SUBMISSION_CACHE_SIZE
+        self.__rwlock = _RWLock()
         self.submissions = _SubmissionStore(maxsize=cache_size)
         self.snapshot = _ToolSnapshot.from_config(config)
         set_max_threads(config.max_threads)
+
+    def read_lock(self: Self) -> contextlib.AbstractContextManager[None]:
+        '''Acquire the shared reader lock for executing an MCP tool call.'''
+        return self.__rwlock.read()
+
+    def write_lock(self: Self) -> contextlib.AbstractContextManager[None]:
+        '''Acquire the exclusive writer lock for applying a live configuration/plugin reload.'''
+        return self.__rwlock.write()
 
     def update(self: Self, config: Config) -> None:
         '''Apply `config` to core settings and tool snapshots, and clear cached submissions.'''
@@ -977,4 +1032,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             'ra_lookup': ra_lookup,
         })
 
-    return tools
+    def _wrap_tool(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+        @functools.wraps(fn)
+        def wrapped(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            with state.read_lock():
+                return fn(*args, **kwargs)
+
+        return wrapped
+
+    return {name: _wrap_tool(fn) for name, fn in tools.items()}
