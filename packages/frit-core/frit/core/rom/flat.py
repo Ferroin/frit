@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 lazy import os
 
 lazy from pathlib import Path
+lazy from threading import RLock
 
 from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from ..file.patch import DEFAULT_LIMITS
@@ -151,9 +152,10 @@ class FlatROM(
             patch_limits=patch_limits,
         )
 
+        file_lock = RLock()
         self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
-        self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name)
-        self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data')
+        self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name, lock=file_lock)
+        self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data', lock=file_lock)
 
         headers = []
 

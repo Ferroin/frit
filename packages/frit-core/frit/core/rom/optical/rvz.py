@@ -19,6 +19,8 @@ lazy import compression.zstd
 lazy import hashlib
 lazy import lzma
 
+lazy from threading import Lock
+
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 if TYPE_CHECKING:
@@ -599,6 +601,7 @@ class RVZFile:
         '__disc_header',
         '__file',
         '__file_header',
+        '__file_lock',
         '__groups',
         '__is_wia',
         '__partitions',
@@ -607,6 +610,7 @@ class RVZFile:
 
     def __init__(self: Self, f: ROBinary) -> None:
         self.__file = f
+        self.__file_lock = Lock()
         f.seek(0)
         head_bytes = f.read(WIA_FILE_HEAD_SIZE)
 
@@ -894,8 +898,9 @@ class RVZFile:
         if grp.data_size == 0:
             return bytes(expected_size)
 
-        self.__file.seek(grp.data_off)
-        raw = self.__file.read(grp.data_size)
+        with self.__file_lock:
+            self.__file.seek(grp.data_off)
+            raw = self.__file.read(grp.data_size)
 
         if len(raw) != grp.data_size:
             raise RVZError(f'Truncated RVZ group {group_index}')
@@ -942,8 +947,9 @@ class RVZFile:
         if grp.data_size == 0:
             return bytes(n_sectors * WII_SECTOR_DATA_SIZE), [[] for _ in range(n_lists)], n_sectors
 
-        self.__file.seek(grp.data_off)
-        raw = self.__file.read(grp.data_size)
+        with self.__file_lock:
+            self.__file.seek(grp.data_off)
+            raw = self.__file.read(grp.data_size)
 
         if len(raw) != grp.data_size:
             raise RVZError(f'Truncated RVZ partition group {grp_idx}')
@@ -1118,9 +1124,10 @@ class RVZDiscStream:
 
     def __read_region_chunk(self: Self, kind: str, idx: int, grp_off_idx: int) -> bytes:
         key = (kind, idx, grp_off_idx)
+        cached = self.__group_cache.get(key)
 
-        if key in self.__group_cache:
-            return self.__group_cache[key]
+        if cached is not None:
+            return cached
 
         if len(self.__group_cache) >= 8:
             self.__group_cache.clear()
@@ -1266,7 +1273,9 @@ class RVZDecryptedPartitionStream:
             grp_idx, in_grp = divmod(pos - start, group_data_size)
             key = (data_index, grp_idx)
 
-            if key not in self.__cache:
+            payload = self.__cache.get(key)
+
+            if payload is None:
                 if len(self.__cache) >= 8:
                     self.__cache.clear()
 
@@ -1274,8 +1283,8 @@ class RVZDecryptedPartitionStream:
                 self.__cache[key] = payload
 
             take = min(end, stop) - pos
-            take = min(take, len(self.__cache[key]) - in_grp)
-            out.extend(self.__cache[key][in_grp:in_grp + take])
+            take = min(take, len(payload) - in_grp)
+            out.extend(payload[in_grp:in_grp + take])
             pos += take
 
         self.__pos = pos

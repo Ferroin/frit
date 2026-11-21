@@ -26,6 +26,8 @@ import struct
 from typing import TYPE_CHECKING, Final, Self
 lazy import zlib
 
+lazy from threading import Lock
+
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 if TYPE_CHECKING:
@@ -153,15 +155,19 @@ class BlockStream:
         return self.__pos
 
     def __block(self: Self, index: int) -> bytes:
-        if index not in self.__cache:
-            if len(self.__cache) >= _CACHE_BLOCKS:
-                self.__cache.clear()
+        cached = self.__cache.get(index)
 
-            data = self.__read_block(index)
-            size = min(self.__block_size, self.__size - index * self.__block_size)
-            self.__cache[index] = bytes(size) if data is None else data[:size].ljust(size, b'\0')
+        if cached is not None:
+            return cached
 
-        return self.__cache[index]
+        if len(self.__cache) >= _CACHE_BLOCKS:
+            self.__cache.clear()
+
+        data = self.__read_block(index)
+        size = min(self.__block_size, self.__size - index * self.__block_size)
+        block = bytes(size) if data is None else data[:size].ljust(size, b'\0')
+        self.__cache[index] = block
+        return block
 
     def read(self: Self, size: int = -1) -> bytes:
         if self.__pos >= self.__size or size == 0:
@@ -191,12 +197,14 @@ class GCZFile:
         '__data_offset',
         '__disc_size',
         '__file',
+        '__file_lock',
         '__pointers',
         '__sub_type',
     )
 
     def __init__(self: Self, file: ROBinary) -> None:
         self.__file = file
+        self.__file_lock = Lock()
         size = file.seek(0, io.SEEK_END)
         magic, sub_type, compressed_size, disc_size, block_size, n_blocks = _GCZ_HEADER.unpack(
             _read_exact(file, 0, _GCZ_HEADER.size, 'GCZ header'),
@@ -261,7 +269,8 @@ class GCZFile:
            Raises DiscImageError if the checksum of the stored data does not match, or if it does not decompress to
            a whole block.'''
         start, end = self.__extent(index)
-        data = _read_exact(self.__file, self.__data_offset + start, end - start, f'GCZ block {index}')
+        with self.__file_lock:
+            data = _read_exact(self.__file, self.__data_offset + start, end - start, f'GCZ block {index}')
 
         if zlib.adler32(data) != self.__checksums[index]:
             raise DiscImageError(f'GCZ block {index} checksum mismatch')
@@ -290,12 +299,14 @@ class CISOFile:
     __slots__ = (
         '__block_size',
         '__file',
+        '__file_lock',
         '__map',
         '__used_blocks',
     )
 
     def __init__(self: Self, file: ROBinary) -> None:
         self.__file = file
+        self.__file_lock = Lock()
         header = _read_exact(file, 0, _CISO_HEADER_SIZE, 'CISO header')
         magic, block_size = _CISO_HEADER.unpack_from(header)
 
@@ -343,7 +354,8 @@ class CISOFile:
         if stored is None:
             return None
 
-        return _read_exact(self.__file, _CISO_HEADER_SIZE + stored * self.__block_size, self.__block_size, f'CISO block {index}')
+        with self.__file_lock:
+            return _read_exact(self.__file, _CISO_HEADER_SIZE + stored * self.__block_size, self.__block_size, f'CISO block {index}')
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
@@ -356,12 +368,14 @@ class WBFSFile:
        Images split into several files are not supported.'''
     __slots__ = (
         '__file',
+        '__file_lock',
         '__sector_size',
         '__table',
     )
 
     def __init__(self: Self, file: ROBinary) -> None:
         self.__file = file
+        self.__file_lock = Lock()
         size = file.seek(0, io.SEEK_END)
         magic, hd_sectors, hd_shift, wbfs_shift = _WBFS_HEADER.unpack(_read_exact(file, 0, _WBFS_HEADER.size, 'WBFS header'))
 
@@ -412,7 +426,8 @@ class WBFSFile:
         if entry == 0:
             return None
 
-        return _read_exact(self.__file, entry * self.__sector_size, self.__sector_size, f'WBFS sector {index}')
+        with self.__file_lock:
+            return _read_exact(self.__file, entry * self.__sector_size, self.__sector_size, f'WBFS sector {index}')
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
@@ -479,12 +494,14 @@ class NFSFile:
        `files` holds the opened files of the image, starting with `hif_000000.nfs`, and `key` the 16-byte key from the
        `code/htk.bin` file of the title.'''
     __slots__ = (
+        '__file_lock',
         '__files',
         '__key',
         '__ranges',
     )
 
     def __init__(self: Self, files: Sequence[ROBinary], key: bytes) -> None:
+        self.__file_lock = Lock()
         if not files:
             raise DiscImageError('NFS image has no files')
 
@@ -551,8 +568,9 @@ class NFSFile:
                 raise DiscImageError('NFS image is missing data')
 
             file = self.__files[file_index]
-            file.seek(in_file)
-            chunk = file.read(min(size - len(out), NFS_MAX_FILE_SIZE - in_file))
+            with self.__file_lock:
+                file.seek(in_file)
+                chunk = file.read(min(size - len(out), NFS_MAX_FILE_SIZE - in_file))
 
             if not chunk:
                 raise DiscImageError('NFS image is missing data')

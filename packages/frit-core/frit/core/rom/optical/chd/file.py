@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, ClassVar, overload
 lazy import zlib
 
 lazy from binascii import crc_hqx
+lazy from threading import RLock
 
 from ....types.cache import Cache
 from ....types.file import ROFileBase
@@ -489,10 +490,14 @@ class CHDFile:
        leave redundant data that is costly to recompute zeroed, as described
        for CHDCodec.decompress_partial(). The checksums of hunks that are not
        read completely cannot be verified, and are not checked.'''
-    __slots__ = ('_file', '_header', '_map', '_metadata', '_parent', '_codecs', '_cache', '_partial_cache', '_native', '_cache_hunks')
+    __slots__ = (
+        '_file', '_header', '_map', '_metadata', '_parent', '_codecs',
+        '_cache', '_partial_cache', '_native', '_cache_hunks', '_lock',
+    )
 
     def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
         self._file = file
+        self._lock = RLock()
         self._header = read_header(file)
         if self._header.has_parent:
             if parent is None:
@@ -567,16 +572,19 @@ class CHDFile:
             case HunkStorage.COMPRESSED:
                 # Data from libchdr is always complete, and is only used if it passes the same verification as data
                 # from the Python codecs, which otherwise decode the hunk and report any error in it.
-                native = None if self._native is None else self._native.read(index)
+                with self._lock:
+                    native = None if self._native is None else self._native.read(index)
                 if native is not None and self._valid(entry, native):
                     return native, True
-                self._file.seek(entry.offset)
+                with self._lock:
+                    self._file.seek(entry.offset)
+                    compressed = read_exact(self._file, entry.length)
                 codec = self._codecs[entry.codec]
-                compressed = read_exact(self._file, entry.length)
                 data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
             case HunkStorage.UNCOMPRESSED:
-                self._file.seek(entry.offset)
-                data = read_exact(self._file, size)
+                with self._lock:
+                    self._file.seek(entry.offset)
+                    data = read_exact(self._file, size)
             case HunkStorage.MINI:
                 data = (entry.offset.to_bytes(8, 'big') * -(-size // 8))[:size]
             case HunkStorage.SELF:
@@ -652,7 +660,8 @@ class CHDFile:
         }
         if not sources:
             return {}
-        end = min(len(self._map), last + 1 + self._cache_hunks, min(sources) + get_max_threads())
+        max_threads = get_max_threads()
+        end = min(len(self._map), last + 1 + self._cache_hunks, min(sources) + max_threads)
         for index in range(last + 1, end):
             if index not in cache and (source := self._compressed_source(index)) is not None:
                 sources[index] = source
@@ -662,7 +671,9 @@ class CHDFile:
         entries = [self._map[index] for index in indices]
         checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
         decoded = {}
-        for index, entry, data in zip(indices, entries, self._native.read_many(indices, checksums, get_max_threads()), strict=True):
+        with self._lock:
+            results = self._native.read_many(indices, checksums, max_threads)
+        for index, entry, data in zip(indices, entries, results, strict=True):
             if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
                 decoded[index] = data
         return {index: decoded[source] for index, source in sources.items() if source in decoded}
