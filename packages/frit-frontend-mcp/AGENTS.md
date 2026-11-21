@@ -1,6 +1,6 @@
-# AGENTS.md for `frit-mcp`
+# AGENTS.md for `frit-frontend-mcp`
 
-These rules apply to the `frit-mcp` distribution in addition to the rules in the root `AGENTS.md`.
+These rules apply to the `frit-frontend-mcp` distribution in addition to the rules in the root `AGENTS.md`.
 
 ## File Access
 

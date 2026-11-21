@@ -4,11 +4,11 @@ requires-python = ">=3.15, <4.0"
 
 [manifest]
 members = [
-    "frit-cli",
     "frit-config",
     "frit-core",
     "frit-dat",
-    "frit-mcp",
+    "frit-frontend-cli",
+    "frit-frontend-mcp",
     "frit-native-archive",
     "frit-native-chd",
     "frit-native-dolphin",
@@ -42,10 +42,10 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-cli", extras = ["dat"], editable = "packages/frit-cli" },
     { name = "frit-core", extras = ["chd", "dat", "dolphin", "libarchive", "libchdr", "zip"], editable = "packages/frit-core" },
     { name = "frit-dat", extras = ["libretro"], editable = "packages/frit-dat" },
-    { name = "frit-mcp", extras = ["dat"], editable = "packages/frit-mcp" },
+    { name = "frit-frontend-cli", extras = ["dat"], editable = "packages/frit-frontend-cli" },
+    { name = "frit-frontend-mcp", extras = ["dat"], editable = "packages/frit-frontend-mcp" },
 ]
 
 [[package]]
@@ -481,34 +481,6 @@ wheels = [
 ]
 
 [[package]]
-name = "frit-cli"
-version = "0.0.1"
-source = { editable = "packages/frit-cli" }
-dependencies = [
-    { name = "click" },
-    { name = "frit-config" },
-    { name = "frit-core" },
-    { name = "pyyaml" },
-    { name = "tomli-w" },
-]
-
-[package.optional-dependencies]
-dat = [
-    { name = "frit-dat" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "click", specifier = "~=8.5.1" },
-    { name = "frit-config", editable = "packages/frit-config" },
-    { name = "frit-core", editable = "packages/frit-core" },
-    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
-    { name = "pyyaml", specifier = "~=6.0.3" },
-    { name = "tomli-w", specifier = "~=1.2.0" },
-]
-provides-extras = ["dat"]
-
-[[package]]
 name = "frit-config"
 version = "0.0.1"
 source = { editable = "packages/frit-config" }
@@ -605,9 +577,37 @@ requires-dist = [
 provides-extras = ["libretro"]
 
 [[package]]
-name = "frit-mcp"
+name = "frit-frontend-cli"
 version = "0.0.1"
-source = { editable = "packages/frit-mcp" }
+source = { editable = "packages/frit-frontend-cli" }
+dependencies = [
+    { name = "click" },
+    { name = "frit-config" },
+    { name = "frit-core" },
+    { name = "pyyaml" },
+    { name = "tomli-w" },
+]
+
+[package.optional-dependencies]
+dat = [
+    { name = "frit-dat" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "click", specifier = "~=8.5.1" },
+    { name = "frit-config", editable = "packages/frit-config" },
+    { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
+    { name = "pyyaml", specifier = "~=6.0.3" },
+    { name = "tomli-w", specifier = "~=1.2.0" },
+]
+provides-extras = ["dat"]
+
+[[package]]
+name = "frit-frontend-mcp"
+version = "0.0.1"
+source = { editable = "packages/frit-frontend-mcp" }
 dependencies = [
     { name = "click" },
     { name = "frit-config" },

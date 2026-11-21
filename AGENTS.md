@@ -39,7 +39,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
 | `packages/frit-core/AGENTS.md` | `frit-core` |
 | `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core` and `frit-dat`; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-dat/frit/dat/formats/` are symbolic links to it |
-| `packages/frit-mcp/AGENTS.md` | `frit-mcp`, including the MCP server and its tools |
+| `packages/frit-frontend-mcp/AGENTS.md` | `frit-frontend-mcp`, including the MCP server and its tools |
 | `tests/AGENTS.md` | The test suite and its data |
 | `tests/native/AGENTS.md` | Tests for `frit.native` packages |
 
@@ -93,7 +93,8 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label,
   and a new sub-package under `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and
   MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as
-  `package/native/archive` for `frit.native.archive`.
+  `package/native/archive` for `frit.native.archive`. The `frit.frontend` namespace is exempt in the same way, and each
+  new package under it MUST get a `package/frontend/` label, such as `package/frontend/cli` for `frit.frontend.cli`.
 
 ## Repository structure
 
@@ -103,11 +104,11 @@ package.
 | Path | Contents |
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
-| `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
-| `packages/frit-cli/` | `frit-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
+| `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; the core library used by every frontend |
 | `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
-| `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-cli`, and `frit-mcp` through their `dat` extras |
-| `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
+| `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-frontend-cli`, and `frit-frontend-mcp` through their `dat` extras |
+| `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core` and `frit-config` |
+| `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
@@ -118,7 +119,7 @@ package.
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
-| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/cli/` for `frit.frontend.cli`, `tests/native/` for `frit.native` |
+| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
 | `doc/` | User-facing documentation (see [User documentation](#user-documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
@@ -145,11 +146,11 @@ package.
 - Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.frontend.cli` MUST keep working, with reduced
   performance or reduced functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
-- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-cli` and `frit-mcp`
-  MUST each depend on exactly that version of `frit-core` and `frit-config`, `frit-config` MUST depend on exactly that
-  version of `frit-core`, `frit-dat` MUST depend on exactly that version of `frit-core`, any dependency on `frit-dat`
-  MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency of `frit-core` on a
-  `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+- All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-frontend-cli` and
+  `frit-frontend-mcp` MUST each depend on exactly that version of `frit-core` and `frit-config`, `frit-config` MUST
+  depend on exactly that version of `frit-core`, `frit-dat` MUST depend on exactly that version of `frit-core`, any
+  dependency on `frit-dat` MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency of
+  `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.

@@ -11,13 +11,6 @@ package/core:
               - packages/frit-core/**
               - tests/core/**
 
-package/cli:
-  - any:
-      - changed-files:
-          - any-glob-to-any-file:
-              - packages/frit-cli/**
-              - tests/cli/**
-
 package/config:
   - any:
       - changed-files:
@@ -32,12 +25,19 @@ package/dat:
               - packages/frit-dat/**
               - tests/dat/**
 
-package/mcp:
+package/frontend/cli:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - packages/frit-mcp/**
-              - tests/mcp/**
+              - packages/frit-frontend-cli/**
+              - tests/frontend/cli/**
+
+package/frontend/mcp:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-frontend-mcp/**
+              - tests/frontend/mcp/**
 
 package/native/archive:
   - any:

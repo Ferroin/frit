@@ -5,7 +5,7 @@ covers ROM format detection, header parsing, file name parsing, hashing, archive
 
 It requires Python 3.15 or newer.
 
-The command-line tool is distributed separately as [`frit-cli`](https://pypi.org/project/frit-cli/), which
+The command-line tool is distributed separately as [`frit-frontend-cli`](https://pypi.org/project/frit-frontend-cli/), which
 provides the `frit.frontend.cli` package and the `frit` command.
 
 ## Optional extras

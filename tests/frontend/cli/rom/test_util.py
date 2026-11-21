@@ -20,7 +20,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.frontend.cli.rom.util import get_rom
 
-lazy from ...helpers import undetectable_archive
+lazy from ....helpers import undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -1,6 +1,6 @@
 # Using the FRIT CLI
 
-Install `frit-cli` in a Python 3.15 or newer environment. Run `frit --help` to see command groups,
+Install `frit-frontend-cli` in a Python 3.15 or newer environment. Run `frit --help` to see command groups,
 `frit rom --help` for ROM operations, or `frit rom fs ls --help` for a specific command.
 Groups also provide a `help` subcommand, such as `frit rom help info`.
 
@@ -66,7 +66,7 @@ selected input format. Use each command's help to see which exclusions it accept
 
 ## Run the MCP server
 
-If `frit-mcp` is installed in the same Python environment, use `frit mcp` to start the server.
+If `frit-frontend-mcp` is installed in the same Python environment, use `frit mcp` to start the server.
 Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
 Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options.
 
@@ -167,7 +167,7 @@ libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 
 ## RetroAchievements
 
-Install the `dat` extra (`frit-cli[dat]`) to enable `ra lookup` and `ra offline`.
+Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `ra lookup` and `ra offline`.
 `ra hash ROMFILE` prints the RetroAchievements hash of a ROM and is available without the extra.
 
 ```sh
@@ -196,7 +196,7 @@ returns no matches; an absent database directory or invalid snapshot produces an
 
 ## Libretro
 
-Install the `dat` extra (`frit-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB
+Install the `dat` extra (`frit-frontend-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB
 parsing). `lr crc ROMFILE` prints the libretro CRC of a ROM and is available without the extra.
 
 ```sh

@@ -6,11 +6,11 @@
 members = ["packages/*"]
 
 [tool.uv.sources]
-frit-cli = { workspace = true }
 frit-config = { workspace = true }
 frit-core = { workspace = true }
 frit-dat = { workspace = true }
-frit-mcp = { workspace = true }
+frit-frontend-cli = { workspace = true }
+frit-frontend-mcp = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
 frit-native-archive = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
@@ -23,10 +23,10 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-cli[dat]",
     "frit-core[chd,dat,dolphin,libarchive,libchdr,zip]",
     "frit-dat[libretro]",
-    "frit-mcp[dat]",
+    "frit-frontend-cli[dat]",
+    "frit-frontend-mcp[dat]",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
@@ -72,11 +72,11 @@ explicit_package_bases = true
 files = [".github/scripts/*.py", "packages", "tests"]
 # Each workspace member contributes one portion of the `frit` namespace package.
 mypy_path = [
-    "$MYPY_CONFIG_FILE_DIR/packages/frit-cli",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-config",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-dat",
-    "$MYPY_CONFIG_FILE_DIR/packages/frit-mcp",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-cli",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-mcp",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",

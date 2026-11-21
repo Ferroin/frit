@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: CC0-1.0
 
 [project]
-name = "frit-mcp"
+name = "frit-frontend-cli"
 # The version MUST match the version of frit-core, including in the frit-core and frit-config dependencies below.
 version = "0.0.1"
-description = "Ferroin's ROM Indexing Tool (MCP server interface)"
+description = "Ferroin's ROM Indexing Tool (command-line interface)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
@@ -21,10 +21,8 @@ dependencies = [
     "click~=8.5.1",
     "frit-config==0.0.1",
     "frit-core==0.0.1",
-    "mcp (>=1.0.0)",
-    "starlette",
-    "uvicorn",
-    "watchfiles",
+    "pyyaml ~=6.0.3",
+    "tomli-w ~=1.2.0",
 ]
 
 [project.urls]
@@ -37,7 +35,7 @@ dat = [
 ]
 
 [project.scripts]
-frit-mcp = "frit.frontend.mcp.__main__:main"
+frit = "frit.frontend.cli.__main__:main"
 
 [tool.uv.sources]
 frit-config = { workspace = true }
@@ -46,7 +44,7 @@ frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
-module-name = "frit.frontend.mcp"
+module-name = "frit.frontend.cli"
 module-root = ""
 
 [build-system]

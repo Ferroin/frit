@@ -2,8 +2,8 @@
 
 `frit-dat` provides the `frit.dat` Python package, which handles parsing DAT files and matching ROMs against DAT files
 and other data sources for FRIT (Ferroin’s ROM Indexing Tool). It depends on `frit-core`, and is an optional dependency
-of [`frit-core`](https://pypi.org/project/frit-core/), [`frit-cli`](https://pypi.org/project/frit-cli/), and
-[`frit-mcp`](https://pypi.org/project/frit-mcp/), installed through their `dat` extras.
+of [`frit-core`](https://pypi.org/project/frit-core/), [`frit-frontend-cli`](https://pypi.org/project/frit-frontend-cli/), and
+[`frit-frontend-mcp`](https://pypi.org/project/frit-frontend-mcp/), installed through their `dat` extras.
 
 Support for libretro RDB databases requires the `libretro` extra (`frit-dat[libretro]`), which installs
 [`msgpack`](https://pypi.org/project/msgpack/).

@@ -1,6 +1,6 @@
 # Using the FRIT MCP server
 
-Install `frit-mcp` in a Python 3.15 or newer environment. Configure your MCP client to start the `frit-mcp` executable
+Install `frit-frontend-mcp` in a Python 3.15 or newer environment. Configure your MCP client to start the `frit-mcp` executable
 with no arguments for the default stdio transport. Use `frit-mcp --help` for startup options.
 The server exposes inspection tools; it does not provide patch application, ROM conversion, or local extraction tools.
 
@@ -107,4 +107,4 @@ It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachieveme
 default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
 Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.
-Install `frit-mcp[dat]` to enable this tool. Use the CLI `ra offline` command to prepare the configured database.
+Install `frit-frontend-mcp[dat]` to enable this tool. Use the CLI `ra offline` command to prepare the configured database.

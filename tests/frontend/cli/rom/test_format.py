@@ -16,7 +16,7 @@ lazy import frit.frontend.cli.rom.format as format_module
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend.cli.util import ExitStatus
 
-lazy from ...helpers import undetectable_archive
+lazy from ....helpers import undetectable_archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable

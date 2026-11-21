@@ -6,7 +6,7 @@
    A package to supplement existing ROM managers.
 
    This package is the core library, distributed as `frit-core`. The
-   command-line interface is distributed separately as `frit-cli`,
+   command-line interface is distributed separately as `frit-frontend-cli`,
    which provides the frit.frontend.cli package in the same namespace.'''
 
 import sys

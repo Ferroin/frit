@@ -53,17 +53,17 @@
 - name: package/core
   description: Issues and PRs involving the frit-core package.
   color: &package '5319e7'
-- name: package/cli
-  description: Issues and PRs involving the frit-cli package.
-  color: *package
 - name: package/config
   description: Issues and PRs involving the frit-config package.
   color: *package
 - name: package/dat
   description: Issues and PRs involving the frit-dat package.
   color: *package
-- name: package/mcp
-  description: Issues and PRs involving the frit-mcp package.
+- name: package/frontend/cli
+  description: Issues and PRs involving the frit-frontend-cli package.
+  color: *package
+- name: package/frontend/mcp
+  description: Issues and PRs involving the frit-frontend-mcp package.
   color: *package
 - name: package/native/archive
   description: Issues and PRs involving the frit-native-archive package.
