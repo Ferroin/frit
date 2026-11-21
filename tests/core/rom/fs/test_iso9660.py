@@ -29,6 +29,7 @@ import pytest
 
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660Image, ISO13490Directory
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1418,3 +1419,22 @@ def test_iso9660_concurrent_children_and_file_reads() -> None:
 
     assert errors == []
     assert source.overlaps == 0
+
+
+def test_iso9660_reads_hold_stream_lock() -> None:
+    '''Metadata, directory records, and file data MUST be read from the source only while holding its stream_lock().'''
+    data = volume((record(b'SUB', 22, BLOCK, 2),), root_size=2 * BLOCK)
+    entry = record(b'SECOND.;1', 24, 1)
+    data[21 * BLOCK:21 * BLOCK + len(entry)] = entry
+    nested = record(b'\x00', 22, BLOCK, 2) + record(b'\x01', 20, 2 * BLOCK, 2) + record(b'NESTED;1', 23, 1)
+    data[22 * BLOCK:22 * BLOCK + len(nested)] = nested
+    data[23 * BLOCK] = 42
+    image = ISO9660Image(LockCheckedStream(bytes(data)))
+
+    assert image.metadata['susp_extensions'] == ()
+    assert set(image.children) == {'SUB', 'SECOND'}
+    sub = image.children['SUB']
+    assert isinstance(sub, ROMFSDir)
+    nested_file = sub.children['NESTED']
+    assert isinstance(nested_file, ROMFSFile)
+    assert nested_file.read() == b'*'

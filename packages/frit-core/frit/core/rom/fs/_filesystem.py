@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 lazy from threading import RLock
 
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage, ROMPart
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import ClassVar, Self
@@ -26,20 +27,17 @@ class _Extent:
 
 
 class _Stream(ROMPart):
-    __slots__ = ('_source', '_source_lock', '_extents', '_size', '_name', '_position', '_stat_metadata')
+    # __weakref__ lets streams be passed to frit.core.util.stream_lock() as the source of other streams, such as images
+    # nested in files of other images.
+    __slots__ = ('_source', '_source_lock', '_extents', '_size', '_name', '_position', '_stat_metadata', '__weakref__')
 
     FORMAT: ClassVar[str] = 'Filesystem'
 
-    def __init__(
-        self: Self,
-        source: ROBinary,
-        extents: tuple[_Extent, ...],
-        name: str,
-        *,
-        source_lock: RLock | None = None,
-    ) -> None:
+    def __init__(self: Self, source: ROBinary, extents: tuple[_Extent, ...], name: str) -> None:
         self._source = source
-        self._source_lock = RLock() if source_lock is None else source_lock
+        # Shared by every stream reading the same source, including the image, its files, and the streams it reads
+        # its own structures through.
+        self._source_lock = stream_lock(source)
         self._extents = extents
         self._size = sum(e.size for e in extents)
         self._name = name
@@ -172,7 +170,7 @@ class _FilesystemFile[Image: ROMFSImage](_Stream, ROMFSFile):
     __slots__ = ('_image',)
 
     def __init__(self: Self, source: ROBinary, image: Image, extents: tuple[_Extent, ...], name: str) -> None:
-        super().__init__(source, extents, name, source_lock=getattr(image, '_source_lock', None))
+        super().__init__(source, extents, name)
         self._image = image
 
     @property

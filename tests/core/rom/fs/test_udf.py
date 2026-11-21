@@ -20,6 +20,7 @@ import pytest
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs._filesystem import _Extent
 lazy from frit.core.rom.fs.udf import UDFDirectory, UDFFile, UDFImage, _slice
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -836,3 +837,11 @@ def test_entry_timestamps(extended: bool) -> None:
         assert child.metadata['modified'] == child.metadata['changed'] == child.metadata['accessed']
         assert ('created' in child.metadata) == extended
         assert (child.metadata['uid'], child.metadata['gid'], child.metadata['permissions']) == (123, 456, 0x1234)
+
+
+def test_reads_hold_stream_lock() -> None:
+    '''Descriptors, file entries, and file data MUST be read from the source only while holding its stream_lock().'''
+    image = UDFImage(LockCheckedStream(bytes(Volume(0x250).data)))
+    child = image.children['hello.txt']
+    assert isinstance(child, UDFFile)
+    assert child.read() == b'hello'

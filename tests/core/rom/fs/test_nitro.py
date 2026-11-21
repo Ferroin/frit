@@ -14,6 +14,7 @@ import pytest
 
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.nitro import NitroARCFile, NitroARCImage, NitroDirectory, NitroFile, NitroROMImage
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -380,3 +381,14 @@ def test_nitroarc_invalid_structures() -> None:
     bad_btaf2 = b'BTAF' + _le32(0x0c) + _le16(1) + _le16(0)
     with pytest.raises(ValueError, match='Truncated NitroARC BTAF entries'):
         NitroARCImage(BytesIO(hdr3 + bad_btaf2 + btnf + gmif))
+
+
+def test_reads_hold_stream_lock() -> None:
+    '''Tables, the NARC probe, and file data MUST be read from the source only while holding its stream_lock().'''
+    narc = _build_narc((b'inner-0',))
+    fnt = _build_fnt({0xf000: (0, 1, ((b'pack.narc', None), (b'plain.bin', None)))})
+    fs = NitroROMImage(LockCheckedStream(_build_nitrorom((narc, b'plain'), fnt)), name='ROM data')
+    pack = fs.children['pack.narc']
+    assert isinstance(pack, NitroARCFile)
+    assert _read_file(pack, '0000') == b'inner-0'
+    assert _read_file(fs, 'plain.bin') == b'plain'

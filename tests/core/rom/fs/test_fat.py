@@ -10,6 +10,7 @@ import pytest
 from frit.core.rom.fs.fat import MEDIA_GEOMETRY, FATDirectory, FATFile, FATImage
 lazy from frit.core.rom.base import ROMFSImage
 lazy from tests.core.formats.microsoft.helpers import SECTOR, Volume, dir_entry, floppy
+lazy from tests.helpers import LockCheckedStream
 
 
 def _fs(image: bytes, *, media_fallback: bool = False) -> FATImage:
@@ -217,3 +218,16 @@ def test_entry_timestamps() -> None:
     for child in fs.children.values():
         assert child.metadata['modified'] == '2026-12-21T12:34:56'
         assert child.metadata['attributes'] in (0x20, 0x10)
+
+
+def test_reads_hold_stream_lock() -> None:
+    '''The FAT, directories, and file data MUST be read from the source only while holding its stream_lock().'''
+    volume = Volume()
+    file_cluster = volume.allocate(b'inner')
+    directory = dir_entry('.', attributes=0x10) + dir_entry('..', attributes=0x10) + dir_entry('INNER', 'TXT', cluster=file_cluster, size=5)
+    sub = volume.allocate(directory.ljust(volume.cluster_size, b'\0'))
+    volume.add_root(0, dir_entry('SUB', attributes=0x10, cluster=sub))
+    fs = FATImage(LockCheckedStream(bytes(volume.image)))
+    node = fs.children['SUB']
+    assert isinstance(node, FATDirectory)
+    assert _read(node.children['INNER.TXT']) == b'inner'

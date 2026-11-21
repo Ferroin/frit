@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -147,8 +148,10 @@ def _validate_fnt_tree(
 
 def _make_file[Image: _NitroImage](image: Image, source: ROBinary, start: int, size: int, name: str) -> ROMFSFile:
     if size >= _NARC_HEADER_SIZE:
-        source.seek(start)
-        if source.read(6) == _NARC_MAGIC_BOM:
+        with stream_lock(source):
+            source.seek(start)
+            magic = source.read(6)
+        if magic == _NARC_MAGIC_BOM:
             sub = ROMFile(file=source, name=name, start=start, size=size)
             try:
                 return NitroARCFile(image, sub, name)
