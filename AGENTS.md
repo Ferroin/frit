@@ -124,11 +124,11 @@ package.
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
-- Code in `frit.core` MUST NOT import from `frit.frontend.cli`, and code in `frit.native` MUST NOT import from
-  `frit.core` or `frit.frontend.cli`.
+- Code in any package outside of the `frit.frontend` namespace MUST NOT import from any package within it, and the
+  distributions of such packages MUST NOT declare a dependency on any `frit.frontend` distribution.
+- Code in `frit.native` MUST NOT import from `frit.core`.
 - Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than
   `frit.core`, except for an optional conditional dependency on `frit.dat`.
-- Code in `frit.dat` MUST NOT import from, or declare a dependency on, `frit.frontend.cli` or `frit.frontend.mcp`.
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config`
   configuration named after that frontend, such as `cli` for `frit.frontend.cli`. Options that are, or could be, used by
   more than one frontend MUST be placed outside of frontend sections.
