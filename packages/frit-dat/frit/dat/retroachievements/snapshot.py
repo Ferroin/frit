@@ -11,7 +11,8 @@
    split in that order into chunks of at most ENTRIES_PER_FILE entries.
    Entries with the same hash are kept in the same chunk unless there are
    more of them than fit in one. Each chunk is stored as zstd-compressed
-   minified JSON in a file named after the lowest hash in it, with the
+   minified JSON in a file named after the lowest hash in it and a token
+   identifying the write that created it, separated by a dot, with the
    extension `.json.zst`, holding an object with an `entries` field listing
    the entries, as objects with the `md5` of the hash, its `name`,
    `labels`, and `patch_url` if known, and the `game`, as an object with
@@ -30,7 +31,15 @@
      `count` of entries in it.
 
    Optional fields that are not known are left out. Games without hashes
-   have no entries, and so are not included in snapshots. Snapshots are
+   have no entries, and so are not included in snapshots.
+
+   Readers MUST only use the names of chunk files listed by the index.
+   Snapshots written by earlier versions name their chunks after their
+   lowest hash alone. Writing a snapshot keeps the chunks listed by the
+   index it replaces, so that readers that loaded that index can still
+   read its chunks, until the snapshot is written again. The directory
+   also holds a `.lock` file, which writers lock exclusively and readers
+   of whole snapshots lock shared, as described for write_snapshot(). Snapshots are
    loaded as ROM databases by frit.dat.formats.ra_json.'''
 
 import logging
@@ -40,14 +49,13 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 lazy import json
 lazy import os
-lazy import shutil
+lazy import uuid
 
 lazy from compression import zstd
 lazy from datetime import UTC, datetime
-lazy from tempfile import mkdtemp
 
-from frit.core.types.cache import KeyedLock
 from frit.core.types.format import InvalidFormat
+lazy from frit.dat._filelock import FileLock
 
 lazy from .api import Console, Game, GameHash
 
@@ -59,9 +67,9 @@ if TYPE_CHECKING:
     from .api import RetroAchievementsClient
 
 FORMAT: Final = 'frit-ra-json'
-_SNAPSHOT_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
 VERSION: Final = 1
 INDEX: Final = 'index.json'
+LOCK: Final = '.lock'
 CHUNK_EXTENSION: Final = '.json.zst'
 ENTRIES_PER_FILE: Final = 100
 DUMP_RATE: Final = 1.0
@@ -338,49 +346,61 @@ def chunk_entries(entries: Sequence[SnapshotEntry]) -> tuple[tuple[SnapshotEntry
     return tuple(tuple(chunk) for chunk in chunks if chunk)
 
 
+def _index_names(directory: Path) -> frozenset[str]:
+    '''Return the names of the chunk files listed by the index in a snapshot directory, or none if it has no valid index.'''
+    try:
+        return frozenset(file.name for file in SnapshotIndex.from_json((directory / INDEX).read_bytes()).files)
+    except (OSError, InvalidSnapshot):
+        return frozenset()
+
+
 def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
     '''Write a snapshot to its directory under `root`, replacing any existing snapshot for the console.
 
-       The snapshot is written to a temporary directory under `root` first,
-       and then moved into place, so that an existing snapshot is never
-       left partially written. Returns the path of the snapshot directory.'''
+       The chunks are written under names not used by any earlier write,
+       and the index then replaces the existing one in a single step, so
+       that an existing snapshot is never left partially written. Chunks
+       listed by neither the new index nor the one it replaced are then
+       deleted, so that snapshots opened before the previous write can
+       still be read. Writers hold an exclusive lock on the `.lock` file in
+       the directory, so that they cannot delete the chunks of each other.
+       Returns the path of the snapshot directory.'''
     target = root / str(snapshot.console.id)
-    staging = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.new.')
-    old: str | None = None
+    target.mkdir(exist_ok=True)
+    token = uuid.uuid4().hex
 
-    try:
-        files = []
+    with FileLock(target / LOCK):
+        previous = _index_names(target)
+        written: list[Path] = []
 
-        for chunk in chunk_entries(snapshot.entries()):
-            name = f'{chunk[0].hash.md5}{CHUNK_EXTENSION}'
-            (root / staging / name).write_bytes(encode_chunk(chunk))
-            files.append(IndexFile(name=name, first=chunk[0].hash.md5, last=chunk[-1].hash.md5, count=len(chunk)))
+        try:
+            files = []
 
-        index = SnapshotIndex(console=snapshot.console, created=snapshot.created, files=tuple(files))
-        (root / staging / INDEX).write_bytes(index.to_json())
+            for chunk in chunk_entries(snapshot.entries()):
+                path = target / f'{chunk[0].hash.md5}.{token}{CHUNK_EXTENSION}'
+                written.append(path)
+                path.write_bytes(encode_chunk(chunk))
+                files.append(IndexFile(name=path.name, first=chunk[0].hash.md5, last=chunk[-1].hash.md5, count=len(chunk)))
 
-        with _SNAPSHOT_LOCKS.hold(target.resolve()):
-            if target.exists():
-                old = mkdtemp(dir=root, prefix=f'.{snapshot.console.id}.old.')
-                old_snapshot = os.path.join(old, 'snapshot')
-                os.replace(target, old_snapshot)
+            index = SnapshotIndex(console=snapshot.console, created=snapshot.created, files=tuple(files))
+            staging = target / f'.{INDEX}.{token}'
+            written.append(staging)
+            staging.write_bytes(index.to_json())
+            os.replace(staging, target / INDEX)
+        except BaseException:
+            for path in written:
+                path.unlink(missing_ok=True)
 
+            raise
+
+        keep = previous | {file.name for file in files}
+
+        for path in target.iterdir():
+            if path.name.endswith(CHUNK_EXTENSION) and path.name not in keep:
                 try:
-                    os.replace(staging, target)
-                except BaseException:
-                    if not target.exists():
-                        os.replace(old_snapshot, target)
-                    raise
-
-                shutil.rmtree(old)
-                old = None
-            else:
-                os.replace(staging, target)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        if old is not None:
-            shutil.rmtree(old, ignore_errors=True)
-        raise
+                    path.unlink()
+                except OSError as exc:
+                    _LOGGER.warning(f'Could not delete unused snapshot chunk {path}: {exc}')
 
     return target
 
@@ -389,8 +409,19 @@ def read_snapshot(directory: Path) -> Snapshot:
     '''Read a whole snapshot from its directory.
 
        Games are listed in the order their first entries appear, with
-       their hashes in the order of their entries.'''
-    with _SNAPSHOT_LOCKS.hold(directory.resolve()):
+       their hashes in the order of their entries. A shared lock on the
+       `.lock` file in the directory is held while reading, so that the
+       snapshot cannot be replaced in the meantime. Snapshots whose lock
+       file cannot be opened, such as on read-only storage, where they
+       cannot be replaced either, are read without it.'''
+    lock = FileLock(directory / LOCK, shared=True)
+
+    try:
+        lock.acquire()
+    except OSError as exc:
+        _LOGGER.debug(f'Reading snapshot {directory} without locking it: {exc}')
+
+    try:
         index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
         games: dict[int, Game] = {}
 
@@ -400,6 +431,8 @@ def read_snapshot(directory: Path) -> Snapshot:
                 games[entry.game.id] = entry.game if existing is None else replace(existing, hashes=existing.hashes + entry.game.hashes)
 
         return Snapshot(console=index.console, created=index.created, games=tuple(games.values()))
+    finally:
+        lock.release()
 
 
 def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]) -> tuple[GameHash, ...]:

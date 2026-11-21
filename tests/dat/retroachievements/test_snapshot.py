@@ -16,8 +16,10 @@ import pytest
 
 from frit.dat.retroachievements.api import Console, Game, GameHash
 from frit.dat.retroachievements.snapshot import (
+    CHUNK_EXTENSION,
     ENTRIES_PER_FILE,
     INDEX,
+    LOCK,
     IndexFile,
     InvalidSnapshot,
     Snapshot,
@@ -202,8 +204,12 @@ def test_chunking() -> None:
     assert [len(chunk) for chunk in oversized] == [50, 100, 20]
 
 
+def _chunk_names(directory: Path) -> list[str]:
+    return sorted(p.name for p in directory.iterdir() if p.name.endswith(CHUNK_EXTENSION))
+
+
 def test_write_and_read(tmp_path: Path) -> None:
-    '''Snapshots MUST be written as a directory named after the console ID, holding an index and chunks named after their lowest hash.'''
+    '''Snapshots MUST be written to a directory named after the console, with chunks named after their lowest hash and the write.'''
     games = tuple(_game(i, f'{i * 7:032x}', f'{i * 7 + 1:032x}') for i in range(1, 76))
     snapshot = Snapshot(console=CONSOLE, created='2026-01-01T00:00:00+00:00', games=(*games, _game(99)))
     directory = write_snapshot(snapshot, tmp_path)
@@ -211,8 +217,10 @@ def test_write_and_read(tmp_path: Path) -> None:
     assert directory == tmp_path / '11'
     index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
     assert [file.count for file in index.files] == [100, 50]
-    assert [file.name for file in index.files] == [f'{index.files[0].first}.json.zst', f'{index.files[1].first}.json.zst']
-    assert sorted(p.name for p in directory.iterdir()) == sorted((INDEX, *(file.name for file in index.files)))
+    tokens = {file.name.removesuffix(CHUNK_EXTENSION).split('.')[1] for file in index.files}
+    assert len(tokens) == 1
+    assert [file.name for file in index.files] == [f'{file.first}.{next(iter(tokens))}{CHUNK_EXTENSION}' for file in index.files]
+    assert sorted(p.name for p in directory.iterdir()) == sorted((INDEX, LOCK, *(file.name for file in index.files)))
     assert index.files[0].first == f'{7:032x}'
     assert read_snapshot(directory) == Snapshot(console=CONSOLE, created=snapshot.created, games=games)
 
@@ -221,9 +229,12 @@ def test_write_replaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     '''Snapshots MUST replace existing snapshots, and failed writes MUST leave the existing snapshot and no other files behind.'''
     (tmp_path / '11').mkdir()
     (tmp_path / '11' / 'stale.json.zst').write_bytes(b'stale')
+    (tmp_path / '11' / 'notes.txt').write_bytes(b'kept')
 
     directory = write_snapshot(SNAPSHOT, tmp_path)
-    assert sorted(p.name for p in directory.iterdir()) == sorted((INDEX, f'{LOW}.json.zst'))
+    names = _chunk_names(directory)
+    assert len(names) == 1 and names[0].startswith(f'{LOW}.')
+    assert (directory / 'notes.txt').exists()
     assert sorted(p.name for p in tmp_path.iterdir()) == ['11']
 
     def fail(entries: object) -> bytes:
@@ -234,7 +245,117 @@ def test_write_replaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(OSError):
         write_snapshot(SNAPSHOT, tmp_path)
 
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['11']
+    assert _chunk_names(directory) == names
+    assert sorted(p.name for p in directory.iterdir()) == sorted((INDEX, LOCK, 'notes.txt', *names))
+    assert read_snapshot(directory).games[0].title == 'Game'
+
+
+def test_write_keeps_previous_generation(tmp_path: Path) -> None:
+    '''Snapshots opened before a write MUST still be readable after it, and their chunks MUST be deleted by the write after.'''
+    from frit.dat.formats.ra_json import RetroAchievementsSnapshot
+
+    directory = write_snapshot(SNAPSHOT, tmp_path)
+    first = _chunk_names(directory)
+    opened = RetroAchievementsSnapshot(directory / INDEX)
+
+    renamed = Snapshot(console=CONSOLE, created='2026-02-01T00:00:00+00:00', games=(_game(1, LOW, HIGH),))
+    write_snapshot(renamed, tmp_path)
+    second = [name for name in _chunk_names(directory) if name not in first]
+    assert len(second) == 1
+    assert _chunk_names(directory) == sorted((*first, *second))
+    # The snapshot opened before the write reads its chunks only now, and still gets those of its own index.
+    assert opened[0].name == 'Game'
+    assert read_snapshot(directory).games[0].title == 'Game 1'
+
+    write_snapshot(SNAPSHOT, tmp_path)
+    third = [name for name in _chunk_names(directory) if name not in second]
+    assert len(third) == 1 and third[0] not in first
+    assert _chunk_names(directory) == sorted((*second, *third))
+
+
+def test_write_migrates_earlier_layout(tmp_path: Path) -> None:
+    '''Chunks of snapshots written by earlier versions MUST be kept for one write, as for any previous snapshot.'''
+    directory = tmp_path / '11'
+    directory.mkdir()
+    old_name = f'{LOW}{CHUNK_EXTENSION}'
+    chunk = chunk_entries(SNAPSHOT.entries())[0]
+    (directory / old_name).write_bytes(encode_chunk(chunk))
+    index = SnapshotIndex(console=CONSOLE, created=SNAPSHOT.created, files=(
+        IndexFile(name=old_name, first=chunk[0].hash.md5, last=chunk[-1].hash.md5, count=len(chunk)),
+    ))
+    (directory / INDEX).write_bytes(index.to_json())
+
+    write_snapshot(SNAPSHOT, tmp_path)
+    assert old_name in _chunk_names(directory)
+    write_snapshot(SNAPSHOT, tmp_path)
+    assert old_name not in _chunk_names(directory)
+    assert len(_chunk_names(directory)) == 2
+
+
+def test_write_logs_undeletable_chunks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Chunks that cannot be deleted MUST be left in place with a warning, and deleted by a later write.'''
+    from pathlib import Path
+
+    directory = tmp_path / '11'
+    directory.mkdir()
+    (directory / 'stale.json.zst').write_bytes(b'stale')
+    real_unlink = Path.unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == 'stale.json.zst':
+            raise PermissionError('in use')
+
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, 'unlink', unlink)
+    write_snapshot(SNAPSHOT, tmp_path)
+    assert (directory / 'stale.json.zst').exists()
+    assert 'Could not delete unused snapshot chunk' in caplog.text
+
+    monkeypatch.undo()
+    write_snapshot(SNAPSHOT, tmp_path)
+    assert not (directory / 'stale.json.zst').exists()
+
+
+def test_read_snapshot_without_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Snapshots whose lock file cannot be opened MUST still be read.'''
+    from frit.dat._filelock import FileLock
+
+    directory = write_snapshot(SNAPSHOT, tmp_path)
+
+    def denied(self: FileLock, *, blocking: bool = True) -> bool:
+        raise PermissionError('read-only')
+
+    monkeypatch.setattr(FileLock, 'acquire', denied)
+    assert read_snapshot(directory).games[0].title == 'Game'
+
+
+def test_concurrent_writers_keep_their_chunks(tmp_path: Path) -> None:
+    '''Concurrent writes MUST NOT delete the chunks of the index they leave in place.'''
+    from threading import Barrier, Thread
+
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        barrier.wait()
+        try:
+            for _ in range(5):
+                write_snapshot(SNAPSHOT, tmp_path)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [Thread(target=writer) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    directory = tmp_path / '11'
+    listed = {file.name for file in SnapshotIndex.from_json((directory / INDEX).read_bytes()).files}
+    assert listed <= set(_chunk_names(directory))
+    assert len(_chunk_names(directory)) == 2
     assert read_snapshot(directory).games[0].title == 'Game'
 
 
