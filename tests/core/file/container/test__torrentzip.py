@@ -430,10 +430,21 @@ def test_existing_target(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('count, expected', ((None, 1), (2, 2), (64, 4)))
 def test_zstd_workers(count: int | None, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The number of zstd workers MUST be at least one, and bounded.'''
+    '''The number of zstd workers MUST be at least one, honor get_max_threads(), and be bounded.'''
+    from frit.core.threads import set_max_threads
+
     monkeypatch.setattr(torrentzip.os, 'process_cpu_count', lambda: count)
+    set_max_threads(None)
 
     assert torrentzip._zstd_workers() == expected
+
+    try:
+        set_max_threads(2)
+        assert torrentzip._zstd_workers() == 2
+        set_max_threads(1)
+        assert torrentzip._zstd_workers() == 1
+    finally:
+        set_max_threads(None)
 
 
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))

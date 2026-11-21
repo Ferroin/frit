@@ -44,6 +44,7 @@ lazy import os
 lazy import zlib
 
 lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...threads import get_max_threads
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -129,7 +130,7 @@ def _require_native() -> tuple[Callable[[], Compressor], Callable[[int], Compres
 
 def _zstd_workers() -> int:
     '''Return the number of workers to compress zstd frames with.'''
-    return max(1, min(os.process_cpu_count() or 1, _ZSTD_MAX_WORKERS))
+    return max(1, min(get_max_threads(), _ZSTD_MAX_WORKERS))
 
 
 def deflate_compressor() -> Callable[[], Compressor]:
