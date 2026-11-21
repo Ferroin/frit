@@ -12,6 +12,8 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import os
 
+lazy from threading import RLock
+
 from .data import HeaderData, HeaderDataMeta
 from ...types.info import InfoDict, ObjectInfo
 from ...types.meta import MetaBase, _BaseMetaInfo
@@ -119,6 +121,7 @@ class _FlatHeader(
         '__data',
         '_fields',
         '__file',
+        '__lock',
         '_offset',
         '_raw',
         '__rcheck_keys',
@@ -129,6 +132,7 @@ class _FlatHeader(
         _LOGGER.debug(f'Parsing {self.META.name}')
         self.__data: dict[str, HeaderData] = dict()
         self.__file = file
+        self.__lock = RLock()
         self._fields = HeaderFields(dict())
         self._offset = 0
         self._raw = b''
@@ -181,17 +185,18 @@ class _FlatHeader(
         return iter([x.name for x in self.META.data])
 
     def __getitem__(self: Self, key: str) -> HeaderData:
-        if key in self.__rcheck_keys:
-            raise RuntimeError(f'Recursion detected when processing header data item {key} for {self.META.name}')
+        with self.__lock:
+            if key in self.__rcheck_keys:
+                raise RuntimeError(f'Recursion detected when processing header data item {key} for {self.META.name}')
 
-        self.__rcheck_keys.add(key)
+            self.__rcheck_keys.add(key)
 
-        try:
-            self.__populate_data_item(key)
-        finally:
-            self.__rcheck_keys.remove(key)
+            try:
+                self.__populate_data_item(key)
+            finally:
+                self.__rcheck_keys.remove(key)
 
-        return self.__data[key]
+            return self.__data[key]
 
     def __contains__(self: Self, key: Any) -> bool:
         return key in {x.name for x in self.META.data}

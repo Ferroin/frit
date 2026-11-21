@@ -5,14 +5,18 @@
 
 import re
 
+from typing import TYPE_CHECKING
 lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.header.core import FixedHeader, VariableHeader
+from frit.core.rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from frit.core.rom.header.data import HeaderDataMeta, parse_direct, validate_magic_number, validate_via_header_regex
 from frit.core.rom.header.fields import FieldType, HeaderFieldMeta
 lazy from frit.core.rom.header.exceptions import BadHeader
+
+if TYPE_CHECKING:
+    from frit.core.types.file import ROBinary
 
 
 class _FixedBCDHeader(
@@ -157,8 +161,6 @@ def test_fixed_header_wrong_length(data: bytes) -> None:
 
 
 def test_header_recursion() -> None:
-    from frit.core.rom.header.core import BaseHeader
-
     def recursive(header: BaseHeader) -> int:
         value = header['Value'].value
         assert isinstance(value, int)
@@ -216,3 +218,52 @@ def test_fixed_header_rejects_variable_fields() -> None:
             data=_FixedBCDHeader.META.data,
         ):
             __slots__ = ()
+
+
+def test_flat_header_concurrent_getitem() -> None:
+    '''Concurrent _FlatHeader.__getitem__() calls MUST NOT raise spurious recursion errors or interleave seeks.'''
+    from threading import Barrier, Thread
+    from time import sleep
+
+    def slow_parse(header: BaseHeader, file: ROBinary) -> bytes:
+        file.seek(0)
+        sleep(0.01)
+        return file.read(4)
+
+    class ConcurrentHeader(
+        FixedHeader,
+        name='Concurrent header',
+        regex=re.compile(rb'.{4}'),
+        fields=(HeaderFieldMeta(name='magic', type=FieldType.INTEGER, size=4),),
+        data=(
+            HeaderDataMeta(name='first', type=bytes, parser=slow_parse),
+            HeaderDataMeta(name='second', type=bytes, parser=lambda h, f: h['first'].value),
+        ),
+    ):
+        __slots__ = ()
+
+    header = ConcurrentHeader(BytesIO(b'ABCD'))
+    barrier = Barrier(4)
+    results: list[object] = []
+    errors: list[BaseException] = []
+
+    def reader(key: str) -> None:
+        barrier.wait()
+        try:
+            results.append(header[key].value)
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [
+        Thread(target=reader, args=('first',)),
+        Thread(target=reader, args=('first',)),
+        Thread(target=reader, args=('second',)),
+        Thread(target=reader, args=('second',)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert results == [b'ABCD'] * 4
