@@ -84,6 +84,11 @@ def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> Non
         manager.configure(cfg_none)
         assert getattr(second_stream, 'closed')
         assert not _file_handlers(tmp_path)
+
+        # A racing emit on a permanently closed handler MUST NOT reopen the file.
+        record = logging.LogRecord('frit.test', logging.INFO, __file__, 1, 'late message', (), None)
+        second_handler.handle(record)
+        assert second_handler.stream is None
     finally:
         manager.close()
 

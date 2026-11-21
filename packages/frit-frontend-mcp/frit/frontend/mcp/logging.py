@@ -3,8 +3,9 @@
 
 '''Logging configuration and live log file reopening for the frit MCP server.'''
 
+import logging
+
 from typing import TYPE_CHECKING
-lazy import logging
 lazy import os
 lazy import sys
 
@@ -20,6 +21,28 @@ _LOG_FORMAT: Final = '%(asctime)s %(levelname)-7s %(name)-20s %(message)s'
 _LOG_DATEFMT: Final = '%Y-%m-%d %H:%M:%S'
 
 
+class _ManagedFileHandler(logging.FileHandler):
+    '''FileHandler that refuses to reopen its stream after being permanently closed.'''
+
+    def __init__(self: Self, filename: str) -> None:
+        self._closed = False
+        super().__init__(filename)
+
+    def emit(self: Self, record: logging.LogRecord) -> None:
+        if self._closed:
+            return
+        super().emit(record)
+
+    def close_permanently(self: Self) -> None:
+        self.acquire()
+        try:
+            self._closed = True
+            self.flush()
+            self.close()
+        finally:
+            self.release()
+
+
 class LogManager:
     '''Manage root logger handlers for the MCP server, supporting live reconfiguration and reopening.'''
 
@@ -29,7 +52,7 @@ class LogManager:
         self.__cli_level = cli_level.upper() if cli_level is not None else None
         self.__cli_file = cli_file
         self.__console_handler: logging.StreamHandler[TextIO] | None = None
-        self.__file_handler: logging.FileHandler | None = None
+        self.__file_handler: _ManagedFileHandler | None = None
         self.__formatter: logging.Formatter | None = None
         self.__lock = Lock()
 
@@ -44,12 +67,7 @@ class LogManager:
         handler = self.__file_handler
         self.__file_handler = None
         root.removeHandler(handler)
-        handler.acquire()
-        try:
-            handler.flush()
-            handler.close()
-        finally:
-            handler.release()
+        handler.close_permanently()
 
     def _close_console_handler(self: Self, root: logging.Logger) -> None:
         if self.__console_handler is None:
@@ -97,7 +115,7 @@ class LogManager:
                     self._close_file_handler(root)
 
                 if self.__file_handler is None:
-                    file_handler = logging.FileHandler(target)
+                    file_handler = _ManagedFileHandler(target)
                     file_handler.setFormatter(formatter)
                     root.addHandler(file_handler)
                     self.__file_handler = file_handler
