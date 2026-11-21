@@ -585,6 +585,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         if offset < 0 or (length is not None and length < 0):
             raise ToolError('offset and length must be nonnegative')
 
+        snap = state.snapshot
+
         with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
             try:
                 _, entry = resolve_path(rom, path)
@@ -592,7 +594,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     raise ToolError(f'Is a directory: {path}')
                 count = max(entry.seek(0, os.SEEK_END) - offset, 0)
                 count = count if length is None else min(count, length)
-                max_cat_size = state.snapshot.max_cat_size
+                max_cat_size = snap.max_cat_size
                 if max_cat_size is not None and count > max_cat_size:
                     raise ToolError(
                         f'Reading {count} bytes exceeds the limit of {max_cat_size} bytes; use offset and length to read in parts',
@@ -946,6 +948,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 info = _sanitize_paths(dat.serializable_info, _safe_filename(filename))
                 return {'result': info}
 
+        dat_match_lock = Lock()
+
         def dat_match(
             data: str,
             filename: str,
@@ -997,22 +1001,23 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     dat_label = str(cfg.dats)
                     disk_cache = DiskCache(cfg.cache.dat_path, max_entries=cfg.cache.dat.disk_entries)
 
-                try:
-                    collection = DatabaseCollection.scan(
-                        dat_path,
-                        recursive=recursive,
-                        formats=dat_fmt_seq,
-                        skip_formats=skip_dat,
-                        skip_container_formats=skip_container,
-                        strict=strict,
-                        mem_entries=cfg.cache.dat.mem_entries,
-                        disk_cache=disk_cache,
-                    )
-                except (FRITException, OSError, ValueError) as e:
-                    raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
+                with dat_match_lock:
+                    try:
+                        collection = DatabaseCollection.scan(
+                            dat_path,
+                            recursive=recursive,
+                            formats=dat_fmt_seq,
+                            skip_formats=skip_dat,
+                            skip_container_formats=skip_container,
+                            strict=strict,
+                            mem_entries=cfg.cache.dat.mem_entries,
+                            disk_cache=disk_cache,
+                        )
+                    except (FRITException, OSError, ValueError) as e:
+                        raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
 
-                with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-                    matches = collection.match(rom, minimum=match_kind)
+                    with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
+                        matches = collection.match(rom, minimum=match_kind)
 
                 output: dict[str, Any] = {
                     'matched': bool(matches),
