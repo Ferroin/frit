@@ -153,9 +153,11 @@ class _SubmissionStore:
 
             if entry is not None:
                 self.__entries.move_to_end(key)
+                entry.users += 1
                 removed = [new]
             else:
                 entry = self.__entries[key] = new
+                entry.users += 1
                 removed = []
 
                 while len(self.__entries) > self.__maxsize:
@@ -163,8 +165,6 @@ class _SubmissionStore:
                     old.evicted = True
                     if not old.users:
                         removed.append(old)
-
-            entry.users += 1
 
         return entry, removed
 

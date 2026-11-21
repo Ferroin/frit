@@ -860,3 +860,15 @@ def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixtur
         'Ignoring unknown excluded rom format IDs: bogus',
         'Ignoring unknown excluded rom format IDs: other',
     ]
+
+
+def test_submission_cache_size_zero() -> None:
+    '''Tool calls MUST work when mcp.submission-cache-size is 0, cleaning up the submission only after use.'''
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'submission-cache-size': 0}}))
+
+    detected = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
+    assert 'atari-lynx-lnx' in detected
+
+    dumped = tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']
+    assert dumped['format'] == 'Atari Lynx Cartridge Dump with LNX Header'
