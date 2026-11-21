@@ -452,6 +452,48 @@ def test_read_hunks_source_failure(chd_data: Callable[[str], Path], threads: int
         assert reader.read_hunks(range(reader.hunk_count), threads=threads) == expected
 
 
+def test_read_hunks_submit_failure(chd_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure while submitting worker threads MUST wait for already-submitted workers before cleaning up.'''
+    from concurrent.futures import Future, ThreadPoolExecutor
+
+    original_submit = ThreadPoolExecutor.submit
+    calls = 0
+    worker_finished = False
+
+    def flaky_submit(
+        executor: ThreadPoolExecutor,
+        fn: Callable[..., object],
+        /,
+        *args: object,
+        **kwargs: object,
+    ) -> Future[object]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError('simulated submit failure')
+
+        def tracked(*inner_args: object, **inner_kwargs: object) -> object:
+            nonlocal worker_finished
+            try:
+                sleep(0.02)
+                return fn(*inner_args, **inner_kwargs)
+            finally:
+                worker_finished = True
+
+        return original_submit(executor, tracked, *args, **kwargs)
+
+    monkeypatch.setattr(ThreadPoolExecutor, 'submit', flaky_submit)
+
+    with ChdReader(chd_data('dvd-zlib')) as reader:
+        expected = reader.read_hunk(0)
+
+        with pytest.raises(RuntimeError, match='simulated submit failure'):
+            reader.read_hunks(range(reader.hunk_count), threads=3)
+
+        assert worker_finished
+        assert reader.read_hunk(0) == expected
+
+
 def test_read_hunks_reentrant_use(chd_data: Callable[[str], Path]) -> None:
     '''Using a reader while a batch read on it is in progress MUST raise instead of corrupting its state.'''
     source = FailingSource(chd_data('dvd-zlib').read_bytes())

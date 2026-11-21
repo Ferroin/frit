@@ -670,16 +670,18 @@ cdef class ChdReader:
             self._batch_error = None
             while len(self._workers) < workers:
                 self._workers.append(None)
-            if workers > 0:
-                if self._executor is None or self._executor_size < workers:
-                    if self._executor is not None:
-                        self._executor.shutdown()
-                    self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='frit-chd')
-                    self._executor_size = workers
-                for index in range(workers):
-                    futures.append(self._executor.submit(_run_worker, self, index))
             try:
+                if workers > 0:
+                    if self._executor is None or self._executor_size < workers:
+                        if self._executor is not None:
+                            self._executor.shutdown()
+                        self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='frit-chd')
+                        self._executor_size = workers
+                    for index in range(workers):
+                        futures.append(self._executor.submit(_run_worker, self, index))
                 self._work(self._handle)
+            except BaseException as exc:
+                self._fail_batch(exc)
             finally:
                 self._wait(futures)
             if self._batch_error is not None:
