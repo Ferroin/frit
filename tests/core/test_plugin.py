@@ -1676,6 +1676,66 @@ def test_import_time_calls_do_not_deadlock(monkeypatch: pytest.MonkeyPatch, mana
     assert _pids(manager, PluginState.UNLOADED) >= {'waiter'}
 
 
+def _blocked_waiter(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> str:
+    '''Load a plugin that stays blocked until a module it requires is added as a default module, returning that module.'''
+    dep_mod = f'{_MODNAME}_dep'
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'dep': _dep()}, modname=dep_mod)
+    _install_module(monkeypatch, {'waiter': _dep(f'{dep_mod}:dep')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'waiter'))
+    manager.load_plugins(PluginKind.ROM)
+    assert _pids(manager, PluginState.BLOCKED) == {'waiter'}
+    return dep_mod
+
+
+def test_default_module_added_while_other_thread_holds_lock(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A default module added while another thread holds the lock MUST be processed once that thread releases it.'''
+    from threading import Event, Thread
+
+    dep_mod = _blocked_waiter(monkeypatch, manager)
+    holding = Event()
+    release = Event()
+
+    def holder() -> None:
+        # modules() and the other methods holding the lock without an operation release it the same way.
+        with manager._locked():
+            holding.set()
+            assert release.wait(timeout=5.0)
+
+    thread = Thread(target=holder)
+    thread.start()
+    assert holding.wait(timeout=5.0)
+    manager.add_default_module(dep_mod)
+    # The lock is held by the other thread, so the addition cannot be processed yet. Querying the plugin states would
+    # wait for the lock, so the pending flag is checked instead.
+    assert manager._defaults_changed
+    release.set()
+    thread.join(timeout=5.0)
+
+    assert not thread.is_alive()
+    assert 'waiter' not in _pids(manager, PluginState.BLOCKED)
+
+
+def test_default_module_added_by_failing_operation(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A default module added during an operation that raises MUST still be processed once the operation ends.'''
+    dep_mod = _blocked_waiter(monkeypatch, manager)
+
+    with pytest.raises(RuntimeError, match='operation failed'):
+        with manager._operation():
+            manager.add_default_module(dep_mod)
+            # The operation in progress defers processing the addition until it completes.
+            assert _pids(manager, PluginState.BLOCKED) == {'waiter'}
+            raise RuntimeError('operation failed')
+
+    assert 'waiter' not in _pids(manager, PluginState.BLOCKED)
+
+
+def test_settle_does_nothing_without_changes(manager: PluginManager) -> None:
+    '''_settle() MUST return without taking the lock when no default modules were added.'''
+    manager._settle()
+    assert manager.modules() == ()
+
+
 def test_builtin_option_plugins_publish_before_register_and_rollback(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Built-in option/key plugins MUST publish options before format registration and roll back if registration fails.'''
     from frit.core._chd_plugin import CHDPluginConfig, chd_plugin, get_cd_options, get_dvd_options

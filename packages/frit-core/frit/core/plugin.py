@@ -667,32 +667,76 @@ class PluginManager:
         self._states: dict[_Ident, PluginState] = dict()
 
     @contextmanager
+    def _locked(self: Self) -> Iterator[None]:
+        '''Hold the lock, processing default modules added while it was held once it is released, as described for _settle().'''
+        try:
+            with self._lock:
+                yield
+        finally:
+            self._settle()
+
+    @contextmanager
     def _operation(self: Self) -> Iterator[None]:
         '''Hold the lock for a public operation, loading the plugins queued by it once the outermost operation completes.'''
-        with self._lock:
+        with self._locked():
             self._depth += 1
 
             try:
                 yield
 
                 if self._depth == 1:
-                    while True:
-                        with self._defaults_lock:
-                            changed = self._defaults_changed
-                            self._defaults_changed = False
-
-                        if changed:
-                            self._retry_blocked()
-
-                        if self._pending:
-                            ident = self._pending.pop(0)
-
-                            if self._states.get(ident) is PluginState.UNLOADED:
-                                self._load(ident, (), immediate=True)
-                        elif not changed:
-                            break
+                    self._drain()
             finally:
                 self._depth -= 1
+
+    def _drain(self: Self) -> None:
+        '''Retry blocked plugins if default modules were added, and load the queued plugins. The caller MUST hold the lock.'''
+        while True:
+            with self._defaults_lock:
+                changed = self._defaults_changed
+                self._defaults_changed = False
+
+            if changed:
+                self._retry_blocked()
+
+            if self._pending:
+                ident = self._pending.pop(0)
+
+                if self._states.get(ident) is PluginState.UNLOADED:
+                    self._load(ident, (), immediate=True)
+            elif not changed:
+                break
+
+    def _settle(self: Self) -> None:
+        '''Process default modules added by add_default_module() while another thread held the lock.
+
+           add_default_module() never waits for the lock, as it can be called
+           while importing a module that the thread holding the lock is also
+           importing. Instead, every thread calls this after releasing the
+           lock, so the last thread to release it after a module is added
+           processes the addition. Nothing is done while this thread is inside
+           an operation, which processes it once it completes.'''
+        while True:
+            with self._defaults_lock:
+                if not self._defaults_changed:
+                    return
+
+            if not self._lock.acquire(blocking=False):
+                # The thread holding the lock calls this again once it releases it.
+                return
+
+            try:
+                if self._depth:
+                    return
+
+                self._depth += 1
+
+                try:
+                    self._drain()
+                finally:
+                    self._depth -= 1
+            finally:
+                self._lock.release()
 
     def _check_not_in_hook(self: Self) -> None:
         '''Raise PluginException if a plugin hook is running.'''
@@ -906,21 +950,13 @@ class PluginManager:
             self._defaults.append(modname)
             self._defaults_changed = True
 
-        # Avoid blocking on self._lock so module import-time calls cannot deadlock with a thread
-        # holding self._lock while importing a plugin module; the active operation will drain
-        # _defaults_changed before releasing self._lock.
-        if self._lock.acquire(blocking=False):
-            try:
-                with self._operation():
-                    pass
-            finally:
-                self._lock.release()
+        self._settle()
 
     def disable_module(self: Self, modname: str) -> None:
         '''Prevent a plugin module from being loaded, including as a default module or to provide a required plugin.
 
            PluginException is raised if the module is already loaded.'''
-        with self._lock:
+        with self._locked():
             if modname in self._modules:
                 raise PluginException(f'Plugin module "{modname}" is already loaded.')
 
@@ -1294,7 +1330,7 @@ class PluginManager:
            interpreter exits. Once it has been called, no further plugin
            modules or plugins can be loaded with this manager, and calling
            it again does nothing.'''
-        with self._lock:
+        with self._locked():
             if self._closed:
                 return
 
@@ -1306,7 +1342,7 @@ class PluginManager:
     @property
     def closed(self: Self) -> bool:
         '''Whether `shutdown()` has been called.'''
-        with self._lock:
+        with self._locked():
             return self._closed
 
     def _check_open(self: Self) -> None:
@@ -1316,7 +1352,7 @@ class PluginManager:
 
     def modules(self: Self) -> tuple[PluginModuleInfo, ...]:
         '''Return information about every loaded plugin module, in the order they were loaded.'''
-        with self._lock:
+        with self._locked():
             return tuple(
                 PluginModuleInfo(module=modname, name=ref.FRIT_PLUGIN_MODULE_NAME, version=ref.FRIT_PLUGIN_VERSION)
                 for modname, ref in self._modules.items()
@@ -1324,7 +1360,7 @@ class PluginManager:
 
     def plugins(self: Self) -> tuple[PluginInfo, ...]:
         '''Return information about every plugin of a loaded module that has been initialized, in the order they were first initialized.'''
-        with self._lock:
+        with self._locked():
             ret = []
 
             for ident, state in self._states.items():
