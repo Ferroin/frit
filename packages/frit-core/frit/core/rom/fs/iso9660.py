@@ -596,32 +596,33 @@ class ISO9660Image(_Stream, ROMFSImage):
            Extension Sequence Numbers, are recorded in the "." record of the root.
            Rock Ridge is commonly recorded only in the primary hierarchy of a Joliet
            disc, and that hierarchy is used instead of the Joliet one when it is.'''
-        if self._loaded:
-            return
-        self._loaded = True
-        entries: list[tuple[bytes, bytes]] | None = None
-        if self._primary is not None:
-            primary, joliet = self._primary
-            self._joliet = False
-            try:
-                self._root = self._select(primary)
+        with self._source_lock:
+            if self._loaded:
+                return
+            entries: list[tuple[bytes, bytes]] | None = None
+            if self._primary is not None:
+                primary, joliet = self._primary
+                self._joliet = False
+                try:
+                    self._root = self._select(primary)
+                    entries = self._self_record(self._root)[1]
+                except ValueError:
+                    entries = []
+                if not self._has_rock_ridge(entries):
+                    self._joliet = True
+                    self._susp_skip = 0
+                    self._root = self._select(joliet)
+                    entries = None
+            if entries is None:
                 entries = self._self_record(self._root)[1]
-            except ValueError:
-                entries = []
-            if not self._has_rock_ridge(entries):
-                self._joliet = True
-                self._susp_skip = 0
-                self._root = self._select(joliet)
-                entries = None
-        if entries is None:
-            entries = self._self_record(self._root)[1]
-        self._susp_extensions = tuple(self._extension_reference(entry) for signature, entry in entries if signature == b'ER')
-        for identifier in filter(None, self._susp_extensions):
-            name = _EXTENSION_NAMES.get(identifier, identifier)
-            if name not in _SUPPORTED_EXTENSIONS:
-                self._warn(name)
-        self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
-        self._stat_metadata.update(self._rock_ridge(entries).metadata)
+            self._susp_extensions = tuple(self._extension_reference(entry) for signature, entry in entries if signature == b'ER')
+            for identifier in filter(None, self._susp_extensions):
+                name = _EXTENSION_NAMES.get(identifier, identifier)
+                if name not in _SUPPORTED_EXTENSIONS:
+                    self._warn(name)
+            self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
+            self._stat_metadata.update(self._rock_ridge(entries).metadata)
+            self._loaded = True
 
     def _has_rock_ridge(self: Self, entries: list[tuple[bytes, bytes]]) -> bool:
         return any(signature in _ROCK_RIDGE or _EXTENSION_NAMES.get(self._extension_reference(entry)) == 'Rock Ridge'
@@ -647,9 +648,10 @@ class ISO9660Image(_Stream, ROMFSImage):
         return data.decode('utf-16-be' if self._joliet else 'latin-1')
 
     def _warn(self: Self, extension: str) -> None:
-        if extension not in self._warned:
-            self._warned.add(extension)
-            warnings.warn(f'{extension} extensions are not supported and will be ignored', UserWarning, stacklevel=3)
+        with self._source_lock:
+            if extension not in self._warned:
+                self._warned.add(extension)
+                warnings.warn(f'{extension} extensions are not supported and will be ignored', UserWarning, stacklevel=3)
 
     def _validate_record(self: Self, record: bytes) -> None:
         if len(record) < 0x22 or record[0] != len(record) or not record[0x20] or 0x21 + record[0x20] > len(record):

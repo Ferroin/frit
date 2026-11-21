@@ -1354,3 +1354,67 @@ def test_ecma168_directory_filled_by_records() -> None:
     size = len(part3(b'\x00', 24, BLOCK, 0x22)) * 2 + len(entry)
     image = ISO9660Image(BytesIO(ecma168((entry,), path_table=path_record(b'\x00', 24, size, 0x22, 1))))
     assert set(image.children) == {'FILE'}
+
+
+def test_iso9660_concurrent_children_and_file_reads() -> None:
+    '''Concurrent directory iteration, metadata loading, and distinct file reads MUST stay synchronized.'''
+    from threading import Barrier, Thread
+    from time import sleep
+
+    data = volume((record(b'A.;1', 23, 5), record(b'B.;1', 24, 5)))
+    data[23 * BLOCK:23 * BLOCK + 5] = b'AAAAA'
+    data[24 * BLOCK:24 * BLOCK + 5] = b'BBBBB'
+
+    class SlowSource(BytesIO):
+        __slots__ = ('inside', 'overlaps')
+
+        def __init__(self: SlowSource, raw: bytes) -> None:
+            super().__init__(raw)
+            self.inside = 0
+            self.overlaps = 0
+
+        def read(self: SlowSource, size: int | None = -1) -> bytes:
+            self.inside += 1
+            if self.inside > 1:
+                self.overlaps += 1
+            sleep(0.002)
+            try:
+                return super().read(size)
+            finally:
+                self.inside -= 1
+
+    source = SlowSource(bytes(data))
+    image = ISO9660Image(source)
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def list_and_meta() -> None:
+        barrier.wait()
+        try:
+            _ = image.metadata
+            assert set(image.children) == {'A', 'B'}
+        except BaseException as exc:
+            errors.append(exc)
+
+    def read_file(name: str, expected: bytes) -> None:
+        barrier.wait()
+        try:
+            child = image.children[name]
+            assert isinstance(child, ROMFSFile)
+            assert child.read() == expected
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [
+        Thread(target=list_and_meta),
+        Thread(target=list_and_meta),
+        Thread(target=read_file, args=('A', b'AAAAA')),
+        Thread(target=read_file, args=('B', b'BBBBB')),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert source.overlaps == 0

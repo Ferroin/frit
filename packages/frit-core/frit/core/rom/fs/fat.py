@@ -204,13 +204,15 @@ class FATImage(_Stream, ROMFSImage):
         return self._clusters
 
     def _next(self: Self, cluster: int) -> int:
-        if self._fat is None:
-            self._fat = self._at(self._fat_offset, self._fat_size)
+        with self._source_lock:
+            if self._fat is None:
+                self._fat = self._at(self._fat_offset, self._fat_size)
+            fat = self._fat
         if self._fat_bits == 12:
             offset = cluster * 3 // 2
-            value = int.from_bytes(self._fat[offset:offset + 2], 'little')
+            value = int.from_bytes(fat[offset:offset + 2], 'little')
             return value >> 4 if cluster & 1 else value & 0xfff
-        return int.from_bytes(self._fat[cluster * 2:cluster * 2 + 2], 'little')
+        return int.from_bytes(fat[cluster * 2:cluster * 2 + 2], 'little')
 
     def _chain(self: Self, cluster: int) -> list[int]:
         end = 0xff8 if self._fat_bits == 12 else 0xfff8

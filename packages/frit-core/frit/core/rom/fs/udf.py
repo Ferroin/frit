@@ -418,47 +418,48 @@ class UDFImage(_Stream, ROMFSImage):
 
     def _entry(self: Self, reference: int, block: int) -> _Entry:
         key = reference, block
-        if key in self._entry_cache:
-            return self._entry_cache[key]
-        seen: set[tuple[int, int]] = set()
-        while True:
-            if (reference, block) in seen:
-                raise ValueError('Cyclic UDF ICB chain')
-            seen.add((reference, block))
-            descriptor = self._descriptor(reference, block)
-            kind = _tag(descriptor)
-            if kind == 259:
-                reference, block = self._address(descriptor, 0x24)
-                continue
-            if kind not in (261, 266):
-                raise ValueError('Invalid UDF file entry')
-            strategy = _uint(descriptor, 0x14, 2)
-            if strategy not in (4, 4096):
-                raise NotImplementedError(f'Unsupported UDF ICB strategy: {strategy}')
-            if strategy == 4096:
-                try:
-                    indirect = self._descriptor(reference, block + 1)
-                    if _tag(indirect) == 259:
-                        reference, block = self._address(indirect, 0x24)
-                        continue
-                except ValueError:
-                    pass  # An unrecorded indirect entry terminates strategy 4096.
-            break
-        metadata: dict[str, object] = {
-            'uid': _uint(descriptor, 0x24), 'gid': _uint(descriptor, 0x28), 'permissions': _uint(descriptor, 0x2c),
-            'link_count': _uint(descriptor, 0x30, 2), 'file_type': descriptor[0x1b],
-            'unique_id': _uint(descriptor, 0xa0 if kind == 261 else 0xc8, 8),
-        }
-        offsets = (('accessed', 0x48), ('modified', 0x54), ('changed', 0x60)) if kind == 261 else (
-            ('accessed', 0x50), ('modified', 0x5c), ('created', 0x68), ('changed', 0x74),
-        )
-        for name, offset in offsets:
-            timestamp = udf_timestamp(descriptor[offset:offset + 0xc])
-            if timestamp is not None:
-                metadata[name] = timestamp
-        entry = _Entry(file_type=descriptor[0x1b], extents=self._allocations(descriptor, reference), metadata=metadata)
-        self._entry_cache[key] = entry
-        return entry
+        with self._source_lock:
+            if key in self._entry_cache:
+                return self._entry_cache[key]
+            seen: set[tuple[int, int]] = set()
+            while True:
+                if (reference, block) in seen:
+                    raise ValueError('Cyclic UDF ICB chain')
+                seen.add((reference, block))
+                descriptor = self._descriptor(reference, block)
+                kind = _tag(descriptor)
+                if kind == 259:
+                    reference, block = self._address(descriptor, 0x24)
+                    continue
+                if kind not in (261, 266):
+                    raise ValueError('Invalid UDF file entry')
+                strategy = _uint(descriptor, 0x14, 2)
+                if strategy not in (4, 4096):
+                    raise NotImplementedError(f'Unsupported UDF ICB strategy: {strategy}')
+                if strategy == 4096:
+                    try:
+                        indirect = self._descriptor(reference, block + 1)
+                        if _tag(indirect) == 259:
+                            reference, block = self._address(indirect, 0x24)
+                            continue
+                    except ValueError:
+                        pass  # An unrecorded indirect entry terminates strategy 4096.
+                break
+            metadata: dict[str, object] = {
+                'uid': _uint(descriptor, 0x24), 'gid': _uint(descriptor, 0x28), 'permissions': _uint(descriptor, 0x2c),
+                'link_count': _uint(descriptor, 0x30, 2), 'file_type': descriptor[0x1b],
+                'unique_id': _uint(descriptor, 0xa0 if kind == 261 else 0xc8, 8),
+            }
+            offsets = (('accessed', 0x48), ('modified', 0x54), ('changed', 0x60)) if kind == 261 else (
+                ('accessed', 0x50), ('modified', 0x5c), ('created', 0x68), ('changed', 0x74),
+            )
+            for name, offset in offsets:
+                timestamp = udf_timestamp(descriptor[offset:offset + 0xc])
+                if timestamp is not None:
+                    metadata[name] = timestamp
+            entry = _Entry(file_type=descriptor[0x1b], extents=self._allocations(descriptor, reference), metadata=metadata)
+            self._entry_cache[key] = entry
+            return entry
 
     def _allocations(self: Self, entry: bytes, reference: int) -> tuple[_Extent, ...]:
         base = 0xb0 if _tag(entry) == 261 else 0xd8

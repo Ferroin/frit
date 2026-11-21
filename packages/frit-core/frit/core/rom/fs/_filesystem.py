@@ -6,6 +6,7 @@
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+lazy from threading import RLock
 
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage, ROMPart
 
@@ -25,12 +26,20 @@ class _Extent:
 
 
 class _Stream(ROMPart):
-    __slots__ = ('_source', '_extents', '_size', '_name', '_position', '_stat_metadata')
+    __slots__ = ('_source', '_source_lock', '_extents', '_size', '_name', '_position', '_stat_metadata')
 
     FORMAT: ClassVar[str] = 'Filesystem'
 
-    def __init__(self: Self, source: ROBinary, extents: tuple[_Extent, ...], name: str) -> None:
+    def __init__(
+        self: Self,
+        source: ROBinary,
+        extents: tuple[_Extent, ...],
+        name: str,
+        *,
+        source_lock: RLock | None = None,
+    ) -> None:
         self._source = source
+        self._source_lock = RLock() if source_lock is None else source_lock
         self._extents = extents
         self._size = sum(e.size for e in extents)
         self._name = name
@@ -77,8 +86,9 @@ class _Stream(ROMPart):
             unit, within = divmod(offset, extent.unit)
             physical += unit * extent.gap
             count = min(count, extent.unit - within)
-        self._source.seek(physical)
-        return self._source.read(count)
+        with self._source_lock:
+            self._source.seek(physical)
+            return self._source.read(count)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
         match whence:
@@ -109,24 +119,26 @@ class _Stream(ROMPart):
     def _at(self: Self, offset: int, size: int) -> bytes:
         if offset < 0 or size < 0 or offset + size > self.size:
             raise ValueError(f'{self.FORMAT} extent outside image')
-        self._source.seek(offset)
-        chunks = []
-        while size:
-            chunk = self._source.read(size)
-            if not chunk:
-                raise ValueError(f'Truncated {self.FORMAT} metadata')
-            chunks.append(chunk)
-            size -= len(chunk)
-        return b''.join(chunks)
+        with self._source_lock:
+            self._source.seek(offset)
+            chunks = []
+            while size:
+                chunk = self._source.read(size)
+                if not chunk:
+                    raise ValueError(f'Truncated {self.FORMAT} metadata')
+                chunks.append(chunk)
+                size -= len(chunk)
+            return b''.join(chunks)
 
 
 class _Children(Mapping[str, ROMFSDir | ROMFSFile]):
-    __slots__ = ('_cache', '_records', '_done')
+    __slots__ = ('_cache', '_records', '_done', '_lock')
 
     def __init__(self: Self, records: Iterator[tuple[str, ROMFSDir | ROMFSFile]]) -> None:
         self._cache: dict[str, ROMFSDir | ROMFSFile] = {}
         self._records = records
         self._done = False
+        self._lock = RLock()
 
     def _next(self: Self) -> None:
         try:
@@ -137,27 +149,30 @@ class _Children(Mapping[str, ROMFSDir | ROMFSFile]):
             self._cache.setdefault(name, child)
 
     def __getitem__(self: Self, key: str) -> ROMFSDir | ROMFSFile:
-        while key not in self._cache and not self._done:
-            self._next()
-        return self._cache[key]
+        with self._lock:
+            while key not in self._cache and not self._done:
+                self._next()
+            return self._cache[key]
 
     def __iter__(self: Self) -> Iterator[str]:
         # Fully consume before returning an iterator so simultaneous iterators are safe.
-        while not self._done:
-            self._next()
-        return iter(self._cache)
+        with self._lock:
+            while not self._done:
+                self._next()
+            return iter(tuple(self._cache))
 
     def __len__(self: Self) -> int:
-        while not self._done:
-            self._next()
-        return len(self._cache)
+        with self._lock:
+            while not self._done:
+                self._next()
+            return len(self._cache)
 
 
 class _FilesystemFile[Image: ROMFSImage](_Stream, ROMFSFile):
     __slots__ = ('_image',)
 
     def __init__(self: Self, source: ROBinary, image: Image, extents: tuple[_Extent, ...], name: str) -> None:
-        super().__init__(source, extents, name)
+        super().__init__(source, extents, name, source_lock=getattr(image, '_source_lock', None))
         self._image = image
 
     @property
