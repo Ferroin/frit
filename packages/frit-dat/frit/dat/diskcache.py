@@ -39,7 +39,9 @@ lazy import time
 lazy import uuid
 
 lazy from pathlib import Path
+lazy from threading import Lock
 
+from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
 lazy from frit.core.types.exceptions import FRITException
 
@@ -58,6 +60,8 @@ INDEX_FILE: Final = 'index.json'
 
 LOCK_FILE: Final = 'index.lock'
 '''The name of the lock file of a disk cache.'''
+
+_DIR_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
 
 DEFAULT_MAX_ENTRIES: Final = 1000
 '''The default largest number of databases kept in a disk cache.'''
@@ -156,6 +160,7 @@ class DiskCache:
         '__directory',
         '__max_entries',
         '__reads',
+        '__reads_lock',
     )
 
     def __init__(
@@ -170,6 +175,7 @@ class DiskCache:
         self.__directory = directory
         self.__max_entries = max_entries
         self.__reads: dict[tuple[str, str, str], float] = {}
+        self.__reads_lock = Lock()
 
     @property
     def directory(self: Self) -> Path:
@@ -182,23 +188,24 @@ class DiskCache:
     @contextmanager
     def __locked(self: Self) -> Iterator[list[_Entry]]:
         '''Lock the index and yield its entries. Changes made to the list are written back.'''
-        self.__directory.mkdir(parents=True, exist_ok=True)
+        with _DIR_LOCKS.hold(self.__directory.resolve()):
+            self.__directory.mkdir(parents=True, exist_ok=True)
 
-        with open(self.__directory / LOCK_FILE, 'a+b') as lock:
-            if os.name == 'posix':
-                import fcntl
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-
-            try:
-                entries = self.__read_index()
-                before = json.dumps(entries)
-                yield entries
-
-                if json.dumps(entries) != before:
-                    self.__write_index(entries)
-            finally:
+            with open(self.__directory / LOCK_FILE, 'a+b') as lock:
                 if os.name == 'posix':
-                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+                    import fcntl
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+
+                try:
+                    entries = self.__read_index()
+                    before = json.dumps(entries)
+                    yield entries
+
+                    if json.dumps(entries) != before:
+                        self.__write_index(entries)
+                finally:
+                    if os.name == 'posix':
+                        fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def __read_index(self: Self) -> list[_Entry]:
         try:
@@ -335,7 +342,8 @@ class DiskCache:
                     self.__remove(entries, (n,))
                     return None
 
-                self.__reads[(*key, entry['dir'])] = time.time()
+                with self.__reads_lock:
+                    self.__reads[(*key, entry['dir'])] = time.time()
                 return directory / HEADER
 
         return None
@@ -386,12 +394,14 @@ class DiskCache:
 
     def flush(self: Self) -> None:
         '''Write the times of use recorded by lookup() to the index.'''
-        if not self.__reads:
-            return
-
-        reads, self.__reads = self.__reads, {}
+        with self.__reads_lock:
+            if not self.__reads:
+                return
 
         with self.__locked() as entries:
+            with self.__reads_lock:
+                reads, self.__reads = self.__reads, {}
+
             for entry in entries:
                 when = reads.get((entry['path'], entry['format'], entry['dir']))
 

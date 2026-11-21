@@ -397,3 +397,57 @@ def test_is_cached_and_put(test_format: type[FileDatabase], tmp_path: Path) -> N
     assert res_c.prune.evicted == 1
     assert res_c.prune.broken == 0
     assert res_c.prune.missing == 0
+
+
+def test_concurrent_lookup_flush_and_put(
+    test_format: type[FileDatabase],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Concurrent lookup(), flush(), and put() MUST stay consistent even without POSIX flock.'''
+    from threading import Barrier, Thread
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=8)
+    dats = [_write(tmp_path / f'd{i}.testdb', f'G{i}', f'Game {i}') for i in range(4)]
+
+    for dat in dats:
+        cache.put(test_format(dat))
+
+    # Exercise intra-process thread locking without relying on POSIX fcntl.flock.
+    monkeypatch.setattr(os, 'name', 'other')
+
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def lookup_and_flush(index: int) -> None:
+        barrier.wait()
+        try:
+            for _ in range(15):
+                assert cache.lookup(dats[index % len(dats)], 'frit-test-db') is not None
+                cache.flush()
+        except BaseException as exc:
+            errors.append(exc)
+
+    def writer() -> None:
+        barrier.wait()
+        try:
+            extra = _write(tmp_path / 'extra.testdb', 'E', 'Extra')
+            for _ in range(5):
+                cache.put(test_format(extra))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [
+        Thread(target=lookup_and_flush, args=(0,)),
+        Thread(target=lookup_and_flush, args=(1,)),
+        Thread(target=lookup_and_flush, args=(2,)),
+        Thread(target=writer),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len(_index(cache_dir)) == 5
