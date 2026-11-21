@@ -13,8 +13,14 @@
    pairs and empty fields are missing values.'''
 
 from typing import TYPE_CHECKING
+lazy import errno
+lazy import os
+
+lazy from threading import Lock
 
 import pytest
+
+lazy import frit.dat._filelock as filelock_module
 
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.dat import collection
@@ -28,6 +34,47 @@ if TYPE_CHECKING:
     from frit.core.types.file import ROBinary
 
 MAGIC: Final = b'FRITTESTDB'
+
+
+class FakeMsvcrt:
+    '''Emulates the byte-range locks of msvcrt.locking() on other platforms.
+
+       As on Windows, locks are taken on the bytes from the position of the
+       file descriptor, exclude overlapping locks taken through any other
+       descriptor of the same file, and fail at once with OSError when they
+       cannot be taken.'''
+    __slots__ = ('__lock', 'ranges')
+
+    LK_UNLCK: Final = 0
+    LK_NBLCK: Final = 2
+
+    def __init__(self: Self) -> None:
+        self.__lock = Lock()
+        self.ranges: dict[tuple[int, int], list[tuple[int, int, int]]] = {}
+
+    def locking(self: Self, fd: int, mode: int, nbytes: int, /) -> None:
+        stat = os.fstat(fd)
+        start = os.lseek(fd, 0, os.SEEK_CUR)
+        held = (start, start + nbytes, fd)
+
+        with self.__lock:
+            ranges = self.ranges.setdefault((stat.st_dev, stat.st_ino), [])
+
+            if mode == self.LK_UNLCK:
+                ranges.remove(held)
+            elif any(other_start < held[1] and start < other_end for other_start, other_end, _ in ranges):
+                raise OSError(errno.EACCES, 'Locked by another handle')
+            else:
+                ranges.append(held)
+
+
+@pytest.fixture
+def fake_windows(monkeypatch: pytest.MonkeyPatch) -> FakeMsvcrt:
+    '''Make frit.dat._filelock take locks as on Windows, with FakeMsvcrt in place of msvcrt.'''
+    fake = FakeMsvcrt()
+    monkeypatch.setattr(filelock_module, '_windows', lambda: True)
+    monkeypatch.setattr(filelock_module, '_msvcrt', lambda: fake)
+    return fake
 
 
 def _lines(file: ROBinary) -> list[str]:
