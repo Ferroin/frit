@@ -428,21 +428,75 @@ def test_existing_target(tmp_path: Path) -> None:
     assert target.read_bytes() == b'existing'
 
 
-@pytest.mark.parametrize('count, expected', ((None, 1), (2, 2), (64, 4)))
-def test_zstd_workers(count: int | None, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The number of zstd workers MUST be at least one, honor get_max_threads(), and be bounded.'''
-    from frit.core.threads import set_max_threads
+class _FakeZstd:
+    '''Records the number of workers a compressor was created with, and whether it was closed.'''
+    __slots__ = ('closed', 'workers')
 
-    monkeypatch.setattr(torrentzip.os, 'process_cpu_count', lambda: count)
-    set_max_threads(None)
+    def __init__(self: Self, workers: int) -> None:
+        self.workers = workers
+        self.closed = False
 
-    assert torrentzip._zstd_workers() == expected
+    def compress(self: Self, data: bytes, /) -> bytes:
+        return data
+
+    def finish(self: Self) -> bytes:
+        return b'end'
+
+    def close(self: Self) -> None:
+        self.closed = True
+
+
+@pytest.mark.parametrize('limit, expected', ((1, 1), (2, 2), (3, 3), (64, 4)))
+def test_zstd_compressor_reserves_workers(limit: int, expected: int) -> None:
+    '''zstd MUST use at least one worker, count the calling thread as one, reserve the others, and release them when closed.'''
+    from frit.core.threads import reserve_threads, set_max_threads
+
+    created: list[_FakeZstd] = []
+
+    def factory(workers: int) -> _FakeZstd:
+        created.append(_FakeZstd(workers))
+        return created[-1]
+
+    set_max_threads(limit)
 
     try:
-        set_max_threads(2)
-        assert torrentzip._zstd_workers() == 2
-        set_max_threads(1)
-        assert torrentzip._zstd_workers() == 1
+        compressor = torrentzip._ZstdCompressor(factory)
+        assert compressor.workers == created[0].workers == expected
+        assert compressor.compress(b'data') == b'data'
+        assert compressor.finish() == b'end'
+
+        # The workers other than the calling thread are reserved, so a second compressor gets the rest.
+        second = torrentzip._ZstdCompressor(factory)
+        assert second.workers == min(limit - expected, 3) + 1
+        second.close()
+
+        with reserve_threads(limit) as remaining:
+            assert remaining.count == limit - expected
+
+        compressor.close()
+        assert created[0].closed
+
+        with reserve_threads(limit) as remaining:
+            assert remaining.count == limit - 1
+    finally:
+        set_max_threads(None)
+
+
+def test_zstd_compressor_creation_failure_releases_workers() -> None:
+    '''Workers reserved for a compressor that cannot be created MUST be released.'''
+    from frit.core.threads import reserve_threads, set_max_threads
+
+    def factory(workers: int) -> _FakeZstd:
+        raise MemoryError
+
+    set_max_threads(3)
+
+    try:
+        with pytest.raises(MemoryError):
+            torrentzip._ZstdCompressor(factory)
+
+        with reserve_threads(3) as reservation:
+            assert reservation.count == 2
     finally:
         set_max_threads(None)
 

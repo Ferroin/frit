@@ -3,11 +3,15 @@
 
 '''Tests for frit.core.threads'''
 
+from typing import TYPE_CHECKING
 lazy from typing import cast
 
 import pytest
 
-lazy from frit.core.threads import get_max_threads, set_max_threads
+lazy from frit.core.threads import ThreadReservation, get_max_threads, reserve_threads, set_max_threads
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 
 def test_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -71,3 +75,56 @@ def test_concurrent_get_set() -> None:
         thread.join()
 
     assert errors == []
+
+
+@pytest.fixture
+def four_threads() -> Generator[None, None, None]:
+    '''Limit the process to four threads, so that three may be reserved.'''
+    set_max_threads(4)
+
+    try:
+        yield
+    finally:
+        set_max_threads(None)
+
+
+def test_reserve_threads_shares_limit(four_threads: None) -> None:
+    '''Reservations held at once MUST NOT exceed one less than the limit, and released threads MUST be reservable again.'''
+    first = reserve_threads(2)
+    assert isinstance(first, ThreadReservation)
+    assert first.count == 2
+
+    with reserve_threads(5) as second:
+        assert second.count == 1
+        assert reserve_threads(1).count == 0
+
+    assert second.count == 0
+    first.release()
+    first.release()
+    assert first.count == 0
+
+    with reserve_threads(5) as third:
+        assert third.count == 3
+
+
+@pytest.mark.parametrize('wanted', (0, -3))
+def test_reserve_threads_none_wanted(four_threads: None, wanted: int) -> None:
+    '''Asking for no threads, or a negative number, MUST reserve none.'''
+    with reserve_threads(wanted) as reservation:
+        assert reservation.count == 0
+
+    with reserve_threads(3) as reservation:
+        assert reservation.count == 3
+
+
+def test_reserve_threads_after_lowering_limit(four_threads: None) -> None:
+    '''Lowering the limit below the reserved threads MUST keep them reserved, and stop others from being reserved until enough are released.'''
+    held = reserve_threads(3)
+    set_max_threads(2)
+
+    assert held.count == 3
+    assert reserve_threads(1).count == 0
+    held.release()
+
+    with reserve_threads(3) as reservation:
+        assert reservation.count == 1

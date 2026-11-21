@@ -44,7 +44,7 @@ lazy import os
 lazy import zlib
 
 lazy from ..tempfile import SpooledCompressedTempFile
-lazy from ...threads import get_max_threads
+lazy from ...threads import get_max_threads, reserve_threads
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -128,9 +128,44 @@ def _require_native() -> tuple[Callable[[], Compressor], Callable[[int], Compres
     return native
 
 
-def _zstd_workers() -> int:
-    '''Return the number of workers to compress zstd frames with.'''
-    return max(1, min(get_max_threads(), _ZSTD_MAX_WORKERS))
+class _ZstdCompressor:
+    '''A zstd compressor whose workers are reserved with frit.core.threads.reserve_threads() until it is closed.
+
+       The calling thread mostly waits for the workers of the multithreaded
+       mode of zstd, so it is counted as one of them, and the others are
+       reserved. At least one worker is always used, even when none can be
+       reserved, as the output of the multithreaded mode, which RVZSTD
+       archives are written with, differs from that of the single threaded
+       one.'''
+    __slots__ = ('__compressor', '__reservation', '__workers')
+
+    def __init__(self: Self, factory: Callable[[int], Compressor]) -> None:
+        self.__reservation = reserve_threads(min(get_max_threads(), _ZSTD_MAX_WORKERS) - 1)
+
+        self.__workers = self.__reservation.count + 1
+
+        try:
+            self.__compressor = factory(self.__workers)
+        except BaseException:
+            self.__reservation.release()
+            raise
+
+    @property
+    def workers(self: Self) -> int:
+        '''The number of workers zstd compresses with.'''
+        return self.__workers
+
+    def compress(self: Self, data: bytes, /) -> bytes:
+        return self.__compressor.compress(data)
+
+    def finish(self: Self) -> bytes:
+        return self.__compressor.finish()
+
+    def close(self: Self) -> None:
+        try:
+            self.__compressor.close()
+        finally:
+            self.__reservation.release()
 
 
 def deflate_compressor() -> Callable[[], Compressor]:
@@ -145,8 +180,7 @@ def zstd_compressor() -> Callable[[], Compressor]:
 
        Raises RuntimeError if frit.native.zip is not installed.'''
     factory = _require_native()[1]
-    workers = _zstd_workers()
-    return lambda: factory(workers)
+    return lambda: _ZstdCompressor(factory)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

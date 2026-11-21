@@ -16,7 +16,7 @@ lazy import frit.core.rom.optical.chd._native as native_module
 
 lazy from frit.core.rom.optical.chd._native import NativeHunks, decode_map_v5, extract_frames
 lazy from frit.core.rom.optical.chd.file import _MAP_CACHE, CHDFile, CHDHeaderV5, ChecksumType, HunkStorage, _NativeHunkMap, read_header
-lazy from frit.core.threads import set_max_threads
+lazy from frit.core.threads import reserve_threads, set_max_threads
 
 from .builder import V5Hunk, _Bits, build_legacy, build_v5, compressed_hunk, deflate
 
@@ -233,6 +233,22 @@ def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[i
     assert spy[1][0] == [4, 5, 6, 7]
     assert chd.read_logical(5 * HUNK, 3 * HUNK) == b''.join(data[5:])
     assert len(spy) == 2
+
+
+def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+    '''Batch reads MUST only use the threads that other callers have not reserved, and return them afterwards.'''
+    threads(4)
+    data = hunks(4)
+    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 4)
+
+    with reserve_threads(2):
+        assert chd.read_logical(0, HUNK) == data[0]
+
+    assert spy[0][0] == [0, 1, 2, 3]
+    assert spy[0][2] == 2
+
+    with reserve_threads(3) as reservation:
+        assert reservation.count == 3
 
 
 def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:

@@ -353,7 +353,7 @@ def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch) -> None
     import frit.core.rom.optical.chd.file as chd_file
 
     from frit.core.rom.optical.chd.file import write_chd
-    from frit.core.threads import get_max_threads, set_max_threads
+    from frit.core.threads import get_max_threads, reserve_threads, set_max_threads
 
     recorded: list[int | None] = []
     orig_executor = ThreadPoolExecutor
@@ -380,5 +380,16 @@ def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch) -> None
         assert recorded == [1]
         out2.seek(0)
         assert CHDFile(out2).read_hunk(3) == payload[3072:4096]
+
+        # Threads reserved by other callers MUST NOT be used, and the threads used MUST be returned afterwards.
+        set_max_threads(4)
+
+        with reserve_threads(2):
+            write_chd(BytesIO(), BytesIO(payload), logical_bytes=len(payload), hunk_bytes=1024, unit_bytes=1024, codecs=('zlib',))
+
+        assert recorded == [1, 1]
+
+        with reserve_threads(3) as reservation:
+            assert reservation.count == 3
     finally:
         set_max_threads(previous)

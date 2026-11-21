@@ -83,7 +83,9 @@ Required. The version of the configuration format, which must be the integer `0`
 
 The largest number of threads used for parallel processing, such as decompressing CHD hunks, counting the thread that
 started it. It accepts a positive integer, and `-1` or `null`, the default, uses one thread for each CPU FRIT may run
-on.
+on. When several operations run at once, such as concurrent MCP tool calls, they share the threads beyond their own,
+so that together they use at most one less than this many threads in addition to the threads running them. Operations
+started while the others hold all of these threads run on their own thread alone.
 
 ### `dats`
 

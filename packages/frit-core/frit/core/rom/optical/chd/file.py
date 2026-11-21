@@ -42,7 +42,7 @@ from ....types.file import ROFileBase
 lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
-lazy from ....threads import get_max_threads
+lazy from ....threads import get_max_threads, reserve_threads
 lazy from ....util import read_exact
 
 if TYPE_CHECKING:
@@ -651,8 +651,10 @@ class CHDFile:
            be read by read_hunk() instead, as are all others. When several
            threads may be used and any hunk has to be decompressed, the hunks
            following `last` are read ahead as well, so that at least as many
-           hunks as threads are decoded, counting from the first hunk that
-           has to be.'''
+           hunks as threads may be used are decoded, counting from the first
+           hunk that has to be. The threads other than the calling thread are
+           reserved with frit.core.threads.reserve_threads() while decoding,
+           so fewer are used while other callers hold them.'''
         if self._native is None:
             return {}
         cache = self._cache
@@ -672,8 +674,8 @@ class CHDFile:
         entries = [self._map[index] for index in indices]
         checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
         decoded = {}
-        with self._lock:
-            results = self._native.read_many(indices, checksums, max_threads)
+        with self._lock, reserve_threads(len(indices) - 1) as reserved:
+            results = self._native.read_many(indices, checksums, reserved.count + 1)
         for index, entry, data in zip(indices, entries, results, strict=True):
             if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
                 decoded[index] = data
@@ -950,11 +952,11 @@ def write_chd(
         seen: dict[bytes, int] = {}
         entries: list[tuple[int, int, int, int]] = []
         remaining = logical_bytes
-        max_threads = get_max_threads()
-        workers = min(max_threads - 1, max(hunk_count - 1, 0))
-        batch_size = max(min(max_threads, hunk_count), 1)
+        reservation = reserve_threads(hunk_count - 1)
+        workers = reservation.count
+        batch_size = workers + 1
 
-        with (ThreadPoolExecutor(max_workers=workers) if workers > 0 else nullcontext()) as executor:
+        with reservation, (ThreadPoolExecutor(max_workers=workers) if workers > 0 else nullcontext()) as executor:
             hunk_index = 0
             while hunk_index < hunk_count:
                 batch_count = min(batch_size, hunk_count - hunk_index)
