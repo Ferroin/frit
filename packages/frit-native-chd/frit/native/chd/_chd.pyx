@@ -39,7 +39,7 @@ import os
 cimport cython
 
 from concurrent.futures import ThreadPoolExecutor, wait
-from threading import RLock
+from threading import Lock, RLock
 from weakref import WeakValueDictionary
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
@@ -229,6 +229,7 @@ def crc16(data, /):
 # The locks of the sources of all readers, keyed by the identity of the source. The identity cannot be reused while
 # the lock exists, as every reader and stream holding the lock also holds the source.
 _SOURCE_LOCKS = WeakValueDictionary()
+_SOURCE_LOCKS_LOCK = Lock()
 
 
 cdef object _source_lock(object source):
@@ -236,11 +237,12 @@ cdef object _source_lock(object source):
     # The address of the source is its identity, as id() returns, which is not called for the reason given above.
     cdef size_t identity = <size_t><void *>source
 
-    lock = _SOURCE_LOCKS.get(identity)
-    if lock is None:
-        lock = RLock()
-        _SOURCE_LOCKS[identity] = lock
-    return lock
+    with _SOURCE_LOCKS_LOCK:
+        lock = _SOURCE_LOCKS.get(identity)
+        if lock is None:
+            lock = RLock()
+            _SOURCE_LOCKS[identity] = lock
+        return lock
 
 
 ctypedef struct _Callback:

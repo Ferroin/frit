@@ -338,6 +338,55 @@ def test_shared_source(chd_data: Callable[[str], Path]) -> None:
         assert results[0] == results[1] == [first.read_hunk(index) for index in range(count)]
 
 
+def test_concurrent_shared_source_open(chd_data: Callable[[str], Path]) -> None:
+    '''Concurrently opening multiple ChdReader instances on the same source MUST share one lock.'''
+    from threading import Barrier
+
+    class Tracking(FailingSource):
+        __slots__ = ('inside', 'overlaps')
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.inside = 0
+            self.overlaps = 0
+
+        def read(self: Self, size: int = -1, /) -> bytes:
+            self.inside += 1
+            self.overlaps += self.inside > 1
+            sleep(0.001)
+            data = super().read(size)
+            self.inside -= 1
+            return data
+
+    source = Tracking(chd_data('dvd-zlib').read_bytes())
+    barrier = Barrier(4)
+    readers: list[ChdReader] = []
+    errors: list[BaseException] = []
+
+    def opener() -> None:
+        barrier.wait()
+        try:
+            reader = ChdReader(source)
+            readers.append(reader)
+            reader.read_hunk(0)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [Thread(target=opener) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    try:
+        assert errors == []
+        assert len(readers) == 4
+        assert source.overlaps == 0
+    finally:
+        for reader in readers:
+            reader.close()
+
+
 def test_closed_by_arguments(chd_data: Callable[[str], Path]) -> None:
     '''A reader closed while the arguments of a call are processed MUST raise instead of reading from libchdr.'''
     reader = ChdReader(chd_data('dvd-zlib'))
