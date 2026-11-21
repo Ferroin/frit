@@ -104,10 +104,10 @@ package.
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; all package code other than the CLI |
-| `packages/frit-cli/` | `frit-cli` distribution, with `frit.frontend.cli` under `frit/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
+| `packages/frit-cli/` | `frit-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI code; depends on `frit-core` and `frit-config` |
 | `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
 | `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-cli`, and `frit-mcp` through their `dat` extras |
-| `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.frontend.mcp` under `frit/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
+| `packages/frit-mcp/` | `frit-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
 | `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
