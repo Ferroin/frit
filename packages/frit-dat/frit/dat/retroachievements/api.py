@@ -238,7 +238,13 @@ class RetroAchievementsClient:
         '''Return a client making requests through this client's transport, limited as described for RateLimiter.
 
            Any limits of this client still apply to the returned client.'''
-        return type(self)(self.__api_key, transport=RateLimiter(rate, concurrency).wrap(self.__transport))
+        return self.with_limiter(RateLimiter(rate, concurrency))
+
+    def with_limiter(self: Self, limiter: RateLimiter, /) -> RetroAchievementsClient:
+        '''Return a client making requests through this client's transport, limited by `limiter`.
+
+           Any limits of this client still apply to the returned client.'''
+        return type(self)(self.__api_key, transport=limiter.wrap(self.__transport))
 
     def request(self: Self, endpoint: str, /, **params: int | str) -> object:
         '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''

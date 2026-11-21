@@ -37,10 +37,15 @@ def test_sources(tmp_path: Path) -> None:
 
 
 def test_client() -> None:
-    '''Missing credentials MUST explain how to obtain a key.'''
+    '''Missing credentials MUST explain how to obtain a key, and created clients MUST share a rate limiter.'''
     with pytest.raises(ValueError, match='https://retroachievements.org/settings'):
         make_client(None)
-    assert 'hidden' in repr(make_client('synthetic-key'))
+    first = make_client('synthetic-key')
+    second = make_client('synthetic-key')
+    assert 'hidden' in repr(first)
+    module = importlib.import_module('frit.dat.retroachievements.lookup')
+    assert module._RATE_LIMITER is not None
+    assert first is not second
 
 
 def test_lookup(

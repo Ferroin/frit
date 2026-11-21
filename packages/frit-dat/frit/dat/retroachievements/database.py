@@ -7,6 +7,7 @@ from abc import abstractmethod
 from functools import cached_property
 from typing import TYPE_CHECKING
 lazy from dataclasses import replace
+lazy from threading import Lock
 
 from frit.dat.base import ROMDatabase
 from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
@@ -181,6 +182,8 @@ class RetroAchievementsLive(RetroAchievementsDatabase):
         '__client',
         '__console',
         '__details',
+        '__games',
+        '__lock',
     )
 
     def __init__(self: Self, client: RetroAchievementsClient, console: Console, /, *, achievements_only: bool = False) -> None:
@@ -188,6 +191,8 @@ class RetroAchievementsLive(RetroAchievementsDatabase):
         self.__console = console
         self.__achievements_only = achievements_only
         self.__details: dict[int, frozendict[str, GameHash]] = {}
+        self.__games: tuple[Game, ...] | None = None
+        self.__lock = Lock()
 
     @classmethod
     def collection(
@@ -211,16 +216,32 @@ class RetroAchievementsLive(RetroAchievementsDatabase):
     def console(self: Self) -> Console:
         return self.__console
 
-    @cached_property
+    @property
     def _games(self: Self) -> tuple[Game, ...]:
-        return self.__client.games(self.__console.id, achievements_only=self.__achievements_only)
+        games = self.__games
+
+        if games is not None:
+            return games
+
+        with self.__lock:
+            if self.__games is None:
+                self.__games = self.__client.games(self.__console.id, achievements_only=self.__achievements_only)
+
+            return self.__games
 
     def _hash_details(self: Self, game: Game, md5: str) -> GameHash:
         '''Return the details of a hash of a game, requesting the details of the hashes of the game if they are not yet known.'''
-        if game.id not in self.__details:
-            self.__details[game.id] = frozendict({game_hash.md5: game_hash for game_hash in self.__client.game_hashes(game.id)})
+        details = self.__details.get(game.id)
 
-        return self.__details[game.id].get(md5) or super()._hash_details(game, md5)
+        if details is None:
+            with self.__lock:
+                details = self.__details.get(game.id)
+
+                if details is None:
+                    details = frozendict({game_hash.md5: game_hash for game_hash in self.__client.game_hashes(game.id)})
+                    self.__details[game.id] = details
+
+        return details.get(md5) or super()._hash_details(game, md5)
 
 
 __all__: Final = (

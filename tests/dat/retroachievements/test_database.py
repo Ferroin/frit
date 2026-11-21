@@ -155,3 +155,37 @@ def test_live_collection(client: RetroAchievementsClient, fake_api: FakeAPI) -> 
     assert [database.name for database in RetroAchievementsLive.collection(client, consoles=(MASTER_SYSTEM,))] == [
         'RetroAchievements - Master System',
     ]
+
+
+def test_live_concurrent_requests_deduplicated(
+    client: RetroAchievementsClient,
+    fake_api: FakeAPI,
+    get_test_data: Callable[[str], Path],
+    tmp_path: Path,
+) -> None:
+    '''Concurrent matches on RetroAchievementsLive MUST fetch games and per-game hash details once.'''
+    from threading import Barrier, Thread
+
+    rom, md5 = _rom(get_test_data, tmp_path)
+    fake_api.responses[('API_GetGameList.php', '11')] = _games(md5)
+    fake_api.responses[('API_GetGameHashes.php', '1')] = {'Results': [{'MD5': md5, 'Name': 'Supported.sms'}]}
+    fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': md5}]}
+    fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': []}
+    database = RetroAchievementsLive(client, MASTER_SYSTEM)
+    subject = MatchSubject(rom)
+    barrier = Barrier(4)
+    results: list[int] = []
+
+    def worker() -> None:
+        barrier.wait()
+        results.append(len(database.match_subject(subject)))
+
+    threads = [Thread(target=worker) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results == [3, 3, 3, 3]
+    assert len([r for r in fake_api.requests if r[0] == 'API_GetGameList.php']) == 1
+    assert len([r for r in fake_api.requests if r[0] == 'API_GetGameHashes.php']) == 3

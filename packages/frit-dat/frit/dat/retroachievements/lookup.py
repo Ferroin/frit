@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
 
+from .api import RateLimiter
 lazy from .api import Console, RetroAchievementsClient
 lazy from .consoles import console_id
 lazy from .database import RetroAchievementsLive
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from frit.core.rom.base import ROM
     from frit.dat.match import DatabaseMatch
 
+_RATE_LIMITER: Final = RateLimiter(2, 1)
+
 
 def client(api_key: str | None) -> RetroAchievementsClient:
     '''Create a rate-limited client, or explain how to obtain the required key.'''
@@ -27,7 +30,7 @@ def client(api_key: str | None) -> RetroAchievementsClient:
             'https://retroachievements.org/settings?tab=applications '
             'and set retroachievements.api-key or --api-key.'
         )
-    return RetroAchievementsClient(api_key).limited(2, 1)
+    return RetroAchievementsClient(api_key).with_limiter(_RATE_LIMITER)
 
 
 def default_source(local_db: Path) -> str:
