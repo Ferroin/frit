@@ -56,6 +56,8 @@ frit-dat = { workspace = true }
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
 module-name = "frit.core"
 module-root = ""
+# Instructions for AI agents are not part of the package.
+source-exclude = ["**/AGENTS.md"]
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
