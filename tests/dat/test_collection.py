@@ -280,3 +280,47 @@ def test_detection_errors_cached(
     monkeypatch.setattr(collection, '_detect', broken)
     assert populate_cache(root, DiskCache(tmp_path / 'cache'), executor=executor).added == 0
     assert len(DatabaseCollection.scan(root, disk_cache=DiskCache(tmp_path / 'cache'), executor=executor)) == 0
+
+
+@pytest.mark.parametrize('populate', (False, True))
+def test_over_limit_warning(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    executor: Executor | None, populate: bool,
+) -> None:
+    '''Directories with more cacheable DATs than the disk cache keeps MUST be warned about, once for each directory and cache.'''
+    import logging
+
+    caplog.set_level(logging.WARNING, 'frit.dat.collection')
+    monkeypatch.setattr(collection, '_WARNED', set())
+    root = _tree(tmp_path)
+    (root / 'bad.testdb').write_bytes(b'FRITTESTDB\nname=\xff\n')
+
+    def run(path: Path, max_entries: int) -> None:
+        cache = DiskCache(tmp_path / f'cache-{max_entries}', max_entries=max_entries)
+
+        if populate:
+            populate_cache(path, cache, executor=executor)
+        else:
+            DatabaseCollection.scan(path, disk_cache=cache, executor=executor)
+
+    def warnings() -> list[str]:
+        return [r.getMessage() for r in caplog.records if 'cannot all stay cached' in r.getMessage()]
+
+    real_source_file = collection.source_file
+    monkeypatch.setattr(collection, 'source_file', lambda target: None if target.name == 'b.testdb' else real_source_file(target))
+
+    # Four DATs can be cached: the broken one does not count, nor does B, which is treated as not being on the filesystem, nor
+    # does a single archive holding two.
+    run(root, 4)
+    run(root / 'pack.zip', 1)
+    assert warnings() == []
+
+    run(root, 3)
+    run(root, 3)
+    assert warnings() == [
+        f'{root} holds 4 DAT files, more than the 3 that the DAT cache in {tmp_path / "cache-3"} keeps, so they cannot all stay '
+        'cached and some are parsed again each time they are used',
+    ]
+
+    run(root, 2)
+    assert len(warnings()) == 2

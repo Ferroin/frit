@@ -8,6 +8,7 @@ import logging
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Lock
 from typing import TYPE_CHECKING, overload
 lazy from pathlib import Path
 
@@ -33,6 +34,10 @@ if TYPE_CHECKING:
     from .types import DatabaseEntry
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+# Directories and cache limits already warned about by _warn_over_limit(), so that repeated scans warn only once.
+_WARNED: Final[set[tuple[Path, Path, int]]] = set()
+_WARNED_LOCK: Final = Lock()
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -111,7 +116,9 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            If `disk_cache` is given, databases loaded from the filesystem
            are loaded through it as described for
-           frit.dat.diskcache.DiskCache.load().
+           frit.dat.diskcache.DiskCache.load(). If `path` is a directory
+           holding more of them than the disk cache keeps, a warning is
+           logged, once for each directory and disk cache in a process.
 
            If `executor` is given along with a `disk_cache` that may hold
            entries, the files are first checked and parsed in parallel as
@@ -131,6 +138,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         errors: list[ScanError] = []
         entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
         found: Iterable[tuple[Path, type[FileDatabase]]]
+        cacheable = 0
 
         with contextlib.ExitStack() as stack:
             if executor is not None and disk_cache is not None and disk_cache.max_entries > 0:
@@ -151,6 +159,9 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                         )
 
                     databases.append(database)
+
+                    if _cacheable(target, fmt):
+                        cacheable += 1
                 except (FRITException, OSError, ValueError) as exc:
                     if strict:
                         raise
@@ -159,6 +170,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                     errors.append(ScanError(path=target, error=exc))
 
         if disk_cache is not None:
+            _warn_over_limit(path, cacheable, disk_cache)
+
             try:
                 disk_cache.flush()
             except OSError as exc:
@@ -252,6 +265,32 @@ def _iter_detected(
 
         for member, fmt in found:
             yield (file / member if member else file, fmt)
+
+
+def _cacheable(target: Path, fmt: type[FileDatabase]) -> bool:
+    '''Return whether a database found at `target` would be kept in a disk cache.'''
+    return not issubclass(fmt, DATCache) and source_file(target) is not None
+
+
+def _warn_over_limit(path: Path, count: int, disk_cache: DiskCache) -> None:
+    '''Warn if the directory `path` holds `count` databases that can be cached, more than `disk_cache` keeps.
+
+       Each directory and disk cache is only warned about once in a process.'''
+    if count <= disk_cache.max_entries or not path.is_dir():
+        return
+
+    key = (path.absolute(), disk_cache.directory.absolute(), disk_cache.max_entries)
+
+    with _WARNED_LOCK:
+        if key in _WARNED:
+            return
+
+        _WARNED.add(key)
+
+    _LOGGER.warning(
+        f'{path} holds {count} DAT files, more than the {disk_cache.max_entries} that the DAT cache in {disk_cache.directory} '
+        'keeps, so they cannot all stay cached and some are parsed again each time they are used',
+    )
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -408,7 +447,9 @@ def populate_cache(
 
        Already up-to-date cache entries are skipped unless `force` is True.
        Databases in the frit DAT cache format or not on the filesystem are
-       skipped. Files that are detected as a database but cannot be loaded
+       skipped. If `path` is a directory holding more databases that can
+       be cached than `disk_cache` keeps, a warning is logged, once for
+       each directory and disk cache in a process. Files that are detected as a database but cannot be loaded
        are recorded in `errors`, or cause the exception to be raised if
        `strict` is True.
 
@@ -431,6 +472,7 @@ def populate_cache(
     broken = 0
     missing = 0
     errors: list[ScanError] = []
+    cacheable = 0
 
     with _cache_files(
         path, recursive, disk_cache, skip_container_formats, detect, executor, force=force, strict=strict, mem_entries=mem_entries,
@@ -444,6 +486,9 @@ def populate_cache(
             if result.store_error is not None:
                 raise result.store_error
 
+            if _cacheable(result.target, result.fmt):
+                cacheable += 1
+
             if result.stored is None:
                 continue
 
@@ -455,6 +500,8 @@ def populate_cache(
             evicted += result.stored.prune.evicted
             broken += result.stored.prune.broken
             missing += result.stored.prune.missing
+
+    _warn_over_limit(path, cacheable, disk_cache)
 
     return CachePopulateResult(
         added=added,
