@@ -23,13 +23,12 @@ lazy from frit.config import ConcurrencyConfig, Config
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.frontend.mcp import _worker as worker_module, tools as tools_module
 lazy from frit.frontend.mcp._worker import sanitize_paths
-lazy from frit.frontend.mcp.tools import create_tools
+lazy from frit.frontend.mcp.tools import ToolState, create_tools
 
 from .helpers import IN_PROCESS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from concurrent.futures import Executor
     from threading import Barrier
     from typing import Self
 
@@ -867,7 +866,6 @@ def fake_pool(monkeypatch: pytest.MonkeyPatch) -> list[_FakeExecutor]:
 
 def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     '''The pool MUST be started on first use with `concurrency.workers` processes, and replaced by update() and close().'''
-    from frit.frontend.mcp.tools import ToolState
 
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     config = Config.model_validate({'version': 0, 'concurrency': {'workers': 3}})
@@ -981,7 +979,6 @@ def test_pool_start_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
     '''Tools MUST work in worker processes, which load the configured plugins and send their log records to the server process.'''
-    from frit.frontend.mcp.tools import ToolState
 
     caplog.set_level(logging.INFO)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
@@ -1021,51 +1018,43 @@ def _dats(tmp_path: Path) -> Path:
     return dats
 
 
-@pytest.mark.parametrize(('workers', 'single', 'pooled'), ((0, False, False), (2, False, True), (2, True, False)))
-def test_cache_dats(
-    workers: int, single: bool, pooled: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-) -> None:
-    '''The configured DATs MUST be cached, in the worker processes only for a directory when there are any.'''
-    from frit.dat.diskcache import DiskCache
-    from frit.frontend.mcp.tools import ToolState
-
-    caplog.set_level(logging.INFO, 'frit.frontend.mcp.tools')
-    dats = _dats(tmp_path)
-    path = dats / 'a.dat' if single else dats
-    config = Config.model_validate({
-        'version': 0, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
-    })
-    from concurrent.futures import ProcessPoolExecutor
-
-    import frit.dat.collection as collection_module
-
-    state = ToolState(config)
-    executors: list[Executor | None] = []
-    real = collection_module.populate_cache
-
-    def populate_cache(*args: Any, executor: Executor | None = None, **kwargs: Any) -> Any:
-        executors.append(executor)
-        return real(*args, executor=executor, **kwargs)
-
-    monkeypatch.setattr(collection_module, 'populate_cache', populate_cache)
+def _cache(state: ToolState) -> None:
+    '''Cache the configured DATs of `state` in the background, wait for it to finish, and stop its worker processes.'''
+    state.start_caching_dats()
 
     try:
-        state.cache_dats()
+        state.wait_for_dats()
     finally:
         state.close()
 
-    assert [isinstance(x, ProcessPoolExecutor) for x in executors] == [pooled]
+
+@pytest.mark.parametrize(('workers', 'single', 'pooled'), ((0, False, False), (2, False, True), (2, True, False)))
+def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''The configured DATs MUST be cached in the background, in the worker processes only for a directory when there are any.'''
+    from frit.dat.diskcache import DiskCache
+
+    caplog.set_level(logging.DEBUG)
+    dats = _dats(tmp_path)
+    path = dats / 'a.dat' if single else dats
+    _cache(ToolState(Config.model_validate({
+        'version': 0, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
+    })))
+
     assert DiskCache(tmp_path / 'cache' / 'dats').stat().entries == (1 if single else 2)
     expected = '1 added, 0 updated, 0 failed' if single else '2 added, 0 updated, 1 failed'
     assert f'Cached the DAT files at {path}: {expected}' in caplog.text
+    checks = [r for r in caplog.records if r.getMessage().startswith(f'Checking {dats / "a.dat"} against format')]
+    assert checks
+    assert all((r.process != os.getpid()) == pooled for r in checks)
+    assert all((r.threadName or '').startswith('frit-dat-cache') for r in checks if not pooled)
 
 
 def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Nothing MUST be cached without a `dats` path or DAT disk cache, and missing paths and failures MUST only be logged.'''
     import frit.dat.collection as collection_module
 
-    from frit.frontend.mcp.tools import ToolState
 
+    caplog.set_level(logging.WARNING, 'frit.frontend.mcp.tools')
     calls: list[object] = []
     monkeypatch.setattr(collection_module, 'populate_cache', lambda *args, **kwargs: calls.append(args))
     cache = {'path': str(tmp_path / 'cache')}
@@ -1075,7 +1064,7 @@ def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
         {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': {**cache, 'dat': {'disk-entries': 0}}},
         {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path / 'missing'), 'cache': cache},
     ):
-        ToolState(Config.model_validate(data)).cache_dats()
+        _cache(ToolState(Config.model_validate(data)))
 
     assert calls == []
     assert f'Configured DAT path {tmp_path / "missing"} does not exist' in caplog.text
@@ -1084,22 +1073,128 @@ def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
         raise OSError('cache unwritable')
 
     monkeypatch.setattr(collection_module, 'populate_cache', fail)
-    ToolState(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': cache})).cache_dats()
+    _cache(ToolState(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': cache})))
     assert f'Failed to cache the DAT files at {tmp_path}: cache unwritable' in caplog.text
 
 
 def test_cache_dats_broken_pool(fake_pool: list[_FakeExecutor], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''A worker process stopping while caching MUST be logged, and the next use MUST start a new pool.'''
-    from frit.frontend.mcp.tools import ToolState
-
+    caplog.set_level(logging.WARNING, 'frit.frontend.mcp.tools')
     dats = _dats(tmp_path)
     state = ToolState(Config.model_validate({
         'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 2},
     }))
-    state.cache_dats()
-    fake_pool[0].broken = True
-    state.cache_dats()
+    _cache(state)
+    assert fake_pool[0].shutdowns == [(True, False)]
+    state.start_caching_dats()
+    fake_pool[1].broken = True
+    state.wait_for_dats()
     assert 'A worker process stopped unexpectedly while caching' in caplog.text
-    assert fake_pool[0].shutdowns == [(False, True)]
-    state.cache_dats()
-    assert len(fake_pool) == 2
+    assert fake_pool[1].shutdowns == [(False, True)]
+    state.close()
+    _cache(state)
+    assert len(fake_pool) == 3
+
+
+def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat_match calls using the configured DATs MUST wait for them to be cached, and other calls MUST NOT.'''
+    from threading import Event, Thread
+
+    import frit.dat.collection as collection_module
+
+
+    rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
+    rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
+    dats = _dats(tmp_path)
+    config = Config.model_validate({
+        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 0},
+    })
+    release = Event()
+    real = collection_module.populate_cache
+
+    def populate_cache(*args: Any, **kwargs: Any) -> Any:
+        assert release.wait(timeout=10.0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(collection_module, 'populate_cache', populate_cache)
+    state = ToolState(config)
+    tools = create_tools(config, state=state)
+    state.start_caching_dats()
+    results: list[dict[str, Any]] = []
+    waiting = Thread(target=lambda: results.append(tools['dat_match'](data=rom_b64, filename='sample.lnx')))
+
+    try:
+        waiting.start()
+        waiting.join(timeout=0.2)
+        assert waiting.is_alive()
+
+        custom = tools['dat_match'](
+            data=rom_b64, filename='sample.lnx', dat_data=base64.b64encode(dat_bytes).decode('ascii'), dat_filename='custom.dat',
+        )
+        assert custom['result']['matched'] is True
+        assert 'atari-lynx-lnx' in tools['rom_format_detect'](data=rom_b64, filename='sample.lnx')['result']
+        assert results == []
+    finally:
+        release.set()
+        waiting.join(timeout=10.0)
+        state.close()
+
+    assert [len(x['result']['matches']) for x in results] == [2]
+
+
+def test_close_stops_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''close() MUST skip the DAT files whose caching has not started, and wait for those whose caching has.'''
+    from threading import Event, Thread
+
+    import frit.dat.collection as collection_module
+    import frit.frontend.mcp.tools as module
+
+
+    caplog.set_level(logging.INFO, 'frit.frontend.mcp.tools')
+    entered = Event()
+    release = Event()
+    cancelled = Event()
+    files: list[Path] = []
+    real_cache_file = collection_module._cache_file
+    real_cancel = module._CancellableExecutor.cancel
+
+    def cache_file(file: Path, *args: Any) -> Any:
+        files.append(file)
+        entered.set()
+        assert release.wait(timeout=10.0)
+        return real_cache_file(file, *args)
+
+    def cancel(self: Any) -> None:
+        real_cancel(self)
+        cancelled.set()
+
+    monkeypatch.setattr(collection_module, '_cache_file', cache_file)
+    monkeypatch.setattr(module._CancellableExecutor, 'cancel', cancel)
+    state = ToolState(Config.model_validate({
+        'version': 0, 'dats': str(_dats(tmp_path)), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 0},
+    }))
+    state.start_caching_dats()
+    assert entered.wait(timeout=10.0)
+    closer = Thread(target=state.close)
+    closer.start()
+    assert cancelled.wait(timeout=10.0)
+    release.set()
+    closer.join(timeout=10.0)
+    assert not closer.is_alive()
+    state.wait_for_dats()
+    assert len(files) == 1
+    assert 'Stopped caching the DAT files' in caplog.text
+
+
+def test_cancellable_executor() -> None:
+    '''Tasks submitted after cancel() MUST be cancelled without running, and the underlying executor MUST keep running.'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    from frit.frontend.mcp.tools import _CancellableExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _CancellableExecutor(pool)
+        assert executor.submit(lambda: 1).result() == 1
+        executor.cancel()
+        assert executor.submit(lambda: 2).cancelled()
+        assert pool.submit(lambda: 3).result() == 3

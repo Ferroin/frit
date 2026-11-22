@@ -106,8 +106,8 @@ of the range of those defaults.
 ### `dats`
 
 A default DAT file or directory of DAT files, used by the CLI `dat match` command when `DATPATH` is omitted and by the
-MCP `dat_match` tool when no DAT is submitted. The MCP server caches it when it starts and after each reload, as
-described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
+MCP `dat_match` tool when no DAT is submitted. The MCP server caches it in the background when it starts and after each
+reload, as described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
 
 ### `logging`
 

@@ -522,7 +522,7 @@ def test_reload_waits_for_inflight_tool_calls(tmp_path: Path, monkeypatch: pytes
 
 
 def test_controller_caches_dats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The configured DATs MUST be cached when the controller is created, and again after the configuration is reloaded.'''
+    '''Caching the configured DATs MUST start when the controller is created, and again after the configuration is reloaded.'''
     events: list[str] = []
     real_update = ToolState.update
 
@@ -531,10 +531,10 @@ def test_controller_caches_dats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         real_update(self, config)
 
     monkeypatch.setattr(ToolState, 'update', update)
-    monkeypatch.setattr(ToolState, 'cache_dats', lambda _self: events.append('cache_dats'))
+    monkeypatch.setattr(ToolState, 'start_caching_dats', lambda _self: events.append('start_caching_dats'))
     cfg_path = tmp_path / 'config.yaml'
     cfg_path.write_text('version: 0\n')
     controller = create_server_controller(config_file=cfg_path)
-    assert events == ['cache_dats']
+    assert events == ['start_caching_dats']
     assert anyio.run(controller.reload) is True
-    assert events == ['cache_dats', 'update', 'cache_dats']
+    assert events == ['start_caching_dats', 'update', 'start_caching_dats']

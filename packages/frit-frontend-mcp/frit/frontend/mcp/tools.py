@@ -6,6 +6,7 @@
 import contextlib
 import logging
 
+from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 lazy import functools
@@ -13,17 +14,15 @@ lazy import importlib.util
 lazy import multiprocessing
 lazy import os
 
-lazy from concurrent.futures import ProcessPoolExecutor
 lazy from concurrent.futures.process import BrokenProcessPool
 lazy from logging.handlers import QueueListener
-lazy from threading import Condition, Lock
+lazy from threading import Condition, Event, Lock, Thread
 
 from frit.config.model import MAX_CAT_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import set_max_threads
-lazy from frit.core.types.exceptions import FRITException
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
@@ -127,6 +126,41 @@ class _RWLock:
                 self.__cond.notify_all()
 
 
+class _CancellableExecutor(Executor):
+    '''Submits tasks to another executor, and can cancel those that have not started yet.
+
+       Tasks submitted after cancel() are cancelled at once. Shutting this
+       executor down does not shut down the other one. All methods are
+       safe for concurrent use from multiple threads.'''
+    __slots__ = ('__cancelled', '__executor', '__futures', '__lock')
+
+    def __init__(self: Self, executor: Executor) -> None:
+        self.__executor = executor
+        self.__futures: list[Future[Any]] = []
+        self.__cancelled = False
+        self.__lock = Lock()
+
+    def submit[**P, R](self: Self, fn: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> Future[R]:
+        with self.__lock:
+            if self.__cancelled:
+                future: Future[R] = Future()
+                future.cancel()
+                return future
+
+            future = self.__executor.submit(fn, *args, **kwargs)
+            self.__futures.append(future)
+            return future
+
+    def cancel(self: Self) -> None:
+        '''Cancel the submitted tasks that have not started, and every task submitted later.'''
+        with self.__lock:
+            self.__cancelled = True
+            futures = tuple(self.__futures)
+
+        for future in futures:
+            future.cancel()
+
+
 class _ForwardHandler(logging.Handler):
     '''Handles log records received from worker processes with the logger of the same name in this process.'''
     __slots__ = ()
@@ -145,18 +179,32 @@ class ToolState:
        load the plugins and apply the settings of the new configuration.
        Log records of worker processes are handled in this process.'''
 
-    __slots__ = ('__config', '__listener', '__pool', '__pool_lock', '__rwlock', 'roms', 'snapshot', 'submissions')
+    __slots__ = (
+        '__config',
+        '__dats_done',
+        '__dats_job',
+        '__listener',
+        '__pool',
+        '__pool_lock',
+        '__rwlock',
+        'roms',
+        'snapshot',
+        'submissions',
+    )
 
     def __init__(self: Self, config: Config) -> None:
         self.__rwlock = _RWLock()
         self.__pool_lock = Lock()
         self.__pool: ProcessPoolExecutor | None = None
         self.__listener: tuple[QueueListener, Queue[logging.LogRecord]] | None = None
+        self.__dats_job: tuple[Thread, _CancellableExecutor] | None = None
         self.__apply(config)
 
     def __apply(self: Self, config: Config) -> None:
         set_max_threads(config.concurrency.reader_threads)
         self.__config = config
+        self.__dats_done = Event()
+        self.__dats_done.set()
         self.snapshot = _ToolSnapshot.from_config(config)
         self.submissions = SubmissionStore.from_config(config)
         self.roms = ROMCache(self.submissions.max_entries)
@@ -179,15 +227,26 @@ class ToolState:
 
            Stored submissions are kept, as they do not depend on the
            configuration, but ROMs are loaded again, as the formats they
-           were loaded with may have changed. The worker processes are
-           stopped after the calls running in them finish, and new ones are
-           started when they are next needed. This MUST be called while
+           were loaded with may have changed. Caching the configured DATs is
+           stopped, and the worker processes are stopped after the calls
+           running in them finish, as described for close(), and new ones
+           are started when they are next needed. This MUST be called while
            holding write_lock().'''
         self.close()
         self.__apply(config)
 
     def close(self: Self) -> None:
-        '''Stop the worker processes once the calls running in them finish. They are started again when next needed.'''
+        '''Stop caching the configured DATs, and stop the worker processes once the calls running in them finish.
+
+           DAT files whose caching has not started yet are skipped, and this
+           waits for those whose caching has started. Worker processes are
+           started again when next needed.'''
+        job, self.__dats_job = self.__dats_job, None
+
+        if job is not None:
+            job[1].cancel()
+            job[0].join()
+
         with self.__pool_lock:
             pool, self.__pool = self.__pool, None
             listener, self.__listener = self.__listener, None
@@ -244,31 +303,57 @@ class ToolState:
 
         self.__stop(pool, listener, wait=False)
 
-    def cache_dats(self: Self) -> None:
-        '''Store the DAT files at the configured `dats` path in the DAT disk cache, so that dat_match calls load them from it.
+    def start_caching_dats(self: Self) -> None:
+        '''Start storing the DAT files at the configured `dats` path in the DAT disk cache in the background.
 
-           A directory is processed in parallel by the worker processes,
-           which are started for it, unless `concurrency.workers` is 0, and
-           a single DAT file in this process. Nothing is done without a
-           `dats` path, without frit.dat, or when the DAT disk cache may not
-           hold any entries. Failures are logged, as calls using the DATs
-           report them again. This MUST NOT be called while tool calls run,
-           such as by holding write_lock().'''
+           dat_match calls using the configured path wait for it to finish
+           with wait_for_dats(), so that they load the DATs from the cache,
+           while other calls do not. A directory is processed in parallel by
+           the worker processes, which are started for it, unless
+           `concurrency.workers` is 0, in which case it is processed by a
+           single thread of this process, as is a single DAT file. Nothing is
+           done without a `dats` path, without frit.dat, or when the DAT disk
+           cache may not hold any entries. Failures are logged, as calls
+           using the DATs report them again. This MUST NOT be called while
+           tool calls run, such as by holding write_lock(), and MUST NOT be
+           called again before close() or update().'''
         config = self.__config
         dats = config.dats
 
         if dats is None or config.cache.dat.disk_entries == 0 or importlib.util.find_spec('frit.dat') is None:
             return
 
-        from frit.dat.collection import populate_cache
-        from frit.dat.diskcache import DiskCache
-        from frit.dat.registry import DATABASE_REGISTRY
-
         if not dats.exists():
             _LOGGER.warning(f'Configured DAT path {dats} does not exist, so it was not cached')
             return
 
         pool = self.__executor() if self.workers and dats.is_dir() else None
+        executor: Executor = pool if pool is not None else ThreadPoolExecutor(max_workers=1, thread_name_prefix='frit-dat-cache')
+        cancellable = _CancellableExecutor(executor)
+        done = self.__dats_done
+        done.clear()
+        thread = Thread(target=self.__cache_dats, args=(config, cancellable, executor, pool, done), name='frit-dat-cache', daemon=True)
+        self.__dats_job = (thread, cancellable)
+        thread.start()
+
+    def wait_for_dats(self: Self) -> None:
+        '''Wait until caching the configured DATs, if started by start_caching_dats(), finishes or is stopped.'''
+        self.__dats_done.wait()
+
+    def __cache_dats(
+        self: Self,
+        config: Config,
+        cancellable: _CancellableExecutor,
+        executor: Executor,
+        pool: ProcessPoolExecutor | None,
+        done: Event,
+    ) -> None:
+        '''Cache the configured DATs with `cancellable`, then shut down `executor` unless it is `pool`, and set `done`.'''
+        from frit.dat.collection import populate_cache
+        from frit.dat.diskcache import DiskCache
+        from frit.dat.registry import DATABASE_REGISTRY
+
+        dats = cast('Path', config.dats)
         _LOGGER.info(f'Caching the DAT files at {dats}')
 
         try:
@@ -278,16 +363,23 @@ class ToolState:
                 skip_formats=DATABASE_REGISTRY.normalize_excluded(config.exclude_formats.dat),
                 skip_container_formats=CONTAINER_REGISTRY.normalize_excluded(config.exclude_formats.container),
                 mem_entries=config.cache.dat.mem_entries,
-                executor=pool,
+                executor=cancellable,
             )
+        except CancelledError:
+            _LOGGER.info(f'Stopped caching the DAT files at {dats}')
         except BrokenProcessPool as e:
             # Only raised when the files were processed by the pool.
             self.__discard(cast('ProcessPoolExecutor', pool))
             _LOGGER.warning(f'A worker process stopped unexpectedly while caching the DAT files at {dats}: {e}')
-        except (FRITException, OSError, ValueError) as e:
+        except Exception as e:
             _LOGGER.warning(f'Failed to cache the DAT files at {dats}: {e}')
         else:
             _LOGGER.info(f'Cached the DAT files at {dats}: {result.added} added, {result.updated} updated, {len(result.errors)} failed')
+        finally:
+            if executor is not pool:
+                executor.shutdown(wait=True)
+
+            done.set()
 
     def run[R](self: Self, function: Callable[..., R], /, *args: Any) -> R:
         '''Run a task function of frit.frontend.mcp._worker with `args`, in a worker process if there are any.
@@ -715,6 +807,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     dat_path = cfg.dats
                     dat_label = str(cfg.dats)
                     disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
+                    # The configured DATs are loaded from the cache once they are cached in the background.
+                    state.wait_for_dats()
 
                 path = stack.enter_context(state.submissions.file(data, filename))
                 return state.run(
