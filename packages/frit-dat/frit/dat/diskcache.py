@@ -71,7 +71,7 @@ lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
     from typing import Final, Self
 
     from frit.dat.base import FileDatabase
@@ -185,6 +185,13 @@ def _complete(directory: Path) -> bool:
         return False
 
     return INDEX in files and all(chunk_name(n) in files for n in range(count))
+
+
+def _release(readers: Iterable[FileLock | None]) -> None:
+    '''Release the shared locks on cache directories that were taken, ignoring those that were not.'''
+    for reader in readers:
+        if reader is not None:
+            reader.release()
 
 
 def _lock_path(directory: Path) -> Path:
@@ -426,46 +433,112 @@ class DiskCache:
 
            Unlike the caches load() opens, the cache returned can be deleted
            by other users of the disk cache at any time.'''
-        return self.__lookup(path, fmt, lock=False)[0]
+        return self.__lookup_many(((path, fmt),), lock=False)[0][0]
 
-    def __lookup(self: Self, path: Path, fmt: str, /, *, lock: bool) -> tuple[Path | None, FileLock | None]:
-        '''Look up a cache as described for lookup(), also returning a shared lock on its directory if `lock` is True.
+    def __lookup_many(self: Self, keys: Sequence[tuple[Path, str]], /, *, lock: bool) -> list[tuple[Path | None, FileLock | None]]:
+        '''Look up caches as described for lookup(), with the index locked once.
 
-           The lock is taken while the index is locked, so the directory
-           cannot be deleted in between.'''
-        source = source_file(path)
+           If `lock` is True, shared locks on the directories of the caches
+           found are taken too. Returns a pair of the header and the lock, or of None and None if
+           there is no cache, for each of `keys`, which are pairs of paths and
+           format IDs. The locks are taken while the index is locked, so the
+           directories cannot be deleted in between.'''
+        ret: list[tuple[Path | None, FileLock | None]] = [(None, None)] * len(keys)
+        wanted: dict[tuple[str, str], tuple[list[int], Path]] = {}
 
-        if source is None:
-            return None, None
+        for n, (path, fmt) in enumerate(keys):
+            source = source_file(path)
 
-        key = self.__key(path, fmt)
+            if source is not None:
+                wanted.setdefault(self.__key(path, fmt), ([], source))[0].append(n)
+
+        if not wanted:
+            return ret
 
         with self.__locked() as index:
-            entries = index.entries
+            outdated = []
 
-            for n, entry in enumerate(entries):
-                if (entry['path'], entry['format']) != key:
-                    continue
+            try:
+                for n, entry in enumerate(index.entries):
+                    key = (entry['path'], entry['format'])
+                    found = wanted.pop(key, None)
 
-                directory = self.__directory / entry['dir']
+                    if found is None:
+                        continue
 
-                if source.stat().st_mtime_ns != entry.get('source_mtime') or not (directory / HEADER).is_file():
-                    _LOGGER.info(f'Discarding outdated DAT cache entry for {path}')
-                    self.__remove(index, (n,))
-                    return None, None
+                    positions, source = found
+                    directory = self.__directory / entry['dir']
 
-                with self.__reads_lock:
-                    self.__reads[(*key, entry['dir'])] = time.time()
+                    if source.stat().st_mtime_ns != entry.get('source_mtime') or not (directory / HEADER).is_file():
+                        _LOGGER.info(f'Discarding outdated DAT cache entry for {entry["path"]}')
+                        outdated.append(n)
+                        continue
 
-                reader = None
+                    with self.__reads_lock:
+                        self.__reads[(*key, entry['dir'])] = time.time()
 
-                if lock:
-                    reader = FileLock(_lock_path(directory), shared=True)
-                    reader.acquire()
+                    for position in positions:
+                        reader = None
 
-                return directory / HEADER, reader
+                        if lock:
+                            reader = FileLock(_lock_path(directory), shared=True)
+                            reader.acquire()
 
-        return None, None
+                        ret[position] = (directory / HEADER, reader)
+
+                    if not wanted:
+                        break
+            except BaseException:
+                _release(reader for _, reader in ret)
+                raise
+
+            self.__remove(index, outdated)
+
+        return ret
+
+    def load_cached(
+        self: Self,
+        targets: Sequence[tuple[Path, type[FileDatabase]]],
+        /, *,
+        mem_entries: int | None = DEFAULT_MEM_ENTRIES,
+    ) -> dict[int, DATCache]:
+        '''Load the databases at `targets`, pairs of paths and formats, that are in the cache, with the index locked once.
+
+           Returns the databases loaded from the cache by their positions in
+           `targets`, opened as described for load(). Targets that are not
+           cached, or whose cache cannot be used, are left out, as are
+           databases in the frit DAT cache format and databases that are not
+           on the filesystem, which are never cached. Outdated entries are
+           removed as described for lookup(), and failures to use the cache
+           are logged and otherwise ignored.'''
+        positions = [n for n, (_, fmt) in enumerate(targets) if not issubclass(fmt, DATCache)]
+
+        try:
+            found = self.__lookup_many(tuple((targets[n][0], targets[n][1].META.id) for n in positions), lock=True)
+        except OSError as exc:
+            _LOGGER.warning(f'Could not read the DAT cache in {self.__directory}: {exc}')
+            return {}
+
+        ret: dict[int, DATCache] = {}
+
+        for i, (n, (header, reader)) in enumerate(zip(positions, found, strict=True)):
+            if header is None or reader is None:
+                continue
+
+            try:
+                dat = DATCache(header, mem_entries=mem_entries)
+            except (FRITException, OSError, ValueError) as exc:
+                reader.release()
+                _LOGGER.warning(f'Could not load the cached copy of {targets[n][0]}, loading it directly: {exc}')
+            except BaseException:
+                _release(reader for _, reader in found[i:])
+                raise
+            else:
+                # The directory is kept until the database is no longer used.
+                weakref.finalize(dat, reader.release)
+                ret[n] = dat
+
+        return ret
 
     def __store(self: Self, database: FileDatabase, *, verify: bool = True) -> StoreResult:
         path = database.path
@@ -561,25 +634,10 @@ class DiskCache:
         if issubclass(fmt, DATCache) or source_file(path) is None:
             return loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 
-        try:
-            header, reader = self.__lookup(path, fmt.META.id, lock=True)
-        except OSError as exc:
-            _LOGGER.warning(f'Could not read the DAT cache in {self.__directory}: {exc}')
-            header, reader = None, None
+        cached = self.load_cached(((path, fmt),), mem_entries=mem_entries)
 
-        if header is not None and reader is not None:
-            try:
-                dat = DATCache(header, mem_entries=mem_entries)
-            except (FRITException, OSError, ValueError) as exc:
-                reader.release()
-                _LOGGER.warning(f'Could not load the cached copy of {path}, loading it directly: {exc}')
-            except BaseException:
-                reader.release()
-                raise
-            else:
-                # The directory is kept until the database is no longer used.
-                weakref.finalize(dat, reader.release)
-                return dat
+        if cached:
+            return cached[0]
 
         database = loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
 

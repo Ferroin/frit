@@ -18,7 +18,9 @@ lazy from frit.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, Dis
 lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache, chunk_name
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+    from typing import Any
 
     from frit.dat.base import FileDatabase
 
@@ -238,7 +240,7 @@ def test_load_failures(test_format: type[FileDatabase], tmp_path: Path, monkeypa
     def broken(*args: object, **kwargs: object) -> None:
         raise OSError('boom')
 
-    monkeypatch.setattr(DiskCache, '_DiskCache__lookup', broken)
+    monkeypatch.setattr(DiskCache, '_DiskCache__lookup_many', broken)
     monkeypatch.setattr(DiskCache, 'store', broken)
     assert isinstance(cache.load(dat, test_format), test_format)
     assert 'Could not read the DAT cache' in caplog.text
@@ -691,6 +693,96 @@ def test_load_interrupted_releases_directory(test_format: type[FileDatabase], tm
 
     cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
     assert not entry_dir.exists()
+    assert _pending(cache_dir) == []
+
+
+def test_load_cached(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''load_cached() MUST load every cached database with the index read once, leaving out the others.'''
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), f'Game {n}') for n in range(4)]
+    cache = DiskCache(tmp_path / 'cache')
+
+    for dat in dats[:3]:
+        cache.store(test_format(dat))
+
+    header = cache.lookup(dats[0], test_format.META.id)
+    assert header is not None
+    _age(dats[1], 60)
+    reads: list[None] = []
+    real = cast('Callable[[DiskCache], object]', vars(DiskCache)['_DiskCache__read_index'])
+
+    def read_index(self: DiskCache) -> object:
+        reads.append(None)
+        return real(self)
+
+    monkeypatch.setattr(DiskCache, '_DiskCache__read_index', read_index)
+    targets = ((dats[0], test_format), (dats[1], test_format), (dats[2], test_format), (dats[3], test_format), (header, DATCache),
+               (tmp_path / 'missing.testdb', test_format), (dats[2], test_format))
+    loaded = cache.load_cached(targets)
+    assert len(reads) == 1
+    assert sorted(loaded) == [0, 2, 6]
+    assert [[entry.name for entry in loaded[n]] for n in (0, 2, 6)] == [['Game 0'], ['Game 2'], ['Game 2']]
+    assert all(isinstance(database, DATCache) for database in loaded.values())
+    # The outdated entry is removed.
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(dats[0].absolute()), str(dats[2].absolute())]
+    assert cache.load_cached(((dats[3], test_format),)) == {}
+    assert len(reads) == 2
+    assert cache.load_cached(()) == {}
+    assert len(reads) == 2
+
+
+@pytest.mark.parametrize('stage', ('lock', 'open'))
+def test_load_cached_interrupted_releases_directories(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    '''An error other than a failure to read the cache MUST propagate from load_cached() without leaving directories locked.'''
+    import frit.dat.diskcache as diskcache
+
+    class Interrupted(BaseException):
+        pass
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=2)
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), f'Game {n}') for n in range(4)]
+    dirs = [cache.store(test_format(dat)).parent for dat in dats[:2]]
+    calls: list[None] = []
+
+    with pytest.MonkeyPatch.context() as patch:
+        if stage == 'lock':
+            real = diskcache._lock_path
+
+            def lock_path(directory: Path) -> Path:
+                calls.append(None)
+
+                if len(calls) > 1:
+                    raise Interrupted
+
+                return real(directory)
+
+            patch.setattr(diskcache, '_lock_path', lock_path)
+        else:
+            real_init = DATCache.__init__
+
+            def init(self: DATCache, *args: Any, **kwargs: Any) -> None:
+                calls.append(None)
+
+                if len(calls) > 1:
+                    raise Interrupted
+
+                real_init(self, *args, **kwargs)
+
+            patch.setattr(DATCache, '__init__', init)
+
+        with pytest.raises(Interrupted):
+            cache.load_cached([(dat, test_format) for dat in dats[:2]])
+
+    import gc
+
+    gc.collect()
+
+    for dat in dats[2:]:
+        cache.store(test_format(dat))
+
+    assert not any(directory.exists() for directory in dirs)
     assert _pending(cache_dir) == []
 
 

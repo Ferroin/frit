@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING, NoReturn, cast
 lazy import gzip
 lazy import json
+lazy import os
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from zipfile import ZipFile
@@ -20,9 +21,10 @@ lazy from frit.dat.formats.frit_cache import HEADER, write_cache
 lazy from frit.dat.match import MatchKind, MatchSubject
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from concurrent.futures import Executor
+    from collections.abc import Callable, Iterator
+    from concurrent.futures import Executor, Future
     from pathlib import Path
+    from typing import Self
 
     from frit.core.rom.base import ROM
     from frit.dat.base import FileDatabase
@@ -234,6 +236,30 @@ def test_scan_cached_in_parallel(test_format: type[FileDatabase], tmp_path: Path
 
     with pytest.raises(UnicodeDecodeError):
         DatabaseCollection.scan(root, disk_cache=cache, executor=executor, strict=True)
+
+
+def test_scan_submits_only_uncached(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Scanning MUST only submit the databases that are not cached yet to the executor.'''
+    submitted: list[Path] = []
+
+    class Counting(ThreadPoolExecutor):
+        def submit[T](self: Self, fn: Callable[..., T], /, *args: object, **kwargs: object) -> Future[T]:
+            submitted.append(cast('Path', args[0]))
+            return super().submit(fn, *args, **kwargs)
+
+    root = _tree(tmp_path)
+    cache = DiskCache(tmp_path / 'cache')
+
+    with Counting(max_workers=2) as pool:
+        assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B', 'D', 'E', 'C']
+        assert len(submitted) == 5
+        submitted.clear()
+        assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B', 'D', 'E', 'C']
+        assert submitted == []
+        (root / 'b.testdb').write_bytes(_db('B2'))
+        os.utime(root / 'b.testdb', ns=(0, 1))
+        assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B2', 'D', 'E', 'C']
+        assert submitted == [root / 'b.testdb']
 
 
 def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:
