@@ -38,6 +38,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
 - Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given. A
   specific alias MAY be given its own separate entry in the format details only with explicit authorization from the
   user for that alias.
+- Items in format details that give a yes/no indication, such as `- **Supported**:` and
+  `- **Verified Against Real Dumps**:`, MUST use `Yes` or `No` as their value.
 - Details of each supported ROM format MUST include a `- **Converts From**:` item directly after its
   `- **Format ID**:` item, listing the canonical format IDs of every format that ROMs can be converted to it from,
   sorted lexically and each in backticks, or `None` if there are none.

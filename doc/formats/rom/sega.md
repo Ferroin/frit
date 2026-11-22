@@ -53,7 +53,7 @@ parsed. MIL-CD images are not GD-ROM images, and are not supported.
 ### Sega Dreamcast MIL-CD disc image in BIN/CUE format
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-mil-cd-cue`
@@ -66,7 +66,7 @@ and any readable ISO 9660 filesystem in the last track are parsed.
 ### Sega Dreamcast MIL-CD disc image in CloneCD format
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-mil-cd-ccd`
@@ -81,7 +81,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 ### Sega Dreamcast MIL-CD disc image in MDS/MDF format
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-mil-cd-mds`
@@ -97,7 +97,7 @@ file are supported.
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
@@ -109,7 +109,7 @@ BIN/CUE images.
 ### Sega Dreamcast MIL-CD disc image in ISO format
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`

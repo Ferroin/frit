@@ -11,7 +11,7 @@ platform-specific formats but before fallback formats. Filename structure is par
 ### BD-Video Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-bd-video-cue`
@@ -24,7 +24,7 @@ estimated from the image size.
 ### BD-Video Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd`
@@ -37,7 +37,7 @@ image size.
 ### BD-Video Disc Image (CD-style CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd-cd`
@@ -49,7 +49,7 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 ### BD-Video Disc Image (ISO)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-bd-video-iso`
@@ -63,7 +63,7 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 ### Audio CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-audio-cd-cue`
@@ -74,7 +74,7 @@ Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 ### Audio CD Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-audio-cd-ccd`
@@ -88,7 +88,7 @@ having subcodes when its R-W channels hold data.
 ### Audio CD Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-audio-cd-mds`
@@ -102,7 +102,7 @@ file are supported.
 ### Audio CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-audio-cd-chd`
@@ -113,7 +113,7 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 ### CD+EG Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdeg-cue`
@@ -125,7 +125,7 @@ Graphics (Mode 2) R-W subchannel packs.
 ### CD+EG Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-cdeg-ccd`
@@ -140,7 +140,7 @@ having subcodes when its R-W channels hold data.
 ### CD+EG Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-cdeg-mds`
@@ -155,7 +155,7 @@ file are supported.
 ### CD+EG Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdeg-chd`
@@ -167,7 +167,7 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 ### CD+G Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdg-cue`
@@ -179,7 +179,7 @@ Graphics (Mode 2) R-W subchannel packs.
 ### CD+G Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-cdg-ccd`
@@ -194,7 +194,7 @@ having subcodes when its R-W channels hold data.
 ### CD+G Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-cdg-mds`
@@ -209,7 +209,7 @@ file are supported.
 ### CD+G Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdg-chd`
@@ -221,7 +221,7 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 ### Enhanced CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-enhanced-cd-cue`
@@ -233,7 +233,7 @@ data track. If the data track contains an ISO 9660 or UDF filesystem, it is expo
 ### Enhanced CD Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-enhanced-cd-ccd`
@@ -247,7 +247,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 ### Enhanced CD Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-enhanced-cd-mds`
@@ -262,7 +262,7 @@ file are supported.
 ### Enhanced CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-enhanced-cd-chd`
@@ -274,7 +274,7 @@ track. Filesystem handling is the same as for BIN/CUE.
 ### Photo CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-pcd-cue`
@@ -286,7 +286,7 @@ Detection requires a CUE sheet whose first track is a data track containing an I
 ### Photo CD Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-pcd-ccd`
@@ -300,7 +300,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 ### Photo CD Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-pcd-mds`
@@ -315,7 +315,7 @@ file are supported.
 ### Photo CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-pcd-chd`
@@ -327,7 +327,7 @@ BIN/CUE images.
 ### Super Video CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-svcd-cue`
@@ -339,7 +339,7 @@ and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO
 ### Super Video CD Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-svcd-ccd`
@@ -353,7 +353,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 ### Super Video CD Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-svcd-mds`
@@ -368,7 +368,7 @@ file are supported.
 ### Super Video CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-svcd-chd`
@@ -380,7 +380,7 @@ Video CD BIN/CUE images.
 ### Video CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-vcd-cue`
@@ -392,7 +392,7 @@ and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO`
 ### Video CD Disc Image (CloneCD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-vcd-ccd`
@@ -406,7 +406,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 ### Video CD Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-vcd-mds`
@@ -421,7 +421,7 @@ file are supported.
 ### Video CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-vcd-chd`
@@ -435,7 +435,7 @@ BIN/CUE images.
 ### DVD Video Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-dvd-video-cue`
@@ -448,7 +448,7 @@ from the region mask and exposed in `regions`. The layer count is estimated from
 ### DVD Video Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd`
@@ -460,7 +460,7 @@ filesystem. Detection, parsed regions, size constraints, and layer estimation ar
 ### DVD Video Disc Image (CD-style CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd-cd`
@@ -472,7 +472,7 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 ### DVD Video Disc Image (ISO)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-dvd-video-iso`
@@ -484,7 +484,7 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 ### DVD Video Disc Image (MDS/MDF)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-dvd-video-mds`
@@ -501,7 +501,7 @@ files whose tracks are each stored in a single data file are supported.
 ### Super Audio CD Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-sacd-cue`
@@ -513,7 +513,7 @@ Detection requires a CUE sheet with a single Mode 1 data track within dual-layer
 ### Super Audio CD Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd`
@@ -525,7 +525,7 @@ Master TOC signature at LBA 510.
 ### Super Audio CD Disc Image (CD-style CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd-cd`
@@ -537,7 +537,7 @@ TOC signature at LBA 510.
 ### Super Audio CD Disc Image (ISO)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-sacd-iso`
@@ -551,7 +551,7 @@ signature at LBA 510.
 ### UMD Video Disc Image (BIN/CUE)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-umd-video-cue`
@@ -564,7 +564,7 @@ as `serial`, and `REGION_CODE` (when present) as `region`.
 ### UMD Video Disc Image (CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd`
@@ -576,7 +576,7 @@ filesystem. Detection, parsed fields, size constraints, and layer estimation are
 ### UMD Video Disc Image (CD-style CHD)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd-cd`
@@ -588,7 +588,7 @@ Detection, parsed fields, size constraints, and layer estimation are the same as
 ### UMD Video Disc Image (ISO)
 
 - **Supported**: Yes
-- **Verified Against Real Dumps**: ❌
+- **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-umd-video-iso`
