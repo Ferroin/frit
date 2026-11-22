@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 lazy import os
 
 lazy from io import BytesIO
+lazy from types import SimpleNamespace
 
 import pytest
 lazy import yaml
@@ -318,3 +319,90 @@ def test_cp_links_unsupported(linked: Path, tmp_path: Path, monkeypatch: pytest.
 def test_symlinks_supported(monkeypatch: pytest.MonkeyPatch, name: str, expected: bool) -> None:
     monkeypatch.setattr(fs_module.os, 'name', name)
     assert fs_module._symlinks_supported() is expected
+
+
+@pytest.fixture
+def mounts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, Path, Path, str]]:
+    '''Record mounts instead of performing them.'''
+    calls: list[tuple[object, Path, Path, str]] = []
+    monkeypatch.setattr(fs_module, 'mount_rom', lambda rom, romfile, mountpoint, *, symlinks: calls.append((rom, romfile, mountpoint, symlinks)))
+    return calls
+
+
+@pytest.mark.parametrize('options, supported, symlinks', (
+    ((), True, 'link'), ((), False, 'resolve'), (('--symlinks', 'contents'), False, 'contents'), (('--symlinks', 'link'), True, 'link'),
+    (('--symlinks', 'resolve'), True, 'resolve'),
+))
+def test_mount(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+               mounts: list[tuple[object, Path, Path, str]], options: tuple[str, ...], supported: bool, symlinks: str) -> None:
+    '''Mount MUST mount the loaded ROM at the mount point, presenting symbolic links as selected.'''
+    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: supported)
+    result = CliRunner().invoke(fs_module.FS, ('mount', *options, str(rom[0]), str(tmp_path)))
+    assert result.exit_code == 0, result.output
+    [(loaded, romfile, mountpoint, mode)] = mounts
+    assert (romfile, mountpoint, mode) == (rom[0], tmp_path, symlinks)
+    assert isinstance(loaded, dict) and loaded['fs0'] is rom[1]['fs0']
+
+
+def test_mount_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounts: list[tuple[object, Path, Path, str]]) -> None:
+    '''Mount MUST accept the same ROM-loading options as the other filesystem commands.'''
+    calls: list[tuple[object, ...]] = []
+
+    def get_rom(*args: object) -> dict[str, ROMFSImage]:
+        calls.append(args[1:])
+        return {}
+
+    monkeypatch.setattr(fs_module, 'get_rom', get_rom)
+    romfile, patch = tmp_path / 'image.rom', tmp_path / 'fix.ips'
+    romfile.touch()
+    patch.touch()
+    result = CliRunner().invoke(CLI, (
+        'rom', 'fs', 'mount', '--format', 'nds', '--patch', str(patch), '--patch-format', 'ips', '--no-autopatch',
+        '--exclude-rom-formats', 'gba', '--exclude-patch-formats', 'bps', '--exclude-container-formats', 'zip', str(romfile), str(tmp_path),
+    ))
+    assert result.exit_code == 0, result.output
+    assert calls == [(romfile, 'nds', 'ips', (patch,), False, ('gba',), ('bps',), ('zip',))]
+    assert len(mounts) == 1
+
+
+def test_mount_links_unsupported(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                 mounts: list[tuple[object, Path, Path, str]]) -> None:
+    '''Presenting symbolic links MUST be an error where they are not supported.'''
+    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: False)
+    result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'link', str(rom[0]), str(tmp_path)))
+    assert result.exit_code != 0
+    assert 'Symbolic links cannot be presented on this platform' in result.output
+    assert not mounts
+
+
+@pytest.mark.parametrize('platform, mounted', (('posix', False), ('nt', True)))
+def test_mount_point_not_directory(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                   mounts: list[tuple[object, Path, Path, str]], platform: str, mounted: bool) -> None:
+    '''Mount points MUST be existing directories, except on Windows, where they may also be drive letters.'''
+    # Replacing os.name itself would make pathlib unusable.
+    monkeypatch.setattr(fs_module, 'os', SimpleNamespace(name=platform))
+    result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'resolve', str(rom[0]), str(tmp_path / 'missing')))
+    assert (result.exit_code == 0) is mounted, result.output
+    assert bool(mounts) is mounted
+    if not mounted:
+        assert 'Not a directory' in result.output
+
+
+@pytest.mark.parametrize('platform, error, message', (
+    ('posix', ImportError('mfusepy'), 'Mounting requires the mount extra of frit-frontend-cli'),
+    ('posix', OSError('Unable to find libfuse'), 'FUSE is not available: Unable to find libfuse'),
+    ('nt', FileNotFoundError('dokan2.dll'), 'Dokany 2.x is not available: dokan2.dll'),
+    ('posix', RuntimeError(1), 'Failed to mount'),
+))
+def test_mount_errors(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str,
+                      error: Exception, message: str) -> None:
+    '''Missing mounting support and mount failures MUST be reported as errors.'''
+    def fail(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(fs_module, 'mount_rom', fail)
+    # Replacing os.name itself would make pathlib unusable.
+    monkeypatch.setattr(fs_module, 'os', SimpleNamespace(name=platform))
+    result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'resolve', str(rom[0]), str(tmp_path)))
+    assert result.exit_code == 1
+    assert message in result.output

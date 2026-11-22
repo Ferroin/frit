@@ -33,6 +33,10 @@ Repository = "https://github.com/Ferroin/frit/"
 dat = [
     "frit-dat==0.0.1"
 ]
+# FUSE bindings for `rom fs mount`; Windows uses Dokany through ctypes instead.
+mount = [
+    "mfusepy ~=3.1.1; sys_platform != 'win32'",
+]
 
 [project.scripts]
 frit = "frit.frontend.cli.__main__:main"

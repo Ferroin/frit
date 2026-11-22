@@ -87,6 +87,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom fs stat ROMFILE PATH` | Report entry metadata. |
 | `rom fs cat ROMFILE PATH` | Write raw file bytes to stdout. |
 | `rom fs cp ROMFILE PATH DESTINATION` | Copy files or trees without overwriting existing files. |
+| `rom fs mount ROMFILE MOUNTPOINT` | Mount the ROM's filesystems read-only until unmounted. |
 | `patch format list` | List patch format IDs; `--aliases` includes aliases. |
 | `patch format info FORMAT_ID` | Describe a patch format and generation flags. |
 | `patch format detect PATCHFILE` | Detect patch formats. |
@@ -135,7 +136,7 @@ A stored pregap is included at the start of its track file and the sheet records
 GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks its partitions as decrypted.
 Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
 
-See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, and copy behavior.
+See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, copy behavior, and mounting.
 
 ## DAT cache
 

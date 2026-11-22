@@ -1,15 +1,17 @@
 # Accessing files inside ROMs
 
-`frit rom fs` provides four commands:
+`frit rom fs` provides five commands:
 
 ```sh
 frit rom fs ls image.rom /
 frit rom fs stat image.rom fs0/path/to/file
 frit rom fs cat image.rom fs0/path/to/file > contents.bin
 frit rom fs cp image.rom fs0/path/to/directory extracted
+frit rom fs mount image.rom /mnt/image
 ```
 
-Each command requires a ROM path and a path inside the ROM. `cp` also requires a local destination. The virtual root
+Each command other than `mount` requires a ROM path and a path inside the ROM. `cp` also requires a local destination,
+and `mount` requires a local mount point instead of a path inside the ROM (see [Mounting](#mounting)). The virtual root
 contains one directory for every named filesystem part of the ROM, including aliases. For example, `fs0/file.txt`
 accesses `file.txt` in part `fs0`. Non-filesystem parts do not appear. Paths use `/` separators and are case-sensitive.
 A leading `/` is accepted; `/` and `.` select the virtual root. `.` and `..` work within the virtual root, but paths
@@ -62,7 +64,7 @@ preserves file contents; it does not preserve host permissions or timestamps. Su
 - `contents` writes each link as a regular file holding its target.
 - `auto`, the default, behaves as `link` where symbolic links can be created and as `resolve` elsewhere.
 
-Each command supports the usual ROM options: `--format`, `--patch`, `--patch-format`, `--autopatch`/`--no-autopatch`,
+Every command supports the usual ROM options: `--format`, `--patch`, `--patch-format`, `--autopatch`/`--no-autopatch`,
 and the `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` options. See
 `frit rom fs COMMAND --help` for details.
 
@@ -82,8 +84,8 @@ files. A file listing in JSON looks like `[{"name":"file.bin","type":"file"}]`. 
 `{"name":"file.bin","type":"file","size":5}`; additional fields depend on the filesystem. Names come from directory
 entries, so a filesystem root is named by its part alias, such as `fs0`, rather than its volume label.
 
-Automatic softpatching defaults to enabled through `cli.autopatch`. All four commands inspect or extract the patched
-view of the ROM. Use `--no-autopatch` to disable discovery, or `--patch update.ips` (repeatable) to supply patches
+Automatic softpatching defaults to enabled through `cli.autopatch`. All five commands inspect, extract, or mount the
+patched view of the ROM. Use `--no-autopatch` to disable discovery, or `--patch update.ips` (repeatable) to supply patches
 explicitly. `--no-autopatch` does not disable explicit patches. `frit patch auto list image.rom` shows discovered
 patches in application order.
 
@@ -98,3 +100,53 @@ symlink in a user-selected parent path is allowed, but a destination symlink its
 
 Failures have a nonzero exit status and diagnostics on stderr. A failed `cat` may already have written some file bytes;
 check the exit status before using redirected output.
+
+## Mounting
+
+`mount` presents the virtual root of a ROM as a read-only filesystem mounted at a local mount point, with the same
+directories, files, and names that the other commands use. It runs in the foreground until the filesystem is unmounted
+or the command is interrupted, which also unmounts it, so run it in the background or in another terminal to use the
+mounted files:
+
+```sh
+frit rom fs mount image.rom /mnt/image &
+ls /mnt/image/fs0
+fusermount -u /mnt/image
+```
+
+On Linux, macOS, and other UNIX-like systems, `mount` uses FUSE through [mfusepy](https://pypi.org/project/mfusepy/),
+which is installed by the `mount` extra (`frit-frontend-cli[mount]`), and requires libfuse 2 or 3 (macFUSE or FUSE-T on
+macOS). The mount point must be an existing directory. Unmount it with `fusermount -u` (or `fusermount3 -u`) on Linux,
+or with `umount` elsewhere. On Linux the filesystem is listed with the type `fuse.frit` and the source `frit:` followed
+by the ROM file name.
+
+On Windows, `mount` uses [Dokany](https://github.com/dokan-dev/dokany) 2.x, which must be installed separately; no extra
+is needed. The mount point is a drive letter, such as `M:\`, or an empty directory on an NTFS volume. The volume is
+labeled with the ROM file name. Names are matched ignoring case, as Windows expects, preferring an exact match, and
+entries whose names contain `\`, `:`, `*`, `?`, `"`, `<`, `>`, or `|`, or are longer than 259 UTF-16 code units, are
+hidden because Windows cannot open them.
+
+Writes are rejected. Files and directories belong to the user running `mount`, and their permissions are read-only:
+recorded POSIX permissions, such as those recorded by Rock Ridge, are kept without their write bits, and other entries
+use `r-xr-xr-x` for directories and `r--r--r--` for files. Modification, access, change, and creation times come from
+the recorded `modified`, `accessed`, `changed`, and `created` timestamps, with `recorded` used as the modification time
+when no modification time is recorded. Missing access and change times use the modification time, and entries without
+any recorded time use the modification time of the ROM file. Local times without a timezone are taken to be in the
+local timezone, and dates without a time are taken to be at midnight. Directory sizes are reported as 0, and the size of
+the filesystem is that of the ROM file, with no free space. Other metadata reported by `stat` is not presented. Entries
+whose names cannot be used in a local path, such as names containing `/`, are hidden.
+
+`mount --symlinks` selects how symbolic links are presented:
+
+- `link` presents them as symbolic links. Their targets are rewritten so that the host resolves them as frit does:
+  absolute targets are made relative to the link, so that they start from the root of the filesystem containing it,
+  and leading `..` components that would leave that filesystem are dropped. `..` components later in a target, such as
+  after another symbolic link, are left unchanged and are resolved by the host. It is an error on platforms where frit
+  does not present symbolic links, which currently includes Windows.
+- `resolve` presents what they refer to. Dangling links and links that exceed the link limit are hidden, and links to
+  directories present those directories, including links to a directory that contains them.
+- `contents` presents each link as a regular file holding its target.
+- `auto`, the default, behaves as `link` where symbolic links are presented and as `resolve` elsewhere.
+
+Requests are handled one at a time. Failures to load FUSE or Dokany, and failures to mount, have a nonzero exit status
+and diagnostics on stderr.

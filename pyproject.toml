@@ -25,7 +25,7 @@ default-groups = ["dev", "packages"]
 packages = [
     "frit-core[chd,dat,dolphin,libarchive,libchdr,zip]",
     "frit-dat[libretro]",
-    "frit-frontend-cli[dat]",
+    "frit-frontend-cli[dat,mount]",
     "frit-frontend-mcp[dat]",
 ]
 dev = [
@@ -92,6 +92,11 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 module = "rarfile"
+ignore_missing_imports = true
+
+# mfusepy is a single module without type information.
+[[tool.mypy.overrides]]
+module = "mfusepy"
 ignore_missing_imports = true
 
 [tool.cython-lint]
