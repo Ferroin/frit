@@ -395,6 +395,7 @@ reopens the log file, for use with log rotation.
 A reload loads the configuration and applies the changes to the `plugins` section, loading, unloading, and reloading
 plugin modules and plugins as needed. If either step fails, the error is logged and the server keeps running. Otherwise,
 the new configuration takes effect, including changes to logging, to disabled tools, and to the submission cache, and
-connected clients are notified when the list of tools changes. Files already in the submission cache are kept. Changes
+connected clients are notified when the list of tools changes. Files already in the submission cache are kept, and the
+worker processes are replaced once the calls running in them finish, so that new ones use the new configuration. Changes
 to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when the server is restarted, which is logged as a
 warning.

@@ -377,7 +377,7 @@ def test_watch_signals_sighup_and_sigusr1(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_controller_run_async_cancels_background_tasks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''MCPServerController.run_async MUST run the transport and cancel watcher/signal tasks on exit.'''
+    '''MCPServerController.run_async MUST run the transport, and cancel watcher/signal tasks and stop worker processes on exit.'''
     cfg_path = tmp_path / 'config.yaml'
     cfg_path.write_text('version: 0\n')
     controller = create_server_controller(config_file=cfg_path)
@@ -388,8 +388,19 @@ def test_controller_run_async_cancels_background_tasks(tmp_path: Path, monkeypat
         await anyio.sleep(0.05)
 
     monkeypatch.setattr(controller.server, 'run_stdio_async', fake_stdio)
+    monkeypatch.setattr(ToolState, 'close', lambda _self: ran.append('close'))
     anyio.run(lambda: controller.run_async(transport='stdio'))
-    assert ran == ['stdio']
+    assert ran == ['stdio', 'close']
+
+    async def failing_stdio() -> None:
+        raise RuntimeError('transport failed')
+
+    monkeypatch.setattr(controller.server, 'run_stdio_async', failing_stdio)
+
+    with pytest.RaisesGroup(pytest.RaisesExc(RuntimeError, match='transport failed')):
+        anyio.run(lambda: controller.run_async(transport='stdio'))
+
+    assert ran == ['stdio', 'close', 'close']
 
 
 def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

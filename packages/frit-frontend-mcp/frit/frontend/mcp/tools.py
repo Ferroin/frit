@@ -4,81 +4,45 @@
 '''Tool implementations for the frit MCP server frontend.'''
 
 import contextlib
+import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-lazy import base64
 lazy import functools
 lazy import importlib.util
+lazy import multiprocessing
 lazy import os
 
-lazy from threading import Condition, Lock, RLock
+lazy from concurrent.futures import ProcessPoolExecutor
+lazy from concurrent.futures.process import BrokenProcessPool
+lazy from logging.handlers import QueueListener
+lazy from threading import Condition, Lock
 
 from frit.config.model import MAX_CAT_SIZE
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROMFSFile
-lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 lazy from frit.core.threads import set_max_threads
-lazy from frit.core.types.cache import Cache, KeyedLock
-lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import path_fingerprint
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from .submissions import SubmissionStore, safe_filename
+lazy from . import _worker
+lazy from ._worker import ROMCache
+lazy from .submissions import SubmissionStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+    from multiprocessing.queues import Queue
     from pathlib import Path
     from typing import Self
 
     from frit.config import Config
     from frit.core.file.patch import PatchLimits
-    from frit.core.rom.base import ROM
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
+
+    from ._worker import ROMOptions
 
 #: A format registry whose excluded format IDs can be normalized.
 type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]
-
-
-#: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
-type _ROMOptions = tuple[str | None, tuple[str, ...], tuple[str, ...]]
-#: Key identifying a ROM loaded from a submitted file: the fingerprint of the file, then the options it was loaded with.
-type _ROMKey = tuple[object, str | None, tuple[str, ...], tuple[str, ...]]
-
-
-class _ROMCache:
-    '''ROMs loaded from submitted files in this process, reused by later calls with the same file and options.
-
-       Reusing them also reuses values they compute on demand, such as
-       hashes. ROMs are keyed by the fingerprint of the file they were
-       loaded from, so that a file that was deleted and stored again is
-       loaded again. Up to `maxsize` ROMs are kept, least recently used
-       first out.
-
-       ROMs are not safe for concurrent use, so use() holds the lock of a
-       ROM while it is used. All methods are safe for concurrent use from
-       multiple threads.'''
-    __slots__ = ('__cache', '__loading')
-
-    def __init__(self: Self, maxsize: int) -> None:
-        self.__cache: Cache[_ROMKey, tuple[RLock, ROM]] = Cache(maxsize=max(maxsize, 1))
-        self.__loading: KeyedLock[_ROMKey] = KeyedLock()
-
-    @contextlib.contextmanager
-    def use(self: Self, path: Path, options: _ROMOptions, load: Callable[[], ROM]) -> Generator[ROM, None, None]:
-        '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached.'''
-        key: _ROMKey = (path_fingerprint(path), *options)
-
-        with self.__loading.hold(key):
-            try:
-                rom_lock, rom = self.__cache[key]
-            except KeyError:
-                rom_lock, rom = self.__cache[key] = (RLock(), load())
-
-        with rom_lock:
-            yield rom
 
 
 def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tuple[str, ...]) -> tuple[str, ...]:
@@ -87,23 +51,6 @@ def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tupl
     Normalizing loads the plugins providing formats for the registry, and logs a warning for and drops unknown IDs.
     '''
     return registry.normalize_excluded(default if ids is None else ids)
-
-
-def _sanitize_paths(obj: Any, client_filename: str) -> Any:
-    '''Replace the paths of submitted files in serializable metadata dictionaries with the client filename.'''
-    if isinstance(obj, dict):
-        new_dict: dict[str, Any] = {}
-        for k, v in obj.items():
-            if k == 'path' and isinstance(v, str):
-                new_dict[k] = client_filename
-            elif k == 'name' and isinstance(v, str) and (client_filename in v or v.endswith(client_filename)):
-                new_dict[k] = client_filename
-            else:
-                new_dict[k] = _sanitize_paths(v, client_filename)
-        return new_dict
-    elif isinstance(obj, list):
-        return [_sanitize_paths(item, client_filename) for item in obj]
-    return obj
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -177,17 +124,44 @@ class _RWLock:
                 self.__cond.notify_all()
 
 
-class ToolState:
-    '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.'''
+class _ForwardHandler(logging.Handler):
+    '''Handles log records received from worker processes with the logger of the same name in this process.'''
+    __slots__ = ()
 
-    __slots__ = ('__rwlock', 'roms', 'snapshot', 'submissions')
+    def emit(self: Self, record: logging.LogRecord) -> None:
+        logging.getLogger(record.name).handle(record)
+
+
+class ToolState:
+    '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.
+
+       Tool calls run their work on submitted files with run(), in a pool
+       of `concurrency.workers` worker processes, or on the calling thread
+       when it is 0. The pool is started when it is first needed, and
+       replaced when the configuration is updated, so that its processes
+       load the plugins and apply the settings of the new configuration.
+       Log records of worker processes are handled in this process.'''
+
+    __slots__ = ('__config', '__listener', '__pool', '__pool_lock', '__rwlock', 'roms', 'snapshot', 'submissions')
 
     def __init__(self: Self, config: Config) -> None:
         self.__rwlock = _RWLock()
-        self.submissions = SubmissionStore.from_config(config)
-        self.roms = _ROMCache(self.submissions.max_entries)
-        self.snapshot = _ToolSnapshot.from_config(config)
+        self.__pool_lock = Lock()
+        self.__pool: ProcessPoolExecutor | None = None
+        self.__listener: tuple[QueueListener, Queue[logging.LogRecord]] | None = None
+        self.__apply(config)
+
+    def __apply(self: Self, config: Config) -> None:
         set_max_threads(config.concurrency.reader_threads)
+        self.__config = config
+        self.snapshot = _ToolSnapshot.from_config(config)
+        self.submissions = SubmissionStore.from_config(config)
+        self.roms = ROMCache(self.submissions.max_entries)
+
+    @property
+    def workers(self: Self) -> int:
+        '''The number of worker processes tool calls run their work in, or 0 if they run it on the calling thread.'''
+        return self.__config.concurrency.worker_processes
 
     def read_lock(self: Self) -> contextlib.AbstractContextManager[None]:
         '''Acquire the shared reader lock for executing an MCP tool call.'''
@@ -198,20 +172,103 @@ class ToolState:
         return self.__rwlock.write()
 
     def update(self: Self, config: Config) -> None:
-        '''Apply `config` to core settings, tool snapshots, and the submission cache, and drop the ROMs loaded so far.
+        '''Apply `config` to core settings, tool snapshots, the submission cache, and the worker processes.
 
            Stored submissions are kept, as they do not depend on the
            configuration, but ROMs are loaded again, as the formats they
-           were loaded with may have changed.'''
-        set_max_threads(config.concurrency.reader_threads)
-        self.snapshot = _ToolSnapshot.from_config(config)
-        self.submissions = SubmissionStore.from_config(config)
-        self.roms = _ROMCache(self.submissions.max_entries)
+           were loaded with may have changed. The worker processes are
+           stopped after the calls running in them finish, and new ones are
+           started when they are next needed. This MUST be called while
+           holding write_lock().'''
+        self.close()
+        self.__apply(config)
+
+    def close(self: Self) -> None:
+        '''Stop the worker processes once the calls running in them finish. They are started again when next needed.'''
+        with self.__pool_lock:
+            pool, self.__pool = self.__pool, None
+            listener, self.__listener = self.__listener, None
+
+        self.__stop(pool, listener, wait=True)
+
+    @staticmethod
+    def __stop(
+        pool: ProcessPoolExecutor | None,
+        listener: tuple[QueueListener, Queue[logging.LogRecord]] | None,
+        *,
+        wait: bool,
+    ) -> None:
+        if pool is not None:
+            pool.shutdown(wait=wait, cancel_futures=not wait)
+
+        if listener is not None:
+            listener[0].stop()
+            listener[1].close()
+            listener[1].join_thread()
+
+    def __executor(self: Self) -> ProcessPoolExecutor:
+        '''Return the pool of worker processes, creating it if needed.'''
+        with self.__pool_lock:
+            if self.__pool is None:
+                context = multiprocessing.get_context()
+                queue: Queue[logging.LogRecord] = context.Queue()
+                listener = QueueListener(queue, _ForwardHandler())
+                listener.start()
+
+                try:
+                    self.__pool = ProcessPoolExecutor(
+                        max_workers=self.workers,
+                        mp_context=context,
+                        initializer=_worker.initialize,
+                        initargs=(self.__config, queue, logging.getLogger().getEffectiveLevel(), self.submissions.max_entries),
+                    )
+                except BaseException:
+                    self.__stop(None, (listener, queue), wait=False)
+                    raise
+
+                self.__listener = (listener, queue)
+
+            return self.__pool
+
+    def __discard(self: Self, pool: ProcessPoolExecutor) -> None:
+        '''Stop a broken pool of worker processes without waiting, so that the next call starts a new one.'''
+        with self.__pool_lock:
+            if self.__pool is not pool:
+                return
+
+            self.__pool = None
+            listener, self.__listener = self.__listener, None
+
+        self.__stop(pool, listener, wait=False)
+
+    def run[R](self: Self, function: Callable[..., R], /, *args: Any) -> R:
+        '''Run a task function of frit.frontend.mcp._worker with `args`, in a worker process if there are any.
+
+           Raises ToolError if a worker process stops while running it, such
+           as when it crashes, in which case all worker processes are
+           replaced.'''
+        if self.workers == 0:
+            return function(self.roms, *args)
+
+        pool = self.__executor()
+
+        try:
+            return pool.submit(_worker.call, function, *args).result()
+        except BrokenProcessPool as e:
+            self.__discard(pool)
+            raise ToolError('A worker process stopped unexpectedly while handling the call') from e
 
 
 def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
+
+    def rom_options(format: str | None, exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None) -> ROMOptions:
+        '''Return the options to load a ROM with, normalizing the excluded format IDs.'''
+        snap = state.snapshot
+        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
+        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
+        return (format, skip_rom, skip_container)
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported ROM formats.
@@ -244,80 +301,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         data must be a base64-encoded file representation. filename is required.
         '''
         with state.submissions.file(data, filename) as path:
-            snap = state.snapshot
-            skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-            fmt_seq = tuple(formats) if formats is not None else ()
-            try:
-                detected = FORMAT_REGISTRY.detect_format(
-                    file=path,
-                    formats=fmt_seq,
-                    skip_formats=skip_rom,
-                    skip_container_formats=skip_container,
-                    return_all=include_all,
-                    ignore_extensions=ignore_extensions,
-                )
-            except (OSError, IOError) as e:
-                raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-            output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-            return {'result': output}
-
-    @contextlib.contextmanager
-    def load_rom(
-        data: str, filename: str, format: str | None,
-        exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None,
-    ) -> Generator[ROM, None, None]:
-        '''Load submitted ROM bytes without enabling access to adjacent local files.
-
-           ROMs are reused by later calls with the same data, filename, and
-           options, and calls using the same ROM are serialized.'''
-        snap = state.snapshot
-        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
-        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-        key = (format, skip_rom, skip_container)
-
-        with state.submissions.file(data, filename) as path, \
-                state.roms.use(path, key, lambda: _load_rom(path, filename, format, skip_rom, skip_container)) as rom:
-            yield rom
-
-    def _load_rom(path: Path, filename: str, format: str | None, skip_rom: tuple[str, ...], skip_container: tuple[str, ...]) -> ROM:
-        '''Load a ROM from a submitted file, converting errors to ToolError.'''
-        if format is not None:
-            if format not in FORMAT_REGISTRY:
-                raise ToolError(f'{format} is not a recognized ROM format ID')
-            rom_cls = FORMAT_REGISTRY[format]
-            try:
-                rom = rom_cls(path, autopatch=False, skip_container_formats=skip_container)
-            except (OSError, IOError) as e:
-                raise ToolError(f'Failed to open file {filename}: {e}') from e
-            except FRITException as e:
-                raise ToolError(f'Parsing {filename} as {format} ROM failed: {e}') from e
-        else:
-            try:
-                detected = FORMAT_REGISTRY.detect_format(
-                    path,
-                    skip_formats=skip_rom,
-                    skip_container_formats=skip_container,
-                )
-            except (OSError, IOError) as e:
-                raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-            match detected:
-                case []:
-                    raise ToolError(f'Could not determine format of {filename}')
-                case [(matched_fmt, _)]:
-                    try:
-                        rom = matched_fmt(path, autopatch=False, skip_container_formats=skip_container)
-                    except (OSError, IOError) as e:
-                        raise ToolError(f'Failed to open file {filename}: {e}') from e
-                    except FRITException as e:
-                        raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} ROM failed: {e}') from e
-                case formats:
-                    format_ids = ', '.join(x[0].META.id for x in formats)
-                    raise ToolError(f'Multiple ROM formats detected for {filename}: {format_ids}. Please specify a format.')
-
-        return rom
+            _, skip_rom, skip_container = rom_options(None, exclude_rom_formats, exclude_container_formats)
+            kwargs = {
+                'skip_formats': skip_rom,
+                'skip_container_formats': skip_container,
+                'return_all': include_all,
+                'ignore_extensions': ignore_extensions,
+            }
+            return state.run(_worker.detect, 'rom', path, filename, tuple(formats or ()), kwargs)
 
     def rom_info_dump(
         data: str,
@@ -330,9 +321,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
         data must be a base64-encoded file representation. filename is required.
         '''
-        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-            info = _sanitize_paths(rom.serializable_info, safe_filename(filename))
-            return {'result': info}
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+        with state.submissions.file(data, filename) as path:
+            return state.run(_worker.rom_info, path, filename, options)
 
     def ra_hash(
         data: str,
@@ -346,13 +338,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         data must be Base64 file content; filename is required.
         Automatic patch discovery is disabled, as for rom_info_dump.
         '''
-        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-            if rom.META.ra_hash.NAME == 'Not Supported':
-                raise ToolError(f'{rom.META.name} ROMs are not supported by RetroAchievements')
-            try:
-                return {'result': rom.hashes['retroachievements_hash']}
-            except (FRITException, OSError, ValueError) as error:
-                raise ToolError(str(error)) from error
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+        with state.submissions.file(data, filename) as path:
+            return state.run(_worker.ra_hash, path, filename, options)
 
     def rom_fs_list(
         data: str,
@@ -369,12 +358,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         A leading / is accepted; / or . selects the root. Directories list immediate children;
         file paths list only the file itself. Paths cannot escape the virtual root.
         '''
-        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-            try:
-                name, entry = resolve_path(rom, path, follow=False)
-                return {'result': list_entries(name, entry)}
-            except (OSError, ValueError, FRITException, NotImplementedError) as error:
-                raise ToolError(str(error)) from error
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+        with state.submissions.file(data, filename) as stored:
+            return state.run(_worker.rom_fs_list, stored, filename, options, path)
 
     def rom_fs_stat(
         data: str,
@@ -391,12 +378,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Unknown directory sizes are null. Additional metadata depends on the filesystem;
         valid recorded timestamps use ISO 8601 strings, retaining timezone and date-only precision.
         '''
-        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-            try:
-                name, entry = resolve_path(rom, path, follow=False)
-                return {'result': stat_entry(name, entry)}
-            except (OSError, ValueError, FRITException, NotImplementedError) as error:
-                raise ToolError(str(error)) from error
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+        with state.submissions.file(data, filename) as stored:
+            return state.run(_worker.rom_fs_stat, stored, filename, options, path)
 
     def rom_fs_cat(
         data: str,
@@ -419,24 +404,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         if offset < 0 or (length is not None and length < 0):
             raise ToolError('offset and length must be nonnegative')
 
-        snap = state.snapshot
+        max_cat_size = state.snapshot.max_cat_size
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-            try:
-                _, entry = resolve_path(rom, path)
-                if not isinstance(entry, ROMFSFile):
-                    raise ToolError(f'Is a directory: {path}')
-                count = max(entry.seek(0, os.SEEK_END) - offset, 0)
-                count = count if length is None else min(count, length)
-                max_cat_size = snap.max_cat_size
-                if max_cat_size is not None and count > max_cat_size:
-                    raise ToolError(
-                        f'Reading {count} bytes exceeds the limit of {max_cat_size} bytes; use offset and length to read in parts',
-                    )
-                entry.seek(offset)
-                return {'result': base64.b64encode(entry.read(count)).decode('ascii')}
-            except (OSError, ValueError, FRITException, NotImplementedError) as error:
-                raise ToolError(str(error)) from error
+        with state.submissions.file(data, filename) as stored:
+            return state.run(_worker.rom_fs_cat, stored, filename, options, path, offset, length, max_cat_size)
 
     def patch_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported patch formats.
@@ -469,20 +441,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with state.submissions.file(data, filename) as path:
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
-            fmt_seq = tuple(formats) if formats is not None else ()
-            try:
-                detected = PATCH_REGISTRY.detect_format(
-                    file=path,
-                    formats=fmt_seq,
-                    skip_formats=skip_patch,
-                    return_all=include_all,
-                    ignore_extensions=ignore_extensions,
-                )
-            except (OSError, IOError) as e:
-                raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-            output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-            return {'result': output}
+            kwargs = {'skip_formats': skip_patch, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
+            return state.run(_worker.detect, 'patch', path, filename, tuple(formats or ()), kwargs)
 
     def patch_info(
         data: str,
@@ -497,37 +457,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with state.submissions.file(data, filename) as path:
             snap = state.snapshot
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
-            if format is not None:
-                if format not in PATCH_REGISTRY:
-                    raise ToolError(f'{format} is not a recognized patch format ID')
-                try:
-                    patch = PATCH_REGISTRY[format](path, limits=snap.patch_limits)
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
-                except (FRITException, ValueError) as e:
-                    raise ToolError(f'Parsing {filename} as {format} patch failed: {e}') from e
-            else:
-                try:
-                    detected = PATCH_REGISTRY.detect_format(path, skip_formats=skip_patch)
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-                match detected:
-                    case []:
-                        raise ToolError(f'Could not determine format of {filename}')
-                    case [(matched_fmt, _)]:
-                        try:
-                            patch = matched_fmt(path, limits=snap.patch_limits)
-                        except (OSError, IOError) as e:
-                            raise ToolError(f'Failed to open file {filename}: {e}') from e
-                        except (FRITException, ValueError) as e:
-                            raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} patch failed: {e}') from e
-                    case formats:
-                        format_ids = ', '.join(x[0].META.id for x in formats)
-                        raise ToolError(f'Multiple patch formats detected for {filename}: {format_ids}. Please specify a format.')
-
-            info = _sanitize_paths(patch.serializable_info, safe_filename(filename))
-            return {'result': info}
+            return state.run(_worker.patch_info, path, filename, format, skip_patch, snap.patch_limits)
 
     def container_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported container formats.
@@ -560,20 +490,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with state.submissions.file(data, filename) as path:
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-            fmt_seq = tuple(formats) if formats is not None else ()
-            try:
-                detected = CONTAINER_REGISTRY.detect_format(
-                    file=path,
-                    formats=fmt_seq,
-                    skip_formats=skip_container,
-                    return_all=include_all,
-                    ignore_extensions=ignore_extensions,
-                )
-            except (OSError, IOError) as e:
-                raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-            output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-            return {'result': output}
+            kwargs = {'skip_formats': skip_container, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
+            return state.run(_worker.detect, 'container', path, filename, tuple(formats or ()), kwargs)
 
     def container_info(
         data: str,
@@ -587,43 +505,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with state.submissions.file(data, filename) as path:
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-
-            if format is not None:
-                if format not in CONTAINER_REGISTRY:
-                    raise ToolError(f'{format} is not a recognized container format ID')
-                fmt = CONTAINER_REGISTRY[format]
-                try:
-                    if not fmt.check_structure(path):
-                        raise ToolError(f'Parsing {filename} as {format} container failed')
-                    container = fmt(path)
-                except ToolError:
-                    raise
-                except Exception as e:
-                    raise ToolError(f'Parsing {filename} as {format} container failed: {e}') from e
-            else:
-                try:
-                    detected = CONTAINER_REGISTRY.detect_format(path, skip_formats=skip_container)
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-                match detected:
-                    case []:
-                        raise ToolError(f'Could not determine format of {filename}')
-                    case [(matched_fmt, _)]:
-                        try:
-                            if not matched_fmt.check_structure(path):
-                                raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} container failed')
-                            container = matched_fmt(path)
-                        except ToolError:
-                            raise
-                        except Exception as e:
-                            raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} container failed: {e}') from e
-                    case formats:
-                        format_ids = ', '.join(x[0].META.id for x in formats)
-                        raise ToolError(f'Multiple container formats detected for {filename}: {format_ids}. Please specify a format.')
-
-            info = _sanitize_paths(container.serializable_info, safe_filename(filename))
-            return {'result': info}
+            return state.run(_worker.container_info, path, filename, format, skip_container)
 
     tools: dict[str, Callable[..., dict[str, Any]]] = {
         'rom_format_list': rom_format_list,
@@ -645,11 +527,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     }
 
     if importlib.util.find_spec('frit.dat') is not None:
-        from frit.dat.collection import DatabaseCollection
-        from frit.dat.diskcache import DiskCache
         from frit.dat.match import MatchKind
         from frit.dat.registry import DATABASE_REGISTRY
-        from frit.dat.retroachievements.lookup import lookup as lookup_ra
 
         def ra_lookup(
             data: str,
@@ -669,16 +548,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             Local access uses only the configured retroachievements.local-db.
             Automatic patch discovery is disabled, as for rom_info_dump.
             '''
-            with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-                ra_cfg = state.snapshot.config.retroachievements
-                try:
-                    matches = lookup_ra(
-                        rom, local_db=ra_cfg.local_db, source=source,
-                        api_key=ra_cfg.api_key if api_key is None else api_key,
-                    )
-                    return {'result': {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}}
-                except (FRITException, OSError, ValueError) as error:
-                    raise ToolError(str(error)) from error
+            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+            ra_cfg = state.snapshot.config.retroachievements
+            key = ra_cfg.api_key if api_key is None else api_key
+
+            with state.submissions.file(data, filename) as path:
+                return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key)
 
         def dat_format_list(aliases: bool = False) -> dict[str, Any]:
             '''List supported DAT formats.
@@ -712,23 +587,13 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             '''
             with state.submissions.file(data, filename) as path:
                 snap = state.snapshot
-                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
-                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-                fmt_seq = tuple(formats) if formats is not None else ()
-                try:
-                    detected = DATABASE_REGISTRY.detect_format(
-                        file=path,
-                        formats=fmt_seq,
-                        skip_formats=skip_dat,
-                        skip_container_formats=skip_container,
-                        return_all=include_all,
-                        ignore_extensions=ignore_extensions,
-                    )
-                except (OSError, IOError) as e:
-                    raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-                output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-                return {'result': output}
+                kwargs = {
+                    'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+                    'skip_container_formats': _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
+                    'return_all': include_all,
+                    'ignore_extensions': ignore_extensions,
+                }
+                return state.run(_worker.detect, 'dat', path, filename, tuple(formats or ()), kwargs)
 
         def dat_info(
             data: str,
@@ -745,42 +610,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 snap = state.snapshot
                 skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
                 skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-
-                if format is not None:
-                    if format not in DATABASE_REGISTRY:
-                        raise ToolError(f'{format} is not a recognized DAT format ID')
-                    try:
-                        dat = DATABASE_REGISTRY[format](path, skip_container_formats=skip_container)
-                    except (OSError, IOError) as e:
-                        raise ToolError(f'Failed to open file {filename}: {e}') from e
-                    except (FRITException, ValueError, IndexError) as e:
-                        raise ToolError(f'Parsing {filename} as {format} DAT failed: {e}') from e
-                else:
-                    try:
-                        detected = DATABASE_REGISTRY.detect_format(
-                            path,
-                            skip_formats=skip_dat,
-                            skip_container_formats=skip_container,
-                        )
-                    except (OSError, IOError) as e:
-                        raise ToolError(f'Failed to open file {filename}: {e}') from e
-
-                    match detected:
-                        case []:
-                            raise ToolError(f'Could not determine format of {filename}')
-                        case [(matched_fmt, _)]:
-                            try:
-                                dat = matched_fmt(path, skip_container_formats=skip_container)
-                            except (OSError, IOError) as e:
-                                raise ToolError(f'Failed to open file {filename}: {e}') from e
-                            except (FRITException, ValueError, IndexError) as e:
-                                raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} DAT failed: {e}') from e
-                        case formats:
-                            format_ids = ', '.join(x[0].META.id for x in formats)
-                            raise ToolError(f'Multiple DAT formats detected for {filename}: {format_ids}. Please specify a format.')
-
-                info = _sanitize_paths(dat.serializable_info, safe_filename(filename))
-                return {'result': info}
+                return state.run(_worker.dat_info, path, filename, format, skip_dat, skip_container)
 
         def dat_match(
             data: str,
@@ -808,16 +638,21 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             normalized_min = minimum.upper()
             if normalized_min not in MatchKind.__members__:
                 raise ToolError(f'{minimum} is not a recognized match kind')
-            match_kind = MatchKind[normalized_min]
 
             snap = state.snapshot
             cfg = snap.config
-            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-            dat_fmt_seq = tuple(dat_formats) if dat_formats is not None else ()
+            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+            scan = {
+                'recursive': recursive,
+                'formats': tuple(dat_formats) if dat_formats is not None else (),
+                'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+                'skip_container_formats': options[2],
+                'strict': strict,
+                'mem_entries': cfg.cache.dat.mem_entries,
+            }
 
             with contextlib.ExitStack() as stack:
-                disk_cache: DiskCache | None = None
+                disk_cache: tuple[Path, int] | None = None
 
                 if dat_data is not None and dat_filename is not None:
                     dat_path = stack.enter_context(state.submissions.file(dat_data, dat_filename))
@@ -831,34 +666,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                         raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
                     dat_path = cfg.dats
                     dat_label = str(cfg.dats)
-                    disk_cache = DiskCache(cfg.cache.dat_path, max_entries=cfg.cache.dat.disk_entries)
+                    disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
 
-                try:
-                    collection = DatabaseCollection.scan(
-                        dat_path,
-                        recursive=recursive,
-                        formats=dat_fmt_seq,
-                        skip_formats=skip_dat,
-                        skip_container_formats=skip_container,
-                        strict=strict,
-                        mem_entries=cfg.cache.dat.mem_entries,
-                        disk_cache=disk_cache,
-                    )
-                except (FRITException, OSError, ValueError) as e:
-                    raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
-
-                # Concurrent calls share the threads they may use through frit.core.threads.reserve_threads().
-                with load_rom(data, filename, format, exclude_rom_formats, exclude_container_formats) as rom:
-                    matches = collection.match(rom, minimum=match_kind)
-
-                output: dict[str, Any] = {
-                    'matched': bool(matches),
-                    'matches': [m.serializable_info for m in matches],
-                    'errors': [e.serializable_info for e in collection.errors],
-                }
-                if dat_filename is not None:
-                    output = _sanitize_paths(output, safe_filename(dat_filename))
-                return {'result': output}
+                path = stack.enter_context(state.submissions.file(data, filename))
+                return state.run(
+                    _worker.dat_match, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min,
+                )
 
         tools.update({
             'dat_format_list': dat_format_list,

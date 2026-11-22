@@ -214,25 +214,30 @@ class MCPServerController:
         host: str = '127.0.0.1',
         port: int = 8000,
     ) -> None:
-        '''Run the MCP server alongside live config watching and platform signal handlers.'''
+        '''Run the MCP server alongside live config watching and platform signal handlers, stopping worker processes at the end.'''
         stop_event = anyio.Event()
 
-        async with anyio.create_task_group() as tg:
-            tg.start_soon(_watch_config, self, self.__config_file, stop_event)
-            if signals := _available_signals():
-                tg.start_soon(_watch_signals, self, self.__log_manager, signals)
+        try:
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(_watch_config, self, self.__config_file, stop_event)
+                if signals := _available_signals():
+                    tg.start_soon(_watch_signals, self, self.__log_manager, signals)
 
-            try:
-                match transport:
-                    case 'stdio':
-                        await self.__server.run_stdio_async()
-                    case 'sse':
-                        await self.__server.run_sse_async(host=host, port=port)
-                    case 'streamable-http':
-                        await self.__server.run_streamable_http_async(host=host, port=port)
-            finally:
-                stop_event.set()
-                tg.cancel_scope.cancel()
+                try:
+                    match transport:
+                        case 'stdio':
+                            await self.__server.run_stdio_async()
+                        case 'sse':
+                            await self.__server.run_sse_async(host=host, port=port)
+                        case 'streamable-http':
+                            await self.__server.run_streamable_http_async(host=host, port=port)
+                finally:
+                    stop_event.set()
+                    tg.cancel_scope.cancel()
+        finally:
+            # The worker processes are stopped once the calls still running in them finish, even when cancelled.
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(self.__tool_state.close)
 
 
 async def _watch_config(controller: MCPServerController, config_file: Path | None, stop_event: anyio.Event) -> None:

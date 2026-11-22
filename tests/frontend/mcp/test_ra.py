@@ -17,6 +17,8 @@ lazy from frit.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.frontend.mcp.tools import create_tools
 
+from .helpers import IN_PROCESS
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -27,7 +29,7 @@ def test_ra_tools(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     path = get_test_data('synthetic.sms')
     data = base64.b64encode(path.read_bytes()).decode()
     md5 = SMSModern(path).hashes['retroachievements_hash']
-    tools = create_tools(Config.model_validate({'version': 0, 'retroachievements': {'local-db': str(tmp_path)}}))
+    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'retroachievements': {'local-db': str(tmp_path)}}))
     args = {'data': data, 'filename': 'game.sms'}
     assert tools['ra_hash'](**args) == {'result': md5}
     game = Game(id=42, title='Synthetic Game', console_id=11, hashes=(GameHash(md5=md5),))
@@ -54,7 +56,7 @@ def test_key_override(override: bool, get_test_data: Callable[[str], Path], monk
         recorded.append(kwargs)
         return ()
     monkeypatch.setattr(module, 'lookup', lookup)
-    config = Config.model_validate({'version': 0, 'retroachievements': {'api-key': 'config-key'}})
+    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'retroachievements': {'api-key': 'config-key'}})
     tools = create_tools(config)
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
     result = tools['ra_lookup'](data=data, filename='game.sms', source='remote', api_key='override-key' if override else None)
@@ -67,7 +69,7 @@ def test_unsupported_hash() -> None:
     '''The hash tool MUST reject formats whose RA hash is unsupported.'''
     data = base64.b64encode(bytes(1024)).decode()
     with pytest.raises(ToolError, match='not supported by RetroAchievements'):
-        create_tools(Config(version=0))['ra_hash'](data=data, filename='game.a52', format='a5200')
+        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.a52', format='a5200')
 
 
 def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,4 +80,4 @@ def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.Mo
     monkeypatch.setattr(SMSModern, 'hashes', property(fail))
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
     with pytest.raises(ToolError, match='synthetic hash failure'):
-        create_tools(Config(version=0))['ra_hash'](data=data, filename='game.sms')
+        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.sms')

@@ -24,6 +24,12 @@ the server does not start if a listed module cannot be loaded. The server
 [reloads its configuration](../CONFIG.md#reloading) when the configuration file changes or on `SIGUSR1`, and reopens its
 log file on `SIGHUP`.
 
+Tools that process submitted files do that work in a pool of worker processes, so that several calls can be handled in
+parallel. [`concurrency.workers`](../CONFIG.md#concurrency) sets the number of worker processes, and `0` handles the
+calls in the server process instead. Worker processes are started when first needed, load the same plugins as the
+server, and send their log messages to the server's log. If a worker process stops unexpectedly, the calls running in it
+fail with a tool error, and new worker processes are started for later calls.
+
 With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
