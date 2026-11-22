@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Heuristic
 - **File Extensions**: `.o2`, `.bin`
 - **Format ID**: `magnavox-odyssey2`
+- **Converts From**: None
 
 Heuristic detection checks that at least four of the six entry points at the start of the bank that is selected on reset
 hold a jump instruction. A few commercial cartridges hold fewer of them there and are only matched by file extension.

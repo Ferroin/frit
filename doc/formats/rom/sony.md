@@ -16,6 +16,8 @@ ISO 9660 entry recording times and flags are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-1-cue`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-iso`,
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -28,6 +30,7 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `sony-playstation-1-ccd`
+- **Converts From**: None
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -42,6 +45,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `sony-playstation-1-mds`
+- **Converts From**: None
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -57,6 +61,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -69,6 +75,8 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 2 data track. Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF
@@ -83,6 +91,8 @@ represent them accurately.
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
+  `sony-playstation-1-iso`, `sony-playstation-1-mds`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and
 DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table
@@ -98,6 +108,8 @@ package order.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-2-cue`
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
+  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
@@ -110,6 +122,7 @@ fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `sony-playstation-2-ccd`
+- **Converts From**: None
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
@@ -124,6 +137,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `sony-playstation-2-mds`
+- **Converts From**: None
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
@@ -139,6 +153,8 @@ file are supported. Images of DVD-ROMs are supported, with the layer count estim
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-2-iso`
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
+  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, up to dual-layer DVD-ROM
 capacity. Detection requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file whose BOOT2 entry
@@ -152,6 +168,8 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd`
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`,
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
 
 DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2
 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer
@@ -164,6 +182,8 @@ count is estimated from decoded size. Parent CHDs are unsupported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd-cd`
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`,
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
 
 CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are
@@ -176,6 +196,7 @@ parsed. Parent CHDs and GD-ROMs are unsupported.
 - **Detection**: CISO header, block index, and disc structure
 - **File Extensions**: `.cso`
 - **Format ID**: `sony-playstation-2-cso`
+- **Converts From**: None
 
 CISO versions 0 and 1 use stored and raw Deflate blocks. Block sizes are powers of two from 2 KiB through 16 MiB. The
 decoded image must be a whole number of 2048-byte sectors. Detection, parsed fields, disc capacity, and layer estimation
@@ -188,6 +209,7 @@ follow the ISO format. CISO version 2 is unsupported.
 - **Detection**: ZISO header, block index, and disc structure
 - **File Extensions**: `.zso`
 - **Format ID**: `sony-playstation-2-zso`
+- **Converts From**: None
 
 ZISO versions 0 and 1 use the CSO layout with stored and raw LZ4 blocks. Block size, sector, detection, parsed field,
 capacity, and layer estimation constraints follow the CSO format.
@@ -201,6 +223,9 @@ capacity, and layer estimation constraints follow the CSO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-portable-iso`
+- **Converts From**: `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`,
+  `sony-playstation-portable-cso`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
+  `sony-playstation-portable-zso`
 
 Game UMD images with 2048-byte sectors and an ISO 9660 filesystem are supported. Detection requires PSP_GAME/PARAM.SFO
 with category UG and PSP_GAME/SYSDIR/EBOOT.BIN starting with a PSP encrypted executable or ELF signature. Typed
@@ -215,6 +240,9 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-portable-chd`
+- **Converts From**: `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`,
+  `sony-playstation-portable-iso`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
+  `sony-playstation-portable-zso`
 
 DVD-style CHDs containing a game UMD are supported. Detection, parsed fields, size constraints, and layer estimation are
 the same as for ISO images. Parent CHDs are unsupported.
@@ -226,6 +254,7 @@ the same as for ISO images. Parent CHDs are unsupported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-portable-chd-cd`
+- **Converts From**: None
 
 CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed
 fields, size constraints, and layer estimation are the same as for ISO images. Parent CHDs, GD-ROMs, and images with
@@ -238,6 +267,7 @@ extra tracks are unsupported.
 - **Detection**: CISO header, block index, and disc structure
 - **File Extensions**: `.cso`
 - **Format ID**: `sony-playstation-portable-cso`
+- **Converts From**: None
 
 CISO versions 0 and 1 use stored and raw Deflate blocks. Block sizes are powers of two from 2 KiB through 16 MiB.
 Game detection, parsed fields, and disc capacity follow the ISO format.
@@ -249,6 +279,7 @@ Game detection, parsed fields, and disc capacity follow the ISO format.
 - **Detection**: ZISO header, block index, and disc structure
 - **File Extensions**: `.zso`
 - **Format ID**: `sony-playstation-portable-zso`
+- **Converts From**: None
 
 ZISO versions 0 and 1 use the CSO layout with stored and raw LZ4 blocks. Block size, game detection, parsed field, and
 disc capacity constraints follow the CSO format.
@@ -260,6 +291,7 @@ disc capacity constraints follow the CSO format.
 - **Detection**: PBP and NPUMDIMG signatures, decrypted header fields, block table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-portable-npdrm`
+- **Converts From**: None
 
 Fixed-key NPUMDIMG archives with encrypted headers and stored or LZRC-compressed blocks are supported with configured
 PSP key material. Game detection, parsed fields, and size constraints follow the ISO format.
@@ -271,6 +303,9 @@ PSP key material. Game detection, parsed fields, and size constraints follow the
 - **Detection**: PBP header, NPUMDIMG block table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-portable-pbp`
+- **Converts From**: `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`,
+  `sony-playstation-portable-cso`, `sony-playstation-portable-iso`, `sony-playstation-portable-npdrm`,
+  `sony-playstation-portable-zso`
 
 NPUMDIMG archives with plaintext headers and unencrypted blocks are supported. Stored and LZRC-compressed blocks are
 decoded. Game detection, parsed fields, size constraints, and layer estimation follow the ISO format.
@@ -282,6 +317,7 @@ decoded. Game detection, parsed fields, size constraints, and layer estimation f
 - **Detection**: PBP header, PARAM.SFO, and ELF signature
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-portable-eboot-pbp`
+- **Converts From**: None
 
 Packages must contain a memory stick game PARAM.SFO and an unencrypted ELF payload in DATA.PSP. Typed PARAM.SFO entries
 are parsed and nonempty package sections are exposed by name.

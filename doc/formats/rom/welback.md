@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Heuristic
 - **File Extensions**: `.bin`, `.cb`
 - **Format ID**: `welback-megaduck`
+- **Converts From**: None
 
 ROMs must be between 16 kiB and 128 kiB. The heuristic checks for a plausible reset sequence at offset zero and at least
 eight LDH accesses to the video registers at $FF10-$FF1F in the first 32 kiB. Only filename metadata is parsed.

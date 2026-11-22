@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo-raw`
+- **Converts From**: `bandai-sufami-turbo-copier`
 
 Cartridge data must be a multiple of 128 KiB between 128 KiB and 1 MiB. Detection requires the 14-byte `BANDAI SFC-ADX`
 signature at file offset zero and excludes the `SFC-ADX BACKUP` BIOS identifier at offset 0x10. The signature also
@@ -29,6 +30,7 @@ the payload size is reported as invalid without preventing parsing. Reserved byt
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
 - **Format ID**: `bandai-sufami-turbo-copier`
+- **Converts From**: None
 
 Detected, limited, and parsed as [raw cartridge dumps](#bandai-sufami-turbo-raw-cartridge-dump), with a 512-byte copier
 header added to all sizes and offsets. Copier data is retained as opaque metadata and need not have a particular
@@ -43,6 +45,7 @@ signature.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ws`
 - **Format ID**: `bandai-wonderswan`
+- **Converts From**: None
 
 Header detection requires the last 16 bytes of the ROM to start with a far jump instruction, and requires the bits of
 the header that the console itself requires to be zero to be zero. ROMs must be an exact multiple of 64 kiB between 64
@@ -59,5 +62,6 @@ alone, and other files by the color support flag in the header.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.wsc`
 - **Format ID**: `bandai-wonderswan-color`
+- **Converts From**: None
 
 Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#bandai-wonderswan-cartridge-dump).

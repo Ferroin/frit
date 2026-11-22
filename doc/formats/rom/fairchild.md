@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Heuristic
 - **File Extensions**: `.chf`, `.bin`
 - **Format ID**: `fairchild-channel-f-raw`
+- **Converts From**: None
 
 Heuristic detection checks that the ROM starts with the marker byte that the BIOS requires, and that it holds a number
 of call and jump instructions that target the area in which the BIOS and the cartridge are mapped. ROMs must be between
@@ -27,6 +28,7 @@ Images in the Videocart image format, which also use the `.chf` extension, are d
 - **Detection**: File header
 - **File Extensions**: `.chf`
 - **Format ID**: `fairchild-channel-f-chf`
+- **Converts From**: None
 
 Header detection requires the `CHANNEL F` signature at the start of the file header. The header length, the major
 version of the format, the hardware type, the name of the Videocart, and the structure of the packets that follow the

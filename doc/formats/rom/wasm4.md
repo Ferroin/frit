@@ -12,6 +12,7 @@ plugin.
 - **Detection**: File header
 - **File Extensions**: `.wasm`
 - **Format ID**: `wasm4-wasm4`
+- **Converts From**: None
 
 Header detection requires the preamble of a WebAssembly module in version 1 of the binary format, and requires the
 module to import its memory from the console, which tells cartridges apart from other WebAssembly modules. ROMs must be

@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Heuristic
 - **File Extensions**: `.a26`, `.bin`
 - **Format ID**: `atari-2600`
+- **Converts From**: None
 
 Heuristics detect unbanked 2 KiB and 4 KiB dumps, and F8, E0, FA, F6, E7, F4, EF, and 3F bank switching (including
 SuperChip). ROMs must be between 1 kiB and 64 kiB in size. Only filename structure is parsed.
@@ -25,6 +26,7 @@ SuperChip). ROMs must be between 1 kiB and 64 kiB in size. Only filename structu
 - **Detection**: Heuristic
 - **File Extensions**: `.a52`, `.bin`
 - **Format ID**: `atari-5200`
+- **Converts From**: None
 
 Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching. ROMs must be between 1 kiB and 1 MiB in size. Only
 filename structure is parsed.
@@ -38,6 +40,7 @@ filename structure is parsed.
 - **Detection**: Heuristic
 - **File Extensions**: `.a78`, `.bin`
 - **Format ID**: `atari-7800-raw`
+- **Converts From**: `atari-7800-a78`
 
 Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank. ROMs must be
 between 4 kiB and 1 MiB in size. Only filename structure is parsed.
@@ -49,6 +52,7 @@ between 4 kiB and 1 MiB in size. Only filename structure is parsed.
 - **Detection**: A78 header structure
 - **File Extensions**: `.a78`, `.bin`
 - **Format ID**: `atari-7800-a78`
+- **Converts From**: None
 
 Version 1, 3, and 4 headers are supported. Header magic numbers must be present, and the header version must match a
 supported version. ROMs must be between 4 kiB and 1 MiB in size. Filename structure and all A78 header fields are
@@ -63,6 +67,7 @@ parsed.
 - **Detection**: File extension, file size, and absence of JAGR executable header
 - **File Extensions**: `.j64`, `.jag`
 - **Format ID**: `atari-jaguar-j64`
+- **Converts From**: None
 
 ROMs must have an even size between 1 MiB and 6 MiB, must not carry a Jaguar Server `JAGR` header, and have their
 internal boot configuration header at `$800400` parsed.
@@ -74,6 +79,7 @@ internal boot configuration header at `$800400` parsed.
 - **Detection**: GEMDOS `0x601A` stub and `JAGR` magic
 - **File Extensions**: `.jag`
 - **Format ID**: `atari-jaguar-server`
+- **Converts From**: None
 
 The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length fields are parsed.
 
@@ -84,6 +90,7 @@ The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length
 - **Detection**: GEMDOS/DRI `0x601A` header without `JAGR` magic
 - **File Extensions**: `.abs`
 - **Format ID**: `atari-jaguar-dri`
+- **Converts From**: None
 
 The 28-byte GEMDOS/DRI header is parsed and validated against the file size; files containing a `JAGR` header are
 rejected.
@@ -97,6 +104,7 @@ rejected.
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.cue`
 - **Format ID**: `atari-jaguar-cd-cue`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
@@ -107,6 +115,7 @@ Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.ccd`
 - **Format ID**: `atari-jaguar-cd-ccd`
+- **Converts From**: None
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
@@ -119,6 +128,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.mds`
 - **Format ID**: `atari-jaguar-cd-mds`
+- **Converts From**: None
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
 
@@ -132,6 +142,7 @@ file are supported.
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.chd`
 - **Format ID**: `atari-jaguar-cd-chd`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`
 
 Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track
 after track 1.
@@ -145,6 +156,7 @@ after track 1.
 - **Detection**: Heuristic
 - **File Extensions**: `.lyx`
 - **Format ID**: `atari-lynx-raw`
+- **Converts From**: `atari-lynx-lnx`
 
 Heuristics detect 64, 128, 256, and 512 KiB dumps that appear to start with an encrypted boot loader. ROMs must be no
 more than 2 MiB in size. Only filename structure is parsed.
@@ -156,6 +168,7 @@ more than 2 MiB in size. Only filename structure is parsed.
 - **Detection**: LYNX header
 - **File Extensions**: `.lnx`
 - **Format ID**: `atari-lynx-lnx`
+- **Converts From**: None
 
 Header magic number must be present. ROMs must be between 65 bytes and 2 MiB + 64 bytes in size. File structure and all
 LYNX header fields are parsed.

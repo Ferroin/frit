@@ -11,6 +11,7 @@ These formats are provided by the `frit.core.formats` [plugin module](../../PLUG
 - **Detection**: Member filenames
 - **File Extensions**: Commonly `.zip` or `.7z`; extracted directories are also supported.
 - **Format ID**: `arcade`
+- **Converts From**: `snk-neo-geo-aes-neosd`
 
 Three different socket positions within one directory indicate an arcade set. A directory holding nothing but a single
 subdirectory is checked by the files of that subdirectory. Three consecutively numbered banks with a

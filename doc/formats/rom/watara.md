@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Heuristic
 - **File Extensions**: `.sv`
 - **Format ID**: `watara-supervision`
+- **Converts From**: None
 
 Heuristic detection checks that the reset vector at the end of the ROM points at a plausible first instruction within
 the part of the cartridge that is mapped on reset, and that the ROM accesses the hardware registers of the console. ROMs

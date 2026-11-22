@@ -12,6 +12,7 @@ plugin.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
 - **Format ID**: `snk-neo-geo-cd-cue`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-mds`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
@@ -22,6 +23,7 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.ccd`
 - **Format ID**: `snk-neo-geo-cd-ccd`
+- **Converts From**: None
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
@@ -34,6 +36,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.mds`
 - **Format ID**: `snk-neo-geo-cd-mds`
+- **Converts From**: None
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
@@ -47,6 +50,7 @@ file are supported.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`
 - **Format ID**: `snk-neo-geo-cd-chd`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
@@ -59,6 +63,7 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 - **Detection**: NeoSD header
 - **File Extensions**: `.neo`
 - **Format ID**: `snk-neo-geo-aes-neosd`
+- **Converts From**: `arcade`
 
 Requires the `NEO` signature and version 1 in a complete 4 KiB header, followed by a nonempty payload. The combined P,
 S, M, V1, V2, and C region sizes must equal the payload size. Parses those sizes, year, numeric genre, screenshot index,
@@ -74,6 +79,7 @@ format does not distinguish AES from MVS cartridges.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ngp`
 - **Format ID**: `snk-neo-geo-pocket`
+- **Converts From**: None
 
 Header detection requires one of the two license texts that commercial cartridges use at the start of the ROM. ROMs must
 be no more than 4 MiB in size. Filename structure and all internal header fields are parsed, and the entry point is
@@ -90,5 +96,6 @@ extension alone, and other files by the system byte in the header.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ngc`
 - **Format ID**: `snk-neo-geo-pocket-color`
+- **Converts From**: None
 
 Detected, limited, and parsed in the same way as [Neo Geo Pocket cartridge dumps](#snk-neo-geo-pocket-cartridge-dump).

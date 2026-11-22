@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Header
 - **File Extensions**: `.tvc`
 - **Format ID**: `elektor-tv-games-computer`
+- **Converts From**: None
 
 Detection requires the `.tvc` extension. The five-byte header starts with $02, followed by big-endian load and execution
 addresses. Both addresses are parsed. The payload must be nonempty, fit within the 15-bit address space, and contain the

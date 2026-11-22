@@ -25,16 +25,22 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   sections, with one row per documented format in that category, whether supported or not. The first column MUST be
   headed `Format`, left-aligned, and each cell MUST be a link to that format's heading in its detail file. The remaining
   columns MUST be centered, and each cell MUST be `✔`, `❌`, or `—`. The columns MUST be:
-  - ROM formats: `Format`, `Supported`, `Verified Against Real Dumps`. `Verified Against Real Dumps` MUST be `—` for
-    unsupported formats.
-  - Container formats: `Format`, `Read`, `Write`.
-  - Patch formats: `Format`, `Read`, `Write`.
-  - DAT formats: `Format`, `Supported`. Formats internal to FRIT MUST be marked `(internal)` in the `Format` column.
+  - ROM formats: `Format`, `Detect`, `Read`, `Write`, `Verified Against Real Dumps`. `Verified Against Real Dumps` MUST
+    be `—` for unsupported formats.
+  - Container formats: `Format`, `Detect`, `Read`, `Write`.
+  - Patch formats: `Format`, `Detect`, `Read`, `Write`.
+  - DAT formats: `Format`, `Detect`, `Read`. Formats internal to FRIT MUST be marked `(internal)` in the `Format` column.
+- `Detect`, `Read`, and `Write` in the summary tables MUST be `✔` exactly when FRIT can, respectively, identify files in
+  that format, extract data from or otherwise process them, and create them, and `❌` otherwise. For ROM formats,
+  `Write` MUST be `✔` exactly when ROMs in at least one other format can be converted to that format.
 - Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format`
   column.
 - Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given. A
   specific alias MAY be given its own separate entry in the format details only with explicit authorization from the
   user for that alias.
+- Details of each supported ROM format MUST include a `- **Converts From**:` item directly after its
+  `- **Format ID**:` item, listing the canonical format IDs of every format that ROMs can be converted to it from,
+  sorted lexically and each in backticks, or `None` if there are none.
 - Notes in format details for supported formats MUST be terse but descriptive, covering only identification,
-  constraints, parsed data, and limitations. They MUST NOT describe conversions, RetroAchievements hashing, or libretro
-  ID calculation.
+  constraints, parsed data, and limitations. They MUST NOT describe conversions beyond the `Converts From` item,
+  RetroAchievements hashing, or libretro ID calculation.

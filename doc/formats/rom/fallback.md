@@ -21,6 +21,7 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `unknown-cue`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-udf`
 
 Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the
@@ -34,6 +35,7 @@ Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `unknown-ccd`
+- **Converts From**: None
 
 Detection requires a valid CCD file and an IMG file next to it with the same name that holds every track it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs. The SUB
@@ -46,6 +48,7 @@ file is not read. Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `unknown-mds`
+- **Converts From**: None
 
 Detection requires a valid MDS version 1 file whose tracks are each stored in the single data file it names, which must
 hold every track it describes. Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs
@@ -59,6 +62,7 @@ records a DVD. Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
+- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
 `chdman createdvd`. CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic
@@ -73,6 +77,7 @@ since `chdman createdvd` is also used for other media. Filename structure is par
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-udf`
 
 Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported
 as the smallest single or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a
@@ -85,6 +90,7 @@ CD-ROM. Filename structure and the volume label are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`
 
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.

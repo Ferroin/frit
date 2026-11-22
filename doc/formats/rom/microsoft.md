@@ -16,6 +16,7 @@ creation, modification, and access timestamps are parsed. CAS file types and bin
 - **Detection**: Internal ROM header
 - **File Extensions**: `.rom`, `.mx1`, `.mx2`, `.ri`
 - **Format ID**: `microsoft-msx-cartridge`
+- **Converts From**: None
 
 The `AB` cartridge header must be present at offset 0 or 0x4000, its initialization, CALL statement, device, and BASIC
 text addresses must each be zero or within 0x4000-0xBFFF, and at least one of the initialization and BASIC text
@@ -29,6 +30,7 @@ addresses must be set. ROMs must be between 16 bytes and 8 MiB in size. Header f
 - **Detection**: File header
 - **File Extensions**: `.cas`
 - **Format ID**: `microsoft-msx-cas`
+- **Converts From**: None
 
 Images must start with the CAS block header. Binary, tokenized BASIC, and ASCII files are parsed and exposed as a
 filesystem; blocks of custom loaders are exposed individually.
@@ -40,6 +42,7 @@ filesystem; blocks of custom loaders are exposed individually.
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.di1`, `.di2`, `.360`, `.720`
 - **Format ID**: `microsoft-msx-disk`
+- **Converts From**: None
 
 Images must be a whole number of 512-byte sectors between 160 KiB and 720 KiB. Images are heuristic matches if they hold
 a FAT12 volume, described by a BIOS parameter block or, for disks without one, by the media descriptor in the FAT. The
@@ -52,6 +55,7 @@ filesystem is parsed, including subdirectories. Long file names are ignored.
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`
 - **Format ID**: `microsoft-msx-hdd`
+- **Converts From**: None
 
 Images must be a whole number of 512-byte sectors larger than 720 KiB and no larger than 4 GiB. Images hold a single
 FAT12 or FAT16 volume, or an MBR with primary and logical partitions, and are heuristic matches if a FAT12 or FAT16

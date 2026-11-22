@@ -16,6 +16,7 @@ FAT entry attributes and creation, modification, and access timestamps are parse
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
 - **Format ID**: `fujitsu-fm-towns-d88`
+- **Converts From**: None
 
 D88 images holding several disks are supported. Images are heuristic matches if a disk is 2HD or holds a FAT volume.
 Disk headers and sectors are parsed, and FAT12/FAT16 filesystems are parsed, including disks without a BIOS parameter
@@ -28,6 +29,7 @@ block.
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.hdm`
 - **Format ID**: `fujitsu-fm-towns-hdm`
+- **Converts From**: None
 
 Images must be exactly 1,261,568 bytes (77 cylinders, 2 heads, 8 sectors of 1024 bytes). Images are heuristic matches if
 they hold a FAT volume, which is parsed, including disks without a BIOS parameter block.

@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `3do-3do-cue`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-iso`, `3do-3do-mds`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -23,6 +24,7 @@ volume header fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `3do-3do-ccd`
+- **Converts From**: None
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -36,6 +38,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `3do-3do-mds`
+- **Converts From**: None
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -50,6 +53,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `3do-3do-chd`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-mds`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -61,6 +65,7 @@ volume header fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `3do-3do-iso`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-mds`
 
 The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a
 valid Opera filesystem volume header in the first sector. Filename structure and volume header fields are parsed.

@@ -15,6 +15,7 @@ platform-specific formats but before fallback formats. Filename structure is par
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-bd-video-cue`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer BD-ROM capacity containing a UDF or ISO
 9660 filesystem with valid `BDMV/index.bdmv` (`INDX`) and `BDMV/MovieObject.bdmv` (`MOBJ`) files. The layer count is
@@ -27,6 +28,7 @@ estimated from the image size.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd`
+- **Converts From**: `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer BD-ROM capacity containing a UDF or ISO 9660
 filesystem with valid `BDMV/index.bdmv` and `BDMV/MovieObject.bdmv` files. The layer count is estimated from the decoded
@@ -39,6 +41,7 @@ image size.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd-cd`
+- **Converts From**: None
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a BD-Video filesystem.
 Detection, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -50,6 +53,7 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-bd-video-iso`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`
 
 Detection requires a 2048-byte sector image within dual-layer BD-ROM capacity containing a BD-Video filesystem.
 Detection, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -63,6 +67,7 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-audio-cd-cue`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`
 
 Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 
@@ -73,6 +78,7 @@ Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-audio-cd-ccd`
+- **Converts From**: None
 
 Detection requires a valid CCD file whose tracks are all `AUDIO` tracks.
 
@@ -86,6 +92,7 @@ having subcodes when its R-W channels hold data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-audio-cd-mds`
+- **Converts From**: None
 
 Detection requires a valid MDS file whose tracks are all `AUDIO` tracks.
 
@@ -99,6 +106,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-audio-cd-chd`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-cue`, `media-audio-cd-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks without subcode data.
 
@@ -109,6 +117,7 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdeg-cue`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -120,6 +129,7 @@ Graphics (Mode 2) R-W subchannel packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-cdeg-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -134,6 +144,7 @@ having subcodes when its R-W channels hold data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-cdeg-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -148,6 +159,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdeg-chd`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-cue`, `media-cdeg-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
@@ -159,6 +171,7 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdg-cue`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -170,6 +183,7 @@ Graphics (Mode 2) R-W subchannel packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-cdg-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -184,6 +198,7 @@ having subcodes when its R-W channels hold data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-cdg-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -198,6 +213,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdg-chd`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-cue`, `media-cdg-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
@@ -209,6 +225,7 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-enhanced-cd-cue`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
@@ -220,6 +237,7 @@ data track. If the data track contains an ISO 9660 or UDF filesystem, it is expo
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-enhanced-cd-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
@@ -233,6 +251,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-enhanced-cd-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
@@ -247,6 +266,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-enhanced-cd-chd`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) with one or more `AUDIO` tracks followed by exactly one data
 track. Filesystem handling is the same as for BIN/CUE.
@@ -258,6 +278,7 @@ track. Filesystem handling is the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-pcd-cue`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
@@ -269,6 +290,7 @@ Detection requires a CUE sheet whose first track is a data track containing an I
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-pcd-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
@@ -282,6 +304,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-pcd-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
@@ -296,6 +319,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-pcd-chd`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-cue`, `media-pcd-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Photo CD
 BIN/CUE images.
@@ -307,6 +331,7 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-svcd-cue`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -318,6 +343,7 @@ and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-svcd-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -331,6 +357,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-svcd-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -345,6 +372,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-svcd-chd`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-cue`, `media-svcd-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Super
 Video CD BIN/CUE images.
@@ -356,6 +384,7 @@ Video CD BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-vcd-cue`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -367,6 +396,7 @@ and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO`
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-vcd-ccd`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -380,6 +410,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-vcd-mds`
+- **Converts From**: None
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -394,6 +425,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-vcd-chd`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-cue`, `media-vcd-mds`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Video CD
 BIN/CUE images.
@@ -407,6 +439,7 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-dvd-video-cue`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing a UDF or
 ISO 9660 filesystem with a valid `VIDEO_TS/VIDEO_TS.IFO` (`DVDVIDEO-VMG`) file. Allowed region codes (1–8) are parsed
@@ -419,6 +452,7 @@ from the region mask and exposed in `regions`. The layer count is estimated from
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd`
+- **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-mds`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing a DVD Video
 filesystem. Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -430,6 +464,7 @@ filesystem. Detection, parsed regions, size constraints, and layer estimation ar
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd-cd`
+- **Converts From**: None
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -441,6 +476,7 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-dvd-video-iso`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-mds`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -452,6 +488,7 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-dvd-video-mds`
+- **Converts From**: None
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -468,6 +505,7 @@ files whose tracks are each stored in a single data file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-sacd-cue`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing the
 `SACD_TOC` Master TOC signature at LBA 510 (`0xff000`). The layer count is estimated from the image size.
@@ -479,6 +517,7 @@ Detection requires a CUE sheet with a single Mode 1 data track within dual-layer
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd`
+- **Converts From**: `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-iso`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing the `SACD_TOC`
 Master TOC signature at LBA 510.
@@ -490,6 +529,7 @@ Master TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd-cd`
+- **Converts From**: `media-sacd-chd`, `media-sacd-cue`, `media-sacd-iso`
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing the `SACD_TOC` Master
 TOC signature at LBA 510.
@@ -501,6 +541,7 @@ TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-sacd-iso`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-cue`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing the `SACD_TOC` Master TOC
 signature at LBA 510.
@@ -514,6 +555,7 @@ signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-umd-video-cue`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer UMD capacity containing an ISO 9660
 filesystem with `UMD_VIDEO/PARAM.SFO` (`CATEGORY == 'UV'`). `PARAM.SFO` entries are exposed in `parameters`, `DISC_ID`
@@ -526,6 +568,7 @@ as `serial`, and `REGION_CODE` (when present) as `region`.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd`
+- **Converts From**: `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer UMD capacity containing a UMD Video
 filesystem. Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -537,6 +580,7 @@ filesystem. Detection, parsed fields, size constraints, and layer estimation are
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd-cd`
+- **Converts From**: None
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a UMD Video filesystem.
 Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -548,6 +592,7 @@ Detection, parsed fields, size constraints, and layer estimation are the same as
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-umd-video-iso`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`
 
 Detection requires a 2048-byte sector image within dual-layer UMD capacity containing a UMD Video filesystem. Detection,
 parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.

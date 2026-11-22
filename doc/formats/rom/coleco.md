@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.col`
 - **Format ID**: `coleco-colecovision`
+- **Converts From**: None
 
 Header detection requires one of the two signatures that the BIOS accepts at the start of the ROM, and requires at least
 three of the eight restart and interrupt vectors in the header to look like vectors, because the signature alone is too

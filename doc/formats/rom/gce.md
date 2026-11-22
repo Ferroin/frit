@@ -12,6 +12,7 @@ plugin.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.vec`
 - **Format ID**: `gce-vectrex`
+- **Converts From**: None
 
 Header detection requires the header to be no more than 512 bytes in length, and requires that the copyright string at
 the start of the header is correct. ROMs must be no more than 16 kiB in size. Filename structure and internal header

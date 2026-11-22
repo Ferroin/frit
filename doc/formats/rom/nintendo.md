@@ -16,6 +16,7 @@ Filesystem file metadata includes FDS header fields and Nitro extent offsets whe
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`
 - **Format ID**: `nintendo-ds-decrypted`
+- **Converts From**: `nintendo-ds-decrypted-supercard`
 
 Internal ROM header parsing requires the unit code to be 0x00 (NDS) or 0x02 (DSi-enhanced NDS), the encryption seed
 select to be between 0x00 and 0x07, the reserved bytes at offset 0x15 to be zero, the Nintendo logo checksum to be
@@ -32,6 +33,7 @@ extended header if present), and the NitroROM and embedded NitroARC filesystems 
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`
 - **Format ID**: `nintendo-ds-decrypted-supercard`
+- **Converts From**: None
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four
 bytes to be 0x2E, 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the
@@ -45,6 +47,7 @@ size requirements increased by 512 bytes.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
 - **Format ID**: `nintendo-dsi-decrypted`
+- **Converts From**: `nintendo-dsi-decrypted-supercard`
 
 Internal ROM header parsing has the same requirements as for Nintendo DS cartridge dumps, except that the unit code must
 be 0x03 (DSi exclusive), and the DSi extended header must be present, with a title ID that marks the ROM as a DSi
@@ -59,6 +62,7 @@ NitroROM and embedded NitroARC filesystems are parsed.
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
 - **Format ID**: `nintendo-dsi-decrypted-supercard`
+- **Converts From**: None
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four
 bytes to be 0x2E, 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the
@@ -72,6 +76,7 @@ size requirements increased by 512 bytes.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
 - **Format ID**: `nintendo-dsi-digital-decrypted`
+- **Converts From**: `nintendo-dsi-digital-decrypted-supercard`
 
 Covers decrypted DSiWare and DSi system titles. Internal ROM header parsing has the same requirements as for Nintendo
 DSi cartridge dumps, except that any unit code is accepted, and the title ID file type must not mark the ROM as a
@@ -85,6 +90,7 @@ embedded NitroARC filesystems are parsed.
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
 - **Format ID**: `nintendo-dsi-digital-decrypted-supercard`
+- **Converts From**: None
 
 The SuperCard header is a 512-byte header added by the SuperCard flash cartridge. Its detection requires the first four
 bytes to be 0x2E, 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44, 0x46, 0x96, 0x00. Following the
@@ -100,6 +106,7 @@ size requirements increased by 512 bytes.
 - **Detection**: Internal disk information block
 - **File Extensions**: `.qd`
 - **Format ID**: `nintendo-fds-qd`
+- **Converts From**: `nintendo-fds`, `nintendo-fds-fwnes`, `nintendo-fds-qd-tnes`
 
 Images must be a whole number of 65,536-byte sides. The disk information block of the first side is parsed, and the
 files of every side, including hidden files, are exposed. Block CRCs are checked and the number of bad CRCs is reported.
@@ -111,6 +118,7 @@ files of every side, including hidden files, are exposed. Block CRCs are checked
 - **Detection**: File header
 - **File Extensions**: `.qd`
 - **Format ID**: `nintendo-fds-qd-tnes`
+- **Converts From**: None
 
 Images must have a TNES header for mapper 100 followed by an 8 KiB BIOS and whole 65,536-byte QD sides. The TNES header
 and the sides are parsed as for plain QD images.
@@ -122,6 +130,7 @@ and the sides are parsed as for plain QD images.
 - **Detection**: Internal disk information block
 - **File Extensions**: `.fds`
 - **Format ID**: `nintendo-fds`
+- **Converts From**: `nintendo-fds-fwnes`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
 
 Images consist of whole 65,500-byte sides without block CRCs. The first side starts at offset zero. Its disk information
 block is parsed, and the files of every side, including hidden files, are exposed.
@@ -133,6 +142,7 @@ block is parsed, and the files of every side, including hidden files, are expose
 - **Detection**: fwNES header and internal disk information block
 - **File Extensions**: `.fds`
 - **Format ID**: `nintendo-fds-fwnes`
+- **Converts From**: `nintendo-fds`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
 
 A 16-byte fwNES header precedes one or more whole 65,500-byte FDS sides. The header signature and first disk
 information block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files.
@@ -146,6 +156,7 @@ information block identify the image. The declared side count is exposed alongsi
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.sgb`
 - **Format ID**: `nintendo-gameboy-cgb-unsupported`
+- **Converts From**: None
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated
 from other GameBoy / GameBoy Color ROMs by the value of the CGB flag in the header not indicating that the game only
@@ -159,6 +170,7 @@ size. Filename structure and all internal header fields are parsed.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.sgb`
 - **Format ID**: `nintendo-gameboy-cgb-supported`
+- **Converts From**: None
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated
 from other GameBoy / GameBoy Color ROMs by the value of the CGB flag in the header indicating that the game supports
@@ -172,6 +184,7 @@ header fields are parsed.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gbc`
 - **Format ID**: `nintendo-gameboy-color`
+- **Converts From**: None
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, and the CGB flag
 to mark the ROM as only supporting GameBoy Color hardware. ROMs must be between 32 kiB and 8 MiB in size. Filename
@@ -186,6 +199,7 @@ structure and all internal header fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
 - **Format ID**: `nintendo-gamecube-ciso`
+- **Converts From**: None
 
 Reads CISO images, which store the used blocks of the disc after a `CISO` header holding a map of the used blocks;
 unused blocks read as zeroes. CISO images do not record the size of the disc, so the data is that of a full GameCube
@@ -198,6 +212,7 @@ Game Disc. The disc is validated and parsed as for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
 - **Format ID**: `nintendo-gamecube-gcz`
+- **Converts From**: None
 
 Reads Dolphin's GCZ images, which store the disc in zlib-compressed blocks. The Adler-32 checksum of each block is
 checked as it is read. The disc is validated and parsed as for the ISO format.
@@ -209,6 +224,7 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-gamecube-iso`
+- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
 
 The image must hold the data of the whole disc as a sequence of 2048-byte sectors. Detection requires the GameCube magic
 word in the disc header, and that the image contains the disc header, BI2, apploader, and every segment of the boot DOL.
@@ -221,6 +237,7 @@ The disc header, BI2 region code, and apploader build date are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-gamecube-rvz`
+- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`, `nintendo-gamecube-wia`
 
 Reads RVZ-compressed GameCube disc images using the same disc structure validation and header/apploader/DOL parsing as
 the ISO format.
@@ -232,6 +249,7 @@ the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
 - **Format ID**: `nintendo-gamecube-wia`
+- **Converts From**: None
 
 Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the
 SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is validated and parsed as for the ISO format.
@@ -245,6 +263,7 @@ SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is valida
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gba`, `.agb`
 - **Format ID**: `nintendo-gameboy-advance`
+- **Converts From**: None
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, as well as
 requiring that byte 0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs
@@ -259,6 +278,7 @@ must be between 1 kiB and 64 MiB in size. Filename structure and all internal he
 - **Detection**: Internal ROM header
 - **File Extensions**: `.z64`, `.n64`
 - **Format ID**: `nintendo-64-native`
+- **Converts From**: `nintendo-64-byte-swapped`, `nintendo-64-little-endian`
 
 Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most
 header fields to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for
@@ -272,6 +292,7 @@ multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and
 - **Detection**: Internal ROM header
 - **File Extensions**: `.n64`
 - **Format ID**: `nintendo-64-little-endian`
+- **Converts From**: `nintendo-64-byte-swapped`, `nintendo-64-native`
 
 Internal header parsing requires the first 32-bit word to have the exact value 0x40123780, requires most header fields
 to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge,
@@ -285,6 +306,7 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 - **Detection**: Internal ROM header
 - **File Extensions**: `.v64`, `.n64`
 - **Format ID**: `nintendo-64-byte-swapped`
+- **Converts From**: `nintendo-64-little-endian`, `nintendo-64-native`
 
 Internal header parsing requires the first 32-bit word to have the exact value 0x37804012, requires most header fields
 to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge,
@@ -298,6 +320,7 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ndd`
 - **Format ID**: `nintendo-64-64dd`
+- **Converts From**: None
 
 Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most
 header fields to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for
@@ -313,6 +336,8 @@ of four bytes between 1 MiB and 64 MiB in size. Filename structure and most head
 - **Detection**: Heuristic
 - **File Extensions**: `.nes`
 - **Format ID**: `nintendo-entertainment-system-raw`
+- **Converts From**: `nintendo-entertainment-system-ines`, `nintendo-entertainment-system-nes2.0`,
+  `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
 Heuristics detect dumps whose PRG ROM has a size of a power of two of at least 16 KiB, that the reset vector points at a
 valid initial instruction within the last 32 kiB of the PRG ROM, and that the PRG ROM code access the PPU registers.
@@ -325,6 +350,7 @@ ROMs must be between 1 kiB and 1 MiB in size. Only filename structure is parsed.
 - **Detection**: iNES emulator header
 - **File Extensions**: `.nes`
 - **Format ID**: `nintendo-entertainment-system-ines`
+- **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
 iNES header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1 kiB
 and 1 MiB in size. Filename structure and most iNES header fields are parsed. NES 2.0 header matching takes precedence
@@ -337,6 +363,7 @@ over iNES header matching.
 - **Detection**: NES 2.0 emulator header
 - **File Extensions**: `.nes`
 - **Format ID**: `nintendo-entertainment-system-nes2.0`
+- **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
 NES 2.0 header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1
 kiB and 1 MiB in size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 header matching takes
@@ -349,6 +376,7 @@ precedence over iNES header matching.
 - **Detection**: TNES emulator header
 - **File Extensions**: `.nes`, `.tnes`
 - **Format ID**: `nintendo-entertainment-system-tnes`
+- **Converts From**: `nintendo-entertainment-system-raw`
 
 TNES header detection requires the TNES magic number to be present at the start of the file. ROMs must be between 1
 kiB + 16 bytes and 1 MiB + 16 bytes in size. Filename structure and all TNES header fields are parsed.
@@ -360,6 +388,7 @@ kiB + 16 bytes and 1 MiB + 16 bytes in size. Filename structure and all TNES hea
 - **Detection**: UNIF header and chunk structure
 - **File Extensions**: `.nes`, `.unf`, `.unif`
 - **Format ID**: `nintendo-entertainment-system-unif`
+- **Converts From**: None
 
 UNIF detection requires the UNIF magic number to be present at the start of the file, the chunk structure to be intact,
 a board identifier (`MAPR` chunk) to be present, and at least one PRG ROM chunk to be present. ROMs must be at least 32
@@ -375,6 +404,7 @@ and CRC mismatches and duplicate ROM banks are reported as validation errors.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.mini`, `.min`
 - **Format ID**: `nintendo-pokemon-mini`
+- **Converts From**: None
 
 Internal header detection requires the MN, NINTENDO, and 2P magic numbers to show up in the right locations. ROMs must
 be between 8655 bytes and 2 MiB in size. Filename structure and most header fields are parsed.
@@ -388,6 +418,7 @@ be between 8655 bytes and 2 MiB in size. Filename structure and most header fiel
 - **Detection**: Internal downloaded-content header
 - **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
 - **Format ID**: `nintendo-satellaview-raw`
+- **Converts From**: `nintendo-satellaview-swc`
 
 Blank packs and packs without a recognizable content header are not identified. Only the first valid header is parsed;
 embedded downloads are not enumerated. Accepts 32 KiB to 4 MiB in 8 KiB increments. Detection checks the header at
@@ -404,6 +435,7 @@ bytecode packs do not require valid CPU exception vectors.
 - **Detection**: Internal downloaded-content header and SWC copier header
 - **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
 - **Format ID**: `nintendo-satellaview-swc`
+- **Converts From**: None
 
 Uses the raw format's detection and parsing rules with offsets and size constraints increased by 512 bytes.
 The SWC header's magic bytes and reserved padding must match the SNES copier-header layout; its fields are also parsed.
@@ -417,6 +449,7 @@ The SWC header's magic bytes and reserved padding must match the SNES copier-hea
 - **Detection**: Internal ROM header
 - **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
 - **Format ID**: `super-nintendo-entertainment-system-raw`
+- **Converts From**: `super-nintendo-entertainment-system-swc`
 
 Internal header detection requires the map mode in the header to match the location of the header within the file,
 requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to
@@ -430,6 +463,7 @@ MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename structure and
 - **Detection**: Internal ROM header and SWC/SMC copier header.
 - **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
 - **Format ID**: `super-nintendo-entertainment-system-swc`
+- **Converts From**: None
 
 Copier header detection requires the reported ROM size to be correct, and requires all padding bytes and magic numbers
 to be correct. Internal header detection requires the map mode in the header to match the location of the header within
@@ -447,6 +481,7 @@ between 32 kiB and 16 MiB in size. Filename structure and most header fields are
 - **Detection**: Internal ROM header
 - **File Extensions**: `.vb`
 - **Format ID**: `nintendo-virtual-boy`
+- **Converts From**: None
 
 Header detection requires the reserved bytes of the header, which is found 544 bytes before the end of the ROM, to be
 zero, and requires its maker and game codes to consist of printable ASCII characters. ROMs must be no more than 16 MiB
@@ -461,6 +496,7 @@ in size, and are expected to be a power of two in size. Filename structure and a
 - **Detection**: Installable WAD structure and signed title metadata layout
 - **File Extensions**: `.wad`
 - **Format ID**: `nintendo-wii-wad`
+- **Converts From**: None
 
 Exposes title metadata, including content IDs, indices, types, sizes, and SHA-1 digests. A declared footer is available
 as raw bytes. Channel banners can include localized titles. Recognized 64-byte build records expose the build label,
@@ -474,6 +510,7 @@ file per content, named with its eight-digit hexadecimal ID and `.app`.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
 - **Format ID**: `nintendo-wii-ciso`
+- **Converts From**: None
 
 Reads CISO images, which store the used blocks of the disc after a `CISO` header holding a map of the used blocks;
 unused blocks read as zeroes. CISO images do not record the size of the disc, so the data is that of the smallest
@@ -487,6 +524,7 @@ the configured Wii Common Key, as for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
 - **Format ID**: `nintendo-wii-gcz`
+- **Converts From**: None
 
 Reads Dolphin's GCZ images, which store the disc in zlib-compressed blocks. The Adler-32 checksum of each block is
 checked as it is read. The disc is validated, and its partitions are decrypted with the configured Wii Common Key, as
@@ -499,6 +537,8 @@ for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-wii-iso`
+- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-nfs`, `nintendo-wii-rvz`,
+  `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region
 setting at `0x4E000`). With a [configured Wii Common Key](../../CONFIG.md#wii-common-key), encrypted partitions are
@@ -513,6 +553,7 @@ and encryption, are read without the key.
 - **Detection**: Disc Structure
 - **File Extensions**: `.nfs`
 - **Format ID**: `nintendo-wii-nfs`
+- **Converts From**: None
 
 Reads the NFS images of Wii titles released for the Wii U. The image is detected from its first file, which must be
 named `hif_000000.nfs` and be in a directory named `content`; the remaining `hif_NNNNNN.nfs` files are read from the
@@ -528,6 +569,8 @@ Common Key, and the data does not match that of an ISO image of the same disc.
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-wii-rvz`
+- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-nfs`,
+  `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
 setting, and exposing partition filesystems (`fsX` parts) and RetroAchievements hashing from the decrypted partition
@@ -540,6 +583,7 @@ data stored in the RVZ image.
 - **Detection**: Disc Structure
 - **File Extensions**: `.wbfs`
 - **Format ID**: `nintendo-wii-wbfs`
+- **Converts From**: None
 
 Reads WBFS images holding a single disc; images split into several files are not supported. WBFS images do not record
 the size of the disc, so the data is that of the smallest single-layer or dual-layer disc holding every stored sector.
@@ -552,6 +596,7 @@ The disc is validated, and its partitions are decrypted with the configured Wii 
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
 - **Format ID**: `nintendo-wii-wia`
+- **Converts From**: None
 
 Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the
 SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is validated as for the ISO format, and partition

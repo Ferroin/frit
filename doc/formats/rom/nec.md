@@ -16,6 +16,7 @@ are exposed. FAT entry attributes and creation, modification, and access timesta
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
 - **Format ID**: `nec-pc-88-d88`
+- **Converts From**: None
 
 D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC
 filesystem. Disk headers and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed.
@@ -30,6 +31,7 @@ N88-BASIC filesystems on 2DD disks are not parsed.
 - **Detection**: Heuristic
 - **File Extensions**: `.pce`
 - **Format ID**: `nec-pc-engine-raw`
+- **Converts From**: `nec-pc-engine-copier`
 
 Heuristic detection checks that the first part of a ROM looks like a valid first bank for a PC Engine / TurboGrafx-16
 ROM. ROMs must be an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
@@ -41,6 +43,7 @@ ROM. ROMs must be an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. On
 - **Detection**: Copier header
 - **File Extensions**: `.pce`
 - **Format ID**: `nec-pc-engine-copier`
+- **Converts From**: None
 
 The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
 exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
@@ -53,6 +56,7 @@ header structure is only parsed if it appears to be meaningful.
 - **Detection**: Heuristic
 - **File Extensions**: `.sgx`
 - **Format ID**: `nec-supergrafx-raw`
+- **Converts From**: `nec-supergrafx-copier`
 
 Heuristic detection checks that the first part of a ROM looks like a valid first bank for a SuperGrafx ROM. ROMs must be
 an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename structure is parsed.
@@ -64,6 +68,7 @@ an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename struct
 - **Detection**: Copier header
 - **File Extensions**: `.sgx`
 - **Format ID**: `nec-supergrafx-copier`
+- **Converts From**: None
 
 The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
 exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
@@ -78,6 +83,7 @@ header structure is only parsed if it appears to be meaningful.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-engine-cd-cue`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -91,6 +97,7 @@ parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `nec-pc-engine-cd-ccd`
+- **Converts From**: None
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -106,6 +113,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `nec-pc-engine-cd-mds`
+- **Converts From**: None
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -122,6 +130,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-engine-cd-chd`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-cue`, `nec-pc-engine-cd-mds`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -137,6 +146,7 @@ parsed.
 - **Detection**: Boot signature
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-fx-cue`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
@@ -147,6 +157,7 @@ Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 - **Detection**: Boot signature
 - **File Extensions**: `.ccd`
 - **Format ID**: `nec-pc-fx-ccd`
+- **Converts From**: None
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
@@ -159,6 +170,7 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detection**: Boot signature
 - **File Extensions**: `.mds`
 - **Format ID**: `nec-pc-fx-mds`
+- **Converts From**: None
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
@@ -172,5 +184,6 @@ file are supported.
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-fx-chd`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.

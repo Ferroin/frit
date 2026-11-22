@@ -12,6 +12,7 @@ plugin.
 - **Detection**: File header
 - **File Extensions**: `.rom`
 - **Format ID**: `mattel-intellivision-intellicart`
+- **Converts From**: None
 
 Header detection requires the auto-baud byte `0xA8` at the start of the file, followed by the number of segments and its
 one's complement. The address ranges and CRC-16 values of the segments and of the attribute tables that follow them are
@@ -25,6 +26,7 @@ the address ranges of the segments, and the memory map described by the attribut
 - **Detection**: File header
 - **File Extensions**: `.rom`
 - **Format ID**: `mattel-intellivision-cuttle-cart-3`
+- **Converts From**: None
 
 Identical to the [Intellicart image](#mattel-intellivision-intellicart-image) format, except that the auto-baud byte is
 `0x41` for the standard mode of the Cuttle Cart 3 or `0x61` for its advanced mode. The mode is parsed in addition to the
@@ -39,6 +41,7 @@ data parsed for Intellicart images.
 - **Detection**: Heuristic
 - **File Extensions**: `.int`, `.bin`
 - **Format ID**: `mattel-intellivision-raw`
+- **Converts From**: None
 
 Heuristic detection checks that the ROM consists of 10-bit words stored as big-endian 16-bit words, which is the case
 for all cartridges other than homebrew that uses 16-bit ROMs. ROMs must be an exact multiple of 2 bytes between 1 kiB
