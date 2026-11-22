@@ -16,15 +16,28 @@
    - `dir`: The name of the subdirectory holding the cache.
    - `modified`: When the cache was written, in seconds since the epoch.
    - `read`: When the cache was last used, in seconds since the epoch.
+   - `source_mtime`: The modification time of the file the database was
+     loaded from, or of the archive holding it, in nanoseconds since the
+     epoch, as reported by the filesystem when the cache was written.
+     Entries written by older versions lack it, and are treated as outdated.
 
    The index may also have `pending`, a list of the names of subdirectories
    that are no longer used, but that could not be deleted yet, as they were
    being read.
 
-   A cache entry is only used if the file the database was loaded from,
-   or the archive holding it, was not modified after the entry was
-   written. Otherwise the entry is removed and the database is loaded
-   from its file again.
+   A cache entry is only used while the modification time that the
+   filesystem reports for the file the database was loaded from, or the
+   archive holding it, is the one recorded in `source_mtime`. Otherwise
+   the entry is removed and the database is loaded from its file again.
+   Comparing the recorded time instead of the time the entry was written
+   keeps clock differences and lagging timestamps from hiding changes,
+   but changes that leave the modification time as it was are not
+   detected. These are rewrites within the timestamp granularity of the
+   filesystem, such as 2 seconds on FAT, or a clock tick of the kernel on
+   systems that set timestamps at that granularity, and rewrites whose
+   modification time is restored afterwards, such as by copying tools
+   that preserve it. Changes made after the database was loaded but
+   before its cache was written are not detected either.
 
    Changes to the index are written to a temporary file that then
    replaces the index. An advisory lock on `index.lock` keeps threads and
@@ -42,7 +55,7 @@ import logging
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict, cast
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 lazy import os
 lazy import shutil
 lazy import time
@@ -89,6 +102,7 @@ class _Entry(TypedDict):
     dir: str
     modified: float
     read: float
+    source_mtime: NotRequired[int]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -136,6 +150,8 @@ def _valid_entry(value: object) -> bool:
 
     strings = all(isinstance(value.get(k), str) for k in ('path', 'format', 'dir'))
     times = all(type(value.get(k)) in (int, float) for k in ('modified', 'read'))
+    # Entries without the modification time of their file are kept, so that they are removed as outdated with their directories.
+    times = times and type(value.get('source_mtime', 0)) is int
     # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
     return strings and times and _valid_dir_name(value['dir'])
 
@@ -384,15 +400,16 @@ class DiskCache:
                     continue
 
                 directory = self.__directory / entry['dir']
-                return source.stat().st_mtime <= entry['modified'] and _complete(directory)
+                return source.stat().st_mtime_ns == entry.get('source_mtime') and _complete(directory)
 
         return False
 
     def lookup(self: Self, path: Path, fmt: str, /) -> Path | None:
         '''Return the header of the cache of the database loaded from `path` as the format with ID `fmt`, or None if there is none.
 
-           An entry for a database whose file was modified after the entry
-           was written is removed, and None is returned. The time of use of
+           An entry for a database whose file no longer has the modification
+           time recorded when the entry was written is removed, and None is
+           returned. The time of use of
            an entry that is returned is recorded by the next flush().
 
            Unlike the caches load() opens, the cache returned can be deleted
@@ -420,7 +437,7 @@ class DiskCache:
 
                 directory = self.__directory / entry['dir']
 
-                if source.stat().st_mtime > entry['modified'] or not (directory / HEADER).is_file():
+                if source.stat().st_mtime_ns != entry.get('source_mtime') or not (directory / HEADER).is_file():
                     _LOGGER.info(f'Discarding outdated DAT cache entry for {path}')
                     self.__remove(index, (n,))
                     return None, None
@@ -441,7 +458,9 @@ class DiskCache:
     def __store(self: Self, database: FileDatabase) -> StoreResult:
         path = database.path
 
-        if source_file(path) is None:
+        source = source_file(path)
+
+        if source is None:
             raise ValueError(f'{path} is not on the filesystem')
 
         if self.__max_entries == 0:
@@ -451,6 +470,7 @@ class DiskCache:
         name = uuid.uuid4().hex
         directory = self.__directory / name
         started = time.time()
+        source_mtime = source.stat().st_mtime_ns
 
         try:
             header = write_cache(database, directory, source={'path': key[0], 'format': key[1]})
@@ -462,7 +482,9 @@ class DiskCache:
             existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
             self.__remove(index, existing)
             prune = self.__prune(index, 1)
-            index.entries.append({'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started})
+            index.entries.append({
+                'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
+            })
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)
 

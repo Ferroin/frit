@@ -111,6 +111,70 @@ def test_outdated_entry(test_format: type[FileDatabase], tmp_path: Path) -> None
     assert len(_index(tmp_path / 'cache')) == 1
 
 
+@pytest.mark.parametrize('seconds', (60, -60, -1e-6))
+def test_outdated_by_any_mtime_change(test_format: type[FileDatabase], tmp_path: Path, seconds: float) -> None:
+    '''Any change to the reported modification time MUST outdate an entry, including times earlier than it was written.
+
+       Timestamps set by the filesystem can lag the clock, so a file changed after its entry was written can report an
+       earlier time.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+    assert _index(tmp_path / 'cache')[0]['source_mtime'] == dat.stat().st_mtime_ns
+    assert cache.is_cached(dat, 'frit-test-db') is True
+
+    st = dat.stat()
+    os.utime(dat, ns=(st.st_atime_ns, st.st_mtime_ns + int(seconds * 1e9)))
+
+    assert cache.is_cached(dat, 'frit-test-db') is False
+    assert cache.lookup(dat, 'frit-test-db') is None
+    assert _index(tmp_path / 'cache') == []
+
+
+def test_unchanged_mtime_not_detected(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A rewrite that leaves the modification time as it was is not detected, as documented.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+    st = dat.stat()
+
+    _write(dat, 'A', 'Changed')
+    os.utime(dat, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    loaded = cache.load(dat, test_format)
+    assert isinstance(loaded, DATCache)
+    assert [entry.name for entry in loaded] == ['Game']
+
+
+def test_entry_without_source_mtime(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Entries written without the modification time of their file MUST be treated as outdated, deleting their directories.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, test_format)
+    index_path = tmp_path / 'cache' / INDEX_FILE
+    data = json.loads(index_path.read_text())
+    del data['entries'][0]['source_mtime']
+    index_path.write_text(json.dumps(data))
+    directory = tmp_path / 'cache' / data['entries'][0]['dir']
+
+    assert cache.is_cached(dat, 'frit-test-db') is False
+    assert cache.lookup(dat, 'frit-test-db') is None
+    assert _index(tmp_path / 'cache') == []
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize('value, entries', ((1.5, 0), (True, 0), ('1', 0), (None, 0), (1, 1)))
+def test_invalid_source_mtime(test_format: type[FileDatabase], tmp_path: Path, value: object, entries: int) -> None:
+    '''Entries whose recorded modification time is not an integer MUST be ignored.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache_dir = tmp_path / 'cache'
+    cache_dir.mkdir()
+    entry = {'path': str(dat), 'format': 'frit-test-db', 'dir': 'a' * 32, 'modified': 0, 'read': 0, 'source_mtime': value}
+    (cache_dir / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': [entry]}))
+
+    assert DiskCache(cache_dir).stat().entries == entries
+
+
 def test_formats_cached_separately(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Entries MUST be specific to the format a database was loaded as, and caches themselves MUST NOT be cached.'''
     dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
