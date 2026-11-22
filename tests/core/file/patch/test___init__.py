@@ -55,6 +55,19 @@ def test_get_autopatches(files: tuple[str, ...], expected: tuple[str, ...], tmp_
     assert tuple(x.name for x in get_autopatches(rom)) == expected
 
 
+
+@pytest.mark.parametrize('name, files, expected', (
+    ('test.ips', ('test.ips',), ()),
+    ('test.ips', ('test.ips', 'test.bps', 'test.ips1'), ('test.bps', 'test.ips1')),
+    ('test.ips1', ('test.ips', 'test.ips1', 'test.ips2'), ('test.ips',)),
+))
+def test_get_autopatches_excludes_self(name: str, files: tuple[str, ...], expected: tuple[str, ...], tmp_path: Path) -> None:
+    '''A file MUST NOT be a softpatch candidate for itself.'''
+    for file in files:
+        (tmp_path / file).touch()
+    assert tuple(x.name for x in get_autopatches(tmp_path / name)) == expected
+
+
 @pytest.mark.parametrize('files, skip, expected', (
     (('test.ips', 'test.bps', 'test.ips1'), ('ips',), ('test.bps',)),
     (('test.ips', 'test.bps', 'test.bps1'), ('ips', 'bps'), ()),

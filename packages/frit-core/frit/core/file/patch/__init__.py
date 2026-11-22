@@ -11,6 +11,8 @@
 import logging
 
 from typing import TYPE_CHECKING
+lazy import os
+
 lazy from pathlib import Path, PurePath
 
 from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
@@ -101,6 +103,14 @@ def _is_skipped(patch_type: type[Patch], skip_formats: Collection[str]) -> bool:
     return patch_type.META.id in skip_formats or not patch_type.META.aliases.isdisjoint(skip_formats)
 
 
+def _is_same_file(candidate: Path, node: Node) -> bool:
+    '''Check if a softpatch candidate is the file of the node itself, such as a patch file named after its own slot.'''
+    try:
+        return os.path.samefile(candidate, node.path)
+    except OSError:
+        return False
+
+
 def autopatch_candidates(
     path: Path | Node,
     skip_formats: Collection[str] = (),
@@ -115,7 +125,9 @@ def autopatch_candidates(
        implies. The result ends at the first slot without any existing file.
 
        Files whose implied patch type has its ID or an alias listed in
-       `skip_formats` are treated as if they did not exist.
+       `skip_formats` are treated as if they did not exist, as is the
+       file of `path` itself, so that a patch file is never a softpatch
+       for itself.
 
        When `path` is a Path, its node is looked up with the container
        formats listed in `skip_container_formats` excluded, as described
@@ -134,7 +146,7 @@ def autopatch_candidates(
     for slot in range(_AUTOPATCH_SLOTS):
         suffix = str(slot) if slot else ''
         candidates = tuple(filter(
-            lambda x: not _is_skipped(x[1], skip_formats) and x[0].is_file(),
+            lambda x: not _is_skipped(x[1], skip_formats) and x[0].is_file() and not _is_same_file(x[0], node),
             ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in patch_types),
         ))
 
