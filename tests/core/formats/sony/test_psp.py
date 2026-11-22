@@ -99,7 +99,11 @@ def test_game(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> No
     expected_data = image()
     assert rom.hashes['md5'] == hashlib.md5(expected_data, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == 'UCUS-00001-1|serial'
+    if kind == 'cso':
+        # RetroArch does not decode CSO images, and identifies them by the CRC32 of the whole file.
+        assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+    else:
+        assert rom.hashes['libretro_crc'] == 'UCUS-00001-1|serial'
     assert rom.info['parameters'] == rom.parameters
     assert PLAYSTATION_PORTABLE.file_match(path) is FormatMatch.FULL_MATCH
     path2 = path.with_suffix('.unknown')

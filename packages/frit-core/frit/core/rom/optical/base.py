@@ -548,9 +548,10 @@ class LibRetroDescriptorCRC(
     '''Deferred hash for the libretro playlist ID of disc images that RetroArch does not read as disc images.
 
        RetroArch's database scanner only reads the tracks of BIN/CUE, GDI, ISO, CHD, and PBP images. Other disc
-       images, such as CloneCD and MDS/MDF images, are identified by the CRC32 of the file that was scanned, which is
-       the descriptor file (the CCD or MDS file) holding no disc data. The value is that CRC32 of the unpatched `raw`
-       part, recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
+       images, such as CloneCD, MDS/MDF, and CSO images, are identified by the CRC32 of the file that was scanned,
+       which for CloneCD and MDS/MDF images is the descriptor file (the CCD or MDS file) holding no disc data. The
+       value is that CRC32 of the unpatched `raw` part, recorded as `<CRC32>|crc` with the CRC32 written as 8
+       uppercase hexadecimal digits.'''
     __slots__ = (
         '__value',
     )

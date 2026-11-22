@@ -27,6 +27,7 @@ from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
+    LibRetroDescriptorCRC,
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
@@ -341,9 +342,11 @@ class PSPCSO(
     id='sony-playstation-portable-cso',
     aliases=frozenset({'sony-psp-cso', 'playstation-portable-cso', 'psp-cso'}),
     file_extensions=frozenset({'.cso'}), platform=PLATFORM,
-    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroDescriptorCRC,
 ):
-    '''PSP game UMD in CISO format, following maxcso's README_CSO.md.'''
+    '''PSP game UMD in CISO format, following maxcso's README_CSO.md.
+
+       RetroArch's database scanner does not decode CSO images, so the libretro ID is the CRC32 of the whole file.'''
     __slots__ = ()
 
     @classmethod
