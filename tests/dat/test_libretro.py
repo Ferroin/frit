@@ -13,6 +13,7 @@ import pytest
 
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat import libretro
+lazy from frit.dat.diskcache import DiskCache
 lazy from frit.dat.libretro import LibretroFetchError, fetch_database, lookup_database
 
 if TYPE_CHECKING:
@@ -180,6 +181,38 @@ def test_lookup_database(tmp_path: Path, get_test_data: Callable[[str], Path], m
     monkeypatch.setattr(libretro, 'LIBRETRO_RDB_AVAILABLE', False)
     with pytest.raises(LibretroFetchError, match='msgpack'):
         lookup_database(rom, local_db=db_dir)
+
+
+def test_lookup_database_executor(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''lookup_database MUST cache the databases that are not cached yet as tasks of `executor`, with the same matches.'''
+    from concurrent.futures import Future, ThreadPoolExecutor
+
+    path = get_test_data('synthetic.sms')
+    rom = SMSModern(path, autopatch=False)
+    crc = rom.hashes['crc32']
+    assert crc is not None
+    db_dir = tmp_path / 'lr_db'
+    db_dir.mkdir()
+    record = {'name': 'Synthetic SMS', 'rom_name': 'synthetic.sms', 'size': path.stat().st_size, 'crc': bytes.fromhex(crc)}
+    (db_dir / 'Sega - Master System.rdb').write_bytes(_make_rdb((record,)))
+    (db_dir / 'Sega - Game Gear.rdb').write_bytes(_make_rdb(({'name': 'Other', 'crc': bytes.fromhex('01234567')},)))
+    submitted: list[Path] = []
+
+    class Executor(ThreadPoolExecutor):
+        def submit[T](self: Self, fn: Callable[..., T], /, *args: object, **kwargs: object) -> Future[T]:
+            submitted.append(cast('Path', args[0]))
+            return super().submit(fn, *args, **kwargs)
+
+    cache = DiskCache(tmp_path / 'cache')
+
+    with Executor(2) as executor:
+        matches, errors = lookup_database(rom, local_db=db_dir, disk_cache=cache, executor=executor)
+
+    assert sorted(submitted) == sorted(db_dir.iterdir())
+    assert [match.entry.name for match in matches] == ['Synthetic SMS']
+    assert errors == ()
+    assert cache.stat().entries == 2
+    assert [match.entry.name for match in lookup_database(rom, local_db=db_dir, disk_cache=cache)[0]] == ['Synthetic SMS']
 
 
 def test_fetch_database_concurrent_atomic(tmp_path: Path) -> None:

@@ -12,6 +12,7 @@ import pytest
 lazy from click.testing import CliRunner
 
 lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.diskcache import DiskCache
 lazy from frit.dat.libretro import LibretroFetchError
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
@@ -84,6 +85,43 @@ def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
     assert data['matched'] is True
     assert data['matches'][0]['entry'] == 'Synthetic Game'
     assert data['errors'] == []
+
+
+@pytest.mark.parametrize('workers', (0, 2))
+def test_lookup_worker_pool(workers: int, lr_config: Path, get_test_data: Callable[[str], Path], cache_home: Path) -> None:
+    '''lr lookup MUST cache uncached databases with `concurrency.workers` worker processes, with the same result.'''
+    path = get_test_data('synthetic.sms')
+    rom = SMSModern(path, autopatch=False)
+    crc = rom.hashes['crc32']
+    assert crc is not None
+    config = json.loads(lr_config.read_text())
+    config['concurrency'] = {'workers': workers}
+    lr_config.write_text(json.dumps(config))
+    root = lr_config.parent / 'lr_db'
+    root.mkdir()
+    record = {'name': 'Synthetic Game', 'rom_name': 'synthetic.sms', 'size': path.stat().st_size, 'crc': bytes.fromhex(crc)}
+    (root / 'Sega - Master System.rdb').write_bytes(_make_rdb((record,)))
+    (root / 'Sega - Game Gear.rdb').write_bytes(_make_rdb(({'name': 'Other', 'crc': bytes.fromhex('01234567')},)))
+    module = import_module('frit.frontend.cli.lr.lookup')
+    pools: list[object] = []
+    real = module.get_executor
+
+    def get_executor() -> object:
+        pool = real()
+        pools.append(pool)
+        return pool
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(module, 'get_executor', get_executor)
+        result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', 'json', 'lr', 'lookup', '--no-autopatch', str(path)))
+
+    assert result.exit_code == 0, result.output
+    assert len(pools) == 1
+    assert (pools[0] is not None) == bool(workers)
+    data = json.loads(result.stdout)
+    assert [match['entry'] for match in data['matches']] == ['Synthetic Game']
+    assert data['errors'] == []
+    assert DiskCache(cache_home / 'dats').stat().entries == 2
 
 
 def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:

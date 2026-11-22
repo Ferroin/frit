@@ -22,6 +22,7 @@ lazy from .formats import LIBRETRO_RDB_AVAILABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
+    from concurrent.futures import Executor
     from typing import Final
 
     from frit.core.rom.base import ROM
@@ -137,8 +138,14 @@ def lookup_database(
     skip_container_formats: Collection[str] = (),
     mem_entries: int | None = None,
     disk_cache: DiskCache | None = None,
+    executor: Executor | None = None,
 ) -> tuple[tuple[DatabaseMatch, ...], tuple[ScanError, ...]]:
-    '''Match a ROM against the local libretro RDB database directory.'''
+    '''Match a ROM against the local libretro RDB database directory.
+
+       `mem_entries`, `disk_cache`, and `executor` are passed on to
+       frit.dat.collection.DatabaseCollection.scan(), so with a disk cache,
+       the databases that are not cached yet are parsed and cached in
+       parallel as tasks of `executor`.'''
     if not LIBRETRO_RDB_AVAILABLE:
         raise LibretroFetchError('The libretro RDB format requires the msgpack package from the `libretro` extra.')
     if not local_db.is_dir():
@@ -150,6 +157,7 @@ def lookup_database(
         skip_container_formats=skip_container_formats,
         mem_entries=mem_entries,
         disk_cache=disk_cache,
+        executor=executor,
     )
     return collection.match(rom), collection.errors
 

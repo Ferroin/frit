@@ -308,8 +308,9 @@ frit lr lookup game.nes
 ```
 
 `lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It scans
-`libretro.local-db` for `libretro-rdb` databases using the DAT disk cache and returns the `dat match` structure:
-`matched`, `matches`, and `errors`.
+`libretro.local-db` for `libretro-rdb` databases using the DAT disk cache, parsing and caching the databases that are
+not cached yet in parallel with [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and returns the
+`dat match` structure: `matched`, `matches`, and `errors`.
 
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
