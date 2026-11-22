@@ -3,6 +3,7 @@
 
 '''Tests for frit.core.rom.header.core'''
 
+import logging
 import re
 
 from typing import TYPE_CHECKING
@@ -81,6 +82,14 @@ def test_offset_retry_discards_failed_values() -> None:
     assert header.offset == 0x2
     assert header['Value'].value == 2
     assert header.raw == b'\x02\x5a'
+
+
+def test_validation_failure_not_warned(caplog: pytest.LogCaptureFixture) -> None:
+    '''A header rejected by validation MUST only log why at the debug level, as rejecting headers is normal during detection.'''
+    with caplog.at_level(logging.DEBUG), pytest.raises(BadHeader):
+        _RetryHeader(BytesIO(b'\x01\x00'))
+    assert not [record for record in caplog.records if record.levelno > logging.DEBUG]
+    assert '_RetryHeader: Validation of Magic failed: Invalid magic number (got 0, expected 90)' in caplog.messages
 
 
 def test_offset_retry_all_failed() -> None:

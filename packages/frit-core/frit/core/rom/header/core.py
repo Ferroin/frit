@@ -238,8 +238,10 @@ class _FlatHeader(
         valid, validation_info = d.validate(value, self, self.__file)
 
         if not valid and d.must_validate:
-            _LOGGER.warning(f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}')
-            raise BadHeader
+            # Rejecting a header is a normal outcome of format detection, so it is not reported as a warning.
+            message = f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}'
+            _LOGGER.debug(message)
+            raise BadHeader(message)
 
         self.__data[d.name] = HeaderData(
             value=value,
