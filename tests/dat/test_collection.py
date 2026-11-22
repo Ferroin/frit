@@ -3,13 +3,14 @@
 
 '''Tests for frit.dat.collection, using the test database format from conftest.py.'''
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 lazy import gzip
 lazy import json
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from zipfile import ZipFile
 
-lazy import pytest
+import pytest
 
 from frit.dat import collection
 lazy from frit.core.types.exceptions import FRITException
@@ -19,10 +20,23 @@ lazy from frit.dat.formats.frit_cache import HEADER, write_cache
 lazy from frit.dat.match import MatchKind, MatchSubject
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from concurrent.futures import Executor
     from pathlib import Path
 
     from frit.core.rom.base import ROM
     from frit.dat.base import FileDatabase
+
+
+@pytest.fixture(params=('sequential', 'threads'))
+def executor(request: pytest.FixtureRequest) -> Iterator[Executor | None]:
+    '''Process files one at a time, and again in parallel with a thread pool.'''
+    if request.param == 'sequential':
+        yield None
+        return
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        yield pool
 
 
 def _db(name: str, *lines: str) -> bytes:
@@ -127,7 +141,7 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
     ]
 
 
-def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path) -> None:
+def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
     '''populate_cache() MUST add, skip, update, force-update, evict, and report broken/missing entries.'''
     dats = tmp_path / 'dats'
     dats.mkdir()
@@ -140,7 +154,7 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path) -> None
     write_cache(test_format(dat_a), dats / 'cached')
 
     cache = DiskCache(tmp_path / 'cache', max_entries=2)
-    first = populate_cache(dats, cache)
+    first = populate_cache(dats, cache, executor=executor)
     assert first.added == 2
     assert first.updated == 0
     assert first.evicted == 0
@@ -149,21 +163,24 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path) -> None
     assert first.errors == ()
 
     # Re-running without changes skips up-to-date entries.
-    second = populate_cache(dats, cache)
+    second = populate_cache(dats, cache, executor=executor)
     assert second.added == 0
     assert second.updated == 0
     assert second.evicted == 0
 
     # With force=True, up-to-date entries are re-parsed and updated.
-    forced = populate_cache(dats, cache, force=True)
+    forced = populate_cache(dats, cache, force=True, executor=executor)
     assert forced.added == 0
     assert forced.updated == 2
     assert forced.evicted == 0
 
+    # Updating B alone makes A the least recently used entry, as A and B may be stored in either order in parallel.
+    assert populate_cache(dat_b, cache, force=True, executor=executor).updated == 1
+
     # Adding a third DAT with max_entries=2 evicts 1 LRU entry.
     dat_c = tmp_path / 'c.testdb'
     dat_c.write_bytes(_db('C', 'entry|Game C|||', 'item|c.bin|1|crc32=00000003|||'))
-    evicted = populate_cache(dat_c, cache)
+    evicted = populate_cache(dat_c, cache, executor=executor)
     assert evicted.added == 1
     assert evicted.evicted == 1
 
@@ -174,14 +191,14 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path) -> None
     (tmp_path / 'cache' / c_dir / HEADER).unlink()
     dat_d = tmp_path / 'd.testdb'
     dat_d.write_bytes(_db('D', 'entry|Game D|||', 'item|d.bin|1|crc32=00000004|||'))
-    cleanup = populate_cache(dat_d, cache)
+    cleanup = populate_cache(dat_d, cache, executor=executor)
     assert cleanup.added == 1
     assert cleanup.missing == 1
     assert cleanup.broken == 1
     assert cleanup.evicted == 0
 
 
-def test_populate_cache_errors_and_zero_limit(test_format: type[FileDatabase], tmp_path: Path) -> None:
+def test_populate_cache_errors_and_zero_limit(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
     '''populate_cache() MUST handle load errors according to strict and reject max_entries=0.'''
     dats = tmp_path / 'dats'
     dats.mkdir()
@@ -192,10 +209,74 @@ def test_populate_cache_errors_and_zero_limit(test_format: type[FileDatabase], t
         populate_cache(dats, DiskCache(tmp_path / 'zero', max_entries=0))
 
     cache = DiskCache(tmp_path / 'cache')
-    non_strict = populate_cache(dats, cache, strict=False)
+    non_strict = populate_cache(dats, cache, strict=False, executor=executor)
     assert non_strict.added == 0
     assert len(non_strict.errors) == 1
     assert non_strict.errors[0].path == bad
 
     with pytest.raises(UnicodeDecodeError):
-        populate_cache(dats, cache, strict=True)
+        populate_cache(dats, cache, strict=True, executor=executor)
+
+
+def test_scan_cached_in_parallel(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
+    '''Scanning with a disk cache MUST give the same databases in the same order whether or not files are parsed in parallel.'''
+    root = _tree(tmp_path)
+    (root / 'bad.testdb').write_bytes(b'FRITTESTDB\nname=\xff\n')
+    cache = DiskCache(tmp_path / 'cache')
+
+    for _ in range(2):
+        found = DatabaseCollection.scan(root, disk_cache=cache, executor=executor)
+        assert [database.name for database in found] == ['A', 'B', 'D', 'E', 'C']
+        assert [error.path for error in found.errors] == [root / 'bad.testdb']
+        assert isinstance(found.errors[0].error, UnicodeDecodeError)
+
+    assert cache.stat().entries == 5
+
+    with pytest.raises(UnicodeDecodeError):
+        DatabaseCollection.scan(root, disk_cache=cache, executor=executor, strict=True)
+
+
+def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''The executor MUST NOT be used without a disk cache that may hold entries.'''
+    class _Unused(ThreadPoolExecutor):
+        def submit(self: _Unused, *args: object, **kwargs: object) -> NoReturn:
+            raise AssertionError('The executor MUST NOT be used')
+
+    root = _tree(tmp_path)
+
+    with _Unused() as pool:
+        for cache in (None, DiskCache(tmp_path / 'zero', max_entries=0)):
+            assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B', 'D', 'E', 'C']
+
+
+def test_store_errors(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, executor: Executor | None) -> None:
+    '''Errors storing a database MUST be raised by populate_cache(), and MUST only be logged when scanning.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.testdb').write_bytes(_db('A'))
+    cache = DiskCache(tmp_path / 'cache')
+
+    def fail(_self: DiskCache, _database: FileDatabase) -> NoReturn:
+        raise OSError('disk full')
+
+    monkeypatch.setattr(DiskCache, 'put', fail)
+    monkeypatch.setattr(DiskCache, 'store', fail)
+
+    with pytest.raises(OSError, match='disk full'):
+        populate_cache(root, cache, executor=executor)
+
+    assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=executor)] == ['A']
+
+
+def test_detection_errors_cached(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, executor: Executor | None,
+) -> None:
+    '''Files that cannot be checked for databases MUST be skipped when caching them.'''
+    root = _tree(tmp_path)
+
+    def broken(*args: object) -> None:
+        raise FRITException('broken')
+
+    monkeypatch.setattr(collection, '_detect', broken)
+    assert populate_cache(root, DiskCache(tmp_path / 'cache'), executor=executor).added == 0
+    assert len(DatabaseCollection.scan(root, disk_cache=DiskCache(tmp_path / 'cache'), executor=executor)) == 0

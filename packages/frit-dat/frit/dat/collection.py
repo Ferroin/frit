@@ -3,6 +3,7 @@
 
 '''Collections of ROM databases, including discovery of database files.'''
 
+import contextlib
 import logging
 
 from collections.abc import Sequence
@@ -15,19 +16,20 @@ lazy from frit.core.file.node import Archive, get_node
 lazy from frit.core.types.exceptions import FRITException
 
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
-lazy from .diskcache import source_file
+lazy from .diskcache import DiskCache, source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator, Mapping
+    from collections.abc import Collection, Generator, Iterable, Iterator, Mapping
+    from concurrent.futures import Executor, Future
     from typing import Any, Final, Self
 
     from frit.core.types.info import InfoDict
 
     from .base import FileDatabase, ROMDatabase
-    from .diskcache import DiskCache
+    from .diskcache import StoreResult
     from .types import DatabaseEntry
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -85,6 +87,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         strict: bool = False,
         mem_entries: int | None = None,
         disk_cache: DiskCache | None = None,
+        executor: Executor | None = None,
     ) -> DatabaseCollection:
         '''Load all of the recognized ROM databases in a directory, archive, or file.
 
@@ -108,7 +111,16 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            If `disk_cache` is given, databases loaded from the filesystem
            are loaded through it as described for
-           frit.dat.diskcache.DiskCache.load().'''
+           frit.dat.diskcache.DiskCache.load().
+
+           If `executor` is given along with a `disk_cache` that may hold
+           entries, the files are first checked and parsed in parallel as
+           tasks of the executor, which store the databases that are not
+           already cached in the disk cache, and the databases are then
+           loaded from it in the usual order. With a process pool, its
+           worker processes MUST have the same formats registered, such as
+           by loading the same plugins. `executor` is ignored otherwise, as
+           loaded databases can only be passed on through the disk cache.'''
         detect: dict[str, Any] = {
             'formats': formats,
             'skip_formats': skip_formats,
@@ -118,23 +130,33 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         databases: list[ROMDatabase] = []
         errors: list[ScanError] = []
         entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
+        found: Iterable[tuple[Path, type[FileDatabase]]]
 
-        for target, fmt in _iter_detected(path, recursive, skip_container_formats, detect):
-            try:
-                if disk_cache is None:
-                    database = fmt(target, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
-                else:
-                    database = disk_cache.load(
-                        target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
-                    )
+        with contextlib.ExitStack() as stack:
+            if executor is not None and disk_cache is not None and disk_cache.max_entries > 0:
+                found = stack.enter_context(_cached_in_parallel(
+                    path, recursive, disk_cache, skip_container_formats, detect, executor, strict=strict, mem_entries=mem_entries,
+                    errors=errors,
+                ))
+            else:
+                found = _iter_detected(path, recursive, skip_container_formats, detect)
 
-                databases.append(database)
-            except (FRITException, OSError, ValueError) as exc:
-                if strict:
-                    raise
+            for target, fmt in found:
+                try:
+                    if disk_cache is None:
+                        database = fmt(target, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
+                    else:
+                        database = disk_cache.load(
+                            target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
+                        )
 
-                _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
-                errors.append(ScanError(path=target, error=exc))
+                    databases.append(database)
+                except (FRITException, OSError, ValueError) as exc:
+                    if strict:
+                        raise
+
+                    _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
+                    errors.append(ScanError(path=target, error=exc))
 
         if disk_cache is not None:
             try:
@@ -232,6 +254,142 @@ def _iter_detected(
             yield (file / member if member else file, fmt)
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Cached:
+    '''A database found by _cache_file(), with the result of storing it in the disk cache if it was stored.
+
+       `error` is the error loading it from its file, and `store_error`
+       the error storing it in the disk cache.'''
+    target: Path
+    fmt: type[FileDatabase]
+    stored: StoreResult | None = None
+    error: Exception | None = None
+    store_error: Exception | None = None
+
+
+def _cache_file(
+    file: Path,
+    disk_cache: DiskCache | tuple[Path, int],
+    skip_container_formats: Collection[str],
+    detect: Mapping[str, Any],
+    force: bool,
+    strict: bool,
+    mem_entries: int | None,
+) -> tuple[_Cached, ...]:
+    '''Find the ROM databases in a file, and store those that are not already cached in the disk cache, unless `force` is True.
+
+       `disk_cache` is the disk cache, or its directory and largest number
+       of entries when this runs in a worker process. Databases in the frit
+       DAT cache format and databases that are not on the filesystem are
+       found but not stored. Errors loading a database raise when `strict`
+       is True, and are otherwise returned, as are errors storing it.'''
+    cache = DiskCache(disk_cache[0], max_entries=disk_cache[1]) if isinstance(disk_cache, tuple) else disk_cache
+
+    try:
+        found = _detect(file, skip_container_formats, detect)
+    except (FRITException, OSError, ValueError) as exc:
+        _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
+        return ()
+
+    ret = []
+
+    for member, fmt in found:
+        target = file / member if member else file
+
+        if issubclass(fmt, DATCache) or source_file(target) is None or (not force and cache.is_cached(target, fmt.META.id)):
+            ret.append(_Cached(target=target, fmt=fmt))
+            continue
+
+        try:
+            database = fmt(target, skip_container_formats=skip_container_formats, mem_entries=mem_entries)
+        except (FRITException, OSError, ValueError) as exc:
+            if strict:
+                raise
+
+            ret.append(_Cached(target=target, fmt=fmt, error=exc))
+            continue
+
+        try:
+            ret.append(_Cached(target=target, fmt=fmt, stored=cache.put(database)))
+        except (FRITException, OSError, ValueError) as exc:
+            ret.append(_Cached(target=target, fmt=fmt, store_error=exc))
+
+    return tuple(ret)
+
+
+@contextlib.contextmanager
+def _cache_files(
+    path: Path,
+    recursive: bool,
+    disk_cache: DiskCache,
+    skip_container_formats: Collection[str],
+    detect: Mapping[str, Any],
+    executor: Executor | None,
+    /, *,
+    force: bool,
+    strict: bool,
+    mem_entries: int | None,
+) -> Generator[Iterator[_Cached], None, None]:
+    '''Provide the results of _cache_file() for every file under `path`, in order.
+
+       With `executor`, the files are all submitted to it at once, and the
+       tasks that have not started yet are cancelled at the end of the
+       `with` block. The disk cache is then passed to the tasks as its
+       directory and largest number of entries, so that they can run in
+       worker processes.'''
+    files = tuple(_files(path, recursive))
+
+    if executor is None:
+        yield (found for file in files for found in _cache_file(file, disk_cache, skip_container_formats, detect, force, strict, mem_entries))
+        return
+
+    spec = (disk_cache.directory, disk_cache.max_entries)
+    futures: list[Future[tuple[_Cached, ...]]] = [
+        executor.submit(_cache_file, file, spec, skip_container_formats, detect, force, strict, mem_entries) for file in files
+    ]
+
+    try:
+        yield (found for future in futures for found in future.result())
+    finally:
+        for future in futures:
+            future.cancel()
+
+
+@contextlib.contextmanager
+def _cached_in_parallel(
+    path: Path,
+    recursive: bool,
+    disk_cache: DiskCache,
+    skip_container_formats: Collection[str],
+    detect: Mapping[str, Any],
+    executor: Executor,
+    /, *,
+    strict: bool,
+    mem_entries: int | None,
+    errors: list[ScanError],
+) -> Generator[Iterator[tuple[Path, type[FileDatabase]]], None, None]:
+    '''Provide the databases under `path` to load for DatabaseCollection.scan(), after caching them in parallel with `executor`.
+
+       Databases that cannot be loaded from their files are added to
+       `errors` instead of being provided.'''
+    with _cache_files(
+        path, recursive, disk_cache, skip_container_formats, detect, executor, force=False, strict=strict, mem_entries=mem_entries,
+    ) as results:
+        def found() -> Iterator[tuple[Path, type[FileDatabase]]]:
+            for result in results:
+                if result.error is not None:
+                    _LOGGER.warning(f'Could not load {result.target} as a {result.fmt.META.name}: {result.error}')
+                    errors.append(ScanError(path=result.target, error=result.error))
+                    continue
+
+                if result.store_error is not None:
+                    _LOGGER.warning(f'Could not cache {result.target}: {result.store_error}')
+
+                yield (result.target, result.fmt)
+
+        yield found()
+
+
 def populate_cache(
     path: Path,
     disk_cache: DiskCache,
@@ -244,6 +402,7 @@ def populate_cache(
     strict: bool = False,
     force: bool = False,
     mem_entries: int | None = None,
+    executor: Executor | None = None,
 ) -> CachePopulateResult:
     '''Pre-populate `disk_cache` with all recognized ROM databases under `path`.
 
@@ -251,7 +410,12 @@ def populate_cache(
        Databases in the frit DAT cache format or not on the filesystem are
        skipped. Files that are detected as a database but cannot be loaded
        are recorded in `errors`, or cause the exception to be raised if
-       `strict` is True.'''
+       `strict` is True.
+
+       If `executor` is given, the files are checked, parsed, and stored in
+       parallel as tasks of the executor. With a process pool, its worker
+       processes MUST have the same formats registered, such as by loading
+       the same plugins.'''
     if disk_cache.max_entries == 0:
         raise ValueError('The DAT disk cache is limited to 0 entries')
 
@@ -268,33 +432,29 @@ def populate_cache(
     missing = 0
     errors: list[ScanError] = []
 
-    for target, fmt in _iter_detected(path, recursive, skip_container_formats, detect):
-        if issubclass(fmt, DATCache) or source_file(target) is None:
-            continue
+    with _cache_files(
+        path, recursive, disk_cache, skip_container_formats, detect, executor, force=force, strict=strict, mem_entries=mem_entries,
+    ) as results:
+        for result in results:
+            if result.error is not None:
+                _LOGGER.warning(f'Could not cache {result.target} as a {result.fmt.META.name}: {result.error}')
+                errors.append(ScanError(path=result.target, error=result.error))
+                continue
 
-        if not force and disk_cache.is_cached(target, fmt.META.id):
-            continue
+            if result.store_error is not None:
+                raise result.store_error
 
-        try:
-            database = fmt(target, skip_container_formats=skip_container_formats, mem_entries=mem_entries)
-        except (FRITException, OSError, ValueError) as exc:
-            if strict:
-                raise
+            if result.stored is None:
+                continue
 
-            _LOGGER.warning(f'Could not cache {target} as a {fmt.META.name}: {exc}')
-            errors.append(ScanError(path=target, error=exc))
-            continue
+            if result.stored.updated:
+                updated += 1
+            else:
+                added += 1
 
-        result = disk_cache.put(database)
-
-        if result.updated:
-            updated += 1
-        else:
-            added += 1
-
-        evicted += result.prune.evicted
-        broken += result.prune.broken
-        missing += result.prune.missing
+            evicted += result.stored.prune.evicted
+            broken += result.stored.prune.broken
+            missing += result.stored.prune.missing
 
     return CachePopulateResult(
         added=added,
