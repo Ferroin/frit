@@ -1,0 +1,302 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''DAT report command for frit CLI.'''
+
+import functools
+import logging
+
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Lock
+from typing import TYPE_CHECKING, cast
+
+import click
+
+from frit.core.types.format import FormatMatch
+from frit.dat.flags import EntryFlag
+from frit.dat.match import MatchKind
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.dat.diskcache import DiskCache
+lazy from frit.dat.flags import entry_flags
+lazy from frit.dat.lru import LRUCache
+lazy from frit.dat.registry import DATABASE_REGISTRY
+
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
+from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..patch.util import EXCLUDE_PATCH_FORMATS
+from ..rom.util import EXCLUDE_ROM_FORMATS
+from ..util import ExitStatus, autopatch_option, dump_yaml, emit_output, get_config, get_executor, log_message
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+    from frit.dat.base import FileDatabase
+    from frit.dat.types import DatabaseEntry
+
+    from .._report import Row
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+#: Names of the columns of a CSV report, and of the keys of the ROM objects of YAML and JSON reports, in order.
+COLUMNS: Final = ('dat', 'game', 'status', 'path', *(flag.value for flag in EntryFlag))
+
+#: Name of the report, without its extension, when no path is given for it.
+DEFAULT_REPORT_NAME: Final = 'frit-dat-report'
+
+#: Minimum match level that also lists the entries of the DATs that no ROM matched, which is also their status.
+MISSING: Final = 'MISSING'
+
+_MATCH_LEVEL_TYPE: Final = click.Choice((MISSING, *(m.name for m in MatchKind)), case_sensitive=False)
+
+#: A matched entry, identified by the index of its DAT in the collection and its index in the DAT, with its row of the report.
+type _Found = tuple[tuple[int, int], Row]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Sources:
+    '''The DATs to match against, which worker processes load to match the ROMs they scan.
+
+       `databases` lists the path and format ID of each DAT, in the order
+       of the collection they were loaded into. `disk_cache` is the
+       directory and largest number of entries of the DAT disk cache, or
+       None if the DATs are loaded directly.'''
+    databases: tuple[tuple[Path, str], ...]
+    skip_container_formats: tuple[str, ...]
+    mem_entries: int | None
+    disk_cache: tuple[Path, int] | None
+
+
+_WORKER_LOCK: Final = Lock()
+_WORKER_COLLECTION: Final[dict[_Sources, DatabaseCollection]] = {}
+
+
+def _load_collection(sources: _Sources) -> DatabaseCollection:
+    '''Load the DATs listed by `sources` into a new collection, in order, raising the error if any of them cannot be loaded.'''
+    cache = None if sources.disk_cache is None else DiskCache(sources.disk_cache[0], max_entries=sources.disk_cache[1])
+    entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if sources.mem_entries is None else LRUCache(sources.mem_entries)
+    skip = sources.skip_container_formats
+    databases = []
+
+    for path, fmt_id in sources.databases:
+        fmt = DATABASE_REGISTRY[fmt_id]
+
+        if cache is None:
+            databases.append(fmt(path, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
+        else:
+            databases.append(cache.load(path, fmt, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
+
+    if cache is not None:
+        try:
+            cache.flush()
+        except OSError as exc:
+            _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
+
+    return DatabaseCollection(databases)
+
+
+def _worker_collection(sources: _Sources) -> DatabaseCollection:
+    '''Return the collection of the DATs listed by `sources` for this process, loading it the first time it is needed.
+
+       Only the collection last loaded is kept.'''
+    with _WORKER_LOCK:
+        collection = _WORKER_COLLECTION.get(sources)
+
+        if collection is None:
+            collection = _load_collection(sources)
+            _WORKER_COLLECTION.clear()
+            _WORKER_COLLECTION[sources] = collection
+
+        return collection
+
+
+def _row(dat: str, entry: DatabaseEntry, status: str, path: str) -> Row:
+    '''Return the row of the report for an entry of a DAT with the given status and path.'''
+    flags = entry_flags(entry)
+    return (dat, entry.name, status, path, *(flag in flags for flag in EntryFlag))
+
+
+def _describe(
+    path: Path,
+    level: FormatMatch,
+    formats: tuple[type[ROM], ...],
+    options: ScanOptions,
+    sources: _Sources,
+    minimum: MatchKind,
+    collection: DatabaseCollection | None = None,
+) -> tuple[_Found, ...]:
+    '''Load the ROM at a path and match it against the DATs, returning the strongest matches at least as strong as `minimum`.
+
+       The ROM is loaded as described for
+       frit.frontend.cli._report.load_rom(). The DATs are matched from
+       `collection`, or from the collection of this process loaded from
+       `sources` if it is None, as it is in worker processes.'''
+    collection = _worker_collection(sources) if collection is None else collection
+    matches = collection.match(load_rom(path, formats, options), minimum=minimum)
+
+    if not matches:
+        return ()
+
+    positions = {id(database): index for index, database in enumerate(collection)}
+    relative = str(path.relative_to(options.root))
+
+    return tuple(
+        ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
+        for m in matches if m.kind == matches[0].kind
+    )
+
+
+def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> list[Row]:
+    '''Return the rows of the report for the entries of the DATs that are not in `found`.'''
+    return [
+        _row(database.name, entry, MISSING, '')
+        for position, database in enumerate(collection)
+        for index, entry in enumerate(database)
+        if (position, index) not in found
+    ]
+
+
+@click.command()
+@REPORT_FORMAT_OPTION
+@click.option(
+    '--min-match', 'min_match', default=MatchKind.IDENTIFIER.name,
+    type=_MATCH_LEVEL_TYPE,
+    help=f'Minimum match strength for a ROM to be listed in the report. {MISSING} also lists the DAT entries that no ROM matched.',
+)
+@autopatch_option()
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@click.option(
+    '--dat-format', 'dat_fmt', multiple=True, default=(),
+    type=DAT_ID_TYPE, metavar='FORMAT',
+    help='Only check for the specified DAT format when scanning. If listed multiple times, all requested formats will be checked.',
+)
+@EXCLUDE_DAT_FORMATS
+@click.argument('DATPATH', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=True,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('DIRECTORY', type=click.Path(
+    exists=True,
+    file_okay=False,
+    dir_okay=True,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.argument('REPORTFILE', required=False, default=None, type=click.Path(
+    dir_okay=False,
+    allow_dash=False,
+    path_type=Path,
+))
+@click.pass_context
+def report(
+    ctx: click.Context,
+    datpath: Path,
+    directory: Path,
+    reportfile: Path | None = None,
+    report_format: str = 'csv',
+    min_match: str = MatchKind.IDENTIFIER.name,
+    autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
+    dat_fmt: Sequence[str] = (),
+    exclude_dat_formats: Sequence[str] = (),
+) -> None:
+    '''Write a report of the ROMs under a directory that match a DAT file or directory of DAT files.
+
+       Every file under DIRECTORY, including the members of archives,
+       whose best matching ROM format matches at least as well as
+       POSSIBLE_MATCH is matched against the DATs found in DATPATH, which
+       are scanned recursively if it is a directory. Each DAT entry that a ROM matches
+       at least as strongly as the minimum match strength is listed, as
+       one row of a CSV report or one object of the top-level array of a
+       YAML or JSON report. When a ROM matches several entries, only the
+       entries it matches most strongly are listed. With a minimum match
+       strength of MISSING, the entries of the DATs that no listed ROM
+       matched are listed as well, without a path.
+
+       A directory, or an archive that matches a ROM format whose ROMs may
+       consist of more than one file, that matches a ROM format itself is
+       matched as one ROM, and its contents are not scanned. The members
+       of other archives are each matched on their own.
+
+       The report is written to REPORTFILE, which must not exist. If it
+       is omitted, the report is written to `frit-dat-report.csv`,
+       `frit-dat-report.yaml`, or `frit-dat-report.json` in the current
+       directory, depending on the report format.
+
+       The command prints the number of ROMs listed in the report, the
+       number of files ignored because they did not match well enough,
+       the number of DAT entries listed as missing, and the number of
+       files that could not be processed.
+
+       DATs in a directory and the files under DIRECTORY are processed by
+       the worker processes configured by the `concurrency.workers`
+       configuration key.
+
+       For a list of supported DAT formats, run `frit dat format list`.
+
+       For a list of supported ROM formats, run `frit rom format list`.'''
+    report_format = report_format.lower()
+    output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
+    config = get_config()
+    disk_cache = dat_disk_cache()
+    executor = get_executor()
+
+    try:
+        collection = DatabaseCollection.scan(
+            datpath,
+            formats=dat_fmt,
+            skip_formats=exclude_dat_formats,
+            skip_container_formats=exclude_container_formats,
+            mem_entries=config.cache.dat.mem_entries,
+            disk_cache=disk_cache,
+            executor=executor if datpath.is_dir() else None,
+        )
+    except (FRITException, OSError, ValueError) as exc:
+        log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
+        ctx.exit(ExitStatus.BAD_DAT)
+
+    if not collection:
+        log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}')
+
+    options = ScanOptions(
+        root=directory,
+        autopatch=autopatch,
+        skip_formats=tuple(exclude_rom_formats),
+        skip_patch_formats=tuple(exclude_patch_formats),
+        skip_container_formats=tuple(exclude_container_formats),
+        patch_limits=config.limits.patch.to_patch_limits(),
+    )
+    sources = _Sources(
+        databases=tuple((database.path, database.META.id) for database in cast('Sequence[FileDatabase]', collection)),
+        skip_container_formats=tuple(exclude_container_formats),
+        mem_entries=config.cache.dat.mem_entries,
+        disk_cache=(disk_cache.directory, disk_cache.max_entries) if disk_cache.max_entries > 0 else None,
+    )
+    min_match = min_match.upper()
+    minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]
+    describe = functools.partial(
+        _describe, options=options, sources=sources, minimum=minimum, collection=None if executor is not None else collection,
+    )
+    scan = functools.partial(scan_path, options=options, minimum=FormatMatch.POSSIBLE_MATCH, describe=describe)
+    result = run_scan(directory, scan, executor)
+    rows = [row for _, row in result.items]
+    matched = len({row[3] for row in rows})
+    missing = _missing(collection, {key for key, _ in result.items}) if min_match == MISSING else []
+    rows.extend(missing)
+    rows.sort(key=lambda x: (str(x[0]), str(x[1]), str(x[3])))
+    write_report(output, report_format, COLUMNS, rows)
+    summary = {'matched': matched, 'ignored': result.ignored, 'missing': len(missing), 'errors': result.errors}
+    emit_output(summary, lambda: dump_yaml(summary))

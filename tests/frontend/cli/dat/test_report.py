@@ -1,0 +1,391 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the DAT report command.'''
+
+import csv
+import json
+import os
+
+from typing import TYPE_CHECKING, cast
+lazy import hashlib
+lazy import zlib
+
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
+
+import pytest
+import yaml
+
+from click.testing import CliRunner
+
+import frit.frontend.cli._report as shared_module
+import frit.frontend.cli.dat.report as report_module
+
+from frit.core.types.exceptions import FRITException
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.dat.diskcache import DiskCache
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Any, Final
+
+FLAGS: Final = ('bios', 'retail', 'unlicensed', 'debug', 'demo', 'beta', 'sample', 'prototype', 'program', 'aftermarket', 'homebrew', 'bad')
+NO_FLAGS: Final = dict.fromkeys(FLAGS, 'False')
+RETAIL: Final = NO_FLAGS | {'retail': 'True'}
+
+
+@pytest.fixture
+def nes_data(get_test_data: Callable[[str], Path]) -> bytes:
+    '''The data of a homebrew NES ROM.'''
+    return get_test_data('240pee.nes').read_bytes()
+
+
+@pytest.fixture
+def workers(request: pytest.FixtureRequest, config_home: Path) -> int:
+    '''Configure the number of worker processes, which defaults to none.'''
+    count = cast('int', getattr(request, 'param', 0))
+    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {count}\n', encoding='utf-8')
+    return count
+
+
+def _rom_xml(name: str, data: bytes) -> str:
+    '''Return the Logiqx XML element recording a file with the given name and data.'''
+    crc = f'{zlib.crc32(data) & 0xFFFF_FFFF:08x}'
+    sha1 = hashlib.sha1(data).hexdigest()  # nosec B324
+    return f'<rom name="{name}" size="{len(data)}" crc="{crc}" sha1="{sha1}"/>'
+
+
+def _write_dat(path: Path, name: str, games: tuple[tuple[str, str], ...]) -> Path:
+    '''Write a Logiqx XML DAT with the given name and games, given as pairs of names and the XML of their contents.'''
+    body = ''.join(f'  <game name="{game}">\n    <description>{game}</description>\n    {content}\n  </game>\n' for game, content in games)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'<?xml version="1.0"?>\n<datafile>\n  <header><name>{name}</name></header>\n{body}</datafile>\n', encoding='utf-8')
+    return path
+
+
+def _invoke(*args: str) -> Any:
+    '''Invoke the report command through the top-level group with JSON output, returning the result.'''
+    return CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'report', *args))
+
+
+def _summary(result: Any) -> tuple[int, int, int, int]:
+    '''Return the matched, ignored, missing, and error counts printed by a successful invocation.'''
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    data = json.loads(result.stdout)
+    assert tuple(data) == ('matched', 'ignored', 'missing', 'errors')
+    return data['matched'], data['ignored'], data['missing'], data['errors']
+
+
+def _read_csv(path: Path) -> list[dict[str, str]]:
+    '''Read a CSV report, checking that it uses the Excel dialect and has the expected header.'''
+    assert path.read_bytes().startswith(f'dat,game,status,path,{",".join(FLAGS)}\r\n'.encode())
+
+    with open(path, encoding='utf-8', newline='') as file:
+        return list(csv.DictReader(file, dialect='excel'))
+
+
+@pytest.fixture
+def library(nes_data: bytes, tmp_path: Path) -> tuple[Path, Path]:
+    '''Create a directory of DATs and a directory of ROMs, returning their paths.
+
+       The `Homebrew` DAT records the NES ROM as `Test Game (World)` and
+       holds a prototype that no ROM matches. The `Other` DAT records the
+       ROM as `Test Game (World) [BIOS]`. `game.nes` and `sub/copy.nes`
+       hold the ROM, and `readme.txt` is not a ROM.'''
+    dats = tmp_path / 'dats'
+    rom = _rom_xml('game.nes', nes_data)
+    _write_dat(dats / 'homebrew.dat', 'Homebrew', (
+        ('Test Game (World)', rom),
+        ('Lost Game (World) (Proto)', _rom_xml('lost.nes', b'LOST')),
+    ))
+    _write_dat(dats / 'sub' / 'other.dat', 'Other', (('Test Game (World) [BIOS]', rom),))
+    roms = tmp_path / 'roms'
+    (roms / 'sub').mkdir(parents=True)
+    (roms / 'game.nes').write_bytes(nes_data)
+    (roms / 'sub' / 'copy.nes').write_bytes(nes_data)
+    (roms / 'readme.txt').write_text('not a ROM', encoding='utf-8')
+    return dats, roms
+
+
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_csv_report(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The default report MUST be a CSV file in the current directory listing every DAT entry matched by a ROM, collated.'''
+    dats, roms = library
+    cwd = tmp_path / 'cwd'
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    assert _summary(_invoke(str(dats), str(roms))) == (2, 1, 0, 0)
+
+    copy = os.path.join('sub', 'copy.nes')
+    assert _read_csv(cwd / 'frit-dat-report.csv') == [
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL,
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': copy} | RETAIL,
+        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL | {'bios': 'True'},
+        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': copy} | RETAIL | {'bios': 'True'},
+    ]
+
+
+@pytest.mark.parametrize('report_format', ('yaml', 'json', 'JSON'))
+def test_structured_report(report_format: str, workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''YAML and JSON reports MUST hold a top-level array with an object per row keyed by the CSV column names.'''
+    dats, roms = library
+    (roms / 'sub' / 'copy.nes').unlink()
+    monkeypatch.chdir(tmp_path)
+
+    assert _summary(_invoke('--report-format', report_format, str(dats / 'homebrew.dat'), str(roms))) == (1, 1, 0, 0)
+
+    text = (tmp_path / f'frit-dat-report.{report_format.lower()}').read_text(encoding='utf-8')
+    data = json.loads(text) if report_format.lower() == 'json' else yaml.safe_load(text)
+    assert data == [
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'} | {k: v == 'True' for k, v in RETAIL.items()},
+    ]
+    assert tuple(data[0]) == report_module.COLUMNS
+
+
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_missing(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
+    '''A minimum of MISSING MUST also list, without a path, the entries no ROM matched, collated with the other rows.'''
+    dats, roms = library
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke('--min-match', 'missing', str(dats), str(roms), str(output))) == (2, 1, 1, 0)
+
+    assert [(row['dat'], row['game'], row['status'], row['path'], row['prototype']) for row in _read_csv(output)] == [
+        ('Homebrew', 'Lost Game (World) (Proto)', 'MISSING', '', 'True'),
+        ('Homebrew', 'Test Game (World)', 'EXACT', 'game.nes', 'False'),
+        ('Homebrew', 'Test Game (World)', 'EXACT', os.path.join('sub', 'copy.nes'), 'False'),
+        ('Other', 'Test Game (World) [BIOS]', 'EXACT', 'game.nes', 'False'),
+        ('Other', 'Test Game (World) [BIOS]', 'EXACT', os.path.join('sub', 'copy.nes'), 'False'),
+    ]
+
+
+def test_min_match(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''ROMs MUST be listed only if they match at least as strongly as the minimum, which is matched ignoring case.'''
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Named', _rom_xml('named.nes', b'other data')),))
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'Named.nes').write_bytes(nes_data)
+
+    assert _summary(_invoke(str(dat), str(roms), str(tmp_path / 'default.csv'))) == (0, 1, 0, 0)
+    assert _read_csv(tmp_path / 'default.csv') == []
+
+    assert _summary(_invoke('--min-match', 'name', str(dat), str(roms), str(tmp_path / 'name.csv'))) == (1, 0, 0, 0)
+    assert [(row['game'], row['status'], row['path']) for row in _read_csv(tmp_path / 'name.csv')] == [('Named', 'NAME', 'Named.nes')]
+
+
+def test_strongest_matches(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''Only the entries a ROM matches most strongly MUST be listed, and the others MUST be listed as missing.'''
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', (
+        ('Exact', _rom_xml('exact.nes', nes_data)),
+        ('game', _rom_xml('game.nes', b'other data')),
+    ))
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'game.nes').write_bytes(nes_data)
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke('--min-match', 'MISSING', str(dat), str(roms), str(output))) == (1, 0, 1, 0)
+    assert [(row['game'], row['status'], row['path']) for row in _read_csv(output)] == [('Exact', 'EXACT', 'game.nes'), ('game', 'MISSING', '')]
+
+
+def test_invalid_min_match(tmp_path: Path) -> None:
+    '''Match strengths other than those of DAT matching and MISSING MUST NOT be accepted.'''
+    result = _invoke('--min-match', 'FULL_MATCH', str(tmp_path), str(tmp_path), str(tmp_path / 'report.csv'))
+    assert result.exit_code == 2
+    assert not (tmp_path / 'report.csv').exists()
+
+
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_archives_and_rom_directories(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''Members of archives MUST be matched on their own, and directories that match as ROMs MUST NOT have their contents scanned.'''
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Game', _rom_xml('game.nes', nes_data)),))
+    roms = tmp_path / 'roms'
+    board = roms / 'boards' / 'board'
+    board.mkdir(parents=True)
+    (roms / 'zips').mkdir()
+
+    for name in ('861m01.k18', '861m02.k16', '861d01.d9'):
+        (board / name).write_bytes(name.encode())
+
+    (board / 'game.nes').write_bytes(nes_data)
+
+    with ZipFile(roms / 'zips' / 'games.zip', 'w') as archive:
+        archive.writestr('game.nes', nes_data)
+        archive.writestr('readme.txt', 'readme')
+
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(dat), str(roms), str(output))) == (2, 1, 0, 0)
+    assert [row['path'] for row in _read_csv(output)] == ['boards', os.path.join('zips', 'games.zip', 'game.nes')]
+
+
+def test_autopatch(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''ROMs MUST be autopatched before matching unless autopatching is disabled.'''
+    patched = bytearray(nes_data)
+    patched[0x20] ^= 0xFF
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Patched', _rom_xml('patched.nes', bytes(patched))),))
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'game.nes').write_bytes(nes_data)
+    (roms / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(nes_data), BytesIO(bytes(patched))))
+
+    assert _summary(_invoke(str(dat), str(roms), str(tmp_path / 'on.csv'))) == (1, 1, 0, 0)
+    assert [(row['game'], row['path']) for row in _read_csv(tmp_path / 'on.csv')] == [('Patched', 'game.nes')]
+
+    assert _summary(_invoke('--no-autopatch', str(dat), str(roms), str(tmp_path / 'off.csv'))) == (0, 2, 0, 0)
+
+
+def test_exclude_formats(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
+    '''Selected DAT formats MUST be the only ones used, and excluded ROM and DAT formats MUST NOT be used.'''
+    dats, roms = library
+
+    result = _invoke('--exclude-dat-formats', 'logiqx-xml', str(dats), str(roms), str(tmp_path / 'no-dats.csv'))
+    assert _summary(result) == (0, 3, 0, 0)
+
+    result = _invoke('--dat-format', 'clrmamepro-txt', str(dats), str(roms), str(tmp_path / 'other-format.csv'))
+    assert _summary(result) == (0, 3, 0, 0)
+
+    result = _invoke('--dat-format', 'logiqx-xml', str(dats), str(roms), str(tmp_path / 'selected.csv'))
+    assert _summary(result) == (2, 1, 0, 0)
+
+    with ZipFile(roms / 'games.zip', 'w') as archive:
+        archive.writestr('zipped.nes', (roms / 'game.nes').read_bytes())
+
+    result = _invoke('--exclude-container-formats', 'zip', str(dats), str(roms), str(tmp_path / 'no-zip.csv'))
+    assert _summary(result) == (2, 2, 0, 0)
+
+    result = _invoke('--exclude-rom-formats', 'nintendo-entertainment-system-nes2.0', str(dats), str(roms), str(tmp_path / 'no-nes2.csv'))
+    assert _summary(result) == (3, 1, 0, 0)
+
+
+def test_no_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A DAT path without DATs MUST be reported, and every file ignored.'''
+    _, roms = library
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    messages: list[str] = []
+    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    assert _summary(_invoke(str(empty), str(roms), str(tmp_path / 'report.csv'))) == (0, 3, 0, 0)
+    assert messages == [f'No DATs found in {empty}']
+
+
+def test_bad_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''DATs that cannot be loaded MUST make the command fail before anything is scanned.'''
+    dats, roms = library
+
+    def fail(*args: Any, **kwargs: Any) -> DatabaseCollection:
+        raise FRITException('broken')
+
+    messages: list[str] = []
+    monkeypatch.setattr(DatabaseCollection, 'scan', fail)
+    monkeypatch.setattr(report_module, 'run_scan', lambda *args: pytest.fail('The directory was scanned'))
+    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    result = _invoke(str(dats), str(roms), str(tmp_path / 'report.csv'))
+
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert messages == [f'Failed to load DATs from {dats}: broken']
+    assert not (tmp_path / 'report.csv').exists()
+
+
+def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROMs that cannot be processed MUST be counted as errors, reported, and left out of the report.'''
+    dats, roms = library
+    load_rom = report_module.load_rom
+
+    def fail(path: Path, *args: Any) -> Any:
+        if path.name == 'copy.nes':
+            raise FRITException('broken')
+        return load_rom(path, *args)
+
+    messages: list[str] = []
+    monkeypatch.setattr(report_module, 'load_rom', fail)
+    monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(dats), str(roms), str(output))) == (1, 1, 0, 1)
+    assert [row['path'] for row in _read_csv(output)] == ['game.nes', 'game.nes']
+    assert messages == [f'Failed to process {roms / "sub" / "copy.nes"}: broken']
+
+
+def test_existing_output(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An existing report MUST NOT be replaced, and a missing output directory MUST be an error, before any DAT is loaded.'''
+    dats, roms = library
+    existing = tmp_path / 'frit-dat-report.json'
+    existing.write_text('keep', encoding='utf-8')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(DatabaseCollection, 'scan', lambda *args, **kwargs: pytest.fail('The DATs were loaded'))
+
+    result = _invoke('--report-format', 'json', str(dats), str(roms))
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS
+    assert 'Output already exists' in result.output
+    assert existing.read_text(encoding='utf-8') == 'keep'
+
+    result = _invoke(str(dats), str(roms), str(tmp_path / 'missing' / 'report.csv'))
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS
+    assert 'Output directory does not exist' in result.output
+
+
+@pytest.mark.parametrize('cached', (True, False))
+def test_load_collection(cached: bool, library: tuple[Path, Path], tmp_path: Path) -> None:
+    '''The DATs MUST be loaded in order, through the disk cache when one is given.'''
+    dats, _ = library
+    sources = report_module._Sources(
+        databases=((dats / 'sub' / 'other.dat', 'logiqx-xml'), (dats / 'homebrew.dat', 'logiqx-xml')),
+        skip_container_formats=(),
+        mem_entries=None if cached else 1,
+        disk_cache=(tmp_path / 'cache', 4) if cached else None,
+    )
+    collection = report_module._load_collection(sources)
+
+    assert [database.name for database in collection] == ['Other', 'Homebrew']
+    assert (tmp_path / 'cache').is_dir() is cached
+
+
+def test_load_collection_cache_failure(
+    library: tuple[Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Failures to update the disk cache index MUST be logged without failing.'''
+    def fail(self: DiskCache) -> None:
+        raise OSError('read-only')
+
+    monkeypatch.setattr(DiskCache, 'flush', fail)
+    dats, _ = library
+    sources = report_module._Sources(
+        databases=((dats / 'homebrew.dat', 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=(tmp_path / 'cache', 4),
+    )
+
+    assert len(report_module._load_collection(sources)) == 1
+    assert f'Could not update the DAT cache in {tmp_path / "cache"}: read-only' in caplog.text
+
+
+def test_worker_collection(library: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The collection of a process MUST be loaded once for the same DATs, and only the last one MUST be kept.'''
+    dats, _ = library
+    loaded: list[report_module._Sources] = []
+    load = report_module._load_collection
+
+    def counting(sources: report_module._Sources) -> DatabaseCollection:
+        loaded.append(sources)
+        return load(sources)
+
+    monkeypatch.setattr(report_module, '_load_collection', counting)
+    monkeypatch.setattr(report_module, '_WORKER_COLLECTION', {})
+    first = report_module._Sources(databases=((dats / 'homebrew.dat', 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=None)
+    second = report_module._Sources(databases=(), skip_container_formats=(), mem_entries=None, disk_cache=None)
+
+    collection = report_module._worker_collection(first)
+    assert report_module._worker_collection(first) is collection
+    assert len(report_module._worker_collection(second)) == 0
+    assert report_module._worker_collection(first) is not collection
+    assert loaded == [first, second, first]
+    assert tuple(report_module._WORKER_COLLECTION) == (first,)

@@ -63,6 +63,53 @@ reported on stderr and left out of the report. Files are processed in parallel b
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. The command accepts `--autopatch/--no-autopatch` and
 the ROM, patch, and container format exclusion options.
 
+## Report on a directory of ROMs against DATs
+
+```sh
+frit dat report /path/to/dats /path/to/roms
+frit dat report --report-format json --min-match missing /path/to/dats /path/to/roms report.json
+```
+
+`dat report DATPATH DIRECTORY [REPORTFILE]` matches the ROMs under `DIRECTORY` against the DAT file `DATPATH`, or every
+DAT found by recursively scanning the directory `DATPATH`, and writes a collated report of the DAT entries they match.
+`DIRECTORY` is scanned as `rom report` scans it: files and the members of archives are matched when their best matching
+ROM format matches at least as well as `POSSIBLE_MATCH`, and a directory, or an archive holding a multi-file ROM, that
+matches a ROM format itself is matched as a single ROM without scanning its contents.
+
+Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
+matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
+match strength (`NAME`, `IDENTIFIER`, `PARTIAL`, `DERIVED`, or `EXACT`), ignoring case, and defaults to `IDENTIFIER`.
+It also accepts `MISSING`, which lists ROMs matched with any strength and, in addition, every DAT entry that no listed
+ROM matched, with the status `MISSING` and an empty path.
+
+`--report-format` selects `csv` (the default), `yaml`, or `json`, written as for `rom report`, with one row or object per
+listed entry and ROM. Rows are sorted by DAT name, entry name, and path:
+
+| Column | Contents |
+| --- | --- |
+| `dat` | Name of the DAT the entry is in. |
+| `game` | Name of the entry in the DAT. |
+| `status` | Strength of the match, such as `EXACT`, or `MISSING`. |
+| `path` | Path of the ROM relative to `DIRECTORY` (`.` if `DIRECTORY` is itself a ROM), or empty for missing entries. |
+| `bios`, `retail`, `unlicensed`, `debug`, `demo`, `beta`, `sample`, `prototype`, `program`, `aftermarket`, `homebrew`, `bad` | Whether the entry is of that kind of release, determined as igir does for the same columns of its reports. |
+
+The kinds of release are determined from the naming conventions of No-Intro, Redump, and the GoodTools, the `isbios`
+attribute, and the categories and manufacturer recorded for the entry. A retail release is one that is none of the kinds
+from `debug` through `bad`, nor an alpha, bootleg, cracked, fixed, missing (`[MIA]`), overdumped, pending, pirated,
+translated, hacked, or trained release, nor an enhancement chip or copier fix; BIOSes and unlicensed releases may be
+retail releases.
+
+The report is written to `REPORTFILE`, or to `frit-dat-report.csv`, `.yaml`, or `.json` in the current directory when it
+is omitted, and must not already exist. The command then prints the number of ROMs listed (`matched`), the number of
+files left out because they did not match a ROM format or a DAT entry well enough (`ignored`), the number of entries
+listed as missing (`missing`), and the number of files that could not be processed (`errors`), which are reported on
+stderr and left out of the report. DATs that cannot be loaded are reported on stderr and skipped. The DATs are loaded
+through the [DAT cache](#dat-cache), and the files under `DIRECTORY` are processed in parallel by
+[`concurrency.workers`](../CONFIG.md#concurrency) worker processes, each of which loads the DATs from the cache, or
+parses them itself when [`cache.dat.disk-entries`](../CONFIG.md#cache) is `0`. The command accepts
+`--autopatch/--no-autopatch`, the ROM, patch, container, and DAT format exclusion options, and `--dat-format` as
+`dat match` does.
+
 ## Convert Neo Geo cartridges
 
 ```sh
@@ -150,6 +197,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata (when `frit.dat` is installed). |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
+| `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
@@ -182,16 +230,17 @@ See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, me
 
 ## DAT cache
 
-DAT files loaded from the filesystem by `dat info`, `dat match`, and `dat cache` are stored in a disk cache in the
-`dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the cache, which
-is much faster than parsing the original files. DATs inside archives are cached by their path within the archive. A
-cached DAT is only used while the file it was loaded from (or the archive holding it) still has the modification time
-the filesystem reported when the entry was written; an outdated entry is removed and the DAT is parsed again. Changes
-that leave the modification time unchanged are not detected: rewriting a DAT within the timestamp granularity of its
-filesystem (2 seconds on FAT, or a kernel clock tick on systems that set timestamps at that granularity), or restoring
-its previous modification time afterwards, such as with copying tools that preserve timestamps. Change the modification
-time of such a DAT, such as with `touch`, to make frit parse it again. The cache index records, for each entry, the path
-and format of the DAT, its modification time, and when the entry was written and last used.
+DAT files loaded from the filesystem by `dat info`, `dat match`, `dat report`, and `dat cache` are stored in a disk
+cache in the `dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
+cache, which is much faster than parsing the original files. DATs inside archives are cached by their path within the
+archive. A cached DAT is only used while the file it was loaded from (or the archive holding it) still has the
+modification time the filesystem reported when the entry was written; an outdated entry is removed and the DAT is parsed
+again. Changes that leave the modification time unchanged are not detected: rewriting a DAT within the timestamp
+granularity of its filesystem (2 seconds on FAT, or a kernel clock tick on systems that set timestamps at that
+granularity), or restoring its previous modification time afterwards, such as with copying tools that preserve
+timestamps. Change the modification time of such a DAT, such as with `touch`, to make frit parse it again. The cache
+index records, for each entry, the path and format of the DAT, its modification time, and when the entry was written and
+last used.
 
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
 that are missing any of their files, and then the least recently used entries, until no more than
@@ -199,9 +248,9 @@ that are missing any of their files, and then the least recently used entries, u
 new entry. The files of an entry that is removed while another command or the MCP server is still reading it are kept
 until it has finished, and are deleted the next time the cache is used.
 
-When `dat match` or `dat cache` is given a directory, its DAT files are checked, parsed, and cached in parallel by
-[`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and `dat match` then loads them from the cache. A
-single DAT file is always handled by the command itself.
+When `dat match`, `dat report`, or `dat cache` is given a directory, its DAT files are checked, parsed, and cached in
+parallel by [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and `dat match` and `dat report` then
+load them from the cache. A single DAT file is always handled by the command itself.
 
 [`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching.
 Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.

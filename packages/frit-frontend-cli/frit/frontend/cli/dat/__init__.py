@@ -16,5 +16,6 @@ DAT: Final = Group(
         'format': 'frit.frontend.cli.dat.format.FORMAT_CMD',
         'info': 'frit.frontend.cli.dat.info.info',
         'match': 'frit.frontend.cli.dat.match.match',
+        'report': 'frit.frontend.cli.dat.report.report',
     }),
 )

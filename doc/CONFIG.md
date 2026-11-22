@@ -99,8 +99,8 @@ of the range of those defaults.
   together they use at most one less than this many threads in addition to the threads running them. Operations
   started while the others hold all of these threads run on their own thread alone.
 - `concurrency.workers`: the largest number of worker processes used to process requests and files in parallel, such
-  as the DAT files in a directory given to the CLI `dat match` and `dat cache` commands, the files scanned by the CLI
-  `rom report` command, and MCP tool calls. The default
+  as the DAT files in a directory given to the CLI `dat match`, `dat report`, and `dat cache` commands, the files
+  scanned by the CLI `rom report` and `dat report` commands, and MCP tool calls. The default
   is the number of CPUs, but at most `4`. `0` does this work in the FRIT process itself, while `1` still hands it to a
   single worker process. Each worker process applies `concurrency.readers` on its own.
 
