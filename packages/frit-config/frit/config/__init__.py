@@ -29,6 +29,7 @@ lazy from .model import (
     PluginModuleSettings,
     PluginSettings,
     RetroAchievementsConfig,
+    SubmissionCacheConfig,
 )
 lazy from .plugins import load_plugin_modules, reload_plugin_modules
 
@@ -52,6 +53,7 @@ __all__: Final = (
     'PluginModuleSettings',
     'PluginSettings',
     'RetroAchievementsConfig',
+    'SubmissionCacheConfig',
     'config_dir',
     'find_config_file',
     'load_config',

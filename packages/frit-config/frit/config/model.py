@@ -27,8 +27,14 @@ type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 
 #: Default for `MCPConfig.max_cat_size`.
 MAX_CAT_SIZE: Final = 16 << 20
-#: Default for `MCPConfig.submission_cache_size`.
-SUBMISSION_CACHE_SIZE: Final = 4
+#: Default for `MCPConfig.max_submission_size`.
+MAX_SUBMISSION_SIZE: Final = 16 << 30
+#: Number of submissions kept by default for each worker process, see `SubmissionCacheConfig.max_entries()`.
+SUBMISSION_ENTRIES_PER_WORKER: Final = 2
+#: Largest default disk usage of the submission cache, see `SubmissionCacheConfig.max_disk_usage()`.
+SUBMISSION_DISK_USAGE_MAX: Final = 64 << 30
+#: Default disk usage of the submission cache as a fraction of the size of its filesystem, as `(numerator, denominator)`.
+SUBMISSION_DISK_USAGE_FRACTION: Final = (1, 10)
 
 #: Smallest and largest default number of reader threads, see `ConcurrencyConfig.reader_threads`.
 DEFAULT_READERS_RANGE: Final = (2, 8)
@@ -260,6 +266,53 @@ class LimitsConfig(_Model):
     patch: PatchLimitsConfig = PatchLimitsConfig()
 
 
+class SubmissionCacheConfig(_Model):
+    '''Configuration of the disk cache of files submitted to the MCP server.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    #: Directory holding the cache, or `None` for the `mcp-submission` subdirectory of `cache.path`.
+    #: Relative paths are resolved against the directory containing the configuration file.
+    path: Path | None = None
+    #: Largest number of submitted files kept, or `None` (`-1` in config) for the default, which is twice the number of
+    #: worker processes, counting in-process work as one. Written as `max-entries` in configuration files.
+    entries: StrictInt | None = Field(default=None, alias='max-entries', ge=-1)
+    #: Largest total size of the submitted files kept in bytes, or `None` (`-1` in config) for the default, which is 10% of
+    #: the size of the filesystem holding the cache, but at most 64 GiB. Written as `max-disk-usage` in configuration files.
+    disk_usage: int | None = Field(default=None, alias='max-disk-usage')
+
+    @field_validator('path', mode='after')
+    @classmethod
+    def _resolve_cache_path(cls: type[SubmissionCacheConfig], value: Path | None, info: ValidationInfo) -> Path | None:
+        return _resolve_path(value, info)
+
+    @field_validator('entries', mode='after')
+    @classmethod
+    def _check_entries(cls: type[SubmissionCacheConfig], value: int | None) -> int | None:
+        return None if value == -1 else value
+
+    @field_validator('disk_usage', mode='before')
+    @classmethod
+    def _check_disk_usage(cls: type[SubmissionCacheConfig], value: object) -> int | None:
+        return _parse_size_limit(value)
+
+    def cache_path(self: Self, cache: CacheConfig) -> Path:
+        '''Return the directory holding the cache, given the `cache` section of the configuration.'''
+        return self.path if self.path is not None else cache.path / 'mcp-submission'
+
+    def max_entries(self: Self, concurrency: ConcurrencyConfig) -> int:
+        '''Return the effective limit on the number of submitted files kept.'''
+        return SUBMISSION_ENTRIES_PER_WORKER * max(concurrency.worker_processes, 1) if self.entries is None else self.entries
+
+    def max_disk_usage(self: Self, filesystem_size: int) -> int:
+        '''Return the effective limit on the total size of the submitted files, given the size of the filesystem holding them.'''
+        if self.disk_usage is not None:
+            return self.disk_usage
+
+        numerator, denominator = SUBMISSION_DISK_USAGE_FRACTION
+        return min(filesystem_size * numerator // denominator, SUBMISSION_DISK_USAGE_MAX)
+
+
 class MCPConfig(_Model):
     '''Configuration specific to the frit MCP server frontend.'''
 
@@ -276,13 +329,15 @@ class MCPConfig(_Model):
     #: Maximum number of bytes `rom_fs_cat` returns in one call, or `None` (`-1` in config) for no limit.
     #: Written as `max-cat-size` in configuration files.
     max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size')
-    #: Maximum number of submitted files kept cached by the MCP server.
-    #: Written as `submission-cache-size` in configuration files.
-    submission_cache_size: int = Field(default=SUBMISSION_CACHE_SIZE, alias='submission-cache-size', ge=0)
+    #: Maximum size in bytes of a file submitted to a tool, or `None` (`-1` in config) for no limit.
+    #: Written as `max-submission-size` in configuration files.
+    max_submission_size: int | None = Field(default=MAX_SUBMISSION_SIZE, alias='max-submission-size')
+    #: Configuration of the disk cache of submitted files. Written as `submission-cache` in configuration files.
+    submission_cache: SubmissionCacheConfig = Field(default=SubmissionCacheConfig(), alias='submission-cache')
 
-    @field_validator('max_cat_size', mode='before')
+    @field_validator('max_cat_size', 'max_submission_size', mode='before')
     @classmethod
-    def _check_max_cat_size(cls: type[MCPConfig], value: object) -> int | None:
+    def _check_size_limit(cls: type[MCPConfig], value: object) -> int | None:
         return _parse_size_limit(value)
 
 

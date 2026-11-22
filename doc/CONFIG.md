@@ -66,6 +66,11 @@ mcp:
   port: 8000
   disabled-tools: []
   max-cat-size: 16MiB
+  max-submission-size: 16GiB
+  submission-cache:
+    path: null
+    max-entries: -1
+    max-disk-usage: -1
 ```
 
 ## Value types
@@ -367,6 +372,19 @@ The `mcp` section only applies to the MCP server.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
   Defaults to an empty list.
 - `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.
+- `mcp.max-submission-size`: a limit on the size of each file submitted to a tool, after Base64 decoding. Larger files
+  are rejected before they are decoded. Defaults to `16GiB`.
+- `mcp.submission-cache` configures the disk cache of
+  [submitted files](mcp/README.md#submitting-files-and-reading-results). Files are kept after the calls using them, so
+  later calls with the same file reuse it, and the least recently used files are deleted once the cache exceeds either
+  of its limits. Files in use are never deleted, even while the cache exceeds its limits. The cache may be shared by
+  several MCP servers.
+  - `mcp.submission-cache.path`: the directory holding the cache. Defaults to `null`, which uses the `mcp-submission`
+    subdirectory of `cache.path`.
+  - `mcp.submission-cache.max-entries`: the largest number of files kept. A nonnegative integer, or `-1` or `null`, the
+    default, for twice the number of worker processes set by `concurrency.workers`, or `2` when it is `0`.
+  - `mcp.submission-cache.max-disk-usage`: a byte size limiting the total size of the files kept. `-1` or `null`, the
+    default, uses 10% of the size of the filesystem holding the cache, but at most `64GiB`.
 
 ### Reloading
 
@@ -376,6 +394,7 @@ reopens the log file, for use with log rotation.
 
 A reload loads the configuration and applies the changes to the `plugins` section, loading, unloading, and reloading
 plugin modules and plugins as needed. If either step fails, the error is logged and the server keeps running. Otherwise,
-the new configuration takes effect, including changes to logging and to disabled tools, and connected clients are
-notified when the list of tools changes. Changes to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when
-the server is restarted, which is logged as a warning.
+the new configuration takes effect, including changes to logging, to disabled tools, and to the submission cache, and
+connected clients are notified when the list of tools changes. Files already in the submission cache are kept. Changes
+to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when the server is restarted, which is logged as a
+warning.

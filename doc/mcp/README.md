@@ -30,9 +30,10 @@ With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is in
 
 File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required,
 nonempty filename). The filename supplies identification context, such as an extension; it does not select a local file.
-The server uses its basename for the temporary upload. The server keeps the four most recently submitted files, so
-repeated calls with the same `data` and `filename` reuse the work already done for that file. For example, prepare
-Base64 locally in Python:
+The server stores the decoded file under its basename in a disk cache, and rejects files larger than
+`mcp.max-submission-size`. The cache keeps recently submitted files, as configured by
+[`mcp.submission-cache`](../CONFIG.md#mcp-server-options), so repeated calls with the same `data` and `filename` reuse
+the stored file and, where possible, the work already done for it. For example, prepare Base64 locally in Python:
 
 ```python
 import base64

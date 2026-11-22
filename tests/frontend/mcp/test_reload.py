@@ -14,6 +14,8 @@ lazy import signal
 import pytest
 lazy import anyio
 
+lazy from mcp.server.mcpserver.exceptions import ToolError
+
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config
@@ -28,7 +30,7 @@ lazy from frit.frontend.mcp.server import (
     _watch_targets,
     create_server_controller,
 )
-lazy from frit.frontend.mcp.tools import _SubmissionStore
+lazy from frit.frontend.mcp.tools import ToolState
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -149,27 +151,25 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
         manager.close()
 
 
-def test_submission_store_clear() -> None:
-    '''_SubmissionStore.clear MUST evict stored entries and remove unused temp directories.'''
-    store = _SubmissionStore()
+def test_tool_state_update_submissions(tmp_path: Path) -> None:
+    '''ToolState.update MUST apply the new submission cache settings, keep stored files, and drop loaded ROMs.'''
+    state = ToolState(Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'path': str(tmp_path / 'a')}}}))
     b64 = base64.b64encode(b'test-data').decode('ascii')
+    roms = state.roms
 
-    with store.submission(b64, 'test.bin') as entry:
-        entry_dir = entry.path.parent
-        assert entry_dir.exists()
-        # Clearing while in use defers directory cleanup until exit.
-        store.clear()
-        assert entry.evicted
-        assert entry_dir.exists()
+    with state.submissions.file(b64, 'test.bin') as path:
+        pass
 
-    assert not entry_dir.exists()
+    state.update(Config.model_validate({
+        'version': 0, 'mcp': {'max-submission-size': 4, 'submission-cache': {'path': str(tmp_path / 'b'), 'max-entries': 1}},
+    }))
+    assert path.exists()
+    assert state.roms is not roms
+    assert state.submissions.directory == tmp_path / 'b'
+    assert state.submissions.max_entries == 1
 
-    # Clearing when unused removes immediately.
-    with store.submission(b64, 'test2.bin') as entry2:
-        entry2_dir = entry2.path.parent
-    assert entry2_dir.exists()
-    store.clear()
-    assert not entry2_dir.exists()
+    with pytest.raises(ToolError, match='more than the limit of 4 bytes'), state.submissions.file(b64, 'test.bin'):
+        pass
 
 
 def test_controller_reload_config_plugins_tools_and_sessions(

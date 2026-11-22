@@ -201,7 +201,8 @@ def test_mcp_config() -> None:
         'host': '0.0.0.0',
         'port': 9000,
         'max-cat-size': 16 << 20,
-        'submission-cache-size': 4,
+        'max-submission-size': 16 << 30,
+        'submission-cache': {'path': None, 'max-entries': None, 'max-disk-usage': None},
     }
     assert Config.model_validate(data) == config
 
@@ -225,11 +226,41 @@ def test_mcp_max_cat_size(raw: object, expected: int | None) -> None:
     {'version': 0, 'mcp': {'port': 'not_an_int'}},
     {'version': 0, 'mcp': {'max-cat-size': -2}},
     {'version': 0, 'mcp': {'max-cat-size': 'invalid'}},
+    {'version': 0, 'mcp': {'max-submission-size': -2}},
+    {'version': 0, 'mcp': {'submission-cache-size': 4}},
 ))
 def test_invalid_mcp_config(data: dict[str, object]) -> None:
     '''Invalid MCP configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate(data)
+
+
+@pytest.mark.parametrize(('raw', 'filesystem', 'expected'), (
+    (None, 100 << 30, 10 << 30),
+    (-1, 1 << 40, 64 << 30),
+    (-1, 0, 0),
+    (0, 1 << 40, 0),
+    ('1MiB', 1 << 40, 1 << 20),
+))
+def test_mcp_submission_disk_usage(raw: object, filesystem: int, expected: int) -> None:
+    '''`mcp.submission-cache.max-disk-usage` MUST default to 10% of the filesystem, but at most 64 GiB.'''
+    config = Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'max-disk-usage': raw}}})
+    assert config.mcp is not None
+    assert config.mcp.submission_cache.max_disk_usage(filesystem) == expected
+
+
+@pytest.mark.parametrize('data', (
+    {'max-entries': -2},
+    {'max-entries': '4'},
+    {'max-entries': True},
+    {'max-disk-usage': -2},
+    {'max-disk-usage': 'lots'},
+    {'size': 4},
+))
+def test_invalid_mcp_submission_cache(data: dict[str, object]) -> None:
+    '''Invalid `mcp.submission-cache` configurations MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'mcp': {'submission-cache': data}})
 
 
 @pytest.mark.parametrize('value', (True, False))

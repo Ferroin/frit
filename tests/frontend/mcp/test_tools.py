@@ -10,7 +10,6 @@ lazy import base64
 lazy import hashlib
 lazy import io
 lazy import os
-lazy import tempfile
 lazy import zipfile
 lazy import zlib
 
@@ -23,10 +22,10 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from frit.config import ConcurrencyConfig, Config
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.frontend.mcp import tools as tools_module
-lazy from frit.frontend.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
+lazy from frit.frontend.mcp.tools import _sanitize_paths, create_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable
     from typing import Self
 
     from frit.core.rom.base import ROM
@@ -53,145 +52,6 @@ def _zip_container_bytes() -> bytes:
     with zipfile.ZipFile(buf, 'w') as zf:
         zf.writestr('test.txt', b'test data')
     return buf.getvalue()
-
-
-@pytest.mark.parametrize('chunk_size', (4, 8, 4 << 20))
-def test_decode_chunks(monkeypatch: pytest.MonkeyPatch, chunk_size: int) -> None:
-    '''_decode_chunks MUST decode valid Base64 in chunks and reject what base64.b64decode(validate=True) rejects.'''
-    monkeypatch.setattr(tools_module, 'DECODE_CHUNK_SIZE', chunk_size)
-    raw = b'hello world'
-    assert b''.join(_decode_chunks(base64.b64encode(raw).decode('ascii'))) == raw
-    assert b''.join(_decode_chunks('')) == b''
-
-    for invalid in ('invalid!base64!!', 'QQ==QUJD', 'QUJDQQ=', 'QUJD\n', 'é'):
-        with pytest.raises(ValueError):
-            base64.b64decode(invalid, validate=True)
-        with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
-            b''.join(_decode_chunks(invalid))
-
-
-@pytest.mark.parametrize('chunk_size', (4, 8, 4 << 20))
-def test_text_digest(monkeypatch: pytest.MonkeyPatch, chunk_size: int) -> None:
-    '''_text_digest MUST hash the text of the data in chunks, and reject text that is not ASCII.'''
-    monkeypatch.setattr(tools_module, 'DECODE_CHUNK_SIZE', chunk_size)
-    text = base64.b64encode(b'hello world').decode('ascii')
-    assert _text_digest(text) == hashlib.sha256(text.encode('ascii')).digest()
-    assert _text_digest('') == hashlib.sha256(b'').digest()
-
-    with pytest.raises(ToolError, match='Invalid base64-encoded file data'):
-        _text_digest('QUJD' * 3 + 'é')
-
-
-def test_submission_store_decodes_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A submission MUST only be decoded to store it, not to find it again.'''
-    store = _SubmissionStore()
-    decoded: list[str] = []
-    real = tools_module._decode_chunks
-
-    def chunks(data: str) -> Iterator[bytes]:
-        decoded.append(data)
-        return real(data)
-
-    monkeypatch.setattr(tools_module, '_decode_chunks', chunks)
-
-    with store.file(_b64(b'one'), 'a.bin') as first, store.file(_b64(b'one'), 'a.bin') as again:
-        assert first == again
-
-    assert decoded == [_b64(b'one')]
-
-    with pytest.raises(ToolError, match='Invalid base64-encoded file data'), store.file('QQ==QUJD', 'a.bin'):
-        pass
-
-
-def _b64(data: bytes) -> str:
-    return base64.b64encode(data).decode('ascii')
-
-
-def test_submission_store_reuse() -> None:
-    '''Identical submissions MUST share one file, and different contents or names MUST NOT.'''
-    store = _SubmissionStore()
-    with store.file(_b64(b'one'), 'dir/a.bin') as first:
-        assert first.name == 'a.bin'
-        assert first.read_bytes() == b'one'
-    with store.file(_b64(b'one'), 'a.bin') as again, store.file(_b64(b'two'), 'a.bin') as other, \
-            store.file(_b64(b'one'), 'b.bin') as renamed:
-        assert again == first
-        assert len({first, other, renamed}) == 3
-        assert other.read_bytes() == b'two'
-        assert renamed.read_bytes() == b'one'
-
-
-def test_submission_store_eviction() -> None:
-    '''Evicted files MUST be removed once no call uses them.'''
-    store = _SubmissionStore(maxsize=1)
-    with store.file(_b64(b'one'), 'a.bin') as held:
-        with store.file(_b64(b'two'), 'a.bin') as second:
-            pass
-        assert held.exists()
-        with store.file(_b64(b'three'), 'a.bin'):
-            assert not second.exists()
-    assert not held.exists()
-
-
-@pytest.fixture
-def created(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    '''Record the temporary directories created for submissions.'''
-    ret: list[str] = []
-    real = tempfile.TemporaryDirectory
-
-    def directory(ignore_cleanup_errors: bool = False) -> tempfile.TemporaryDirectory[str]:
-        made = real(ignore_cleanup_errors=ignore_cleanup_errors)
-        ret.append(made.name)
-        return made
-
-    monkeypatch.setattr(tools_module.tempfile, 'TemporaryDirectory', directory)
-    return ret
-
-
-def test_submission_store_race(monkeypatch: pytest.MonkeyPatch, created: list[str]) -> None:
-    '''A file stored concurrently by another call MUST be used, and the duplicate removed.'''
-    store = _SubmissionStore()
-    with store.file(_b64(b'one'), 'a.bin') as first:
-        pass
-    monkeypatch.setattr(_SubmissionStore, '_SubmissionStore__lookup', lambda _self, _key: None)
-    with store.file(_b64(b'one'), 'a.bin') as again:
-        assert again == first
-    assert len(created) == 2
-    assert first.exists()
-    assert not os.path.exists(created[1])
-
-
-def test_submission_store_write_error(monkeypatch: pytest.MonkeyPatch, created: list[str]) -> None:
-    '''A failed write MUST remove the temporary directory and store nothing.'''
-    store = _SubmissionStore()
-    calls = 0
-
-    def chunks(_data: str) -> Iterator[bytes]:
-        nonlocal calls
-        calls += 1
-        yield b'x'
-        if calls == 1:
-            raise OSError('disk full')
-
-    monkeypatch.setattr(tools_module, '_decode_chunks', chunks)
-    with pytest.raises(OSError, match='disk full'), store.file('eA==', 'a.bin'):
-        pass
-    assert not os.path.exists(created[0])
-    with store.file('eA==', 'a.bin') as path:
-        assert path.read_bytes() == b'x'
-
-
-def test_safe_filename() -> None:
-    '''_safe_filename MUST extract basename and reject empty names.'''
-    assert _safe_filename('test.bin') == 'test.bin'
-    assert _safe_filename('/path/to/game.nes') == 'game.nes'
-    assert _safe_filename('../../secret.rom') == 'secret.rom'
-
-    with pytest.raises(ToolError, match='A valid, non-empty filename must be specified'):
-        _safe_filename('')
-
-    with pytest.raises(ToolError, match='A valid, non-empty filename must be specified'):
-        _safe_filename('   ')
 
 
 def test_sanitize_paths() -> None:
@@ -903,13 +763,39 @@ def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixtur
     ]
 
 
-def test_submission_cache_size_zero() -> None:
-    '''Tool calls MUST work when mcp.submission-cache-size is 0, cleaning up the submission only after use.'''
+def test_submission_cache_size_zero(cache_home: Path) -> None:
+    '''Tool calls MUST work when mcp.submission-cache.max-entries is 0, deleting the submission only after use.'''
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'submission-cache-size': 0}}))
+    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'max-entries': 0}}}))
 
     detected = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
     assert 'atari-lynx-lnx' in detected
 
     dumped = tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']
     assert dumped['format'] == 'Atari Lynx Cartridge Dump with LNX Header'
+    assert not [x for x in (cache_home / 'mcp-submission').iterdir() if x.is_dir()]
+
+
+def test_submission_cache_location(cache_home: Path, tmp_path: Path) -> None:
+    '''Submissions MUST be stored in the `mcp-submission` subdirectory of `cache.path`, or in `mcp.submission-cache.path`.'''
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+    create_tools(Config(version=0))['rom_format_detect'](data=rom_data, filename='game.lnx')
+    assert [x.name for x in (cache_home / 'mcp-submission').iterdir() if x.is_dir()] != []
+
+    custom = tmp_path / 'custom'
+    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'path': str(custom)}}}))
+    tools['rom_format_detect'](data=rom_data, filename='game.lnx')
+    assert [x / 'game.lnx' for x in custom.iterdir() if x.is_dir()][0].read_bytes() == _lynx_rom_bytes()
+
+
+def test_max_submission_size() -> None:
+    '''Files larger than mcp.max-submission-size MUST be rejected before they are decoded.'''
+    rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
+    limit = len(_lynx_rom_bytes()) - 1
+    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'max-submission-size': limit}}))
+
+    with pytest.raises(ToolError, match=f'more than the limit of {limit} bytes'):
+        tools['rom_format_detect'](data=rom_data, filename='game.lnx')
+
+    tools = create_tools(Config.model_validate({'version': 0, 'mcp': {'max-submission-size': limit + 1}}))
+    assert 'atari-lynx-lnx' in tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
