@@ -31,9 +31,78 @@ if TYPE_CHECKING:
     from .lru import LRUCache
 
 
-@dataclass(kw_only=True, frozen=True, slots=True)
-class _DatabaseIndex:
+class _MatchIndex(ABC):
     '''Lookup tables for matching ROMs against the entries of a ROM database.
+
+       Entries are found by the names and values of the hashes and
+       identifiers of their files, as pairs of the indexes of the entries
+       and of the files, and by their casefolded serial numbers and names,
+       and the names of their files, without extensions. Each lookup
+       returns the indexes in ascending order.'''
+    __slots__ = ()
+
+    @property
+    @abstractmethod
+    def hash_names(self: Self) -> frozenset[str]:
+        '''The names of the hashes and identifiers recorded for any file.'''
+
+    @property
+    @abstractmethod
+    def unsized(self: Self) -> bool:
+        '''True if any file is recorded without a size.'''
+
+    @abstractmethod
+    def has_size(self: Self, size: int, /) -> bool:
+        '''Return True if any file is recorded with the given size.'''
+
+    @abstractmethod
+    def locations(self: Self, name: str, value: str, /) -> Sequence[tuple[int, int]]:
+        '''Return the indexes of the entries and files recorded with the given hash or identifier value.'''
+
+    @abstractmethod
+    def serial_entries(self: Self, serial: str, /) -> Sequence[int]:
+        '''Return the indexes of the entries recorded with the given casefolded serial number, for them or their files.'''
+
+    @abstractmethod
+    def name_entries(self: Self, name: str, /) -> Sequence[int]:
+        '''Return the indexes of the entries with the given casefolded name, or files with it, without extensions.'''
+
+    def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
+        '''Return the indexes of the entries that ROMDatabase.match_subject() may match `subject` against.
+
+           These are the entries that one of the lookups done when matching
+           finds, so matching only needs to read these entries.'''
+        ret: set[int] = set()
+
+        for view in subject.views:
+            if not self.unsized and not self.has_size(view.size):
+                continue
+
+            for name in FILE_HASHES:
+                if name in self.hash_names:
+                    ret.update(e for e, _ in self.locations(name, view.hashes[name]))
+
+        for name in IDENTIFIERS:
+            if name not in self.hash_names:
+                continue
+
+            value = subject.identifier(name)
+
+            if value is not None:
+                ret.update(e for e, _ in self.locations(name, value.lower()))
+
+        if subject.serial is not None:
+            ret.update(self.serial_entries(subject.serial.casefold()))
+
+        if minimum <= MatchKind.NAME:
+            ret.update(self.name_entries(subject.rom.path.stem.casefold()))
+
+        return frozenset(ret)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _DatabaseIndex(_MatchIndex):
+    '''Lookup tables for matching ROMs against the entries of a ROM database, held in memory.
 
        `hashes` maps pairs of hash or identifier names and values to the
        indexes of the entries and files they are recorded for, and
@@ -91,37 +160,17 @@ class _DatabaseIndex:
             names=dict(names),
         )
 
-    def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
-        '''Return the indexes of the entries that ROMDatabase.match_subject() may match `subject` against.
+    def has_size(self: Self, size: int, /) -> bool:
+        return size in self.sizes
 
-           These are the entries that one of the lookups done when matching
-           finds, so matching only needs to read these entries.'''
-        ret: set[int] = set()
+    def locations(self: Self, name: str, value: str, /) -> Sequence[tuple[int, int]]:
+        return self.hashes.get((name, value), ())
 
-        for view in subject.views:
-            if not self.unsized and view.size not in self.sizes:
-                continue
+    def serial_entries(self: Self, serial: str, /) -> Sequence[int]:
+        return self.serials.get(serial, ())
 
-            for name in FILE_HASHES:
-                if name in self.hash_names:
-                    ret.update(e for e, _ in self.hashes.get((name, view.hashes[name]), ()))
-
-        for name in IDENTIFIERS:
-            if name not in self.hash_names:
-                continue
-
-            value = subject.identifier(name)
-
-            if value is not None:
-                ret.update(e for e, _ in self.hashes.get((name, value.lower()), ()))
-
-        if subject.serial is not None:
-            ret.update(self.serials.get(subject.serial.casefold(), ()))
-
-        if minimum <= MatchKind.NAME:
-            ret.update(self.names.get(subject.rom.path.stem.casefold(), ()))
-
-        return frozenset(ret)
+    def name_entries(self: Self, name: str, /) -> Sequence[int]:
+        return self.names.get(name, ())
 
 
 class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
@@ -209,7 +258,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         self: Self,
         subject: MatchSubject,
         minimum: MatchKind,
-        index: _DatabaseIndex,
+        index: _MatchIndex,
         entry_at: Callable[[int], DatabaseEntry],
         /,
     ) -> tuple[DatabaseMatch, ...]:
@@ -218,7 +267,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         identified: defaultdict[int, set[str]] = defaultdict(set)
 
         for view in subject.views:
-            if not index.unsized and view.size not in index.sizes:
+            if not index.unsized and not index.has_size(view.size):
                 continue
 
             checked = set()
@@ -227,7 +276,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 if name not in index.hash_names:
                     continue
 
-                for e, i in index.hashes.get((name, view.hashes[name]), ()):
+                for e, i in index.locations(name, view.hashes[name]):
                     if (e, i) in checked:
                         continue
 
@@ -247,15 +296,15 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
             if value is None:
                 continue
 
-            for e, i in index.hashes.get((name, value.lower()), ()):
+            for e, i in index.locations(name, value.lower()):
                 by_data[e].append(ItemMatch(item=entry_at(e).items[i], view=None, matched=frozenset({name})))
                 identified[e].add(name)
 
         if subject.serial is not None:
-            for e in index.serials.get(subject.serial.casefold(), ()):
+            for e in index.serial_entries(subject.serial.casefold()):
                 identified[e].add('serial')
 
-        named = set(index.names.get(subject.rom.path.stem.casefold(), ())) if minimum <= MatchKind.NAME else set()
+        named = set(index.name_entries(subject.rom.path.stem.casefold())) if minimum <= MatchKind.NAME else set()
         ret = []
 
         for e in sorted(by_data.keys() | identified.keys() | named):

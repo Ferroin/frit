@@ -113,6 +113,21 @@ def test_outdated_entry(test_format: type[FileDatabase], tmp_path: Path) -> None
     assert len(_index(tmp_path / 'cache')) == 1
 
 
+@pytest.mark.parametrize('missing', ('header.json', 'index.sqlite'))
+def test_entry_without_header_or_index(test_format: type[FileDatabase], tmp_path: Path, missing: str) -> None:
+    '''An entry whose cache has no header or match index, such as one written in an older layout, MUST be removed and treated as a miss.'''
+    assert missing in (HEADER, INDEX)
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    header = cache.store(test_format(dat))
+    (header.parent / missing).unlink()
+
+    assert cache.lookup(dat, 'frit-test-db') is None
+    assert _index(tmp_path / 'cache') == []
+    assert not header.parent.exists()
+    assert [entry.name for entry in cache.load(dat, test_format)] == ['Game']
+
+
 @pytest.mark.parametrize('seconds', (60, -60, -1e-6))
 def test_outdated_by_any_mtime_change(test_format: type[FileDatabase], tmp_path: Path, seconds: float) -> None:
     '''Any change to the reported modification time MUST outdate an entry, including times earlier than it was written.

@@ -427,8 +427,8 @@ class DiskCache:
         '''Return the header of the cache of the database loaded from `path` as the format with ID `fmt`, or None if there is none.
 
            An entry for a database whose file no longer has the modification
-           time recorded when the entry was written is removed, and None is
-           returned. The time of use of
+           time recorded when the entry was written, or whose cache has no
+           header or match index, is removed, and None is returned. The time of use of
            an entry that is returned is recorded by the next flush().
 
            Unlike the caches load() opens, the cache returned can be deleted
@@ -469,7 +469,10 @@ class DiskCache:
                     positions, source = found
                     directory = self.__directory / entry['dir']
 
-                    if source.stat().st_mtime_ns != entry.get('source_mtime') or not (directory / HEADER).is_file():
+                    # Caches without an index file were written in an older layout, or damaged, and cannot be matched against.
+                    complete = (directory / HEADER).is_file() and (directory / INDEX).is_file()
+
+                    if source.stat().st_mtime_ns != entry.get('source_mtime') or not complete:
                         _LOGGER.info(f'Discarding outdated DAT cache entry for {entry["path"]}')
                         outdated.append(n)
                         continue

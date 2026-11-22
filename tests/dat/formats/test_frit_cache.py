@@ -26,6 +26,7 @@ lazy from frit.dat.formats.frit_cache import (
     FORMAT,
     HEADER,
     INDEX,
+    INDEX_APPLICATION_ID,
     DATCache,
     chunk_name,
     decode_entry,
@@ -189,20 +190,91 @@ def test_invalid_files(test_format: type[FileDatabase], get_test_data: Callable[
     (directory / chunk_name(0)).write_bytes(b'garbage')
     (directory / chunk_name(1)).write_bytes(zstd.compress(b'[{"name":"only one"}]'))
     (directory / chunk_name(2)).write_bytes(zstd.compress(b'[{"nope":1},{"nope":2}]'))
-    (directory / INDEX).write_bytes(zstd.compress(b'[]'))
     cache = DATCache(header)
 
     for index in (0, 2, 4):
         with pytest.raises(InvalidFormat):
             cache[index]
 
-    with pytest.raises(InvalidFormat):
-        cache._index
 
-    (directory / INDEX).write_bytes(zstd.compress(b'{"hashes":{}}'))
+@pytest.mark.parametrize('damage', (
+    'missing', 'garbage', 'application_id', 'format', 'unsized', 'no meta', 'no hashes',
+))
+def test_invalid_index(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, damage: str) -> None:
+    '''Match indexes that are missing, corrupt, or not identified as indexes of this format MUST be rejected when used.'''
+    import sqlite3
 
-    with pytest.raises(InvalidFormat):
-        DATCache(header)._index
+    from contextlib import closing
+
+    rom, data = _rom(get_test_data, tmp_path)
+    header = write_cache(_database(test_format, tmp_path, data), tmp_path / 'cache')
+    index = header.parent / INDEX
+    statements = {
+        'application_id': 'PRAGMA application_id = 1',
+        'format': "UPDATE meta SET value = 'frit-dat-cache-v1' WHERE key = 'format'",
+        'unsized': "UPDATE meta SET value = 2 WHERE key = 'unsized'",
+        'no meta': 'DROP TABLE meta',
+        'no hashes': 'DROP TABLE hashes',
+    }
+
+    if damage == 'missing':
+        index.unlink()
+    elif damage == 'garbage':
+        index.write_bytes(b'garbage' * 100)
+    else:
+        with closing(sqlite3.connect(index, isolation_level=None)) as db:
+            db.execute(statements[damage])
+
+    with pytest.raises(InvalidFormat, match='match index'):
+        DATCache(header).match(rom)
+
+
+def test_index_contents(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''The match index MUST be an SQLite database identifying itself, holding every lookup table, with hexadecimal values as bytes.'''
+    import sqlite3
+
+    from contextlib import closing
+
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'name=Index',
+        'entry|Game A|||',
+        'item|Game A.bin|4|crc32=0a0b0c0d;libretro_crc=0a0b0c0d#crc;retroachievements_hash=ABC||SERIAL-1|',
+        'entry|Game B|||',
+        'item|b.bin||crc32=0a0b0c0d|||',
+    ))
+    header = write_cache(database, tmp_path / 'cache')
+
+    with closing(sqlite3.connect(header.parent / INDEX)) as db:
+        assert db.execute('PRAGMA application_id').fetchone() == (INDEX_APPLICATION_ID,)
+        assert dict(db.execute('SELECT key, value FROM meta')) == {'format': FORMAT, 'unsized': 1}
+        names = dict(db.execute('SELECT id, name FROM hash_names'))
+        assert sorted(names.values()) == ['crc32', 'libretro_crc', 'retroachievements_hash']
+        assert [(names[n], v, e, i) for n, v, e, i in db.execute('SELECT * FROM hashes ORDER BY name, entry')] == [
+            ('crc32', bytes.fromhex('0a0b0c0d'), 0, 0),
+            ('crc32', bytes.fromhex('0a0b0c0d'), 1, 0),
+            ('libretro_crc', '0a0b0c0d#crc', 0, 0),
+            ('retroachievements_hash', 'abc', 0, 0),
+        ]
+        assert list(db.execute('SELECT size FROM sizes')) == [(4,)]
+        assert list(db.execute('SELECT * FROM serials')) == [('serial-1', 0)]
+        assert list(db.execute('SELECT * FROM names')) == [('b', 1), ('game a', 0), ('game b', 1)]
+
+    with DATCache(header)._open_index() as index:
+        assert index.hash_names == frozenset({'crc32', 'libretro_crc', 'retroachievements_hash'})
+        assert index.unsized
+        assert index.has_size(4) and not index.has_size(5)
+        assert index.locations('crc32', '0a0b0c0d') == ((0, 0), (1, 0))
+        assert index.locations('crc32', '0A0B0C0D') == ()
+        assert index.locations('libretro_crc', '0a0b0c0d#crc') == ((0, 0),)
+        assert index.locations('retroachievements_hash', 'abc') == ((0, 0),)
+        assert index.locations('sha1', '0a0b0c0d') == ()
+        assert index.serial_entries('serial-1') == (0,)
+        assert index.serial_entries('serial-1') == (0,)
+        assert index.serial_entries('missing') == ()
+        assert index.name_entries('game b') == (1,)
+        assert index.name_entries('b') == (1,)
+        assert index.name_entries('missing') == ()
 
 
 def test_chunks_loaded_lazily(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
