@@ -483,6 +483,7 @@ providing it.
 | [GZip](./container/gzip.md#gzip) | ✔ | ✔ | ✔ |
 | [LHA / LZH](./container/lha.md#lha--lzh) | ✔ | ✔ | ❌ |
 | [RAR](./container/rar.md#rar) | ✔ | ✔ | ❌ |
+| [TAR](./container/tar.md#tar) | ✔ | ✔ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✔ | ✔ | ✔ |
 | [ZIP / ZIP64](./container/zip.md#zip--zip64) | ✔ | ✔ | ✔ |
 | [Zstd](./container/zstd.md#zstd) | ✔ | ✔ | ✔ |

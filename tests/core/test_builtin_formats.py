@@ -120,7 +120,7 @@ def test_plugin_format_order(modname: str) -> None:
 
 #: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
 _BUILTIN_PLUGINS: Final = {
-    'frit.core.file.container': ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
+    'frit.core.file.container': ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'tar', 'xz', 'zip', 'zstd'),
     'frit.core.file.patch': ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
     'frit.core.formats': (
         'amstrad_cpc',

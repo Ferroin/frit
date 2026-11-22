@@ -50,6 +50,7 @@
   "detection_order": [
    "rar",
    "7z-libarchive",
+   "tar",
    "bzip2",
    "gzip",
    "lha-libarchive",
@@ -83,6 +84,45 @@
     "rar",
     "rar-libarchive"
    ],
+   ".tar": [
+    "tar"
+   ],
+   ".tar.bz2": [
+    "tar"
+   ],
+   ".tar.gz": [
+    "tar"
+   ],
+   ".tar.lzma": [
+    "tar"
+   ],
+   ".tar.xz": [
+    "tar"
+   ],
+   ".tar.zst": [
+    "tar"
+   ],
+   ".tar.zstd": [
+    "tar"
+   ],
+   ".tb2": [
+    "tar"
+   ],
+   ".tbz": [
+    "tar"
+   ],
+   ".tbz2": [
+    "tar"
+   ],
+   ".tgz": [
+    "tar"
+   ],
+   ".txz": [
+    "tar"
+   ],
+   ".tzst": [
+    "tar"
+   ],
    ".xz": [
     "xz"
    ],
@@ -104,6 +144,7 @@
    "rar-libarchive",
    "7z-libarchive",
    "7z-py7zr",
+   "tar",
    "xz",
    "zip",
    "zstd"

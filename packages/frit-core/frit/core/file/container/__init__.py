@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
-lazy from . import bzip2, gzip, lha, rar, seven_zip, xz, zip, zstd
+lazy from . import bzip2, gzip, lha, rar, seven_zip, tar, xz, zip, zstd
 lazy from ...registry import CONTAINER_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final
 
 #: The container format modules, in the order their plugins are loaded.
-_MODULES: Final = ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'xz', 'zip', 'zstd')
+_MODULES: Final = ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'tar', 'xz', 'zip', 'zstd')
 
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in container formats'
@@ -47,6 +47,7 @@ __all__: Final = (
     'lha',
     'rar',
     'seven_zip',
+    'tar',
     'xz',
     'zip',
     'zstd',
