@@ -21,11 +21,15 @@ lazy from click.testing import CliRunner
 
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 from frit.frontend.cli.util import (
+    CONFIG_KEY,
+    EXECUTOR_KEY,
     OUTPUT_FORMAT_KEY,
     OutputFormat,
+    _initialize_worker,
     autopatch_option,
     emit_output,
     exclude_formats_option,
+    get_executor,
     get_output_format,
     log_message,
     new_output,
@@ -35,7 +39,8 @@ lazy import frit.frontend.cli.util
 lazy from frit.config import Config
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from multiprocessing.queues import Queue
+    from typing import Any, Final, Self
 
     from frit.core.file import FileObjectInfo
 
@@ -348,3 +353,113 @@ def test_autopatch_option(
     result = CliRunner().invoke(_autopatch_command, arguments)
     assert result.exit_code == 0, result.output
     assert result.output == f'{expected!r}\n'
+
+
+def _context(workers: int) -> click.Context:
+    '''Return a context for an invocation with `concurrency.workers` set to `workers`.'''
+    ctx = click.Context(click.Command('test'))
+    ctx.meta[CONFIG_KEY] = Config.model_validate({'version': 0, 'concurrency': {'workers': workers}})
+    return ctx
+
+
+def test_get_executor_none() -> None:
+    '''No pool MUST be used outside of an invocation, or when `concurrency.workers` is 0.'''
+    assert get_executor() is None
+
+    with _context(0):
+        assert get_executor() is None
+
+
+def test_get_executor(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The pool MUST have `concurrency.workers` processes, be shared by the invocation, and be shut down when it ends.'''
+    from concurrent.futures import ProcessPoolExecutor
+
+    created: list[dict[str, object]] = []
+    shutdowns: list[tuple[bool, bool]] = []
+
+    class _Pool(ProcessPoolExecutor):
+        def __init__(self: Self, **kwargs: Any) -> None:
+            created.append(kwargs)
+            super().__init__(**kwargs)
+
+        def shutdown(self: Self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+            shutdowns.append((wait, cancel_futures))
+            super().shutdown(wait=wait, cancel_futures=cancel_futures)
+
+    monkeypatch.setattr(frit.frontend.cli.util, 'ProcessPoolExecutor', _Pool)
+
+    with _context(3) as ctx:
+        with click.Context(click.Command('child'), parent=ctx):
+            pool = get_executor()
+
+        assert pool is not None
+        assert get_executor() is pool
+        assert ctx.meta[EXECUTOR_KEY] is pool
+        assert shutdowns == []
+
+    assert [x['max_workers'] for x in created] == [3]
+    assert created[0]['initializer'] is _initialize_worker
+    assert shutdowns == [(True, True)]
+
+
+def test_get_executor_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A pool that cannot be started MUST NOT leave the forwarding of log records running.'''
+    from logging.handlers import QueueListener
+
+    stopped: list[bool] = []
+    real_stop = QueueListener.stop
+
+    def stop(self: QueueListener) -> None:
+        stopped.append(True)
+        real_stop(self)
+
+    def fail(**_kwargs: object) -> None:
+        raise OSError('too many processes')
+
+    monkeypatch.setattr(QueueListener, 'stop', stop)
+    monkeypatch.setattr(frit.frontend.cli.util, 'ProcessPoolExecutor', fail)
+
+    with _context(1) as ctx, pytest.raises(OSError, match='too many processes'):
+        get_executor()
+
+    assert stopped == [True]
+    assert EXECUTOR_KEY not in ctx.meta
+
+
+def test_initialize_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Worker processes MUST forward log records, load the configured plugins, and apply `concurrency.readers`.'''
+    import multiprocessing
+
+    from logging.handlers import QueueHandler
+
+    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}})
+    loaded: list[Config] = []
+    threads: list[int | None] = []
+    monkeypatch.setattr(frit.frontend.cli.util, 'load_plugin_modules', loaded.append)
+    monkeypatch.setattr(frit.frontend.cli.util, 'set_max_threads', threads.append)
+    root = logging.getLogger()
+    handlers = tuple(root.handlers)
+    level = root.level
+    queue: Queue[logging.LogRecord] = multiprocessing.get_context().Queue()
+
+    try:
+        root.addHandler(logging.NullHandler())
+        _initialize_worker(config, queue, logging.WARNING)
+        assert [type(x) for x in root.handlers] == [QueueHandler]
+        assert root.level == logging.WARNING
+        logging.getLogger('frit.test').info('dropped')
+        logging.getLogger('frit.test').warning('forwarded')
+        assert queue.get(timeout=5).getMessage() == 'forwarded'
+    finally:
+        for handler in tuple(root.handlers):
+            root.removeHandler(handler)
+
+        for handler in handlers:
+            root.addHandler(handler)
+
+        root.setLevel(level)
+        queue.close()
+        queue.join_thread()
+
+    assert loaded == [config]
+    assert threads == [3]

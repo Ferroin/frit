@@ -152,6 +152,10 @@ that are missing any of their files, and then the least recently used entries, u
 new entry. The files of an entry that is removed while another command or the MCP server is still reading it are kept
 until it has finished, and are deleted the next time the cache is used.
 
+When `dat match` or `dat cache` is given a directory, its DAT files are checked, parsed, and cached in parallel by
+[`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and `dat match` then loads them from the cache. A
+single DAT file is always handled by the command itself.
+
 [`cache.dat.mem-entries`](../CONFIG.md#cache) limits how many chunks of entries are kept in memory while matching.
 Matching against a cached DAT only reads the chunks that can hold a match, checking chunks already in memory first.
 

@@ -15,7 +15,7 @@ lazy from frit.dat.collection import populate_cache
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message
+from ..util import ExitStatus, dump_yaml, emit_output, get_config, get_executor, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,6 +88,7 @@ def cache(
             strict=strict,
             force=force,
             mem_entries=config.cache.dat.mem_entries,
+            executor=get_executor() if target.is_dir() else None,
         )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')

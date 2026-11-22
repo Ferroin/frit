@@ -88,7 +88,8 @@ def test_cache_directory_and_recursive(dat_file: Path, tmp_path: Path, cache_hom
 
 def test_cache_eviction_broken_missing(dat_file: Path, tmp_path: Path, cache_home: Path, config_home: Path) -> None:
     '''`dat cache` MUST report evicted, broken, and missing entries separately.'''
-    (config_home / 'config.yaml').write_text('version: 0\ncache:\n  dat:\n    disk-entries: 2\n', encoding='utf-8')
+    # Which DAT is evicted depends on the order they are stored in, which is only fixed without worker processes.
+    (config_home / 'config.yaml').write_text('version: 0\nconcurrency:\n  workers: 0\ncache:\n  dat:\n    disk-entries: 2\n', encoding='utf-8')
     dat_dir = tmp_path / 'dats'
     dat_dir.mkdir()
     content = dat_file.read_text(encoding='utf-8')
@@ -166,3 +167,23 @@ def test_cache_errors_and_strict(tmp_path: Path, cache_home: Path, config_home: 
     (config_home / 'config.yaml').write_text('version: 0\ncache:\n  dat:\n    disk-entries: 0\n', encoding='utf-8')
     zero = CliRunner().invoke(CLI, ('dat', 'cache', str(tmp_path)))
     assert zero.exit_code == ExitStatus.BAD_DAT
+
+
+@pytest.mark.parametrize('workers', (0, 2))
+def test_cache_worker_pool(workers: int, dat_file: Path, tmp_path: Path, cache_home: Path, config_home: Path) -> None:
+    '''Directories of DATs MUST be cached with `concurrency.workers` worker processes, with the same result.'''
+    dat_dir = tmp_path / 'dats'
+    dat_dir.mkdir()
+    content = dat_file.read_text(encoding='utf-8')
+
+    for name in ('a', 'b', 'c'):
+        (dat_dir / f'{name}.dat').write_text(content.replace('Test System', f'System {name}'), encoding='utf-8')
+
+    (dat_dir / 'broken.dat').write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {workers}\n')
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', str(dat_dir)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    output = json.loads(result.stdout)
+    assert (output['added'], output['updated']) == (3, 0)
+    assert [os.path.basename(error['path']) for error in output['errors']] == ['broken.dat']
+    assert DiskCache(cache_home / 'dats').stat().entries == 3

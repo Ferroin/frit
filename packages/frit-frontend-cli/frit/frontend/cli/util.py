@@ -3,24 +3,32 @@
 
 '''Utilities for frit CLI commands.'''
 
+import logging
+
 from contextlib import contextmanager
 from enum import Enum, IntEnum, unique
+from threading import Lock
 from typing import TYPE_CHECKING, cast
+lazy import functools
 lazy import json
-lazy import logging
+lazy import multiprocessing
 lazy import os
 
+lazy from concurrent.futures import ProcessPoolExecutor
+lazy from logging.handlers import QueueHandler, QueueListener
 lazy from tempfile import NamedTemporaryFile
 
 lazy import click
 lazy import yaml
 
-lazy from frit.config import Config
+lazy from frit.config import Config, load_plugin_modules
+lazy from frit.core.threads import set_max_threads
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+    from multiprocessing.queues import Queue
     from pathlib import Path
-    from typing import IO, Any, Final, TypeVar
+    from typing import IO, Any, Final, Self, TypeVar
 
     from .format_id import FormatRegistry
 
@@ -120,6 +128,11 @@ NO_FORMATS: Final = 'none'
 #: Key in `click.Context.meta` holding the effective `frit.config.Config` for the current invocation.
 CONFIG_KEY: Final = 'frit.frontend.cli.config'
 
+#: Key in the `meta` of the root `click.Context` holding the pool of worker processes returned by get_executor().
+EXECUTOR_KEY: Final = 'frit.frontend.cli.executor'
+
+_EXECUTOR_LOCK: Final = Lock()
+
 
 def get_output_format() -> OutputFormat:
     '''Return the output format selected for the current invocation.
@@ -138,6 +151,89 @@ def get_config() -> Config:
     ctx = click.get_current_context(silent=True)
     config = None if ctx is None else ctx.meta.get(CONFIG_KEY)
     return Config(version=0) if config is None else cast(Config, config)
+
+
+class _ForwardHandler(logging.Handler):
+    '''Handles log records received from worker processes with the logger of the same name in this process.'''
+    __slots__ = ()
+
+    def emit(self: Self, record: logging.LogRecord) -> None:
+        logging.getLogger(record.name).handle(record)
+
+
+def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_level: int) -> None:
+    '''Prepare a worker process of the pool returned by get_executor().
+
+       Log records of at least `log_level` are sent to `log_queue`, so that
+       the CLI process can handle them, the plugin modules selected by the
+       configuration are loaded, and `concurrency.readers` is applied.'''
+    root = logging.getLogger()
+
+    for handler in tuple(root.handlers):
+        root.removeHandler(handler)
+
+    root.addHandler(QueueHandler(log_queue))
+    root.setLevel(log_level)
+    load_plugin_modules(config)
+    set_max_threads(config.concurrency.reader_threads)
+
+
+def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:
+    '''Stop a pool created by get_executor() and the forwarding of the log records of its worker processes.'''
+    pool.shutdown(wait=True, cancel_futures=True)
+    listener.stop()
+    log_queue.close()
+    log_queue.join_thread()
+
+
+def get_executor() -> ProcessPoolExecutor | None:
+    '''Return the pool of worker processes used to process several files in parallel during the current invocation.
+
+       The pool has `concurrency.workers` worker processes, which load the
+       plugin modules selected by the effective configuration, apply
+       `concurrency.readers`, and send their log records to this process.
+       It is started the first time this is called during an invocation,
+       and shut down when the invocation ends. None is returned when
+       `concurrency.workers` is 0, so that the files are processed in this
+       process, and outside of an invocation.'''
+    ctx = click.get_current_context(silent=True)
+
+    if ctx is None:
+        return None
+
+    config = get_config()
+    workers = config.concurrency.worker_processes
+
+    if workers == 0:
+        return None
+
+    root = ctx.find_root()
+
+    with _EXECUTOR_LOCK:
+        pool = cast('ProcessPoolExecutor | None', root.meta.get(EXECUTOR_KEY))
+
+        if pool is None:
+            context = multiprocessing.get_context()
+            log_queue: Queue[logging.LogRecord] = context.Queue()
+            listener = QueueListener(log_queue, _ForwardHandler())
+            listener.start()
+
+            try:
+                pool = ProcessPoolExecutor(
+                    max_workers=workers,
+                    mp_context=context,
+                    initializer=_initialize_worker,
+                    initargs=(config, log_queue, logging.getLogger().getEffectiveLevel()),
+                )
+            except BaseException:
+                listener.stop()
+                log_queue.close()
+                raise
+
+            root.meta[EXECUTOR_KEY] = pool
+            root.call_on_close(functools.partial(_shutdown, pool, listener, log_queue))
+
+        return pool
 
 
 def emit_output(data: Any, human: str | Callable[[], str] | None) -> None:

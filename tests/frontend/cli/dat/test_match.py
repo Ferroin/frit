@@ -7,12 +7,17 @@ import json
 
 from typing import TYPE_CHECKING
 lazy import os
+lazy import shutil
 lazy import zipfile
+
+lazy from pathlib import Path
 
 import pytest
 import yaml
 
 lazy from click.testing import CliRunner
+
+lazy import frit.frontend.cli.dat.match as match_module
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.dat.diskcache import DiskCache
@@ -22,7 +27,6 @@ lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 
 def test_match_file(dat_file: Path, sample_rom: Path) -> None:
@@ -216,3 +220,36 @@ def test_match_uses_disk_cache(dat_file: Path, sample_rom: Path, cache_home: Pat
     assert json.loads(first.stdout) == json.loads(second.stdout)
     assert json.loads(second.stdout)['matched'] is True
     assert DiskCache(cache_home / 'dats').stat().entries == 1
+
+
+@pytest.mark.parametrize('workers', (0, 2))
+def test_match_worker_pool(workers: int, dat_file: Path, sample_rom: Path, tmp_path: Path, config_home: Path) -> None:
+    '''Directories of DATs MUST be loaded with `concurrency.workers` worker processes, with the same result, and files without.'''
+    dats = tmp_path / 'dats'
+    (dats / 'sub').mkdir(parents=True)
+    shutil.copy(dat_file, dats / 'a.dat')
+    shutil.copy(dat_file, dats / 'sub' / 'b.dat')
+    (dats / 'bad.dat').write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {workers}\n')
+    pools: list[object] = []
+    real = match_module.get_executor
+
+    def get_executor() -> object:
+        pool = real()
+        pools.append(pool)
+        return pool
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(match_module, 'get_executor', get_executor)
+        result = CliRunner().invoke(CLI, ('-l', 'debug', '--output-format', 'json', 'dat', 'match', '--format', 'a2600', str(dats), str(sample_rom)))
+        assert result.exit_code == 0, result.output
+        assert (pools[0] is not None) == bool(workers)
+        single = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+        assert single.exit_code == 0, single.output
+        assert len(pools) == 1
+
+    output = json.loads(result.stdout)
+    assert [match['database'] for match in output['matches']] == ['Test System', 'Test System']
+    assert [Path(error['path']).name for error in output['errors']] == ['bad.dat']
+    # The DATs are checked in the worker processes when there are any, so these messages come from them.
+    assert f'Checking {dats / "a.dat"} against format' in result.stderr
