@@ -185,23 +185,25 @@ def test_eviction_by_count(tmp_path: Path) -> None:
 
 
 def test_eviction_order(tmp_path: Path) -> None:
-    '''Files MUST be evicted least recently used first, counting reuse as use.'''
+    '''Files MUST be evicted least recently used first, counting reuse as use.
+
+       Uses are a second apart, so that coarse or lagging modification times set by the operating system cannot reorder them.'''
     store = _store(tmp_path, max_entries=2)
 
     with store.file(_b64(b'one'), 'a.bin') as one:
         pass
 
-    time.sleep(0.01)
+    time.sleep(1)
 
     with store.file(_b64(b'two'), 'a.bin') as two:
         pass
 
-    time.sleep(0.01)
+    time.sleep(1)
 
     with store.file(_b64(b'one'), 'a.bin'):
         pass
 
-    time.sleep(0.01)
+    time.sleep(1)
 
     with store.file(_b64(b'three'), 'a.bin') as three:
         pass

@@ -201,6 +201,14 @@ class SubmissionStore:
        their total size in bytes, and `max_size` limits the size of each
        submitted file in bytes, or is None for no limit.
 
+       Files are evicted least recently used first, judged by the
+       modification times of their subdirectories, which are set by the
+       operating system. These times can be coarser than the real time of
+       use, and can lag it, by up to a few clock ticks of the kernel, such as
+       when Linux records the time of the last tick instead of the current
+       time. Files used within a few tens of milliseconds of each other may
+       therefore be evicted in either order.
+
        All methods are safe for concurrent use from multiple threads and
        processes.'''
     __slots__ = ('__directory', '__max_disk_usage', '__max_entries', '__max_size')
