@@ -115,6 +115,25 @@ def test_failed_lock_closes_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert len(files) == 1 and files[0].closed
 
 
+@pytest.mark.parametrize('windows_first', (False, True))
+def test_release_as_acquired(fake_windows: FakeMsvcrt, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, windows_first: bool) -> None:
+    '''A lock MUST be released the way it was taken, even if a lock taken afterwards would be taken differently.
+
+       Locks may be released by finalizers that run during unrelated code, such as tests emulating the other platform.'''
+    monkeypatch.setattr(export_module, '_windows', lambda: windows_first)
+    lock = FileLock(tmp_path / 'file.lock')
+    assert lock.acquire(blocking=False)
+    monkeypatch.setattr(export_module, '_windows', lambda: not windows_first)
+    lock.release()
+    assert not _held(lock)
+    assert all(not ranges for ranges in fake_windows.ranges.values())
+    # Locks taken either way MUST still be available afterwards.
+    for windows in (False, True):
+        monkeypatch.setattr(export_module, '_windows', lambda windows=windows: windows)
+        with FileLock(tmp_path / 'file.lock') as other:
+            assert other.locked
+
+
 def test_windows_shared_collisions(fake_windows: FakeMsvcrt, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''On Windows, a shared lock MUST try other bytes when one is held by another shared lock.'''
     offsets = iter((5, 5, 7))

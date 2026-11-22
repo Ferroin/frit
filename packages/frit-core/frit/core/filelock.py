@@ -57,13 +57,15 @@ class FileLock:
        Locks are exclusive unless `shared` is set, in which case they only
        exclude exclusive locks. Using the lock as a context manager waits
        to acquire it, and releases it at the end of the `with` block.'''
-    __slots__ = ('__file', '__offset', '__path', '__shared')
+    __slots__ = ('__file', '__offset', '__path', '__shared', '__windows')
 
     def __init__(self: Self, path: Path, /, *, shared: bool = False) -> None:
         self.__path = path
         self.__shared = shared
         self.__file: BinaryIO | None = None
         self.__offset = 0
+        # Whether the held lock was taken with msvcrt, so that it is released the same way.
+        self.__windows = False
 
     @property
     def path(self: Self) -> Path:
@@ -82,15 +84,17 @@ class FileLock:
             raise RuntimeError(f'The lock on {self.__path} is already held')
 
         file = open(self.__path, 'a+b')
+        windows = _windows()
 
         try:
-            acquired = self.__lock_windows(file, blocking) if _windows() else self.__lock_posix(file, blocking)
+            acquired = self.__lock_windows(file, blocking) if windows else self.__lock_posix(file, blocking)
         except BaseException:
             file.close()
             raise
 
         if acquired:
             self.__file = file
+            self.__windows = windows
         else:
             file.close()
 
@@ -140,7 +144,7 @@ class FileLock:
         self.__file = None
 
         try:
-            if _windows():
+            if self.__windows:
                 self.__unlock_windows(file)
             else:
                 self.__unlock_posix(file)
