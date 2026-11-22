@@ -512,6 +512,7 @@ version = "0.0.1"
 source = { editable = "packages/frit-core" }
 dependencies = [
     { name = "cryptography" },
+    { name = "lz4" },
     { name = "py7zr" },
     { name = "pycountry" },
     { name = "pyyaml" },
@@ -547,6 +548,7 @@ requires-dist = [
     { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
+    { name = "lz4", specifier = "~=4.4.5" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
@@ -829,6 +831,12 @@ sdist = { url = "https://files.pythonhosted.org/packages/40/71/d89bb0e71b1415453
 wheels = [
     { url = "https://files.pythonhosted.org/packages/af/40/791891d4c0c4dab4c5e187c17261cedc26285fd41541577f900470a45a4d/license_expression-30.4.4-py3-none-any.whl", hash = "sha256:421788fdcadb41f049d2dc934ce666626265aeccefddd25e162a26f23bcbf8a4", size = 120615, upload-time = "2025-07-22T11:13:31.217Z" },
 ]
+
+[[package]]
+name = "lz4"
+version = "4.4.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/51/f1b86d93029f418033dddf9b9f79c8d2641e7454080478ee2aab5123173e/lz4-4.4.5.tar.gz", hash = "sha256:5f0b9e53c1e82e88c10d7c180069363980136b9d7a8306c4dca4f760d60c39f0", size = 172886, upload-time = "2025-11-03T13:02:36.061Z" }
 
 [[package]]
 name = "markdown-it-py"

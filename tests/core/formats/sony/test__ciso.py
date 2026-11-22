@@ -12,11 +12,13 @@ lazy import struct
 
 import pytest
 
+lazy from lz4.block import compress as lz4_compress
+
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony._ciso import load_ciso
 lazy from frit.core.rom.optical.cue import CUETrackType
 
-from .ciso_builder import ciso, lz4_block
+from .ciso_builder import ciso
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -166,7 +168,7 @@ def test_invalid_block(tmp_path: Path, lz4: bool, block: bytes, stored: bool) ->
 def test_lz4_padding(tmp_path: Path) -> None:
     '''LZ4 blocks MUST be read without the alignment padding that follows them, however large it is.'''
     data = ciso(DATA, lz4=True, shift=0, stored=lambda index: False)
-    block = lz4_block(DATA[4096:8192]) + bytes(0x10_0000)
+    block = lz4_compress(DATA[4096:8192], store_size=False) + bytes(0x10_0000)
     path = tmp_path / 'padded.bin'
     path.write_bytes(_replace_block(data, 1, block))
     assert _read(path, lz4=True) == DATA

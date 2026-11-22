@@ -11,12 +11,13 @@
 
 import struct
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import zlib
 
 lazy from itertools import pairwise
 
-lazy from ._lz4 import decompress_lz4_block
+lazy from lz4.block import LZ4BlockError, decompress as lz4_decompress
+
 lazy from ._pbp import BlockImage, block_disc_source, read_at
 
 if TYPE_CHECKING:
@@ -48,6 +49,24 @@ def _inflate(stream: ROBinary, start: int, end: int, block_size: int) -> bytes:
     if not inflater.eof:
         raise ValueError('Truncated CSO deflate stream')
     return bytes(output)
+
+
+def _unpack_lz4(data: bytes, expected: int, block_size: int) -> bytes:
+    # LZ4 blocks may be followed by NUL alignment padding, which PCSX2 ignores by decoding them with
+    # LZ4_decompress_safe_partial(). That is not available here, and decoding a raw LZ4 block requires its exact
+    # length, because its last literals MUST end exactly at the end of the input. The block therefore ends after the
+    # last non-NUL byte, or after one of the NUL bytes that follow it if its last literals are NUL bytes. Only the
+    # exact end of a valid block decodes successfully, so each possible end is tried in turn, starting from the
+    # shortest. LZ4 encoders keep only the last few bytes of a block as literals, so this usually takes few attempts.
+    view = memoryview(data)
+    for end in range(len(data.rstrip(b'\0')), len(data) + 1):
+        try:
+            output = cast('bytes', lz4_decompress(view[:end], uncompressed_size=block_size))
+        except LZ4BlockError:
+            continue
+        if len(output) in (expected, block_size):
+            return output[:expected]
+    raise ValueError('Invalid ZSO LZ4 block')
 
 
 def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> DiscSource:
@@ -84,7 +103,7 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
                 raise ValueError('Truncated stored CSO block')
             return read_at(stream, start, expected)
         if lz4:
-            return decompress_lz4_block(read_at(stream, start, min(end - start, lz4_bound)), expected)
+            return _unpack_lz4(read_at(stream, start, min(end - start, lz4_bound)), expected, block_size)
         output = _inflate(stream, start, end, block_size)
         if len(output) not in (expected, block_size):
             raise ValueError('Invalid decoded CSO block size')

@@ -94,6 +94,11 @@ warn_unused_ignores = true
 module = "rarfile"
 ignore_missing_imports = true
 
+# lz4 provides no type information.
+[[tool.mypy.overrides]]
+module = "lz4.*"
+ignore_missing_imports = true
+
 # mfusepy is a single module without type information.
 [[tool.mypy.overrides]]
 module = "mfusepy"

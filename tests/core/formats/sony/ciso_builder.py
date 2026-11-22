@@ -4,56 +4,17 @@
 '''Synthetic CSO and ZSO image builders.
 
    The CSO layout follows version 1 of the format in maxcso's README_CSO.md. ZSO images use the same layout with the
-   magic `ZISO` and raw LZ4 blocks, as read by PCSX2's pcsx2/CDVD/CsoFileReader.cpp. LZ4 blocks follow the LZ4 Block
-   Format Description (lz4 doc/lz4_Block_format.md).
+   magic `ZISO` and raw LZ4 blocks, as read by PCSX2's pcsx2/CDVD/CsoFileReader.cpp.
 '''
 
 from typing import TYPE_CHECKING
 lazy import struct
 lazy import zlib
 
+lazy from lz4.block import compress as lz4_compress
+
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-
-def _length(value: int) -> bytes:
-    '''Encode the bytes following a token nibble of 15 for a literal or match length of `value + 15`.'''
-    return b'\xff' * (value // 0xff) + bytes((value % 0xff,))
-
-
-def lz4_block(data: bytes) -> bytes:
-    '''Encode `data` as a raw LZ4 block, using matches with offset 1 for runs of a repeated byte.
-
-       The last five bytes are always literals, and no match starts within the last 12 bytes, as the format
-       requires.'''
-    output = bytearray()
-    literals = 0
-    position = 0
-
-    while position + 12 < len(data):
-        run = 0
-        limit = len(data) - 5 - (position + 1)
-        while run < limit and data[position + 1 + run] == data[position]:
-            run += 1
-        if run < 4:
-            position += 1
-            continue
-
-        count = position + 1 - literals
-        match = run - 4
-        output.append(min(count, 15) << 4 | min(match, 15))
-        output += _length(count - 15) if count >= 15 else b''
-        output += data[literals:position + 1]
-        output += (1).to_bytes(2, 'little')
-        output += _length(match - 15) if match >= 15 else b''
-        position += 1 + run
-        literals = position
-
-    count = len(data) - literals
-    output.append(min(count, 15) << 4)
-    output += _length(count - 15) if count >= 15 else b''
-    output += data[literals:]
-    return bytes(output)
 
 
 def _deflate(data: bytes) -> bytes:
@@ -79,7 +40,7 @@ def ciso(
         if stored(index):
             offset |= 0x8000_0000
         else:
-            block = lz4_block(block) if lz4 else _deflate(block)
+            block = lz4_compress(block, store_size=False) if lz4 else _deflate(block)
         offsets.append(offset)
         blocks.extend(block)
     blocks.extend(bytes((-(start + len(blocks))) % (1 << shift)))

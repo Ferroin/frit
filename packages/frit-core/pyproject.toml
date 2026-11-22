@@ -23,6 +23,7 @@ dependencies = [
     "pyyaml ~=6.0.3",
     "rarfile ~=4.5",
     "pycountry (>=26.2.16,<27.0.0)",
+    "lz4 ~=4.4.5",
 ]
 
 [project.urls]
