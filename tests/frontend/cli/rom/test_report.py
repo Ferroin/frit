@@ -225,6 +225,26 @@ def test_rom_directory(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
+def test_set_beside_other_files(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''A directory holding one set directory alongside other files MUST be scanned rather than listed as a set.'''
+    roms = tmp_path / 'roms'
+    (roms / 'board').mkdir(parents=True)
+
+    for name in ARCADE_NAMES:
+        (roms / 'board' / name).write_bytes(name.encode())
+
+    with ZipFile(roms / 'games.zip', 'w') as archive:
+        archive.writestr('game.nes', nes_data)
+
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(roms), str(output))) == (2, 0, 0)
+    assert [(row['path'], row['formats']) for row in _read_csv(output)] == [
+        ('board', 'arcade'),
+        (os.path.join('games.zip', 'game.nes'), NES_FORMATS),
+    ]
+
+
 def test_root_is_rom(workers: int, tmp_path: Path) -> None:
     '''A directory that matches as a ROM itself MUST be listed as one ROM with the path `.`.'''
     for name in ARCADE_NAMES:

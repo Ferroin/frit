@@ -218,11 +218,13 @@ class ArcadeROM(
         if isinstance(node, Archive):
             return _classify(node.members)[0]
         if isinstance(node, Directory):
-            # A physical directory may be a collection of separate games. Inspect the root or a single wrapper.
+            # A physical directory may be a collection of separate games. Inspect the root, or the single directory it
+            # wraps if it holds nothing else, so that a collection holding one set alongside other files is not a set.
             entries = [p for p in node.path.iterdir() if not p.is_symlink()]
             roots = [p for p in entries if p.is_dir()]
-            match, _ = _classify(p.name for p in entries if p.is_file())
-            if len(roots) == 1:
+            files = [p for p in entries if p.is_file()]
+            match, _ = _classify(p.name for p in files)
+            if len(roots) == 1 and not files:
                 wrapper, _ = _classify(p.name for p in roots[0].iterdir() if not p.is_symlink() and p.is_file())
                 return max(match, wrapper)
             return match

@@ -86,6 +86,19 @@ def test_wrapper_and_collection(tmp_path: Path) -> None:
         assert ArcadeROM.file_match(tmp_path) == expected
 
 
+@pytest.mark.parametrize('extra', ('games.zip', 'readme.txt'))
+def test_wrapper_with_other_files(tmp_path: Path, extra: str) -> None:
+    '''A directory holding a set alongside other files MUST NOT be treated as a wrapper around the set.'''
+    root = tmp_path / 'board'
+    root.mkdir()
+    for name in ('x.ic1', 'y.ic2', 'z.ic3'):
+        (root / name).touch()
+    assert ArcadeROM.file_match(tmp_path) == FormatMatch.HEURISTIC_MATCH
+    (tmp_path / extra).touch()
+    assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
+    assert ArcadeROM.file_match(root) == FormatMatch.HEURISTIC_MATCH
+
+
 def test_part_access_and_hash_position(tmp_path: Path) -> None:
     (tmp_path / 'chip').write_bytes(b'abcdef')
     rom = ArcadeROM(tmp_path)
