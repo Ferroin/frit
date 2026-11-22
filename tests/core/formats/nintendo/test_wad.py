@@ -17,6 +17,7 @@ from frit.core._wii_plugin import WiiPluginConfig
 from frit.core.formats.nintendo.wii import WiiWAD
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
+from tests.helpers import private_rom_plugin
 
 _CONTENT: Final = bytes(range(35))
 _TITLE: Final = 0x0001000141424344
@@ -47,31 +48,35 @@ def _wad(index: int, footer: bytes = b'') -> bytes:
     return b''.join(section + bytes(-len(section) % 64) for section in (header, ticket, tmd, data)) + footer
 
 
+#: The nintendo_wii plugin options holding the common key for each common key index of a ticket.
+_KEY_OPTIONS: Final = ('wii_common_key', 'wii_korean_common_key', 'vwii_common_key')
+
+
 @pytest.mark.parametrize('index', (0, 1, 2))
 def test_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: int) -> None:
     path = tmp_path / 'test.wad'
     path.write_bytes(_wad(index))
-    monkeypatch.setattr(WiiWAD, '_keys', ())
-    rom = WiiWAD(path)
-    assert 'fs0' not in rom and 'WAD Footer' not in rom.headers
-    tmd = rom.headers['Title Metadata']
-    assert tmd['Title ID'].value == _TITLE
-    entries = tmd.fields.get_sequence('Contents')
-    assert [entry['Content ID'] for entry in entries] == [17, 42]
-    assert entries[1]['SHA-1'] == bytes([9]) * 20
-    monkeypatch.setattr(WiiWAD, '_keys', (None,) * index + (bytes(range(16)),))
-    fs = WiiWAD(path)['fs0']
-    assert isinstance(fs, ROMFSImage)
-    assert tuple(fs.children) == ('00000011.app', '0000002a.app')
-    child = fs.children['0000002a.app']
-    assert isinstance(child, ROMFSFile)
-    assert fs.fs_image is fs
-    assert child.fs_image is fs
-    assert child.read(3) == _CONTENT[:3]
-    child.seek(17)
-    assert child.read() == _CONTENT[17:]
-    first = fs.children['00000011.app']
-    assert isinstance(first, ROMFSFile) and first.read() == b'abc'
+    with private_rom_plugin(monkeypatch, 'nintendo_wii') as manager:
+        rom = WiiWAD(path)
+        assert 'fs0' not in rom and 'WAD Footer' not in rom.headers
+        tmd = rom.headers['Title Metadata']
+        assert tmd['Title ID'].value == _TITLE
+        entries = tmd.fields.get_sequence('Contents')
+        assert [entry['Content ID'] for entry in entries] == [17, 42]
+        assert entries[1]['SHA-1'] == bytes([9]) * 20
+        manager.reload_plugin('frit.core.formats', 'nintendo_wii', {_KEY_OPTIONS[index]: bytes(range(16)).hex()})
+        fs = WiiWAD(path)['fs0']
+        assert isinstance(fs, ROMFSImage)
+        assert tuple(fs.children) == ('00000011.app', '0000002a.app')
+        child = fs.children['0000002a.app']
+        assert isinstance(child, ROMFSFile)
+        assert fs.fs_image is fs
+        assert child.fs_image is fs
+        assert child.read(3) == _CONTENT[:3]
+        child.seek(17)
+        assert child.read() == _CONTENT[17:]
+        first = fs.children['00000011.app']
+        assert isinstance(first, ROMFSFile) and first.read() == b'abc'
 
 
 def test_footer(tmp_path: Path) -> None:

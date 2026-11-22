@@ -32,19 +32,17 @@ from frit.core.formats.sony import (
     PlayStationPBP,
     PSPEbootPBP,
 )
-lazy from frit.core._psp_plugin import PSPPlugin
 lazy from frit.core.file import open_file
-lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.sony._lzrc import decompress_lzrc
 lazy from frit.core.formats.sony._pbp import build_sfo
 lazy from frit.core.formats.sony.ps1 import _convert_ps1_pbp
 lazy from frit.core.formats.sony.psp import _convert_psp_pbp
-lazy from frit.core.plugin import PluginKind, PluginManager
-lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import DiscSource
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
+lazy from tests.helpers import private_rom_plugin
 
 lazy from .conftest import RAW_SECTOR, Disc, build_track, exe
 lazy from .psp_builder import chd as psp_chd, image, sfo
@@ -138,14 +136,9 @@ def test_psp_npdrm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, compressed: 
     path.write_bytes(pbp)
     assert FORMAT_REGISTRY['sony-playstation-portable-npdrm'] is PSPNPDRM
 
-    manager = PluginManager()
-    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
-    monkeypatch.setattr(PSPPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(PSPNPDRM, '_keys', None)
     module = 'frit.core.formats'
     plugin = 'sony_psp'
-    manager.load_plugin_module(module, exclude=tuple(pid for pid in FRIT_PLUGINS if pid != plugin))
-    try:
+    with private_rom_plugin(monkeypatch, plugin) as manager:
         assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
         with pytest.raises(InvalidFormat, match='requires configured PSP KIRK keys'):
             PSPNPDRM(path)
@@ -168,8 +161,6 @@ def test_psp_npdrm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, compressed: 
         assert PSPNPDRM.file_match(path) is FormatMatch.BAD_STRUCTURE
         rom['data'].seek(0)
         assert rom['data'].read() == data
-    finally:
-        manager.shutdown()
 
 
 def _msf(frames: int) -> bytes:
@@ -378,19 +369,11 @@ def test_convert_to_psp_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     settings = dict(zip(names, (key.hex() for key in keys), strict=True))
     npdrm_path = tmp_path / 'encrypted.pbp'
     npdrm_path.write_bytes(_pbp(sfo(), archive=_encrypted_npumd(data, keys, compressed=False)))
-    manager = PluginManager()
-    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
-    monkeypatch.setattr(PSPPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(PSPNPDRM, '_keys', None)
-    manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'sony_psp'))
-    try:
-        manager.reload_plugin('frit.core.formats', 'sony_psp', settings)
+    with private_rom_plugin(monkeypatch, 'sony_psp', settings):
         npdrm_rom = PSPNPDRM(npdrm_path)
         out_npdrm = tmp_path / 'from_npdrm.pbp'
         PSPPBP.convert(npdrm_rom, out_npdrm)
         assert PSPPBP(out_npdrm)['data'].read() == data
-    finally:
-        manager.shutdown()
 
     bad_rom = PSPISO(iso_path)
     bad_track = CUETrack(bad_rom['data'], start=0, size=100, number=1, track_type=CUETrackType.MODE1_2048)

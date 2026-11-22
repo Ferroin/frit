@@ -21,6 +21,7 @@ lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ..._chd_plugin import get_cd_options, get_dvd_options
 lazy from ..._rvz_plugin import get_rvz_options
+lazy from ..._wii_plugin import wii_keys
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data
 
@@ -169,10 +170,8 @@ def _convert_rvz(rom: OpticalROM, target: Path, *, plugin_id: str) -> None:
             source: ROBinary = _NFSUnencryptedStream(rom['data'])
             common_key: bytes | None = None
         else:
-            from ...formats.nintendo.wii import _EncryptedWiiDisc
-
             source = rom['data']
-            common_key = _EncryptedWiiDisc._common_key
+            common_key = wii_keys()[0]
     else:
         disc_type = RVZDiscType.GAMECUBE
         source = rom['data']

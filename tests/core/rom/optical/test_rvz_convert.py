@@ -13,7 +13,6 @@ from frit.core._wii_plugin import WiiPluginConfig
 from frit.core.formats import REGISTRY
 from frit.core.formats.nintendo.gamecube import GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 from frit.core.formats.nintendo.wii import WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
-from frit.core.plugin import PLUGIN_MANAGER
 from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, RVZDiscType, RVZFile
 from tests.core.formats.nintendo.test_gamecube import build_image as build_gc_image
 from tests.core.formats.nintendo.test_wii import (
@@ -27,6 +26,7 @@ from tests.core.formats.nintendo.test_wii import (
     _build_decrypted_partition_sectors,
 )
 from tests.dolphin_images import WBFS_SECTOR, build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
+from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -115,7 +115,7 @@ def _build_wii_disc_bytes() -> bytes:
     return bytes(disc)
 
 
-def test_convert_wii_formats_to_rvz(tmp_path: Path) -> None:
+def test_convert_wii_formats_to_rvz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Wii ISO, GCZ, CISO, WBFS, WIA, and NFS images MUST convert to WiiRVZ.'''
     disc = _build_wii_disc_bytes()
 
@@ -153,9 +153,7 @@ def test_convert_wii_formats_to_rvz(tmp_path: Path) -> None:
     nfs_path = nfs_dir / 'content' / 'hif_000000.nfs'
     nfs_path.write_bytes(nfs_data)
 
-    _ = REGISTRY['nintendo-wii-rvz']
-    PLUGIN_MANAGER.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
-    try:
+    with private_rom_plugin(monkeypatch, 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX}):
         for name, src in (
             ('iso', WiiISO(iso_path)),
             ('gcz', WiiGCZ(gcz_path)),
@@ -175,11 +173,9 @@ def test_convert_wii_formats_to_rvz(tmp_path: Path) -> None:
         nfs_disc = nfs_rvz['data'].read(len(disc))
         assert nfs_disc[0x61] == 1
         assert nfs_disc[0x62:] == disc[0x62:]
-    finally:
-        PLUGIN_MANAGER.reload_plugin('frit.core.formats', 'nintendo_wii', {})
 
 
-def test_rvz_plugin_config_validation_and_reload(tmp_path: Path) -> None:
+def test_rvz_plugin_config_validation_and_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''nintendo_gamecube and nintendo_wii plugin configs MUST validate and apply RVZ options.'''
     with pytest.raises(ValueError, match='Unknown'):
         RVZPluginConfig(rvz_compression='invalid')
@@ -197,18 +193,10 @@ def test_rvz_plugin_config_validation_and_reload(tmp_path: Path) -> None:
     iso_path = tmp_path / 'cfg.iso'
     iso_path.write_bytes(iso_data)
 
-    _ = REGISTRY['nintendo-gamecube-rvz']
-    PLUGIN_MANAGER.reload_plugin(
-        'frit.core.formats',
-        'nintendo_gamecube',
-        {'rvz_compression': 'bzip2', 'rvz_block_size': 0x8000},
-    )
-    try:
+    with private_rom_plugin(monkeypatch, 'nintendo_gamecube', {'rvz_compression': 'bzip2', 'rvz_block_size': 0x8000}):
         out = tmp_path / 'cfg.rvz'
         GameCubeRVZ.convert(GameCubeISO(iso_path), out)
         with out.open('rb') as f:
             rvz = RVZFile(f)
             assert rvz.compression is RVZCompression.BZIP2
             assert rvz.chunk_size == 0x8000
-    finally:
-        PLUGIN_MANAGER.reload_plugin('frit.core.formats', 'nintendo_gamecube', {})

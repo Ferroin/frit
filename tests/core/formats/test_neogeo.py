@@ -18,13 +18,12 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-lazy from frit.core._neosd_plugin import NeoSDPlugin
-lazy from frit.core.formats import FRIT_PLUGINS, _neogeo
+lazy from frit.core.formats import _neogeo
 lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.snk.neosd import NeoGeoAESNeoSD
-lazy from frit.core.plugin import PluginKind, PluginManager
-lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import InvalidFormat
+lazy from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from typing import Final
@@ -82,16 +81,10 @@ def test_catalog_and_dat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert _files(named) == CHIPS
 
     # The override has completely different labels and supplies CRC32 only.
-    module = 'frit.core.formats'
-    manager = PluginManager()
-    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
-    monkeypatch.setattr(NeoSDPlugin, 'REGISTRY', lambda: registry)
-    manager.load_plugin_module(module, exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'snk_neosd'))
     dat = tmp_path / 'layout.dat'
     records = ''.join(f'<rom name="socket{i}" size="{len(v)}" crc="{zlib.crc32(v):08x}"/>' for i, v in enumerate(CHIPS.values()))
     dat.write_text(f'<datafile><game name="custom">{records}<rom name="sm1.sm1"/></game></datafile>')
-    try:
-        manager.reload_plugin(module, 'snk_neosd', {'layout_dat': str(dat)})
+    with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(dat)}):
         custom = tmp_path / 'custom.zip'
         ArcadeROM.convert(source, custom)
         assert _files(custom) == {f'socket{i}': data for i, data in enumerate(CHIPS.values())}
@@ -103,14 +96,11 @@ def test_catalog_and_dat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         other = tmp_path / 'modified.zip'
         ArcadeROM.convert(source, other)
         assert '123-p1.p1' in _files(other)
-    finally:
-        manager.shutdown()
-    assert _neogeo.Catalog.path is None
+    assert _neogeo.catalog_layouts() == (layout,)
 
 
 def test_dat_socket_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     dat = tmp_path / 'override.dat'
-    monkeypatch.setattr(_neogeo.Catalog, 'path', dat)
     records = ''.join(f'<rom name="{k}" size="{len(v)}" crc="{zlib.crc32(v):08x}"/>' for k, v in CHIPS.items())
     invalid = ('<rom name="../escape" size="1" crc="11111111"/>', '<rom name="test-p1.p1"/>',
                '<rom name="other" size="1" crc="11111111"/>', '<rom name="test-s1.s1" size="1" crc="11111111"/>',
@@ -119,7 +109,8 @@ def test_dat_socket_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     dat.write_text(f'<datafile>{games}<game name="demo">{records}</game></datafile>')
     source = _image(tmp_path / 'padded.neo', b'ABCDSMabc\xffef12345678', (4, 1, 1, 4, 2, 8))
     output = tmp_path / 'named.zip'
-    ArcadeROM.convert(source, output)
+    with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(dat)}):
+        ArcadeROM.convert(source, output)
     assert _files(output) == CHIPS
 
 
@@ -128,15 +119,14 @@ def test_unusable_dat(content: str | None, tmp_path: Path, monkeypatch: pytest.M
     dat = tmp_path / 'bad.dat'
     if content is not None:
         dat.write_text(content)
-    monkeypatch.setattr(_neogeo.Catalog, 'path', dat)
-    with pytest.raises(InvalidFormat):
-        _neogeo.Catalog.layouts()
+    with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(dat)}), pytest.raises(InvalidFormat):
+        _neogeo.catalog_layouts()
 
 
 def test_without_dat(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setitem(sys.modules, 'frit.dat.registry', None)
     with pytest.raises(InvalidFormat, match='requires frit-dat'):
-        _neogeo._dat_catalog(tmp_path / 'missing.dat')
+        _neogeo.dat_catalog(tmp_path / 'missing.dat')
 
 
 @pytest.mark.parametrize('names', (

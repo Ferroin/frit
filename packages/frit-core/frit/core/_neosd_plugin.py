@@ -4,14 +4,18 @@
 '''Layout catalog configuration for NeoSD conversion.'''
 
 from dataclasses import dataclass
+from threading import Lock
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
-lazy from .formats._neogeo import configure_catalog
+lazy from .formats import _neogeo
 lazy from .registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Self
+
+    from .formats._neogeo import Layout
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -23,18 +27,34 @@ class NeoSDPlugin(
     FormatPlugin[NeoSDConfig], name='Built-in snk neosd ROM formats', config=NeoSDConfig, kind=PluginKind.ROM,
     registry=lambda: FORMAT_REGISTRY, modules=('frit.core.formats.snk.neosd',),
 ):
-    __slots__ = ()
+    '''Provide the NeoSD formats, with the layout DAT used in place of the built-in catalog as configuration.
 
-    def plugin_load(self: Self) -> None:
-        configure_catalog(self.config.layout_dat)
-        try:
-            super().plugin_load()
-        except BaseException:
-            configure_catalog(None)
-            raise
+       The layouts are returned by frit.core.formats._neogeo.catalog_layouts().'''
+    __slots__ = ('_layouts', '_lock')
 
-    def plugin_unload(self: Self) -> None:
-        try:
-            super().plugin_unload()
-        finally:
-            configure_catalog(None)
+    def __init__(self: Self, config: NeoSDConfig) -> None:
+        super().__init__(config)
+        self._layouts: tuple[Layout, ...] | None = None
+        self._lock = Lock()
+
+    def layouts(self: Self) -> tuple[Layout, ...] | None:
+        '''Return the layouts from the configured layout DAT, which is parsed once per instance, or None if there is none.
+
+           InvalidFormat is raised if the DAT cannot be used.'''
+        if not self.config.layout_dat:
+            return None
+
+        with self._lock:
+            layouts = self._layouts
+
+        if layouts is None:
+            # The DAT is parsed without holding the lock, which may load DAT plugins, so concurrent callers may parse it more than once.
+            parsed = _neogeo.dat_catalog(Path(self.config.layout_dat).expanduser())
+
+            with self._lock:
+                if self._layouts is None:
+                    self._layouts = parsed
+
+                layouts = self._layouts
+
+        return layouts

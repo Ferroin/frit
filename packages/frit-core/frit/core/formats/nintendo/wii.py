@@ -25,6 +25,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from ..._wii_plugin import wii_keys
 lazy from ...file import open_file
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
@@ -628,14 +629,13 @@ class _EncryptedWiiDisc(
 ):
     '''Base class for images of Wii discs that store the encrypted partitions of the disc as is.
 
-       The plugin's common key is captured as partition streams are opened during construction. Existing objects and
-       their derived title keys are unaffected by subsequent plugin configuration changes or unloading.'''
+       The common key of the `nintendo_wii` plugin loaded by the active plugin manager is captured as partition streams are
+       opened during construction. Existing objects and their derived title keys are unaffected by subsequent plugin
+       configuration changes or unloading.'''
     __slots__ = ()
 
-    _common_key: ClassVar[bytes | None] = None
-
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        return _open_disc_partitions(self._disc_file, self._partitions, self._common_key)
+        return _open_disc_partitions(self._disc_file, self._partitions, wii_keys()[0])
 
 
 class WiiISO(
@@ -794,7 +794,7 @@ class WiiRVZ(
         image = open_image(opened.file, wia=False, disc_type=RVZDiscType.WII)
         if image.partitions:
             return _open_rvz_partitions(image, self._partitions)
-        return _open_disc_partitions(self._disc_file, self._partitions, _EncryptedWiiDisc._common_key)
+        return _open_disc_partitions(self._disc_file, self._partitions, wii_keys()[0])
 
 
 class WiiWIA(
@@ -919,7 +919,6 @@ class WiiWAD(
 ):
     '''Installable Wii titles with optional encrypted content access.'''
     __slots__ = ()
-    _keys: ClassVar[tuple[bytes | None, ...]] = ()
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
@@ -927,7 +926,7 @@ class WiiWAD(
         file = self._parts['patched']
         ticket = _read_at(file, tmd.layout.ticket, 0x1F2)
         index = ticket[0x1F1]
-        keys = self._keys
+        keys = wii_keys()
         if index < len(keys) and (key := keys[index]) is not None:
             iv = ticket[0x1DC:0x1E4] + bytes(8)
             title_key = _aes_cbc_decrypt(key, iv, ticket[0x1BF:0x1CF])

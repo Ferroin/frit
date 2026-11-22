@@ -8,7 +8,6 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache
-from threading import Lock
 from typing import TYPE_CHECKING
 lazy import hashlib
 lazy import struct
@@ -17,11 +16,13 @@ lazy import zlib
 lazy from pathlib import Path
 lazy from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+lazy from .._neosd_plugin import NeoSDPlugin
+lazy from ..plugin import active_plugin_manager
 lazy from ..types.format import InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from typing import BinaryIO, ClassVar, Final, Self
+    from typing import BinaryIO, Final, Self
 
     from ..rom.base import ROM, ROMPart
 
@@ -142,29 +143,21 @@ def socket_layout(chips: Sequence[Chip]) -> tuple[Chip, ...]:
     return tuple(result)
 
 
-_CATALOG_LOCK: Final = Lock()
+def catalog_layouts() -> tuple[Layout, ...]:
+    '''Return the layouts from the DAT configured for the `snk_neosd` plugin of the active plugin manager.
 
-
-class Catalog:
-    '''The NeoSD plugin owns the optional DAT path for both conversion directions.'''
-    __slots__ = ()
-    path: ClassVar[Path | None] = None
-    _generation: ClassVar[int] = 0
-
-    @classmethod
-    def layouts(cls: type[Catalog]) -> tuple[Layout, ...]:
-        with _CATALOG_LOCK:
-            path = cls.path
-            generation = cls._generation
-        return builtin_catalog() if path is None else _dat_catalog(path, generation)
+       The built-in catalog is returned if the plugin is not loaded or has no DAT configured.'''
+    plugin = active_plugin_manager().loaded_plugin('frit.core.formats', 'snk_neosd')
+    layouts = plugin.layouts() if isinstance(plugin, NeoSDPlugin) else None
+    return builtin_catalog() if layouts is None else layouts
 
 
 def _safe_label(name: str) -> bool:
     return bool(name and name not in ('.', '..') and not re.search(r'[\\/:\x00-\x1f]', name))
 
 
-@cache
-def _dat_catalog(path: Path, _generation: int = 0) -> tuple[Layout, ...]:
+def dat_catalog(path: Path) -> tuple[Layout, ...]:
+    '''Parse the layouts from the NeoSD layout DAT at `path`.'''
     try:
         from frit.dat.registry import DATABASE_REGISTRY
     except ImportError as exc:
@@ -208,13 +201,6 @@ def _dat_catalog(path: Path, _generation: int = 0) -> tuple[Layout, ...]:
     return tuple(sorted(layouts, key=lambda layout: layout.name))
 
 
-def configure_catalog(path: str | None) -> None:
-    with _CATALOG_LOCK:
-        Catalog.path = Path(path).expanduser() if path else None
-        Catalog._generation += 1
-        _dat_catalog.cache_clear()
-
-
 def _identify(name: str, data: bytes) -> Chip:
     return Chip(name=name, size=len(data), crc=f'{zlib.crc32(data):08x}', sha1=hashlib.sha1(data, usedforsecurity=False).hexdigest())
 
@@ -255,7 +241,7 @@ def pack(source: ROM, target: Path) -> None:
         raise InvalidFormat('Expected one Neo Geo cartridge set')
     parts = tuple(_identify(name, raw) for name, raw in data.items())
     label_ngh = None
-    for layout in sorted(Catalog.layouts(), key=lambda candidate: candidate.name != source.path.stem):
+    for layout in sorted(catalog_layouts(), key=lambda candidate: candidate.name != source.path.stem):
         matches = layout.match(parts)
         if matches:
             break
@@ -308,7 +294,7 @@ def unpack(source: ROM, target: Path) -> None:
         start += size
     files: dict[str, bytes] = {}
     # Prefer exact extents when another revision happens to share a padded prefix.
-    for layout in sorted(Catalog.layouts(), key=lambda candidate: candidate.sizes != sizes):
+    for layout in sorted(catalog_layouts(), key=lambda candidate: candidate.sizes != sizes):
         chip_regions = regions
         if layout.shared_v1 and sizes[4]:
             if sizes[3] != layout.shared_v1 or regions[3] != regions[4][:sizes[3]]:

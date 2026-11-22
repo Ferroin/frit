@@ -15,10 +15,9 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig
+lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
 lazy from frit.core.file import open_file
-lazy from frit.core.formats import FRIT_PLUGINS
-lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
+lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 lazy from frit.core.formats.nintendo.wii import (
     WII_MAGIC,
     WII_SL_SIZE,
@@ -27,10 +26,8 @@ lazy from frit.core.formats.nintendo.wii import (
     WiiDisc,
     WiiPartitionType,
     WiiRegion,
-    _EncryptedWiiDisc,
     libretro_serial,
 )
-lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.optical.base import OpticalMedia
@@ -47,12 +44,14 @@ lazy from frit.core.rom.optical.rvz import (
 )
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
+lazy from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Any, Final
 
+    from frit.core.plugin import PluginManager
     from frit.core.rom.base import ROM
 
 # Purely synthetic dummy key for unit tests only.
@@ -67,19 +66,12 @@ PART_DATA_REL_OFF: Final = 0x10000  # relative to PART_OFFSET -> 0x60000
 
 @pytest.fixture(autouse=True)
 def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
-    manager = PluginManager()
-    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
-    monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(_EncryptedWiiDisc, '_common_key', None)
-    manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != 'nintendo_wii'))
-    try:
+    with private_rom_plugin(monkeypatch, 'nintendo_wii') as manager:
         yield manager
-    finally:
-        manager.shutdown()
 
 
 def _configured_key() -> bytes | None:
-    return _EncryptedWiiDisc._common_key
+    return wii_keys()[0]
 
 
 def _aes_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
@@ -540,9 +532,9 @@ def test_wad_key_lifecycle(wii_manager: PluginManager) -> None:
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {
         'vwii_common_key': DUMMY_COMMON_KEY_HEX, 'wii_korean_common_key': DUMMY_TITLE_KEY.hex(),
     })
-    assert WiiWAD._keys == (None, DUMMY_TITLE_KEY, DUMMY_COMMON_KEY)
+    assert wii_keys() == (None, DUMMY_TITLE_KEY, DUMMY_COMMON_KEY)
     wii_manager.unload_plugin('frit.core.formats', 'nintendo_wii')
-    assert not WiiWAD._keys
+    assert wii_keys() == (None, None, None)
 
 
 def _plain_wii_iso(*, hashed: bool = True) -> tuple[bytes, bytes, bytes]:

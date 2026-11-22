@@ -430,18 +430,17 @@ def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Pat
 
 def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''CLI startup MUST pass the Wii key to its plugin without configuring the format directly.'''
-    from frit.core._wii_plugin import WiiPlugin
-    from frit.core.formats.nintendo.wii import _EncryptedWiiDisc
+    from frit.core._wii_plugin import WiiPlugin, wii_keys
     from frit.core.plugin import PluginKind
     from frit.core.registry import ROMAutodetectionRegistry
 
     def configured_key() -> bytes | None:
-        return _EncryptedWiiDisc._common_key
+        with startup_manager.activate():
+            return wii_keys()[0]
 
     startup_manager.add_default_module('frit.core.formats')
     registry = ROMAutodetectionRegistry(plugin_manager=startup_manager)
     monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(_EncryptedWiiDisc, '_common_key', None)
     cfg = tmp_path / 'wii.yaml'
     cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                    '      wii_common_key: 00112233445566778899aabbccddeeff\n')

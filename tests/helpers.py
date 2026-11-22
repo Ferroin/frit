@@ -3,16 +3,22 @@
 
 '''Helpers shared between test modules.'''
 
+from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
 lazy from zipfile import ZipFile
 
+lazy from frit.core.formats import FRIT_PLUGINS
+lazy from frit.core.plugin import PluginKind, PluginManager
+lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.util import stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Callable
+    from collections.abc import Buffer, Callable, Iterator, Mapping
     from pathlib import Path
     from typing import Self
+
+    import pytest
 
 
 class ShortStream(BytesIO):
@@ -81,6 +87,28 @@ _GB_LOGO: Final = bytes.fromhex(
 SYNTHETIC_SMS_AUTHOR: Final = 'FRIT Test Author'
 SYNTHETIC_SMS_NAME: Final = 'FRIT Test ROM'
 SYNTHETIC_SMS_DESCRIPTION: Final = 'Synthetic ROM\nfor testing'
+
+
+@contextmanager
+def private_rom_plugin(
+    monkeypatch: pytest.MonkeyPatch, plugin_id: str, config: Mapping[str, object] | None = None,
+) -> Iterator[PluginManager]:
+    '''Load the built-in ROM plugin `plugin_id` into a private plugin manager and format registry, and make it the active manager.
+
+       The plugin is loaded with `config` if it is given, and is otherwise left to be loaded on demand. Loading, reloading,
+       or unloading a plugin of the global PLUGIN_MANAGER changes the order in which formats are registered in the global
+       registries, which decides detection order, so tests MUST use a private manager to configure a plugin instead.'''
+    manager = PluginManager()
+    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
+    monkeypatch.setattr(FRIT_PLUGINS[plugin_id], 'REGISTRY', lambda: registry)
+    manager.load_plugin_module('frit.core.formats', exclude=tuple(pid for pid in FRIT_PLUGINS if pid != plugin_id))
+    try:
+        with manager.activate():
+            if config is not None:
+                manager.reload_plugin('frit.core.formats', plugin_id, config)
+            yield manager
+    finally:
+        manager.shutdown()
 
 
 def _filler(size: int) -> bytearray:

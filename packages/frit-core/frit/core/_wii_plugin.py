@@ -8,9 +8,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._rvz_plugin import RVZPluginConfig, register_rvz_options, unregister_rvz_options
-from .plugin import FormatPlugin, PluginKind
-lazy from .formats.nintendo.wii import WiiWAD, _EncryptedWiiDisc
+from ._rvz_plugin import RVZPluginConfig
+from .plugin import FormatPlugin, PluginKind, active_plugin_config
 lazy from .registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -56,31 +55,25 @@ class WiiPlugin(
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.nintendo.wii',),
 ):
-    '''Own the common keys for newly constructed Wii disc image and WAD objects while the plugin is loaded.
+    '''Provide the Wii formats, with the common keys returned by wii_keys() and RVZ conversion options as configuration.
 
-       Format classes and their key are process-wide. Reloading or unloading does not revoke the title keys or partition
-       streams already held by existing ROM objects. Reopen a ROM to apply a changed key or to gain access to encrypted partitions.
+       Changing the configuration or unloading the plugin does not revoke the title keys or partition streams already held
+       by existing ROM objects. Reopen a ROM to apply a changed key or to gain access to encrypted partitions.
        '''
 
     __slots__ = ()
 
-    def plugin_load(self: Self) -> None:
-        register_rvz_options('nintendo_wii', self.config)
-        keys = (self.config.wii_common_key, self.config.wii_korean_common_key, self.config.vwii_common_key)
-        WiiWAD._keys = tuple(bytes.fromhex(key) if key is not None else None for key in keys)
-        _EncryptedWiiDisc._common_key = WiiWAD._keys[0]
-        try:
-            super().plugin_load()
-        except BaseException:
-            unregister_rvz_options('nintendo_wii')
-            WiiWAD._keys = ()
-            _EncryptedWiiDisc._common_key = None
-            raise
 
-    def plugin_unload(self: Self) -> None:
-        try:
-            super().plugin_unload()
-        finally:
-            unregister_rvz_options('nintendo_wii')
-            WiiWAD._keys = ()
-            _EncryptedWiiDisc._common_key = None
+def wii_keys() -> tuple[bytes | None, bytes | None, bytes | None]:
+    '''Return the Wii common key, Korean common key, and vWii common key configured for the built-in `nintendo_wii` plugin.
+
+       The keys of the plugin loaded by the active plugin manager are used. Keys that are not configured, and all of them if
+       the plugin is not loaded, are None. The order matches the common key index in Wii tickets.'''
+    config = active_plugin_config('frit.core.formats', 'nintendo_wii')
+    if not isinstance(config, WiiPluginConfig):
+        return None, None, None
+    return _key(config.wii_common_key), _key(config.wii_korean_common_key), _key(config.vwii_common_key)
+
+
+def _key(value: str | None) -> bytes | None:
+    return None if value is None else bytes.fromhex(value)

@@ -5,21 +5,16 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from threading import Lock
 from typing import TYPE_CHECKING
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
+from .plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
 from .registry import FORMAT_REGISTRY
 from .rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
 from .rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
 from .rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE, DVD_SECTOR_SIZE
 
 if TYPE_CHECKING:
-    from typing import Final, Self
-
-_OPTIONS_LOCK: Final = Lock()
-_CD_OPTIONS: Final[dict[str, tuple[tuple[str, ...], int]]] = {}
-_DVD_OPTIONS: Final[dict[str, tuple[tuple[str, ...], int]]] = {}
+    from typing import Self
 
 
 def _validate_codecs(value: object, *, cd: bool) -> tuple[str, ...]:
@@ -106,29 +101,24 @@ class CHDPluginConfig(FormatPluginConfig):
         )
 
 
-def set_dvd_options(plugin_id: str, codecs: tuple[str, ...], hunk_size: int) -> None:
-    '''Record the active DVD CHD write options for `plugin_id`.'''
-    with _OPTIONS_LOCK:
-        _DVD_OPTIONS[plugin_id] = (codecs, hunk_size)
-
-
-def clear_chd_options(plugin_id: str) -> None:
-    '''Remove any active CHD write options for `plugin_id`.'''
-    with _OPTIONS_LOCK:
-        _CD_OPTIONS.pop(plugin_id, None)
-        _DVD_OPTIONS.pop(plugin_id, None)
-
-
 def get_cd_options(plugin_id: str) -> tuple[tuple[str, ...], int]:
-    '''Return the configured `(codecs, hunk_size)` for CD-style CHD conversion for `plugin_id`.'''
-    with _OPTIONS_LOCK:
-        return _CD_OPTIONS.get(plugin_id, (DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE))
+    '''Return the `(codecs, hunk_size)` for CD-style CHD conversion configured for the built-in plugin `plugin_id`.
+
+       The configuration of the plugin loaded by the active plugin manager is used, or the defaults if it is not loaded.'''
+    config = active_plugin_config('frit.core.formats', plugin_id)
+    if isinstance(config, (CHDCDPluginConfig, CHDPluginConfig)):
+        return tuple(config.chd_cd_compression), config.chd_cd_hunk_size
+    return DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
 
 
 def get_dvd_options(plugin_id: str) -> tuple[tuple[str, ...], int]:
-    '''Return the configured `(codecs, hunk_size)` for DVD-style CHD conversion for `plugin_id`.'''
-    with _OPTIONS_LOCK:
-        return _DVD_OPTIONS.get(plugin_id, (DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE))
+    '''Return the `(codecs, hunk_size)` for DVD-style CHD conversion configured for the built-in plugin `plugin_id`.
+
+       The configuration of the plugin loaded by the active plugin manager is used, or the defaults if it is not loaded.'''
+    config = active_plugin_config('frit.core.formats', plugin_id)
+    if isinstance(config, (CHDDVDPluginConfig, CHDPluginConfig)):
+        return tuple(config.chd_dvd_compression), config.chd_dvd_hunk_size
+    return DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
 
 
 def chd_plugin(
@@ -140,7 +130,7 @@ def chd_plugin(
     cd: bool = False,
     dvd: bool = False,
 ) -> type[FormatPlugin[FormatPluginConfig]]:
-    '''Build a FormatPlugin subclass that publishes CHD write options while loaded.'''
+    '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().'''
     config_cls: type[FormatPluginConfig]
     if cd and dvd:
         config_cls = CHDPluginConfig
@@ -160,25 +150,6 @@ def chd_plugin(
         modules=(target_module,),
     ):
         __slots__ = ()
-
-        def plugin_load(self: Self) -> None:
-            cfg = self.config
-            with _OPTIONS_LOCK:
-                if isinstance(cfg, (CHDCDPluginConfig, CHDPluginConfig)):
-                    _CD_OPTIONS[plugin_id] = (tuple(cfg.chd_cd_compression), cfg.chd_cd_hunk_size)
-                if isinstance(cfg, (CHDDVDPluginConfig, CHDPluginConfig)):
-                    _DVD_OPTIONS[plugin_id] = (tuple(cfg.chd_dvd_compression), cfg.chd_dvd_hunk_size)
-            try:
-                super().plugin_load()
-            except BaseException:
-                clear_chd_options(plugin_id)
-                raise
-
-        def plugin_unload(self: Self) -> None:
-            try:
-                super().plugin_unload()
-            finally:
-                clear_chd_options(plugin_id)
 
     _CHDFormatPlugin.__module__ = module
     _CHDFormatPlugin.__name__ = f'{plugin_id}_plugin'

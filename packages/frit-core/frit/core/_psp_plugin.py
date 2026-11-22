@@ -8,13 +8,14 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._chd_plugin import CHDDVDPluginConfig, clear_chd_options, set_dvd_options
-from .plugin import FormatPlugin, PluginKind
-lazy from .formats.sony.psp import PSPNPDRM
+from ._chd_plugin import CHDDVDPluginConfig
+from .plugin import FormatPlugin, PluginKind, active_plugin_manager
 lazy from .registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final, Self
+
+    from .formats.sony._npdrm import NPDRMKeys
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -45,13 +46,18 @@ class PSPPlugin(
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.sony.psp',),
 ):
-    '''Install NPDRM key material for newly opened images.'''
+    '''Provide the PSP formats, with the NPDRM key material returned by npdrm_keys() and DVD CHD options as configuration.
 
-    __slots__ = ()
+       `keys` holds the NPDRM key material once the plugin is loaded, if all of it is configured and valid, and is None otherwise.'''
+
+    __slots__ = ('keys',)
+
+    def __init__(self: Self, config: PSPPluginConfig) -> None:
+        super().__init__(config)
+        self.keys: NPDRMKeys | None = None
 
     def plugin_load(self: Self) -> None:
         config = self.config
-        set_dvd_options('sony_psp', tuple(config.chd_dvd_compression), config.chd_dvd_hunk_size)
         values = (config.kirk_38, config.kirk_39, config.kirk_63, config.amctrl_1cd4, config.amctrl_1ce4, config.amctrl_1cf4)
         if not all(value is None for value in values):
             try:
@@ -59,17 +65,13 @@ class PSPPlugin(
             except ValueError:
                 _LOGGER.warning('Invalid PSP NPDRM configuration: supply all six 16-byte hexadecimal values.')
             else:
-                PSPNPDRM._keys = (kirk_38, kirk_39, kirk_63, amctrl_1cd4, amctrl_1ce4, amctrl_1cf4)
-        try:
-            super().plugin_load()
-        except BaseException:
-            clear_chd_options('sony_psp')
-            PSPNPDRM._keys = None
-            raise
+                self.keys = (kirk_38, kirk_39, kirk_63, amctrl_1cd4, amctrl_1ce4, amctrl_1cf4)
+        super().plugin_load()
 
-    def plugin_unload(self: Self) -> None:
-        try:
-            super().plugin_unload()
-        finally:
-            clear_chd_options('sony_psp')
-            PSPNPDRM._keys = None
+
+def npdrm_keys() -> NPDRMKeys | None:
+    '''Return the NPDRM key material of the built-in `sony_psp` plugin loaded by the active plugin manager.
+
+       None is returned if the plugin is not loaded, or if its key material is not configured or not valid.'''
+    plugin = active_plugin_manager().loaded_plugin('frit.core.formats', 'sony_psp')
+    return plugin.keys if isinstance(plugin, PSPPlugin) else None

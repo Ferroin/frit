@@ -10,6 +10,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
@@ -116,6 +117,11 @@ class FritPlugin[ConfigT = None](ABC):
        configuration or after a plugin it requires is reloaded. At most one instance per plugin ID is live at any time.
 
        A default `__init__()` is provided that saves the configuration it gets passed in `self.config`.
+
+       Several plugin managers, each with their own instance of a plugin, may exist at once. Plugins MUST NOT keep state derived
+       from their configuration in module or class variables, where it would be shared between them. Code that needs such state
+       SHOULD get the loaded plugin from the plugin manager active in its context instead, with
+       `active_plugin_manager().loaded_plugin()`, and read it from that.
        '''
     __slots__ = (
         'config',
@@ -622,7 +628,12 @@ class PluginManager:
 
        Plugins MUST NOT unload or reload plugins, or refresh the
        advertised modules, from their `plugin_load()` or `plugin_unload()`
-       hooks, which raises PluginException.'''
+       hooks, which raises PluginException.
+
+       Formats get the configuration of their plugins from the plugin
+       manager returned by `active_plugin_manager()`, which is
+       `PLUGIN_MANAGER` unless another one was made active with
+       `activate()`.'''
     __slots__ = (
         '_advertised',
         '_blocked_on',
@@ -1339,6 +1350,29 @@ class PluginManager:
             for ident in reversed(tuple(self._load_order)):
                 self._unload_instance(ident, PluginState.SHUT_DOWN)
 
+    def loaded_plugin(self: Self, modname: str, plugin_id: str) -> FritPlugin[Any] | None:
+        '''Return the instance of a plugin if it is LOADED, or None otherwise.
+
+           Plugins are not loaded by this, so None is also returned for a
+           plugin that is not loaded yet because nothing has needed it.'''
+        with self._locked():
+            ident = (modname, plugin_id)
+            return self._plugins.get(ident) if self._states.get(ident) is PluginState.LOADED else None
+
+    @contextmanager
+    def activate(self: Self) -> Iterator[Self]:
+        '''Make this manager the one `active_plugin_manager()` returns in the current context until the block exits.
+
+           The active manager is stored in a context variable, so it applies to the calling thread or
+           asyncio task only. Threads started from the block do not inherit it unless they run in a copy
+           of the context, from `contextvars.copy_context()`, and other processes never do.'''
+        token = _ACTIVE_MANAGER.set(self)
+
+        try:
+            yield self
+        finally:
+            _ACTIVE_MANAGER.reset(token)
+
     @property
     def closed(self: Self) -> bool:
         '''Whether `shutdown()` has been called.'''
@@ -1425,6 +1459,24 @@ for _modname in BUILTIN_MODULES:
     PLUGIN_MANAGER.add_default_module(_modname)
 
 atexit.register(PLUGIN_MANAGER.shutdown)
+
+_ACTIVE_MANAGER: Final[ContextVar[PluginManager | None]] = ContextVar('frit.core.plugin.active_manager', default=None)
+
+
+def active_plugin_manager() -> PluginManager:
+    '''Return the plugin manager whose plugins configure formats in the current context.
+
+       This is the manager made active with `PluginManager.activate()`, or `PLUGIN_MANAGER` if there is none.'''
+    manager = _ACTIVE_MANAGER.get()
+    return PLUGIN_MANAGER if manager is None else manager
+
+
+def active_plugin_config(modname: str, plugin_id: str) -> object:
+    '''Return the configuration of a plugin if it is loaded by the active plugin manager, or None otherwise.
+
+       See `active_plugin_manager()` and `PluginManager.loaded_plugin()`.'''
+    plugin = active_plugin_manager().loaded_plugin(modname, plugin_id)
+    return None if plugin is None else plugin.config
 
 
 def load_plugin_module(

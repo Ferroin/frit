@@ -17,10 +17,10 @@ from frit.core.formats.media.umd import UMDVideoCHD, UMDVideoCHDCD
 from frit.core.formats.sega.dreamcast import DreamcastCHD, DreamcastGDI
 from frit.core.formats.sony.ps2 import PlayStation2CHD, PlayStation2CHDCD
 from frit.core.formats.sony.psp import PSPCHD, PSPCHDCD
-from frit.core.plugin import PLUGIN_MANAGER
 from frit.core.types.format import InvalidFormat
 from tests.core.formats.media._builder import build_iso9660, write_cue
 from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
+from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -99,7 +99,7 @@ def test_lossy_chd_conversions_rejected(get_test_data: Callable[[str], Path], tm
     assert 'high_density' in dc_rom.disc_regions
 
 
-def test_chd_plugin_config_validation_and_reload(tmp_path: Path) -> None:
+def test_chd_plugin_config_validation_and_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''CHD plugin config options MUST validate inputs and control conversion output.'''
     with pytest.raises(TypeError, match='sequence'):
         CHDCDPluginConfig(chd_cd_compression='cdlz')
@@ -117,12 +117,7 @@ def test_chd_plugin_config_validation_and_reload(tmp_path: Path) -> None:
     assert cfg.chd_cd_compression == ('cdzs',)
     assert cfg.chd_dvd_hunk_size == 8192
 
-    PLUGIN_MANAGER.reload_plugin(
-        'frit.core.formats',
-        'fallback_disc',
-        {'chd_dvd_compression': ['zstd'], 'chd_dvd_hunk_size': 8192},
-    )
-    try:
+    with private_rom_plugin(monkeypatch, 'fallback_disc', {'chd_dvd_compression': ['zstd'], 'chd_dvd_hunk_size': 8192}):
         iso_data = build_iso9660({'CFG.TXT': b'configured'})
         iso_path = tmp_path / 'cfg.iso'
         iso_path.write_bytes(iso_data)
@@ -133,5 +128,3 @@ def test_chd_plugin_config_validation_and_reload(tmp_path: Path) -> None:
             header = read_header(f)
             assert header.codecs == ('zstd',)
             assert header.hunk_bytes == 8192
-    finally:
-        PLUGIN_MANAGER.reload_plugin('frit.core.formats', 'fallback_disc', {})

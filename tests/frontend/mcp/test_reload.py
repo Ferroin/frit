@@ -407,13 +407,13 @@ def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     '''MCP MUST apply key changes, invalid values, and removal through plugin reloads.'''
     import frit.config.plugins as plugins_module
 
-    from frit.core._wii_plugin import WiiPlugin
-    from frit.core.formats.nintendo.wii import _EncryptedWiiDisc
+    from frit.core._wii_plugin import WiiPlugin, wii_keys
     from frit.core.plugin import PluginKind, PluginManager
     from frit.core.registry import ROMAutodetectionRegistry
 
     def configured_key() -> bytes | None:
-        return _EncryptedWiiDisc._common_key
+        with manager.activate():
+            return wii_keys()[0]
 
     manager = PluginManager()
     manager.add_default_module('frit.core.formats')
@@ -421,7 +421,6 @@ def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(plugins_module, 'PLUGIN_MANAGER', manager)
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ())
     monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
-    monkeypatch.setattr(_EncryptedWiiDisc, '_common_key', None)
     cfg = tmp_path / 'wii.yaml'
     cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                    '      wii_common_key: 00112233445566778899aabbccddeeff\n')

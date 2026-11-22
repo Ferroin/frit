@@ -30,6 +30,7 @@ from frit.core.types.format import FormatMatch
 lazy from frit.core.formats.snk import NeoGeoAESNeoSD, NeoSDHeader
 lazy from frit.core.formats.snk.neosd import NeoSDRAHash
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -155,45 +156,103 @@ def test_hash_limit() -> None:
     assert hasher.value == expected.hexdigest()
 
 
-def test_catalog_concurrent_configure(tmp_path: Path) -> None:
-    '''Catalog.layouts() MUST NOT raise AttributeError when configure_catalog() toggles path concurrently.'''
+def test_catalog_concurrent_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''catalog_layouts() MUST return a usable catalog or raise InvalidFormat while the snk_neosd plugin is reloaded concurrently.'''
     from threading import Barrier, Event, Thread
 
-    from frit.core.formats._neogeo import Catalog, configure_catalog
+    from frit.core.formats._neogeo import builtin_catalog, catalog_layouts
     from frit.core.types.format import InvalidFormat
 
-    missing = str(tmp_path / 'missing.dat')
+    missing = {'layout_dat': str(tmp_path / 'missing.dat')}
     stop = Event()
     barrier = Barrier(3)
     errors: list[BaseException] = []
 
-    def writer() -> None:
-        barrier.wait()
-        try:
-            for _ in range(100):
-                configure_catalog(missing)
-                configure_catalog(None)
-        except BaseException as exc:
-            errors.append(exc)
-        finally:
-            configure_catalog(None)
-            stop.set()
+    with private_rom_plugin(monkeypatch, 'snk_neosd') as manager:
+        def writer() -> None:
+            barrier.wait()
+            try:
+                for _ in range(100):
+                    manager.reload_plugin('frit.core.formats', 'snk_neosd', missing)
+                    manager.reload_plugin('frit.core.formats', 'snk_neosd', {})
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                stop.set()
 
-    def reader() -> None:
-        barrier.wait()
-        try:
-            while not stop.is_set():
-                try:
-                    assert Catalog.layouts()
-                except InvalidFormat:
-                    pass
-        except BaseException as exc:
-            errors.append(exc)
+        def reader() -> None:
+            barrier.wait()
+            try:
+                # The active plugin manager is not inherited by new threads.
+                with manager.activate():
+                    while not stop.is_set():
+                        try:
+                            assert catalog_layouts() == builtin_catalog()
+                        except InvalidFormat:
+                            pass
+            except BaseException as exc:
+                errors.append(exc)
 
-    threads = [Thread(target=writer), Thread(target=reader), Thread(target=reader)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+        threads = [Thread(target=writer), Thread(target=reader), Thread(target=reader)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
 
     assert errors == []
+
+
+def test_layout_dat_parsed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Each instance of the snk_neosd plugin MUST parse its layout DAT once, and a reload MUST parse it again.'''
+    from frit.core.formats import _neogeo
+
+    parsed: list[Path] = []
+    layouts = (_neogeo.Layout(name='demo', chips=()),)
+
+    def dat_catalog(path: Path) -> tuple[_neogeo.Layout, ...]:
+        parsed.append(path)
+        return layouts
+
+    monkeypatch.setattr(_neogeo, 'dat_catalog', dat_catalog)
+    config = {'layout_dat': str(tmp_path / 'layouts.dat')}
+
+    with private_rom_plugin(monkeypatch, 'snk_neosd', config) as manager:
+        assert _neogeo.catalog_layouts() is layouts
+        assert _neogeo.catalog_layouts() is layouts
+        assert parsed == [tmp_path / 'layouts.dat']
+        manager.reload_plugin('frit.core.formats', 'snk_neosd', config)
+        assert _neogeo.catalog_layouts() is layouts
+        assert len(parsed) == 2
+        manager.reload_plugin('frit.core.formats', 'snk_neosd', {'layout_dat': ''})
+        assert _neogeo.catalog_layouts() == _neogeo.builtin_catalog()
+        assert len(parsed) == 2
+
+
+def test_layout_dat_concurrent_parse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Threads that parse the layout DAT of one snk_neosd plugin instance at once MUST all get the layouts stored first.'''
+    from contextvars import copy_context
+    from threading import Barrier, Thread
+
+    from frit.core.formats import _neogeo
+
+    barrier = Barrier(2)
+    results: list[tuple[_neogeo.Layout, ...]] = []
+
+    def dat_catalog(path: Path) -> tuple[_neogeo.Layout, ...]:
+        # Each thread parses its own copy, and both finish parsing before either stores it.
+        layouts = (_neogeo.Layout(name='demo', chips=()),)
+        barrier.wait()
+        return layouts
+
+    monkeypatch.setattr(_neogeo, 'dat_catalog', dat_catalog)
+
+    with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(tmp_path / 'layouts.dat')}):
+        threads = [Thread(target=copy_context().run, args=(lambda: results.append(_neogeo.catalog_layouts()),)) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        stored = _neogeo.catalog_layouts()
+
+    assert len(results) == 2
+    assert all(result is stored for result in results)

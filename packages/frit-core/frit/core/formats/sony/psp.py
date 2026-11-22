@@ -38,6 +38,7 @@ from ...rom.optical.convert import optical_converter
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, raw_part, read_at, sections, write_pbp_header
+lazy from ..._psp_plugin import npdrm_keys
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.chd.content import open_chd
@@ -49,7 +50,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from typing import Any, ClassVar, Final, Self
+    from typing import Any, Final, Self
 
     from ._npdrm import NPDRMKeys
     from ...file import FileObjectInfo
@@ -491,7 +492,6 @@ class PSPNPDRM(
 ):
     '''PSP PBP with an encrypted NPUMDIMG header and stored or LZRC-compressed ISO blocks.'''
     __slots__ = ()
-    _keys: ClassVar[NPDRMKeys | None] = None
 
     @classmethod
     def file_match(cls: type[PSPNPDRM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
@@ -500,7 +500,7 @@ class PSPNPDRM(
 
     @classmethod
     def _load(cls: type[PSPNPDRM], file: FileObjectInfo) -> DiscSource:
-        keys = cls._keys
+        keys = npdrm_keys()
         if keys is None:
             raise ValueError('NPDRM PBP requires configured PSP KIRK keys')
         return _load_npumd(file, keys)
