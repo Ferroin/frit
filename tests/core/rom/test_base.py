@@ -657,3 +657,24 @@ def test_default_match_views(tmp_path: Path) -> None:
     rom._parts['data'] = first
 
     assert tuple(view.part for view in rom.match_views) == ('raw', 'file01', 'file02')
+
+
+@pytest.mark.parametrize('data', (b'r', b'rom data', None))
+def test_size(data: bytes | None, tmp_path: Path) -> None:
+    '''The size MUST be that of the data the standard digests cover, or None if there is no such data.'''
+    class Unregistered(ROM, base=True):
+        __slots__ = ()
+
+        @property
+        def _hash_data(self: Self) -> ROMPart | None:
+            return None if data is None else ROMFile(file=BytesIO(data), name='game.bin')
+
+    assert Unregistered(tmp_path / 'game.bin').size == (None if data is None else len(data))
+
+
+def test_size_of_loaded_rom(get_test_data: Callable[[str], Path]) -> None:
+    '''The size of a loaded ROM MUST be the size of its data.'''
+    path = get_test_data('240pee.nes')
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path, autopatch=False)
+
+    assert rom.size == path.stat().st_size

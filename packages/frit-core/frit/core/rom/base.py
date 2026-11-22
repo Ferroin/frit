@@ -590,6 +590,15 @@ class ROM(
         '''The bytes used for standard digests, or None for a ROM with no single byte stream.'''
 
     @property
+    def size(self: Self) -> int | None:
+        '''The size in bytes of the data the standard digests are computed over.
+
+           This is None for a ROM with no single byte stream, such as an
+           arcade ROM set loaded from a directory.'''
+        part = self._hash_data
+        return None if part is None else part.size
+
+    @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
         '''The data of the ROM that may be compared against records of individual files, such as those in DAT files.
 
