@@ -144,10 +144,10 @@ def _command(name: str, help_text: str) -> click.Command:
                     click.echo(data, nl=False)
             elif name == 'ls':
                 listing = list_entries(entry_name, entry)
-                emit_output(listing, dump_yaml(listing))
+                emit_output(listing, lambda: dump_yaml(listing))
             else:
                 metadata = stat_entry(entry_name, entry)
-                emit_output(metadata, dump_yaml(metadata))
+                emit_output(metadata, lambda: dump_yaml(metadata))
         except (OSError, ValueError, FRITException, NotImplementedError) as error:
             raise click.ClickException(str(error)) from error
 

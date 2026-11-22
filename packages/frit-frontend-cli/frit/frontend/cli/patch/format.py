@@ -39,7 +39,7 @@ def format_list(
         formats |= set(REGISTRY.aliases.keys())
 
     output = sorted(tuple(formats))
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))
 
 
 @click.command('info')
@@ -115,7 +115,7 @@ def detect(
     if not quiet:
         if detected:
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-            emit_output(output, dump_yaml(output))
+            emit_output(output, lambda: dump_yaml(output))
         else:
             log_message(_LOGGER, logging.ERROR, f'No known patch formats detected for {patchfile}')
 

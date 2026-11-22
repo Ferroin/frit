@@ -102,4 +102,4 @@ def cache(
         'missing': result.missing,
         'errors': [e.serializable_info for e in result.errors],
     }
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))

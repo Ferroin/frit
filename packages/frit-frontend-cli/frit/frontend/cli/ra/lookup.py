@@ -91,4 +91,4 @@ def lookup(
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
     output = {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))

@@ -33,7 +33,7 @@ def stat(ctx: click.Context) -> None:
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     output = {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}}
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))
 
 
 @click.command()
@@ -55,4 +55,4 @@ def prune(ctx: click.Context) -> None:
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     output = {'removed': result.removed, 'freed': result.freed}
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))

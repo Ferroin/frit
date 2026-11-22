@@ -96,4 +96,4 @@ def lookup(
         'matches': [m.serializable_info for m in matches],
         'errors': [e.serializable_info for e in errors],
     }
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))

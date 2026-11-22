@@ -50,7 +50,7 @@ def auto_list(
        the order they would be applied.'''
     autopatches = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     output = [str(x) for x in autopatches]
-    emit_output(output, dump_yaml(output))
+    emit_output(output, lambda: dump_yaml(output))
 
 
 @click.command('apply')
