@@ -39,6 +39,7 @@ from ...rom.optical.base import (
     load_cue,
     load_mds,
     load_raw_mode1,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
@@ -390,6 +391,33 @@ class ThreeDODisc(
         }
 
 
+class ThreeDOTOC(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (cdrdao TOC)',
+    id='3do-3do-toc',
+    aliases=frozenset({
+        '3do-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAThreeDOHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class ThreeDOCUE(
     ThreeDODisc,
     meta=_OpticalROMMeta,
@@ -408,7 +436,7 @@ class ThreeDOCUE(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', '3do-3do', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', '3do-3do', 'toc', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''3DO disc images in BIN/CUE format.
 
@@ -496,7 +524,7 @@ class ThreeDOCHD(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', '3do-3do', 'ccd', 'cue', 'iso', 'mds', plugin_id='threedo_threedo'),
+    converter=optical_converter('chd-cd', '3do-3do', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='threedo_threedo'),
 ):
     '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -523,7 +551,7 @@ class ThreeDOISO(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('raw', '3do-3do', 'ccd', 'chd', 'cue', 'mds'),
+    converter=optical_converter('raw', '3do-3do', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''3DO disc images stored as a single raw Mode 1 data track with 2352-byte sectors.'''
     __slots__ = ()
@@ -547,6 +575,7 @@ THREEDO: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         ThreeDOCUE,
+        ThreeDOTOC,
         ThreeDOCCD,
         ThreeDOMDS,
         ThreeDOCHD,
@@ -563,4 +592,5 @@ FORMATS: Final = (
     ThreeDOCUE,
     ThreeDOISO,
     ThreeDOMDS,
+    ThreeDOTOC,
 )

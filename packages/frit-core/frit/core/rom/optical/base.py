@@ -6,8 +6,8 @@
    An optical-media ROM is one that was dumped from or created to replicate
    physical media such as a CD-ROM, GD-ROM, DVD-ROM, or BD-ROM.
 
-   The image loaders locate and open tracks in BIN/CUE, CHD, CloneCD (CCD/IMG), GDI, ISO, and MDS/MDF images. Checking that the tracks have
-   the structure a particular platform needs is left to the ROM format using them.'''
+   The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), GDI, ISO, and MDS/MDF images.
+   Checking that the tracks have the structure a particular platform needs is left to the ROM format using them.'''
 
 import logging
 
@@ -28,6 +28,7 @@ lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd
 lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, MDSDescriptor
+lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...util import stream_lock
@@ -44,7 +45,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 CD_USER_DATA_SIZE: Final = 0x800
 
-# CUE and GDI sheets larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
+# Text descriptors larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
 MAX_CUE_SIZE: Final = 0x10_0000
 CHD_MAGIC: Final = b'MComprHD'
 ISO_SECTOR_SIZE: Final = 0x800
@@ -826,7 +827,7 @@ class DiscSource:
        separate from the one the image was loaded from. `libretro_source` is the name of the file RetroArch reads
        the serial number from. `lbas` holds the logical block address of each track, in the same order as
        `tracks`, as described for the module that read the image. `dvd` indicates whether the image records that
-       it is of a DVD, which only MDS images do.'''
+       it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
@@ -834,6 +835,7 @@ class DiscSource:
     libretro_source: str
     lbas: tuple[int, ...]
     dvd: bool = False
+    gd_rom: bool = False
 
 
 class SiblingFiles(Mapping[str, 'ROBinary']):
@@ -881,6 +883,11 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
     return _load_sheet(file, CUESheet, 'CUE')
 
 
+def load_toc(file: FileObjectInfo) -> DiscSource:
+    '''Load a cdrdao TOC disc image, resolving companion files as described for load_cue().'''
+    return _load_sheet(file, TOCSheet, 'TOC')
+
+
 def load_gdi(file: FileObjectInfo) -> DiscSource:
     '''Load the tracks of a GD-ROM image from a GDI sheet opened by frit.core.file.open_file().
 
@@ -891,7 +898,7 @@ def load_gdi(file: FileObjectInfo) -> DiscSource:
     return _load_sheet(file, GDISheet, 'GDI')
 
 
-def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISheet], description: str) -> DiscSource:
+def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISheet | TOCSheet], description: str) -> DiscSource:
     '''Load the tracks described by a sheet of the given type, as described for load_cue().'''
     size = file.file.seek(0, 2)
 
@@ -921,6 +928,7 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
         tracks=sheet.tracks,
         libretro_source=str(files.path(first.file_name)),
         lbas=sheet.lbas,
+        gd_rom=isinstance(sheet, TOCSheet) and sheet.gd_rom,
     )
 
 

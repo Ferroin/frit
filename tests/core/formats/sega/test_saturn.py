@@ -204,7 +204,7 @@ def test_registry_ids() -> None:
     for alias in ('sega-saturn-iso', 'saturn-iso', 'ss-iso'):
         assert FORMAT_REGISTRY[alias] is SaturnISO
 
-    assert SATURN.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd', '.iso'})
+    assert SATURN.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd', '.iso', '.toc'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:

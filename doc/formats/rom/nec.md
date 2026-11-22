@@ -83,12 +83,24 @@ header structure is only parsed if it appears to be meaningful.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-engine-cd-cue`
-- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-toc`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
 are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
 parsed.
+
+### NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `nec-pc-engine-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format
 
@@ -130,7 +142,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-engine-cd-chd`
-- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-cue`, `nec-pc-engine-cd-mds`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-cue`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-toc`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -146,9 +158,21 @@ parsed.
 - **Detection**: Boot signature
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-fx-cue`
-- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`, `nec-pc-fx-toc`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
+
+### NEC PC-FX disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `nec-pc-fx-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### NEC PC-FX disc image in CloneCD format
 
@@ -184,6 +208,6 @@ file are supported.
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-fx-chd`
-- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`, `nec-pc-fx-toc`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.

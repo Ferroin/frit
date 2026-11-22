@@ -326,6 +326,7 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
                 if stored:
                     lines.append('    INDEX 00 00:00:00')
                 lines.append(f'    INDEX 01 {_msf(stored)}')
+                lines.extend(f'    INDEX {index:02} {_msf(stored + offset)}' for index, offset in enumerate(track.indexes, 2))
                 with open_output(binary) as output:
                     copy_file_data(track_stream(track), output)
                 cleanup.callback(binary.unlink)

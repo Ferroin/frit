@@ -228,7 +228,7 @@ def test_registry_ids() -> None:
     for alias in ('sega-dreamcast', 'dreamcast', 'dc'):
         assert FORMAT_REGISTRY[alias] is DREAMCAST
 
-    assert DREAMCAST.META.file_extensions == frozenset({'.gdi', '.cue', '.chd'})
+    assert DREAMCAST.META.file_extensions == frozenset({'.gdi', '.cue', '.chd', '.toc'})
 
 
 def test_pregaps(write_gdi: GDWriter, write_gd_cue: GDWriter) -> None:

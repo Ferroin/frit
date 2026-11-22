@@ -31,6 +31,7 @@ from frit.core.formats.sony import (
     PlayStationISO,
     PlayStationMDS,
     PlayStationPBP,
+    PlayStationTOC,
     PSPEbootPBP,
 )
 lazy from frit.core.file import open_file
@@ -412,6 +413,15 @@ def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         '    INDEX 01 00:00:00\n',
     )
     cue_rom = PlayStationCUE(cue_path)
+    toc_path = tmp_path / 'game.toc'
+    toc_path.write_text(
+        'CD_ROM_XA\nTRACK MODE2_RAW\n'
+        f'DATAFILE "{bin1_path.name}"\n'
+        'TRACK AUDIO\nPREGAP 00:00:02\n'
+        f'FILE "{bin2_path.name}" SWAP 0\n',
+        encoding='ascii',
+    )
+    toc_rom = PlayStationTOC(toc_path)
 
     chd_path = tmp_path / 'game.chd'
     PlayStationCHD.convert(cue_rom, chd_path)
@@ -436,10 +446,12 @@ def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         'sony-playstation-1-cue',
         'sony-playstation-1-iso',
         'sony-playstation-1-mds',
+        'sony-playstation-1-toc',
     })
 
     for name, src_rom, expected_track2 in (
         ('cue', cue_rom, audio),
+        ('toc', toc_rom, audio),
         ('chd', chd_rom, audio),
         ('iso', iso_rom, None),
         ('ccd', ccd_rom, None),

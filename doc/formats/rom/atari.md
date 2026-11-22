@@ -104,9 +104,21 @@ rejected.
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.cue`
 - **Format ID**: `atari-jaguar-cd-cue`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+
+### Atari Jaguar CD disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `atari-jaguar-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Atari Jaguar CD disc image in CloneCD format
 
@@ -142,7 +154,7 @@ file are supported.
 - **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
 - **File Extensions**: `.chd`
 - **Format ID**: `atari-jaguar-cd-chd`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
 
 Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track
 after track 1.

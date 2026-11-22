@@ -16,7 +16,7 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 - **Detection**: Disc Structure
 - **File Extensions**: `.gdi`
 - **Format ID**: `sega-dreamcast-gdi`
-- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-cue`
+- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. Filename structure and the fields in
@@ -29,12 +29,25 @@ the system ID are parsed. MIL-CD images are not GD-ROM images, and are not suppo
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-dreamcast-cue`
-- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-gdi`
+- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CUE sheet must mark the start of
 the high-density area with a remark of `REM HIGH-DENSITY AREA`, as Redump and chdman do. Filename structure and the
 fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not supported.
+
+### Sega Dreamcast disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `sega-dreamcast-toc`
+- **Converts From**: None
+
+Detection checks the Dreamcast system ID in the high-density area. A `// HIGH-DENSITY AREA` comment before its first
+track marks that area at LBA 45000. See [generic cdrdao TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images)
+for descriptor support.
 
 ### Sega Dreamcast disc image in CHD format
 
@@ -43,7 +56,7 @@ fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-dreamcast-chd`
-- **Converts From**: `sega-dreamcast-cue`, `sega-dreamcast-gdi`
+- **Converts From**: `sega-dreamcast-cue`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as
@@ -57,11 +70,23 @@ parsed. MIL-CD images are not GD-ROM images, and are not supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-mil-cd-cue`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-toc`
 
 Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
 data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
 and any readable ISO 9660 filesystem in the last track are parsed.
+
+### Sega Dreamcast MIL-CD disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-mil-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Sega Dreamcast MIL-CD disc image in CloneCD format
 
@@ -101,7 +126,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
 BIN/CUE images.
@@ -113,7 +138,7 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`, `media-mil-cd-toc`
 
 Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename
 structure, the fields in the system ID, and any readable ISO 9660 filesystem are parsed.
@@ -127,11 +152,23 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
 - **Detection**: Disc structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-mega-cd-cue`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
 structure, is parsed.
+
+### Sega CD / Mega CD disc images in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `sega-mega-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Sega CD / Mega CD disc images in CloneCD format
 
@@ -171,7 +208,7 @@ file are supported.
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-mds`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
@@ -184,7 +221,7 @@ structure, is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-mega-cd-iso`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed.
@@ -305,10 +342,22 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-saturn-cue`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+### Sega Saturn disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `sega-saturn-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Sega Saturn disc image in CloneCD format
 
@@ -346,7 +395,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-saturn-chd`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
@@ -358,7 +407,7 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-saturn-iso`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-mds`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-mds`, `sega-saturn-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`.

@@ -9,7 +9,7 @@ from .a2600 import Atari2600
 from .a5200 import Atari5200
 from .a7800 import A78Header, Atari7800
 from .jaguar import ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer, JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader
-from .jaguarcd import ATARI_JAGUAR_CD, AtariJaguarCDCCD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc, AtariJaguarCDMDS
+from .jaguarcd import ATARI_JAGUAR_CD, AtariJaguarCDCCD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc, AtariJaguarCDMDS, AtariJaguarCDTOC
 from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
 
 if TYPE_CHECKING:
@@ -25,6 +25,7 @@ __all__: Final = (
     'A78Header',
     'AtariJaguarCDCHD',
     'AtariJaguarCDCUE',
+    'AtariJaguarCDTOC',
     'AtariJaguarCDCCD',
     'AtariJaguarCDMDS',
     'AtariJaguarCDDisc',

@@ -15,11 +15,23 @@ platform-specific formats but before fallback formats. Filename structure is par
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-bd-video-cue`
-- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`, `media-bd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer BD-ROM capacity containing a UDF or ISO
 9660 filesystem with valid `BDMV/index.bdmv` (`INDX`) and `BDMV/MovieObject.bdmv` (`MOBJ`) files. The layer count is
 estimated from the image size.
+
+### BD-Video Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-bd-video-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### BD-Video Disc Image (CHD)
 
@@ -28,7 +40,7 @@ estimated from the image size.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd`
-- **Converts From**: `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`
+- **Converts From**: `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`, `media-bd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer BD-ROM capacity containing a UDF or ISO 9660
 filesystem with valid `BDMV/index.bdmv` and `BDMV/MovieObject.bdmv` files. The layer count is estimated from the decoded
@@ -53,7 +65,7 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-bd-video-iso`
-- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer BD-ROM capacity containing a BD-Video filesystem.
 Detection, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -67,9 +79,21 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-audio-cd-cue`
-- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`, `media-audio-cd-toc`
 
 Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
+
+### Audio CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-audio-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Audio CD Disc Image (CloneCD)
 
@@ -106,7 +130,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-audio-cd-chd`
-- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-cue`, `media-audio-cd-mds`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-cue`, `media-audio-cd-mds`, `media-audio-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks without subcode data.
 
@@ -117,10 +141,22 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdeg-cue`
-- **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`, `media-cdeg-toc`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
+
+### CD+EG Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-cdeg-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### CD+EG Disc Image (CloneCD)
 
@@ -159,7 +195,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdeg-chd`
-- **Converts From**: `media-cdeg-ccd`, `media-cdeg-cue`, `media-cdeg-mds`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-cue`, `media-cdeg-mds`, `media-cdeg-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
@@ -171,10 +207,22 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdg-cue`
-- **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`, `media-cdg-toc`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
+
+### CD+G Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-cdg-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### CD+G Disc Image (CloneCD)
 
@@ -213,7 +261,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdg-chd`
-- **Converts From**: `media-cdg-ccd`, `media-cdg-cue`, `media-cdg-mds`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-cue`, `media-cdg-mds`, `media-cdg-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
@@ -225,10 +273,22 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-enhanced-cd-cue`
-- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`, `media-enhanced-cd-toc`
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
+
+### Enhanced CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-enhanced-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Enhanced CD Disc Image (CloneCD)
 
@@ -266,7 +326,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-enhanced-cd-chd`
-- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`, `media-enhanced-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) with one or more `AUDIO` tracks followed by exactly one data
 track. Filesystem handling is the same as for BIN/CUE.
@@ -278,10 +338,22 @@ track. Filesystem handling is the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-pcd-cue`
-- **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`, `media-pcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
+
+### Photo CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-pcd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Photo CD Disc Image (CloneCD)
 
@@ -319,7 +391,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-pcd-chd`
-- **Converts From**: `media-pcd-ccd`, `media-pcd-cue`, `media-pcd-mds`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Photo CD
 BIN/CUE images.
@@ -331,10 +403,22 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-svcd-cue`
-- **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`, `media-svcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+### Super Video CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-svcd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Super Video CD Disc Image (CloneCD)
 
@@ -372,7 +456,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-svcd-chd`
-- **Converts From**: `media-svcd-ccd`, `media-svcd-cue`, `media-svcd-mds`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Super
 Video CD BIN/CUE images.
@@ -384,10 +468,22 @@ Video CD BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-vcd-cue`
-- **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`, `media-vcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
+
+### Video CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-vcd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Video CD Disc Image (CloneCD)
 
@@ -425,7 +521,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-vcd-chd`
-- **Converts From**: `media-vcd-ccd`, `media-vcd-cue`, `media-vcd-mds`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Video CD
 BIN/CUE images.
@@ -439,11 +535,24 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-dvd-video-cue`
-- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`,
+  `media-dvd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing a UDF or
 ISO 9660 filesystem with a valid `VIDEO_TS/VIDEO_TS.IFO` (`DVDVIDEO-VMG`) file. Allowed region codes (1–8) are parsed
 from the region mask and exposed in `regions`. The layer count is estimated from the image size.
+
+### DVD Video Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-dvd-video-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### DVD Video Disc Image (CHD)
 
@@ -452,7 +561,8 @@ from the region mask and exposed in `regions`. The layer count is estimated from
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd`
-- **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-mds`
+- **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-mds`,
+  `media-dvd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing a DVD Video
 filesystem. Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -476,7 +586,8 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-dvd-video-iso`
-- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-mds`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-mds`,
+  `media-dvd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -505,10 +616,22 @@ files whose tracks are each stored in a single data file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-sacd-cue`
-- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`, `media-sacd-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing the
 `SACD_TOC` Master TOC signature at LBA 510 (`0xff000`). The layer count is estimated from the image size.
+
+### Super Audio CD Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-sacd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Super Audio CD Disc Image (CHD)
 
@@ -517,7 +640,7 @@ Detection requires a CUE sheet with a single Mode 1 data track within dual-layer
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd`
-- **Converts From**: `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-iso`
+- **Converts From**: `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing the `SACD_TOC`
 Master TOC signature at LBA 510.
@@ -529,7 +652,7 @@ Master TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd-cd`
-- **Converts From**: `media-sacd-chd`, `media-sacd-cue`, `media-sacd-iso`
+- **Converts From**: `media-sacd-chd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing the `SACD_TOC` Master
 TOC signature at LBA 510.
@@ -541,7 +664,7 @@ TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-sacd-iso`
-- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-cue`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-toc`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing the `SACD_TOC` Master TOC
 signature at LBA 510.
@@ -555,11 +678,23 @@ signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-umd-video-cue`
-- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`, `media-umd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer UMD capacity containing an ISO 9660
 filesystem with `UMD_VIDEO/PARAM.SFO` (`CATEGORY == 'UV'`). `PARAM.SFO` entries are exposed in `parameters`, `DISC_ID`
 as `serial`, and `REGION_CODE` (when present) as `region`.
+
+### UMD Video Disc Image (cdrdao TOC)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `media-umd-video-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### UMD Video Disc Image (CHD)
 
@@ -568,7 +703,7 @@ as `serial`, and `REGION_CODE` (when present) as `region`.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd`
-- **Converts From**: `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`
+- **Converts From**: `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`, `media-umd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer UMD capacity containing a UMD Video
 filesystem. Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -592,7 +727,7 @@ Detection, parsed fields, size constraints, and layer estimation are the same as
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-umd-video-iso`
-- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer UMD capacity containing a UMD Video filesystem. Detection,
 parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.

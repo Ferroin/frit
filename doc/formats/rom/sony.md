@@ -17,11 +17,23 @@ ISO 9660 entry recording times and flags are parsed.
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-1-cue`
 - **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
 SYSTEM.CNF fields, and header fields from the boot executable are parsed.
+
+### Sony PlayStation disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `sony-playstation-1-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Sony PlayStation disc image in CloneCD format
 
@@ -62,7 +74,7 @@ file are supported.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
 - **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -76,7 +88,7 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
 - **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`
+  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 2 data track. Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF
@@ -92,7 +104,7 @@ represent them accurately.
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
 - **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
-  `sony-playstation-1-iso`, `sony-playstation-1-mds`
+  `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-toc`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and
 DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table
@@ -109,11 +121,24 @@ package order.
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-2-cue`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
+  `sony-playstation-2-zso`
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
 fields are parsed.
+
+### Sony PlayStation 2 disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `sony-playstation-2-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### Sony PlayStation 2 disc image in CloneCD format
 
@@ -154,7 +179,8 @@ file are supported. Images of DVD-ROMs are supported, with the layer count estim
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-2-iso`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
+  `sony-playstation-2-zso`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, up to dual-layer DVD-ROM
 capacity. Detection requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file whose BOOT2 entry
@@ -169,7 +195,8 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
+  `sony-playstation-2-zso`
 
 DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2
 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer
@@ -183,7 +210,8 @@ count is estimated from decoded size. Parent CHDs are unsupported.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd-cd`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-zso`
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
+  `sony-playstation-2-zso`
 
 CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are

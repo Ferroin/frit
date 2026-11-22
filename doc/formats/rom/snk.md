@@ -12,9 +12,21 @@ plugin.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
 - **Format ID**: `snk-neo-geo-cd-cue`
-- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-mds`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-toc`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
+
+### SNK Neo Geo CD disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `snk-neo-geo-cd-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### SNK Neo Geo CD disc image in CloneCD format
 
@@ -50,7 +62,7 @@ file are supported.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`
 - **Format ID**: `snk-neo-geo-cd-chd`
-- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-toc`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 

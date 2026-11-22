@@ -45,6 +45,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
@@ -645,6 +646,34 @@ class PlayStationDisc(
         }
 
 
+class PlayStationTOC(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (cdrdao TOC)',
+    id='sony-playstation-1-toc',
+    aliases=frozenset({
+        'sony-ps1-toc',
+        'sony-psx-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class PlayStationCUE(
     PlayStationDisc,
     meta=_OpticalROMMeta,
@@ -664,7 +693,7 @@ class PlayStationCUE(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-1', 'ccd', 'chd', 'iso', 'mds', 'pbp'),
+    converter=optical_converter('cue', 'sony-playstation-1', 'toc', 'ccd', 'chd', 'iso', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in BIN/CUE format.
 
@@ -756,7 +785,7 @@ class PlayStationCHD(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-1', 'ccd', 'cue', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
+    converter=optical_converter('chd-cd', 'sony-playstation-1', 'ccd', 'cue', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -787,7 +816,7 @@ class PlayStationISO(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-1', 'ccd', 'chd', 'cue', 'mds', 'pbp'),
+    converter=optical_converter('iso', 'sony-playstation-1', 'ccd', 'chd', 'cue', 'toc', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -1024,7 +1053,7 @@ class PlayStationPBP(
     PlayStationDisc, meta=_OpticalROMMeta, name='Sony PlayStation Disc Image (PBP)',
     id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
-    converter=ROMConverter({f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'iso', 'mds')}),
+    converter=ROMConverter({f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'iso', 'mds', 'toc')}),
 ):
     '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
     __slots__ = ()
@@ -1060,6 +1089,7 @@ PLAYSTATION: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         PlayStationCUE,
+        PlayStationTOC,
         PlayStationCCD,
         PlayStationMDS,
         PlayStationCHD,
@@ -1078,4 +1108,5 @@ FORMATS: Final = (
     PlayStationISO,
     PlayStationMDS,
     PlayStationPBP,
+    PlayStationTOC,
 )

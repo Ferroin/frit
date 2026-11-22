@@ -46,6 +46,7 @@ from ...rom.optical.base import (
     load_chd,
     load_cue,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
@@ -371,6 +372,41 @@ class CDROM2Disc(
         }
 
 
+class CDROM2TOC(
+    CDROM2Disc,
+    meta=_OpticalROMMeta,
+    name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (cdrdao TOC)',
+    id='nec-pc-engine-cd-toc',
+    aliases=frozenset({
+        'nec-cd-rom2-toc',
+        'nec-super-cd-rom2-toc',
+        'nec-turbografx-cd-toc',
+        'cd-rom2-toc',
+        'pc-engine-cd-toc',
+        'pce-cd-toc',
+        'super-cd-rom2-toc',
+        'tg-cd-toc',
+        'turbografx-cd-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RACDROM2Hash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[CDROM2TOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class CDROM2CUE(
     CDROM2Disc,
     meta=_OpticalROMMeta,
@@ -397,7 +433,7 @@ class CDROM2CUE(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'nec-pc-engine-cd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'nec-pc-engine-cd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD-ROM² disc images in BIN/CUE format.
 
@@ -509,7 +545,7 @@ class CDROM2CHD(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'ccd', 'cue', 'mds', plugin_id='nec_pcecd'),
+    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcecd'),
 ):
     '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -536,6 +572,7 @@ CD_ROM2: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         CDROM2CUE,
+        CDROM2TOC,
         CDROM2CCD,
         CDROM2MDS,
         CDROM2CHD,
@@ -550,4 +587,5 @@ FORMATS: Final = (
     CDROM2CHD,
     CDROM2CUE,
     CDROM2MDS,
+    CDROM2TOC,
 )

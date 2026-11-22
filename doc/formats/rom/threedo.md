@@ -12,10 +12,22 @@ plugin.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `3do-3do-cue`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-iso`, `3do-3do-mds`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-iso`, `3do-3do-mds`, `3do-3do-toc`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
+
+### 3DO Interactive Multiplayer disc image in cdrdao TOC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `3do-3do-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, then checks the track layout and disc contents. See [generic cdrdao
+TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor support.
 
 ### 3DO Interactive Multiplayer disc image in CloneCD format
 
@@ -53,7 +65,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `3do-3do-chd`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-mds`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-mds`, `3do-3do-toc`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -65,7 +77,7 @@ volume header fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `3do-3do-iso`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-mds`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-mds`, `3do-3do-toc`
 
 The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a
 valid Opera filesystem volume header in the first sector. Filename structure and volume header fields are parsed.

@@ -9,7 +9,17 @@ from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, requ
 from ..sony.psp import PLATFORM, parse_sfo
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical.base import (
+    OPTICAL_MEDIA_TYPES,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    _OpticalROMMeta,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_toc,
+)
 from ...rom.optical.convert import optical_converter
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.cue import CUETrackType
@@ -66,6 +76,27 @@ class _UMDVideoDisc(SingleTrackMediaDisc, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.UMD_SL if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_SL].max_size else OpticalMedia.UMD_DL
 
 
+class UMDVideoTOC(
+    _UMDVideoDisc,
+    meta=_OpticalROMMeta,
+    name='UMD Video Disc Image (cdrdao TOC)',
+    id='media-umd-video-toc',
+    file_extensions=frozenset({'.toc'}),
+    priority=PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_UMD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[UMDVideoTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class UMDVideoCUE(
     _UMDVideoDisc,
     meta=_OpticalROMMeta,
@@ -78,7 +109,7 @@ class UMDVideoCUE(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-umd-video', 'chd', 'chd-cd', 'iso'),
+    converter=optical_converter('cue', 'media-umd-video', 'toc', 'chd', 'chd-cd', 'iso'),
 ):
     '''UMD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -99,7 +130,7 @@ class UMDVideoCHD(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'iso', plugin_id='media_umd'),
+    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'toc', 'iso', plugin_id='media_umd'),
 ):
     '''UMD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -140,7 +171,7 @@ class UMDVideoISO(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue'),
+    converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue', 'toc'),
 ):
     '''UMD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -155,7 +186,7 @@ UMD_VIDEO: Final = CompoundROMFormat(
     id='media-umd-video',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(UMDVideoCUE, UMDVideoCHD, UMDVideoCHDCD, UMDVideoISO),
+    formats=(UMDVideoCUE, UMDVideoTOC, UMDVideoCHD, UMDVideoCHDCD, UMDVideoISO),
 )
 
 
@@ -166,4 +197,5 @@ FORMATS: Final = (
     UMDVideoCHDCD,
     UMDVideoCUE,
     UMDVideoISO,
+    UMDVideoTOC,
 )

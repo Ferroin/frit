@@ -13,7 +13,7 @@ from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
-lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds
+lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_toc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -63,6 +63,26 @@ class PCFXDisc(BootableCD, meta=_OpticalROMMeta, base=True):
         return digest.hexdigest()
 
 
+class PCFXTOC(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (cdrdao TOC)',
+    id='nec-pc-fx-toc',
+    file_extensions=frozenset({'.toc'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=BootableCDHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class PCFXCUE(
     PCFXDisc,
     meta=_OpticalROMMeta,
@@ -74,7 +94,7 @@ class PCFXCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'nec-pc-fx', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'nec-pc-fx', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''NEC PC-FX disc images in CUE format.'''
     __slots__ = ()
@@ -138,7 +158,7 @@ class PCFXCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'nec-pc-fx', 'ccd', 'cue', 'mds', plugin_id='nec_pcfx'),
+    converter=optical_converter('chd-cd', 'nec-pc-fx', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcfx'),
 ):
     '''NEC PC-FX disc images in CHD format.'''
     __slots__ = ()
@@ -153,7 +173,7 @@ DISC: Final = CompoundROMFormat(
     id='nec-pc-fx',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(PCFXCUE, PCFXCCD, PCFXMDS, PCFXCHD),
+    formats=(PCFXCUE, PCFXTOC, PCFXCCD, PCFXMDS, PCFXCHD),
 )
 
-FORMATS: Final = (DISC, PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS)
+FORMATS: Final = (DISC, PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS, PCFXTOC)

@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS, GenericUDF
+from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS, GenericTOC, GenericUDF
 
 if TYPE_CHECKING:
     from typing import Final
@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 __all__: Final = (
     'GenericCHD',
     'GenericCUE',
+    'GenericTOC',
     'GenericCCD',
     'GenericMDS',
     'GenericISO9660',

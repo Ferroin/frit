@@ -21,12 +21,29 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `unknown-cue`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`, `unknown-udf`
 
 Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the
 CUE sheet places tracks in the high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise.
 Filename structure is parsed.
+
+### Generic cdrdao TOC disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.toc`
+- **Format ID**: `unknown-toc`
+- **Converts From**: None
+
+FRIT reads the descriptor and its companion files, including within archives. It supports raw data, raw and PCM WAVE
+audio, and R-W subchannels. It uses byte offsets, sector timestamps, track indexes, and pregaps to
+locate track data.
+
+FIFO inputs, compressed audio, and Mode 0 are unsupported. FRIT skips CD-Text and track
+flags. A `// HIGH-DENSITY AREA` comment before a track marks the start of a GD-ROM high-density area at LBA 45000. See
+the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man) for the descriptor syntax.
 
 ### Generic CloneCD disc images
 
@@ -62,7 +79,7 @@ records a DVD. Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
-- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`, `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
 `chdman createdvd`. CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic
@@ -77,7 +94,7 @@ since `chdman createdvd` is also used for other media. Filename structure is par
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-toc`, `unknown-udf`
 
 Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported
 as the smallest single or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a
@@ -90,7 +107,7 @@ CD-ROM. Filename structure and the volume label are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`
 
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.

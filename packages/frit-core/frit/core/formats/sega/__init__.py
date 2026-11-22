@@ -13,15 +13,17 @@ from .dreamcast import (
     MILCDCUE,
     MILCDISO,
     MILCDMDS,
+    MILCDTOC,
     DreamcastCHD,
     DreamcastCUE,
     DreamcastDisc,
     DreamcastGDI,
+    DreamcastTOC,
     MILCDDisc,
 )
-from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS
+from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS, MegaCDTOC
 from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
-from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS
+from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnTOC
 from .sg1k import SG1000
 from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
@@ -33,6 +35,7 @@ __all__: Final = (
     'DREAMCAST',
     'DreamcastCHD',
     'DreamcastCUE',
+    'DreamcastTOC',
     'DreamcastDisc',
     'DreamcastGDI',
     'GameGear',
@@ -41,6 +44,7 @@ __all__: Final = (
     'MEGA_CD',
     'MILCDCHD',
     'MILCDCUE',
+    'MILCDTOC',
     'MILCDCCD',
     'MILCDMDS',
     'MILCDDisc',
@@ -48,6 +52,7 @@ __all__: Final = (
     'MIL_CD',
     'MegaCDCHD',
     'MegaCDCUE',
+    'MegaCDTOC',
     'MegaCDCCD',
     'MegaCDMDS',
     'MegaCDDisc',
@@ -61,6 +66,7 @@ __all__: Final = (
     'SG1000',
     'SaturnCHD',
     'SaturnCUE',
+    'SaturnTOC',
     'SaturnCCD',
     'SaturnMDS',
     'SaturnDisc',

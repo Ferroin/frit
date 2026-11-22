@@ -5,7 +5,17 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .ps1 import PLAYSTATION, PlayStationCCD, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO, PlayStationMDS, PlayStationPBP
+lazy from .ps1 import (
+    PLAYSTATION,
+    PlayStationCCD,
+    PlayStationCHD,
+    PlayStationCUE,
+    PlayStationDisc,
+    PlayStationISO,
+    PlayStationMDS,
+    PlayStationPBP,
+    PlayStationTOC,
+)
 lazy from .ps2 import (
     PLAYSTATION_2,
     PlayStation2CCD,
@@ -16,6 +26,7 @@ lazy from .ps2 import (
     PlayStation2Disc,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2TOC,
     PlayStation2ZSO,
 )
 lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPNPDRM, PSPPBP, PSPZSO, PSPDisc, PSPEbootPBP
@@ -40,6 +51,7 @@ __all__: Final = (
     'PlayStation2CHDCD',
     'PlayStation2CSO',
     'PlayStation2CUE',
+    'PlayStation2TOC',
     'PlayStation2CCD',
     'PlayStation2MDS',
     'PlayStation2Disc',
@@ -47,6 +59,7 @@ __all__: Final = (
     'PlayStation2ZSO',
     'PlayStationCHD',
     'PlayStationCUE',
+    'PlayStationTOC',
     'PlayStationCCD',
     'PlayStationMDS',
     'PlayStationDisc',

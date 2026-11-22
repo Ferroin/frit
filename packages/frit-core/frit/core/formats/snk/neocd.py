@@ -15,7 +15,7 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 lazy from ...rom.base import ROMFSFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
-lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds
+lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_toc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -68,6 +68,26 @@ class NeoGeoCDDisc(BootableCD, meta=_OpticalROMMeta, base=True):
         return digest.hexdigest()
 
 
+class NeoGeoCDTOC(
+    NeoGeoCDDisc,
+    meta=_OpticalROMMeta,
+    name='SNK Neo Geo CD Disc Image (cdrdao TOC)',
+    id='snk-neo-geo-cd-toc',
+    file_extensions=frozenset({'.toc'}),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=BootableCDHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[NeoGeoCDTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class NeoGeoCDCUE(
     NeoGeoCDDisc,
     meta=_OpticalROMMeta,
@@ -79,7 +99,7 @@ class NeoGeoCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'snk-neo-geo-cd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'snk-neo-geo-cd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''SNK Neo Geo CD disc images in CUE format.'''
     __slots__ = ()
@@ -143,7 +163,7 @@ class NeoGeoCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'ccd', 'cue', 'mds', plugin_id='snk_neocd'),
+    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='snk_neocd'),
 ):
     '''SNK Neo Geo CD disc images in CHD format.'''
     __slots__ = ()
@@ -158,7 +178,7 @@ DISC: Final = CompoundROMFormat(
     id='snk-neo-geo-cd',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD),
+    formats=(NeoGeoCDCUE, NeoGeoCDTOC, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD),
 )
 
-FORMATS: Final = (DISC, NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS)
+FORMATS: Final = (DISC, NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDTOC)

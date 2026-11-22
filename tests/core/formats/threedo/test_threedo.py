@@ -221,7 +221,7 @@ def test_registry_ids() -> None:
     for alias in ('3do-3do', '3do'):
         assert FORMAT_REGISTRY[alias] is THREEDO
 
-    assert THREEDO.META.file_extensions == frozenset({'.cue', '.ccd', '.chd', '.iso', '.mds'})
+    assert THREEDO.META.file_extensions == frozenset({'.cue', '.ccd', '.chd', '.iso', '.mds', '.toc'})
 
 
 def test_separate_files_and_cooked_tracks(write_disc: DiscWriter) -> None:

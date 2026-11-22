@@ -9,7 +9,17 @@ from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, open
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical.base import (
+    OPTICAL_MEDIA_TYPES,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    _OpticalROMMeta,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_toc,
+)
 from ...rom.optical.convert import optical_converter
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -57,6 +67,27 @@ class _BDVideoDisc(SingleTrackMediaDisc, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.BD_SL if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.BD_SL].max_size else OpticalMedia.BD_DL
 
 
+class BDVideoTOC(
+    _BDVideoDisc,
+    meta=_OpticalROMMeta,
+    name='BD-Video Disc Image (cdrdao TOC)',
+    id='media-bd-video-toc',
+    file_extensions=frozenset({'.toc'}),
+    priority=PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_BD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[BDVideoTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class BDVideoCUE(
     _BDVideoDisc,
     meta=_OpticalROMMeta,
@@ -69,7 +100,7 @@ class BDVideoCUE(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-bd-video', 'chd', 'chd-cd', 'iso'),
+    converter=optical_converter('cue', 'media-bd-video', 'toc', 'chd', 'chd-cd', 'iso'),
 ):
     '''BD-Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -90,7 +121,7 @@ class BDVideoCHD(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'iso', plugin_id='media_bd'),
+    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'toc', 'iso', plugin_id='media_bd'),
 ):
     '''BD-Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -131,7 +162,7 @@ class BDVideoISO(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue'),
+    converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue', 'toc'),
 ):
     '''BD-Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -146,7 +177,7 @@ BD_VIDEO: Final = CompoundROMFormat(
     id='media-bd-video',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(BDVideoCUE, BDVideoCHD, BDVideoCHDCD, BDVideoISO),
+    formats=(BDVideoCUE, BDVideoTOC, BDVideoCHD, BDVideoCHDCD, BDVideoISO),
 )
 
 
@@ -157,4 +188,5 @@ FORMATS: Final = (
     BDVideoCHDCD,
     BDVideoCUE,
     BDVideoISO,
+    BDVideoTOC,
 )

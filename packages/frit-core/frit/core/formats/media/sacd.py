@@ -9,7 +9,17 @@ from ._common import PRIORITY, SingleTrackMediaDisc, load_dvd_chd, require_singl
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
-from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroSerial, OpticalMedia, _OpticalROMMeta, load_chd, load_cue, load_iso
+from ...rom.optical.base import (
+    OPTICAL_MEDIA_TYPES,
+    LibRetroDescriptorCRC,
+    LibRetroSerial,
+    OpticalMedia,
+    _OpticalROMMeta,
+    load_chd,
+    load_cue,
+    load_iso,
+    load_toc,
+)
 from ...rom.optical.convert import optical_converter
 lazy from ...rom.optical.cue import CUETrackType
 
@@ -50,6 +60,27 @@ class _SACDDisc(SingleTrackMediaDisc, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
 
 
+class SACDTOC(
+    _SACDDisc,
+    meta=_OpticalROMMeta,
+    name='Super Audio CD Disc Image (cdrdao TOC)',
+    id='media-sacd-toc',
+    file_extensions=frozenset({'.toc'}),
+    priority=PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_SACD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[SACDTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class SACDCUE(
     _SACDDisc,
     meta=_OpticalROMMeta,
@@ -62,7 +93,7 @@ class SACDCUE(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-sacd', 'chd', 'chd-cd', 'iso'),
+    converter=optical_converter('cue', 'media-sacd', 'toc', 'chd', 'chd-cd', 'iso'),
 ):
     '''Super Audio CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -83,7 +114,7 @@ class SACDCHD(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-sacd', 'chd-cd', 'cue', 'iso', plugin_id='media_sacd'),
+    converter=optical_converter('chd-dvd', 'media-sacd', 'chd-cd', 'cue', 'toc', 'iso', plugin_id='media_sacd'),
 ):
     '''Super Audio CD disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -104,7 +135,7 @@ class SACDCHDCD(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-sacd', 'chd', 'cue', 'iso', plugin_id='media_sacd'),
+    converter=optical_converter('chd-cd', 'media-sacd', 'chd', 'cue', 'toc', 'iso', plugin_id='media_sacd'),
 ):
     '''Super Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -125,7 +156,7 @@ class SACDISO(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-sacd', 'chd', 'chd-cd', 'cue'),
+    converter=optical_converter('iso', 'media-sacd', 'chd', 'chd-cd', 'cue', 'toc'),
 ):
     '''Super Audio CD disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -140,7 +171,7 @@ SACD: Final = CompoundROMFormat(
     id='media-sacd',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(SACDCUE, SACDCHD, SACDCHDCD, SACDISO),
+    formats=(SACDCUE, SACDTOC, SACDCHD, SACDCHDCD, SACDISO),
 )
 
 
@@ -151,4 +182,5 @@ FORMATS: Final = (
     SACDCHDCD,
     SACDCUE,
     SACDISO,
+    SACDTOC,
 )

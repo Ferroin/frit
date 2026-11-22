@@ -19,6 +19,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_cue,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 lazy from ...file import FileObjectInfo, open_file
@@ -183,6 +184,31 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         })
 
 
+class AtariJaguarCDTOC(
+    AtariJaguarCDDisc,
+    meta=_OpticalROMMeta,
+    name='Atari Jaguar CD Disc Image (cdrdao TOC)',
+    id='atari-jaguar-cd-toc',
+    aliases=frozenset({
+        'jaguar-cd-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[AtariJaguarCDTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class AtariJaguarCDCUE(
     AtariJaguarCDDisc,
     meta=_OpticalROMMeta,
@@ -199,7 +225,7 @@ class AtariJaguarCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'atari-jaguar-cd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'atari-jaguar-cd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Class for Atari Jaguar CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -278,7 +304,7 @@ class AtariJaguarCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'ccd', 'cue', 'mds', plugin_id='atari_jaguarcd'),
+    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
 ):
     '''Class for Atari Jaguar CD disc images in CHD format.'''
     __slots__ = ()
@@ -302,6 +328,7 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         AtariJaguarCDCUE,
+        AtariJaguarCDTOC,
         AtariJaguarCDCCD,
         AtariJaguarCDMDS,
         AtariJaguarCDCHD,
@@ -316,4 +343,5 @@ FORMATS: Final = (
     AtariJaguarCDCHD,
     AtariJaguarCDCUE,
     AtariJaguarCDMDS,
+    AtariJaguarCDTOC,
 )

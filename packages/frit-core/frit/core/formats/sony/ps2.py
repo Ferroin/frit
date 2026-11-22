@@ -36,6 +36,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
@@ -261,6 +262,34 @@ class PlayStation2Disc(
         }
 
 
+class PlayStation2TOC(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (cdrdao TOC)',
+    id='sony-playstation-2-toc',
+    aliases=frozenset({
+        'sony-ps2-toc',
+        'ps2-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2TOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class PlayStation2CUE(
     PlayStation2Disc,
     meta=_OpticalROMMeta,
@@ -280,7 +309,7 @@ class PlayStation2CUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
+    converter=optical_converter('cue', 'sony-playstation-2', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
 ):
     '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
 
@@ -393,7 +422,7 @@ class PlayStation2CHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cso', 'cue', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
+    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
 
@@ -447,7 +476,7 @@ class PlayStation2CHDCD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cso', 'cue', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
+    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -479,7 +508,7 @@ class PlayStation2ISO(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'mds', 'zso'),
+    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -591,6 +620,7 @@ PLAYSTATION_2: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         PlayStation2CUE,
+        PlayStation2TOC,
         PlayStation2CCD,
         PlayStation2MDS,
         PlayStation2CHD,
@@ -612,5 +642,6 @@ FORMATS: Final = (
     PlayStation2CUE,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2TOC,
     PlayStation2ZSO,
 )

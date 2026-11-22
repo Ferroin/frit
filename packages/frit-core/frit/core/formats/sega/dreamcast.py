@@ -51,6 +51,7 @@ from ...rom.optical.base import (
     load_gdi,
     load_iso,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
@@ -694,7 +695,7 @@ class DreamcastGDI(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
-    converter=optical_converter('gdi', 'sega-dreamcast', 'chd', 'cue'),
+    converter=optical_converter('gdi', 'sega-dreamcast', 'chd', 'cue', 'toc'),
 ):
     '''Dreamcast disc images in GDI format.
 
@@ -705,6 +706,34 @@ class DreamcastGDI(
     @classmethod
     def _load(cls: type[DreamcastGDI], file: FileObjectInfo) -> DiscSource:
         return load_gdi(file)
+
+
+class DreamcastTOC(
+    DreamcastDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast Disc Image (cdrdao TOC)',
+    id='sega-dreamcast-toc',
+    aliases=frozenset({
+        'dreamcast-toc',
+        'dc-toc',
+    }),
+    file_extensions=frozenset({
+        '.toc',
+    }),
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.GD_ROM,
+    ),
+    ra_hash=RADreamcastHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[DreamcastTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
 
 
 class DreamcastCUE(
@@ -726,7 +755,7 @@ class DreamcastCUE(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
-    converter=optical_converter('cue', 'sega-dreamcast', 'chd', 'gdi'),
+    converter=optical_converter('cue', 'sega-dreamcast', 'toc', 'chd', 'gdi'),
 ):
     '''Dreamcast disc images in BIN/CUE format.
 
@@ -758,7 +787,7 @@ class DreamcastCHD(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
-    converter=optical_converter('chd-cd', 'sega-dreamcast', 'cue', 'gdi', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'sega-dreamcast', 'cue', 'toc', 'gdi', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -779,6 +808,7 @@ DREAMCAST: Final = CompoundROMFormat(
     formats=(
         DreamcastGDI,
         DreamcastCUE,
+        DreamcastTOC,
         DreamcastCHD,
     ),
 )
@@ -895,6 +925,27 @@ class MILCDDisc(_DreamcastSystemIDBase, meta=_OpticalROMMeta, base=True):
         return frozendict({'whole_disc': tuple(self._parts[f'track{track.number:02}'] for track in self.__source.tracks)})
 
 
+class MILCDTOC(
+    MILCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (cdrdao TOC)',
+    id='media-mil-cd-toc',
+    file_extensions=frozenset({'.toc'}),
+    priority=_MIL_CD_PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class MILCDCUE(
     MILCDDisc,
     meta=_OpticalROMMeta,
@@ -907,7 +958,7 @@ class MILCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-mil-cd', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-mil-cd', 'toc', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -974,7 +1025,7 @@ class MILCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-mil-cd', 'ccd', 'cue', 'iso', 'mds', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'media-mil-cd', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -995,7 +1046,7 @@ class MILCDISO(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-mil-cd', 'ccd', 'chd', 'cue', 'mds'),
+    converter=optical_converter('iso', 'media-mil-cd', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -1012,6 +1063,7 @@ MIL_CD: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         MILCDCUE,
+        MILCDTOC,
         MILCDCCD,
         MILCDMDS,
         MILCDCHD,
@@ -1028,8 +1080,10 @@ FORMATS: Final = (
     MILCDCUE,
     MILCDISO,
     MILCDMDS,
+    MILCDTOC,
     DREAMCAST,
     DreamcastCHD,
     DreamcastCUE,
     DreamcastGDI,
+    DreamcastTOC,
 )

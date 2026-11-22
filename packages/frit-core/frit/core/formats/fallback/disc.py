@@ -29,6 +29,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_cue,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
@@ -169,7 +170,7 @@ class GenericCUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'unknown', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
+    converter=optical_converter('cue', 'unknown', 'toc', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
@@ -279,7 +280,7 @@ class GenericCHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-auto', 'unknown', 'ccd', 'cue', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
+    converter=optical_converter('chd-auto', 'unknown', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
 ):
     '''Disc images in MAME CHD format that do not match any more specific format.
 
@@ -462,6 +463,9 @@ class _GenericDescriptorImage(
     @property
     def media(self: Self) -> OpticalMedia:
         '''CD-ROM, or for DVD images, the smallest DVD-ROM that the image fits on.'''
+        if self.__source.gd_rom:
+            return OpticalMedia.GD_ROM
+
         if not self.__source.dvd:
             return OpticalMedia.CD
 
@@ -475,8 +479,8 @@ class _GenericDescriptorImage(
 
     @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
-        '''All tracks as `whole_disc`.'''
-        return _regions(self._parts, self.__source.tracks, self.__source.lbas, False)
+        '''Disc tracks grouped by density for GD-ROM, or as `whole_disc`.'''
+        return _regions(self._parts, self.__source.tracks, self.__source.lbas, self.__source.gd_rom)
 
 
 class GenericCCD(
@@ -537,6 +541,28 @@ class GenericMDS(
     @classmethod
     def _load(cls: type[GenericMDS], file: FileObjectInfo) -> DiscSource:
         return load_mds(file, dvd=None)
+
+
+class GenericTOC(
+    _GenericDescriptorImage,
+    meta=_OpticalROMMeta,
+    name='Generic cdrdao TOC disc image',
+    id='unknown-toc',
+    aliases=frozenset({'toc'}),
+    file_extensions=frozenset({'.toc'}),
+    fallback=True,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD, OpticalMedia.GD_ROM),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''cdrdao TOC disc images that do not match any more specific format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GenericTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
 
 
 class _GenericFilesystemImage(
@@ -651,7 +677,7 @@ class GenericISO9660(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso9660', 'unknown', 'ccd', 'chd', 'cue', 'mds', 'udf'),
+    converter=optical_converter('iso9660', 'unknown', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf'),
 ):
     '''Images of an ISO 9660 filesystem with 2048-byte sectors that do not match any more specific format.'''
     __slots__ = ()
@@ -677,7 +703,7 @@ class GenericUDF(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('udf', 'unknown', 'ccd', 'chd', 'cue', 'iso9660', 'mds'),
+    converter=optical_converter('udf', 'unknown', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds'),
 ):
     '''Images of a UDF filesystem that do not match any more specific format.
 
@@ -695,5 +721,6 @@ FORMATS: Final = (
     GenericCUE,
     GenericISO9660,
     GenericMDS,
+    GenericTOC,
     GenericUDF,
 )

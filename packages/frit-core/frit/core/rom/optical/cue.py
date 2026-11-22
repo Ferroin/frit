@@ -152,18 +152,25 @@ class CUETrack(_Region):
     '''Raw track data, bounded to exclude adjacent tracks and stored pregaps.
 
        `file_name` is the name given by the FILE command containing the track, exactly as written in the sheet.
-       `stored_pregap` and `postgap` give the lengths in sectors of stored INDEX 00 data and the unstored POSTGAP.'''
-    __slots__ = ('_number', '_track_type', '_file_name', 'stored_pregap', 'postgap')
+       `stored_pregap` and `postgap` give the lengths in sectors of stored INDEX 00 data and the unstored POSTGAP.
+       `indexes` holds index positions for index 02 onward relative to index 01.
+       `subcode_type` describes interleaved subchannels when the descriptor records their representation. When
+       `packed_data` is set, it includes the pregap and stores subchannels immediately after each sector.'''
+    __slots__ = ('_number', '_track_type', '_file_name', 'stored_pregap', 'postgap', 'indexes', 'subcode_type', 'packed_data')
 
     def __init__(
         self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType, file_name: str = '',
-        stored_pregap: int = 0, postgap: int = 0,
+        stored_pregap: int = 0, postgap: int = 0, indexes: tuple[int, ...] = (), subcode_type: str = 'NONE',
+        packed_data: ROBinary | None = None,
     ) -> None:
         if start < 0 or size <= 0 or not 1 <= number <= 99:
             raise ValueError('Invalid CUE track region')
         super().__init__(file, start=start, size=size, name=f'Track {number:02}')
         self.stored_pregap = stored_pregap
         self.postgap = postgap
+        self.indexes = indexes
+        self.subcode_type = subcode_type
+        self.packed_data = packed_data
         self._number = number
         self._track_type = track_type
         self._file_name = file_name

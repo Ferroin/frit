@@ -19,6 +19,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -68,6 +69,27 @@ class _DVDVideoDisc(SingleTrackMediaDisc, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
 
 
+class DVDVideoTOC(
+    _DVDVideoDisc,
+    meta=_OpticalROMMeta,
+    name='DVD Video Disc Image (cdrdao TOC)',
+    id='media-dvd-video-toc',
+    file_extensions=frozenset({'.toc'}),
+    priority=PRIORITY,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_DVD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[DVDVideoTOC], file: FileObjectInfo) -> DiscSource:
+        return load_toc(file)
+
+
 class DVDVideoCUE(
     _DVDVideoDisc,
     meta=_OpticalROMMeta,
@@ -80,7 +102,7 @@ class DVDVideoCUE(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-dvd-video', 'chd', 'chd-cd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-dvd-video', 'toc', 'chd', 'chd-cd', 'iso', 'mds'),
 ):
     '''DVD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -101,7 +123,7 @@ class DVDVideoCHD(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-dvd-video', 'chd-cd', 'cue', 'iso', 'mds', plugin_id='media_dvd'),
+    converter=optical_converter('chd-dvd', 'media-dvd-video', 'chd-cd', 'cue', 'toc', 'iso', 'mds', plugin_id='media_dvd'),
 ):
     '''DVD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -142,7 +164,7 @@ class DVDVideoISO(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-dvd-video', 'chd', 'chd-cd', 'cue', 'mds'),
+    converter=optical_converter('iso', 'media-dvd-video', 'chd', 'chd-cd', 'cue', 'toc', 'mds'),
 ):
     '''DVD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -178,7 +200,7 @@ DVD_VIDEO: Final = CompoundROMFormat(
     id='media-dvd-video',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(DVDVideoCUE, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS),
+    formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS),
 )
 
 
@@ -190,4 +212,5 @@ FORMATS: Final = (
     DVDVideoCUE,
     DVDVideoISO,
     DVDVideoMDS,
+    DVDVideoTOC,
 )

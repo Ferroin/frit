@@ -27,6 +27,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_cue,
     load_mds,
+    load_toc,
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
@@ -362,6 +363,15 @@ class _CUECDMixin:
         return load_cue(file), frozendict()
 
 
+class _TOCCDROMMixin:
+    '''Mixin loading cdrdao TOC CD images for _CDMediaDisc subclasses.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[_TOCCDROMMixin], file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+        return load_toc(file), frozendict()
+
+
 class _CCDCDMixin:
     '''Mixin loading CloneCD images for _CDMediaDisc subclasses.'''
     __slots__ = ()
@@ -397,12 +407,22 @@ class _AudioCDDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_audio(source, subcodes)
 
 
+class AudioCDTOC(
+    _TOCCDROMMixin, _AudioCDDisc, meta=_OpticalROMMeta,
+    name='Audio CD Disc Image (cdrdao TOC)', id='media-audio-cd-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class AudioCDCUE(
     _CUECDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
     name='Audio CD Disc Image (BIN/CUE)', id='media-audio-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-audio-cd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-audio-cd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Audio CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -433,7 +453,7 @@ class AudioCDCHD(
     name='Audio CD Disc Image (CHD)', id='media-audio-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-audio-cd', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-audio-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -441,7 +461,7 @@ class AudioCDCHD(
 
 AUDIO_CD: Final = CompoundROMFormat(
     name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform=Platform.AUDIO_CD,
-    formats=(AudioCDCUE, AudioCDCCD, AudioCDMDS, AudioCDCHD),
+    formats=(AudioCDCUE, AudioCDTOC, AudioCDCCD, AudioCDMDS, AudioCDCHD),
 )
 
 
@@ -453,12 +473,22 @@ class _CDGDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_cdg(source, subcodes, extended=False)
 
 
+class CDGTOC(
+    _TOCCDROMMixin, _CDGDisc, meta=_OpticalROMMeta,
+    name='CD+G Disc Image (cdrdao TOC)', id='media-cdg-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class CDGCUE(
     _CUECDMixin, _CDGDisc, meta=_OpticalROMMeta,
     name='CD+G Disc Image (BIN/CUE)', id='media-cdg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-cdg', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-cdg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD+G disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -489,14 +519,14 @@ class CDGCHD(
     name='CD+G Disc Image (CHD)', id='media-cdg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdg', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''CD+G disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDG: Final = CompoundROMFormat(
-    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGCCD, CDGMDS, CDGCHD),
+    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGTOC, CDGCCD, CDGMDS, CDGCHD),
 )
 
 
@@ -508,12 +538,22 @@ class _CDEGDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_cdg(source, subcodes, extended=True)
 
 
+class CDEGTOC(
+    _TOCCDROMMixin, _CDEGDisc, meta=_OpticalROMMeta,
+    name='CD+EG Disc Image (cdrdao TOC)', id='media-cdeg-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class CDEGCUE(
     _CUECDMixin, _CDEGDisc, meta=_OpticalROMMeta,
     name='CD+EG Disc Image (BIN/CUE)', id='media-cdeg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-cdeg', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-cdeg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD+EG disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -544,14 +584,14 @@ class CDEGCHD(
     name='CD+EG Disc Image (CHD)', id='media-cdeg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdeg', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdeg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''CD+EG disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDEG: Final = CompoundROMFormat(
-    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGCCD, CDEGMDS, CDEGCHD),
+    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGTOC, CDEGCCD, CDEGMDS, CDEGCHD),
 )
 
 
@@ -563,12 +603,22 @@ class _VideoCDDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_fs_cd(source, _VCD_PATHS, allowed_extra_types=_VCD_TRACK_TYPES)
 
 
+class VideoCDTOC(
+    _TOCCDROMMixin, _VideoCDDisc, meta=_OpticalROMMeta,
+    name='Video CD Disc Image (cdrdao TOC)', id='media-vcd-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class VideoCDCUE(
     _CUECDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
     name='Video CD Disc Image (BIN/CUE)', id='media-vcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-vcd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-vcd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -599,7 +649,7 @@ class VideoCDCHD(
     name='Video CD Disc Image (CHD)', id='media-vcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-vcd', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-vcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -607,7 +657,7 @@ class VideoCDCHD(
 
 VIDEO_CD: Final = CompoundROMFormat(
     name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform=Platform.VIDEO_CD,
-    formats=(VideoCDCUE, VideoCDCCD, VideoCDMDS, VideoCDCHD),
+    formats=(VideoCDCUE, VideoCDTOC, VideoCDCCD, VideoCDMDS, VideoCDCHD),
 )
 
 
@@ -619,12 +669,22 @@ class _SuperVideoCDDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_fs_cd(source, _SVCD_PATHS, allowed_extra_types=_VCD_TRACK_TYPES)
 
 
+class SuperVideoCDTOC(
+    _TOCCDROMMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
+    name='Super Video CD Disc Image (cdrdao TOC)', id='media-svcd-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class SuperVideoCDCUE(
     _CUECDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
     name='Super Video CD Disc Image (BIN/CUE)', id='media-svcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-svcd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-svcd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Super Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -655,7 +715,7 @@ class SuperVideoCDCHD(
     name='Super Video CD Disc Image (CHD)', id='media-svcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-svcd', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-svcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Super Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -663,7 +723,7 @@ class SuperVideoCDCHD(
 
 SUPER_VIDEO_CD: Final = CompoundROMFormat(
     name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform=Platform.SUPER_VIDEO_CD,
-    formats=(SuperVideoCDCUE, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDCHD),
+    formats=(SuperVideoCDCUE, SuperVideoCDTOC, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDCHD),
 )
 
 
@@ -675,12 +735,22 @@ class _PhotoCDDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_fs_cd(source, _PCD_PATHS, allowed_extra_types=_PCD_TRACK_TYPES)
 
 
+class PhotoCDTOC(
+    _TOCCDROMMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
+    name='Photo CD Disc Image (cdrdao TOC)', id='media-pcd-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class PhotoCDCUE(
     _CUECDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
     name='Photo CD Disc Image (BIN/CUE)', id='media-pcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-pcd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-pcd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Photo CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -711,7 +781,7 @@ class PhotoCDCHD(
     name='Photo CD Disc Image (CHD)', id='media-pcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-pcd', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-pcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Photo CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -719,7 +789,7 @@ class PhotoCDCHD(
 
 PHOTO_CD: Final = CompoundROMFormat(
     name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform=Platform.PHOTO_CD,
-    formats=(PhotoCDCUE, PhotoCDCCD, PhotoCDMDS, PhotoCDCHD),
+    formats=(PhotoCDCUE, PhotoCDTOC, PhotoCDCCD, PhotoCDMDS, PhotoCDCHD),
 )
 
 
@@ -731,12 +801,22 @@ class _EnhancedCDDisc(_CDMediaDisc, meta=_OpticalROMMeta, base=True):
         return _analyze_enhanced(source)
 
 
+class EnhancedCDTOC(
+    _TOCCDROMMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
+    name='Enhanced CD Disc Image (cdrdao TOC)', id='media-enhanced-cd-toc',
+    file_extensions=frozenset({'.toc'}), priority=PRIORITY, multi_file=True,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Disc images described by a cdrdao TOC file.'''
+    __slots__ = ()
+
+
 class EnhancedCDCUE(
     _CUECDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
     name='Enhanced CD Disc Image (BIN/CUE)', id='media-enhanced-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-enhanced-cd', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-enhanced-cd', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -767,7 +847,7 @@ class EnhancedCDCHD(
     name='Enhanced CD Disc Image (CHD)', id='media-enhanced-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'ccd', 'cue', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -775,7 +855,7 @@ class EnhancedCDCHD(
 
 ENHANCED_CD: Final = CompoundROMFormat(
     name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
-    formats=(EnhancedCDCUE, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDCHD),
+    formats=(EnhancedCDCUE, EnhancedCDTOC, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDCHD),
 )
 
 
@@ -786,34 +866,41 @@ FORMATS: Final = (
     AudioCDCHD,
     AudioCDCUE,
     AudioCDMDS,
+    AudioCDTOC,
     CDEG,
     CDEGCCD,
     CDEGCHD,
     CDEGCUE,
     CDEGMDS,
+    CDEGTOC,
     CDG,
     CDGCCD,
     CDGCHD,
     CDGCUE,
     CDGMDS,
+    CDGTOC,
     ENHANCED_CD,
     EnhancedCDCCD,
     EnhancedCDCHD,
     EnhancedCDCUE,
     EnhancedCDMDS,
+    EnhancedCDTOC,
     PHOTO_CD,
     PhotoCDCCD,
     PhotoCDCHD,
     PhotoCDCUE,
     PhotoCDMDS,
+    PhotoCDTOC,
     SUPER_VIDEO_CD,
     SuperVideoCDCCD,
     SuperVideoCDCHD,
     SuperVideoCDCUE,
     SuperVideoCDMDS,
+    SuperVideoCDTOC,
     VIDEO_CD,
     VideoCDCCD,
     VideoCDCHD,
     VideoCDCUE,
     VideoCDMDS,
+    VideoCDTOC,
 )
