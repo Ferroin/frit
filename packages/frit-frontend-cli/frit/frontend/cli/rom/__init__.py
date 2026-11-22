@@ -16,5 +16,6 @@ ROM: Final = Group(
         'format': 'frit.frontend.cli.rom.format.FORMAT_CMD',
         'fs': 'frit.frontend.cli.rom.fs.FS',
         'info': 'frit.frontend.cli.rom.info.info',
+        'report': 'frit.frontend.cli.rom.report.report',
     }),
 )

@@ -22,6 +22,45 @@ ROM information, conversion, and filesystem commands support softpatching. Autom
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
+## Report on a directory of ROMs
+
+```sh
+frit rom report /path/to/roms
+frit rom report --report-format json --min-match FULL_MATCH /path/to/roms report.json
+```
+
+`rom report DIRECTORY [REPORTFILE]` scans `DIRECTORY` recursively, including the members of archives, and writes a
+report listing every file whose best matching ROM format matches at least as well as `--min-match`. A directory or
+archive that matches as a ROM itself is listed as a single ROM, and its contents are not scanned. `--min-match` takes a
+detection level name other than `UNDETECTABLE`, ignoring case, and defaults to `POSSIBLE_MATCH`. Directories and
+archives are only listed as ROMs when they match at least as well as `POSSIBLE_MATCH`, so that lower levels still list
+the files inside them. Special files such as named pipes are skipped, and a directory reached again through a symbolic
+link is not scanned twice.
+
+`--report-format` selects `csv` (the default), `yaml`, or `json`. A CSV report uses the Excel dialect with UTF-8
+encoding, a header row, and one row per ROM. YAML and JSON reports hold a single array with one object per ROM, keyed by
+the CSV column names:
+
+| Column | Contents |
+| --- | --- |
+| `path` | Path of the ROM relative to `DIRECTORY` (`.` if `DIRECTORY` is itself a ROM). |
+| `match` | Detection level of the best matching format, such as `FULL_MATCH`. |
+| `formats` | IDs of every format that matches at that level, separated by `:`, in the order autodetection prefers them. |
+| `autopatched` | Whether automatic softpatching applied any patches to the ROM. |
+| `media` | Media type of the ROM. |
+| `size` | Size in bytes of the data the digests cover; empty or null when there is no such data, as for directory arcade sets. |
+| `crc32`, `md5`, `sha1`, `sha256` | Standard digests of the ROM. |
+| `retroachievements_hash` | RetroAchievements hash, or a note such as `Not Supported` when there is none, as printed by `rom info`. |
+| `libretro_id` | Libretro ID, as printed by `lr crc`. |
+
+The ROM is loaded as the first of the matching formats that can load it. The report is written to `REPORTFILE`, or to
+`frit-rom-report.csv`, `.yaml`, or `.json` in the current directory when it is omitted. The report file must not
+already exist. The command then prints the number of ROMs listed (`matched`), the number of files left out because they
+did not match well enough (`ignored`), and the number of files that could not be processed (`errors`), which are
+reported on stderr and left out of the report. Files are processed in parallel by
+[`concurrency.workers`](../CONFIG.md#concurrency) worker processes. The command accepts `--autopatch/--no-autopatch` and
+the ROM, patch, and container format exclusion options.
+
 ## Convert Neo Geo cartridges
 
 ```sh
@@ -82,6 +121,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |
 | `rom info ROMFILE` | Dump ROM metadata. |
+| `rom report DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory. |
 | `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. |
 | `rom fs ls ROMFILE PATH` | List a directory or the specified file. |
 | `rom fs stat ROMFILE PATH` | Report entry metadata. |
