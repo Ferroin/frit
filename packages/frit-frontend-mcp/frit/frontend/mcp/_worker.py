@@ -434,7 +434,7 @@ def dat_match(
     dat_filename: str | None,
     scan: dict[str, Any],
     disk_cache: tuple[Path, int] | None,
-    minimum: str,
+    min_match: str,
 ) -> dict[str, Any]:
     '''Match a ROM against the DATs at `dat_path`.
 
@@ -455,7 +455,7 @@ def dat_match(
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
     with _rom(roms, path, filename, options) as rom:
-        matches = collection.match(rom, minimum=MatchKind[minimum])
+        matches = collection.match(rom, minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {
         'matched': bool(matches),

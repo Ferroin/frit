@@ -762,7 +762,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             exclude_container_formats: list[str] | None = None,
             dat_formats: list[str] | None = None,
             exclude_dat_formats: list[str] | None = None,
-            minimum: str = 'IDENTIFIER',
+            min_match: str = 'IDENTIFIER',
             recursive: bool = True,
             strict: bool = False,
         ) -> dict[str, Any]:
@@ -775,9 +775,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             if (dat_data is None) != (dat_filename is None):
                 raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
 
-            normalized_min = minimum.upper()
+            normalized_min = min_match.upper()
             if normalized_min not in MatchKind.__members__:
-                raise ToolError(f'{minimum} is not a recognized match kind')
+                raise ToolError(f'{min_match} is not a recognized match kind')
 
             snap = state.snapshot
             cfg = snap.config

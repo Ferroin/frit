@@ -592,7 +592,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
         dat_data=dat_b64,
         dat_filename='custom.dat',
         dat_formats=['logiqx-xml'],
-        minimum='exact',
+        min_match='exact',
     )['result']
     assert res['matched'] is True
     assert len(res['matches']) == 1
@@ -622,7 +622,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
             filename='sample.lnx',
             dat_data=dat_b64,
             dat_filename='custom.dat',
-            minimum='bogus',
+            min_match='bogus',
         )
 
     # Missing config.dats
