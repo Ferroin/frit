@@ -26,6 +26,10 @@
     "gzip"
    ],
    [
+    "lzh-libarchive",
+    "lha-libarchive"
+   ],
+   [
     "lzma",
     "xz"
    ],
@@ -48,6 +52,7 @@
    "7z-libarchive",
    "bzip2",
    "gzip",
+   "lha-libarchive",
    "rar-libarchive",
    "7z-py7zr",
    "xz",
@@ -64,6 +69,12 @@
    ],
    ".gz": [
     "gzip"
+   ],
+   ".lha": [
+    "lha-libarchive"
+   ],
+   ".lzh": [
+    "lha-libarchive"
    ],
    ".lzma": [
     "xz"
@@ -88,6 +99,7 @@
   "formats": [
    "bzip2",
    "gzip",
+   "lha-libarchive",
    "rar",
    "rar-libarchive",
    "7z-libarchive",

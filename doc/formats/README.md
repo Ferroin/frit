@@ -481,6 +481,7 @@ providing it.
 | [7-Zip](./container/seven_zip.md#7-zip) | ✔ | ✔ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✔ | ✔ | ✔ |
 | [GZip](./container/gzip.md#gzip) | ✔ | ✔ | ✔ |
+| [LHA / LZH](./container/lha.md#lha--lzh) | ✔ | ✔ | ❌ |
 | [RAR](./container/rar.md#rar) | ✔ | ✔ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✔ | ✔ | ✔ |
 | [ZIP / ZIP64](./container/zip.md#zip--zip64) | ✔ | ✔ | ✔ |

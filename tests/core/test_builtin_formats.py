@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
 #: Formats that are only registered when their optional dependencies or external tools are available.
-_OPTIONAL: Final = frozenset({'libretro-rdb', 'rar', 'rar-libarchive', '7z-libarchive'})
+_OPTIONAL: Final = frozenset({'libretro-rdb', 'lha-libarchive', 'rar', 'rar-libarchive', '7z-libarchive'})
 
 
 def _registry(kind: str) -> Any:
@@ -120,7 +120,7 @@ def test_plugin_format_order(modname: str) -> None:
 
 #: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
 _BUILTIN_PLUGINS: Final = {
-    'frit.core.file.container': ('bzip2', 'gzip', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
+    'frit.core.file.container': ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'xz', 'zip', 'zstd'),
     'frit.core.file.patch': ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
     'frit.core.formats': (
         'amstrad_cpc',
