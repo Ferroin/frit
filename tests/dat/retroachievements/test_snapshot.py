@@ -319,7 +319,7 @@ def test_write_logs_undeletable_chunks(tmp_path: Path, monkeypatch: pytest.Monke
 
 def test_read_snapshot_without_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Snapshots whose lock file cannot be opened MUST still be read.'''
-    from frit.dat._filelock import FileLock
+    from frit.core.filelock import FileLock
 
     directory = write_snapshot(SNAPSHOT, tmp_path)
 

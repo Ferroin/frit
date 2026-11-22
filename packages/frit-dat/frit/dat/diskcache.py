@@ -54,8 +54,8 @@ lazy from threading import Lock
 
 from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
+lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat._filelock import FileLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator

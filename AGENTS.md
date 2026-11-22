@@ -320,7 +320,7 @@ package.
     name and moved into place with a single atomic `os.replace()`, or published by atomically replacing the file that
     refers to them.
   - Concurrent modifications MUST be serialized with advisory file locks that work across processes on every
-    supported platform, such as `frit.dat._filelock.FileLock` within `frit.dat`, in addition to any locks used within
+    supported platform, such as `frit.core.filelock.FileLock`, in addition to any locks used within
     the process.
   - Data MUST NOT be deleted or overwritten while another thread or process may still be reading it. Deletion MUST be
     deferred until no reader holds a lock on it, or the data MUST be kept until readers that started before it was

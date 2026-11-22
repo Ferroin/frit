@@ -1,21 +1,21 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.dat._filelock, with flock() and with the byte-range locks of msvcrt emulated by FakeMsvcrt.'''
+'''Tests for frit.core.filelock, with flock() and with the byte-range locks of msvcrt emulated by FakeMsvcrt.'''
 
 from typing import TYPE_CHECKING
 
 import pytest
 
-lazy import frit.dat._filelock as export_module
+lazy import frit.core.filelock as export_module
 
-lazy from frit.dat._filelock import FileLock
+lazy from frit.core.filelock import FileLock
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import BinaryIO
 
-    from .conftest import FakeMsvcrt
+    from ..conftest import FakeMsvcrt
 
 
 def _held(lock: FileLock) -> bool:

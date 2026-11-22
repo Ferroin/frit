@@ -55,7 +55,7 @@ lazy from compression import zstd
 lazy from datetime import UTC, datetime
 
 from frit.core.types.format import InvalidFormat
-lazy from frit.dat._filelock import FileLock
+lazy from frit.core.filelock import FileLock
 
 lazy from .api import Console, Game, GameHash
 

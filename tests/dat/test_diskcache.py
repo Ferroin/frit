@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from frit.dat.base import FileDatabase
 
-    from .conftest import FakeMsvcrt
+    from ..conftest import FakeMsvcrt
 
 
 def _write(path: Path, name: str, *entries: str) -> Path:
@@ -528,7 +528,7 @@ def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase]
     script = (
         'import sys\n'
         'from pathlib import Path\n'
-        'from frit.dat._filelock import FileLock\n'
+        'from frit.core.filelock import FileLock\n'
         'lock = FileLock(Path(sys.argv[1]), shared=True)\n'
         'lock.acquire()\n'
         'print("locked", flush=True)\n'
