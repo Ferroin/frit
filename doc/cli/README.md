@@ -244,9 +244,10 @@ last used.
 
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
 that are missing any of their files, and then the least recently used entries, until no more than
-[`cache.dat.disk-entries`](../CONFIG.md#cache) DATs remain. `cache prune` runs the same steps without making room for a
-new entry. The files of an entry that is removed while another command or the MCP server is still reading it are kept
-until it has finished, and are deleted the next time the cache is used.
+[`cache.dat.disk-entries`](../CONFIG.md#cache) DATs remain. `dat cache` checks for missing and broken entries once
+before caching any DATs, and then only frees space by removing the least recently used entries. `cache prune` runs the
+same steps without making room for a new entry. The files of an entry that is removed while another command or the MCP
+server is still reading it are kept until it has finished, and are deleted the next time the cache is used.
 
 When `dat match`, `dat report`, or `dat cache` is given a directory, its DAT files are checked, parsed, and cached in
 parallel by [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and `dat match` and `dat report` then

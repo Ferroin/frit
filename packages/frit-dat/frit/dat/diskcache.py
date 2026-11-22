@@ -171,14 +171,20 @@ def _tree_size(path: Path) -> int:
 
 
 def _complete(directory: Path) -> bool:
-    '''Return True if a cache directory holds every file its header and index name.'''
+    '''Return True if a cache directory holds every file its header and index name.
+
+       The directory is listed once, instead of checking each file on its
+       own, as large caches hold thousands of chunk files.'''
     try:
         header = json.loads((directory / HEADER).read_bytes())
         count = chunk_count(int(header['entries']), int(header['chunk_size']))
+
+        with os.scandir(directory) as listing:
+            files = {entry.name for entry in listing if entry.is_file()}
     except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
         return False
 
-    return (directory / INDEX).is_file() and all((directory / chunk_name(n)).is_file() for n in range(count))
+    return INDEX in files and all(chunk_name(n) in files for n in range(count))
 
 
 def _lock_path(directory: Path) -> Path:
@@ -324,10 +330,16 @@ class DiskCache:
 
         return PruneResult(removed=len(remove), freed=freed)
 
-    def __prune(self: Self, index: _Index, required: int) -> PruneResult:
+    def __prune(self: Self, index: _Index, required: int, *, verify: bool = True) -> PruneResult:
+        '''Free space as described for prune(), only evicting the least recently used entries if `verify` is False.'''
         entries = index.entries
-        missing = {n for n, e in enumerate(entries) if source_file(Path(e['path'])) is None}
-        broken = {n for n, e in enumerate(entries) if n not in missing and not _complete(self.__directory / e['dir'])}
+
+        if verify:
+            missing = {n for n, e in enumerate(entries) if source_file(Path(e['path'])) is None}
+            broken = {n for n, e in enumerate(entries) if n not in missing and not _complete(self.__directory / e['dir'])}
+        else:
+            missing, broken = set(), set()
+
         result = self.__remove(index, missing | broken)
 
         excess = len(entries) + required - self.__max_entries
@@ -455,7 +467,7 @@ class DiskCache:
 
         return None, None
 
-    def __store(self: Self, database: FileDatabase) -> StoreResult:
+    def __store(self: Self, database: FileDatabase, *, verify: bool = True) -> StoreResult:
         path = database.path
 
         source = source_file(path)
@@ -481,20 +493,23 @@ class DiskCache:
         with self.__locked() as index:
             existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
             self.__remove(index, existing)
-            prune = self.__prune(index, 1)
+            prune = self.__prune(index, 1, verify=verify)
             index.entries.append({
                 'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
             })
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)
 
-    def put(self: Self, database: FileDatabase, /) -> StoreResult:
+    def put(self: Self, database: FileDatabase, /, *, verify: bool = True) -> StoreResult:
         '''Write a cache of a database loaded from a file, replacing any existing entry for it, and return the store result.
 
-           Space is freed first as described for prune(). Every entry of
-           the database is read. Raises ValueError if the database cannot be
+           Space is freed first as described for prune(). If `verify` is
+           False, the other entries are not checked, and only the least
+           recently used entries are removed to make space, which suits
+           storing many databases right after a prune(). Every entry of the
+           database is read. Raises ValueError if the database cannot be
            cached.'''
-        return self.__store(database)
+        return self.__store(database, verify=verify)
 
     def store(self: Self, database: FileDatabase, /) -> Path:
         '''Write a cache of a database loaded from a file, replacing any existing entry for it, and return the header of the cache.

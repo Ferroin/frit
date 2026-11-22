@@ -314,14 +314,16 @@ def _cache_file(
     force: bool,
     strict: bool,
     mem_entries: int | None,
+    verify: bool,
 ) -> tuple[_Cached, ...]:
     '''Find the ROM databases in a file, and store those that are not already cached in the disk cache, unless `force` is True.
 
        `disk_cache` is the disk cache, or its directory and largest number
        of entries when this runs in a worker process. Databases in the frit
        DAT cache format and databases that are not on the filesystem are
-       found but not stored. Errors loading a database raise when `strict`
-       is True, and are otherwise returned, as are errors storing it.'''
+       found but not stored. `verify` is passed on to
+       frit.dat.diskcache.DiskCache.put(). Errors loading a database raise when `strict` is True,
+       and are otherwise returned, as are errors storing it.'''
     cache = DiskCache(disk_cache[0], max_entries=disk_cache[1]) if isinstance(disk_cache, tuple) else disk_cache
 
     try:
@@ -349,7 +351,7 @@ def _cache_file(
             continue
 
         try:
-            ret.append(_Cached(target=target, fmt=fmt, stored=cache.put(database)))
+            ret.append(_Cached(target=target, fmt=fmt, stored=cache.put(database, verify=verify)))
         except (FRITException, OSError, ValueError) as exc:
             ret.append(_Cached(target=target, fmt=fmt, store_error=exc))
 
@@ -368,6 +370,7 @@ def _cache_files(
     force: bool,
     strict: bool,
     mem_entries: int | None,
+    verify: bool,
 ) -> Generator[Iterator[_Cached], None, None]:
     '''Provide the results of _cache_file() for every file under `path`, in order.
 
@@ -379,12 +382,14 @@ def _cache_files(
     files = tuple(_files(path, recursive))
 
     if executor is None:
-        yield (found for file in files for found in _cache_file(file, disk_cache, skip_container_formats, detect, force, strict, mem_entries))
+        yield (
+            found for file in files for found in _cache_file(file, disk_cache, skip_container_formats, detect, force, strict, mem_entries, verify)
+        )
         return
 
     spec = (disk_cache.directory, disk_cache.max_entries)
     futures: list[Future[tuple[_Cached, ...]]] = [
-        executor.submit(_cache_file, file, spec, skip_container_formats, detect, force, strict, mem_entries) for file in files
+        executor.submit(_cache_file, file, spec, skip_container_formats, detect, force, strict, mem_entries, verify) for file in files
     ]
 
     try:
@@ -413,6 +418,7 @@ def _cached_in_parallel(
        `errors` instead of being provided.'''
     with _cache_files(
         path, recursive, disk_cache, skip_container_formats, detect, executor, force=False, strict=strict, mem_entries=mem_entries,
+        verify=True,
     ) as results:
         def found() -> Iterator[tuple[Path, type[FileDatabase]]]:
             for result in results:
@@ -445,7 +451,11 @@ def populate_cache(
 ) -> CachePopulateResult:
     '''Pre-populate `disk_cache` with all recognized ROM databases under `path`.
 
-       Already up-to-date cache entries are skipped unless `force` is True.
+       The disk cache is pruned first, as described for
+       frit.dat.diskcache.DiskCache.prune(), and the broken and missing
+       entries it removes are reported, along with the entries evicted to
+       make space. Already up-to-date cache entries are skipped unless
+       `force` is True.
        Databases in the frit DAT cache format or not on the filesystem are
        skipped. If `path` is a directory holding more databases that can
        be cached than `disk_cache` keeps, a warning is logged, once for
@@ -466,16 +476,16 @@ def populate_cache(
         'skip_container_formats': skip_container_formats,
         'ignore_extensions': ignore_extensions,
     }
+    pruned = disk_cache.prune()
     added = 0
     updated = 0
-    evicted = 0
-    broken = 0
-    missing = 0
+    evicted = pruned.evicted
     errors: list[ScanError] = []
     cacheable = 0
 
     with _cache_files(
         path, recursive, disk_cache, skip_container_formats, detect, executor, force=force, strict=strict, mem_entries=mem_entries,
+        verify=False,
     ) as results:
         for result in results:
             if result.error is not None:
@@ -498,8 +508,6 @@ def populate_cache(
                 added += 1
 
             evicted += result.stored.prune.evicted
-            broken += result.stored.prune.broken
-            missing += result.stored.prune.missing
 
     _warn_over_limit(path, cacheable, disk_cache)
 
@@ -507,8 +515,8 @@ def populate_cache(
         added=added,
         updated=updated,
         evicted=evicted,
-        broken=broken,
-        missing=missing,
+        broken=pruned.broken,
+        missing=pruned.missing,
         errors=tuple(errors),
     )
 

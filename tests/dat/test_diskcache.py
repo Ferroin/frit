@@ -329,6 +329,26 @@ def test_store_frees_space(test_format: type[FileDatabase], tmp_path: Path) -> N
     assert len([p for p in (tmp_path / 'cache').iterdir() if p.is_dir()]) == 2
 
 
+def test_put_without_verify(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Storing without `verify` MUST keep broken and missing entries, and only evict the least recently used entries.'''
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), 'Game') for n in range(4)]
+    cache = DiskCache(tmp_path / 'cache', max_entries=3)
+
+    for dat in dats[:3]:
+        cache.store(test_format(dat))
+
+    dirs = {cast('str', e['path']): tmp_path / 'cache' / cast('str', e['dir']) for e in _index(tmp_path / 'cache')}
+    dats[1].unlink()
+    (dirs[str(dats[2].absolute())] / chunk_name(0)).unlink()
+    result = cache.put(test_format(dats[3]), verify=False)
+    assert result.prune == PruneResult(removed=1, freed=result.prune.freed, evicted=1)
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(p.absolute()) for p in dats[1:]]
+
+    verified = cache.put(test_format(dats[3]))
+    assert (verified.prune.missing, verified.prune.broken, verified.prune.evicted) == (1, 1, 0)
+    assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(dats[3].absolute())]
+
+
 @pytest.mark.parametrize('content', ('not json', '[]', '{"version":1,"entries":[]}', '{"version":0,"entries":[{"path":1}]}',
                                      '{"version":0,"entries":[1]}'))
 def test_invalid_index(test_format: type[FileDatabase], tmp_path: Path, content: str, caplog: pytest.LogCaptureFixture) -> None:

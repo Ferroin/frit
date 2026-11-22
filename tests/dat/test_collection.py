@@ -256,7 +256,7 @@ def test_store_errors(test_format: type[FileDatabase], tmp_path: Path, monkeypat
     (root / 'a.testdb').write_bytes(_db('A'))
     cache = DiskCache(tmp_path / 'cache')
 
-    def fail(_self: DiskCache, _database: FileDatabase) -> NoReturn:
+    def fail(_self: DiskCache, _database: FileDatabase, **_kwargs: object) -> NoReturn:
         raise OSError('disk full')
 
     monkeypatch.setattr(DiskCache, 'put', fail)
