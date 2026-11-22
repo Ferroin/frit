@@ -19,7 +19,8 @@ import pytest
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
-lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2MDS
+lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2CSO, PlayStation2MDS, PlayStation2ZSO
+lazy from frit.core.formats.sony.psp import PSPCSO, PSPZSO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
@@ -28,6 +29,8 @@ lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
+
+from .ciso_builder import ciso
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -143,6 +146,9 @@ def test_registry() -> None:
     assert FORMAT_REGISTRY.get('sony-playstation-2-iso') is PlayStation2ISO
     assert FORMAT_REGISTRY.get('sony-ps2-iso') is PlayStation2ISO
     assert FORMAT_REGISTRY.get('ps2-iso') is PlayStation2ISO
+    for kind, fmt in (('cso', PlayStation2CSO), ('zso', PlayStation2ZSO)):
+        for prefix in ('sony-playstation-2', 'sony-ps2', 'ps2'):
+            assert FORMAT_REGISTRY.get(f'{prefix}-{kind}') is fmt
 
 
 @pytest.mark.parametrize('mode', (1, 2))
@@ -278,6 +284,61 @@ def test_iso(tmp_path: Path) -> None:
     assert PlayStation2ISO.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
 
 
+@pytest.mark.parametrize('lz4', (False, True))
+def test_cso_zso(tmp_path: Path, lz4: bool) -> None:
+    iso_data = _cooked_iso()
+    fmt, other, psp_fmt = (PlayStation2ZSO, PlayStation2CSO, PSPZSO) if lz4 else (PlayStation2CSO, PlayStation2ZSO, PSPCSO)
+    path = tmp_path / f'game.{"zso" if lz4 else "cso"}'
+    path.write_bytes(ciso(iso_data, lz4=lz4))
+
+    assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION_2.file_match(path) is FormatMatch.FULL_MATCH
+    assert other.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert psp_fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    rom = fmt(path)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial == 'SLUS-20001'
+    assert rom.boot_executable == 'SLUS_200.01'
+    assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
+    rom['data'].seek(0)
+    assert rom['data'].read() == iso_data
+    assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    # RetroArch does not decode CSO or ZSO images, and identifies them by the CRC32 of the whole file.
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+
+    renamed = path.with_suffix('.unknown')
+    path.rename(renamed)
+    assert fmt.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+@pytest.mark.parametrize('lz4', (False, True))
+def test_cso_zso_conversion(tmp_path: Path, lz4: bool) -> None:
+    '''CSO and ZSO images MUST convert losslessly to every PlayStation 2 conversion target.'''
+    iso_data = _cooked_iso()
+    fmt = PlayStation2ZSO if lz4 else PlayStation2CSO
+    path = tmp_path / 'game.bin'
+    path.write_bytes(ciso(iso_data, lz4=lz4))
+    rom = fmt(path)
+
+    for target_fmt in (PlayStation2CUE, PlayStation2CHD, PlayStation2CHDCD, PlayStation2ISO):
+        assert target_fmt.META.converter is not None
+        assert {'sony-playstation-2-cso', 'sony-playstation-2-zso'} <= target_fmt.META.converter.formats
+
+    iso = tmp_path / 'export.iso'
+    PlayStation2ISO.convert(rom, iso)
+    assert iso.read_bytes() == iso_data
+
+    for target_fmt, suffix in ((PlayStation2CUE, 'cue'), (PlayStation2CHD, 'chd'), (PlayStation2CHDCD, 'chd')):
+        target = tmp_path / f'export-{target_fmt.META.id}.{suffix}'
+        target_fmt.convert(rom, target)
+        converted = target_fmt(target)
+        assert converted.serial == rom.serial
+        converted.filesystem.seek(0)
+        assert converted.filesystem.read() == iso_data
+
+
 def test_libretro_crc_fallback(write_disc: DiscWriter) -> None:
     files = {
         'SYSTEM.CNF': b'BOOT2 = cdrom0:\\HOMEBREW.ELF;1\n',
@@ -296,6 +357,10 @@ def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.M
     iso_path.write_bytes(iso_data)
     chd_path = tmp_path / 'disc.chd'
     chd_path.write_bytes(_chd_dvd(iso_data))
+    cso_path = tmp_path / 'disc.cso'
+    cso_path.write_bytes(ciso(iso_data))
+    zso_path = tmp_path / 'disc.zso'
+    zso_path.write_bytes(ciso(iso_data, lz4=True))
 
     small_dvd5 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5])(max_size=len(iso_data) - 1, sector_size=BLOCK)
     small_dvd9 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9])(max_size=len(iso_data) + 1024, sector_size=BLOCK)
@@ -306,6 +371,8 @@ def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.M
 
     assert PlayStation2ISO(iso_path).media is OpticalMedia.DVD_9
     assert PlayStation2CHD(chd_path).media is OpticalMedia.DVD_9
+    assert PlayStation2CSO(cso_path).media is OpticalMedia.DVD_9
+    assert PlayStation2ZSO(zso_path).media is OpticalMedia.DVD_9
 
     too_small_dvd9 = type(OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9])(max_size=len(iso_data) - 1, sector_size=BLOCK)
     monkeypatch.setattr(ps2, 'OPTICAL_MEDIA_TYPES', OPTICAL_MEDIA_TYPES | {
@@ -316,6 +383,10 @@ def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.M
         PlayStation2ISO(iso_path)
     with pytest.raises(InvalidFormat):
         PlayStation2CHD(chd_path)
+    with pytest.raises(InvalidFormat):
+        PlayStation2CSO(cso_path)
+    with pytest.raises(InvalidFormat):
+        PlayStation2ZSO(zso_path)
 
 
 @pytest.mark.parametrize('files', (

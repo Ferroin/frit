@@ -39,6 +39,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
+lazy from ._ciso import load_ciso
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -279,7 +280,7 @@ class PlayStation2CUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
 ):
     '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
 
@@ -392,7 +393,7 @@ class PlayStation2CHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cue', 'iso', 'mds', plugin_id='sony_ps2'),
+    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cso', 'cue', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
 
@@ -446,7 +447,7 @@ class PlayStation2CHDCD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cue', 'iso', 'mds', plugin_id='sony_ps2'),
+    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cso', 'cue', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -478,7 +479,7 @@ class PlayStation2ISO(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cue', 'mds'),
+    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'mds', 'zso'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -506,6 +507,80 @@ class PlayStation2ISO(
         return None
 
 
+class PlayStation2CSO(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (CSO)',
+    id='sony-playstation-2-cso',
+    aliases=frozenset({
+        'sony-ps2-cso',
+        'ps2-cso',
+    }),
+    file_extensions=frozenset({
+        '.cso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation 2 disc images in CSO (CISO) format, holding a compressed ISO image of track 1.
+
+       Images are loaded as described for frit.core.formats.sony._ciso.load_ciso(). Media types are reported as for
+       ISO images. RetroArch's database scanner does not decode CSO images, so the libretro ID is the CRC32 of the
+       whole file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2CSO], file: FileObjectInfo) -> DiscSource:
+        return load_ciso(file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size)
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        size = self.filesystem.size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
+class PlayStation2ZSO(
+    PlayStation2Disc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (ZSO)',
+    id='sony-playstation-2-zso',
+    aliases=frozenset({
+        'sony-ps2-zso',
+        'ps2-zso',
+    }),
+    file_extensions=frozenset({
+        '.zso',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation 2 disc images in ZSO (ZISO) format: the CSO layout with LZ4 blocks.
+
+       Images are loaded as described for frit.core.formats.sony._ciso.load_ciso(). Media types are reported as for
+       ISO images. RetroArch's database scanner does not decode ZSO images, so the libretro ID is the CRC32 of the
+       whole file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2ZSO], file: FileObjectInfo) -> DiscSource:
+        return load_ciso(file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size, lz4=True)
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        size = self.filesystem.size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
 PLAYSTATION_2: Final = CompoundROMFormat(
     name='Sony PlayStation 2 Disc Image',
     id='sony-playstation-2',
@@ -521,6 +596,8 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2CHD,
         PlayStation2CHDCD,
         PlayStation2ISO,
+        PlayStation2CSO,
+        PlayStation2ZSO,
     ),
 )
 
@@ -531,7 +608,9 @@ FORMATS: Final = (
     PlayStation2CCD,
     PlayStation2CHD,
     PlayStation2CHDCD,
+    PlayStation2CSO,
     PlayStation2CUE,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2ZSO,
 )

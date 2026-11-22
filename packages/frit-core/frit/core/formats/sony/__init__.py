@@ -11,12 +11,14 @@ lazy from .ps2 import (
     PlayStation2CCD,
     PlayStation2CHD,
     PlayStation2CHDCD,
+    PlayStation2CSO,
     PlayStation2CUE,
     PlayStation2Disc,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2ZSO,
 )
-lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPNPDRM, PSPPBP, PSPDisc, PSPEbootPBP
+lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPNPDRM, PSPPBP, PSPZSO, PSPDisc, PSPEbootPBP
 
 if TYPE_CHECKING:
     from typing import Final
@@ -33,13 +35,16 @@ __all__: Final = (
     'PSPISO',
     'PSPNPDRM',
     'PSPPBP',
+    'PSPZSO',
     'PlayStation2CHD',
     'PlayStation2CHDCD',
+    'PlayStation2CSO',
     'PlayStation2CUE',
     'PlayStation2CCD',
     'PlayStation2MDS',
     'PlayStation2Disc',
     'PlayStation2ISO',
+    'PlayStation2ZSO',
     'PlayStationCHD',
     'PlayStationCUE',
     'PlayStationCCD',

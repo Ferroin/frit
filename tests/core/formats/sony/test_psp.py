@@ -17,7 +17,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPDisc, psp
+from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPZSO, PSPDisc, psp
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -27,13 +27,14 @@ lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
+from .ciso_builder import ciso
 from .psp_builder import EXECUTABLE, SFO_ENTRIES, chd, image, sfo
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-FORMATS: Final = (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD), ('cso', PSPCSO))
+FORMATS: Final = (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD), ('cso', PSPCSO), ('zso', PSPZSO))
 
 
 @pytest.fixture(params=('python', 'libchdr'))
@@ -68,6 +69,8 @@ def write(tmp_path: Path, kind: str, data: bytes | None = None) -> Path:
     data = image() if data is None else data
     if kind == 'cso':
         suffix, contents = 'cso', _cso(data)
+    elif kind == 'zso':
+        suffix, contents = 'zso', ciso(data, lz4=True)
     elif kind == 'iso':
         suffix, contents = 'iso', data
     else:
@@ -99,8 +102,8 @@ def test_game(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> No
     expected_data = image()
     assert rom.hashes['md5'] == hashlib.md5(expected_data, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
-    if kind == 'cso':
-        # RetroArch does not decode CSO images, and identifies them by the CRC32 of the whole file.
+    if kind in ('cso', 'zso'):
+        # RetroArch does not decode CSO or ZSO images, and identifies them by the CRC32 of the whole file.
         assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
     else:
         assert rom.hashes['libretro_crc'] == 'UCUS-00001-1|serial'
@@ -118,7 +121,7 @@ def test_registry(kind: str, fmt: type[PSPDisc]) -> None:
         assert FORMAT_REGISTRY[prefix] is PLAYSTATION_PORTABLE
 
 
-@pytest.mark.parametrize('fmt', (PSPCHD, PSPCHDCD, PSPCSO, PSPISO))
+@pytest.mark.parametrize('fmt', (PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPZSO))
 @pytest.mark.parametrize('contents', (b'', b'MComprHD', bytes(2048)))
 def test_invalid(tmp_path: Path, fmt: type[PSPDisc], contents: bytes) -> None:
     path = tmp_path / 'bad.iso'
@@ -276,6 +279,23 @@ def test_compressed_chd(tmp_path: Path, backend: str, cd: bool, track_type: str,
     else:
         expected = image()
     assert rom.hashes['md5'] == hashlib.md5(expected, usedforsecurity=False).hexdigest()
+
+
+def test_zso_conversion(tmp_path: Path) -> None:
+    '''ZSO images MUST convert losslessly to every PSP conversion target.'''
+    data = image()
+    path = tmp_path / 'game.zso'
+    path.write_bytes(ciso(data, lz4=True, block_size=2048))
+    rom = PSPZSO(path)
+    assert rom.media is OpticalMedia.UMD_SL
+    iso = tmp_path / 'export.iso'
+    PSPISO.convert(rom, iso)
+    assert iso.read_bytes() == data
+    target = tmp_path / 'export.chd'
+    PSPCHD.convert(rom, target)
+    converted = PSPCHD(target)
+    converted.filesystem.seek(0)
+    assert converted.filesystem.read() == data
 
 
 def test_cso_legacy_and_partial_block(tmp_path: Path) -> None:

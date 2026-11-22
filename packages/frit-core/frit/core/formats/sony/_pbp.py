@@ -11,7 +11,8 @@ lazy import zlib
 
 from ...rom.base import ROM, ROMFile, ROMPart
 from ...rom.hash import DeferredHash
-lazy from ...rom.optical.base import libretro_disc_suffix
+lazy from ...rom.optical.base import DiscSource, libretro_disc_suffix
+lazy from ...rom.optical.cue import CUETrack, CUETrackType
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -85,6 +86,16 @@ def sections(file: ROBinary) -> tuple[ROMFile, ...]:
 
 def raw_part(file: FileObjectInfo) -> ROMFile:
     return ROMFile(file=file.unpatched_file, name=file.path.name)
+
+
+def block_disc_source(file: FileObjectInfo, image: ROMPart) -> DiscSource:
+    '''Describe a single-file image holding one track of cooked 2048-byte sectors, decoded as `image`.'''
+    name = file.path.name
+    track = CUETrack(image, start=0, size=image.size, number=1, track_type=CUETrackType.MODE1_2048, file_name=name)
+    return DiscSource(
+        raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
+        tracks=(track,), libretro_source=str(file.path), lbas=(0,),
+    )
 
 
 class BlockImage(ROMPart):

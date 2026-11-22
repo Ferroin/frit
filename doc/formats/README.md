@@ -258,8 +258,10 @@ verification status.
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in CloneCD format](./rom/sony.md#sony-playstation-2-disc-image-in-clonecd-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in CSO format](./rom/sony.md#sony-playstation-2-disc-image-in-cso-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✔ | ❌ |
 | [Sony PlayStation 2 disc image in MDS/MDF format](./rom/sony.md#sony-playstation-2-disc-image-in-mdsmdf-format) | ✔ | ❌ |
+| [Sony PlayStation 2 disc image in ZSO format](./rom/sony.md#sony-playstation-2-disc-image-in-zso-format) | ✔ | ❌ |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✔ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ |
@@ -273,6 +275,7 @@ verification status.
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✔ | ✔ |
 | [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | ✔ | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✔ | ❌ |
+| [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✔ | ❌ |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✔ | ❌ |
 | [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ✔ | ❌ |
 | [Super Audio CD Disc Image (CHD)](./rom/media.md#super-audio-cd-disc-image-chd) | ✔ | ❌ |

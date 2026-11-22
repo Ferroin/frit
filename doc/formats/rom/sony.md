@@ -169,6 +169,29 @@ CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are
 parsed. Parent CHDs and GD-ROMs are unsupported.
 
+### Sony PlayStation 2 disc image in CSO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: CISO header, block index, and disc structure
+- **File Extensions**: `.cso`
+- **Format ID**: `sony-playstation-2-cso`
+
+CISO versions 0 and 1 use stored and raw Deflate blocks. Block sizes are powers of two from 2 KiB through 16 MiB. The
+decoded image must be a whole number of 2048-byte sectors. Detection, parsed fields, disc capacity, and layer estimation
+follow the ISO format. CISO version 2 is unsupported.
+
+### Sony PlayStation 2 disc image in ZSO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: ZISO header, block index, and disc structure
+- **File Extensions**: `.zso`
+- **Format ID**: `sony-playstation-2-zso`
+
+ZISO versions 0 and 1 use the CSO layout with stored and raw LZ4 blocks. Block size, sector, detection, parsed field,
+capacity, and layer estimation constraints follow the CSO format.
+
 ## `sony_psp` plugin
 
 ### Sony PlayStation Portable disc image in ISO format
@@ -218,6 +241,17 @@ extra tracks are unsupported.
 
 CISO versions 0 and 1 use stored and raw Deflate blocks. Block sizes are powers of two from 2 KiB through 16 MiB.
 Game detection, parsed fields, and disc capacity follow the ISO format.
+
+### Sony PlayStation Portable disc image in ZSO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: ZISO header, block index, and disc structure
+- **File Extensions**: `.zso`
+- **Format ID**: `sony-playstation-portable-zso`
+
+ZISO versions 0 and 1 use the CSO layout with stored and raw LZ4 blocks. Block size, game detection, parsed field, and
+disc capacity constraints follow the CSO format.
 
 ### Sony PlayStation Portable disc image in NPDRM PBP format
 

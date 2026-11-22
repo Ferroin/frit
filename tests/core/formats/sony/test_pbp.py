@@ -24,6 +24,7 @@ from frit.core.formats.sony import (
     PSPISO,
     PSPNPDRM,
     PSPPBP,
+    PSPZSO,
     PlayStationCCD,
     PlayStationCHD,
     PlayStationCUE,
@@ -44,6 +45,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 lazy from tests.helpers import private_rom_plugin
 
+lazy from .ciso_builder import ciso
 lazy from .conftest import RAW_SECTOR, Disc, build_track, exe
 lazy from .psp_builder import chd as psp_chd, image, sfo
 
@@ -336,6 +338,8 @@ def test_convert_to_psp_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     iso_path.write_bytes(data)
     cso_path = tmp_path / 'game.cso'
     cso_path.write_bytes(_cso_bytes(data))
+    zso_path = tmp_path / 'game.zso'
+    zso_path.write_bytes(ciso(data, lz4=True))
     chd_path = tmp_path / 'game.chd'
     chd_path.write_bytes(psp_chd(data, cd=False))
     chd_cd_path = tmp_path / 'game_cd.chd'
@@ -348,11 +352,13 @@ def test_convert_to_psp_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         'sony-playstation-portable-cso',
         'sony-playstation-portable-iso',
         'sony-playstation-portable-npdrm',
+        'sony-playstation-portable-zso',
     })
 
     for index, (fmt, source_path) in enumerate((
         (PSPISO, iso_path),
         (PSPCSO, cso_path),
+        (PSPZSO, zso_path),
         (PSPCHD, chd_path),
         (PSPCHDCD, chd_cd_path),
     )):

@@ -1215,6 +1215,10 @@
     "sony-playstation-portable-npdrm"
    ],
    [
+    "playstation-portable-zso",
+    "sony-playstation-portable-zso"
+   ],
+   [
     "ps1",
     "sony-playstation-1"
    ],
@@ -1235,6 +1239,10 @@
     "sony-playstation-2-chd-cd"
    ],
    [
+    "ps2-cso",
+    "sony-playstation-2-cso"
+   ],
+   [
     "ps2-cue",
     "sony-playstation-2-cue"
    ],
@@ -1245,6 +1253,10 @@
    [
     "ps2-mds",
     "sony-playstation-2-mds"
+   ],
+   [
+    "ps2-zso",
+    "sony-playstation-2-zso"
    ],
    [
     "psp",
@@ -1269,6 +1281,10 @@
    [
     "psp-npdrm",
     "sony-playstation-portable-npdrm"
+   ],
+   [
+    "psp-zso",
+    "sony-playstation-portable-zso"
    ],
    [
     "psx",
@@ -1511,6 +1527,10 @@
     "sony-playstation-2-chd-cd"
    ],
    [
+    "sony-ps2-cso",
+    "sony-playstation-2-cso"
+   ],
+   [
     "sony-ps2-cue",
     "sony-playstation-2-cue"
    ],
@@ -1521,6 +1541,10 @@
    [
     "sony-ps2-mds",
     "sony-playstation-2-mds"
+   ],
+   [
+    "sony-ps2-zso",
+    "sony-playstation-2-zso"
    ],
    [
     "sony-psp",
@@ -1545,6 +1569,10 @@
    [
     "sony-psp-npdrm",
     "sony-playstation-portable-npdrm"
+   ],
+   [
+    "sony-psp-zso",
+    "sony-playstation-portable-zso"
    ],
    [
     "sony-psx",
@@ -2113,13 +2141,16 @@
     "sony-playstation-2-mds",
     "sony-playstation-2-chd",
     "sony-playstation-2-chd-cd",
-    "sony-playstation-2-iso"
+    "sony-playstation-2-iso",
+    "sony-playstation-2-cso",
+    "sony-playstation-2-zso"
    ],
    "sony-playstation-portable": [
     "sony-playstation-portable-chd",
     "sony-playstation-portable-chd-cd",
     "sony-playstation-portable-iso",
     "sony-playstation-portable-cso",
+    "sony-playstation-portable-zso",
     "sony-playstation-portable-pbp",
     "sony-playstation-portable-npdrm",
     "sony-playstation-portable-eboot-pbp"
@@ -2280,7 +2311,9 @@
    "sony-playstation-1-pbp",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
+   "sony-playstation-2-cso",
    "sony-playstation-2-iso",
+   "sony-playstation-2-zso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
    "sony-playstation-portable-cso",
@@ -2288,6 +2321,7 @@
    "sony-playstation-portable-iso",
    "sony-playstation-portable-npdrm",
    "sony-playstation-portable-pbp",
+   "sony-playstation-portable-zso",
    "microsoft-msx-cartridge",
    "microsoft-msx-cas",
    "microsoft-msx-hdd",
@@ -2487,6 +2521,7 @@
     "coleco-colecovision"
    ],
    ".cso": [
+    "sony-playstation-2-cso",
     "sony-playstation-portable-cso"
    ],
    ".cue": [
@@ -2863,6 +2898,10 @@
    ],
    ".zip": [
     "arcade"
+   ],
+   ".zso": [
+    "sony-playstation-2-zso",
+    "sony-playstation-portable-zso"
    ]
   },
   "formats": [
@@ -3006,9 +3045,11 @@
    "sony-playstation-2-ccd",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
+   "sony-playstation-2-cso",
    "sony-playstation-2-cue",
    "sony-playstation-2-iso",
    "sony-playstation-2-mds",
+   "sony-playstation-2-zso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
    "sony-playstation-portable-cso",
@@ -3016,6 +3057,7 @@
    "sony-playstation-portable-iso",
    "sony-playstation-portable-npdrm",
    "sony-playstation-portable-pbp",
+   "sony-playstation-portable-zso",
    "media-umd-video-chd",
    "media-umd-video-chd-cd",
    "media-umd-video-cue",

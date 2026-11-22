@@ -13,9 +13,7 @@ import struct
 
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
-lazy import zlib
 
-lazy from itertools import pairwise
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP, RAPSPPBPHash
@@ -36,9 +34,10 @@ from ...rom.optical.base import (
     load_iso,
 )
 from ...rom.optical.convert import optical_converter
+lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
-lazy from ._pbp import BlockImage, raw_part, read_at, sections, write_pbp_header
+lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, sections, write_pbp_header
 lazy from ..._psp_plugin import npdrm_keys
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -61,10 +60,6 @@ if TYPE_CHECKING:
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_PORTABLE
-_CSO_HEADER: Final = struct.Struct('<4sIQIBB2x')
-_CSO_INDEX: Final = struct.Struct('<I')
-_CSO_STORED: Final = 0x8000_0000
-_CSO_MAX_BLOCK: Final = 16 * 1024 * 1024
 _NPUMD_BLOCK: Final = struct.Struct('<8I')
 _SFO_HEADER: Final = struct.Struct('<4s4I')
 _SFO_ENTRY: Final = struct.Struct('<HHIII')
@@ -318,7 +313,7 @@ class PSPISO(
     aliases=frozenset({'sony-psp-iso', 'playstation-portable-iso', 'psp-iso'}),
     file_extensions=frozenset({'.iso'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp'),
+    converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp', 'zso'),
 ):
     '''PSP game UMD image containing cooked 2048-byte sectors.'''
     __slots__ = ()
@@ -326,15 +321,6 @@ class PSPISO(
     @classmethod
     def _load(cls: type[PSPISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
-
-
-def _disc_source(file: FileObjectInfo, image: ROMPart) -> DiscSource:
-    name = file.path.name
-    track = CUETrack(image, start=0, size=image.size, number=1, track_type=CUETrackType.MODE1_2048, file_name=name)
-    return DiscSource(
-        raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
-        tracks=(track,), libretro_source=str(file.path), lbas=(0,),
-    )
 
 
 class PSPCSO(
@@ -351,51 +337,24 @@ class PSPCSO(
 
     @classmethod
     def _load(cls: type[PSPCSO], file: FileObjectInfo) -> DiscSource:
-        stream = file.file
-        magic, _, size, block_size, version, shift = _CSO_HEADER.unpack(read_at(stream, 0, _CSO_HEADER.size))
-        maximum = OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size
-        if (magic != b'CISO' or version not in (0, 1) or shift > 31 or not 0 < size <= maximum or size % 2048
-                or not 2048 <= block_size <= _CSO_MAX_BLOCK or block_size & (block_size - 1)):
-            raise ValueError('Invalid or unsupported CSO header')
+        return load_ciso(file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size)
 
-        count = (size + block_size - 1) // block_size
-        table_size = (count + 1) * _CSO_INDEX.size
-        table_end = _CSO_HEADER.size + table_size
-        file_size = stream.seek(0, 2)
-        if table_end > file_size:
-            raise ValueError('Truncated CSO index')
-        table = read_at(stream, _CSO_HEADER.size, table_size)
-        offsets = tuple((entry & (_CSO_STORED - 1)) << shift for entry, in _CSO_INDEX.iter_unpack(table))
-        if offsets[0] < table_end or offsets[-1] > file_size or any(a >= b for a, b in pairwise(offsets)):
-            raise ValueError('Invalid CSO block offsets')
 
-        def read_block(index: int) -> bytes:
-            start, end = offsets[index:index + 2]
-            expected = min(block_size, size - index * block_size)
-            stored = table[index * _CSO_INDEX.size + 3] & 0x80
-            if stored:
-                if end - start < expected:
-                    raise ValueError('Truncated stored CSO block')
-                return read_at(stream, start, expected)
+class PSPZSO(
+    PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (ZSO)',
+    id='sony-playstation-portable-zso',
+    aliases=frozenset({'sony-psp-zso', 'playstation-portable-zso', 'psp-zso'}),
+    file_extensions=frozenset({'.zso'}), platform=PLATFORM,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroDescriptorCRC,
+):
+    '''PSP game UMD in ZISO format: the CSO layout with LZ4 blocks.
 
-            # Alignment padding may be large. Feed the inflater incrementally and stop at the end of the stream.
-            inflater = zlib.decompressobj(-zlib.MAX_WBITS)
-            output = bytearray()
-            try:
-                while start < end and not inflater.eof:
-                    length = min(end - start, 0x1_0000)
-                    output += inflater.decompress(read_at(stream, start, length), block_size + 1 - len(output))
-                    if len(output) > block_size:
-                        raise ValueError('Oversized decoded CSO block')
-                    start += length
-            except zlib.error as exc:
-                raise ValueError('Invalid CSO deflate stream') from exc
-            if not inflater.eof or len(output) not in (expected, block_size):
-                raise ValueError('Invalid decoded CSO block size')
-            return bytes(output)
+       RetroArch's database scanner does not decode ZSO images, so the libretro ID is the CRC32 of the whole file.'''
+    __slots__ = ()
 
-        image = BlockImage(read_block, block_size=block_size, size=size, name=file.path.name)
-        return _disc_source(file, image)
+    @classmethod
+    def _load(cls: type[PSPZSO], file: FileObjectInfo) -> DiscSource:
+        return load_ciso(file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.UMD_DL].max_size, lz4=True)
 
 
 class PSPCHD(
@@ -404,7 +363,7 @@ class PSPCHD(
     aliases=frozenset({'sony-psp-chd', 'playstation-portable-chd', 'psp-chd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'npdrm', 'pbp', plugin_id='sony_psp'),
+    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'npdrm', 'pbp', 'zso', plugin_id='sony_psp'),
 ):
     '''PSP game UMD in DVD-style CHD format (`chdman createdvd`). Parent CHDs are unsupported.'''
     __slots__ = ()
@@ -476,7 +435,7 @@ class PSPPBP(
     PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (PBP)',
     id='sony-playstation-portable-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP,
-    converter=ROMConverter({f'sony-playstation-portable-{source}': _convert_psp_pbp for source in ('chd', 'chd-cd', 'cso', 'iso', 'npdrm')}),
+    converter=ROMConverter({f'sony-playstation-portable-{source}': _convert_psp_pbp for source in ('chd', 'chd-cd', 'cso', 'iso', 'npdrm', 'zso')}),
 ):
     '''PSP PBP with a plaintext NPUMDIMG header and unencrypted ISO blocks.'''
     __slots__ = ()
@@ -559,7 +518,7 @@ def _load_npumd(file: FileObjectInfo, keys: NPDRMKeys | None) -> DiscSource:
         return data if length == block_size else decompress_lzrc(data, block_size)
 
     image = BlockImage(read_block, block_size=block_size, size=size, name=file.path.name)
-    return _disc_source(file, image)
+    return block_disc_source(file, image)
 
 
 def _homebrew_sections(file: ROBinary) -> tuple[tuple[ROMFile, ...], frozendict[str, str | int | bytes]]:
@@ -640,7 +599,7 @@ class PSPEbootPBP(
 PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     name='Sony PlayStation Portable Disc Image', id='sony-playstation-portable',
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
-    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPCSO, PSPPBP, PSPNPDRM, PSPEbootPBP),
+    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPCSO, PSPZSO, PSPPBP, PSPNPDRM, PSPEbootPBP),
 )
 
 
@@ -654,4 +613,5 @@ FORMATS: Final = (
     PSPISO,
     PSPNPDRM,
     PSPPBP,
+    PSPZSO,
 )
