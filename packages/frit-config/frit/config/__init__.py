@@ -17,6 +17,7 @@ lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config
 lazy from .model import (
     CacheConfig,
     CliConfig,
+    ConcurrencyConfig,
     Config,
     DatCacheConfig,
     ExcludeFormatsConfig,
@@ -38,6 +39,7 @@ __all__: Final = (
     'CONFIG_FILE_NAMES',
     'CacheConfig',
     'CliConfig',
+    'ConcurrencyConfig',
     'Config',
     'ConfigError',
     'DatCacheConfig',

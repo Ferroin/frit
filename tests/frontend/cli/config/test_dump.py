@@ -32,6 +32,7 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
 )
 
 #: Dumped value of the `exclude-formats` key when no formats are excluded.
+DEFAULT_CONCURRENCY_DUMP: Final = {'readers': -1, 'workers': -1}
 NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': [], 'dat': []}
 DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
     'patch': {
@@ -63,6 +64,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'libretro': {
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
@@ -89,6 +91,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'libretro': {
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
@@ -112,6 +115,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'libretro': {
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
@@ -132,6 +136,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
     source = tmp_path / 'source.json'
     source.write_text(json.dumps({
         'version': 0,
+        'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
         'cache': _default_cache(),
         'logging': {'level': 'error', 'file': 'logs/frit.log'},
@@ -169,6 +174,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
+        'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'libretro': {
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,

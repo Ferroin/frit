@@ -132,9 +132,13 @@ package.
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config`
   configuration named after that frontend, such as `cli` for `frit.frontend.cli`. Options that are, or could be, used by
   more than one frontend MUST be placed outside of frontend sections.
-- Frontends that process data in parallel MUST honor the top-level `max-threads` configuration option: they MUST apply
-  it with `frit.core.threads.set_max_threads()` and MUST NOT use more threads than `frit.core.threads.get_max_threads()`
-  returns, counting the calling thread. Parallel processing in `frit.core` MUST honor the same limit.
+- Frontends that process data in parallel MUST honor the `concurrency.readers` configuration option: they MUST apply
+  its effective value, `ConcurrencyConfig.reader_threads`, with `frit.core.threads.set_max_threads()` in every process
+  they process data in, and MUST NOT use more threads than `frit.core.threads.get_max_threads()` returns, counting the
+  calling thread. Parallel processing in `frit.core` MUST honor the same limit.
+- Frontends that process requests or files in worker processes MUST honor the `concurrency.workers` configuration
+  option: they MUST NOT use more worker processes than its effective value, `ConcurrencyConfig.worker_processes`, and
+  MUST do the work in their own process when it is 0.
 - Code that uses threads in addition to the calling thread MUST reserve them with `frit.core.threads.reserve_threads()`
   for as long as they are used, and MUST use only as many as were reserved, doing the work on the calling thread alone
   when none were, so that operations running at once share the limit instead of each using it in full. Code that

@@ -9,6 +9,7 @@ Pydantic models do not use `__slots__`, as Pydantic stores field values in the i
 import re
 
 from typing import TYPE_CHECKING, Any, Literal, cast
+lazy import os
 lazy import sys
 
 lazy from decimal import Decimal
@@ -28,6 +29,11 @@ type LogLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE']
 MAX_CAT_SIZE: Final = 16 << 20
 #: Default for `MCPConfig.submission_cache_size`.
 SUBMISSION_CACHE_SIZE: Final = 4
+
+#: Smallest and largest default number of reader threads, see `ConcurrencyConfig.reader_threads`.
+DEFAULT_READERS_RANGE: Final = (2, 8)
+#: Largest default number of worker processes, see `ConcurrencyConfig.worker_processes`.
+DEFAULT_WORKERS_MAX: Final = 4
 
 #: Default for `DatCacheConfig.disk_entries`.
 DAT_DISK_ENTRIES: Final = 1000
@@ -208,6 +214,46 @@ class PatchLimitsConfig(_Model):
         )
 
 
+def _cpu_count() -> int:
+    '''Return the number of CPUs the process may run on, which is at least 1.'''
+    return os.process_cpu_count() or 1
+
+
+class ConcurrencyConfig(_Model):
+    '''Limits on the threads and processes frontends use to process data in parallel.
+
+    Both options accept `-1`, the default, to use a default derived from the number of CPUs the process may run on, and
+    any nonnegative integer, including ones outside of the range of those defaults. `0` runs the work on the thread or in
+    the process that requested it, while positive values allow handing it off.
+    '''
+
+    #: Largest number of threads used for parallel read operations, such as decompressing CHD hunks, counting the thread
+    #: that started them, or `-1` for the default. `0` and `1` both keep the work on the thread that started it.
+    readers: StrictInt = Field(default=-1, ge=-1)
+    #: Largest number of worker processes used to process requests and files in parallel, or `-1` for the default. `0`
+    #: processes them in the requesting process instead of in worker processes.
+    workers: StrictInt = Field(default=-1, ge=-1)
+
+    @property
+    def reader_threads(self: Self) -> int:
+        '''The effective limit on reader threads, counting the calling thread, which is at least 1.
+
+        The default is half the number of CPUs the process may run on, but at least 2 and at most 8.
+        '''
+        if self.readers == -1:
+            low, high = DEFAULT_READERS_RANGE
+            return min(max(_cpu_count() // 2, low), high)
+        return max(self.readers, 1)
+
+    @property
+    def worker_processes(self: Self) -> int:
+        '''The effective number of worker processes, where 0 means that work is done in the requesting process.
+
+        The default is the number of CPUs the process may run on, but at most 4.
+        '''
+        return min(_cpu_count(), DEFAULT_WORKERS_MAX) if self.workers == -1 else self.workers
+
+
 class LimitsConfig(_Model):
     '''Resource limits configuration.'''
 
@@ -340,9 +386,7 @@ class Config(_Model):
     '''Top-level frit configuration.'''
 
     version: Literal[0]
-    #: Largest number of threads used for parallel processing, or `None` (`-1` in config) for one per usable CPU.
-    #: Written as `max-threads` in configuration files.
-    max_threads: int | None = Field(default=None, alias='max-threads')
+    concurrency: ConcurrencyConfig = ConcurrencyConfig()
     #: Default location to load DAT files from, or `None` if unset.
     #: Relative paths are resolved against the directory containing the configuration file.
     dats: Path | None = None
@@ -371,15 +415,6 @@ class Config(_Model):
             })
             for module, settings in value.items()
         })
-
-    @field_validator('max_threads', mode='before')
-    @classmethod
-    def _check_max_threads(cls: type[Config], value: object) -> int | None:
-        if value is None or (type(value) is int and value == -1):
-            return None
-        if type(value) is not int or value < 1:
-            raise ValueError('max-threads must be a positive integer, -1, or None')
-        return value
 
     @field_validator('dats', mode='after')
     @classmethod

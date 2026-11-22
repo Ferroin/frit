@@ -349,7 +349,7 @@ class ToolState:
         self.__rwlock = _RWLock()
         self.submissions = _SubmissionStore(maxsize=cache_size)
         self.snapshot = _ToolSnapshot.from_config(config)
-        set_max_threads(config.max_threads)
+        set_max_threads(config.concurrency.reader_threads)
 
     def read_lock(self: Self) -> contextlib.AbstractContextManager[None]:
         '''Acquire the shared reader lock for executing an MCP tool call.'''
@@ -361,7 +361,7 @@ class ToolState:
 
     def update(self: Self, config: Config) -> None:
         '''Apply `config` to core settings and tool snapshots, and clear cached submissions.'''
-        set_max_threads(config.max_threads)
+        set_max_threads(config.concurrency.reader_threads)
         cache_size = config.mcp.submission_cache_size if config.mcp is not None else SUBMISSION_CACHE_SIZE
         self.snapshot = _ToolSnapshot.from_config(config)
         self.submissions.set_maxsize(cache_size)

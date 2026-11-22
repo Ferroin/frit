@@ -20,7 +20,7 @@ import pytest
 
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from frit.config import Config
+lazy from frit.config import ConcurrencyConfig, Config
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.frontend.mcp import tools as tools_module
 lazy from frit.frontend.mcp.tools import _decode_chunks, _safe_filename, _sanitize_paths, _SubmissionStore, _text_digest, create_tools
@@ -567,14 +567,14 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
         tools['container_info'](data=dummy_b64, filename='cont.zip')
 
 
-def test_max_threads_from_config() -> None:
-    '''`create_tools` MUST set the thread limit from `config.max_threads` and remove it when unset.'''
+def test_readers_from_config() -> None:
+    '''`create_tools` MUST set the thread limit from `concurrency.readers`, and use its default when unset.'''
     try:
-        create_tools(Config.model_validate({'version': 0, 'max-threads': 2}))
+        create_tools(Config.model_validate({'version': 0, 'concurrency': {'readers': 2}}))
         assert get_max_threads() == 2
 
         create_tools(Config.model_validate({'version': 0}))
-        assert get_max_threads() == (os.process_cpu_count() or 1)
+        assert get_max_threads() == ConcurrencyConfig().reader_threads
     finally:
         set_max_threads(None)
 

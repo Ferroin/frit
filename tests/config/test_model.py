@@ -10,7 +10,19 @@ import pytest
 
 lazy from pydantic import ValidationError
 
-lazy from frit.config.model import BASE_DIR_KEY, CacheConfig, CliConfig, Config, DatCacheConfig, ExcludeFormatsConfig, LoggingConfig, MCPConfig
+lazy import frit.config.model as model
+
+lazy from frit.config.model import (
+    BASE_DIR_KEY,
+    CacheConfig,
+    CliConfig,
+    ConcurrencyConfig,
+    Config,
+    DatCacheConfig,
+    ExcludeFormatsConfig,
+    LoggingConfig,
+    MCPConfig,
+)
 
 
 def test_defaults() -> None:
@@ -321,24 +333,51 @@ def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
         Config.model_validate({'version': 0, 'limits': {'patch': patch_data}})
 
 
-@pytest.mark.parametrize(('raw', 'expected'), (
-    (None, None),
-    (-1, None),
-    (1, 1),
-    (16, 16),
+@pytest.mark.parametrize(('cpus', 'readers', 'workers'), (
+    (None, 2, 1),
+    (1, 2, 1),
+    (2, 2, 2),
+    (4, 2, 4),
+    (6, 3, 4),
+    (16, 8, 4),
+    (64, 8, 4),
 ))
-def test_max_threads(raw: int | None, expected: int | None) -> None:
-    '''`max-threads` MUST accept positive integers, and `-1` or `None` for no limit.'''
-    config = Config.model_validate({'version': 0, 'max-threads': raw})
-    assert config.max_threads == expected
-    assert Config.model_validate({'version': 0}).max_threads is None
+def test_concurrency_defaults(monkeypatch: pytest.MonkeyPatch, cpus: int | None, readers: int, workers: int) -> None:
+    '''By default, `readers` MUST be half the CPUs clamped to 2-8, and `workers` MUST be the CPUs up to 4.'''
+    monkeypatch.setattr(model.os, 'process_cpu_count', lambda: cpus)
+    for config in (Config.model_validate({'version': 0}).concurrency, ConcurrencyConfig(readers=-1, workers=-1)):
+        assert (config.readers, config.workers) == (-1, -1)
+        assert config.reader_threads == readers
+        assert config.worker_processes == workers
 
 
-@pytest.mark.parametrize('raw', (0, -2, True, 2.0, '2'))
-def test_max_threads_invalid(raw: object) -> None:
-    '''`max-threads` MUST reject values other than positive integers, `-1`, and `None`.'''
+@pytest.mark.parametrize(('raw', 'readers', 'workers'), (
+    (0, 1, 0),
+    (1, 1, 1),
+    (2, 2, 2),
+    (64, 64, 64),
+))
+def test_concurrency_values(monkeypatch: pytest.MonkeyPatch, raw: int, readers: int, workers: int) -> None:
+    '''`readers` and `workers` MUST accept any nonnegative value, with `0` meaning in-process work.'''
+    monkeypatch.setattr(model.os, 'process_cpu_count', lambda: 4)
+    config = Config.model_validate({'version': 0, 'concurrency': {'readers': raw, 'workers': raw}}).concurrency
+    assert (config.readers, config.workers) == (raw, raw)
+    assert config.reader_threads == readers
+    assert config.worker_processes == workers
+
+
+@pytest.mark.parametrize('option', ('readers', 'workers'))
+@pytest.mark.parametrize('raw', (-2, True, 2.0, '2', None))
+def test_concurrency_invalid(option: str, raw: object) -> None:
+    '''`readers` and `workers` MUST reject values other than integers of at least `-1`.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'max-threads': raw})
+        Config.model_validate({'version': 0, 'concurrency': {option: raw}})
+
+
+def test_max_threads_removed() -> None:
+    '''The removed `max-threads` option MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'max-threads': 2})
 
 
 @pytest.mark.parametrize('path', ('ra_db', '/tmp/frit-ra-db'))

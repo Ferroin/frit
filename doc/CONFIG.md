@@ -27,7 +27,9 @@ This example sets every option other than `plugins` to its default, except where
 
 ```yaml
 version: 0
-max-threads: -1
+concurrency:
+  readers: -1
+  workers: -1
 dats: null
 logging:
   file: null
@@ -79,13 +81,22 @@ mcp:
 
 Required. The version of the configuration format, which must be the integer `0`.
 
-### `max-threads`
+### `concurrency`
 
-The largest number of threads used for parallel processing, such as decompressing CHD hunks, counting the thread that
-started it. It accepts a positive integer, and `-1` or `null`, the default, uses one thread for each CPU FRIT may run
-on. When several operations run at once, such as concurrent MCP tool calls, they share the threads beyond their own,
-so that together they use at most one less than this many threads in addition to the threads running them. Operations
-started while the others hold all of these threads run on their own thread alone.
+Limits on the threads and processes FRIT uses to process data in parallel. Both options accept `-1`, the default, which
+selects a default derived from the number of CPUs FRIT may run on, or any nonnegative integer, including values outside
+of the range of those defaults.
+
+- `concurrency.readers`: the largest number of threads used for parallel read operations, such as decompressing CHD
+  hunks, counting the thread that started them. The default is half the number of CPUs, but at least `2` and at most
+  `8`. `0` and `1` both keep this work on the thread that started it. When several operations run at once in one
+  process, such as concurrent MCP tool calls handled in that process, they share the threads beyond their own, so that
+  together they use at most one less than this many threads in addition to the threads running them. Operations
+  started while the others hold all of these threads run on their own thread alone.
+- `concurrency.workers`: the largest number of worker processes used to process requests and files in parallel, such
+  as format detection in the CLI and MCP tool calls. The default is the number of CPUs, but at most `4`. `0` does this
+  work in the FRIT process itself, while `1` still hands it to a single worker process. Each worker process applies
+  `concurrency.readers` on its own.
 
 ### `dats`
 

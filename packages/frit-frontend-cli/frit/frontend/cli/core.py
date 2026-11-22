@@ -49,7 +49,7 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
     except ConfigError as e:
         raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
-    set_max_threads(config.max_threads)
+    set_max_threads(config.concurrency.reader_threads)
     ctx.meta[CONFIG_KEY] = config
     ctx.default_map = {
         **(ctx.default_map or {}),

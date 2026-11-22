@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 lazy import importlib
 lazy import importlib.util
 lazy import logging.config
-lazy import os
 lazy import sys
 
 lazy from pathlib import Path
@@ -26,6 +25,7 @@ from frit.core.version import VERSION
 lazy import frit.config.plugins as plugins_module
 lazy import frit.frontend.cli.core as core_module
 
+lazy from frit.config import ConcurrencyConfig
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
@@ -286,10 +286,10 @@ def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
     assert param.secondary_opts == []
 
 
-def test_max_threads_from_config(tmp_path: Path) -> None:
-    '''CLI MUST set the thread limit from `max-threads` and remove it when unset.'''
+def test_readers_from_config(tmp_path: Path) -> None:
+    '''CLI MUST set the thread limit from `concurrency.readers`, and use its default when unset.'''
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nmax-threads: 3\n')
+    cfg.write_text('version: 0\nconcurrency:\n  readers: 3\n')
     try:
         result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
         assert result.exit_code == 0, result.output
@@ -299,7 +299,7 @@ def test_max_threads_from_config(tmp_path: Path) -> None:
         empty_cfg.write_text('version: 0\n')
         result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), 'version'))
         assert result.exit_code == 0, result.output
-        assert get_max_threads() == (os.process_cpu_count() or 1)
+        assert get_max_threads() == ConcurrencyConfig().reader_threads
     finally:
         set_max_threads(None)
 
