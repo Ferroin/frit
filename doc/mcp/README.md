@@ -30,6 +30,12 @@ calls in the server process instead. Worker processes are started when first nee
 server, and send their log messages to the server's log. If a worker process stops unexpectedly, the calls running in it
 fail with a tool error, and new worker processes are started for later calls.
 
+When the [`dats`](../CONFIG.md#dats) path is configured and `frit-dat` is installed, the server stores its DAT files in
+the [DAT cache](../cli/README.md#dat-cache) when it starts, before it handles any calls, and again after each
+configuration reload, so that `dat_match` calls load them from the cache. A directory of DAT files is processed in
+parallel by the worker processes, and a single DAT file by the server process. Failures are logged as warnings, and
+reported again by `dat_match` calls using the DATs.
+
 With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results

@@ -169,6 +169,8 @@ class MCPServerController:
                 with self.__tool_state.write_lock():
                     reload_plugin_modules(self.__config, new_config)
                     self.__tool_state.update(new_config)
+                    # Calls wait for the DATs to be cached, as they still wait for the lock.
+                    self.__tool_state.cache_dats()
 
             try:
                 await anyio.to_thread.run_sync(_apply_reload)
@@ -290,7 +292,11 @@ def create_server_controller(
     config_file: Path | None = None,
     log_manager: LogManager | None = None,
 ) -> MCPServerController:
-    '''Create and configure an MCPServerController for FRIT.'''
+    '''Create and configure an MCPServerController for FRIT.
+
+    The DAT files at the configured `dats` path are stored in the DAT disk cache first, as described for
+    ToolState.cache_dats().
+    '''
     resolved_config = config if config is not None else load_config(config_file)
     load_plugin_modules(resolved_config)
     sessions = _SessionTracker()
@@ -303,6 +309,8 @@ def create_server_controller(
     )
 
     tool_state = ToolState(resolved_config)
+    # The configured DATs are cached before the server starts, so that dat_match calls load them from the cache.
+    tool_state.cache_dats()
     tools = create_tools(resolved_config, state=tool_state)
     disabled = frozenset(resolved_config.mcp.disabled_tools) if resolved_config.mcp is not None else frozenset()
 

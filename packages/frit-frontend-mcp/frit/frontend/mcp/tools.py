@@ -7,7 +7,7 @@ import contextlib
 import logging
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 lazy import functools
 lazy import importlib.util
 lazy import multiprocessing
@@ -23,6 +23,7 @@ lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import set_max_threads
+lazy from frit.core.types.exceptions import FRITException
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
@@ -33,13 +34,15 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from multiprocessing.queues import Queue
     from pathlib import Path
-    from typing import Self
+    from typing import Final, Self
 
     from frit.config import Config
     from frit.core.file.patch import PatchLimits
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
     from ._worker import ROMOptions
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 #: A format registry whose excluded format IDs can be normalized.
 type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]
@@ -240,6 +243,51 @@ class ToolState:
             listener, self.__listener = self.__listener, None
 
         self.__stop(pool, listener, wait=False)
+
+    def cache_dats(self: Self) -> None:
+        '''Store the DAT files at the configured `dats` path in the DAT disk cache, so that dat_match calls load them from it.
+
+           A directory is processed in parallel by the worker processes,
+           which are started for it, unless `concurrency.workers` is 0, and
+           a single DAT file in this process. Nothing is done without a
+           `dats` path, without frit.dat, or when the DAT disk cache may not
+           hold any entries. Failures are logged, as calls using the DATs
+           report them again. This MUST NOT be called while tool calls run,
+           such as by holding write_lock().'''
+        config = self.__config
+        dats = config.dats
+
+        if dats is None or config.cache.dat.disk_entries == 0 or importlib.util.find_spec('frit.dat') is None:
+            return
+
+        from frit.dat.collection import populate_cache
+        from frit.dat.diskcache import DiskCache
+        from frit.dat.registry import DATABASE_REGISTRY
+
+        if not dats.exists():
+            _LOGGER.warning(f'Configured DAT path {dats} does not exist, so it was not cached')
+            return
+
+        pool = self.__executor() if self.workers and dats.is_dir() else None
+        _LOGGER.info(f'Caching the DAT files at {dats}')
+
+        try:
+            result = populate_cache(
+                dats,
+                DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries),
+                skip_formats=DATABASE_REGISTRY.normalize_excluded(config.exclude_formats.dat),
+                skip_container_formats=CONTAINER_REGISTRY.normalize_excluded(config.exclude_formats.container),
+                mem_entries=config.cache.dat.mem_entries,
+                executor=pool,
+            )
+        except BrokenProcessPool as e:
+            # Only raised when the files were processed by the pool.
+            self.__discard(cast('ProcessPoolExecutor', pool))
+            _LOGGER.warning(f'A worker process stopped unexpectedly while caching the DAT files at {dats}: {e}')
+        except (FRITException, OSError, ValueError) as e:
+            _LOGGER.warning(f'Failed to cache the DAT files at {dats}: {e}')
+        else:
+            _LOGGER.info(f'Cached the DAT files at {dats}: {result.added} added, {result.updated} updated, {len(result.errors)} failed')
 
     def run[R](self: Self, function: Callable[..., R], /, *args: Any) -> R:
         '''Run a task function of frit.frontend.mcp._worker with `args`, in a worker process if there are any.

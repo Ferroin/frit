@@ -5,7 +5,7 @@
 
 import logging
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 lazy import base64
 lazy import hashlib
 lazy import io
@@ -29,6 +29,7 @@ from .helpers import IN_PROCESS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from concurrent.futures import Executor
     from threading import Barrier
     from typing import Self
 
@@ -821,6 +822,9 @@ class _FakeFuture:
             raise self.__error
         return self.__value
 
+    def cancel(self: Self) -> bool:
+        return False
+
 
 class _FakeExecutor:
     '''Stands in for ProcessPoolExecutor, running work in the test process and recording how it is used.'''
@@ -1004,3 +1008,98 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
 
     remote = [r for r in caplog.records if r.getMessage().startswith('Running format autodetection') and r.process != os.getpid()]
     assert remote
+
+
+def _dats(tmp_path: Path) -> Path:
+    '''Create a directory holding two Logiqx DATs and one that cannot be loaded.'''
+    _, dat_bytes = _sample_rom_and_dat_bytes()
+    dats = tmp_path / 'dats'
+    (dats / 'sub').mkdir(parents=True)
+    (dats / 'a.dat').write_bytes(dat_bytes)
+    (dats / 'sub' / 'b.dat').write_bytes(dat_bytes.replace(b'Test System', b'Other System'))
+    (dats / 'broken.dat').write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
+    return dats
+
+
+@pytest.mark.parametrize(('workers', 'single', 'pooled'), ((0, False, False), (2, False, True), (2, True, False)))
+def test_cache_dats(
+    workers: int, single: bool, pooled: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''The configured DATs MUST be cached, in the worker processes only for a directory when there are any.'''
+    from frit.dat.diskcache import DiskCache
+    from frit.frontend.mcp.tools import ToolState
+
+    caplog.set_level(logging.INFO, 'frit.frontend.mcp.tools')
+    dats = _dats(tmp_path)
+    path = dats / 'a.dat' if single else dats
+    config = Config.model_validate({
+        'version': 0, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
+    })
+    from concurrent.futures import ProcessPoolExecutor
+
+    import frit.dat.collection as collection_module
+
+    state = ToolState(config)
+    executors: list[Executor | None] = []
+    real = collection_module.populate_cache
+
+    def populate_cache(*args: Any, executor: Executor | None = None, **kwargs: Any) -> Any:
+        executors.append(executor)
+        return real(*args, executor=executor, **kwargs)
+
+    monkeypatch.setattr(collection_module, 'populate_cache', populate_cache)
+
+    try:
+        state.cache_dats()
+    finally:
+        state.close()
+
+    assert [isinstance(x, ProcessPoolExecutor) for x in executors] == [pooled]
+    assert DiskCache(tmp_path / 'cache' / 'dats').stat().entries == (1 if single else 2)
+    expected = '1 added, 0 updated, 0 failed' if single else '2 added, 0 updated, 1 failed'
+    assert f'Cached the DAT files at {path}: {expected}' in caplog.text
+
+
+def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Nothing MUST be cached without a `dats` path or DAT disk cache, and missing paths and failures MUST only be logged.'''
+    import frit.dat.collection as collection_module
+
+    from frit.frontend.mcp.tools import ToolState
+
+    calls: list[object] = []
+    monkeypatch.setattr(collection_module, 'populate_cache', lambda *args, **kwargs: calls.append(args))
+    cache = {'path': str(tmp_path / 'cache')}
+
+    for data in (
+        {'version': 0, 'concurrency': {'workers': 0}, 'cache': cache},
+        {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': {**cache, 'dat': {'disk-entries': 0}}},
+        {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path / 'missing'), 'cache': cache},
+    ):
+        ToolState(Config.model_validate(data)).cache_dats()
+
+    assert calls == []
+    assert f'Configured DAT path {tmp_path / "missing"} does not exist' in caplog.text
+
+    def fail(*_args: object, **_kwargs: object) -> NoReturn:
+        raise OSError('cache unwritable')
+
+    monkeypatch.setattr(collection_module, 'populate_cache', fail)
+    ToolState(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': cache})).cache_dats()
+    assert f'Failed to cache the DAT files at {tmp_path}: cache unwritable' in caplog.text
+
+
+def test_cache_dats_broken_pool(fake_pool: list[_FakeExecutor], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''A worker process stopping while caching MUST be logged, and the next use MUST start a new pool.'''
+    from frit.frontend.mcp.tools import ToolState
+
+    dats = _dats(tmp_path)
+    state = ToolState(Config.model_validate({
+        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 2},
+    }))
+    state.cache_dats()
+    fake_pool[0].broken = True
+    state.cache_dats()
+    assert 'A worker process stopped unexpectedly while caching' in caplog.text
+    assert fake_pool[0].shutdowns == [(False, True)]
+    state.cache_dats()
+    assert len(fake_pool) == 2
