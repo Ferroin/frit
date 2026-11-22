@@ -64,7 +64,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
 )
 @EXCLUDE_DAT_FORMATS
 @click.option(
-    '--minimum', default=MatchKind.IDENTIFIER.name,
+    '--min-match', 'min_match', default=MatchKind.IDENTIFIER.name,
     type=_MATCH_KIND_TYPE,
     help='Minimum match strength to report.',
 )
@@ -102,7 +102,7 @@ def match(
     exclude_container_formats: Sequence[str] = (),
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
-    minimum: str = MatchKind.IDENTIFIER.name,
+    min_match: str = MatchKind.IDENTIFIER.name,
     recursive: bool = True,
     strict: bool = False,
     quiet: bool = False,
@@ -156,7 +156,7 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
-    matches = collection.match(rom, minimum=MatchKind[minimum.upper()])
+    matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
 
     if quiet:
         ctx.exit(ExitStatus.SUCCESS if matches else ExitStatus.NO_MATCH)

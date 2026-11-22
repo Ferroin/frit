@@ -91,8 +91,8 @@ def test_match_directory_and_recursive(dat_file: Path, sample_rom: Path, tmp_pat
     assert yaml.safe_load(non_rec.stdout)['matched'] is False
 
 
-def test_match_minimum(dat_file: Path, tmp_path: Path) -> None:
-    '''Matching MUST filter results according to --minimum.'''
+def test_match_min_match(dat_file: Path, tmp_path: Path) -> None:
+    '''Matching MUST filter results according to --min-match.'''
     named_only = tmp_path / 'sample.bin'
     named_only.write_bytes(b'WRONG-CONTENT')
 
@@ -100,7 +100,7 @@ def test_match_minimum(dat_file: Path, tmp_path: Path) -> None:
     assert default_res.exit_code == ExitStatus.SUCCESS, default_res.output
     assert yaml.safe_load(default_res.stdout)['matched'] is False
 
-    name_res = CliRunner().invoke(match, ('--format', 'a2600', '--minimum', 'NAME', str(dat_file), str(named_only)))
+    name_res = CliRunner().invoke(match, ('--format', 'a2600', '--min-match', 'NAME', str(dat_file), str(named_only)))
     assert name_res.exit_code == ExitStatus.SUCCESS, name_res.output
     data = yaml.safe_load(name_res.stdout)
     assert data['matched'] is True
