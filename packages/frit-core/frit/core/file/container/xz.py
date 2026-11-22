@@ -31,13 +31,9 @@ class XZ(
 ):
     '''Container class for handling of XZ/LZMA compressed files.
 
-       Files are written in the legacy LZMA format when their name has
-       a `.lzma` extension, and in the XZ format otherwise.'''
+       Both XZ and legacy LZMA files are read, but files are always
+       written in the XZ format, whatever their extension.'''
     __slots__ = ()
-
-    @staticmethod
-    def _write_format(path: Path) -> int:
-        return lzma.FORMAT_ALONE if path.suffix.lower() == '.lzma' else lzma.FORMAT_XZ
 
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
@@ -51,7 +47,7 @@ class XZ(
            Opening for writing creates a new file, raising FileExistsError
            if the path already exists.'''
         if mode == 'w':
-            return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=self._write_format(self.path)))
+            return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=lzma.FORMAT_XZ))
 
         return cast('ROBinaryFile', lzma.open(self.path, 'rb'))
 
@@ -67,7 +63,7 @@ class XZ(
 
     @classmethod
     def _create_from_stream(cls: type[XZ], source: ROBinary, target: Path, name: str = '') -> XZ:
-        with lzma.open(target, 'xb', format=cls._write_format(target), preset=9 | lzma.PRESET_EXTREME) as tgt:
+        with lzma.open(target, 'xb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)

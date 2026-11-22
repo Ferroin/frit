@@ -79,18 +79,23 @@ def test_name() -> None:
     assert XZ.META.name == 'XZ/LZMA compressed file'
 
 
-@pytest.mark.parametrize('suffix, check', (
-    ('.xz', lzma.FORMAT_XZ),
-    ('.lzma', lzma.FORMAT_ALONE),
-    ('.LZMA', lzma.FORMAT_ALONE),
-))
+@pytest.mark.parametrize('suffix', ('.xz', '.lzma', '.LZMA'))
 @pytest.mark.parametrize('method', ('create', 'open'))
-def test_write_format(suffix: str, check: int, method: str, tmp_path: Path) -> None:
-    '''Writers MUST produce the legacy LZMA format for .lzma targets and XZ otherwise.'''
+def test_write_format(suffix: str, method: str, tmp_path: Path) -> None:
+    '''Writers MUST produce the XZ format whatever the extension of the target.'''
     target = tmp_path / f'target{suffix}'
     if method == 'create':
         XZ._create_from_stream(BytesIO(b'payload'), target)
     else:
         with XZ(target).open('w') as stream:
             stream.write(b'payload')
-    assert lzma.decompress(target.read_bytes(), format=check) == b'payload'
+    assert lzma.decompress(target.read_bytes(), format=lzma.FORMAT_XZ) == b'payload'
+
+
+def test_read_legacy_lzma(tmp_path: Path) -> None:
+    '''Legacy LZMA files MUST still be detected and read.'''
+    source = tmp_path / 'source.lzma'
+    source.write_bytes(lzma.compress(b'payload', format=lzma.FORMAT_ALONE))
+    assert XZ._structure_match(source)
+    with XZ(source).open('r') as stream:
+        assert stream.read() == b'payload'
