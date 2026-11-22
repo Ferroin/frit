@@ -19,7 +19,7 @@ lazy from concurrent.futures import FIRST_COMPLETED, wait
 import click
 
 from frit.core.types.format import FormatMatch
-lazy from frit.core.file.node import Directory, DirectoryBase, get_node
+lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.flat import FlatROM
 lazy from frit.core.types.exceptions import FRITException
@@ -162,19 +162,28 @@ def _describe(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], op
 def _scan(path: Path, options: _Options) -> _Result:
     '''Check a path, describing it if it is a ROM, or listing its children if it is a directory or archive that is not.
 
-       Directories and archives are only treated as ROMs when they match
-       at least as well as FormatMatch.POSSIBLE_MATCH, even when the
-       minimum match level is lower, so that they are still scanned
-       when only the match levels that every file has are required.
+       Archives are only checked against multi-file formats, so that an
+       archive is only treated as a ROM if it holds a ROM consisting of
+       its files together, and every member of any other archive is
+       checked on its own. Directories and archives are only treated as
+       ROMs when they match at least as well as
+       FormatMatch.POSSIBLE_MATCH, even when the minimum match level is
+       lower, so that they are still scanned when only the match levels
+       that every file has are required.
 
        Only directories and regular files are listed as children of a
        directory, so that special files are never opened.'''
     try:
         node = get_node(path, skip_container_formats=options.skip_container_formats)
+        skip_formats = options.skip_formats
+
+        if isinstance(node, Archive):
+            skip_formats += tuple(fmt_id for fmt_id, fmt in FORMAT_REGISTRY.formats.items() if not fmt.META.multi_file)
+
         level, formats = _best_formats(FORMAT_REGISTRY.detect_format(
             path,
             return_all=True,
-            skip_formats=options.skip_formats,
+            skip_formats=skip_formats,
             autopatch=options.autopatch,
             skip_patch_formats=options.skip_patch_formats,
             skip_container_formats=options.skip_container_formats,
@@ -325,9 +334,11 @@ def report(
        checked against the ROM formats, and is listed in the report if
        the best matching format matches at least as well as the minimum
        match level, as one row of a CSV report or one object of the
-       top-level array of a YAML or JSON report. A directory or archive
-       that matches as a ROM itself is listed as one ROM, and its
-       contents are not scanned.
+       top-level array of a YAML or JSON report. A directory, or an
+       archive that matches a format whose ROMs may consist of more than
+       one file, that matches as a ROM itself is listed as one ROM, and
+       its contents are not scanned. The members of other archives are
+       each checked on their own.
 
        The report is written to REPORTFILE, which must not exist. If it
        is omitted, the report is written to `frit-rom-report.csv`,

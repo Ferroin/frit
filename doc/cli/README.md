@@ -30,8 +30,10 @@ frit rom report --report-format json --min-match FULL_MATCH /path/to/roms report
 ```
 
 `rom report DIRECTORY [REPORTFILE]` scans `DIRECTORY` recursively, including the members of archives, and writes a
-report listing every file whose best matching ROM format matches at least as well as `--min-match`. A directory or
-archive that matches as a ROM itself is listed as a single ROM, and its contents are not scanned. `--min-match` takes a
+report listing every file whose best matching ROM format matches at least as well as `--min-match`. A directory that
+matches as a ROM itself is listed as a single ROM, and its contents are not scanned. An archive is only listed as a
+single ROM when it matches a format whose ROMs may consist of more than one file, such as a CUE sheet with its tracks or
+an arcade set; otherwise every member of the archive is checked on its own. `--min-match` takes a
 detection level name other than `UNDETECTABLE`, ignoring case, and defaults to `POSSIBLE_MATCH`. Directories and
 archives are only listed as ROMs when they match at least as well as `POSSIBLE_MATCH`, so that lower levels still list
 the files inside them. Special files such as named pipes are skipped, and a directory reached again through a symbolic

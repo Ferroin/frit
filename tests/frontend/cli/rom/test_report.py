@@ -179,13 +179,18 @@ def test_invalid_min_match(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('workers', (0, 2), indirect=True)
 def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
-    '''Archives that match as ROMs MUST be listed as one ROM, and the members of other archives MUST be scanned.'''
+    '''Archives MUST be listed as one ROM only if they match a multi-file format, and every member of other archives MUST be scanned.'''
     roms = tmp_path / 'roms'
     roms.mkdir()
 
-    with ZipFile(roms / 'game.zip', 'w') as archive:
+    with ZipFile(roms / 'games.zip', 'w') as archive:
         archive.writestr('game.nes', nes_data)
+        archive.writestr('more/other.nes', nes_data)
         archive.writestr('readme.txt', 'readme')
+
+    with ZipFile(roms / 'board.zip', 'w') as archive:
+        for name in ARCADE_NAMES:
+            archive.writestr(name, name.encode())
 
     with ZipFile(roms / 'collection.zip', 'w') as archive:
         archive.writestr('docs/readme.txt', 'readme')
@@ -193,8 +198,12 @@ def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
 
     output = tmp_path / 'report.csv'
 
-    assert _summary(_invoke(str(roms), str(output))) == (1, 2, 0)
-    assert [(row['path'], row['formats']) for row in _read_csv(output)] == [('game.zip', NES_FORMATS)]
+    assert _summary(_invoke(str(roms), str(output))) == (3, 3, 0)
+    assert [(row['path'], row['formats']) for row in _read_csv(output)] == [
+        ('board.zip', 'arcade'),
+        (os.path.join('games.zip', 'game.nes'), NES_FORMATS),
+        (os.path.join('games.zip', 'more', 'other.nes'), NES_FORMATS),
+    ]
 
 
 def test_rom_directory(workers: int, nes_data: bytes, tmp_path: Path) -> None:
