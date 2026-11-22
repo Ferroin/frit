@@ -528,14 +528,14 @@ documented in [`dat/`](./dat/), in a file named after the plugin providing it, a
 documented in [UNSUPPORTED.md](./UNSUPPORTED.md#dat-formats). Formats marked as internal are written and read by FRIT
 itself, and are not intended to be created by other tools.
 
-| Format | Detect | Read |
-|:--- |:---:|:---:|
-| [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✔ | ✔ |
-| [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✔ | ✔ |
-| [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✔ | ✔ |
-| [Hardware Target Game Database SMDB](./UNSUPPORTED.md#hardware-target-game-database-smdb) | ❌ | ❌ |
-| [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ✔ | ✔ |
-| [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✔ | ✔ |
+| Format | Detect | Read | Write |
+|:--- |:---:|:---:|:---:|
+| [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✔ | ✔ | ❌ |
+| [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✔ | ✔ | ✔ |
+| [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✔ | ✔ | ✔ |
+| [Hardware Target Game Database SMDB](./UNSUPPORTED.md#hardware-target-game-database-smdb) | ❌ | ❌ | ❌ |
+| [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ✔ | ✔ | ❌ |
+| [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✔ | ✔ | ❌ |
 
 ## Filename Parsing Formats
 

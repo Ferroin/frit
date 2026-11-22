@@ -29,7 +29,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
     be `—` for unsupported formats.
   - Container formats: `Format`, `Detect`, `Read`, `Write`.
   - Patch formats: `Format`, `Detect`, `Read`, `Write`.
-  - DAT formats: `Format`, `Detect`, `Read`. Formats internal to FRIT MUST be marked `(internal)` in the `Format` column.
+  - DAT formats: `Format`, `Detect`, `Read`, `Write`. Formats internal to FRIT MUST be marked `(internal)` in the
+    `Format` column.
 - `Detect`, `Read`, and `Write` in the summary tables MUST be `✔` exactly when FRIT can, respectively, identify files in
   that format, extract data from or otherwise process them, and create them, and `❌` otherwise. For ROM formats,
   `Write` MUST be `✔` exactly when ROMs in at least one other format can be converted to that format.
