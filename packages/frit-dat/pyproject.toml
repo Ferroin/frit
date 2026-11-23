@@ -20,6 +20,7 @@ classifiers = [
 dependencies = [
     "defusedxml (>=0.7.1,<0.8.0)",
     "frit-core==0.0.1",
+    "niquests (>=3.21.3,<4.0.0)",
 ]
 
 [project.optional-dependencies]

@@ -33,10 +33,11 @@ lazy import time
 lazy from contextlib import ExitStack
 lazy from datetime import UTC
 lazy from email.utils import parsedate_to_datetime
-lazy from http.client import HTTPException, HTTPSConnection
 lazy from math import isfinite
 lazy from threading import BoundedSemaphore, Lock
 lazy from urllib.parse import urlencode
+
+lazy from niquests import RequestException, Session
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo
@@ -175,23 +176,29 @@ def _objects(value: object, what: str) -> list[Mapping[str, object]]:
     return value
 
 
-def _https_transport(timeout: float) -> Transport:
-    '''Create a transport performing requests over HTTPS with http.client.'''
-    def transport(path: str, headers: Mapping[str, str]) -> bytes:
-        connection = HTTPSConnection(API_HOST, timeout=timeout)
+def _https_transport(timeout: float, *, base_url: str = f'https://{API_HOST}') -> Transport:
+    '''Create a transport performing requests to `base_url` with niquests.
 
+       The requests share one session, so that connections are reused, and
+       redirects are not followed, so that the API key cannot be sent to
+       another host. Error messages never include the query string.'''
+    session = Session(base_url=base_url, timeout=timeout, allow_incoming_cookies=False)
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
         try:
-            connection.request('GET', path, headers=dict(headers))
-            response = connection.getresponse()
-            if response.status == 429:
-                raise _RateLimited(response.getheader('Retry-After'))
-            if response.status != 200:
-                raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status} {response.reason}')
-            return response.read()
-        except (HTTPException, OSError) as exc:
-            raise RetroAchievementsError(f'Request to RetroAchievements failed: {exc}') from exc
-        finally:
-            connection.close()
+            with session.get(path, headers=dict(headers), allow_redirects=False) as response:
+                if response.status_code == 429:
+                    raise _RateLimited(response.headers.get('Retry-After'))
+                if response.status_code != 200:
+                    raise RetroAchievementsError(
+                        f'RetroAchievements returned HTTP status {response.status_code} {response.reason}')
+                return response.content or b''
+        except RequestException as exc:
+            # niquests includes the URL in its errors, so the query, which holds the API key, is removed from the
+            # message, and the error is not chained, so that it is not shown with the message.
+            endpoint, _, query = path.partition('?')
+            message = str(exc).replace(path, endpoint).replace(query, '<query hidden>') if query else str(exc)
+            raise RetroAchievementsError(f'Request to RetroAchievements failed: {message}') from None
 
     return transport
 

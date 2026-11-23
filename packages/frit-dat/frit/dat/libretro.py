@@ -10,9 +10,10 @@ lazy import tempfile
 lazy import zipfile
 
 lazy from contextlib import nullcontext
-lazy from http.client import HTTPConnection, HTTPException, HTTPSConnection, IncompleteRead
 lazy from pathlib import Path
-lazy from urllib.parse import urljoin, urlsplit
+lazy from urllib.parse import urlsplit
+
+lazy from niquests import RequestException, Session, TooManyRedirects
 
 from frit.core.types.exceptions import FRITException
 from frit.core.version import VERSION
@@ -37,7 +38,6 @@ type FetchStage = Literal['download', 'extract']
 type FetchProgress = Callable[[FetchStage, int | None], AbstractContextManager[Callable[[int], None]]]
 
 _DOWNLOAD_CHUNK_SIZE: Final = 256 * 1024
-_REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 _MAX_REDIRECTS: Final = 5
 _USER_AGENT: Final = f'frit/{VERSION}'
 DEFAULT_TIMEOUT: Final = 60.0
@@ -48,52 +48,38 @@ class LibretroFetchError(FRITException):
     __slots__ = ()
 
 
-def _validate_url(url: str) -> tuple[str, str, str]:
-    '''Validate an HTTP or HTTPS URL and return `(scheme, netloc, request_target)`.'''
+def _validate_url(url: str) -> None:
+    '''Check that `url` is an HTTP or HTTPS URL with a host.'''
     parsed = urlsplit(url)
     if parsed.scheme not in ('http', 'https') or not parsed.netloc:
         raise ValueError(f'Invalid libretro database source URL: {url!r}')
-    target = parsed.path or '/'
-    if parsed.query:
-        target = f'{target}?{parsed.query}'
-    return parsed.scheme, parsed.netloc, target
 
 
 def _download_archive(source_url: str, *, timeout: float, progress: FetchProgress | None) -> bytes:
-    '''Download a libretro database archive from an HTTP or HTTPS URL, following redirects.'''
-    current = source_url
-    for _ in range(_MAX_REDIRECTS + 1):
-        scheme, netloc, target = _validate_url(current)
-        conn_cls = HTTPSConnection if scheme == 'https' else HTTPConnection
-        conn = conn_cls(netloc, timeout=timeout)
-        try:
-            conn.request('GET', target, headers={'User-Agent': _USER_AGENT})
-            response = conn.getresponse()
-            if response.status in _REDIRECT_STATUSES:
-                location = response.getheader('Location')
-                if not location:
-                    raise LibretroFetchError(f'Redirect response from {current} is missing a Location header')
-                current = urljoin(current, location)
-                continue
-            if response.status != 200:
-                raise LibretroFetchError(f'Failed to download {current}: HTTP {response.status} {response.reason}')
-            if progress is None:
-                return response.read()
-            total = response.length
-            with progress('download', total) as advance:
-                data = io.BytesIO()
-                while chunk := response.read(_DOWNLOAD_CHUNK_SIZE):
-                    data.write(chunk)
-                    advance(len(chunk))
-                # Bounded reads can return EOF early without raising IncompleteRead.
-                if total is not None and data.tell() < total:
-                    raise IncompleteRead(data.getvalue(), total - data.tell())
-                return data.getvalue()
-        except (OSError, HTTPException) as exc:
-            raise LibretroFetchError(f'Failed to download {current}: {exc}') from exc
-        finally:
-            conn.close()
-    raise LibretroFetchError(f'Too many redirects while downloading {source_url}')
+    '''Download a libretro database archive from an HTTP or HTTPS URL with niquests, following redirects.'''
+    # Content encodings are refused so that Content-Length gives the number of bytes the progress callback receives.
+    headers = {'User-Agent': _USER_AGENT, 'Accept-Encoding': 'identity'}
+    try:
+        with Session(headers=headers, allow_incoming_cookies=False) as session:
+            session.max_redirects = _MAX_REDIRECTS
+            with session.get(source_url, timeout=timeout, stream=True) as response:
+                if response.status_code != 200:
+                    raise LibretroFetchError(f'Failed to download {response.url}: HTTP {response.status_code} {response.reason}')
+                # niquests rejects responses with an invalid Content-Length.
+                length = response.headers.get('Content-Length')
+                total = None if length is None else int(length)
+                with progress('download', total) if progress is not None else nullcontext() as advance:
+                    data = io.BytesIO()
+                    # niquests raises an error if the body ends before the length given by Content-Length.
+                    for chunk in response.iter_content(_DOWNLOAD_CHUNK_SIZE):
+                        data.write(chunk)
+                        if advance is not None:
+                            advance(len(chunk))
+                    return data.getvalue()
+    except TooManyRedirects as exc:
+        raise LibretroFetchError(f'Too many redirects while downloading {source_url}') from exc
+    except RequestException as exc:
+        raise LibretroFetchError(f'Failed to download {source_url}: {exc}') from exc
 
 
 def fetch_database(

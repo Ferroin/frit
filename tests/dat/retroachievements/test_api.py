@@ -20,7 +20,10 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import Final, Self
 
+    from frit.dat.retroachievements.api import Transport
+
     from .conftest import FakeAPI
+    from ..conftest import HTTPServerStub
 
 GAME_LIST: Final = [
     {
@@ -155,72 +158,69 @@ def test_unexpected_responses(endpoint: str, response: object, client: RetroAchi
                 client.game_hashes(1)
 
 
-class _Response:
-    __slots__ = ('body', 'reason', 'retry_after', 'status')
+class _Clock:
+    '''A fake clock, recording the time at which each request through a default transport starts.'''
+    __slots__ = ('now', 'sleeps', 'starts')
 
-    def __init__(self: Self, status: int, body: bytes, retry_after: str | None = None) -> None:
-        self.status = status
-        self.reason = 'Reason'
-        self.body = body
-        self.retry_after = retry_after
+    def __init__(self: Self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+        self.starts: list[float] = []
 
-    def getheader(self: Self, name: str) -> str | None:
-        assert name == 'Retry-After'
-        return self.retry_after
-
-    def read(self: Self) -> bytes:
-        return self.body
+    def sleep(self: Self, delay: float) -> None:
+        self.sleeps.append(delay)
+        self.now += delay
 
 
-class _Connection:
-    '''Stand-in for http.client.HTTPSConnection.'''
-    __slots__ = ('closed', 'host', 'requested', 'timeout')
+@pytest.fixture
+def clock(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    '''Make default transports send requests to `http_server`, recording their start times on the returned clock.'''
+    fake = _Clock()
+    make = api._https_transport
 
-    instances: list[_Connection] = []
-    response: _Response | Exception = _Response(200, b'[]')
+    def transport(timeout: float) -> Transport:
+        real = make(timeout, base_url=http_server.url)
 
-    def __init__(self: Self, host: str, *, timeout: float) -> None:
-        self.host = host
-        self.timeout = timeout
-        self.requested: tuple[str, str, dict[str, str]] | None = None
-        self.closed = False
-        _Connection.instances.append(self)
+        def timed(path: str, headers: Mapping[str, str]) -> bytes:
+            fake.starts.append(fake.now)
+            return real(path, headers)
 
-    def request(self: Self, method: str, path: str, *, headers: dict[str, str]) -> None:
-        self.requested = (method, path, headers)
+        return timed
 
-    def getresponse(self: Self) -> _Response:
-        if isinstance(_Connection.response, Exception):
-            raise _Connection.response
-
-        return _Connection.response
-
-    def close(self: Self) -> None:
-        self.closed = True
+    monkeypatch.setattr(api, '_https_transport', transport)
+    monkeypatch.setattr(api, 'time', SimpleNamespace(time=lambda: fake.now, sleep=fake.sleep))
+    return fake
 
 
-def test_https_transport(api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_https_transport(api_key: str, http_server: HTTPServerStub) -> None:
     '''The default transport MUST make HTTPS GET requests to the API host, and report failures without the API key.'''
-    monkeypatch.setattr(api, 'HTTPSConnection', _Connection)
-    monkeypatch.setattr(_Connection, 'instances', [])
-    client = RetroAchievementsClient(api_key, timeout=5.0)
+    assert api._https_transport.__kwdefaults__ == {'base_url': 'https://retroachievements.org'}
+    client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url))
 
-    monkeypatch.setattr(_Connection, 'response', _Response(200, b'[]'))
+    http_server.responses[:] = [(200, {}, b'[]'), (200, {}, b'')]
     assert client.consoles() == ()
-    connection = _Connection.instances[0]
-    assert (connection.host, connection.timeout, connection.closed) == ('retroachievements.org', 5.0, True)
-    assert connection.requested is not None
-    assert connection.requested[0] == 'GET'
-    assert connection.requested[1].startswith('/API/API_GetConsoleIDs.php?')
+    method, target, headers = http_server.requests[0]
+    assert method == 'GET'
+    assert target.startswith('/API/API_GetConsoleIDs.php?')
+    assert (headers['User-Agent'], headers['Accept']) == (f'frit/{VERSION}', 'application/json')
+    with pytest.raises(RetroAchievementsError, match='Invalid JSON'):
+        client.consoles()
 
-    for response in (_Response(401, b'{}'), OSError('unreachable')):
-        monkeypatch.setattr(_Connection, 'response', response)
-
-        with pytest.raises(RetroAchievementsError) as info:
+    http_server.responses[:] = [(401, {}, b'{}'), (302, {'Location': '/elsewhere'}, b'')]
+    for status in (401, 302):
+        with pytest.raises(RetroAchievementsError, match=f'HTTP status {status}') as info:
             client.consoles()
-
         assert api_key not in str(info.value)
-        assert _Connection.instances[-1].closed
+    assert len(http_server.requests) == 4
+
+    unreachable = api._https_transport(5.0, base_url=http_server.closed_url)
+    client = RetroAchievementsClient(api_key, transport=unreachable)
+    with pytest.raises(RetroAchievementsError, match='Request to RetroAchievements failed') as info:
+        client.consoles()
+    assert api_key not in str(info.value)
+    assert info.value.__suppress_context__
+    with pytest.raises(RetroAchievementsError, match='/API/API_GetConsoleIDs.php'):
+        unreachable('/API/API_GetConsoleIDs.php', {})
 
 
 @pytest.mark.parametrize(('header', 'starts'), (
@@ -229,48 +229,23 @@ def test_https_transport(api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
     ('0', (0.0, 0.25, 0.5)),
     ('invalid', (0.0, 1.0, 3.0)),
 ))
-def test_live_429_retry(header: str, starts: tuple[float, ...], api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_live_429_retry(
+    header: str, starts: tuple[float, ...], api_key: str, http_server: HTTPServerStub, clock: _Clock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     '''Live requests MUST honor Retry-After and pace each retry through the same limiter.'''
-    now = 0.0
-    requests = []
-    responses = iter((_Response(429, b'', header), _Response(429, b'', header), _Response(200, b'[]')))
-
-    def sleep(delay: float) -> None:
-        nonlocal now
-        now += delay
-
-    def response(connection: _Connection) -> _Response:
-        requests.append(now)
-        return next(responses)
-
-    monkeypatch.setattr(api, 'time', SimpleNamespace(time=lambda: now))
-    monkeypatch.setattr(api, 'HTTPSConnection', _Connection)
-    monkeypatch.setattr(_Connection, 'instances', [])
-    monkeypatch.setattr(_Connection, 'getresponse', response)
-    limiter = RateLimiter(clock=lambda: now, sleep=sleep)
+    http_server.responses[:] = [(429, {'Retry-After': header}, b''), (429, {'Retry-After': header}, b''), (200, {}, b'[]')]
+    limiter = RateLimiter(clock=lambda: clock.now, sleep=clock.sleep)
     monkeypatch.setattr(lookup, '_RATE_LIMITER', limiter)
 
     assert lookup.client(api_key).consoles() == ()
-    assert tuple(requests) == starts
-    assert all(connection.closed for connection in _Connection.instances)
+    assert tuple(clock.starts) == starts
 
 
 @pytest.mark.parametrize('limited', (False, True))
-def test_429_retry_exhaustion(limited: bool, api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_429_retry_exhaustion(limited: bool, api_key: str, http_server: HTTPServerStub, clock: _Clock) -> None:
     '''Repeated HTTP 429s MUST stop after five retries and keep the shared cooldown for other clients.'''
-    now = 0.0
-    sleeps = []
-
-    def sleep(delay: float) -> None:
-        nonlocal now
-        sleeps.append(delay)
-        now += delay
-
-    monkeypatch.setattr(api, 'time', SimpleNamespace(sleep=sleep))
-    monkeypatch.setattr(api, 'HTTPSConnection', _Connection)
-    monkeypatch.setattr(_Connection, 'instances', [])
-    monkeypatch.setattr(_Connection, 'response', _Response(429, b''))
-    limiter = RateLimiter(clock=lambda: now, sleep=sleep)
+    http_server.responses[:] = [(429, {}, b'') for _ in range(6)]
+    limiter = RateLimiter(clock=lambda: clock.now, sleep=clock.sleep)
     client = RetroAchievementsClient(api_key)
     if limited:
         client = client.with_limiter(limiter).with_limiter(limiter)
@@ -279,12 +254,12 @@ def test_429_retry_exhaustion(limited: bool, api_key: str, monkeypatch: pytest.M
         client.consoles()
 
     assert api_key not in str(info.value)
-    assert len(_Connection.instances) == 6
-    assert sleeps == [1, 2, 4, 8, 16]
+    assert len(clock.starts) == 6
+    assert clock.sleeps == [1, 2, 4, 8, 16]
     if limited:
-        monkeypatch.setattr(_Connection, 'response', _Response(200, b'[]'))
+        http_server.responses[:] = [(200, {}, b'[]')]
         assert RetroAchievementsClient(api_key).with_limiter(limiter).consoles() == ()
-        assert sleeps[-1] == 32
+        assert clock.sleeps[-1] == 32
 
 
 def test_rate_limiter() -> None:

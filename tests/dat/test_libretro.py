@@ -14,6 +14,7 @@ lazy import json
 import pytest
 
 lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.version import VERSION
 lazy from frit.dat import libretro
 lazy from frit.dat.diskcache import INDEX_FILE, DiskCache
 lazy from frit.dat.libretro import LibretroFetchError, fetch_database, load_database, lookup_database
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.dat.libretro import FetchStage
+
+    from .conftest import HTTPServerStub
 
 
 class _Packer(Protocol):
@@ -89,53 +92,18 @@ def test_fetch_database_unsafe_member(member: str, tmp_path: Path) -> None:
     assert not dest.exists()
 
 
-def test_fetch_database_http_redirects_and_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''_download_archive MUST follow redirects and report HTTP/network errors.'''
     archive = _make_zip({'Test.rdb': b'data'})
-    calls: list[tuple[str, str, str]] = []
-
-    class FakeResponse:
-        def __init__(
-            self: Self, status: int, reason: str, body: bytes, headers: dict[str, str] | None = None, *, length: int | None = None,
-        ) -> None:
-            self.status = status
-            self.reason = reason
-            self._body = io.BytesIO(body)
-            self.length = length
-            self._headers = headers or {}
-
-        def getheader(self: Self, name: str) -> str | None:
-            return self._headers.get(name)
-
-        def read(self: Self, size: int = -1) -> bytes:
-            return self._body.read(size)
-
-    responses: list[FakeResponse] = [
-        FakeResponse(302, 'Found', b'', {'Location': 'http://mirror.example.com/rdb.zip?v=1'}),
-        FakeResponse(200, 'OK', archive),
-    ]
-
-    class FakeConn:
-        def __init__(self: Self, scheme: str, netloc: str, timeout: float = 0.0) -> None:
-            self._scheme = scheme
-            self._netloc = netloc
-
-        def request(self: Self, method: str, target: str, headers: dict[str, str] | None = None) -> None:
-            calls.append((self._scheme, self._netloc, target))
-
-        def getresponse(self: Self) -> FakeResponse:
-            return responses.pop(0)
-
-        def close(self: Self) -> None:
-            pass
-
-    monkeypatch.setattr(libretro, 'HTTPSConnection', lambda netloc, timeout=0.0: FakeConn('https', netloc, timeout))
-    monkeypatch.setattr(libretro, 'HTTPConnection', lambda netloc, timeout=0.0: FakeConn('http', netloc, timeout))
+    url = f'{http_server.url}/db.zip'
+    http_server.responses[:] = [(302, {'Location': '/rdb.zip?v=1'}, b''), (200, {}, archive)]
 
     dest = tmp_path / 'lr_db'
-    extracted = fetch_database('https://example.com/db.zip', dest)
+    extracted = fetch_database(url, dest)
     assert extracted == (dest / 'Test.rdb',)
-    assert calls == [('https', 'example.com', '/db.zip'), ('http', 'mirror.example.com', '/rdb.zip?v=1')]
+    assert [target for _, target, _ in http_server.requests] == ['/db.zip', '/rdb.zip?v=1']
+    headers = http_server.requests[0][2]
+    assert (headers['User-Agent'], headers['Accept-Encoding']) == (f'frit/{VERSION}', 'identity')
 
     events: list[tuple[FetchStage, int | None, list[int]]] = []
 
@@ -148,41 +116,38 @@ def test_fetch_database_http_redirects_and_errors(monkeypatch: pytest.MonkeyPatc
     chunk_size = 64
     monkeypatch.setattr(libretro, '_DOWNLOAD_CHUNK_SIZE', chunk_size)
     expected = [min(chunk_size, len(archive) - offset) for offset in range(0, len(archive), chunk_size)]
-    for total in (len(archive), None):
+    for length, total in ((str(len(archive)), len(archive)), (None, None)):
         events.clear()
-        responses[:] = [FakeResponse(200, 'OK', archive, length=total)]
-        assert fetch_database('https://example.com/db.zip', dest, progress=progress) == extracted
+        http_server.responses[:] = [(200, {'Content-Length': length, 'Connection': 'close'}, archive)]
+        assert fetch_database(url, dest, progress=progress) == extracted
         assert events == [('download', total, expected), ('extract', 1, [1])]
 
+    # Body shorter than Content-Length
     events.clear()
-    responses[:] = [FakeResponse(200, 'OK', archive, length=len(archive) + 1)]
-    with pytest.raises(LibretroFetchError, match='1 more expected'):
-        fetch_database('https://example.com/db.zip', dest, progress=progress)
-    assert events == [('download', len(archive) + 1, expected)]
+    http_server.responses[:] = [(200, {'Content-Length': str(len(archive) + 1)}, archive)]
+    with pytest.raises(LibretroFetchError, match='Failed to download'):
+        fetch_database(url, dest, progress=progress)
+    assert [(stage, total) for stage, total, _ in events] == [('download', len(archive) + 1)]
 
-    # Missing Location header on redirect
-    responses[:] = [FakeResponse(301, 'Moved', b'', {})]
-    with pytest.raises(LibretroFetchError, match='missing a Location header'):
-        fetch_database('https://example.com/db.zip', dest)
+    # Redirect without a Location header
+    http_server.responses[:] = [(301, {}, b'')]
+    with pytest.raises(LibretroFetchError, match='HTTP 301 Moved Permanently'):
+        fetch_database(url, dest)
 
     # HTTP error status
-    responses[:] = [FakeResponse(404, 'Not Found', b'')]
+    http_server.responses[:] = [(404, {}, b'')]
     with pytest.raises(LibretroFetchError, match='HTTP 404 Not Found'):
-        fetch_database('https://example.com/db.zip', dest)
+        fetch_database(url, dest)
 
     # Too many redirects
-    responses[:] = [FakeResponse(302, 'Found', b'', {'Location': '/loop'}) for _ in range(7)]
+    http_server.responses[:] = [(302, {'Location': '/loop'}, b'') for _ in range(6)]
     with pytest.raises(LibretroFetchError, match='Too many redirects'):
-        fetch_database('https://example.com/db.zip', dest)
+        fetch_database(url, dest)
+    assert not http_server.responses
 
-    # Network exception
-    class ErrorConn(FakeConn):
-        def request(self: Self, method: str, target: str, headers: dict[str, str] | None = None) -> None:
-            raise OSError('connection refused')
-
-    monkeypatch.setattr(libretro, 'HTTPSConnection', lambda netloc, timeout=0.0: ErrorConn('https', netloc, timeout))
-    with pytest.raises(LibretroFetchError, match='connection refused'):
-        fetch_database('https://example.com/db.zip', dest)
+    # Network error
+    with pytest.raises(LibretroFetchError, match='Failed to download'):
+        fetch_database(f'{http_server.closed_url}/db.zip', dest)
 
 
 def test_lookup_database(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
