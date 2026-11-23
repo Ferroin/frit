@@ -363,4 +363,6 @@ current directory. It prints counts of ROMs reported, ROMs with matches, paths i
 
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
-them unless `--force` is given. See the [`libretro`](../CONFIG.md#libretro) configuration section for details.
+them unless `--force` is given. With `--output-format human` and stdout attached to an interactive terminal, the
+command shows separate progress bars for downloading the archive and extracting its files. See the
+[`libretro`](../CONFIG.md#libretro) configuration section for details.

@@ -6,10 +6,12 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import csv
+lazy import io
 lazy import json
 lazy import os
 lazy import zlib
 
+lazy from functools import partial
 lazy from zipfile import ZipFile
 
 import pytest
@@ -20,7 +22,7 @@ lazy from click.testing import CliRunner
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.dat.diskcache import DiskCache
-lazy from frit.dat.libretro import LibretroFetchError
+lazy from frit.dat.libretro import LibretroFetchError, fetch_database
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 
@@ -28,6 +30,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final, Self
+
+    from frit.dat.libretro import FetchProgress
 
 
 class _Packer(Protocol):
@@ -213,7 +217,8 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module = import_module('frit.frontend.cli.lr.fetch')
     calls: list[tuple[str, Path]] = []
 
-    def fake_fetch(source_url: str, target_dir: Path) -> tuple[Path, ...]:
+    def fake_fetch(source_url: str, target_dir: Path, *, progress: FetchProgress | None) -> tuple[Path, ...]:
+        assert progress is None
         calls.append((source_url, target_dir))
         target_dir.mkdir(parents=True, exist_ok=True)
         out = target_dir / 'Test.rdb'
@@ -257,9 +262,43 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls == [('https://example.com/database-rdb.zip', custom)]
 
     # Fetch error exits non-zero
-    def failing_fetch(source_url: str, target_dir: Path) -> tuple[Path, ...]:
+    def failing_fetch(source_url: str, target_dir: Path, *, progress: FetchProgress | None) -> tuple[Path, ...]:
         raise LibretroFetchError('download failed')
 
     monkeypatch.setattr(module, 'fetch_database', failing_fetch)
     res7 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch', '--force'))
     assert res7.exit_code != 0
+
+
+@pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
+    ('human', True, True),
+    ('human', False, False),
+    ('json', True, False),
+    ('json-terse', True, False),
+    ('yaml', True, False),
+))
+def test_fetch_progress(
+    output_format: str, interactive: bool, visible: bool, lr_config: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Fetch MUST show both progress bars only for human output on a terminal.'''
+    from click.testing import _NamedTextIOWrapper
+
+    module = import_module('frit.frontend.cli.lr.fetch')
+    buf = io.BytesIO()
+    with ZipFile(buf, 'w') as archive:
+        archive.writestr('First.rdb', b'first')
+        archive.writestr('Second.rdb', b'second')
+    monkeypatch.setattr(module, 'fetch_database', partial(fetch_database, transport=lambda _: buf.getvalue()))
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+
+    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', 'fetch'))
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ''
+    if visible:
+        download, extraction = result.stdout.rstrip().split('\n')
+        assert 'Downloading database archive' in download
+        assert str(buf.tell()) in download
+        assert 'Extracting database archive' in extraction
+        assert '2/2' in extraction
+    else:
+        assert result.stdout == ''

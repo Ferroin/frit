@@ -6,6 +6,7 @@
 import io
 import zipfile
 
+from contextlib import contextmanager
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import json
@@ -18,9 +19,11 @@ lazy from frit.dat.diskcache import INDEX_FILE, DiskCache
 lazy from frit.dat.libretro import LibretroFetchError, fetch_database, load_database, lookup_database
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Final, Self
+
+    from frit.dat.libretro import FetchStage
 
 
 class _Packer(Protocol):
@@ -92,17 +95,20 @@ def test_fetch_database_http_redirects_and_errors(monkeypatch: pytest.MonkeyPatc
     calls: list[tuple[str, str, str]] = []
 
     class FakeResponse:
-        def __init__(self: Self, status: int, reason: str, body: bytes, headers: dict[str, str] | None = None) -> None:
+        def __init__(
+            self: Self, status: int, reason: str, body: bytes, headers: dict[str, str] | None = None, *, length: int | None = None,
+        ) -> None:
             self.status = status
             self.reason = reason
-            self._body = body
+            self._body = io.BytesIO(body)
+            self.length = length
             self._headers = headers or {}
 
         def getheader(self: Self, name: str) -> str | None:
             return self._headers.get(name)
 
-        def read(self: Self) -> bytes:
-            return self._body
+        def read(self: Self, size: int = -1) -> bytes:
+            return self._body.read(size)
 
     responses: list[FakeResponse] = [
         FakeResponse(302, 'Found', b'', {'Location': 'http://mirror.example.com/rdb.zip?v=1'}),
@@ -130,6 +136,29 @@ def test_fetch_database_http_redirects_and_errors(monkeypatch: pytest.MonkeyPatc
     extracted = fetch_database('https://example.com/db.zip', dest)
     assert extracted == (dest / 'Test.rdb',)
     assert calls == [('https', 'example.com', '/db.zip'), ('http', 'mirror.example.com', '/rdb.zip?v=1')]
+
+    events: list[tuple[FetchStage, int | None, list[int]]] = []
+
+    @contextmanager
+    def progress(stage: FetchStage, total: int | None) -> Iterator[Callable[[int], None]]:
+        increments: list[int] = []
+        events.append((stage, total, increments))
+        yield increments.append
+
+    chunk_size = 64
+    monkeypatch.setattr(libretro, '_DOWNLOAD_CHUNK_SIZE', chunk_size)
+    expected = [min(chunk_size, len(archive) - offset) for offset in range(0, len(archive), chunk_size)]
+    for total in (len(archive), None):
+        events.clear()
+        responses[:] = [FakeResponse(200, 'OK', archive, length=total)]
+        assert fetch_database('https://example.com/db.zip', dest, progress=progress) == extracted
+        assert events == [('download', total, expected), ('extract', 1, [1])]
+
+    events.clear()
+    responses[:] = [FakeResponse(200, 'OK', archive, length=len(archive) + 1)]
+    with pytest.raises(LibretroFetchError, match='1 more expected'):
+        fetch_database('https://example.com/db.zip', dest, progress=progress)
+    assert events == [('download', len(archive) + 1, expected)]
 
     # Missing Location header on redirect
     responses[:] = [FakeResponse(301, 'Moved', b'', {})]

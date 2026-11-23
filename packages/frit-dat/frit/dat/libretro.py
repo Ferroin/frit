@@ -9,7 +9,8 @@ lazy import os
 lazy import tempfile
 lazy import zipfile
 
-lazy from http.client import HTTPConnection, HTTPException, HTTPSConnection
+lazy from contextlib import nullcontext
+lazy from http.client import HTTPConnection, HTTPException, HTTPSConnection, IncompleteRead
 lazy from pathlib import Path
 lazy from urllib.parse import urljoin, urlsplit
 
@@ -23,7 +24,8 @@ lazy from .formats import LIBRETRO_RDB_AVAILABLE
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
     from concurrent.futures import Executor
-    from typing import Final
+    from contextlib import AbstractContextManager
+    from typing import Final, Literal
 
     from frit.core.rom.base import ROM
 
@@ -31,6 +33,10 @@ if TYPE_CHECKING:
     from .diskcache import DiskCache
     from .match import DatabaseMatch
 
+type FetchStage = Literal['download', 'extract']
+type FetchProgress = Callable[[FetchStage, int | None], AbstractContextManager[Callable[[int], None]]]
+
+_DOWNLOAD_CHUNK_SIZE: Final = 256 * 1024
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 _MAX_REDIRECTS: Final = 5
 _USER_AGENT: Final = f'frit/{VERSION}'
@@ -53,7 +59,7 @@ def _validate_url(url: str) -> tuple[str, str, str]:
     return parsed.scheme, parsed.netloc, target
 
 
-def _download_archive(source_url: str, *, timeout: float) -> bytes:
+def _download_archive(source_url: str, *, timeout: float, progress: FetchProgress | None) -> bytes:
     '''Download a libretro database archive from an HTTP or HTTPS URL, following redirects.'''
     current = source_url
     for _ in range(_MAX_REDIRECTS + 1):
@@ -71,7 +77,18 @@ def _download_archive(source_url: str, *, timeout: float) -> bytes:
                 continue
             if response.status != 200:
                 raise LibretroFetchError(f'Failed to download {current}: HTTP {response.status} {response.reason}')
-            return response.read()
+            if progress is None:
+                return response.read()
+            total = response.length
+            with progress('download', total) as advance:
+                data = io.BytesIO()
+                while chunk := response.read(_DOWNLOAD_CHUNK_SIZE):
+                    data.write(chunk)
+                    advance(len(chunk))
+                # Bounded reads can return EOF early without raising IncompleteRead.
+                if total is not None and data.tell() < total:
+                    raise IncompleteRead(data.getvalue(), total - data.tell())
+                return data.getvalue()
         except (OSError, HTTPException) as exc:
             raise LibretroFetchError(f'Failed to download {current}: {exc}') from exc
         finally:
@@ -86,15 +103,26 @@ def fetch_database(
     *,
     timeout: float = DEFAULT_TIMEOUT,
     transport: Callable[[str], bytes] | None = None,
+    progress: FetchProgress | None = None,
 ) -> tuple[Path, ...]:
     '''Download and extract a libretro database archive into `target_dir`.
+
+       If given, `progress` opens a context for each stage with the total
+       bytes to download (None when unknown) or the number of files to
+       extract. The context supplies a callback accepting increments.
 
        Returns the paths of the extracted files.'''
     if target_dir.exists() and not target_dir.is_dir():
         raise NotADirectoryError(f'Target path is not a directory: {target_dir}')
 
     _validate_url(source_url)
-    data = _download_archive(source_url, timeout=timeout) if transport is None else transport(source_url)
+    if transport is None:
+        data = _download_archive(source_url, timeout=timeout, progress=progress)
+    else:
+        with progress('download', None) if progress is not None else nullcontext() as advance:
+            data = transport(source_url)
+            if advance is not None:
+                advance(len(data))
 
     root = target_dir.resolve()
     try:
@@ -113,18 +141,21 @@ def fetch_database(
 
             target_dir.mkdir(parents=True, exist_ok=True)
             extracted: list[Path] = []
-            for info, dest in members:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f'.{dest.name}.', suffix='.tmp')
-                tmp = Path(tmp_name)
-                try:
-                    with os.fdopen(fd, 'wb') as dst, archive.open(info, 'r') as src:
-                        copy_file_data(src, dst)
-                    os.replace(tmp, dest)
-                except BaseException:
-                    tmp.unlink(missing_ok=True)
-                    raise
-                extracted.append(dest)
+            with progress('extract', len(members)) if progress is not None else nullcontext() as advance:
+                for info, dest in members:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f'.{dest.name}.', suffix='.tmp')
+                    tmp = Path(tmp_name)
+                    try:
+                        with os.fdopen(fd, 'wb') as dst, archive.open(info, 'r') as src:
+                            copy_file_data(src, dst)
+                        os.replace(tmp, dest)
+                    except BaseException:
+                        tmp.unlink(missing_ok=True)
+                        raise
+                    extracted.append(dest)
+                    if advance is not None:
+                        advance(1)
             return tuple(extracted)
     except zipfile.BadZipFile as exc:
         raise LibretroFetchError(f'Invalid zip archive from {source_url}: {exc}') from exc
@@ -180,4 +211,4 @@ def lookup_database(
     return collection.match(rom), collection.errors
 
 
-__all__: Final = ('DEFAULT_TIMEOUT', 'LibretroFetchError', 'fetch_database', 'load_database', 'lookup_database')
+__all__: Final = ('DEFAULT_TIMEOUT', 'FetchProgress', 'FetchStage', 'LibretroFetchError', 'fetch_database', 'load_database', 'lookup_database')
