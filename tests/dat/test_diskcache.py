@@ -7,6 +7,7 @@ import json
 
 from typing import TYPE_CHECKING, cast
 lazy import os
+lazy import shutil
 lazy import time
 
 lazy from zipfile import ZipFile
@@ -677,7 +678,15 @@ def test_undeletable_directory_stays_pending(test_format: type[FileDatabase], tm
     cache_dir = tmp_path / 'cache'
     cache = DiskCache(cache_dir, max_entries=1)
     entry_dir = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A'))).parent
-    monkeypatch.setattr('frit.dat.diskcache.shutil.rmtree', lambda *args, **kwargs: None)
+    rmtree = shutil.rmtree
+
+    def keep_cache_directories(path: str | os.PathLike[str], *args: Any, **kwargs: Any) -> None:
+        # shutil.rmtree is shared by the whole process, so anything else, such as temporary directories that are
+        # cleaned up while this test runs, MUST still be deleted.
+        if os.path.commonpath((os.fspath(path), os.fspath(cache_dir))) != os.fspath(cache_dir):
+            rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr('frit.dat.diskcache.shutil.rmtree', keep_cache_directories)
 
     cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
     assert entry_dir.exists()
