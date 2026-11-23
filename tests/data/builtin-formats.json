@@ -225,9 +225,12 @@
   ],
   "compound": {},
   "detection_order": [
+   "aps-gba",
+   "aps-n64",
    "bps",
    "bsdiff",
    "ips",
+   "pmsr",
    "ppf",
    "rup",
    "ups",
@@ -235,6 +238,10 @@
    "xdelta1"
   ],
   "extensions": {
+   ".aps": [
+    "aps-gba",
+    "aps-n64"
+   ],
    ".bdf": [
     "bsdiff"
    ],
@@ -246,6 +253,9 @@
    ],
    ".ips": [
     "ips"
+   ],
+   ".mod": [
+    "pmsr"
    ],
    ".ppf": [
     "ppf"
@@ -271,9 +281,12 @@
    ]
   },
   "formats": [
+   "aps-gba",
+   "aps-n64",
    "bps",
    "bsdiff",
    "ips",
+   "pmsr",
    "ppf",
    "rup",
    "ups",

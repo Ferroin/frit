@@ -1190,33 +1190,6 @@ Headerless dumps require real ROMs to establish detection heuristics.
 
 ## Patch formats
 
-### Game Boy Advance / Nintendo 64
-
-#### APS
-
-- **Read Support**: No
-- **Write Support**: No
-- **Support Planned**: No
-
-APS patches are not well documented outside of RomPatcher.JS and parsing is dependent on the format of the ROM being
-patched in a way that can't be cleanly inferred from the patch file itself, which makes it almost impossible to cleanly
-implement with how frit handles patches. If you are a patch author, _please_ just create BPS patches instead. If you are
-dealing with an APS patch, either pester the patch author to provide a BPS patch instead, or use RomPatcher.JS to apply
-it and then generate a BPS patch for long-term usage.
-
-### Nintendo 64
-
-#### Paper Mario Star Rod patch
-
-- **Read Support**: No
-- **Write Support**: No
-- **Support Planned**: No
-
-Unlike APS, PMSR patches are very well documented, but they’re dependent not just on the format of the ROM but the
-actual content, because they’re specialized for patching only the original N64 version of Paper Mario. This inherently
-makes them completely incompatible with how frit implements patch support. If you need to apply one of these, either use
-the official tooling or RomPatcher.JS.
-
 ### Sega Saturn
 
 #### SSP

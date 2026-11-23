@@ -18,7 +18,7 @@ lazy from pathlib import Path, PurePath
 from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchFormat, PatchLimits
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
-lazy from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
+lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 #: The patch format modules, in the order their plugins are loaded.
-_MODULES: Final = ('bps', 'bsdiff', 'ips', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1')
+_MODULES: Final = ('aps', 'bps', 'bsdiff', 'ips', 'pmsr', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1')
 
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in patch formats'
@@ -255,6 +255,7 @@ __all__: Final = (
     'FRIT_PLUGIN_VERSION',
     'ApplyFailed',
     'apply_autopatches',
+    'aps',
     'autopatch_candidates',
     'bps',
     'bsdiff',
@@ -270,6 +271,7 @@ __all__: Final = (
     'PatchError',
     'PatchFormat',
     'PatchLimits',
+    'pmsr',
     'ppf',
     'REGISTRY',
     'rup',

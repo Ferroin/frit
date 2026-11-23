@@ -6,13 +6,15 @@
 import logging
 import re
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy import os
 lazy import zlib
 
 lazy from pathlib import Path
 
-lazy from ...util import file_size, read_exact
+lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, read_exact, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -113,6 +115,37 @@ def read_patch_data(file: Path | FileObjectInfo) -> bytes:
         return file.file.read(-1)
     finally:
         file.file.seek(position, os.SEEK_SET)
+
+
+def combine_match(structure: bool, ext_match: FormatMatch) -> FormatMatch:
+    '''Combine the result of checking the structure of a patch with the result of matching its file extension.'''
+    if not structure:
+        return FormatMatch.BAD_STRUCTURE if ext_match > FormatMatch.NO_MATCH else FormatMatch.NO_MATCH
+
+    return FormatMatch.FULL_MATCH if ext_match > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
+
+
+@contextmanager
+def patch_stream(file: Path | FileObjectInfo) -> Iterator[ROBinary]:
+    '''Provide a stream holding a patch, for reading it at arbitrary positions during format detection.
+
+       A path is opened for the duration and closed again afterwards.
+       The stream of a FileObjectInfo is shared with other format
+       matchers and with the open_file() cache, so its stream_lock() is
+       held for the duration and its position is restored afterwards.'''
+    if isinstance(file, Path):
+        with file.open('rb') as stream:
+            yield stream
+
+        return
+
+    with stream_lock(file.file):
+        position = file.file.tell()
+
+        try:
+            yield file.file
+        finally:
+            file.file.seek(position, os.SEEK_SET)
 
 
 def file_crc32(file: ROBinary) -> int:

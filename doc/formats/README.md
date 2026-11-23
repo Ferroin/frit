@@ -525,11 +525,12 @@ the plugin providing it, and formats that are not supported are documented in
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [APS](./UNSUPPORTED.md#aps) | ❌ | ❌ | ❌ |
+| [APS (GBA)](./patch/aps.md#aps-gba) | ✔ | ❌ | ❌ |
+| [APS (N64)](./patch/aps.md#aps-n64) | ✔ | ❌ | ❌ |
 | [BPS](./patch/bps.md#bps) | ✔ | ✔ | ✔ |
 | [BSDiff](./patch/bsdiff.md#bsdiff) | ✔ | ✔ | ❌ |
 | [IPS / IPS32](./patch/ips.md#ips--ips32) | ✔ | ✔ | ✔ |
-| [Paper Mario Star Rod patch](./UNSUPPORTED.md#paper-mario-star-rod-patch) | ❌ | ❌ | ❌ |
+| [Paper Mario Star Rod patch](./patch/pmsr.md#paper-mario-star-rod-patch) | ✔ | ❌ | ❌ |
 | [PPF 1.0, 2.0, and 3.0](./patch/ppf.md#ppf-10-20-and-30) | ✔ | ✔ | ❌ |
 | [RUP / NINJA 2.0](./patch/rup.md#rup--ninja-20) | ✔ | ✔ | ❌ |
 | [SSP](./UNSUPPORTED.md#ssp) | ❌ | ❌ | ❌ |

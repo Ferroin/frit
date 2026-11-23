@@ -8,8 +8,10 @@ lazy from io import BytesIO
 
 import pytest
 
+from frit.core.types.format import FormatMatch
 lazy from frit.core.file import open_file
-lazy from frit.core.file.patch.util import diff_runs, read_padded, read_patch_data
+lazy from frit.core.file.patch.util import combine_match, diff_runs, patch_stream, read_padded, read_patch_data
+lazy from tests.helpers import assert_stream_lock_held
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,6 +31,44 @@ def test_read_patch_data_file_info(tmp_path: Path) -> None:
     info = open_file(path)
     info.file.seek(6)
     assert read_patch_data(info) == b'patch data'
+    assert info.file.tell() == 6
+
+
+@pytest.mark.parametrize('structure, ext_match, expected', (
+    (True, FormatMatch.EXTENSION_MATCH, FormatMatch.FULL_MATCH),
+    (True, FormatMatch.NO_MATCH, FormatMatch.STRUCTURE_MATCH),
+    (False, FormatMatch.EXTENSION_MATCH, FormatMatch.BAD_STRUCTURE),
+    (False, FormatMatch.NO_MATCH, FormatMatch.NO_MATCH),
+))
+def test_combine_match(structure: bool, ext_match: FormatMatch, expected: FormatMatch) -> None:
+    '''Structure and extension matches MUST combine as for other patch formats.'''
+    assert combine_match(structure, ext_match) == expected
+
+
+def test_patch_stream_path(tmp_path: Path) -> None:
+    '''Paths are opened for the duration and closed afterwards.'''
+    path = tmp_path / 'patch.bin'
+    path.write_bytes(b'patch data')
+
+    with patch_stream(path) as stream:
+        assert stream.read() == b'patch data'
+
+    with pytest.raises(ValueError):
+        stream.read()
+
+
+def test_patch_stream_file_info(tmp_path: Path) -> None:
+    '''FileObjectInfo streams are used while holding their stream_lock(), and their position is restored.'''
+    path = tmp_path / 'patch.bin'
+    path.write_bytes(b'patch data')
+    info = open_file(path)
+    info.file.seek(6)
+
+    with patch_stream(info) as stream:
+        assert_stream_lock_held(stream)
+        stream.seek(0)
+        assert stream.read() == b'patch data'
+
     assert info.file.tell() == 6
 
 
