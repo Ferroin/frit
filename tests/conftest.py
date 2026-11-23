@@ -6,6 +6,7 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import errno
+lazy import logging
 lazy import os
 
 lazy from compression import zstd
@@ -20,7 +21,7 @@ lazy import frit.core.filelock as filelock_module
 lazy from .helpers import SYNTHETIC_ROMS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from typing import Final, Self
 
 TESTDATA: Final = Path(__file__).parent / 'data'
@@ -83,6 +84,20 @@ def cache_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPat
     path = tmp_path_factory.mktemp('cache-home')
     monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args, **kwargs: path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def root_log_level() -> Iterator[None]:
+    '''Restore the level of the root logger after each test.
+
+    Code under test, such as the logging configuration of the frontends, sets the level of the root logger. Without
+    this, that level would apply to every later test in the same process, and could keep records from `caplog`.
+    Handlers are not restored here, since pytest attaches its own to the root logger separately for each test phase.
+    '''
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 class FakeMsvcrt:
