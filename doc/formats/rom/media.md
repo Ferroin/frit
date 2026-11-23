@@ -1,10 +1,10 @@
-# Generic Optical Media Formats
+# Generic Media Formats
 
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
 plugin.
 
-These formats match optical media disc images (audio, video, and data discs) at priority 500, so they are checked after
-platform-specific formats but before fallback formats. Filename structure is parsed for all formats.
+The optical disc image formats match at priority 500, after platform-specific formats and before fallback formats.
+Filename structure is parsed for all formats.
 
 ## `media_bd` plugin
 
@@ -706,6 +706,22 @@ files whose tracks are each stored in a single data file are supported.
 
 Detection requires a Nero NRG DVD image with one 2048-byte data track and a valid `VIDEO_TS.IFO` file.
 FRIT reads the region mask from the video manager header. The DVD layer count is estimated from the data track size.
+
+## `media_m3u` plugin
+
+### M3U Playlist
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: File extension and text contents
+- **File Extensions**: `.m3u`
+- **Format ID**: `m3u`
+- **Converts From**: None
+
+FRIT reads UTF-8 (with an optional byte-order mark) and Windows-1252 playlists with at least one entry. Blank lines
+and lines starting with `#` are skipped. The ROM contains the playlist bytes, and its metadata lists the paths in
+playlist order. Each path is reported as written, with surrounding whitespace stripped. FRIT leaves referenced
+files unopened and hashes the playlist itself.
 
 ## `media_sacd` plugin
 

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Generic optical media disc image formats.'''
+'''Generic media formats.'''
 
 from typing import TYPE_CHECKING
 
@@ -61,6 +61,8 @@ from .cd import (
 from .dvd import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS, DVDVideoNRG, DVDVideoTOC
 from .sacd import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO, SACDTOC
 from .umd import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO, UMDVideoTOC
+lazy from . import m3u
+lazy from .m3u import M3UPlaylist
 
 if TYPE_CHECKING:
     from typing import Final
@@ -108,6 +110,7 @@ __all__: Final = (
     'EnhancedCDCCD',
     'EnhancedCDMDS',
     'EnhancedCDNRG',
+    'M3UPlaylist',
     'PHOTO_CD',
     'PhotoCDCHD',
     'PhotoCDCUE',
@@ -144,6 +147,7 @@ __all__: Final = (
     'bd',
     'cd',
     'dvd',
+    'm3u',
     'sacd',
     'umd',
 )

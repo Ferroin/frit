@@ -100,6 +100,7 @@ _MODULES: Final = (
     ('media', 'bd'),
     ('media', 'cd'),
     ('media', 'dvd'),
+    ('media', 'm3u'),
     ('media', 'sacd'),
     ('sony', 'ps1'),
     ('sony', 'ps2'),

@@ -161,6 +161,7 @@ _BUILTIN_PLUGINS: Final = {
         'media_bd',
         'media_cd',
         'media_dvd',
+        'media_m3u',
         'media_sacd',
         'sony_ps1',
         'sony_ps2',
