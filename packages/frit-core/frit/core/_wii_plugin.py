@@ -22,12 +22,15 @@ _LOGGER: Final = logging.getLogger(__name__)
 class WiiPluginConfig(RVZPluginConfig):
     '''Wii format options, including optional common keys for encrypted Wii titles and RVZ conversion options.'''
 
-    wii_common_key: str | None = field(default=None, repr=False)
-    '''Wii common key as a hexadecimal string encoding 16 bytes, used to decrypt Wii disc images and WAD tickets with index 0.'''
-    wii_korean_common_key: str | None = field(default=None, repr=False)
-    '''Korean Wii common key as a hexadecimal string encoding 16 bytes, used to decrypt WAD tickets with index 1.'''
-    vwii_common_key: str | None = field(default=None, repr=False)
-    '''vWii common key as a hexadecimal string encoding 16 bytes, used to decrypt WAD tickets with index 2.'''
+    wii_common_key: str | None = field(default=None, repr=False, doc=(
+        'Wii common key as a hexadecimal string encoding 16 bytes, used to decrypt Wii disc images and WAD tickets with index 0.'
+    ))
+    wii_korean_common_key: str | None = field(default=None, repr=False, doc=(
+        'Korean Wii common key as a hexadecimal string encoding 16 bytes, used to decrypt WAD tickets with index 1.'
+    ))
+    vwii_common_key: str | None = field(default=None, repr=False, doc=(
+        'vWii common key as a hexadecimal string encoding 16 bytes, used to decrypt WAD tickets with index 2.'
+    ))
 
     def __post_init__(self: Self) -> None:
         # Explicit super arguments avoid the replacement class created by dataclass(slots=True).

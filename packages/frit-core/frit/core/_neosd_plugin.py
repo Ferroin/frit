@@ -3,7 +3,7 @@
 
 '''Layout catalog configuration for NeoSD conversion.'''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
@@ -20,8 +20,9 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class NeoSDConfig(FormatPluginConfig):
-    layout_dat: str | None = None
-    '''Path to a local DAT whose chip layouts replace the bundled MAME layouts, or `None` to use the bundled layouts.'''
+    layout_dat: str | None = field(default=None, doc=(
+        'Path to a local DAT whose chip layouts replace the bundled MAME layouts, or `null` to use the bundled layouts.'
+    ))
 
 
 class NeoSDPlugin(

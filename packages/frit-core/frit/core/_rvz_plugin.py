@@ -3,7 +3,7 @@
 
 '''Configuration and lifecycle management for built-in plugins that convert to RVZ.'''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
@@ -18,12 +18,13 @@ if TYPE_CHECKING:
 class RVZPluginConfig(FormatPluginConfig):
     '''Configuration for plugins that convert disc images to RVZ.'''
 
-    rvz_compression: str | RVZCompression = RVZ_DEFAULT_COMPRESSION
-    '''Compression algorithm used for RVZ images: `none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case.'''
-    rvz_block_size: int = RVZ_DEFAULT_CHUNK_SIZE
-    '''Uncompressed block size of RVZ images in bytes.
-
-       Values below 2 MiB must be a power of two of at least 32 KiB, and larger values must be a multiple of 2 MiB.'''
+    rvz_compression: str | RVZCompression = field(default=RVZ_DEFAULT_COMPRESSION, doc=(
+        'Compression algorithm used for RVZ images: `none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case.'
+    ))
+    rvz_block_size: int = field(default=RVZ_DEFAULT_CHUNK_SIZE, doc=(
+        'Uncompressed block size of RVZ images in bytes. Values below 2MiB must be a power of two of at least 32KiB, and '
+        'larger values must be a multiple of 2MiB.'
+    ))
 
     def __post_init__(self: Self) -> None:
         super(RVZPluginConfig, self).__post_init__()

@@ -5,11 +5,12 @@
 
 import logging
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import gc
 lazy import sys
 
+lazy from importlib import import_module
 lazy from importlib.metadata import EntryPoint
 lazy from types import ModuleType, SimpleNamespace
 
@@ -19,6 +20,7 @@ from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, Pl
 lazy import frit.core.plugin as export_module
 
 lazy from frit.core.plugin import (
+    BUILTIN_MODULES,
     KEEP,
     PLUGIN_API_VERSION,
     PLUGIN_MANAGER,
@@ -1861,3 +1863,18 @@ def test_psp_plugin_invalid_keys(monkeypatch: pytest.MonkeyPatch, caplog: pytest
         assert npdrm_keys() is None
 
     assert 'Invalid PSP NPDRM configuration' in caplog.text
+
+
+def test_builtin_plugin_option_docs() -> None:
+    '''Every option of every built-in plugin MUST be described for users with the `doc` of its dataclass field.'''
+    configs = {
+        plugin.META.config
+        for modname in (*BUILTIN_MODULES, 'frit.dat.formats')
+        for plugin in import_module(modname).FRIT_PLUGINS.values()
+        if plugin.META.config is not None
+    }
+    assert FormatPluginConfig in configs
+    for config in configs:
+        for info in fields(config):
+            assert info.doc, f'{config.__name__}.{info.name}'
+            assert '`None`' not in info.doc, f'{config.__name__}.{info.name}'

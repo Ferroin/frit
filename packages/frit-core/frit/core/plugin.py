@@ -11,7 +11,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, is_dataclass
+from dataclasses import dataclass, field, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
 lazy from importlib import import_module
@@ -85,9 +85,8 @@ class FritPlugin[ConfigT = None](ABC):
        `class MyPlugin(FritPlugin[MyConfig], name='My Custom Plugin', config=MyConfig):`
 
        Plugins without a `config` class parameter do not accept any configuration, and receive None as their configuration.
-       Each field of the configuration dataclass SHOULD be documented with an attribute docstring, a string literal directly
-       following the field, or with the `doc` argument of `dataclasses.field()`, as frontends show it to users configuring the
-       plugin.
+       Each field of the configuration dataclass SHOULD be documented for users with the `doc` argument of `dataclasses.field()`,
+       which frontends show to users configuring the plugin, so it describes the option as it is written in configuration files.
 
        Plugins that need other plugins to be loaded before them MUST list them in the `requires` class parameter alongside the name:
 
@@ -246,10 +245,11 @@ class FormatRegistry(TrackedRegistry, Protocol):
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatPluginConfig:
     '''Configuration accepted by format plugins that do not declare their own configuration.'''
-    priorities: Mapping[str, int] = frozendict()
-    '''Maps the IDs of formats provided by the plugin to the priorities to register them under.
-
-       Formats that are not listed are registered under the priority they define in `META.priority` (or `_PRIO` for naming parsers).'''
+    # Formats that are not listed are registered under the priority they define in `META.priority` (or `_PRIO` for naming parsers).
+    priorities: Mapping[str, int] = field(default=frozendict(), doc=(
+        'Autodetection priorities of formats provided by the plugin, keyed by canonical format ID, replacing the priorities '
+        'they normally have. Formats with a lower priority are checked first.'
+    ))
 
     def __post_init__(self: Self) -> None:
         if not isinstance(self.priorities, Mapping):
