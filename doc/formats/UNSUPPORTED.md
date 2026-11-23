@@ -432,26 +432,6 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
-### ChaiLove
-
-#### ChaiLove game package
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.chailove`
-
-A package of ChaiScript game code and resources loaded by the ChaiLove core.
-
-### CHIP-8 / S-CHIP / XO-CHIP
-
-#### CHIP-8 / S-CHIP / XO-CHIP bytecode program
-
-- **Supported**: No
-- **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.ch8`, `.sc8`, `.xo8`
-
-These dialects share a headerless instruction format. Representative programs are needed to evaluate dialect detection.
-
 ### Commodore 128
 
 #### Commodore 128 cartridge image in CRT format
@@ -960,18 +940,6 @@ and emulators.
 
 Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establish detection heuristics.
 
-### Handheld electronic games
-
-#### Handheld electronic game simulator bundle in MGW format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.mgw`
-
-Libretro's GW core loads packaged MADrigal simulators, including recreations of Nintendo Game & Watch games.
-
-[Libretro GW core](https://github.com/libretro/gw-libretro)
-
 ### IBM PC and compatibles
 
 #### DOSBox Pure game package in DOSZ format
@@ -1039,24 +1007,6 @@ Flat, headerless machine code requires representative programs to evaluate detec
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tvc`
 
-### Java ME
-
-#### Java ME application archive in JAR format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.jar`
-
-A Java archive whose manifest identifies MIDlets and their runtime requirements.
-
-#### Java ME application descriptor in JAD format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.jad`
-
-A text descriptor gives MIDlet metadata and the application archive reference.
-
 ### Jupiter Cantab Jupiter Ace
 
 #### Jupiter Cantab Jupiter Ace cassette image in TAP format
@@ -1082,26 +1032,6 @@ Images start with the `ZXTape!` signature and hold Jupiter Ace header and data b
 - **File Extensions**: `.ace`
 
 Snapshots are run-length compressed RAM dumps whose register block layout is only described by emulator source code.
-
-### LowRes NX
-
-#### LowRes NX program
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.nx`
-
-A text program with BASIC source and embedded data sections defined by the LowRes NX tools.
-
-### Lutro
-
-#### Lutro game package
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.lutro`
-
-A ZIP package with a Lua entry script and game resources.
 
 ### Microsoft Xbox 360
 
@@ -1379,24 +1309,6 @@ languages.
 
 Packages installed through the N-Gage 2.0 application on S60 3rd Edition devices. No description of the layout is
 available.
-
-### Palm OS
-
-#### Palm OS record database in PDB format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.pdb`
-
-The Palm database header identifies the type and creator and describes the record directory.
-
-#### Palm OS resource database in PRC format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.prc`
-
-The Palm database header and resource directory describe executable code and other typed resources.
 
 ### Philips CD-i
 
@@ -2072,16 +1984,6 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dck`
-
-### Vircon32
-
-#### Vircon32 virtual console ROM
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.v32`
-
-The documented ROM header identifies the image and describes its program and media sections.
 
 ## Patch formats
 

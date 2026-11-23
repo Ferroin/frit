@@ -98,6 +98,14 @@ class Platform(StrEnum):
     VIDEO_CD = 'Video CD'
     WASM_4 = 'WASM-4'
     WATARA_SUPERVISION = 'Watara Supervision'
+    CHAILOVE = 'ChaiLove'
+    CHIP8 = 'CHIP-8 / S-CHIP / XO-CHIP'
+    JAVA_ME = 'Java ME'
+    LOWRESNX = 'LowRes NX'
+    LUTRO = 'Lutro'
+    MADRIGAL = 'Handheld electronic games'
+    PALM_OS = 'Palm OS'
+    VIRCON32 = 'Vircon32'
     WELBACK_MEGA_DUCK = 'Welback Mega Duck / Cougar Boy'
 
 

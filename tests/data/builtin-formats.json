@@ -2756,6 +2756,16 @@
    "wasm4-wasm4",
    "watara-supervision",
    "welback-megaduck",
+   "chailove-chailove",
+   "chip8-bytecode",
+   "j2me-jad",
+   "j2me-jar",
+   "lowresnx-nx",
+   "lutro-lutro",
+   "madrigal-mgw",
+   "palm-pdb",
+   "palm-prc",
+   "vircon32-v32",
    "atari-jaguar-server",
    "media-mil-cd-cdi",
    "media-mil-cd-chd",
@@ -2897,6 +2907,12 @@
     "atari-jaguar-cd-cdi",
     "media-mil-cd-cdi",
     "sega-dreamcast-cdi"
+   ],
+   ".ch8": [
+    "chip8-bytecode"
+   ],
+   ".chailove": [
+    "chailove-chailove"
    ],
    ".chd": [
     "atari-jaguar-cd-chd",
@@ -3093,12 +3109,21 @@
    ".j64": [
     "atari-jaguar-j64"
    ],
+   ".jad": [
+    "j2me-jad"
+   ],
    ".jag": [
     "atari-jaguar-j64",
     "atari-jaguar-server"
    ],
+   ".jar": [
+    "j2me-jar"
+   ],
    ".lnx": [
     "atari-lynx-lnx"
+   ],
+   ".lutro": [
+    "lutro-lutro"
    ],
    ".lyx": [
     "atari-lynx-raw"
@@ -3134,6 +3159,9 @@
    ".mdx": [
     "sega-mega-drive",
     "sega-pico"
+   ],
+   ".mgw": [
+    "madrigal-mgw"
    ],
    ".min": [
     "nintendo-pokemon-mini"
@@ -3260,6 +3288,9 @@
    ".nsfe": [
     "nintendo-entertainment-system-nsfe"
    ],
+   ".nx": [
+    "lowresnx-nx"
+   ],
    ".o2": [
     "magnavox-odyssey2"
    ],
@@ -3282,11 +3313,17 @@
     "nec-pc-engine-copier",
     "nec-pc-engine-raw"
    ],
+   ".pdb": [
+    "palm-pdb"
+   ],
    ".pk3": [
     "doom-pk3"
    ],
    ".po": [
     "apple-ii-prodos-order"
+   ],
+   ".prc": [
+    "palm-prc"
    ],
    ".psf": [
     "unknown-portable-sound-format",
@@ -3334,6 +3371,9 @@
    ".rvz": [
     "nintendo-gamecube-rvz",
     "nintendo-wii-rvz"
+   ],
+   ".sc8": [
+    "chip8-bytecode"
    ],
    ".sfc": [
     "super-nintendo-entertainment-system-raw",
@@ -3466,6 +3506,9 @@
    ".uze": [
     "uzebox-uzebox"
    ],
+   ".v32": [
+    "vircon32-v32"
+   ],
    ".v64": [
     "nintendo-64-byte-swapped"
    ],
@@ -3506,6 +3549,9 @@
    ],
    ".xml": [
     "bizhawk-multidisk"
+   ],
+   ".xo8": [
+    "chip8-bytecode"
    ],
    ".z64": [
     "nintendo-64-native"
@@ -3807,7 +3853,17 @@
    "uzebox-uzebox",
    "wasm4-wasm4",
    "watara-supervision",
-   "welback-megaduck"
+   "welback-megaduck",
+   "chailove-chailove",
+   "chip8-bytecode",
+   "j2me-jad",
+   "j2me-jar",
+   "lowresnx-nx",
+   "lutro-lutro",
+   "madrigal-mgw",
+   "palm-pdb",
+   "palm-prc",
+   "vircon32-v32"
   ]
  }
 }

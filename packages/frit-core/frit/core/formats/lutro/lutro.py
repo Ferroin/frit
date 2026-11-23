@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Lutro game packages.'''
+
+from typing import TYPE_CHECKING
+
+from .._helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
+from .._platform import Platform
+from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.flat import FlatROM
+from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.header.core import FixedHeader
+
+if TYPE_CHECKING:
+    from typing import Final
+
+
+class LutroHeader(
+    FixedHeader,
+    name='Lutro package directory',
+    regex=ZIP_SIGNATURE,
+    fields=ZIP_SIGNATURE_FIELDS,
+    data=(script_members('main.lua', 'main.luac'),),
+):
+    '''The ZIP directory of the game package.'''
+    __slots__ = ()
+
+
+class Lutro(
+    FlatROM,
+    name='Lutro Game Package',
+    id='lutro-lutro',
+    file_extensions=frozenset({'.lutro'}),
+    platform=Platform.LUTRO,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,),
+    file_size=FileSizeConstraint(minimum=22),
+    headers=(LutroHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A ZIP package with a Lutro entry script at its root.'''
+    __slots__ = ()
+
+
+FORMATS: Final = (Lutro,)

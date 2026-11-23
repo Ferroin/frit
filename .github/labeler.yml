@@ -413,6 +413,70 @@ component/formats/interton:
               - packages/frit-core/frit/core/formats/interton/**
               - tests/core/formats/interton/**
 
+component/formats/chailove:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/chailove.md
+              - packages/frit-core/frit/core/formats/chailove/**
+              - tests/core/formats/chailove/**
+
+component/formats/chip8:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/chip8.md
+              - packages/frit-core/frit/core/formats/chip8/**
+              - tests/core/formats/chip8/**
+
+component/formats/j2me:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/j2me.md
+              - packages/frit-core/frit/core/formats/j2me/**
+              - tests/core/formats/j2me/**
+
+component/formats/lowresnx:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/lowresnx.md
+              - packages/frit-core/frit/core/formats/lowresnx/**
+              - tests/core/formats/lowresnx/**
+
+component/formats/lutro:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/lutro.md
+              - packages/frit-core/frit/core/formats/lutro/**
+              - tests/core/formats/lutro/**
+
+component/formats/madrigal:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/madrigal.md
+              - packages/frit-core/frit/core/formats/madrigal/**
+              - tests/core/formats/madrigal/**
+
+component/formats/palm:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/palm.md
+              - packages/frit-core/frit/core/formats/palm/**
+              - tests/core/formats/palm/**
+
+component/formats/vircon32:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/vircon32.md
+              - packages/frit-core/frit/core/formats/vircon32/**
+              - tests/core/formats/vircon32/**
+
 component/formats/welback:
   - any:
       - changed-files:

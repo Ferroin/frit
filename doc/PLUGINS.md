@@ -71,6 +71,8 @@ The plugins of `frit.core.formats` are:
 | Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
 | BizHawk | `bizhawk_multidisk` |
+| ChaiLove | `chailove_chailove` |
+| CHIP-8 / S-CHIP / XO-CHIP | `chip8_chip8` |
 | Coleco | `coleco_colecovision` |
 | DOOM | `doom_doom` |
 | Elektor | `elektor_tvgc` |
@@ -80,19 +82,25 @@ The plugins of `frit.core.formats` are:
 | GCE | `gce_vectrex` |
 | Generic disc images | `fallback_disc` |
 | Generic Portable Sound Format | `fallback_psf` |
+| Handheld electronic games | `madrigal_mgw` |
 | Interton | `interton_vc4000` |
+| Java ME | `j2me_midp` |
+| LowRes NX | `lowresnx_lowresnx` |
+| Lutro | `lutro_lutro` |
 | Magnavox | `magnavox_odyssey2` |
 | Mattel | `mattel_intellicart`, `mattel_intellivision` |
 | Media formats | `media_bd`, `media_cd`, `media_dvd`, `media_m3u`, `media_sacd`, `media_umd` |
 | Microsoft | `microsoft_msx`, `microsoft_xbox` |
 | NEC | `nec_pc88`, `nec_pce`, `nec_pcecd`, `nec_pcfx` |
 | Nintendo | `nintendo_ds`, `nintendo_fds`, `nintendo_gameboy`, `nintendo_gamecube`, `nintendo_gba`, `nintendo_n64`, `nintendo_nes`, `nintendo_pokemon_mini`, `nintendo_satellaview`, `nintendo_snes`, `nintendo_virtual_boy`, `nintendo_wii` |
+| Palm OS | `palm_palmos` |
 | PICO-8 | `pico8_pico8` |
 | Sega | `sega_dreamcast`, `sega_mcd`, `sega_md`, `sega_saturn`, `sega_sg1k`, `sega_sms` |
 | SNK | `snk_neocd`, `snk_neosd`, `snk_ngp` |
 | Sony | `sony_ps1`, `sony_ps2`, `sony_psp` |
 | TIC-80 | `tic80_tic80` |
 | Uzebox | `uzebox_uzebox` |
+| Vircon32 | `vircon32_vircon32` |
 | WASM-4 | `wasm4_wasm4` |
 | Watara | `watara_supervision` |
 | Welback | `welback_megaduck` |

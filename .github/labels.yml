@@ -208,6 +208,30 @@
 - name: component/formats/welback
   description: Issues and PRs involving support for Welback ROM formats.
   color: *component
+- name: component/formats/chailove
+  description: Issues and PRs involving support for ChaiLove ROM formats.
+  color: *component
+- name: component/formats/chip8
+  description: Issues and PRs involving support for CHIP-8 / S-CHIP / XO-CHIP ROM formats.
+  color: *component
+- name: component/formats/j2me
+  description: Issues and PRs involving support for Java ME ROM formats.
+  color: *component
+- name: component/formats/lowresnx
+  description: Issues and PRs involving support for LowRes NX ROM formats.
+  color: *component
+- name: component/formats/lutro
+  description: Issues and PRs involving support for Lutro ROM formats.
+  color: *component
+- name: component/formats/madrigal
+  description: Issues and PRs involving support for Handheld electronic games ROM formats.
+  color: *component
+- name: component/formats/palm
+  description: Issues and PRs involving support for Palm OS ROM formats.
+  color: *component
+- name: component/formats/vircon32
+  description: Issues and PRs involving support for Vircon32 ROM formats.
+  color: *component
 - name: component/formats/new
   description: Issues and PRs involving support for new formats.
   color: *component

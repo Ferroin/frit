@@ -509,19 +509,19 @@ verification status.
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ✔ | ❌ | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ | ❌ | ✔ |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ✔ | ✔ | ❌ | ✔ |
-| [ChaiLove game package](./UNSUPPORTED.md#chailove-game-package) | ❌ | ❌ | ❌ | — |
-| [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./UNSUPPORTED.md#chip-8--s-chip--xo-chip-bytecode-program) | ❌ | ❌ | ❌ | — |
+| [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✔ | ✔ | ❌ | ✔ |
+| [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✔ | ✔ | ❌ | ✔ |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — |
 | [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✔ | ✔ | ❌ | ✔ |
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✔ | ✔ | ❌ | ✔ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✔ | ✔ | ❌ | ✔ |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — |
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — |
-| [Handheld electronic game simulator bundle in MGW format](./UNSUPPORTED.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ❌ | ❌ | ❌ | — |
-| [Java ME application archive in JAR format](./UNSUPPORTED.md#java-me-application-archive-in-jar-format) | ❌ | ❌ | ❌ | — |
-| [Java ME application descriptor in JAD format](./UNSUPPORTED.md#java-me-application-descriptor-in-jad-format) | ❌ | ❌ | ❌ | — |
-| [LowRes NX program](./UNSUPPORTED.md#lowres-nx-program) | ❌ | ❌ | ❌ | — |
-| [Lutro game package](./UNSUPPORTED.md#lutro-game-package) | ❌ | ❌ | ❌ | — |
+| [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ✔ | ✔ | ❌ | ✔ |
+| [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✔ | ✔ | ❌ | ✔ |
+| [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ✔ | ✔ | ❌ | ✔ |
+| [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ✔ | ✔ | ❌ | ✔ |
+| [Lutro game package](./rom/lutro.md#lutro-game-package) | ✔ | ✔ | ❌ | ✔ |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — |
@@ -539,8 +539,8 @@ verification status.
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — |
 | [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — |
 | [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — |
-| [Palm OS record database in PDB format](./UNSUPPORTED.md#palm-os-record-database-in-pdb-format) | ❌ | ❌ | ❌ | — |
-| [Palm OS resource database in PRC format](./UNSUPPORTED.md#palm-os-resource-database-in-prc-format) | ❌ | ❌ | ❌ | — |
+| [Palm OS record database in PDB format](./rom/palm.md#palm-os-record-database-in-pdb-format) | ✔ | ✔ | ❌ | ✔ |
+| [Palm OS resource database in PRC format](./rom/palm.md#palm-os-resource-database-in-prc-format) | ✔ | ✔ | ❌ | ✔ |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ | ❌ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ✔ | ❌ | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ | ❌ | ✔ |
@@ -560,7 +560,7 @@ verification status.
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ | ❌ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ | ❌ | ✔ |
-| [Vircon32 virtual console ROM](./UNSUPPORTED.md#vircon32-virtual-console-rom) | ❌ | ❌ | ❌ | — |
+| [Vircon32 virtual console ROM](./rom/vircon32.md#vircon32-virtual-console-rom) | ✔ | ✔ | ❌ | ✔ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ | ❌ | ✔ |
 
 ### Other Formats

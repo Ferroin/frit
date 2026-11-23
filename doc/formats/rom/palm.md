@@ -1,0 +1,31 @@
+# Palm OS ROM Formats
+
+These formats are provided by the built-in `frit.core.formats` [plugin module](../../PLUGINS.md).
+
+## `palm_palmos` plugin
+
+### Palm OS record database in PDB format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Database header and record directory
+- **File Extensions**: `.pdb`
+- **Format ID**: `palm-pdb`
+- **Converts From**: None
+
+The resource bit in the Palm OS database header is clear. The parser reports the database name, version, type,
+creator, offsets for optional information blocks, and record IDs. Detection checks the bounds of the directory and
+record offsets. At least one of the type and creator identifiers must be set.
+
+### Palm OS resource database in PRC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Database header and resource directory
+- **File Extensions**: `.prc`
+- **Format ID**: `palm-prc`
+- **Converts From**: None
+
+The resource bit in the Palm OS database header is set. The parser reports the database name, version, type,
+creator, offsets for optional information blocks, and resource types and IDs. Detection checks the bounds of the
+directory and resource offsets. At least one of the type and creator identifiers must be set.
