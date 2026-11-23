@@ -62,6 +62,7 @@ verification status.
 | Format | Detect | Read | Write | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|
 | [Acorn BBC Micro / Master sideways ROM dump](./UNSUPPORTED.md#acorn-bbc-micro--master-sideways-rom-dump) | ❌ | ❌ | ❌ | — |
+| [Amstrad GX4000 / Plus cartridge image in CPR format](./UNSUPPORTED.md#amstrad-gx4000--plus-cartridge-image-in-cpr-format) | ❌ | ❌ | ❌ | — |
 | [Atari 5200 cartridge image in CAR format](./UNSUPPORTED.md#atari-5200-cartridge-image-in-car-format) | ❌ | ❌ | ❌ | — |
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✔ | ✔ | ❌ | ❌ |
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✔ | ✔ | ❌ | ❌ |
@@ -74,6 +75,7 @@ verification status.
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✔ | ✔ | ✔ | ✔ |
 | [Atari ST cartridge dump](./UNSUPPORTED.md#atari-st-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Atari VCS/2600 raw cartridge dumps](./rom/atari.md#atari-vcs2600-raw-cartridge-dumps) | ✔ | ✔ | ❌ | ✔ |
+| [Bandai / Benesse Pocket Challenge V2 cartridge dump](./UNSUPPORTED.md#bandai--benesse-pocket-challenge-v2-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Bandai Sufami Turbo cartridge dump with copier header](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump-with-copier-header) | ✔ | ✔ | ❌ | ❌ |
 | [Bandai Sufami Turbo raw cartridge dump](./rom/bandai.md#bandai-sufami-turbo-raw-cartridge-dump) | ✔ | ✔ | ✔ | ❌ |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
@@ -107,6 +109,7 @@ verification status.
 | [NEC PC Engine / TurboGrafx-16 raw card dump](./rom/nec.md#nec-pc-engine--turbografx-16-raw-card-dump) | ✔ | ✔ | ✔ | ✔ |
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✔ | ✔ | ❌ | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✔ | ✔ | ✔ | ✔ |
+| [Nichibutsu My Vision cartridge dump](./UNSUPPORTED.md#nichibutsu-my-vision-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in 3DS/CCI format](./UNSUPPORTED.md#nintendo-3ds-decrypted-cartridge-dump-in-3dscci-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo 3DS decrypted cartridge dump in ZCCI format](./UNSUPPORTED.md#nintendo-3ds-decrypted-cartridge-dump-in-zcci-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo 3DS encrypted cartridge dump](./UNSUPPORTED.md#nintendo-3ds-encrypted-cartridge-dump) | ❌ | ❌ | ❌ | — |
@@ -134,6 +137,7 @@ verification status.
 | [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✔ | ✔ | ❌ | ❌ |
+| [Sega Saturn bootable ROM cartridge image](./UNSUPPORTED.md#sega-saturn-bootable-rom-cartridge-image) | ❌ | ❌ | ❌ | — |
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Tera Drive cartridge dump, 68k side](./rom/sega.md#sega-tera-drive-cartridge-dump-68k-side) | ✔ | ✔ | ❌ | ❌ |
 | [Sega Tera Drive cartridge dump, x86 side](./rom/sega.md#sega-tera-drive-cartridge-dump-x86-side) | ✔ | ✔ | ❌ | ❌ |
@@ -145,6 +149,7 @@ verification status.
 | [Spectravideo SVI-318 / SVI-328 cartridge dump](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ | ❌ | ✔ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ | ✔ | ✔ |
+| [Thomson MO/TO MEMO5 / MEMO7 cartridge dump](./UNSUPPORTED.md#thomson-moto-memo5--memo7-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Timex Sinclair 1510 Command Cartridge dump](./UNSUPPORTED.md#timex-sinclair-1510-command-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./UNSUPPORTED.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
@@ -238,6 +243,8 @@ verification status.
 | [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✔ | ✔ | ❌ | ❌ |
 | [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ✔ | ✔ | ❌ | ❌ |
 | [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✔ | ✔ | ❌ | ❌ |
+| [Nintendo GameCube / Wii disc image in NKit format](./UNSUPPORTED.md#nintendo-gamecube--wii-disc-image-in-nkit-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo GameCube embedded disc image in TGC format](./UNSUPPORTED.md#nintendo-gamecube-embedded-disc-image-in-tgc-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✔ | ✔ | ❌ | ✔ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✔ | ✔ | ✔ | ✔ |
@@ -260,6 +267,7 @@ verification status.
 | [Photo CD Disc Image (CloneCD)](./rom/media.md#photo-cd-disc-image-clonecd) | ✔ | ✔ | ❌ | ❌ |
 | [Photo CD Disc Image (MDS/MDF)](./rom/media.md#photo-cd-disc-image-mdsmdf) | ✔ | ✔ | ❌ | ❌ |
 | [Photo CD Disc Image (Nero NRG)](./rom/media.md#photo-cd-disc-image-nero-nrg) | ✔ | ✔ | ❌ | ❌ |
+| [Pioneer LaserActive Mixed Media Image](./UNSUPPORTED.md#pioneer-laseractive-mixed-media-image) | ❌ | ❌ | ❌ | — |
 | [Sega CD / Mega CD disc images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-bincue-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega CD / Mega CD disc images in cdrdao TOC format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ✔ | ✔ | ✔ | ✔ |
@@ -353,10 +361,12 @@ verification status.
 | [Acorn BBC Micro / Master single-sided DFS disk image in SSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-single-sided-dfs-disk-image-in-ssd-format) | ❌ | ❌ | ❌ | — |
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✔ | ✔ | ❌ | ❌ |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✔ | ✔ | ❌ | ❌ |
+| [Apple II 13-sector DOS disk image in D13 format](./UNSUPPORTED.md#apple-ii-13-sector-dos-disk-image-in-d13-format) | ❌ | ❌ | ❌ | — |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ✔ | ❌ | ❌ |
+| [Apple II universal disk image in 2IMG format](./UNSUPPORTED.md#apple-ii-universal-disk-image-in-2img-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATR format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atr-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATX format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atx-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in DCM format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-dcm-format) | ❌ | ❌ | ❌ | — |
@@ -389,14 +399,25 @@ verification status.
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✔ | ✔ | ❌ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✔ | ✔ | ❌ | ❌ |
 | [Fujitsu FM Towns hard disk image](./UNSUPPORTED.md#fujitsu-fm-towns-hard-disk-image) | ❌ | ❌ | ❌ | — |
+| [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — |
+| [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✔ | ✔ | ❌ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✔ | ✔ | ❌ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✔ | ✔ | ❌ | ❌ |
+| [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 floppy disk image in FDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdd-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 floppy disk image in FDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdi-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 hard disk image in HDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-hdi-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 hard disk image in NHD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-nhd-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 hard disk image in THD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-thd-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC-9800 / PC-9801 raw floppy disk image](./UNSUPPORTED.md#nec-pc-9800--pc-9801-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — |
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✔ | ✔ | ✔ | ✔ |
 | [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✔ | ✔ | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✔ | ✔ | ✔ | ❌ |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✔ | ✔ | ❌ | ❌ |
+| [Sharp X1 floppy disk image in D88 format](./UNSUPPORTED.md#sharp-x1-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — |
+| [Sharp X1 raw floppy disk image](./UNSUPPORTED.md#sharp-x1-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — |
 | [Sharp X68000 disk image in D88 format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — |
 | [Sharp X68000 disk image in DIM format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-dim-format) | ❌ | ❌ | ❌ | — |
 | [Sharp X68000 disk image in XDF / HDM format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-xdf--hdm-format) | ❌ | ❌ | ❌ | — |
@@ -413,18 +434,22 @@ verification status.
 | [Sinclair ZX Spectrum IDE hard disk image in HDF format](./UNSUPPORTED.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./UNSUPPORTED.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ❌ | ❌ | ❌ | — |
 | [Spectravideo SVI-328 disk image](./UNSUPPORTED.md#spectravideo-svi-328-disk-image) | ❌ | ❌ | ❌ | — |
+| [Thomson MO/TO floppy disk archive in SAP format](./UNSUPPORTED.md#thomson-moto-floppy-disk-archive-in-sap-format) | ❌ | ❌ | ❌ | — |
+| [Thomson MO/TO floppy disk image in FD format](./UNSUPPORTED.md#thomson-moto-floppy-disk-image-in-fd-format) | ❌ | ❌ | ❌ | — |
 
 ### Tape Formats
 
 | Format | Detect | Read | Write | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|
 | [Acorn BBC Micro / Electron cassette image in UEF format](./UNSUPPORTED.md#acorn-bbc-micro--electron-cassette-image-in-uef-format) | ❌ | ❌ | ❌ | — |
+| [Amstrad CPC cassette image in CDT format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-cdt-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — |
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✔ | ✔ | ❌ | ❌ |
+| [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum cassette image in CSW format](./UNSUPPORTED.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum cassette image in LTP format](./UNSUPPORTED.md#sinclair-zx-spectrum-cassette-image-in-ltp-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum cassette image in PZX format](./UNSUPPORTED.md#sinclair-zx-spectrum-cassette-image-in-pzx-format) | ❌ | ❌ | ❌ | — |
@@ -440,6 +465,7 @@ verification status.
 | [Sinclair ZX81 program in P format](./UNSUPPORTED.md#sinclair-zx81-program-in-p-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX81 program in P81 format](./UNSUPPORTED.md#sinclair-zx81-program-in-p81-format) | ❌ | ❌ | ❌ | — |
 | [Spectravideo SVI-318 / SVI-328 cassette image in CAS format](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — |
+| [Thomson MO/TO cassette image in K7 format](./UNSUPPORTED.md#thomson-moto-cassette-image-in-k7-format) | ❌ | ❌ | ❌ | — |
 
 ### Digital Formats
 
@@ -450,27 +476,59 @@ verification status.
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✔ | ✔ | ❌ | ✔ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ✔ | ❌ | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ | ❌ | ✔ |
+| [Boom Extended DeHackEd patch](./UNSUPPORTED.md#boom-extended-dehacked-patch) | ❌ | ❌ | ❌ | — |
+| [ChaiLove game package](./UNSUPPORTED.md#chailove-game-package) | ❌ | ❌ | ❌ | — |
+| [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./UNSUPPORTED.md#chip-8--s-chip--xo-chip-bytecode-program) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — |
+| [DeHackEd patch](./UNSUPPORTED.md#dehacked-patch) | ❌ | ❌ | ❌ | — |
+| [DOOM engine mod archive in PK3 format](./UNSUPPORTED.md#doom-engine-mod-archive-in-pk3-format) | ❌ | ❌ | ❌ | — |
+| [DOOM engine WAD archive](./UNSUPPORTED.md#doom-engine-wad-archive) | ❌ | ❌ | ❌ | — |
+| [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — |
+| [Handheld electronic game simulator bundle in MGW format](./UNSUPPORTED.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ❌ | ❌ | ❌ | — |
+| [Java ME application archive in JAR format](./UNSUPPORTED.md#java-me-application-archive-in-jar-format) | ❌ | ❌ | ❌ | — |
+| [Java ME application descriptor in JAD format](./UNSUPPORTED.md#java-me-application-descriptor-in-jad-format) | ❌ | ❌ | ❌ | — |
+| [LowRes NX program](./UNSUPPORTED.md#lowres-nx-program) | ❌ | ❌ | ❌ | — |
+| [Lutro game package](./UNSUPPORTED.md#lutro-game-package) | ❌ | ❌ | ❌ | — |
+| [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — |
+| [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — |
+| [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./UNSUPPORTED.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo 3DS executable in ELF format](./UNSUPPORTED.md#nintendo-3ds-executable-in-elf-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo 3DS homebrew executable in 3DSX format](./UNSUPPORTED.md#nintendo-3ds-homebrew-executable-in-3dsx-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo 3DS standalone NCCH executable content in CXI format](./UNSUPPORTED.md#nintendo-3ds-standalone-ncch-executable-content-in-cxi-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✔ | ✔ | ✔ | ✔ |
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo DSi digital distribution archive in TAD format](./UNSUPPORTED.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo GameCube / Wii executable in DOL format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-dol-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo GameCube / Wii executable in ELF format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-elf-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✔ | ✔ | ❌ | ✔ |
+| [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — |
+| [Palm OS record database in PDB format](./UNSUPPORTED.md#palm-os-record-database-in-pdb-format) | ❌ | ❌ | ❌ | — |
+| [Palm OS resource database in PRC format](./UNSUPPORTED.md#palm-os-resource-database-in-prc-format) | ❌ | ❌ | ❌ | — |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ | ❌ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ✔ | ❌ | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ | ❌ | ✔ |
+| [Sony PlayStation 2 executable in ELF format](./UNSUPPORTED.md#sony-playstation-2-executable-in-elf-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — |
+| [Sony PlayStation executable in PS-X EXE format](./UNSUPPORTED.md#sony-playstation-executable-in-ps-x-exe-format) | ❌ | ❌ | ❌ | — |
+| [Sony PlayStation Portable executable in ELF format](./UNSUPPORTED.md#sony-playstation-portable-executable-in-elf-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation Portable homebrew in EBOOT.PBP format](./rom/sony.md#sony-playstation-portable-homebrew-in-ebootpbp-format) | ✔ | ✔ | ❌ | ❌ |
+| [Sony PlayStation Portable relocatable module in PRX format](./UNSUPPORTED.md#sony-playstation-portable-relocatable-module-in-prx-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | ❌ | ❌ | — |
+| [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — |
+| [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — |
+| [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ✔ | ✔ | ❌ | ✔ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ✔ | ✔ | ❌ | ✔ |
+| [Vircon32 virtual console ROM](./UNSUPPORTED.md#vircon32-virtual-console-rom) | ❌ | ❌ | ❌ | — |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✔ | ✔ | ❌ | ✔ |
 
 ### Other Formats
 
 | Format | Detect | Read | Write | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|
+| [Amstrad CPC snapshot in SNA format](./UNSUPPORTED.md#amstrad-cpc-snapshot-in-sna-format) | ❌ | ❌ | ❌ | — |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✔ | ✔ | ✔ | ✔ |
 | [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | ❌ | ❌ | — |
@@ -479,12 +537,14 @@ verification status.
 | [Atari Jaguar executable in raw format](./UNSUPPORTED.md#atari-jaguar-executable-in-raw-format) | ❌ | ❌ | ❌ | — |
 | [Atari ST executable in GEMDOS format](./UNSUPPORTED.md#atari-st-executable-in-gemdos-format) | ❌ | ❌ | ❌ | — |
 | [Atari ST TOS firmware image](./UNSUPPORTED.md#atari-st-tos-firmware-image) | ❌ | ❌ | ❌ | — |
+| [Bandai WonderSwan sound rip in WSR format](./UNSUPPORTED.md#bandai-wonderswan-sound-rip-in-wsr-format) | ❌ | ❌ | ❌ | — |
 | [BizHawk Multidisk Bundler XML](./rom/bizhawk.md#bizhawk-multidisk-bundler-xml) | ✔ | ✔ | ❌ | ❌ |
 | [Commodore Amiga encrypted Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-encrypted-kickstart-firmware-image) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga executable in hunk format](./UNSUPPORTED.md#commodore-amiga-executable-in-hunk-format) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-kickstart-firmware-image) | ❌ | ❌ | ❌ | — |
 | [Commodore PC64 file container in P00 / S00 / U00 / R00 format](./UNSUPPORTED.md#commodore-pc64-file-container-in-p00--s00--u00--r00-format) | ❌ | ❌ | ❌ | — |
 | [Commodore program file in PRG format](./UNSUPPORTED.md#commodore-program-file-in-prg-format) | ❌ | ❌ | ❌ | — |
+| [EasyRPG game launcher descriptor](./UNSUPPORTED.md#easyrpg-game-launcher-descriptor) | ❌ | ❌ | ❌ | — |
 | [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ | ❌ | ✔ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✔ | ✔ | ✔ | ✔ |
@@ -493,12 +553,21 @@ verification status.
 | [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — |
 | [M3U Playlist](./rom/media.md#m3u-playlist) | ✔ | ✔ | ❌ | ✔ |
+| [Mednafen Apple II configuration in MAI format](./UNSUPPORTED.md#mednafen-apple-ii-configuration-in-mai-format) | ❌ | ❌ | ❌ | — |
 | [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — |
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC Engine sound rip in HES format](./UNSUPPORTED.md#nec-pc-engine-sound-rip-in-hes-format) | ❌ | ❌ | ❌ | — |
+| [NES / Famicom sound rip in NSF format](./UNSUPPORTED.md#nes--famicom-sound-rip-in-nsf-format) | ❌ | ❌ | ❌ | — |
+| [NES / Famicom sound rip in NSFe format](./UNSUPPORTED.md#nes--famicom-sound-rip-in-nsfe-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo Game Boy Advance sound rip in GSF format](./UNSUPPORTED.md#nintendo-game-boy-advance-sound-rip-in-gsf-format) | ❌ | ❌ | ❌ | — |
+| [Nintendo Game Boy sound rip in GBS format](./UNSUPPORTED.md#nintendo-game-boy-sound-rip-in-gbs-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ✔ | ✔ | ❌ |
 | [Nintendo Wii U game archive in WUA format](./UNSUPPORTED.md#nintendo-wii-u-game-archive-in-wua-format) | ❌ | ❌ | ❌ | — |
+| [RPG Maker 2000 / 2003 game database in LDB format](./UNSUPPORTED.md#rpg-maker-2000--2003-game-database-in-ldb-format) | ❌ | ❌ | ❌ | — |
+| [ScummVM game launcher descriptor](./UNSUPPORTED.md#scummvm-game-launcher-descriptor) | ❌ | ❌ | ❌ | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
+| [Sega Saturn sound rip in SSF format](./UNSUPPORTED.md#sega-saturn-sound-rip-in-ssf-format) | ❌ | ❌ | ❌ | — |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./UNSUPPORTED.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in SNA format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ❌ | ❌ | ❌ | — |
@@ -508,7 +577,11 @@ verification status.
 | [Sinclair ZX Spectrum snapshot in Z80 format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-z80-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in ZXS format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-zxs-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation 3 disc dump in JB folder format](./UNSUPPORTED.md#sony-playstation-3-disc-dump-in-jb-folder-format) | ❌ | ❌ | ❌ | — |
+| [Sony PlayStation sound rip in PSF format](./UNSUPPORTED.md#sony-playstation-sound-rip-in-psf-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./UNSUPPORTED.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | ❌ | ❌ | — |
+| [Super NES sound rip in SNSF format](./UNSUPPORTED.md#super-nes-sound-rip-in-snsf-format) | ❌ | ❌ | ❌ | — |
+| [Super NES sound rip in SPC format](./UNSUPPORTED.md#super-nes-sound-rip-in-spc-format) | ❌ | ❌ | ❌ | — |
+| [TI-83 / TI-83 Plus system ROM dump](./UNSUPPORTED.md#ti-83--ti-83-plus-system-rom-dump) | ❌ | ❌ | ❌ | — |
 
 ## Container Formats
 

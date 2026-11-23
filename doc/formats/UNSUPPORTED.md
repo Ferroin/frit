@@ -1,7 +1,9 @@
 # Unsupported formats
 
 These formats are recognized as formats FRIT could handle, but are not currently supported. Each entry notes whether
-support is planned. Formats are grouped by the kind of format, and then by the platform they are used for.
+support is planned. `Documentation Required` indicates that the layout needs a usable format description.
+`Actual ROMs Required` indicates that representative files are needed to establish or verify detection and parsing.
+Formats are grouped by kind and platform.
 
 ## ROM formats
 
@@ -70,6 +72,63 @@ description of them is available.
 - **File Extensions**: `.uef`
 
 Images start with the `UEF File!` signature and may be GZip-compressed.
+
+### Amstrad CPC
+
+#### Amstrad CPC cassette image in CDT format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cdt`
+
+Uses the TZX block structure for CPC cassette recordings.
+
+#### Amstrad CPC snapshot in SNA format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.sna`
+
+Stores CPU and machine state with a CPC-specific header and RAM data.
+
+### Amstrad GX4000 / Plus
+
+#### Amstrad GX4000 / Plus cartridge image in CPR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cpr`
+
+A RIFF container with an AMS! form type and chunks for cartridge banks.
+
+### Apple II
+
+#### Apple II 13-sector DOS disk image in D13 format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.d13`
+
+A raw Apple DOS 3.2 image has 35 tracks of thirteen 256-byte sectors. Its 116,480-byte size distinguishes it from
+standard 16-sector images.
+
+#### Apple II universal disk image in 2IMG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.2mg`, `.2img`
+
+The 2IMG header records the payload offset, size, and sector or nibble encoding.
+
+#### Mednafen Apple II configuration in MAI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mai`
+
+A text descriptor for the emulated machine, firmware, and floppy image sets. Mednafen documents the directives.
+
+[Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
 
 ### Atari 5200
 
@@ -256,6 +315,16 @@ Images start with a branch instruction followed by the TOS version, and are 192,
 
 Executables start with the 0x601A signature followed by the text, data, BSS, and symbol table sizes.
 
+### Bandai / Benesse Pocket Challenge V2
+
+#### Bandai / Benesse Pocket Challenge V2 cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.pc2`
+
+Actual dumps are needed to distinguish these images from ordinary WonderSwan cartridges.
+
 ### Bandai Playdia
 
 #### Bandai Playdia disc image in BIN/CUE format
@@ -269,6 +338,36 @@ Executables start with the 0x601A signature followed by the text, data, BSS, and
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
+
+### Bandai WonderSwan / WonderSwan Color
+
+#### Bandai WonderSwan sound rip in WSR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wsr`
+
+A WonderSwan program payload is followed by a footer identifying it as a sound rip.
+
+### ChaiLove
+
+#### ChaiLove game package
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chailove`
+
+A package of ChaiScript game code and resources loaded by the ChaiLove core.
+
+### CHIP-8 / S-CHIP / XO-CHIP
+
+#### CHIP-8 / S-CHIP / XO-CHIP bytecode program
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.ch8`, `.sc8`, `.xo8`
+
+These dialects share a headerless instruction format. Representative programs are needed to evaluate dialect detection.
 
 ### Commodore 128
 
@@ -609,6 +708,40 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
 Only `$A000` block dumps carry the `A0CBM` autostart signature; other block dumps lack a uniform header.
 
+### DOOM engine games
+
+#### Boom Extended DeHackEd patch
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.bex`
+
+Extends the DeHackEd text syntax with named sections for strings and other engine data.
+
+#### DeHackEd patch
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.deh`
+
+A text-based DOOM engine modification with identifiable headers and sections.
+
+#### DOOM engine mod archive in PK3 format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.pk3`
+
+A ZIP archive with engine-specific resource paths.
+
+#### DOOM engine WAD archive
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.wad`
+
+IWAD and PWAD signatures identify the archive and its directory of named data lumps.
+
 ### Elektor TV Games Computer
 
 #### Elektor TV Games Computer program in PGM format
@@ -661,6 +794,71 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`, `.h0`, `.h1`, `.h2`, `.h3`
 
+### Handheld electronic games
+
+#### Handheld electronic game simulator bundle in MGW format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mgw`
+
+Libretro's GW core loads packaged MADrigal simulators, including recreations of Nintendo Game & Watch games.
+
+[Libretro GW core](https://github.com/libretro/gw-libretro)
+
+### IBM PC and compatibles
+
+#### DOSBox Pure game package in DOSZ format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dosz`
+
+A ZIP package identified by the DOSBox Pure extension. The ZIP layout is already documented.
+
+[DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)
+
+#### IBM PC raw floppy disk image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.img`, `.ima`
+
+Headerless sector data. Standard PC floppy sizes and on-disk structures provide geometry and filesystem checks.
+
+#### IBM PC virtual hard disk image in VHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.vhd`
+
+The VHD footer identifies the disk type. Dynamic and differencing images also use a header and block allocation table.
+
+#### MS-DOS batch script
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bat`
+
+Plain text shared with other DOS-compatible command processors. Real scripts are needed to evaluate useful detection
+heuristics.
+
+#### MS-DOS executable in MZ format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.exe`
+
+The MZ header describes the image, entry point, and relocation table.
+
+#### MS-DOS program in COM format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.com`
+
+Flat, headerless machine code requires representative programs to evaluate detection heuristics.
+
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format
@@ -674,6 +872,24 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tvc`
+
+### Java ME
+
+#### Java ME application archive in JAR format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.jar`
+
+A Java archive whose manifest identifies MIDlets and their runtime requirements.
+
+#### Java ME application descriptor in JAD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.jad`
+
+A text descriptor gives MIDlet metadata and the application archive reference.
 
 ### Jupiter Cantab Jupiter Ace
 
@@ -700,6 +916,26 @@ Images start with the `ZXTape!` signature and hold Jupiter Ace header and data b
 - **File Extensions**: `.ace`
 
 Snapshots are run-length compressed RAM dumps whose register block layout is only described by emulator source code.
+
+### LowRes NX
+
+#### LowRes NX program
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nx`
+
+A text program with BASIC source and embedded data sections defined by the LowRes NX tools.
+
+### Lutro
+
+#### Lutro game package
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.lutro`
+
+A ZIP package with a Lua entry script and game resources.
 
 ### Microsoft Xbox
 
@@ -760,6 +996,86 @@ This is a ZArchive-compressed archive containing an Xbox 360 disc image or extra
 This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game
 directory.
 
+### NEC PC Engine / TurboGrafx-16
+
+#### NEC PC Engine sound rip in HES format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.hes`
+
+The HES header and data records describe the HuC6280 program and the sound playback entry point.
+
+### NEC PC-9800 / PC-9801
+
+#### NEC PC-9800 / PC-9801 floppy disk image in D88 format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.d88`, `.d98`
+
+The disk structure is shared with other platforms. Actual PC-98 disks are needed to validate platform identification.
+
+#### NEC PC-9800 / PC-9801 floppy disk image in FDD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.fdd`
+
+The Virtual98 format has a fixed header and a sector map that can encode repeated-byte sectors.
+[Virtual98 FDD format documentation](https://www.pc98.org/project/doc/fdd.html)
+
+#### NEC PC-9800 / PC-9801 floppy disk image in FDI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.fdi`
+
+The Anex86 floppy header gives the geometry and data offset.
+
+#### NEC PC-9800 / PC-9801 hard disk image in HDI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.hdi`
+
+The Anex86 hard disk header gives the data offset and sector geometry.
+
+#### NEC PC-9800 / PC-9801 hard disk image in NHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nhd`
+
+The T98-Next hard disk header carries a signature, geometry, and data offset.
+
+#### NEC PC-9800 / PC-9801 hard disk image in THD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.thd`
+
+The T98 layout uses a small cylinder-count header and fixed remaining geometry.
+
+#### NEC PC-9800 / PC-9801 raw floppy disk image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.2hd`, `.dup`, `.xdf`
+
+These extensions can denote raw sector images. Actual disks are needed to validate geometry and platform checks.
+[PC-98 disk image layout and extension notes](https://github.com/o-p-a/fdimageid)
+
+### Nichibutsu My Vision
+
+#### Nichibutsu My Vision cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.myv`
+
+Raw cartridge images need representative dumps to establish size and content checks.
+
 ### Nintendo 3DS
 
 #### Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
@@ -786,6 +1102,30 @@ directory.
 - **Support Planned**: Yes
 - **File Extensions**: Various
 
+#### Nintendo 3DS executable in ELF format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.elf`, `.axf`
+
+The ELF header identifies ARM code. Representative builds are needed to validate a 3DS-specific detector.
+
+#### Nintendo 3DS homebrew executable in 3DSX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.3dsx`
+
+The 3DSX header describes the code, read-only data, and data segments and their relocation tables.
+
+#### Nintendo 3DS standalone NCCH executable content in CXI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cxi`, `.app`
+
+The NCCH header identifies executable content and locates sections such as ExeFS and RomFS.
+
 ### Nintendo DSi
 
 #### Nintendo DSi digital distribution archive in TAD format
@@ -793,6 +1133,85 @@ directory.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tad`
+
+### Nintendo Entertainment System / Family Computer
+
+#### NES / Famicom sound rip in NSF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nsf`
+
+A fixed header identifies the rip and describes its tracks, supported regions, and playback entry points.
+
+#### NES / Famicom sound rip in NSFe format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nsfe`
+
+A chunked sound rip with separate program data, track information, and metadata.
+
+### Nintendo Game Boy / Game Boy Color
+
+#### Nintendo Game Boy sound rip in GBS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.gbs`
+
+A GBS header records track metadata and the entry points of the Game Boy sound program.
+
+### Nintendo Game Boy Advance
+
+#### Nintendo Game Boy Advance sound rip in GSF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.gsf`
+
+A Portable Sound Format variant for Game Boy Advance sound program data.
+
+### Nintendo GameCube
+
+#### Nintendo GameCube embedded disc image in TGC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.tgc`
+
+The TGC header provides offsets used to map the embedded disc and its filesystem table.
+
+[Dolphin TGC reader](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/DiscIO/TGCBlob.cpp)
+
+### Nintendo GameCube / Wii
+
+#### Nintendo GameCube / Wii disc image in NKit format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nkit.iso`, `.nkit.gcz`
+
+NKit v1 changes the disc layout and stores reconstruction metadata. Some Wii discs require separate recovery data to
+restore omitted partitions.
+
+[NKit format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
+
+#### Nintendo GameCube / Wii executable in DOL format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dol`
+
+The DOL header provides section offsets, load addresses, lengths, and an entry point.
+
+#### Nintendo GameCube / Wii executable in ELF format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.elf`
+
+The ELF header identifies PowerPC code. Representative builds are needed to validate platform detection.
 
 ### Nintendo Wii U
 
@@ -829,6 +1248,32 @@ file.
 
 This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadata and assets into a single file.
 
+#### Nintendo Wii U executable in RPX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.rpx`
+
+An ELF-derived PowerPC executable with Wii U-specific section types and compression flags.
+
+### Palm OS
+
+#### Palm OS record database in PDB format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.pdb`
+
+The Palm database header identifies the type and creator and describes the record directory.
+
+#### Palm OS resource database in PRC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.prc`
+
+The Palm database header and resource directory describe executable code and other typed resources.
+
 ### Philips CD-i
 
 #### Philips CD-i disc image in BIN/CUE format
@@ -842,6 +1287,97 @@ This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadat
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
+
+### Pioneer LaserActive
+
+#### Pioneer LaserActive Mixed Media Image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.mmi`
+
+Images bundle digital game data and analog media for Mega LD and LD-ROM². Real dumps of both variants are needed to
+verify the stream and side layouts.
+
+[ares LaserActive support](https://ares-emu.net/news/ares-v147-released)
+
+### RPG Maker 2000 / 2003
+
+#### EasyRPG game launcher descriptor
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.easyrpg`
+
+EasyRPG Player uses this marker to launch an RPG Maker 2000 or 2003 project from its directory.
+
+#### RPG Maker 2000 / 2003 game database in LDB format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ldb`
+
+The LCF database carries the project's game data and identifies itself with the LcfDataBase header.
+
+### ScummVM
+
+#### ScummVM game launcher descriptor
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.scummvm`
+
+A text launcher points ScummVM to a target and its game data.
+
+### Sega Saturn
+
+#### Sega Saturn bootable ROM cartridge image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.ss`
+
+Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are needed to establish detection rules.
+
+[Mednafen Saturn documentation](https://mednafen.github.io/documentation/ss.html)
+
+#### Sega Saturn sound rip in SSF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ssf`
+
+A Portable Sound Format variant for Saturn sound program data.
+
+### Sharp X1
+
+#### Sharp X1 cassette image in TAP format
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.tap`
+
+The legacy header stores only a sample rate. The newer `TAPE` header also stores the bit count and sampling mode.
+The speed-limited sampling mode needs further documentation.
+[MAME Sharp X1 TAP reader](https://github.com/mamedev/mame/blob/master/src/lib/formats/x1_tap.cpp)
+
+#### Sharp X1 floppy disk image in D88 format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.d88`
+
+The disk structure is shared with other platforms. Actual X1 disks are needed to validate platform identification.
+
+#### Sharp X1 raw floppy disk image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.2d`, `.2hd`, `.dx1`, `.tfd`
+
+X Millennium uses the same raw-sector reader for these extensions. Representative disks are needed to validate
+geometry and distinguish X1 images from similarly named formats on other systems.
+[X Millennium floppy loader](https://github.com/r-type/xmil-libretro/blob/master/fdd/fddfile.c)
 
 ### Sharp X68000
 
@@ -1096,6 +1632,34 @@ P format programs prefixed by the program name in the ZX81 character set, termin
 
 Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x19 or 0x35).
 
+### Sony PlayStation
+
+#### Sony PlayStation executable in PS-X EXE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.exe`, `.ps-exe`, `.psexe`
+
+The PS-X EXE signature and header identify the executable and describe its load address and entry point.
+
+#### Sony PlayStation sound rip in PSF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.psf`, `.psf1`
+
+Portable Sound Format version 1 packages PlayStation program data and optional track metadata.
+
+### Sony PlayStation 2
+
+#### Sony PlayStation 2 executable in ELF format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.elf`
+
+Representative executables are needed to validate platform checks beyond the shared MIPS ELF header.
+
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in ISO format
@@ -1117,6 +1681,24 @@ distributed inside an archive.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.pkg`
+
+### Sony PlayStation Portable
+
+#### Sony PlayStation Portable executable in ELF format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.elf`
+
+Representative builds are needed to distinguish PSP executables from other MIPS ELF files.
+
+#### Sony PlayStation Portable relocatable module in PRX format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.prx`
+
+PRX modules use PSP-specific ELF types and relocation data. Packaged modules may carry a PSP header.
 
 ### Sony PlayStation Vita
 
@@ -1170,6 +1752,94 @@ them is still required.
 
 Blocks are separated by synchronization headers whose exact layout is only described by emulator source code.
 
+### Super Nintendo Entertainment System / Super Famicom
+
+#### Super NES sound rip in SNSF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.snsf`
+
+A Portable Sound Format variant with Super NES program data.
+
+#### Super NES sound rip in SPC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.spc`
+
+An identifiable snapshot of the SPC700 sound processor, audio RAM, and DSP state.
+
+### Texas Instruments TI-83 / TI-83 Plus
+
+#### TI-83 / TI-83 Plus calculator program transfer file
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.83p`, `.8xp`
+
+Calculator-model signatures and typed variable records identify program transfers.
+
+#### TI-83 / TI-83 Plus system ROM dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.rom`
+
+Representative raw dumps are needed to distinguish calculator models and revisions.
+
+#### TI-83 calculator memory backup transfer file
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.83b`
+
+The link backup record holds blocks of calculator memory.
+
+#### TI-83 calculator variable group transfer file
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.83g`
+
+A link transfer file with multiple variable records.
+
+### Thomson MO/TO
+
+#### Thomson MO/TO cassette image in K7 format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.k7`
+
+Representative MO and TO tapes are needed to check their different block layouts and validate detection.
+
+#### Thomson MO/TO floppy disk archive in SAP format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.sap`
+
+The archive signature and sector records identify this Thomson disk format.
+
+#### Thomson MO/TO floppy disk image in FD format
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.fd`
+
+Raw sector dumps need representative images to verify geometry and distinguish Thomson media from other raw disks.
+
+#### Thomson MO/TO MEMO5 / MEMO7 cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.m5`, `.m7`, `.rom`
+
+Real dumps are needed to distinguish cartridge mappings when the filename does not identify the target model.
+
+[Theodore supported formats](https://github.com/Zlika/theodore)
+
 ### Timex Sinclair 1000 / 1500
 
 #### Timex Sinclair 1510 Command Cartridge dump
@@ -1187,6 +1857,16 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dck`
+
+### Vircon32
+
+#### Vircon32 virtual console ROM
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.v32`
+
+The documented ROM header identifies the image and describes its program and media sections.
 
 ## Patch formats
 
