@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Timestamp cases derived from fatgen103, ECMA-119 8.4.26.1 and 9.1.5, ECMA-167 1/7.3, and ProDOS appendix B.'''
+'''Timestamp cases derived from fatgen103, ECMA-119 8.4.26.1 and 9.1.5, ECMA-167 1/7.3, ProDOS appendix B, and the
+   Win32 FILETIME documentation, which counts 100-nanosecond intervals since 1601-01-01 UTC.'''
 
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 lazy from frit.core.rom.fs._timestamps import (
     cpm_timestamp,
     fat_timestamps,
+    filetime_timestamp,
     iso_long_timestamp,
     iso_short_timestamp,
     iso_timestamp,
@@ -85,3 +87,15 @@ def test_prodos(year: int, expected: int) -> None:
 def test_cpm(data: bytes, expected: str | None) -> None:
     '''CP/M Plus MUST validate BCD fields and omit unspecified or invalid stamps.'''
     assert cpm_timestamp(data) == expected
+
+
+@pytest.mark.parametrize('value, expected', (
+    (116_444_736_000_000_000, '1970-01-01T00:00:00+00:00'),
+    (116_444_736_000_000_019, '1970-01-01T00:00:00.000001+00:00'),
+    (1, '1601-01-01T00:00:00+00:00'),
+    (0, None),
+    (0xffff_ffff_ffff_ffff, None),
+))
+def test_filetime(value: int, expected: str | None) -> None:
+    '''FILETIME values MUST be read as UTC, truncated to microseconds, omitting zero and unrepresentable values.'''
+    assert filetime_timestamp(value) == expected

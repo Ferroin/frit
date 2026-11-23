@@ -5,7 +5,8 @@
 
    Layouts follow Microsoft's FAT specification (directory entries), ECMA-119
    sections 8.4.26.1 and 9.1.5, ECMA-167 part 1 section 7.3, and the ProDOS Technical Reference
-   appendix B. Invalid and unspecified timestamps are omitted rather than making
+   appendix B, with Windows FILETIME values as described for the FILETIME structure in the Win32 API documentation.
+   Invalid and unspecified timestamps are omitted rather than making
    otherwise readable files inaccessible.
 '''
 
@@ -86,6 +87,19 @@ def udf_timestamp(data: bytes) -> str | None:
     except ValueError:
         return None
     return value.isoformat()
+
+
+def filetime_timestamp(value: int) -> str | None:
+    '''Read a Windows FILETIME, counting 100-nanosecond intervals in UTC since 1601-01-01.
+
+       Zero denotes an unspecified time. Sub-microsecond precision is truncated.'''
+    if not value:
+        return None
+    try:
+        timestamp = datetime(1601, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=value // 10)
+    except OverflowError:
+        return None
+    return timestamp.isoformat()
 
 
 def prodos_timestamps(entry: bytes) -> dict[str, object]:
