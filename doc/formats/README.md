@@ -578,6 +578,8 @@ and read by FRIT itself, and are not intended to be created by other tools.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
+| [ares BML per-ROM game manifest](./dat/ares_bml.md#ares-bml-per-rom-game-manifest) | ✔ | ✔ | ❌ |
+| [ares BML whole-ROM game manifest](./dat/ares_bml.md#ares-bml-whole-rom-game-manifest) | ✔ | ✔ | ❌ |
 | [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✔ | ✔ | ❌ |
 | [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✔ | ✔ | ✔ |
 | [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✔ | ✔ | ✔ |

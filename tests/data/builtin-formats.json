@@ -164,6 +164,8 @@
   "compound": {},
   "detection_order": [
    "frit-dat-cache-v0",
+   "ares-bml-per-rom",
+   "ares-bml-whole-rom",
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
@@ -171,6 +173,10 @@
    "libretro-rdb"
   ],
   "extensions": {
+   ".bml": [
+    "ares-bml-per-rom",
+    "ares-bml-whole-rom"
+   ],
    ".dat": [
     "clrmamepro-txt",
     "logiqx-xml"
@@ -192,6 +198,8 @@
   },
   "formats": [
    "frit-dat-cache-v0",
+   "ares-bml-per-rom",
+   "ares-bml-whole-rom",
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
