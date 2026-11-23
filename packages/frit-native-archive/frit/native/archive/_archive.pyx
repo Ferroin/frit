@@ -48,6 +48,14 @@ cdef extern from '_archive_prepare.h' nogil:
     void frit_native_archive_prepare()
 
 
+cdef extern from '_archive_locale.h' nogil:
+    ctypedef struct frit_native_archive_locale:
+        pass
+    void frit_native_archive_locale_prepare()
+    void frit_native_archive_locale_enter(frit_native_archive_locale *)
+    void frit_native_archive_locale_leave(const frit_native_archive_locale *)
+
+
 cdef extern from 'archive.h' nogil:
     ctypedef long long la_int64_t
     ctypedef Py_ssize_t la_ssize_t
@@ -131,6 +139,7 @@ ctypedef int (*_Support)(archive *) noexcept nogil
 DEF _READ_ALL_CHUNK = 0x10_0000
 
 frit_native_archive_prepare()
+frit_native_archive_locale_prepare()
 
 # Mask selecting the file type bits of a mode.
 DEF _S_IFMT = 0o170000
@@ -477,6 +486,7 @@ cdef class ArchiveReader:
     cdef int _open_locked(self) except -1:
         '''(Re)start reading the archive from the beginning of the source. Caller MUST hold _busy.'''
         cdef archive *handle
+        cdef frit_native_archive_locale saved
         cdef int result
 
         self._free()
@@ -497,9 +507,15 @@ cdef class ArchiveReader:
         archive_read_set_callback_data(handle, <void *>&self._callback)
         archive_read_set_read_callback(handle, _read_callback)
         archive_read_set_seek_callback(handle, _seek_callback)
-        _release(&self._callback)
-        result = archive_read_open1(handle)
-        _reacquire(&self._callback)
+        # libarchive can read the first header while opening the archive, and keeps the character encoding of the
+        # locale it first sees for the names of its entries, so this MUST use the same locale as reading headers.
+        frit_native_archive_locale_enter(&saved)
+        try:
+            _release(&self._callback)
+            result = archive_read_open1(handle)
+            _reacquire(&self._callback)
+        finally:
+            frit_native_archive_locale_leave(&saved)
         if result < ARCHIVE_WARN or self._pending is not None:
             self._fail()
         return 0
@@ -527,6 +543,7 @@ cdef class ArchiveReader:
     cdef Entry _next_entry_locked(self):
         '''Advance to the next entry and return it, or return None at the end of the archive. Caller MUST hold _busy.'''
         cdef archive_entry *raw = NULL
+        cdef frit_native_archive_locale saved
         cdef int result
 
         self._check_handle()
@@ -534,15 +551,21 @@ cdef class ArchiveReader:
         # libarchive treats reading past the end of the archive as a fatal programming error.
         if self._eof:
             return None
-        _release(&self._callback)
-        result = archive_read_next_header(self._handle, &raw)
-        _reacquire(&self._callback)
-        if result < ARCHIVE_WARN or self._pending is not None:
-            self._fail()
-        if result == ARCHIVE_EOF:
-            self._eof = True
-            return None
-        self._current = _entry(raw, self._next_index)
+        # libarchive drops the names of entries that it cannot convert to the character encoding of the locale,
+        # so the names are read with a UTF-8 locale. This includes the source reading the archive meanwhile.
+        frit_native_archive_locale_enter(&saved)
+        try:
+            _release(&self._callback)
+            result = archive_read_next_header(self._handle, &raw)
+            _reacquire(&self._callback)
+            if result < ARCHIVE_WARN or self._pending is not None:
+                self._fail()
+            if result == ARCHIVE_EOF:
+                self._eof = True
+                return None
+            self._current = _entry(raw, self._next_index)
+        finally:
+            frit_native_archive_locale_leave(&saved)
         self._next_index += 1
         self._touched = False
         return self._current

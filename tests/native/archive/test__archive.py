@@ -6,6 +6,7 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import _interpreters
+lazy import os
 lazy import subprocess
 lazy import sys
 lazy import tarfile
@@ -130,6 +131,47 @@ def test_entries(archive: Path) -> None:
     assert all(isinstance(e.mtime_ns, int) for e in entries)
     assert all(e.mode for e in entries)
     assert repr(entries[1]) == "<Entry 1: 'first.bin'>"
+
+
+C_LOCALE_SCRIPT: Final = '''if True:
+    import locale
+    import sys
+    from frit.native.archive import ArchiveReader
+
+    class Failing:
+        def read(self, size=-1, /):
+            raise LookupError('simulated read failure')
+
+        def seek(self, offset, whence=0, /):
+            return 0
+
+    def codeset():
+        return locale.nl_langinfo(locale.CODESET) if hasattr(locale, 'nl_langinfo') else None
+
+    before = codeset()
+    with ArchiveReader(sys.argv[1], formats=('zip',)) as reader:
+        names = [entry.pathname for entry in reader]
+        assert codeset() == before
+        reader.rewind()
+        assert codeset() == before
+    try:
+        ArchiveReader(Failing(), formats=('zip',))
+    except LookupError:
+        pass
+    assert codeset() == before
+    print('\\n'.join(names))
+'''
+
+
+def test_entries_c_locale(archive: Path) -> None:
+    '''Names that the character encoding of the locale cannot represent MUST be kept, without changing the locale.'''
+    # Setting LC_ALL keeps Python from coercing the C locale to a UTF-8 one at startup.
+    env = {**os.environ, 'LC_ALL': 'C', 'PYTHONIOENCODING': 'utf-8'}
+    command = (sys.executable, '-I', '-c', C_LOCALE_SCRIPT, str(archive))
+    result = subprocess.run(command, capture_output=True, encoding='utf-8', env=env, check=False)
+
+    assert result.returncode == 0, result.stderr
+    assert tuple(result.stdout.splitlines()) == ('dir/',) + tuple(name for name, _ in MEMBERS)
 
 
 def test_entry_not_constructible() -> None:

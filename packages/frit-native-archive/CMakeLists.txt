@@ -75,7 +75,7 @@ endforeach()
 
 add_subdirectory("${LIBARCHIVE_SOURCE_DIR}" libarchive EXCLUDE_FROM_ALL)
 
-frit_native_add_module(_archive PACKAGE frit.native.archive SOURCES _archive_prepare.c)
+frit_native_add_module(_archive PACKAGE frit.native.archive SOURCES _archive_prepare.c _archive_locale.c)
 # liblzma is also used directly by the handwritten sources of the module.
 target_link_libraries(_archive PRIVATE archive_static FritNative::xz)
 target_compile_definitions(_archive PRIVATE LIBARCHIVE_STATIC)
