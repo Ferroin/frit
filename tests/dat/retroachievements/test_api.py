@@ -242,7 +242,7 @@ def test_rate_limiter() -> None:
     assert calls == ['/API/x'] * 4
     assert sleeps == [0.5, 0.5]
 
-    for rate, concurrency in ((0.0, 1), (1.0, 0)):
+    for rate, concurrency in ((0.0, 1), (65.0, 1), (float('nan'), 1), (1.0, 0), (1.0, True)):
         with pytest.raises(ValueError):
             RateLimiter(rate, concurrency)
 
@@ -253,5 +253,25 @@ def test_limited_client(client: RetroAchievementsClient, fake_api: FakeAPI) -> N
     '''Limited clients MUST make requests through the transport of the original client.'''
     fake_api.responses[('API_GetConsoleIDs.php', None)] = []
 
-    assert client.limited(100.0, 1).consoles() == ()
+    assert client.limited().consoles() == ()
     assert fake_api.requests == [('API_GetConsoleIDs.php', {'a': '0', 'g': '1'})]
+
+
+def test_rate_limiter_spaces_requests_after_late_wakeup() -> None:
+    '''The limiter MUST base the next request's admission time on when the previous wait actually ended.'''
+    now = 0.0
+    starts = []
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds + 1.0
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+        starts.append(now)
+        return b''
+
+    limited = RateLimiter(2.0, clock=lambda: now, sleep=sleep).wrap(transport)
+    for _ in range(3):
+        limited('/API/x', {})
+
+    assert starts == [0.0, 1.5, 3.0]

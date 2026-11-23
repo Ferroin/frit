@@ -73,24 +73,28 @@ def test_missing_key(
 @pytest.mark.parametrize('explicit', (True, False))
 @pytest.mark.parametrize('override', (True, False))
 def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Offline MUST pass the selected key and destination to the snapshot writer.'''
-    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'configured-key'}}))
+    '''Offline MUST use the selected key, destination, and configured or overridden request limits.'''
+    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {
+        'local-db': 'db', 'api-key': 'configured-key', 'max-outstanding-requests': 2, 'requests-per-second': 8.5,
+    }}))
     module = importlib.import_module('frit.frontend.cli.ra.offline')
     keys: list[str] = []
     roots: list[Path] = []
 
-    def client(key: str) -> object:
+    def client(key: str, *, shared_limit: bool) -> object:
+        assert not shared_limit
         keys.append(key)
         return object()
 
-    def prepare(remote: object, root: Path, *, hash_details: bool) -> tuple[Path, ...]:
+    def prepare(remote: object, root: Path, *, hash_details: bool, rate: float, concurrency: int) -> tuple[Path, ...]:
         assert hash_details
+        assert (rate, concurrency) == ((16.0, 6) if override else (8.5, 2))
         roots.append(root)
         return ()
     monkeypatch.setattr(module, 'client', client)
     monkeypatch.setattr(module, 'prepare_dump', prepare)
     dest = ra_config.parent / 'custom'
-    args: tuple[str, ...] = ('--api-key', 'override-key') if override else ()
+    args: tuple[str, ...] = ('--api-key', 'override-key', '--max-outstanding-requests', '6', '--requests-per-second', '16') if override else ()
     args += (str(dest),) if explicit else ()
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', *args))
     assert result.exit_code == 0, result.output

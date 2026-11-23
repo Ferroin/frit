@@ -415,15 +415,28 @@ def test_max_threads_removed() -> None:
 def test_retroachievements(path: str, tmp_path: Path) -> None:
     '''RA configuration MUST resolve paths, preserve aliases, and hide keys in repr.'''
     config = Config.model_validate(
-        {'version': 0, 'retroachievements': {'api-key': 'synthetic-key', 'local-db': path}},
+        {'version': 0, 'retroachievements': {'api-key': 'synthetic-key', 'local-db': path,
+                                            'max-outstanding-requests': 2, 'requests-per-second': 5.5}},
         context={BASE_DIR_KEY: tmp_path},
     )
     assert config.retroachievements.local_db == tmp_path / path
     assert config.retroachievements.api_key == 'synthetic-key'  # pragma: allowlist secret
+    assert config.retroachievements.max_outstanding_requests == 2
+    assert config.retroachievements.requests_per_second == 5.5
     assert 'synthetic-key' not in repr(config)
     dumped = config.model_dump(mode='json')
     assert dumped['retroachievements']['api-key'] == 'synthetic-key'
     assert Config.model_validate(dumped) == config
+
+
+@pytest.mark.parametrize(('key', 'value'), (
+    ('max-outstanding-requests', 0), ('max-outstanding-requests', True), ('max-outstanding-requests', 1.5),
+    ('requests-per-second', 0), ('requests-per-second', 65), ('requests-per-second', float('nan')),
+))
+def test_retroachievements_invalid_limits(key: str, value: object) -> None:
+    '''RA configuration MUST reject invalid outstanding request counts and rates.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'retroachievements': {key: value}})
 
 
 def test_ra_default_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

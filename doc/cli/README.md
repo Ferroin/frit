@@ -316,8 +316,9 @@ The API key and offline database location are set by the [`retroachievements`](.
 configuration section. Use `--api-key` to override the configured key. Remote lookups, remote reports, and offline
 dumping require a key. Local lookups and reports can run without a key. `ra offline [PATH]` uses the configured
 database directory when PATH is omitted. An explicit relative PATH resolves against the working directory. Dumping refreshes
-per-console snapshots and includes hash details, making additional rate-limited requests for individual games. A
-full dump can take a long time. The command prints nothing on success.
+per-console snapshots and fetches console game lists and individual game hash details in parallel. Use
+`--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a dump. A full dump
+can take a long time. The command prints nothing on success.
 
 Without `--source`, lookup and reporting use `local` when the configured database contains at least one numerical
 console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,

@@ -24,15 +24,19 @@ if TYPE_CHECKING:
 _RATE_LIMITER: Final = RateLimiter(2, 1)
 
 
-def client(api_key: str | None) -> RetroAchievementsClient:
-    '''Create a rate-limited client, or explain how to obtain the required key.'''
+def client(api_key: str | None, *, shared_limit: bool = True) -> RetroAchievementsClient:
+    '''Create a client, or explain how to obtain the required key.
+
+       Use the shared lookup limiter by default. Dump callers provide their
+       own limiter for the duration of the dump.'''
     if not api_key:
         raise ValueError(
             'A RetroAchievements API key is required. Obtain one from '
             'https://retroachievements.org/settings?tab=applications '
             'and set retroachievements.api-key or --api-key.'
         )
-    return RetroAchievementsClient(api_key).with_limiter(_RATE_LIMITER)
+    remote = RetroAchievementsClient(api_key)
+    return remote.with_limiter(_RATE_LIMITER) if shared_limit else remote
 
 
 def default_source(local_db: Path) -> str:

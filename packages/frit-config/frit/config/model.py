@@ -15,7 +15,7 @@ lazy import sys
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator
 lazy import platformdirs
 
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
@@ -350,12 +350,16 @@ class CliConfig(_Model):
 
 
 class RetroAchievementsConfig(_Model):
-    '''RetroAchievements API credentials and local database storage.'''
+    '''RetroAchievements API credentials, offline database storage, and snapshot request limits.'''
 
     #: Web API key used for remote lookup and offline dumping, unless overridden by the frontend.
     api_key: str | None = Field(default=None, alias='api-key', repr=False)
     #: Local snapshot root; relative configured paths resolve against the configuration file.
     local_db: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None) / 'ra_db', alias='local-db')
+    #: Maximum outstanding requests for an offline dump.
+    max_outstanding_requests: StrictInt = Field(default=4, ge=1, alias='max-outstanding-requests')
+    #: Maximum request starts per second for an offline dump.
+    requests_per_second: StrictFloat = Field(default=64.0, gt=0, le=64, alias='requests-per-second')
 
     @field_validator('local_db', mode='after')
     @classmethod

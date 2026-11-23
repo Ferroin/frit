@@ -54,6 +54,8 @@ API_HOST: Final = 'retroachievements.org'
 API_PATH: Final = '/API/'
 USER_AGENT: Final = f'frit/{VERSION}'
 DEFAULT_TIMEOUT: Final = 60.0
+DEFAULT_CONCURRENCY: Final = 4
+MAX_REQUEST_RATE: Final = 64
 
 
 class RetroAchievementsError(FRITException):
@@ -177,14 +179,16 @@ class RateLimiter:
 
     def __init__(
         self: Self,
-        rate: float,
-        concurrency: int = 1,
+        rate: float = MAX_REQUEST_RATE,
+        concurrency: int = DEFAULT_CONCURRENCY,
         /, *,
         clock: Callable[[], float] | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> None:
-        if rate <= 0 or concurrency < 1:
-            raise ValueError('The rate must be positive and the concurrency at least 1')
+        if not 0 < rate <= MAX_REQUEST_RATE:
+            raise ValueError(f'The request rate must be greater than zero and at most {MAX_REQUEST_RATE} per second')
+        if isinstance(concurrency, bool) or not isinstance(concurrency, int) or concurrency < 1:
+            raise ValueError('The outstanding request limit must be a positive integer')
 
         self.__interval = 1 / rate
         self.__semaphore = BoundedSemaphore(concurrency)
@@ -194,14 +198,15 @@ class RateLimiter:
         self.__sleep = time.sleep if sleep is None else sleep
 
     def __wait(self: Self) -> None:
-        '''Wait until the next request may start, and reserve the following slot.'''
+        '''Space request starts even when a waiting thread wakes later than scheduled.'''
         with self.__lock:
             now = self.__clock()
-            start = max(now, self.__next)
-            self.__next = start + self.__interval
 
-        if start > now:
-            self.__sleep(start - now)
+            while now < self.__next:
+                self.__sleep(self.__next - now)
+                now = self.__clock()
+
+            self.__next = now + self.__interval
 
     def wrap(self: Self, transport: Transport, /) -> Transport:
         '''Return a transport making requests through `transport` within the limits.'''
@@ -234,7 +239,7 @@ class RetroAchievementsClient:
     def __repr__(self: Self) -> str:
         return f'{type(self).__name__}(<api key hidden>)'
 
-    def limited(self: Self, rate: float, concurrency: int = 1, /) -> RetroAchievementsClient:
+    def limited(self: Self, rate: float = MAX_REQUEST_RATE, concurrency: int = DEFAULT_CONCURRENCY, /) -> RetroAchievementsClient:
         '''Return a client making requests through this client's transport, limited as described for RateLimiter.
 
            Any limits of this client still apply to the returned client.'''
@@ -322,7 +327,9 @@ def _strings(value: object, key: str) -> tuple[str, ...]:
 __all__: Final = (
     'API_HOST',
     'API_PATH',
+    'DEFAULT_CONCURRENCY',
     'DEFAULT_TIMEOUT',
+    'MAX_REQUEST_RATE',
     'USER_AGENT',
     'Console',
     'Game',

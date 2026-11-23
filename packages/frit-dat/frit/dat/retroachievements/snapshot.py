@@ -52,15 +52,20 @@ lazy import os
 lazy import uuid
 
 lazy from compression import zstd
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from contextlib import nullcontext
 lazy from datetime import UTC, datetime
+lazy from itertools import batched
 
 from frit.core.types.format import InvalidFormat
 lazy from frit.core.filelock import FileLock
+lazy from frit.core.threads import reserve_threads
 
+from .api import DEFAULT_CONCURRENCY, MAX_REQUEST_RATE
 lazy from .api import Console, Game, GameHash
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from pathlib import Path
     from typing import Final, Self
 
@@ -72,8 +77,8 @@ INDEX: Final = 'index.json'
 LOCK: Final = '.lock'
 CHUNK_EXTENSION: Final = '.json.zst'
 ENTRIES_PER_FILE: Final = 100
-DUMP_RATE: Final = 1.0
-'''The maximum number of requests per second made by prepare_dump(), which makes at most one request at a time.'''
+DUMP_RATE: Final = MAX_REQUEST_RATE
+'''The default request rate for prepare_dump(), in requests per second.'''
 
 _LOGGER: Final = logging.getLogger(__name__)
 _MD5: Final = re.compile(r'[0-9a-f]{32}')
@@ -445,6 +450,20 @@ def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]
     return merged + tuple(by_md5.values())
 
 
+def _map_requests[T, R](
+    request: Callable[[T], R], items: Iterable[T], pool: ThreadPoolExecutor | None, concurrency: int,
+) -> Iterator[R]:
+    '''Yield results in input order, running one request per batch on the calling thread.'''
+    if pool is None:
+        yield from map(request, items)
+        return
+
+    for first, *rest in batched(items, concurrency):
+        pending = tuple(pool.submit(request, item) for item in rest)
+        yield request(first)
+        yield from (result.result() for result in pending)
+
+
 def prepare_dump(
     client: RetroAchievementsClient,
     root: Path,
@@ -453,6 +472,8 @@ def prepare_dump(
     achievements_only: bool = False,
     hash_details: bool = False,
     created: datetime | None = None,
+    rate: float = DUMP_RATE,
+    concurrency: int = DEFAULT_CONCURRENCY,
 ) -> tuple[Path, ...]:
     '''Prepare a dump of RetroAchievements game data from the web API, as one snapshot directory per console.
 
@@ -466,29 +487,37 @@ def prepare_dump(
        requested. This makes one additional request per game, so it is
        much slower.
 
-       Requests are made at most DUMP_RATE times per second, one at a time,
-       in addition to any limits of `client`. `created` is recorded as the
-       time the snapshots were created, and defaults to the current time.
+       `rate` limits request starts per second, and `concurrency` limits
+       outstanding requests. Both apply across all consoles and in addition
+       to any limits of `client`. Workers share the process's thread budget.
+       `created` is recorded as the time the snapshots were created, and
+       defaults to the current time.
        Returns the paths of the snapshot directories written, in the order
        of the consoles.'''
-    client = client.limited(DUMP_RATE, 1)
+    client = client.limited(rate, concurrency)
     timestamp = (created or datetime.now(UTC)).astimezone(UTC).isoformat(timespec='seconds')
     known = {console.id: console for console in client.consoles(game_systems_only=consoles is None)}
     selected = tuple(known.values()) if consoles is None else tuple(known.get(i) or Console(id=i, name=f'Console {i}') for i in consoles)
     root.mkdir(parents=True, exist_ok=True)
     paths = []
 
-    for console in selected:
+    def fetch_games(console: Console) -> tuple[Game, ...]:
         _LOGGER.info(f'Preparing RetroAchievements snapshot for {console.name}')
-        games = client.games(console.id, achievements_only=achievements_only)
+        return client.games(console.id, achievements_only=achievements_only)
 
-        if hash_details:
-            games = tuple(
-                replace(game, hashes=_merge_hashes(game.hashes, client.game_hashes(game.id))) if game.hashes else game
-                for game in games
-            )
+    def fetch_details(game: Game) -> Game:
+        return replace(game, hashes=_merge_hashes(game.hashes, client.game_hashes(game.id))) if game.hashes else game
 
-        paths.append(write_snapshot(Snapshot(console=console, created=timestamp, games=games), root))
+    with reserve_threads(concurrency - 1) as reserved:
+        count = reserved.count
+        with ThreadPoolExecutor(max_workers=count) if count else nullcontext() as pool:
+            game_lists = _map_requests(fetch_games, selected, pool, count + 1)
+
+            for console, games in zip(selected, game_lists, strict=True):
+                if hash_details:
+                    games = tuple(_map_requests(fetch_details, games, pool, count + 1))
+
+                paths.append(write_snapshot(Snapshot(console=console, created=timestamp, games=games), root))
 
     return tuple(paths)
 

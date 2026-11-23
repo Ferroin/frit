@@ -10,6 +10,7 @@ lazy import json
 
 lazy from compression import zstd
 lazy from datetime import UTC, datetime, timedelta, timezone
+lazy from threading import Barrier, Lock
 lazy from types import SimpleNamespace
 
 import pytest
@@ -32,9 +33,11 @@ from frit.dat.retroachievements.snapshot import (
     read_snapshot,
     write_snapshot,
 )
+lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.dat.retroachievements import api, snapshot as snapshot_module
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
     from typing import Final
 
@@ -398,7 +401,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
 
 
 def test_prepare_dump(client: RetroAchievementsClient, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
-    '''Dumps MUST write one snapshot per game system, making at most one request per second.'''
+    '''Dumps MUST write one snapshot per game system and pace requests at 64 per second by default.'''
     _api(fake_api)
     root = tmp_path / 'ra'
     paths = prepare_dump(client, root, created=datetime(2026, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))))
@@ -411,13 +414,13 @@ def test_prepare_dump(client: RetroAchievementsClient, fake_api: FakeAPI, clock:
     assert read_snapshot(paths[1]).games == ()
     assert fake_api.requests[0] == ('API_GetConsoleIDs.php', {'a': '0', 'g': '1'})
     assert not any(endpoint == 'API_GetGameHashes.php' for endpoint, _ in fake_api.requests)
-    assert clock.sleeps == [1.0, 1.0]
+    assert clock.sleeps == [1 / 64, 1 / 64]
 
 
 def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
     '''Dumps with hash details MUST merge the details of every game with hashes, and MAY cover chosen consoles.'''
     _api(fake_api)
-    paths = prepare_dump(client, tmp_path, consoles=(11, 99), hash_details=True, achievements_only=True)
+    paths = prepare_dump(client, tmp_path, consoles=(11, 99), hash_details=True, achievements_only=True, rate=2, concurrency=1)
 
     assert paths == (tmp_path / '11', tmp_path / '99')
     game = read_snapshot(paths[0]).games[0]
@@ -431,7 +434,46 @@ def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI
     assert ('API_GetGameList.php', {'i': '11', 'h': '1', 'f': '1'}) in fake_api.requests
     assert [params for endpoint, params in fake_api.requests if endpoint == 'API_GetGameHashes.php'] == [{'i': '1'}]
     assert datetime.fromisoformat(read_snapshot(paths[1]).created).tzinfo == UTC
-    assert clock.sleeps == [1.0, 1.0, 1.0]
+    assert clock.sleeps == [0.5, 0.5, 0.5]
+
+
+@pytest.mark.parametrize('concurrency, workers', ((None, 4), (2, 2), (8, 4)))
+def test_prepare_dump_parallel_requests(
+    concurrency: int | None, workers: int, api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
+) -> None:
+    '''Console lists and hash details MUST overlap within both the request and thread limits.'''
+    fake_api.responses[('API_GetConsoleIDs.php', None)] = [{'ID': i, 'Name': f'Console {i}'} for i in range(workers)]
+    for i in range(workers):
+        fake_api.responses[('API_GetGameList.php', str(i))] = [
+            {'ID': i * workers + j, 'Title': f'Game {j}', 'Hashes': [LOW]} for j in range(workers)
+        ]
+        for j in range(workers):
+            fake_api.responses[('API_GetGameHashes.php', str(i * workers + j))] = {'Results': [{'MD5': LOW, 'Name': f'Name {j}'}]}
+
+    barrier = Barrier(workers, timeout=5)
+    lock = Lock()
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+        if not path.startswith('/API/API_GetConsoleIDs.php'):
+            barrier.wait()
+        with lock:
+            return fake_api(path, headers)
+
+    previous = get_max_threads()
+    set_max_threads(4)
+    try:
+        client = api.RetroAchievementsClient(api_key, transport=transport)
+        if concurrency is None:
+            paths = prepare_dump(client, tmp_path, hash_details=True)
+        else:
+            paths = prepare_dump(client, tmp_path, hash_details=True, concurrency=concurrency)
+    finally:
+        set_max_threads(previous)
+
+    assert paths == tuple(tmp_path / str(i) for i in range(workers))
+    assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Name {j}' for j in range(workers)]
+    assert len(fake_api.requests) == 1 + workers + workers**2
+    assert clock.sleeps == [1 / 64] * (len(fake_api.requests) - 1)
 
 
 def test_write_and_read_snapshot_concurrent(tmp_path: Path) -> None:

@@ -51,6 +51,15 @@ def _default_cache() -> dict[str, object]:
     return {'path': str(Config(version=0).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}}
 
 
+def _default_retroachievements() -> dict[str, object]:
+    '''Return the dump of the default RetroAchievements configuration.'''
+    return {
+        'local-db': str(Config(version=0).retroachievements.local_db),
+        'max-outstanding-requests': 4,
+        'requests-per-second': 64.0,
+    }
+
+
 @pytest.fixture(autouse=True)
 def no_logging(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Keep logging configuration from being applied to the test process.'''
@@ -69,7 +78,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
         },
-        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
+        'retroachievements': _default_retroachievements(),
         'cache': _default_cache(),
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
@@ -96,7 +105,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
         },
-        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
+        'retroachievements': _default_retroachievements(),
         'cache': _default_cache(),
         'dats': str(config_home / 'dats'),
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
@@ -120,7 +129,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
         },
-        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
+        'retroachievements': _default_retroachievements(),
         'cache': _default_cache(),
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
@@ -137,7 +146,7 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
     source.write_text(json.dumps({
         'version': 0,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
-        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
+        'retroachievements': _default_retroachievements(),
         'cache': _default_cache(),
         'logging': {'level': 'error', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
@@ -179,7 +188,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
             'local-db': str(Config(version=0).libretro.local_db),
             'db-source': Config(version=0).libretro.db_source,
         },
-        'retroachievements': {'local-db': str(Config(version=0).retroachievements.local_db)},
+        'retroachievements': _default_retroachievements(),
         'cache': _default_cache(),
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
