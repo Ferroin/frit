@@ -1095,6 +1095,9 @@ real ROMs to establish detection heuristics.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.pgm`
 
+Legacy WinArcadia program format for Signetics 2650 systems, deprecated in favor of Intel Hex, AOF, and raw `.bin`
+dumps. A complete specification of the `.pgm` binary layout and freely licensed sample files are still needed.
+
 ### Epoch Super Cassette Vision
 
 #### Epoch Super Cassette Vision raw cartridge dump
@@ -1103,15 +1106,19 @@ real ROMs to establish detection heuristics.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`, `.rom`, `.0`
 
-Headerless dumps whose mapper and SRAM presence can only be inferred from size and contents.
+Headerless dumps whose mapper and SRAM presence can only be inferred from size and contents. Real dumps across
+cartridge configurations are needed to validate detection heuristics.
 
 #### Epoch Super Cassette Vision cartridge image in CART format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.cart`
 
-The EmuSCV cartridge header layout is only described by the EmuSCV source code.
+EmuSCV cartridge container starting with a 32-byte header (`EmuSCV` magic, `0x19 0x84 0x07 0x17` release date tag,
+`CART` type tag, version, block count, six 2-byte bank wiring descriptors, and payload CRC32) followed by ROM data.
+
+[Libretro EmuSCV documentation](https://docs.libretro.com/library/emuscv/)
 
 ### Fujitsu FM Towns
 
@@ -1119,7 +1126,11 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue`, `.bin`
+
+CD-ROM disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
 
 #### Fujitsu FM Towns disc image in CHD format
 
@@ -1127,11 +1138,20 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
+CD-ROM disc images in CHD format identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
+structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
+
 #### Fujitsu FM Towns disc image in ISO format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
+
+Single-track ISO disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
 
 #### Fujitsu FM Towns disc image in cdrdao TOC format
 
@@ -1139,11 +1159,21 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
+CD-ROM disc images described by a cdrdao TOC file, identified by the FM Towns `IPL4` boot sector signature and ISO 9660
+volume structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
+
 #### Fujitsu FM Towns disc image in CloneCD format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
+
+CD-ROM disc images in CloneCD format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
+structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
 
 #### Fujitsu FM Towns disc image in MDS/MDF format
 
@@ -1151,17 +1181,31 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
+CD-ROM disc images in MDS/MDF format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
+structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
+
 #### Fujitsu FM Towns disc image in Nero NRG format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
+CD-ROM disc images in Nero NRG format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
+structures.
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
+
 #### Fujitsu FM Towns hard disk image
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`, `.h0`, `.h1`, `.h2`, `.h3`
+
+SCSI hard disk images holding an FM Towns partition table and `IPL4` boot sector (raw `.h0`–`.h3` or headered `.hdi`).
+
+[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
 
 ### GamePark GP32
 
@@ -1172,8 +1216,10 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **File Extensions**: `.smc`
 
 Raw SmartMedia images including the spare area of each page and trailing data not described by any available
-documentation. The SmartMedia logical format specification is not publicly available. Real dumps are needed to establish
-the layout.
+documentation. The SmartMedia logical format specification is not publicly available, and real dumps are needed to
+establish the layout.
+
+[MAME GP32 driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/gamepark/gp32.cpp)
 
 #### GamePark GP32 executable in FXE format
 
@@ -1181,8 +1227,8 @@ the layout.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.fxe`
 
-The executable header, including its title, author, and icon, is only described by the source code of community tools
-and emulators.
+ARM executable container carrying title, author, icon, and load metadata; a complete specification of the FXE header
+layout and freely licensed `.fxe` samples are still needed.
 
 #### GamePark GP32 firmware dump
 
@@ -1200,7 +1246,7 @@ Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establ
 - **Support Planned**: Yes
 - **File Extensions**: `.dosz`
 
-A ZIP package identified by the DOSBox Pure extension. The ZIP layout is already documented.
+A standard ZIP archive identified by the DOSBox Pure `.dosz` extension.
 
 [DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)
 
@@ -1210,7 +1256,8 @@ A ZIP package identified by the DOSBox Pure extension. The ZIP layout is already
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.ima`
 
-Headerless sector data. Standard PC floppy sizes and on-disk structures provide geometry and filesystem checks.
+Headerless 512-byte sector images. Standard PC floppy sizes (160 KiB to 2.88 MiB) and FAT12 boot sector BIOS parameter
+blocks provide geometry and filesystem checks.
 
 #### IBM PC virtual hard disk image in VHD format
 
@@ -1218,7 +1265,8 @@ Headerless sector data. Standard PC floppy sizes and on-disk structures provide 
 - **Support Planned**: Yes
 - **File Extensions**: `.vhd`
 
-The VHD footer identifies the disk type. Dynamic and differencing images also use a header and block allocation table.
+Microsoft Virtual Hard Disk images identified by the 512-byte VHD footer (giving disk type, geometry, and checksum);
+dynamic and differencing images add a dynamic disk header and block allocation table.
 
 #### MS-DOS batch script
 
@@ -1235,7 +1283,8 @@ heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`
 
-The MZ header describes the image, entry point, and relocation table.
+Starts with the `MZ` (or `ZM`) signature followed by page count, relocation table offset and count, header size in
+paragraphs, and initial CS:IP and SS:SP registers.
 
 #### MS-DOS program in COM format
 
@@ -1243,7 +1292,8 @@ The MZ header describes the image, entry point, and relocation table.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.com`
 
-Flat, headerless machine code requires representative programs to evaluate detection heuristics.
+Flat, headerless x86 machine code (up to 65,280 bytes) loaded at offset `0x0100`; representative programs are needed to
+evaluate detection heuristics.
 
 ### Interton VC 4000
 
@@ -1253,11 +1303,17 @@ Flat, headerless machine code requires representative programs to evaluate detec
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.pgm`
 
+Legacy WinArcadia program format for Signetics 2650 systems, deprecated in favor of Intel Hex, AOF, and raw `.bin`
+dumps. A complete specification of the `.pgm` layout and freely licensed sample files are still needed.
+
 #### Interton VC 4000 program in TVC format
 
 - **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tvc`
+
+Signetics 2650 cassette binary format starting with byte `0x02` and a big-endian load address; documentation of how VC
+4000 `.tvc` files differ from Elektor TV Games Computer `.tvc` files and freely licensed samples are still needed.
 
 ### Jupiter Cantab Jupiter Ace
 
@@ -1267,7 +1323,10 @@ Flat, headerless machine code requires representative programs to evaluate detec
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
-Images hold length-prefixed blocks; header blocks are 25 bytes and describe dictionary or byte files.
+Images hold 16-bit little-endian length-prefixed blocks; header blocks are 25 bytes (type `0x00` dictionary or `0x20`
+bytes, 10-character name, length, and start address) followed by data blocks with XOR checksums.
+
+[MAME Jupiter Ace TAP reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/ace_tap.cpp)
 
 #### Jupiter Cantab Jupiter Ace cassette image in TZX format
 
@@ -1275,15 +1334,20 @@ Images hold length-prefixed blocks; header blocks are 25 bytes and describe dict
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
 
-Images start with the `ZXTape!` signature and hold Jupiter Ace header and data blocks.
+Images start with the `ZXTape!\x1A` signature and hold Jupiter Ace header and data blocks using TZX block encoding.
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
 #### Jupiter Cantab Jupiter Ace snapshot in ACE format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.ace`
 
-Snapshots are run-length compressed RAM dumps whose register block layout is only described by emulator source code.
+Snapshots store RAM from `0x2000` compressed with `0xED` run-length encoding (terminated by `0xED 0x00`) and store Z80
+registers and emulator configuration in the `0x2000–0x23FF` shadow block.
+
+[Jupiter Ace ACE snapshot format FAQ](https://www.jupiter-ace.co.uk/faq_ace_format.html)
 
 ### Microsoft Xbox 360
 
@@ -1293,7 +1357,10 @@ Snapshots are run-length compressed RAM dumps whose register block layout is onl
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
-This is an image of the complete disc, including the video and security partitions, as catalogued by Redump.
+Complete optical disc image including the video and security partitions and an XDVDFS game partition (`MICROSOFT*XBOX*MEDIA`
+at sector 32 of the game partition), as catalogued by Redump.
+
+[Xenia disc image reader](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc)
 
 #### Microsoft Xbox 360 disc image in XISO format
 
@@ -1301,7 +1368,10 @@ This is an image of the complete disc, including the video and security partitio
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
-This is an image of only the XDVDFS game partition of the disc.
+Image of only the XDVDFS game partition, identified by the `MICROSOFT*XBOX*MEDIA` magic string at offset `0x10000`
+(sector 32) and `0x107EC`.
+
+[Xenia disc image reader](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc)
 
 #### Microsoft Xbox 360 game archive in ZAR format
 
@@ -1309,7 +1379,10 @@ This is an image of only the XDVDFS game partition of the disc.
 - **Support Planned**: Yes
 - **File Extensions**: `.zar`
 
-This is a ZArchive-compressed archive containing an Xbox 360 disc image or extracted game files.
+ZArchive container using 64 KiB Zstandard-compressed blocks and a trailing footer/offset table to package an Xbox 360
+disc image or extracted game directory.
+
+[ZArchive format definition](https://github.com/Exzap/ZArchive/blob/965b66c8d67b6b7e30fd63b3b75aa91a99ff303b/include/zarchive/zarchivecommon.h)
 
 #### Microsoft Xbox 360 executable in XEX format
 
@@ -1317,8 +1390,10 @@ This is a ZArchive-compressed archive containing an Xbox 360 disc image or extra
 - **Support Planned**: Yes
 - **File Extensions**: `.xex`
 
-This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game
-directory.
+Native Xbox 360 executable starting with the big-endian `XEX2` signature, module flags, PE and security info offsets,
+and optional headers (including the Execution ID `0x00040006` carrying Title ID, Media ID, and region flags).
+
+[Xenia XEX2 header definitions](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/kernel/util/xex2_info.h)
 
 ### NEC PC-9800 / PC-9801
 
