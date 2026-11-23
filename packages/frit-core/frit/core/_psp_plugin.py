@@ -31,11 +31,17 @@ class PSPPluginConfig(CHDDVDPluginConfig):
     '''Optional KIRK and AMCTRL key material for fixed-key NPDRM discs, plus DVD CHD options.'''
 
     kirk_38: str | None = field(default=None, repr=False)
+    '''KIRK key 0x38 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
     kirk_39: str | None = field(default=None, repr=False)
+    '''KIRK key 0x39 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
     kirk_63: str | None = field(default=None, repr=False)
+    '''KIRK key 0x63 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
     amctrl_1cd4: str | None = field(default=None, repr=False)
+    '''AMCTRL key 0x1CD4 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
     amctrl_1ce4: str | None = field(default=None, repr=False)
+    '''AMCTRL key 0x1CE4 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
     amctrl_1cf4: str | None = field(default=None, repr=False)
+    '''AMCTRL key 0x1CF4 as a 32-digit hexadecimal string, needed with the other five keys to decrypt fixed-key NPDRM discs.'''
 
 
 class PSPPlugin(

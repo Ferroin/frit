@@ -118,8 +118,10 @@ with entry points in the `frit.plugins` group, whose values are module names:
 my-plugins = "my_package.frit_plugins"
 ```
 
-The plugin API itself is documented in the docstrings of `frit.core.plugin`. Filename parser classes, their parsing
-hooks, and their registry are documented in `frit.core.file.naming`. Naming plugins use `PluginKind.NAMING`; parser
-modules list their `NameInfo` subclasses in `FORMATS` tuples for use with `FormatPlugin`. Parsers can use a regular
-expression or implement their own parsing mechanism. Importing a parser does not register it; plugins register parsers
-when loaded, and their registrations are removed on unloading or a failed load.
+The plugin API itself is documented in the docstrings of `frit.core.plugin`. Plugins that accept configuration declare
+it as a dataclass, and should document each of its fields with an attribute docstring, as `frit config edit menu` shows
+it when the plugin is configured. Filename parser classes, their parsing hooks, and their registry are documented in
+`frit.core.file.naming`. Naming plugins use `PluginKind.NAMING`; parser modules list their `NameInfo` subclasses in
+`FORMATS` tuples for use with `FormatPlugin`. Parsers can use a regular expression or implement their own parsing
+mechanism. Importing a parser does not register it; plugins register parsers when loaded, and their registrations are
+removed on unloading or a failed load.

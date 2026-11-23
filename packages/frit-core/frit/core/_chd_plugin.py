@@ -47,7 +47,9 @@ class CHDCDPluginConfig(FormatPluginConfig):
     '''Configuration for plugins that convert disc images to CD-style CHDs.'''
 
     chd_cd_compression: Sequence[str] = DEFAULT_CD_CODECS
+    '''Codecs used to compress CD-style CHD images, at most four, or an empty sequence for uncompressed images.'''
     chd_cd_hunk_size: int = DEFAULT_CD_HUNK_SIZE
+    '''Hunk size of CD-style CHD images in bytes, which must be a positive multiple of 2448.'''
 
     def __post_init__(self: Self) -> None:
         super(CHDCDPluginConfig, self).__post_init__()
@@ -64,7 +66,9 @@ class CHDDVDPluginConfig(FormatPluginConfig):
     '''Configuration for plugins that convert disc images to DVD-style CHDs.'''
 
     chd_dvd_compression: Sequence[str] = DEFAULT_DVD_CODECS
+    '''Codecs used to compress DVD-style CHD images, at most four, or an empty sequence for uncompressed images.'''
     chd_dvd_hunk_size: int = DEFAULT_DVD_HUNK_SIZE
+    '''Hunk size of DVD-style CHD images in bytes, which must be a positive multiple of 2048.'''
 
     def __post_init__(self: Self) -> None:
         super(CHDDVDPluginConfig, self).__post_init__()
@@ -81,9 +85,13 @@ class CHDPluginConfig(FormatPluginConfig):
     '''Configuration for plugins that convert disc images to both CD-style and DVD-style CHDs.'''
 
     chd_cd_compression: Sequence[str] = DEFAULT_CD_CODECS
+    '''Codecs used to compress CD-style CHD images, at most four, or an empty sequence for uncompressed images.'''
     chd_cd_hunk_size: int = DEFAULT_CD_HUNK_SIZE
+    '''Hunk size of CD-style CHD images in bytes, which must be a positive multiple of 2448.'''
     chd_dvd_compression: Sequence[str] = DEFAULT_DVD_CODECS
+    '''Codecs used to compress DVD-style CHD images, at most four, or an empty sequence for uncompressed images.'''
     chd_dvd_hunk_size: int = DEFAULT_DVD_HUNK_SIZE
+    '''Hunk size of DVD-style CHD images in bytes, which must be a positive multiple of 2048.'''
 
     def __post_init__(self: Self) -> None:
         super(CHDPluginConfig, self).__post_init__()

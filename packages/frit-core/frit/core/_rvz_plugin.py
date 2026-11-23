@@ -19,7 +19,11 @@ class RVZPluginConfig(FormatPluginConfig):
     '''Configuration for plugins that convert disc images to RVZ.'''
 
     rvz_compression: str | RVZCompression = RVZ_DEFAULT_COMPRESSION
+    '''Compression algorithm used for RVZ images: `none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case.'''
     rvz_block_size: int = RVZ_DEFAULT_CHUNK_SIZE
+    '''Uncompressed block size of RVZ images in bytes.
+
+       Values below 2 MiB must be a power of two of at least 32 KiB, and larger values must be a multiple of 2 MiB.'''
 
     def __post_init__(self: Self) -> None:
         super(RVZPluginConfig, self).__post_init__()

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True, frozen=True, slots=True)
 class NeoSDConfig(FormatPluginConfig):
     layout_dat: str | None = None
+    '''Path to a local DAT whose chip layouts replace the bundled MAME layouts, or `None` to use the bundled layouts.'''
 
 
 class NeoSDPlugin(

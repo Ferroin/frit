@@ -85,6 +85,9 @@ class FritPlugin[ConfigT = None](ABC):
        `class MyPlugin(FritPlugin[MyConfig], name='My Custom Plugin', config=MyConfig):`
 
        Plugins without a `config` class parameter do not accept any configuration, and receive None as their configuration.
+       Each field of the configuration dataclass SHOULD be documented with an attribute docstring, a string literal directly
+       following the field, or with the `doc` argument of `dataclasses.field()`, as frontends show it to users configuring the
+       plugin.
 
        Plugins that need other plugins to be loaded before them MUST list them in the `requires` class parameter alongside the name:
 
