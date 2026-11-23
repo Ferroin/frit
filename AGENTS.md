@@ -39,6 +39,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
 | `packages/frit-core/AGENTS.md` | `frit-core` |
 | `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core` and `frit-dat`; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-dat/frit/dat/formats/` are symbolic links to it |
+| `packages/frit-frontend-cli/frit/frontend/cli/AGENTS.md` | `frit.frontend.cli` command output |
 | `packages/frit-frontend-mcp/AGENTS.md` | `frit-frontend-mcp`, including the MCP server and its tools |
 | `tests/AGENTS.md` | The test suite and its data |
 | `tests/native/AGENTS.md` | Tests for `frit.native` packages |
