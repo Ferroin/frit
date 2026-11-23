@@ -144,8 +144,9 @@ Commands that write files generally print nothing on success. Check the exit sta
 `--config-file FILE` selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
 files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` and
-`--log-file` control logging; the default log level is `NONE`. Missing directories leading to the log file are
-created.
+`--log-file` control logging. The default log level is `NONE`. Console logs are formatted with Rich and sent to stderr.
+When a log file is configured, the console displays errors and critical messages. Missing directories leading to the
+log file are created.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 

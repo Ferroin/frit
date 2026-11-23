@@ -11,6 +11,8 @@ lazy import logging.config
 
 import click
 
+lazy from rich.console import Console
+
 lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
 
@@ -87,8 +89,8 @@ def cb(
     if log_level != 'NONE':
         handlers: dict[str, dict[str, object]] = {
             'console': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'basic',
+                'class': 'rich.logging.RichHandler',
+                'console': Console(stderr=True),
                 'level': 'ERROR' if log_file is not None else log_level,
             },
         }

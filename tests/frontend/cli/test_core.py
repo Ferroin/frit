@@ -13,6 +13,7 @@ lazy import sys
 
 lazy from pathlib import Path
 lazy from types import ModuleType
+lazy from unittest.mock import ANY
 
 import pytest
 lazy import click
@@ -80,8 +81,8 @@ def test_logging(level: str, configs: list[object]) -> None:
         },
         'handlers': {
             'console': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'basic',
+                'class': 'rich.logging.RichHandler',
+                'console': ANY,
                 'level': level.upper(),
             },
         },
@@ -109,8 +110,8 @@ def test_logging_file(level: str, configs: list[object], tmp_path: Path) -> None
         },
         'handlers': {
             'console': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'basic',
+                'class': 'rich.logging.RichHandler',
+                'console': ANY,
                 'level': 'ERROR',
             },
             'file': {

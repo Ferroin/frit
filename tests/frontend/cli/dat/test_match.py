@@ -240,6 +240,8 @@ def test_match_worker_pool(workers: int, dat_file: Path, sample_rom: Path, tmp_p
         return pool
 
     with pytest.MonkeyPatch.context() as monkeypatch:
+        # Allow enough space for Rich to display log messages containing full temporary paths on one line.
+        monkeypatch.setenv('COLUMNS', str(len(str(dats)) + 200))
         monkeypatch.setattr(match_module, 'get_executor', get_executor)
         result = CliRunner().invoke(CLI, ('-l', 'debug', '--output-format', 'json', 'dat', 'match', '--format', 'a2600', str(dats), str(sample_rom)))
         assert result.exit_code == 0, result.output
