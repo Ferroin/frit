@@ -693,40 +693,6 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
 Only `$A000` block dumps carry the `A0CBM` autostart signature; other block dumps lack a uniform header.
 
-### DOOM engine games
-
-#### Boom Extended DeHackEd patch
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.bex`
-
-Extends the DeHackEd text syntax with named sections for strings and other engine data.
-
-#### DeHackEd patch
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.deh`
-
-A text-based DOOM engine modification with identifiable headers and sections.
-
-#### DOOM engine mod archive in PK3 format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.pk3`
-
-A ZIP archive with engine-specific resource paths.
-
-#### DOOM engine WAD archive
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.wad`
-
-IWAD and PWAD signatures identify the archive and its directory of named data lumps.
-
 ### Elektor TV Games Computer
 
 #### Elektor TV Games Computer program in PGM format

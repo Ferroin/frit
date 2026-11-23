@@ -208,6 +208,14 @@ component/formats/coleco:
               - packages/frit-core/frit/core/formats/coleco/**
               - tests/core/formats/coleco/**
 
+component/formats/doom:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/doom.md
+              - packages/frit-core/frit/core/formats/doom/**
+              - tests/core/formats/doom/**
+
 component/formats/fairchild:
   - any:
       - changed-files:

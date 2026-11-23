@@ -39,6 +39,7 @@ class Platform(StrEnum):
     CD_EG = 'CD+EG'
     CD_G = 'CD+G'
     COLECO_COLECOVISION = 'Coleco ColecoVision'
+    DOOM = 'DOOM Engine'
     DVD_VIDEO = 'DVD Video'
     ELEKTOR_TV_GAMES_COMPUTER = 'Elektor TV Games Computer'
     EMERSON_ARCADIA_2001 = 'Emerson Arcadia 2001'

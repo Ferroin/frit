@@ -2642,6 +2642,10 @@
    "bandai-wonderswan-color",
    "bandai-wonderswan-wsr",
    "coleco-colecovision",
+   "doom-bex",
+   "doom-deh",
+   "doom-pk3",
+   "doom-wad",
    "elektor-tv-games-computer",
    "emerson-arcadia2001",
    "fairchild-channel-f-chf",
@@ -2805,6 +2809,9 @@
     "arduboy-arduboy-fx-package",
     "arduboy-arduboy-package"
    ],
+   ".bex": [
+    "doom-bex"
+   ],
    ".bin": [
     "arduboy-arduboy-fx-flashcart",
     "atari-2600",
@@ -2939,6 +2946,9 @@
    ".d88": [
     "fujitsu-fm-towns-d88",
     "nec-pc-88-d88"
+   ],
+   ".deh": [
+    "doom-deh"
    ],
    ".di1": [
     "microsoft-msx-disk"
@@ -3243,6 +3253,9 @@
     "nec-pc-engine-copier",
     "nec-pc-engine-raw"
    ],
+   ".pk3": [
+    "doom-pk3"
+   ],
    ".po": [
     "apple-ii-prodos-order"
    ],
@@ -3434,7 +3447,8 @@
     "gce-vectrex"
    ],
    ".wad": [
-    "nintendo-wii-wad"
+    "nintendo-wii-wad",
+    "doom-wad"
    ],
    ".wasm": [
     "wasm4-wasm4"
@@ -3554,6 +3568,10 @@
    "bandai-wonderswan-color",
    "bandai-wonderswan-wsr",
    "coleco-colecovision",
+   "doom-bex",
+   "doom-deh",
+   "doom-pk3",
+   "doom-wad",
    "elektor-tv-games-computer",
    "emerson-arcadia2001",
    "fairchild-channel-f-chf",

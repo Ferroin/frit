@@ -477,13 +477,13 @@ verification status.
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✔ | ✔ | ❌ | ✔ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✔ | ✔ | ❌ | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✔ | ✔ | ❌ | ✔ |
-| [Boom Extended DeHackEd patch](./UNSUPPORTED.md#boom-extended-dehacked-patch) | ❌ | ❌ | ❌ | — |
+| [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ✔ | ✔ | ❌ | ✔ |
 | [ChaiLove game package](./UNSUPPORTED.md#chailove-game-package) | ❌ | ❌ | ❌ | — |
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./UNSUPPORTED.md#chip-8--s-chip--xo-chip-bytecode-program) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — |
-| [DeHackEd patch](./UNSUPPORTED.md#dehacked-patch) | ❌ | ❌ | ❌ | — |
-| [DOOM engine mod archive in PK3 format](./UNSUPPORTED.md#doom-engine-mod-archive-in-pk3-format) | ❌ | ❌ | ❌ | — |
-| [DOOM engine WAD archive](./UNSUPPORTED.md#doom-engine-wad-archive) | ❌ | ❌ | ❌ | — |
+| [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✔ | ✔ | ❌ | ✔ |
+| [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✔ | ✔ | ❌ | ✔ |
+| [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✔ | ✔ | ❌ | ✔ |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — |
 | [Handheld electronic game simulator bundle in MGW format](./UNSUPPORTED.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ❌ | ❌ | ❌ | — |
 | [Java ME application archive in JAR format](./UNSUPPORTED.md#java-me-application-archive-in-jar-format) | ❌ | ❌ | ❌ | — |

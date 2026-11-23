@@ -153,6 +153,7 @@ _BUILTIN_PLUGINS: Final = {
         'bandai_sufami_turbo',
         'bandai_wonderswan',
         'coleco_colecovision',
+        'doom_doom',
         'elektor_tvgc',
         'emerson_arcadia2001',
         'fairchild_channel_f',

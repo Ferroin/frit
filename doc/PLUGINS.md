@@ -72,6 +72,7 @@ The plugins of `frit.core.formats` are:
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
 | BizHawk | `bizhawk_multidisk` |
 | Coleco | `coleco_colecovision` |
+| DOOM | `doom_doom` |
 | Elektor | `elektor_tvgc` |
 | Emerson | `emerson_arcadia2001` |
 | Fairchild | `fairchild_channel_f` |
