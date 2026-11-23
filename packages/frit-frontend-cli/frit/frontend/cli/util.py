@@ -21,6 +21,9 @@ lazy from tempfile import NamedTemporaryFile
 lazy import click
 lazy import yaml
 
+lazy from rich.console import Console
+lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn
+
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
 
@@ -28,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from multiprocessing.queues import Queue
     from pathlib import Path
-    from typing import IO, Any, Final, Self, TypeVar
+    from typing import IO, Any, Final, Self, TextIO, TypeVar
 
     from .format_id import FormatRegistry
 
@@ -144,6 +147,14 @@ def get_output_format() -> OutputFormat:
        Commands invoked without the top-level group use the human-friendly format.'''
     ctx = click.get_current_context(silent=True)
     return OutputFormat.HUMAN if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.HUMAN))
+
+
+def make_progress(stdout: TextIO, counter: ProgressColumn) -> Progress:
+    '''Create a terminal display that refreshes on callbacks without a background thread.'''
+    return Progress(
+        TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(), counter,
+        console=Console(file=stdout), auto_refresh=False, redirect_stdout=False, redirect_stderr=False,
+    )
 
 
 def get_config() -> Config:

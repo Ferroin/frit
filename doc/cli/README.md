@@ -320,8 +320,8 @@ database directory when PATH is omitted. An explicit relative PATH resolves agai
 per-console snapshots and fetches console game lists and individual game hash details in parallel. Use
 `--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a dump. A full dump
 can take a long time. With `--output-format human` and stdout attached to an interactive terminal, the command shows
-the number of consoles handled out of the total and a game progress bar for each active console. Other invocations
-produce no progress output.
+the number of consoles handled out of the total and a game progress bar for each active console. A game total appears
+as `?` while the console's game list is loading. Other invocations produce no progress output.
 
 Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
 and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.
@@ -364,5 +364,6 @@ current directory. It prints counts of ROMs reported, ROMs with matches, paths i
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
 them unless `--force` is given. With `--output-format human` and stdout attached to an interactive terminal, the
-command shows separate progress bars for downloading the archive and extracting its files. See the
+command shows separate progress bars for the download size and the number of files extracted. The download total
+appears as `?` if the server does not provide it. See the
 [`libretro`](../CONFIG.md#libretro) configuration section for details.

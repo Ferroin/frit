@@ -281,6 +281,7 @@ def test_fetch_progress(
     output_format: str, interactive: bool, visible: bool, lr_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Fetch MUST show both progress bars only for human output on a terminal.'''
+    from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
     module = import_module('frit.frontend.cli.lr.fetch')
@@ -290,15 +291,17 @@ def test_fetch_progress(
         archive.writestr('Second.rdb', b'second')
     monkeypatch.setattr(module, 'fetch_database', partial(fetch_database, transport=lambda _: buf.getvalue()))
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
 
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', 'fetch'))
     assert result.exit_code == 0, result.output
     assert result.stderr == ''
     if visible:
-        download, extraction = result.stdout.rstrip().split('\n')
-        assert 'Downloading database archive' in download
-        assert str(buf.tell()) in download
-        assert 'Extracting database archive' in extraction
-        assert '2/2' in extraction
+        lines = unstyle(result.stdout).splitlines()
+        assert any('Downloading database archive' in line and f'{buf.tell()}/? bytes' in line for line in lines)
+        assert any('Extracting database archive' in line and '2/2' in line for line in lines)
     else:
         assert result.stdout == ''

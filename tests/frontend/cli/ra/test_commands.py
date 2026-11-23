@@ -119,8 +119,7 @@ def test_offline_progress(
     output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Offline MUST show both progress levels only for human output on a terminal.'''
-    from os import terminal_size
-
+    from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
     module = importlib.import_module('frit.frontend.cli.ra.offline')
@@ -129,7 +128,7 @@ def test_offline_progress(
         assert (observer is not None) is visible
         if observer is not None:
             master_system = Console(id=11, name='Master System')
-            game_gear = Console(id=15, name='Game Gear')
+            game_gear = Console(id=15, name='[bold] Game Gear')
             observer.consoles(0, 2)
             observer.games(master_system, 0, 2)
             observer.games(game_gear, 0, None)
@@ -141,17 +140,24 @@ def test_offline_progress(
         return ()
 
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
-    monkeypatch.setattr(module, 'get_terminal_size', lambda: terminal_size((80, 24)))
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('LINES', '24')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     monkeypatch.setattr(module, 'prepare_dump', prepare)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'offline', '--api-key', 'synthetic-key'))
     assert result.exit_code == 0, result.output
     assert result.stderr == ''
     if visible:
-        assert 'Consoles [--------------------] 0/2' in result.stdout
-        assert 'Master System [##########----------] 1/2\nGame Gear [--------------------] loading' in result.stdout
-        assert 'Consoles [##########----------] 1/2\nGame Gear [--------------------] loading' in result.stdout
-        assert 'Game Gear [####################] 0/0' in result.stdout
-        assert result.stdout.endswith('Consoles [####################] 2/2\n')
+        frames = tuple(chunk.strip().split('\n') for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
+        assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)
+        assert any(len(frame) == 3 and 'Master System' in frame[1] and frame[1].endswith('1/2')
+                   and '[bold] Game Gear' in frame[2] and frame[2].endswith('0/?') for frame in frames)
+        assert any(len(frame) == 2 and frame[0].endswith('1/2') and '[bold] Game Gear' in frame[1]
+                   and frame[1].endswith('0/0') for frame in frames)
+        assert len(frames[-1]) == 1
+        assert 'Consoles' in frames[-1][0] and frames[-1][0].endswith('2/2')
     else:
         assert result.stdout == ''
 

@@ -9,73 +9,53 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import sys
 
-lazy from shutil import get_terminal_size
+lazy from contextlib import nullcontext
 lazy from threading import Lock
 
 import click
+
+lazy from rich.progress import MofNCompleteColumn, Progress, TaskID
 
 from frit.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.retroachievements.lookup import client
 lazy from frit.dat.retroachievements.snapshot import prepare_dump
 
-lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message
+lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message, make_progress
 
 if TYPE_CHECKING:
-    from typing import Final, Self, TextIO
+    from typing import Final, Self
 
     from frit.dat.retroachievements.api import Console
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 
-def _bar(label: str, handled: int, total: int | None, columns: int) -> str:
-    count = 'loading' if total is None else f'{handled}/{total}'
-    width = min(20, max(0, (columns - len(count) - 5) // 2))
-    filled = 0 if total is None else width * handled // total if total else width
-    bar = f' [{"#" * filled}{"-" * (width - filled)}]' if width else ''
-    label = label[:max(0, columns - len(count) - len(bar) - 2)]
-    return f'{label}{bar} {count}'
-
-
 class _OfflineProgress:
     '''Keep the overall bar and one game bar per active console on stdout.'''
 
-    __slots__ = ('_active', '_counts', '_lines', '_lock', '_stdout')
+    __slots__ = ('_active', '_consoles', '_display', '_lock')
 
-    def __init__(self: Self, stdout: TextIO) -> None:
-        self._active: dict[int, tuple[str, int, int | None]] = {}
-        self._counts = (0, 0)
-        self._lines = 0
+    def __init__(self: Self, display: Progress) -> None:
+        self._active: dict[int, TaskID] = {}
+        self._consoles = display.add_task('Consoles', total=None, visible=False)
+        self._display = display
         self._lock = Lock()
-        self._stdout = stdout
 
     def consoles(self: Self, handled: int, total: int, finished: Console | None = None) -> None:
         with self._lock:
-            self._counts = handled, total
             if finished is not None:
-                del self._active[finished.id]
-            self._draw()
+                self._display.remove_task(self._active.pop(finished.id))
+            self._display.update(self._consoles, completed=handled, total=total, visible=True, refresh=True)
 
     def games(self: Self, console: Console, handled: int, total: int | None) -> None:
-        label = ''.join(character if character.isprintable() else ' ' for character in console.name)
         with self._lock:
-            self._active[console.id] = (label, handled, total)
-            self._draw()
-
-    def _draw(self: Self) -> None:
-        columns = get_terminal_size().columns
-        lines = [_bar('Consoles', *self._counts, columns)]
-        lines.extend(_bar(*game, columns) for game in self._active.values())
-        clear = '\r\x1b[2K' + '\x1b[1A\r\x1b[2K' * (self._lines - 1) if self._lines else ''
-        click.echo(clear + '\n'.join(lines), file=self._stdout, nl=False, color=True)
-        self._lines = len(lines)
-
-    def close(self: Self) -> None:
-        with self._lock:
-            if self._lines:
-                click.echo(file=self._stdout)
-                self._lines = 0
+            task = self._active.get(console.id)
+            if task is None:
+                label = ''.join(character if character.isprintable() else ' ' for character in console.name)
+                self._active[console.id] = self._display.add_task(label, completed=handled, total=total)
+            else:
+                self._display.update(task, completed=handled, total=total, refresh=True)
 
 
 @click.command()
@@ -95,20 +75,19 @@ def offline(
        Existing console snapshots are replaced. Requests are rate limited.'''
     config = get_config().retroachievements
     stdout = sys.stdout
-    progress = None
-    if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
-        progress = _OfflineProgress(stdout)
-        ctx.call_on_close(progress.close)
     try:
         remote = client(config.api_key if api_key is None else api_key, shared_limit=False)
-        prepare_dump(
-            remote, config.local_db if path is None else path, hash_details=True,
-            rate=config.requests_per_second if requests_per_second is None else requests_per_second,
-            concurrency=config.max_outstanding_requests if max_outstanding_requests is None else max_outstanding_requests,
-            observer=progress,
-        )
+        display = None
+        if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
+            display = make_progress(stdout, MofNCompleteColumn())
+        observer = _OfflineProgress(display) if display is not None else None
+        with display if display is not None else nullcontext():
+            prepare_dump(
+                remote, config.local_db if path is None else path, hash_details=True,
+                rate=config.requests_per_second if requests_per_second is None else requests_per_second,
+                concurrency=config.max_outstanding_requests if max_outstanding_requests is None else max_outstanding_requests,
+                observer=observer,
+            )
     except (FRITException, OSError, ValueError) as exc:
-        if progress is not None:
-            progress.close()
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements dump failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

@@ -11,14 +11,15 @@ from typing import TYPE_CHECKING
 lazy import sys
 
 lazy from functools import partial
-lazy from itertools import repeat
 
 import click
+
+lazy from rich.progress import DownloadColumn, MofNCompleteColumn, ProgressColumn
 
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.libretro import fetch_database
 
-lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message
+lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message, make_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -31,10 +32,18 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 @contextmanager
 def _progress(stdout: TextIO, stage: FetchStage, total: int | None) -> Iterator[Callable[[int], None]]:
-    label = 'Downloading database archive' if stage == 'download' else 'Extracting database archive'
-    # Click requires an iterable when the total is unknown.
-    with click.progressbar(repeat(None), length=total, label=label, file=stdout, width=0, show_pos=True) as bar:
-        yield bar.update
+    counter: ProgressColumn
+    if stage == 'download':
+        label, counter = 'Downloading database archive', DownloadColumn()
+    else:
+        label, counter = 'Extracting database archive', MofNCompleteColumn()
+    with make_progress(stdout, counter) as display:
+        task = display.add_task(label, total=total)
+
+        def advance(count: int) -> None:
+            display.update(task, advance=count, refresh=True)
+
+        yield advance
 
 
 @click.command()
