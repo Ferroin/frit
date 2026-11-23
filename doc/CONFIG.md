@@ -168,7 +168,8 @@ arguments of MCP tools.
 - `retroachievements.local-db`: the directory holding the offline RetroAchievements database. Defaults to `ra_db`
   beneath the user state directory returned by `platformdirs` for FRIT.
 - `retroachievements.max-outstanding-requests`: maximum number of API requests in flight during an offline dump.
-  A positive integer. Defaults to `4`. The number of available reader threads can further limit parallel requests.
+  A positive integer. Defaults to `4`. Consoles are dumped one at a time, so only the hash details of the games of one
+  console are requested in parallel. The number of available reader threads can further limit parallel requests.
 - `retroachievements.requests-per-second`: maximum number of API request starts per second during an offline dump.
   Greater than zero and at most `64`. Defaults to `4`.
 

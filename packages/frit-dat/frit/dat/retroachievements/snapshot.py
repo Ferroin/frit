@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from .api import RetroAchievementsClient
 
     class DumpProgressObserver(Protocol):
-        '''Receive progress updates from the calling thread and from game-list workers.'''
+        '''Receive progress updates from the thread that called prepare_dump().'''
 
         __slots__ = ()
 
@@ -602,15 +602,16 @@ def prepare_dump(
        much slower.
 
        `rate` limits request starts per second, and `concurrency` limits
-       outstanding requests. Both apply across all consoles and in addition
-       to any limits of `client`. Workers share the process's thread budget.
+       outstanding requests. Both apply in addition to any limits of
+       `client`. Consoles are processed one at a time, in order, so only
+       the hash details of the games of a single console are requested in
+       parallel. Workers share the process's thread budget.
        An interrupted dump resumes from the saved API responses and
        published consoles when retried with the same scope.
        `created` is recorded as the time the snapshots were created, and
        defaults to the time the dump began.
        If supplied, `observer` receives console and game counts, including
-       work reused from the checkpoint. Game-list workers may call it
-       concurrently with each other and with the calling thread.
+       work reused from the checkpoint, on the calling thread only.
        Returns the paths of the snapshot directories written, in the order
        of the consoles.'''
     client = client.limited(rate, concurrency)
@@ -654,12 +655,11 @@ def _prepare_dump(
         details = progress.fetch(f'{game.id}.hashes.json', lambda: client.game_hashes(game.id), _checkpoint_hash)
         return replace(game, hashes=_merge_hashes(game.hashes, details))
 
-    with reserve_threads(concurrency - 1) as reserved:
+    with reserve_threads(concurrency - 1 if hash_details else 0) as reserved:
         count = reserved.count
         with ThreadPoolExecutor(max_workers=count) if count else nullcontext() as pool:
-            game_lists = _map_requests(fetch_games, remaining, pool, count + 1)
-
-            for console, games in zip(remaining, game_lists, strict=True):
+            for console in remaining:
+                games = fetch_games(console)
                 if hash_details:
                     detailed = _map_requests(fetch_details, games, pool, count + 1)
                     if observer is None:

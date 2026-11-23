@@ -459,7 +459,7 @@ def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI
 def test_prepare_dump_parallel_requests(
     concurrency: int | None, workers: int, api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
 ) -> None:
-    '''Console lists and hash details MUST overlap within both the request and thread limits.'''
+    '''Hash details MUST overlap within both the request and thread limits, while consoles are processed in order.'''
     fake_api.responses[('API_GetConsoleIDs.php', None)] = [{'ID': i, 'Name': f'Console {i}'} for i in range(workers)]
     for i in range(workers):
         fake_api.responses[('API_GetGameList.php', str(i))] = [
@@ -472,7 +472,7 @@ def test_prepare_dump_parallel_requests(
     lock = Lock()
 
     def transport(path: str, headers: Mapping[str, str]) -> bytes:
-        if not path.startswith('/API/API_GetConsoleIDs.php'):
+        if path.startswith('/API/API_GetGameHashes.php'):
             barrier.wait()
         with lock:
             return fake_api(path, headers)
@@ -491,6 +491,14 @@ def test_prepare_dump_parallel_requests(
     assert paths == tuple(tmp_path / str(i) for i in range(workers))
     assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Name {j}' for j in range(workers)]
     assert len(fake_api.requests) == 1 + workers + workers**2
+    consoles = [
+        int(params['i']) if endpoint == 'API_GetGameList.php' else int(params['i']) // workers
+        for endpoint, params in fake_api.requests[1:]
+    ]
+    assert consoles == sorted(consoles)
+    assert [params['i'] for endpoint, params in fake_api.requests if endpoint == 'API_GetGameList.php'] == [
+        str(i) for i in range(workers)
+    ]
     assert clock.time() >= (len(fake_api.requests) - 1) / 4
 
 
