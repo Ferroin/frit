@@ -24,6 +24,7 @@ lazy from ...file.node import Archive, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, HashlibHash, update_hashes
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -225,6 +226,8 @@ class ArcadeROM(
             files = [p for p in entries if p.is_file()]
             match, _ = _classify(p.name for p in files)
             if len(roots) == 1 and not files:
+                # The wrapped directory is listed directly, so the cached match also depends on its state.
+                record_path_dependency(roots[0])
                 wrapper, _ = _classify(p.name for p in roots[0].iterdir() if not p.is_symlink() and p.is_file())
                 return max(match, wrapper)
             return match

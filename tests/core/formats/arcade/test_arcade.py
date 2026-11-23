@@ -7,6 +7,7 @@ import hashlib
 import zipfile
 
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -86,15 +87,26 @@ def test_wrapper_and_collection(tmp_path: Path) -> None:
         assert ArcadeROM.file_match(tmp_path) == expected
 
 
-def test_wrapped_set_changes(tmp_path: Path) -> None:
-    '''Matches of a wrapper MUST follow changes to the set it wraps, which do not change the wrapper itself.'''
+def test_wrapped_set_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Matches MUST be cached, and invalidated when the set a wrapper wraps changes without changing the wrapper.'''
+    original = vars(ArcadeROM)['_match_format'].__func__
+    calls = []
+
+    def counting(cls: type[ArcadeROM], *args: Any, **kwargs: Any) -> FormatMatch:
+        calls.append(args[0])
+        return cast(FormatMatch, original(cls, *args, **kwargs))
+
+    monkeypatch.setattr(ArcadeROM, '_match_format', classmethod(counting))
     root = tmp_path / 'board'
     root.mkdir()
     for name in ('x.ic1', 'y.ic2'):
         (root / name).touch()
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
+    assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
+    assert len(calls) == 1
     (root / 'z.ic3').touch()
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.HEURISTIC_MATCH
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize('extra', ('games.zip', 'readme.txt'))
