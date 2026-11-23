@@ -98,6 +98,7 @@ verification status.
 | [Epoch Super Cassette Vision raw cartridge dump](./UNSUPPORTED.md#epoch-super-cassette-vision-raw-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✔ | ✔ | ❌ | ❌ |
+| [GamePark GP32 SmartMedia card image](./UNSUPPORTED.md#gamepark-gp32-smartmedia-card-image) | ❌ | ❌ | ❌ | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey²-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
@@ -131,6 +132,7 @@ verification status.
 | [Nintendo GameBoy Color cartridge dump](./rom/nintendo.md#nintendo-gameboy-color-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
+| [Nokia N-Gage MMC card dump](./UNSUPPORTED.md#nokia-n-gage-mmc-card-dump) | ❌ | ❌ | ❌ | — |
 | [Sega 32X cartridge dump](./rom/sega.md#sega-32x-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Game Gear cartridge dump](./rom/sega.md#sega-game-gear-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Genesis / Mega Drive cartridge dump](./rom/sega.md#sega-genesis--mega-drive-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
@@ -150,6 +152,7 @@ verification status.
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✔ | ✔ | ❌ | ✔ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✔ | ✔ | ✔ | ✔ |
 | [Thomson MO/TO MEMO5 / MEMO7 cartridge dump](./UNSUPPORTED.md#thomson-moto-memo5--memo7-cartridge-dump) | ❌ | ❌ | ❌ | — |
+| [Tiger Game.com cartridge dump](./UNSUPPORTED.md#tiger-gamecom-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Timex Sinclair 1510 Command Cartridge dump](./UNSUPPORTED.md#timex-sinclair-1510-command-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./UNSUPPORTED.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ❌ | ❌ | ❌ | — |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✔ | ✔ | ❌ | ✔ |
@@ -166,6 +169,13 @@ verification status.
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✔ | ✔ | ✔ | ✔ |
 | [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ✔ | ✔ | ❌ | ❌ |
 | [3DO Interactive Multiplayer disc image in Nero NRG format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-nero-nrg-format) | ✔ | ✔ | ❌ | ❌ |
+| [Apple Pippin disc image in BIN/CUE format](./UNSUPPORTED.md#apple-pippin-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in cdrdao TOC format](./UNSUPPORTED.md#apple-pippin-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in CHD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in CloneCD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in ISO format](./UNSUPPORTED.md#apple-pippin-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in MDS/MDF format](./UNSUPPORTED.md#apple-pippin-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin disc image in Nero NRG format](./UNSUPPORTED.md#apple-pippin-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✔ | ✔ | ✔ | ❌ |
 | [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ❌ |
@@ -388,6 +398,7 @@ verification status.
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II ProDOS hard disk image in HDV format](./UNSUPPORTED.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ❌ | ❌ | ❌ | — |
 | [Apple II universal disk image in 2IMG format](./UNSUPPORTED.md#apple-ii-universal-disk-image-in-2img-format) | ❌ | ❌ | ❌ | — |
+| [Apple Pippin floppy disk image](./UNSUPPORTED.md#apple-pippin-floppy-disk-image) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATR format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atr-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATX format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atx-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in DCM format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-dcm-format) | ❌ | ❌ | ❌ | — |
@@ -505,6 +516,7 @@ verification status.
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✔ | ✔ | ❌ | ✔ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✔ | ✔ | ❌ | ✔ |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — |
+| [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — |
 | [Handheld electronic game simulator bundle in MGW format](./UNSUPPORTED.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ❌ | ❌ | ❌ | — |
 | [Java ME application archive in JAR format](./UNSUPPORTED.md#java-me-application-archive-in-jar-format) | ❌ | ❌ | ❌ | — |
 | [Java ME application descriptor in JAD format](./UNSUPPORTED.md#java-me-application-descriptor-in-jad-format) | ❌ | ❌ | ❌ | — |
@@ -525,11 +537,16 @@ verification status.
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✔ | ✔ | ❌ | ✔ |
 | [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — |
+| [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — |
+| [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — |
 | [Palm OS record database in PDB format](./UNSUPPORTED.md#palm-os-record-database-in-pdb-format) | ❌ | ❌ | ❌ | — |
 | [Palm OS resource database in PRC format](./UNSUPPORTED.md#palm-os-resource-database-in-prc-format) | ❌ | ❌ | ❌ | — |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✔ | ✔ | ❌ | ✔ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✔ | ✔ | ❌ | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✔ | ✔ | ❌ | ✔ |
+| [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — |
+| [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — |
+| [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation 2 executable in ELF format](./UNSUPPORTED.md#sony-playstation-2-executable-in-elf-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation executable in PS-X EXE format](./UNSUPPORTED.md#sony-playstation-executable-in-ps-x-exe-format) | ❌ | ❌ | ❌ | — |
@@ -537,6 +554,7 @@ verification status.
 | [Sony PlayStation Portable homebrew in EBOOT.PBP format](./rom/sony.md#sony-playstation-portable-homebrew-in-ebootpbp-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sony PlayStation Portable relocatable module in PRX format](./UNSUPPORTED.md#sony-playstation-portable-relocatable-module-in-prx-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | ❌ | ❌ | — |
+| [Sony PocketStation application in MCS format](./UNSUPPORTED.md#sony-pocketstation-application-in-mcs-format) | ❌ | ❌ | ❌ | — |
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — |
@@ -568,6 +586,7 @@ verification status.
 | [EasyRPG game launcher descriptor](./UNSUPPORTED.md#easyrpg-game-launcher-descriptor) | ❌ | ❌ | ❌ | — |
 | [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ | ❌ | ✔ |
+| [GamePark GP32 firmware dump](./UNSUPPORTED.md#gamepark-gp32-firmware-dump) | ❌ | ❌ | ❌ | — |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✔ | ✔ | ✔ | ✔ |
 | [Generic Portable Sound Format](./rom/fallback.md#generic-portable-sound-format) | ✔ | ✔ | ❌ | ❌ |
 | [Generic UDF filesystem images](./rom/fallback.md#generic-udf-filesystem-images) | ✔ | ✔ | ✔ | ✔ |
@@ -589,6 +608,8 @@ verification status.
 | [RPG Maker 2000 / 2003 game database in LDB format](./UNSUPPORTED.md#rpg-maker-2000--2003-game-database-in-ldb-format) | ❌ | ❌ | ❌ | — |
 | [ScummVM game launcher descriptor](./UNSUPPORTED.md#scummvm-game-launcher-descriptor) | ❌ | ❌ | ❌ | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
+| [Sega Dreamcast VMU BIOS ROM dump](./UNSUPPORTED.md#sega-dreamcast-vmu-bios-rom-dump) | ❌ | ❌ | ❌ | — |
+| [Sega Dreamcast VMU flash image](./UNSUPPORTED.md#sega-dreamcast-vmu-flash-image) | ❌ | ❌ | ❌ | — |
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./UNSUPPORTED.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ❌ | ❌ | ❌ | — |
@@ -601,6 +622,8 @@ verification status.
 | [Sony PlayStation 3 disc dump in JB folder format](./UNSUPPORTED.md#sony-playstation-3-disc-dump-in-jb-folder-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation sound rip in PSF format](./rom/sony.md#sony-playstation-sound-rip-in-psf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./UNSUPPORTED.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | ❌ | ❌ | — |
+| [Sony PocketStation kernel ROM dump](./UNSUPPORTED.md#sony-pocketstation-kernel-rom-dump) | ❌ | ❌ | ❌ | — |
+| [Sony PocketStation memory card image](./UNSUPPORTED.md#sony-pocketstation-memory-card-image) | ❌ | ❌ | ❌ | — |
 | [Super NES sound rip in SNSF format](./rom/nintendo.md#super-nes-sound-rip-in-snsf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Super NES sound rip in SPC format](./rom/nintendo.md#super-nes-sound-rip-in-spc-format) | ✔ | ✔ | ❌ | ❌ |
 | [TI-83 / TI-83 Plus system ROM dump](./UNSUPPORTED.md#ti-83--ti-83-plus-system-rom-dump) | ❌ | ❌ | ❌ | — |

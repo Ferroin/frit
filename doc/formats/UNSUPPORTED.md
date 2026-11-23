@@ -125,6 +125,80 @@ A text descriptor for the emulated machine, firmware, and floppy image sets. Med
 
 [Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
 
+### Apple Pippin
+
+#### Apple Pippin disc image in BIN/CUE format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.cue`, `.bin`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in CHD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in ISO format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
+
+Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
+an Apple Partition Map.
+
+#### Apple Pippin floppy disk image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.img`
+
+Known dumps do not match the size of any raw Macintosh floppy disk image, so they are presumed to be in a disk image
+container such as Disk Copy. Real dumps are needed to establish which.
+
 ### Atari 5200
 
 #### Atari 5200 cartridge image in CAR format
@@ -857,6 +931,35 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`, `.h0`, `.h1`, `.h2`, `.h3`
 
+### GamePark GP32
+
+#### GamePark GP32 SmartMedia card image
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.smc`
+
+Raw SmartMedia images including the spare area of each page and trailing data not described by any available
+documentation. The SmartMedia logical format specification is not publicly available. Real dumps are needed to establish
+the layout.
+
+#### GamePark GP32 executable in FXE format
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.fxe`
+
+The executable header, including its title, author, and icon, is only described by the source code of community tools
+and emulators.
+
+#### GamePark GP32 firmware dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`
+
+Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establish detection heuristics.
+
 ### Handheld electronic games
 
 #### Handheld electronic game simulator bundle in MGW format
@@ -1247,6 +1350,36 @@ This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadat
 
 An ELF-derived PowerPC executable with Wii U-specific section types and compression flags.
 
+### Nokia N-Gage
+
+#### Nokia N-Gage MMC card dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`
+
+Raw MultiMediaCard images holding a FAT filesystem with the game under `System/Apps`. Some games check the card ID,
+which a filesystem-level dump does not record. Real dumps are needed to establish identification of the game within the
+card.
+
+#### Nokia N-Gage installation package in SIS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.sis`
+
+A Symbian OS (EPOC release 6) installation package whose header gives the application UID, version, and supported
+languages.
+
+#### Nokia N-Gage 2.0 game package
+
+- **Supported**: No
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.n-gage`
+
+Packages installed through the N-Gage 2.0 application on S60 3rd Edition devices. No description of the layout is
+available.
+
 ### Palm OS
 
 #### Palm OS record database in PDB format
@@ -1343,6 +1476,63 @@ The LCF database carries the project's game data and identifies itself with the 
 - **File Extensions**: `.scummvm`
 
 A text launcher points ScummVM to a target and its game data.
+
+### Sega Dreamcast VMU
+
+#### Sega Dreamcast VMU file in VMS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.vms`
+
+A file extracted from the VMU, with a header giving its description, the Dreamcast file manager description, the
+creating application, and its icons. Game files carry the header at offset `0x200`, after the interrupt vectors; whether
+a file is a game is recorded only in a VMI descriptor or directory entry.
+
+[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
+types](https://dreamcast.wiki/File_Types)
+
+#### Sega Dreamcast VMU file descriptor in VMI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.vmi`
+
+A 108-byte descriptor for a companion VMS file, giving its file name, type, copy protection, size, and creation time.
+
+[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
+types](https://dreamcast.wiki/File_Types)
+
+#### Sega Dreamcast VMU file in Nexus DCI format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.dci`
+
+A 32-byte VMU directory entry followed by the file data, stored with each 32-bit word byte-reversed.
+
+[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
+types](https://dreamcast.wiki/File_Types)
+
+#### Sega Dreamcast VMU flash image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.vmu`
+
+A raw 128 KiB image of the VMU flash memory, whose root block (block 255) gives the format date and the locations of the
+FAT and directory.
+
+[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
+types](https://dreamcast.wiki/File_Types)
+
+#### Sega Dreamcast VMU BIOS ROM dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`
+
+Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish detection heuristics.
 
 ### Sega Saturn
 
@@ -1721,6 +1911,38 @@ inside an archive.
 - **Support Planned**: Yes
 - **File Extensions**: `.vpk`
 
+### Sony PocketStation
+
+#### Sony PocketStation application in MCS format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mcs`
+
+A single PlayStation memory card save whose title frame carries the `MCX0` or `MCX1` PocketStation identifier, followed
+by the header describing the executable, its icons, and its entry point.
+
+[psx-spx](https://problemkaputt.de/psx-spx.htm)
+
+#### Sony PocketStation memory card image
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mcr`, `.mcd`, `.mc`
+
+A raw 128 KiB PlayStation memory card image, identified by the `MC` header frame and directory frames. PocketStation
+applications are identified within it by their save headers.
+
+[psx-spx](https://problemkaputt.de/psx-spx.htm)
+
+#### Sony PocketStation kernel ROM dump
+
+- **Supported**: No
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`
+
+Headerless 16 KiB dumps of the built-in kernel. Real dumps are needed to establish detection heuristics.
+
 ### Spectravideo SVI-318 / SVI-328
 
 #### Spectravideo SVI-318 / SVI-328 cartridge dump
@@ -1820,6 +2042,18 @@ Raw sector dumps need representative images to verify geometry and distinguish T
 Real dumps are needed to distinguish cartridge mappings when the filename does not identify the target model.
 
 [Theodore supported formats](https://github.com/Zlika/theodore)
+
+### Tiger Game.com
+
+#### Tiger Game.com cartridge dump
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.tgc`, `.bin`
+
+The `TigerDMGC` cartridge string identifies the image, and the header gives the entry bank and the icon location.
+
+[Game.com cartridge documentation](https://github.com/simontime/gcdocs/blob/main/cart.md)
 
 ### Timex Sinclair 1000 / 1500
 
