@@ -92,6 +92,7 @@ class OpticalMedia(StrEnum):
     WOD_SL = 'Nintendo Wii Optical Disc (Single Layer)'
     WOD_DL = 'Nintendo Wii Optical Disc (Dual Layer)'
     WUOD = 'Nintendo Wii U Optical Disc'
+    XGD = 'Microsoft Xbox Game Disc'
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -164,6 +165,10 @@ OPTICAL_MEDIA_TYPES: Final = frozendict({
     ),
     OpticalMedia.WUOD: _OpticalFormatInfo(
         max_size=50_050_629_632,
+        sector_size=2048,
+    ),
+    OpticalMedia.XGD: _OpticalFormatInfo(
+        max_size=8_511_160_320,
         sector_size=2048,
     ),
 })

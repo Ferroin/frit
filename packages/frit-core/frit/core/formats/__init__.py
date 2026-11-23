@@ -112,6 +112,7 @@ _MODULES: Final = (
     ('sony', 'psp'),
     ('media', 'umd'),
     ('microsoft', 'msx'),
+    ('microsoft', 'xbox'),
     ('nec', 'pc88'),
     ('nec', 'pce'),
     ('nec', 'pcecd'),

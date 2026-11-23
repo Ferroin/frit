@@ -177,6 +177,7 @@ _BUILTIN_PLUGINS: Final = {
         'sony_psp',
         'media_umd',
         'microsoft_msx',
+        'microsoft_xbox',
         'nec_pc88',
         'nec_pce',
         'nec_pcecd',

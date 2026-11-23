@@ -2184,6 +2184,22 @@
     "bandai-wonderswan-color"
    ],
    [
+    "xbox",
+    "microsoft-xbox"
+   ],
+   [
+    "xbox-cci",
+    "microsoft-xbox-cci"
+   ],
+   [
+    "xbox-iso",
+    "microsoft-xbox-iso"
+   ],
+   [
+    "xbox-xiso",
+    "microsoft-xbox-xiso"
+   ],
+   [
     "z64",
     "nintendo-64-native"
    ]
@@ -2332,6 +2348,11 @@
     "media-vcd-mds",
     "media-vcd-nrg",
     "media-vcd-chd"
+   ],
+   "microsoft-xbox": [
+    "microsoft-xbox-iso",
+    "microsoft-xbox-xiso",
+    "microsoft-xbox-cci"
    ],
    "nec-pc-engine": [
     "nec-pc-engine-copier",
@@ -2495,6 +2516,7 @@
    "sony-playstation-2-cue",
    "sony-playstation-2-mds",
    "sony-playstation-2-toc",
+   "microsoft-xbox-cci",
    "nec-pc-engine-cd-ccd",
    "nec-pc-engine-cd-cue",
    "nec-pc-engine-cd-mds",
@@ -2686,6 +2708,8 @@
    "microsoft-msx-cartridge",
    "microsoft-msx-cas",
    "microsoft-msx-hdd",
+   "microsoft-xbox-iso",
+   "microsoft-xbox-xiso",
    "nec-pc-88-d88",
    "nec-pc-engine-copier",
    "nec-pc-engine-hes",
@@ -2865,6 +2889,9 @@
     "sega-saturn-ccd",
     "snk-neo-geo-cd-ccd",
     "3do-3do-ccd"
+   ],
+   ".cci": [
+    "microsoft-xbox-cci"
    ],
    ".cdi": [
     "atari-jaguar-cd-cdi",
@@ -3056,6 +3083,8 @@
     "sony-playstation-2-iso",
     "sony-playstation-portable-iso",
     "media-umd-video-iso",
+    "microsoft-xbox-iso",
+    "microsoft-xbox-xiso",
     "media-mil-cd-iso",
     "sega-mega-cd-iso",
     "sega-saturn-iso",
@@ -3472,6 +3501,9 @@
    ".wsr": [
     "bandai-wonderswan-wsr"
    ],
+   ".xiso": [
+    "microsoft-xbox-xiso"
+   ],
    ".xml": [
     "bizhawk-multidisk"
    ],
@@ -3692,6 +3724,9 @@
    "microsoft-msx-cas",
    "microsoft-msx-disk",
    "microsoft-msx-hdd",
+   "microsoft-xbox-cci",
+   "microsoft-xbox-iso",
+   "microsoft-xbox-xiso",
    "nec-pc-88-d88",
    "nec-pc-engine-copier",
    "nec-pc-engine-hes",

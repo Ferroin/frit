@@ -5,7 +5,8 @@ plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. FAT entry attributes and
-creation, modification, and access timestamps are parsed. CAS file types and binary addresses are exposed.
+creation, modification, and access timestamps are parsed. CAS file types and binary addresses are exposed. XDVDFS entry
+attributes and the volume timestamp are parsed.
 
 ## `microsoft_msx` plugin
 
@@ -60,3 +61,46 @@ filesystem is parsed, including subdirectories. Long file names are ignored.
 Images must be a whole number of 512-byte sectors larger than 720 KiB and no larger than 4 GiB. Images hold a single
 FAT12 or FAT16 volume, or an MBR with primary and logical partitions, and are heuristic matches if a FAT12 or FAT16
 volume is found. The partition table and the filesystem of each partition are parsed. FAT32 volumes are not supported.
+
+## `microsoft_xbox` plugin
+
+All Xbox formats require the XDVDFS filesystem of the game partition to hold a `default.xbe` in its root directory,
+matched without regard to case, that starts with `XBEH` and contains the first 0xB0 bytes of its certificate. Images
+must be a whole number of 2048-byte sectors no larger than a DVD-9. The certificate is parsed, including the title ID,
+title name, and region flags. The serial number is derived from the title ID, such as `MS-004` for 0x4D530004.
+
+### Microsoft Xbox disc image in ISO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.iso`
+- **Format ID**: `microsoft-xbox-iso`
+- **Converts From**: `microsoft-xbox-cci`
+
+This is an image of the complete disc, including the DVD-Video partition, as catalogued by Redump. The game partition
+must start at offset 0x18300000.
+
+### Microsoft Xbox disc image in XISO format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.iso`, `.xiso`
+- **Format ID**: `microsoft-xbox-xiso`
+- **Converts From**: `microsoft-xbox-cci`, `microsoft-xbox-iso`
+
+This is an image of only the XDVDFS game partition of the disc, starting at offset 0.
+
+### Microsoft Xbox disc image in CCI format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.cci`
+- **Format ID**: `microsoft-xbox-cci`
+- **Converts From**: `microsoft-xbox-iso`, `microsoft-xbox-xiso`
+
+This is a Cerbios Compressed Image, as written by Team Resurgent's Repackinator and XboxToolkit: 2048-byte blocks, each
+stored as is or LZ4-compressed. The decoded image may hold either the complete disc or only the game partition. Split
+images (`Game.1.cci`, `Game.2.cci`, and so on) are read as one image when opened from the first part.

@@ -228,9 +228,9 @@ verification status.
 | [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✔ | ✔ | ❌ | ❌ |
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — |
-| [Microsoft Xbox disc image in CCI format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-cci-format) | ❌ | ❌ | ❌ | — |
-| [Microsoft Xbox disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
-| [Microsoft Xbox disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — |
+| [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✔ | ✔ | ✔ | ❌ |
+| [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ✔ | ✔ | ✔ | ❌ |
+| [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ✔ | ✔ | ✔ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✔ | ✔ | ✔ | ✔ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ✔ |

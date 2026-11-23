@@ -5,16 +5,22 @@
 
 from typing import TYPE_CHECKING
 
-from .msx import MSXCartridge, MSXCartridgeHeader, MSXCassette, MSXCassetteHeader, MSXDisk, MSXHardDisk
+lazy from .msx import MSXCartridge, MSXCartridgeHeader, MSXCassette, MSXCassetteHeader, MSXDisk, MSXHardDisk
+lazy from .xbox import MICROSOFT_XBOX, XboxCCI, XboxDisc, XboxISO, XboxXISO
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'MICROSOFT_XBOX',
     'MSXCartridge',
     'MSXCartridgeHeader',
     'MSXCassette',
     'MSXCassetteHeader',
     'MSXDisk',
     'MSXHardDisk',
+    'XboxCCI',
+    'XboxDisc',
+    'XboxISO',
+    'XboxXISO',
 )

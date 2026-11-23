@@ -51,6 +51,7 @@ class Platform(StrEnum):
     MSX = 'MSX'
     MAGNAVOX_ODYSSEY_2 = 'Magnavox Odyssey² / Philips Videopac'
     MATTEL_INTELLIVISION = 'Mattel Intellivision'
+    MICROSOFT_XBOX = 'Microsoft Xbox'
     NEC_PC_ENGINE = 'NEC PC Engine / TurboGrafx-16'
     NEC_PC_ENGINE_CD = 'NEC PC Engine CD-ROM² / TurboGrafx-CD'
     NEC_PC_ENGINE_SUPERGRAFX = 'NEC PC Engine SuperGrafx'

@@ -84,7 +84,7 @@ The plugins of `frit.core.formats` are:
 | Magnavox | `magnavox_odyssey2` |
 | Mattel | `mattel_intellicart`, `mattel_intellivision` |
 | Media formats | `media_bd`, `media_cd`, `media_dvd`, `media_m3u`, `media_sacd`, `media_umd` |
-| Microsoft | `microsoft_msx` |
+| Microsoft | `microsoft_msx`, `microsoft_xbox` |
 | NEC | `nec_pc88`, `nec_pce`, `nec_pcecd`, `nec_pcfx` |
 | Nintendo | `nintendo_ds`, `nintendo_fds`, `nintendo_gameboy`, `nintendo_gamecube`, `nintendo_gba`, `nintendo_n64`, `nintendo_nes`, `nintendo_pokemon_mini`, `nintendo_satellaview`, `nintendo_snes`, `nintendo_virtual_boy`, `nintendo_wii` |
 | PICO-8 | `pico8_pico8` |
