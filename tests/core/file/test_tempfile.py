@@ -108,3 +108,60 @@ def test_spooled_truncate_negative(tmp_path: Path) -> None:
     '''Truncating to a negative size MUST fail.'''
     with SpooledCompressedTempFile(dir=str(tmp_path)) as file, pytest.raises(ValueError):
         file.truncate(-1)
+
+
+def test_spooled_in_memory_creates_nothing(tmp_path: Path) -> None:
+    '''A spooled file MUST NOT create anything on disk until it rolls over or its name is requested.'''
+    file = SpooledCompressedTempFile(dir=str(tmp_path), max_size=4)
+    file.write(b'ab')
+    file.flush()
+    assert _in_memory(file)
+    assert not any(tmp_path.iterdir())
+
+    file.write(b'cdef')
+    assert not _in_memory(file)
+    assert [p.name.startswith('frit-') for p in tmp_path.iterdir()] == [True]
+
+    file.close()
+    assert not any(tmp_path.iterdir())
+
+
+def test_spooled_name_creates_storage(tmp_path: Path) -> None:
+    '''Requesting the name of a spooled file MUST create its on-disk storage, while keeping its data in memory.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=4) as file:
+        file.write(b'ab')
+        name = Path(file.name)
+        assert name.is_dir()
+        assert name.parent == tmp_path
+        assert _in_memory(file)
+        file.write(b'cdef')
+        assert Path(file.name) == name
+        file.seek(0)
+        assert file.read() == b'abcdef'
+
+    assert not name.exists()
+
+
+@pytest.mark.parametrize('operation', ('read', 'seek', 'tell', 'truncate', 'write', 'flush', 'name'))
+def test_spooled_closed_in_memory(operation: str, tmp_path: Path) -> None:
+    '''A spooled file closed while still in memory MUST be closed, and MUST NOT create anything on disk when used.'''
+    file = SpooledCompressedTempFile(dir=str(tmp_path), max_size=4)
+    file.write(b'ab')
+    file.close()
+    file.close()
+    assert file.closed
+
+    calls = {
+        'read': lambda: file.read(),
+        'seek': lambda: file.seek(0),
+        'tell': lambda: file.tell(),
+        'truncate': lambda: file.truncate(0),
+        'write': lambda: file.write(b'abcdef'),
+        'flush': lambda: file.flush(),
+        'name': lambda: file.name,
+    }
+
+    with pytest.raises(ValueError, match='closed file'):
+        calls[operation]()
+
+    assert not any(tmp_path.iterdir())

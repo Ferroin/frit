@@ -114,12 +114,22 @@ class SpooledCompressedTempFile(RWFileBase):
          bytes are not stored, and rollover is deferred until data is
          written to a file larger than the rollover threshold.
 
-       The CompressedTempFile stores on-disk data using ChunkedFile.'''
+       The CompressedTempFile stores on-disk data using ChunkedFile. It,
+       and the temporary directory holding it, is only created once the
+       file rolls over, or its name is requested, so that files that stay
+       in memory create nothing on disk, and leave nothing behind for
+       garbage collection to clean up if they are not closed.
+
+       Like other file-like objects, instances are not synchronized, and
+       MUST NOT be used from several threads at once.'''
     __slots__ = (
+        '__dir',
         '__disk',
         '__max_size',
         '__mem',
+        '__prefix',
         '__size',
+        '__suffix',
         # Patch storage locks are associated with instances through a WeakKeyDictionary.
         '__weakref__',
     )
@@ -132,16 +142,34 @@ class SpooledCompressedTempFile(RWFileBase):
         dir: str | None = None,
         max_size: int = 1024 * 1024 * 128,
     ) -> None:
-        self.__disk = CompressedTempFile(
-            suffix=suffix,
-            prefix=prefix,
-            dir=dir,
-        )
+        self.__suffix = suffix
+        self.__prefix = prefix
+        self.__dir = dir
+        self.__disk: CompressedTempFile | None = None
         self.__mem = BytesIO(b'')
         self.__max_size = max_size
         # The logical size of the in-memory file. Bytes past the end of
         # the buffer up to this size are zero and not stored.
         self.__size = 0
+
+    def __storage(self: Self) -> CompressedTempFile:
+        '''Return the on-disk storage, creating it if it does not exist yet.
+
+           ValueError is raised if the file was closed before it was
+           created.'''
+        disk = self.__disk
+
+        if disk is None:
+            if self.__mem.closed:
+                raise ValueError('I/O operation on closed file')
+
+            disk = self.__disk = CompressedTempFile(
+                suffix=self.__suffix,
+                prefix=self.__prefix,
+                dir=self.__dir,
+            )
+
+        return disk
 
     def __rollover(self: Self) -> None:
         if self.__mem.closed:
@@ -149,12 +177,13 @@ class SpooledCompressedTempFile(RWFileBase):
 
         _LOGGER.debug(f'Tempfile size exceeded {self.__max_size} bytes, rolling over to disk')
 
+        disk = self.__storage()
         cur = self.__mem.tell()
         self.__mem.seek(0, os.SEEK_SET)
-        self.__disk.seek(0, os.SEEK_SET)
-        copy_file_data(self.__mem, self.__disk, buffer_size=1024 * 1024)
-        self.__disk.truncate(self.__size)
-        self.__disk.seek(cur)
+        disk.seek(0, os.SEEK_SET)
+        copy_file_data(self.__mem, disk, buffer_size=1024 * 1024)
+        disk.truncate(self.__size)
+        disk.seek(cur)
         self.__mem.close()
 
     def read(self: Self, size: int = -1) -> bytes:
@@ -166,7 +195,7 @@ class SpooledCompressedTempFile(RWFileBase):
             self.__mem.seek(pos + count)
             return data.ljust(count, b'\0')
 
-        return self.__disk.read(size)
+        return self.__storage().read(size)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
         if not self.__mem.closed:
@@ -175,13 +204,13 @@ class SpooledCompressedTempFile(RWFileBase):
 
             return self.__mem.seek(offset, whence)
 
-        return self.__disk.seek(offset, whence)
+        return self.__storage().seek(offset, whence)
 
     def tell(self: Self) -> int:
         if not self.__mem.closed:
             return self.__mem.tell()
 
-        return self.__disk.tell()
+        return self.__storage().tell()
 
     def truncate(self: Self, size: int | None = None) -> None:
         if not self.__mem.closed:
@@ -197,7 +226,7 @@ class SpooledCompressedTempFile(RWFileBase):
             self.__size = size
             return
 
-        self.__disk.truncate(size)
+        self.__storage().truncate(size)
 
     def write(self: Self, data: bytes) -> int:
         if not self.__mem.closed:
@@ -213,19 +242,27 @@ class SpooledCompressedTempFile(RWFileBase):
                 self.__size = max(self.__size, end)
                 return ret
 
-        return self.__disk.write(data)
+        return self.__storage().write(data)
 
     def flush(self: Self) -> None:
-        self.__disk.flush()
+        if self.__disk is not None:
+            self.__disk.flush()
+        elif self.__mem.closed:
+            raise ValueError('I/O operation on closed file')
 
     def close(self: Self) -> None:
         self.__mem.close()
-        self.__disk.close()
+
+        if self.__disk is not None:
+            self.__disk.close()
 
     @property
     def name(self: Self) -> str | Path:
-        return self.__disk.name
+        '''The path of the on-disk storage, which is created if the file is still in memory.
+
+           ValueError is raised if the file was closed while still in memory.'''
+        return self.__storage().name
 
     @property
     def closed(self: Self) -> bool:
-        return self.__disk.closed and self.__mem.closed
+        return self.__mem.closed and (self.__disk is None or self.__disk.closed)
