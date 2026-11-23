@@ -122,6 +122,8 @@ package.
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
 | `doc/` | User-facing documentation (see [User documentation](#user-documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
+| `.agents/skills/` | Agent skills shared by all coding agents, one directory per skill |
+| `.claude/skills/` | Symbolic links to the skills in `.agents/skills/`, for agents that only look there |
 
 - Each distribution's `pyproject.toml` holds only its packaging metadata and its own dependencies.
 - Code in any package outside of the `frit.frontend` namespace MUST NOT import from any package within it, and the
@@ -167,6 +169,9 @@ package.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
+- Agent skills MUST be stored in `.agents/skills/<name>/SKILL.md`, where `<name>` matches the `name` field of the skill,
+  and MUST have a relative symbolic link to their directory at `.claude/skills/<name>`. Paths in a skill MUST be given
+  relative to the repository root or to the skill directory, never through `.claude/skills/`.
 
 ## User documentation
 
