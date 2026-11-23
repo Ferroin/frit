@@ -146,6 +146,15 @@ files are found and every option they accept, including the [plugins](../PLUGINS
 `--log-file` control logging; the default log level is `NONE`.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
+
+`frit config edit menu [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
+menu of its options and subsections, with their current values, or their defaults when they are not set. Select an
+option by its number and enter a new value, `-` to remove it from the file so that its default is used, or nothing to
+keep it. Every change is validated before it is accepted, and changes are only written when `s` (save) is chosen;
+`q` quits, asking first if there are unsaved changes. PATH defaults to the file given with `--config-file`, then the
+file that would be loaded from the user configuration folder, then a new `config.yaml` in that folder. Its extension
+selects the format. Saving keeps only the options set in the file, so comments and formatting are not preserved. The
+file is replaced atomically, and saving asks before overwriting it if something else changed it since it was opened.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
@@ -199,6 +208,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
+| `config edit menu [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
 | `lr crc ROMFILE` | Print the libretro ID. |

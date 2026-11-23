@@ -15,7 +15,7 @@ lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugi
 lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
-from .util import CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat
+from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat
 
 if TYPE_CHECKING:
     from typing import Final
@@ -51,6 +51,7 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
 
     set_max_threads(config.concurrency.reader_threads)
     ctx.meta[CONFIG_KEY] = config
+    ctx.meta[CONFIG_FILE_KEY] = value
     ctx.default_map = {
         **(ctx.default_map or {}),
         'log_file': config.logging.file,

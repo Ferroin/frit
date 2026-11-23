@@ -128,6 +128,9 @@ NO_FORMATS: Final = 'none'
 #: Key in `click.Context.meta` holding the effective `frit.config.Config` for the current invocation.
 CONFIG_KEY: Final = 'frit.frontend.cli.config'
 
+#: Key in `click.Context.meta` holding the path given with `--config-file`, or `None` if it was not given.
+CONFIG_FILE_KEY: Final = 'frit.frontend.cli.config_file'
+
 #: Key in the `meta` of the root `click.Context` holding the pool of worker processes returned by get_executor().
 EXECUTOR_KEY: Final = 'frit.frontend.cli.executor'
 

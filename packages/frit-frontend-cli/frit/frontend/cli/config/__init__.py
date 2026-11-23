@@ -13,5 +13,6 @@ CONFIG: Final = Group(
     callback=lambda x: None,
     lazy_commands=frozendict({
         'dump': 'frit.frontend.cli.config.dump.DUMP',
+        'edit': 'frit.frontend.cli.config.edit.EDIT',
     }),
 )
