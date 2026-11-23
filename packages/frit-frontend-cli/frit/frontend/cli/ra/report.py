@@ -1,0 +1,155 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''RetroAchievements report command for frit CLI.'''
+
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+lazy import functools
+
+import click
+
+from frit.core.types.format import FormatMatch
+from frit.dat.retroachievements.database import HASH
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.match import INVALID_IDENTIFIERS
+lazy from frit.dat.retroachievements.consoles import console_id
+lazy from frit.dat.retroachievements.lookup import client, console_database, default_source
+lazy from frit.dat.types import SupportStatus
+
+from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..patch.util import EXCLUDE_PATCH_FORMATS
+from ..rom.util import EXCLUDE_ROM_FORMATS
+from ..util import autopatch_option, dump_yaml, emit_output, get_config, get_executor
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+    from frit.dat.match import DatabaseMatch
+    from frit.dat.retroachievements.api import RetroAchievementsClient
+    from frit.dat.retroachievements.database import RetroAchievementsDatabase
+
+    from .._report import Row
+
+COLUMNS: Final = ('path', HASH, 'status', 'game_id', 'patch_required')
+DEFAULT_REPORT_NAME: Final = 'frit-ra-report'
+_MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
+
+type _HashedROM = tuple[str, str, str | None]
+
+
+def _describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions) -> tuple[_HashedROM]:
+    '''Return the relative path, platform, and usable RetroAchievements hash of the ROM.'''
+    rom = load_rom(path, formats, options)
+    md5 = rom.hashes[HASH]
+    return ((str(path.relative_to(options.root)), rom.META.platform, None if md5 in INVALID_IDENTIFIERS else md5),)
+
+
+def _rows(
+    roms: Sequence[_HashedROM], local_db: Path, remote: RetroAchievementsClient | None,
+) -> tuple[list[Row], int]:
+    '''Match the scanned hashes with one database per console and count the ROMs with matches.'''
+    databases: dict[int, RetroAchievementsDatabase | None] = {}
+    rows: list[Row] = []
+    matched = 0
+
+    for path, platform, md5 in roms:
+        console = console_id(platform)
+        matches: tuple[DatabaseMatch, ...] = ()
+
+        if md5 is not None and console is not None:
+            if console not in databases:
+                databases[console] = console_database(console, platform, local_db=local_db, remote=remote)
+
+            database = databases[console]
+            if database is not None:
+                matches = database.match_hash(md5)
+
+        if matches:
+            matched += 1
+            rows.extend(
+                (path, md5, match.support.value, cast('int', match.details['game_id']), cast('bool', match.details['patch_required']))
+                for match in matches
+            )
+        else:
+            rows.append((path, md5, SupportStatus.UNVERIFIED.value, None, None))
+
+    return rows, matched
+
+
+@click.command()
+@REPORT_FORMAT_OPTION
+@click.option(
+    '--min-match', 'min_match', default=FormatMatch.POSSIBLE_MATCH.name,
+    type=_MATCH_LEVEL_TYPE,
+    help='Minimum match level of the best matching format for a file to be listed in the report.',
+)
+@autopatch_option()
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@click.option('--source', type=click.Choice(('remote', 'local')), default=None,
+              help='Database source. Defaults to local when console directories exist, otherwise remote.')
+@click.option('--api-key', default=None, help='RetroAchievements web API key. Overrides configuration.')
+@click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
+@click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
+def report(
+    directory: Path,
+    reportfile: Path | None = None,
+    report_format: str = 'csv',
+    min_match: str = FormatMatch.POSSIBLE_MATCH.name,
+    autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
+    source: str | None = None,
+    api_key: str | None = None,
+) -> None:
+    '''Report RetroAchievements support for the ROMs found by recursively scanning DIRECTORY.
+
+       Scans files and archive members as rom report does. Each ROM is
+       listed with its relative path, RetroAchievements hash, support
+       status, game ID, and whether a patch is required. ROMs without a
+       match are listed as unverified with no game ID or patch status.
+
+       The report is written to REPORTFILE, which must not exist, or to
+       frit-ra-report in the current directory with the selected format
+       as its extension.
+
+       Source selection and credentials work as in ra lookup. ROMs are
+       scanned by the configured worker processes, and the main process
+       handles database requests. The command prints the counts of ROMs
+       listed, ROMs with matches, paths ignored, and scan errors.'''
+    report_format = report_format.lower()
+    output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
+    config = get_config()
+    local_db = config.retroachievements.local_db
+    options = ScanOptions(
+        root=directory,
+        autopatch=autopatch,
+        skip_formats=tuple(exclude_rom_formats),
+        skip_patch_formats=tuple(exclude_patch_formats),
+        skip_container_formats=tuple(exclude_container_formats),
+        patch_limits=config.limits.patch.to_patch_limits(),
+    )
+    describe = functools.partial(_describe, options=options)
+    scan = functools.partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
+
+    try:
+        source = default_source(local_db) if source is None else source
+        remote = client(config.retroachievements.api_key if api_key is None else api_key) if source == 'remote' else None
+
+        if remote is None and not local_db.is_dir():
+            raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
+
+        result = run_scan(directory, scan, get_executor())
+        rows, matched = _rows(sorted(result.items, key=lambda rom: rom[0]), local_db, remote)
+    except (FRITException, OSError, ValueError) as exc:
+        raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
+
+    write_report(output, report_format, COLUMNS, rows)
+    summary = {'reported': len(result.items), 'matched': matched, 'ignored': result.ignored, 'errors': result.errors}
+    emit_output(summary, lambda: dump_yaml(summary))

@@ -21,6 +21,7 @@ RA: Final = Group(
         **({
             'lookup': 'frit.frontend.cli.ra.lookup.lookup',
             'offline': 'frit.frontend.cli.ra.offline.offline',
+            'report': 'frit.frontend.cli.ra.report.report',
         } if importlib.util.find_spec('frit.dat') is not None else {}),
     }),
 )

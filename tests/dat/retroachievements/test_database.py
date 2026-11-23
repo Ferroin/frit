@@ -93,7 +93,8 @@ def test_live(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data:
 
     subject = MatchSubject(rom)
     matches = database.match_subject(subject)
-    database.match_subject(subject)
+    assert database.match_hash(md5.upper()) == matches
+    assert database.match_hash('1' * 32) == ()
 
     assert [(m.entry.name, m.kind, m.support, m.identifiers) for m in matches] == [
         ('Supported', MatchKind.IDENTIFIER, SupportStatus.SUPPORTED, frozenset({'retroachievements_hash'})),

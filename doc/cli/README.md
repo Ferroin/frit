@@ -272,7 +272,7 @@ libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 
 ## RetroAchievements
 
-Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `ra lookup` and `ra offline`.
+Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `ra lookup`, `ra report`, and `ra offline`.
 `ra hash ROMFILE` prints the RetroAchievements hash of a ROM and is available without the extra.
 
 ```sh
@@ -280,6 +280,7 @@ frit ra hash game.nes
 frit ra lookup --source remote --api-key YOUR_KEY game.nes
 frit ra offline --api-key YOUR_KEY
 frit ra lookup --source local game.nes
+frit ra report --source local --report-format json /path/to/roms report.json
 frit ra offline /path/to/ra_db --api-key YOUR_KEY
 ```
 
@@ -288,16 +289,27 @@ frit ra offline /path/to/ra_db --api-key YOUR_KEY
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
 failures return a nonzero status.
 
-The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements)
-configuration section; `--api-key` overrides the configured key for either lookup or offline dumping. Remote lookup and
-offline dumping require a key; local lookup does not. `ra offline [PATH]` uses the configured database directory when
-PATH is omitted; an explicit relative PATH resolves against the working directory. Dumping refreshes per-console
-snapshots and includes hash details, making additional rate-limited requests for individual games. A full dump can take
-a long time. The command prints nothing on success.
+`ra report DIRECTORY [REPORTFILE]` scans a directory recursively using the same ROM detection, archive handling,
+and softpatching options as `rom report`. The first column is the `path` relative to DIRECTORY, followed by
+`retroachievements_hash`, `status`, `game_id`, and `patch_required`. The hash is empty when it cannot be
+computed. Each match lists its support status (`supported`, `no-content`, or `unsupported`), game ID, and
+whether the matched hash requires a patch. A ROM without a match is listed as `unverified` with an empty
+game ID and patch field. If a hash matches multiple games, each match gets a row.
 
-Without `--source`, lookup uses `local` when the configured database contains at least one numerical console directory;
-otherwise it uses `remote`. Explicit `--source local` never falls back to the network. A missing console snapshot
-returns no matches; an absent database directory or invalid snapshot produces an error.
+Use `--report-format` to choose CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON. If
+REPORTFILE is omitted, the command writes `frit-ra-report.csv`, `frit-ra-report.yaml`, or `frit-ra-report.json`
+in the current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and scan errors.
+
+The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements)
+configuration section. Use `--api-key` to override the configured key. Remote lookups, remote reports, and offline
+dumping require a key. Local lookups and reports can run without a key. `ra offline [PATH]` uses the configured
+database directory when PATH is omitted. An explicit relative PATH resolves against the working directory. Dumping refreshes
+per-console snapshots and includes hash details, making additional rate-limited requests for individual games. A
+full dump can take a long time. The command prints nothing on success.
+
+Without `--source`, lookup and reporting use `local` when the configured database contains at least one numerical
+console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,
+and an absent database directory or invalid snapshot produces an error.
 
 ## Libretro
 

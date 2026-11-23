@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from frit.core.rom.base import ROM
     from frit.dat.match import DatabaseMatch
 
+    from .database import RetroAchievementsDatabase
+
 _RATE_LIMITER: Final = RateLimiter(2, 1)
 
 
@@ -38,6 +40,18 @@ def default_source(local_db: Path) -> str:
     return 'local' if local_db.is_dir() and any(p.is_dir() and p.name.isdecimal() for p in local_db.iterdir()) else 'remote'
 
 
+def console_database(
+    console: int, platform: str, /, *, local_db: Path, remote: RetroAchievementsClient | None,
+) -> RetroAchievementsDatabase | None:
+    '''Open the console's live database or local snapshot, if one is available.'''
+    if remote is not None:
+        return RetroAchievementsLive(remote, Console(id=console, name=platform))
+    if not local_db.is_dir():
+        raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
+    index = local_db / str(console) / 'index.json'
+    return RetroAchievementsSnapshot(index) if index.exists() else None
+
+
 def lookup(rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None) -> tuple[DatabaseMatch, ...]:
     '''Match a ROM against its console's local snapshot or live game database.
 
@@ -51,14 +65,8 @@ def lookup(rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: s
     console = console_id(rom.META.platform)
     if console is None or rom.META.ra_hash.NAME == 'Not Supported':
         return ()
-    if remote is not None:
-        return RetroAchievementsLive(remote, Console(id=console, name=rom.META.platform)).match(rom)
-    if not local_db.is_dir():
-        raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
-    index = local_db / str(console) / 'index.json'
-    if not index.exists():
-        return ()
-    return RetroAchievementsSnapshot(index).match(rom)
+    database = console_database(console, rom.META.platform, local_db=local_db, remote=remote)
+    return () if database is None else database.match(rom)
 
 
-__all__: Final = ('client', 'default_source', 'lookup')
+__all__: Final = ('client', 'console_database', 'default_source', 'lookup')

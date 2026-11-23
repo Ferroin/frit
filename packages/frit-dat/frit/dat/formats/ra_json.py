@@ -167,9 +167,10 @@ class RetroAchievementsSnapshot(
 
         md5 = subject.identifier(HASH)
 
-        if md5 is None:
-            return ()
+        return () if md5 is None else self.match_hash(md5)
 
+    def match_hash(self: Self, md5: str, /) -> tuple[DatabaseMatch, ...]:
+        '''Match a hash, reading only the chunks whose range covers it.'''
         md5 = md5.lower()
         ret = []
 

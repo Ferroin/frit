@@ -10,7 +10,7 @@ lazy from dataclasses import replace
 lazy from threading import Lock
 
 from frit.dat.base import ROMDatabase
-from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
+from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 
@@ -145,6 +145,23 @@ class RetroAchievementsDatabase(ROMDatabase):
             return ()
 
         return tuple(map(self._with_details, super().match_subject(subject, minimum=minimum)))
+
+    def match_hash(self: Self, md5: str, /) -> tuple[DatabaseMatch, ...]:
+        '''Match a RetroAchievements hash for this console, in database order.'''
+        items: dict[int, list[ItemMatch]] = {}
+
+        for index, position in self._index.locations(HASH, md5.lower()):
+            item = ItemMatch(item=self._entry(index).items[position], view=None, matched=frozenset({HASH}))
+            items.setdefault(index, []).append(item)
+
+        return tuple(self._with_details(DatabaseMatch(
+            database=self,
+            entry=self._entry(index),
+            index=index,
+            kind=MatchKind.IDENTIFIER,
+            items=tuple(matched),
+            identifiers=frozenset({HASH}),
+        )) for index, matched in items.items())
 
     def _with_details(self: Self, match: DatabaseMatch) -> DatabaseMatch:
         '''Set the support and details of a match, as described for the class.'''
