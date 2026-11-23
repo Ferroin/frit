@@ -553,16 +553,15 @@ exceeding an applicable limit are rejected before unbounded allocation or output
 DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.dat`, which is
 installed by the `dat` extra of the frontends. Details of each format, including how it is identified and the data that
 is parsed from it, can be found by following the link for that format in the table below. Each supported format is
-documented in [`dat/`](./dat/), in a file named after the plugin providing it, and formats that are not supported are
-documented in [UNSUPPORTED.md](./UNSUPPORTED.md#dat-formats). Formats marked as internal are written and read by FRIT
-itself, and are not intended to be created by other tools.
+documented in [`dat/`](./dat/), in a file named after the plugin providing it. Formats marked as internal are written
+and read by FRIT itself, and are not intended to be created by other tools.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
 | [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✔ | ✔ | ❌ |
 | [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✔ | ✔ | ✔ |
 | [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✔ | ✔ | ✔ |
-| [Hardware Target Game Database SMDB](./UNSUPPORTED.md#hardware-target-game-database-smdb) | ❌ | ❌ | ❌ |
+| [Hardware Target Game Database SMDB](./dat/smdb.md#hardware-target-game-database-smdb) | ✔ | ✔ | ❌ |
 | [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ✔ | ✔ | ❌ |
 | [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✔ | ✔ | ❌ |
 

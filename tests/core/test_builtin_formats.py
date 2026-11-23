@@ -189,7 +189,7 @@ _BUILTIN_PLUGINS: Final = {
         'welback_megaduck',
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
-    'frit.dat.formats': ('clrmamepro', 'logiqx', 'ra_json', 'libretro_rdb'),
+    'frit.dat.formats': ('clrmamepro', 'logiqx', 'ra_json', 'smdb', 'libretro_rdb'),
 }
 
 

@@ -167,6 +167,7 @@
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
+   "htgdb-smdb",
    "libretro-rdb"
   ],
   "extensions": {
@@ -182,7 +183,8 @@
     "libretro-rdb"
    ],
    ".txt": [
-    "clrmamepro-txt"
+    "clrmamepro-txt",
+    "htgdb-smdb"
    ],
    ".xml": [
     "logiqx-xml"
@@ -193,6 +195,7 @@
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
+   "htgdb-smdb",
    "libretro-rdb"
   ]
  },

@@ -21,7 +21,7 @@ from frit.core.version import VERSION
 
 from .frit_cache import DATCache
 from ..registry import DATABASE_REGISTRY
-lazy from . import clrmamepro, frit_cache, logiqx, ra_json
+lazy from . import clrmamepro, frit_cache, logiqx, ra_json, smdb
 
 if TYPE_CHECKING:
     from typing import Final
@@ -62,7 +62,7 @@ FRIT_PLUGINS: Final[frozendict[str, type[FormatPlugin]]] = frozendict({
             registry=lambda: DATABASE_REGISTRY,
             modules=(f'{__name__}.{module}',),
         )
-        for module in ('clrmamepro', 'logiqx', 'ra_json')
+        for module in ('clrmamepro', 'logiqx', 'ra_json', 'smdb')
     },
     'libretro_rdb': _LibretroRDBPlugin,
 })
@@ -77,4 +77,5 @@ __all__: Final = (
     'frit_cache',
     'logiqx',
     'ra_json',
+    'smdb',
 )

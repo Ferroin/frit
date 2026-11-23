@@ -53,7 +53,7 @@ or disabled like any other plugin module.
 | `frit.core.file.patch` | `frit-core` | Patch | `aps`, `bps`, `bsdiff`, `ips`, `pmsr`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
 | `frit.core.file.container` | `frit-core` | Container | `bzip2`, `gzip`, `lha`, `rar`, `seven_zip`, `tar`, `xz`, `zip`, `zstd` |
 | `frit.core.file.naming` | `frit-core` | Filename parsing | `nointro`, `redump`, `tosec` |
-| `frit.dat.formats` | `frit-dat` | DAT | `clrmamepro`, `libretro_rdb`, `logiqx`, `ra_json` |
+| `frit.dat.formats` | `frit-dat` | DAT | `clrmamepro`, `libretro_rdb`, `logiqx`, `ra_json`, `smdb` |
 
 The `frit.dat.formats` module is only available when `frit-dat` is installed, and its `libretro_rdb` plugin is
 unavailable unless the `msgpack` package from the `libretro` extra is installed. The `frit-dat-cache-v0` format used by

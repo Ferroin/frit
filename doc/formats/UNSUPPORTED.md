@@ -1201,16 +1201,3 @@ Headerless dumps require real ROMs to establish detection heuristics.
 SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
 Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file
 replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how frit handles patches.
-
-## DAT formats
-
-### Multiple platforms
-
-#### Hardware Target Game Database SMDB
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.txt`
-
-SMDB files from the Hardware Target Game Database are tab-separated text files listing the path and hashes of each file
-in a set.
