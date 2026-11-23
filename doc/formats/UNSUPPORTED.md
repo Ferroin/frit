@@ -3,6 +3,7 @@
 These formats are recognized as formats FRIT could handle, but are not currently supported. Each entry notes whether
 support is planned. `Documentation Required` indicates that the layout needs a usable format description.
 `Actual ROMs Required` indicates that representative files are needed to establish or verify detection and parsing.
+Entries may link to documentation of the format and list freely licensed sample files in it, each with its license.
 Formats are grouped by kind and platform.
 
 ## ROM formats
