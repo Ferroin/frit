@@ -34,7 +34,7 @@ lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import path_fingerprint
+lazy from frit.core.util import path_dependencies_unchanged, record_path_dependency, track_path_dependencies
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .submissions import safe_filename
@@ -48,23 +48,40 @@ if TYPE_CHECKING:
     from frit.config import Config
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
+    from frit.core.util import PathDependency
 
 #: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
 type ROMOptions = tuple[str | None, tuple[str, ...], tuple[str, ...]]
-#: Key identifying a ROM loaded from a submitted file: the fingerprint of the file, then the options it was loaded with.
-type _ROMKey = tuple[object, str | None, tuple[str, ...], tuple[str, ...]]
+#: Key identifying a ROM loaded from a submitted file: the path of the file, then the options it was loaded with.
+type _ROMKey = tuple[Path, str | None, tuple[str, ...], tuple[str, ...]]
 #: The kinds of formats detect() detects.
 type FormatKind = Literal['rom', 'patch', 'container', 'dat']
+
+
+class _CachedROM:
+    '''A ROM held by a ROMCache, with the lock serializing its use and the paths its data depends on.
+
+       `dependencies` holds the paths recorded by
+       frit.core.util.track_path_dependencies() while the ROM was loaded
+       and used. It is only accessed while holding `lock`.'''
+    __slots__ = ('dependencies', 'lock', 'rom')
+
+    def __init__(self: Self, rom: ROM, dependencies: set[PathDependency]) -> None:
+        self.lock = RLock()
+        self.rom = rom
+        self.dependencies = dependencies
 
 
 class ROMCache:
     '''ROMs loaded from submitted files in this process, reused by later calls with the same file and options.
 
        Reusing them also reuses values they compute on demand, such as
-       hashes. ROMs are keyed by the fingerprint of the file they were
-       loaded from, so that a file that was deleted and stored again is
-       loaded again. Up to `maxsize` ROMs are kept, least recently used
-       first out.
+       hashes. A ROM is reused only while every path looked up when loading
+       it, or while it was used, appears unchanged on disk, as recorded by
+       frit.core.util.track_path_dependencies(), so that a file that was
+       deleted and stored again, or a file it reads alongside it that has
+       changed, makes it be loaded again. Up to `maxsize` ROMs are kept,
+       least recently used first out.
 
        ROMs are not safe for concurrent use, so use() holds the lock of a
        ROM while it is used. All methods are safe for concurrent use from
@@ -72,22 +89,36 @@ class ROMCache:
     __slots__ = ('__cache', '__loading')
 
     def __init__(self: Self, maxsize: int) -> None:
-        self.__cache: Cache[_ROMKey, tuple[RLock, ROM]] = Cache(maxsize=max(maxsize, 1))
+        self.__cache: Cache[_ROMKey, _CachedROM] = Cache(maxsize=max(maxsize, 1))
         self.__loading: KeyedLock[_ROMKey] = KeyedLock()
 
     @contextlib.contextmanager
     def use(self: Self, path: Path, options: ROMOptions, load: Callable[[], ROM]) -> Generator[ROM, None, None]:
-        '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached.'''
-        key: _ROMKey = (path_fingerprint(path), *options)
+        '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached or is stale.'''
+        key: _ROMKey = (path, *options)
 
         with self.__loading.hold(key):
-            try:
-                rom_lock, rom = self.__cache[key]
-            except KeyError:
-                rom_lock, rom = self.__cache[key] = (RLock(), load())
+            cached = self.__cache.get(key, None)
 
-        with rom_lock:
-            yield rom
+            if cached is not None:
+                with cached.lock:
+                    if not path_dependencies_unchanged(cached.dependencies):
+                        cached = None
+
+            if cached is None:
+                with track_path_dependencies() as dependencies:
+                    # The file itself is recorded even if loading does not look it up, such as when it fails early.
+                    record_path_dependency(path)
+                    rom = load()
+
+                cached = self.__cache[key] = _CachedROM(rom, dependencies)
+
+        with cached.lock, track_path_dependencies() as used:
+            try:
+                yield cached.rom
+            finally:
+                # Data read on demand, such as other files of the ROM, is only looked up while the ROM is used.
+                cached.dependencies |= used
 
 
 _ROMS: ROMCache | None = None
