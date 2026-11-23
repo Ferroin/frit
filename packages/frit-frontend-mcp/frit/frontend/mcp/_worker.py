@@ -27,7 +27,7 @@ lazy from threading import RLock
 
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
-lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
@@ -314,7 +314,9 @@ def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, s
         if format not in PATCH_REGISTRY:
             raise ToolError(f'{format} is not a recognized patch format ID')
         try:
-            patch = PATCH_REGISTRY[format](path, limits=limits)
+            patch = load_patch(path, PATCH_REGISTRY[format], limits=limits)
+        except UnreadablePatch as e:
+            raise ToolError(str(e)) from e
         except OSError as e:
             raise ToolError(f'Failed to open file {filename}: {e}') from e
         except (FRITException, ValueError) as e:
@@ -330,7 +332,9 @@ def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, s
                 raise ToolError(f'Could not determine format of {filename}')
             case [(matched_fmt, _)]:
                 try:
-                    patch = matched_fmt(path, limits=limits)
+                    patch = load_patch(path, matched_fmt, limits=limits)
+                except UnreadablePatch as e:
+                    raise ToolError(str(e)) from e
                 except OSError as e:
                     raise ToolError(f'Failed to open file {filename}: {e}') from e
                 except (FRITException, ValueError) as e:

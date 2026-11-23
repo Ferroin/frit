@@ -23,11 +23,11 @@ lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.base import DEFAULT_LIMITS, GenerateFlag, Patch, PatchLimits, Reader
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
-lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, UnreadablePatch
 lazy from frit.core.file.patch.rup import RUPPatch
 lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
 
-lazy from .helpers import bsdiff_encode, rup_entry, rup_header
+lazy from .helpers import bsdiff_encode, detection_only_format, rup_entry, rup_header
 lazy from ....helpers import ShortStream
 
 if TYPE_CHECKING:
@@ -556,3 +556,30 @@ def test_verify_without_source(patch_type: type[IPSPatch | UPSPatch], tmp_path: 
         assert not patch.readable()
         assert not patch.seekable()
         assert not patch.writable()
+
+
+def test_detection_only_format(tmp_path: Path) -> None:
+    '''A format that subclasses PatchFormat directly MUST be detectable, but MUST NOT be readable.'''
+    fmt = detection_only_format()
+    path = tmp_path / 'patch.det'
+    path.write_bytes(b'patch')
+
+    assert not fmt.META.read
+    assert not fmt.META.create
+    assert fmt.META.info['supports_reading'] is False
+    assert fmt.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert fmt.file_match(tmp_path / 'patch.det2') == FormatMatch.EXTENSION_MATCH
+    assert fmt.file_match(path, ignore_extensions=True) == FormatMatch.NO_MATCH
+    assert fmt.file_match(tmp_path / 'patch.ips') == FormatMatch.NO_MATCH
+
+    with pytest.raises(UnreadablePatch, match='Detection-only patch files can be detected but not read'):
+        fmt(path)
+
+
+def test_readable_format_meta() -> None:
+    '''Formats that subclass Patch MUST be marked as readable, whether or not they support creation.'''
+    for fmt, create in ((IPSPatch, True), (BSDiffPatch, False)):
+        assert fmt.META.read
+        assert fmt.META.create is create
+        assert fmt.META.info['supports_reading'] is True
+        assert fmt.META.info['supports_creation'] is create

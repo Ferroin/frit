@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, load_patch
+from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, UnreadablePatch, load_patch
 lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
@@ -111,8 +111,8 @@ def get_patch(
 
        `limits` overrides the configured patch resource limits when given.
 
-       If autodetection fails or the patch can't be parsed as a given
-       format, exit.'''
+       If autodetection fails, the patch can't be parsed as a given
+       format, or the format can only be detected and not read, exit.'''
     limits = get_config().limits.patch.to_patch_limits() if limits is None else limits
 
     if fmt is not None:
@@ -120,6 +120,9 @@ def get_patch(
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} patch')
                 return load_patch(path, REGISTRY[fmt], limits=limits)
+            except UnreadablePatch as error:
+                log_message(_LOGGER, logging.ERROR, str(error))
+                ctx.exit(ExitStatus.INVALID_FORMAT)
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -149,6 +152,9 @@ def get_patch(
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
             return load_patch(path, f, limits=limits)
+        except UnreadablePatch as error:
+            log_message(_LOGGER, logging.ERROR, str(error))
+            ctx.exit(ExitStatus.INVALID_FORMAT)
         except (FRITException, ValueError, IndexError):
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} patch failed')
             ctx.exit(ExitStatus.BAD_PATCH)

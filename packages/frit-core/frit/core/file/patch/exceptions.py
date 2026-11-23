@@ -17,6 +17,11 @@ class InvalidPatch(PatchError):
     __slots__ = ()
 
 
+class UnreadablePatch(PatchError):
+    '''Raised when trying to load a patch in a format that can be detected but not read.'''
+    __slots__ = ()
+
+
 class InvalidSource(PatchError):
     '''Raised when trying to apply a patch to a non-matching source.
 

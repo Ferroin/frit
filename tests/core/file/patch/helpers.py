@@ -1,11 +1,21 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Patch encoders shared between patch test modules.'''
+'''Patch encoders and formats shared between patch test modules.'''
 
 lazy import bz2
 
 lazy from hashlib import md5
+
+lazy from frit.core.file.patch.base import PatchFormat
+
+
+def detection_only_format(id: str = 'detect', extension: str = '.det') -> type[PatchFormat]:
+    '''Define a patch format that is detected by its file extension, but cannot be read.'''
+    class DetectionOnlyFormat(PatchFormat, name='Detection-only patch', id=id, file_extensions=frozenset({extension})):
+        __slots__ = ()
+
+    return DetectionOnlyFormat
 
 
 def bsdiff_number(value: int) -> bytes:

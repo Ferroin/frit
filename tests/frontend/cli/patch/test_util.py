@@ -3,7 +3,7 @@
 
 '''Tests for patch format selection in CLI commands.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 lazy import logging
 
 lazy from dataclasses import replace
@@ -16,9 +16,10 @@ lazy import frit.frontend.cli.patch.util as util_module
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.file.patch.ups import UPSPatch
-lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
 lazy from frit.frontend.cli.patch.util import get_creatable_patch, get_patch, parse_generate_flags
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.core.file.patch.helpers import detection_only_format
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,6 +61,21 @@ def test_parse_failure(
     assert exit.value.exit_code == ExitStatus.BAD_PATCH
     assert f'Parsing {ips_file} as ips patch failed' in caplog.text
     assert any(record.name == 'frit.frontend.cli.patch.util' and 'as a ips patch' in record.message for record in caplog.records)
+
+
+@pytest.mark.parametrize('fmt', (None, 'detect'))
+def test_detection_only(fmt: str | None, tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Patches in formats that can only be detected MUST exit with the invalid-format status.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(detection_only_format())
+    monkeypatch.setattr(util_module, 'REGISTRY', registry)
+    path = tmp_path / 'patch.det'
+    path.write_bytes(b'patch')
+    with click.Context(click.Command('test')) as ctx:
+        with pytest.raises(click.exceptions.Exit) as exit:
+            get_patch(ctx, path, fmt)
+    assert exit.value.exit_code == ExitStatus.INVALID_FORMAT
+    assert 'Detection-only patch files can be detected but not read' in caplog.text
 
 
 @pytest.mark.parametrize('value, expected', (('9', 9), ('0x10', 0x10), ('-1', -1)))

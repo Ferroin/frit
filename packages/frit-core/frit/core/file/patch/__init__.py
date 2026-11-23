@@ -15,11 +15,11 @@ lazy import os
 
 lazy from pathlib import Path, PurePath
 
-from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchLimits
+from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchFormat, PatchLimits
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import bps, bsdiff, ips, ppf, rup, ups, vcdiff, xdelta1
-lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError
+lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
 
@@ -125,7 +125,8 @@ def autopatch_candidates(
        implies. The result ends at the first slot without any existing file.
 
        Files whose implied patch type has its ID or an alias listed in
-       `skip_formats` are treated as if they did not exist, as is the
+       `skip_formats`, or can only be detected and not read, are treated
+       as if they did not exist, as is the
        file of `path` itself, so that a patch file is never a softpatch
        for itself.
 
@@ -140,7 +141,10 @@ def autopatch_candidates(
 
     _LOGGER.info(f'Collecting autodetected patches for softpatching of {node.path}')
     registered = REGISTRY.formats
-    patch_types = tuple((extension, registered[fmt]) for extension, fmt in _AUTOPATCH_FORMATS if fmt in registered)
+    patch_types = tuple(
+        (extension, patch_type) for extension, fmt in _AUTOPATCH_FORMATS
+        if (patch_type := registered.get(fmt)) is not None and issubclass(patch_type, Patch)
+    )
     ret = []
 
     for slot in range(_AUTOPATCH_SLOTS):
@@ -230,11 +234,17 @@ def apply_autopatches(
     return tuple(applied), current
 
 
-def load_patch(path: Path | FileObjectInfo, cls: type[Patch], *, limits: PatchLimits = DEFAULT_LIMITS) -> Patch:
+def load_patch(path: Path | FileObjectInfo, cls: type[PatchFormat], *, limits: PatchLimits = DEFAULT_LIMITS) -> Patch:
     '''Load a patch from a given path using the given resource `limits`.
 
        Each call returns a new Patch object, which is owned by the
-       caller and should be closed when no longer needed.'''
+       caller and should be closed when no longer needed.
+
+       Raises UnreadablePatch if `cls` is a format that can only be
+       detected and not read.'''
+    if not issubclass(cls, Patch):
+        raise UnreadablePatch(f'{cls.META.name} files can be detected but not read')
+
     return cls(path, limits=limits)
 
 
@@ -258,10 +268,12 @@ __all__: Final = (
     'load_patch',
     'Patch',
     'PatchError',
+    'PatchFormat',
     'PatchLimits',
     'ppf',
     'REGISTRY',
     'rup',
+    'UnreadablePatch',
     'ups',
     'vcdiff',
     'xdelta1',

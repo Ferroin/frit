@@ -17,7 +17,7 @@ lazy from threading import RLock
 from ...types.file import ROBinary, ROFileBase, RWBinaryFile
 from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
-lazy from .exceptions import InvalidPatch, InvalidSource
+lazy from .exceptions import InvalidPatch, InvalidSource, UnreadablePatch
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data, file_size, read_exact, write_all
 
@@ -145,12 +145,14 @@ class GenerateFlag:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _PatchMeta(_FormatMeta):
+    read: bool = False
     create: bool = False
     generate_flags: frozendict[str, GenerateFlag] = frozendict()
 
     @property
     def info(self: Self) -> InfoDict:
         return super().info | {
+            'supports_reading': self.read,
             'supports_creation': self.create,
             'generate_flags': {
                 name: {'type': flag.type.__name__, 'default': flag.default, 'description': flag.doc}
@@ -168,12 +170,83 @@ class _Snapshot:
     path: Path
 
 
-class Patch(
-    FormatBase, ObjectInfo, ROFileBase, ABC,
+class PatchFormat(
+    FormatBase, ABC,
     meta=_PatchMeta,
     base=True,
 ):
-    '''Abstract base class for patch formats.
+    '''Base class for all patch formats, providing detection only.
+
+       Formats that can only be detected subclass this class directly.
+       They are registered and detected like any other patch format, but
+       constructing one raises UnreadablePatch, and their metadata has
+       `read` set to False. Formats that can be read subclass Patch
+       instead, which sets `read` to True.'''
+    __slots__ = ()
+
+    META: ClassVar[_PatchMeta]
+
+    def __init__(
+        self: Self, patch: Path | FileObjectInfo | _Snapshot, source: ROBinary | None = None,
+        *, limits: PatchLimits = DEFAULT_LIMITS,
+    ) -> None:
+        '''Refuse to load the patch, as the format can only be detected.
+
+           Patch overrides this to load the patch.'''
+        raise UnreadablePatch(f'{self.META.name} files can be detected but not read')
+
+    @classmethod
+    def __init_subclass__(
+        cls: type[PatchFormat],
+        /, *,
+        base: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        aliases: frozenset[str] = frozenset(),
+        file_extensions: frozenset[str] = frozenset(),
+        **kwargs: Any,
+    ) -> None:
+        super().__init_subclass__(
+            meta=_PatchMeta,
+            base=base,
+            name=name,
+            id=id,
+            aliases=aliases,
+            file_extensions=file_extensions,
+            **kwargs,
+        )
+
+    @classmethod
+    def _match_format(
+        cls: type[PatchFormat],
+        file: Path | FileObjectInfo,
+        *,
+        ignore_extensions: bool = False,
+    ) -> FormatMatch:
+        '''Match the file extension, ignoring case.
+
+           Numbered softpatch slot extensions, such as `.ips1` to `.ips9`,
+           also match.
+
+           If `ignore_extensions` is True, returns FormatMatch.NO_MATCH.'''
+        if ignore_extensions:
+            return FormatMatch.NO_MATCH
+
+        path = file if isinstance(file, Path) else file.path
+        suffix = path.suffix.lower()
+
+        for ext in cls.META.file_extensions:
+            if suffix == ext or (suffix[:-1] == ext and suffix[-1] in '123456789'):
+                return FormatMatch.EXTENSION_MATCH
+
+        return FormatMatch.NO_MATCH
+
+
+class Patch(
+    PatchFormat, ObjectInfo, ROFileBase, ABC,
+    base=True,
+):
+    '''Abstract base class for patch formats that can be read.
 
        Constructing a patch copies the patch data into temporary
        storage owned by the patch, available to subclasses as
@@ -307,12 +380,12 @@ class Patch(
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
-            meta=_PatchMeta,
             base=base,
             name=name,
             id=id,
             aliases=aliases,
             file_extensions=file_extensions,
+            read=True,
             **kwargs,
         )
 
@@ -392,31 +465,6 @@ class Patch(
             'format': self.META.name,
             'patched_file_size': self.size,
         }
-
-    @classmethod
-    def _match_format(
-        cls: type[Patch],
-        file: Path | FileObjectInfo,
-        *,
-        ignore_extensions: bool = False,
-    ) -> FormatMatch:
-        '''Match the file extension, ignoring case.
-
-           Numbered softpatch slot extensions, such as `.ips1` to `.ips9`,
-           also match.
-
-           If `ignore_extensions` is True, returns FormatMatch.NO_MATCH.'''
-        if ignore_extensions:
-            return FormatMatch.NO_MATCH
-
-        path = file if isinstance(file, Path) else file.path
-        suffix = path.suffix.lower()
-
-        for ext in cls.META.file_extensions:
-            if suffix == ext or (suffix[:-1] == ext and suffix[-1] in '123456789'):
-                return FormatMatch.EXTENSION_MATCH
-
-        return FormatMatch.NO_MATCH
 
     @property
     def name(self: Self) -> str | Path:

@@ -178,7 +178,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom fs cp ROMFILE PATH DESTINATION` | Copy files or trees without overwriting existing files. |
 | `rom fs mount ROMFILE MOUNTPOINT` | Mount the ROM's filesystems read-only until unmounted. |
 | `patch format list` | List patch format IDs; `--aliases` includes aliases. |
-| `patch format info FORMAT_ID` | Describe a patch format and generation flags. |
+| `patch format info FORMAT_ID` | Describe a patch format, whether it can be read and created, and its generation flags. |
 | `patch format detect PATCHFILE` | Detect patch formats. |
 | `patch info PATCHFILE` | Dump patch metadata. |
 | `patch check INPUTFILE PATCHFILE` | Verify the input using information embedded in the patch. |
@@ -207,7 +207,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
-Unlike loading commands, detection commands do not select a format interactively.
+Unlike loading commands, detection commands do not select a format interactively. Patch formats that can be detected
+but not read are reported by `patch format detect`, but other patch commands reject patches in them.
 Hash commands print raw strings in human mode and strings in structured modes.
 
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert

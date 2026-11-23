@@ -14,7 +14,7 @@ import pytest
 lazy import frit.core.file.patch as export_module
 
 lazy from frit.core.file import open_file
-lazy from frit.core.file.patch import autopatch_candidates, get_autopatches, load_patch
+lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, get_autopatches, load_patch
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
 lazy from frit.core.file.patch.ips import IPSPatch
@@ -25,6 +25,8 @@ lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
 lazy from frit.core.file.patch.xdelta1 import XDelta1Patch
 lazy from frit.core.plugin import FritPluginModule
 lazy from frit.core.types.format import LiteAutodetectionRegistry
+
+lazy from .helpers import detection_only_format
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -234,6 +236,40 @@ def test_autopatch_unregistered_formats(monkeypatch: pytest.MonkeyPatch, tmp_pat
         (tmp_path / name).touch()
 
     assert autopatch_candidates(rom) == (((tmp_path / 'test.bps', BPSPatch),),)
+
+
+def test_autopatch_detection_only_formats(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Files of patch formats that can only be detected MUST be treated as if they did not exist.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(detection_only_format('ips', '.ips'))
+    registry.register(BPSPatch)
+    monkeypatch.setattr(export_module, 'REGISTRY', registry)
+    rom = tmp_path / 'test.base'
+    rom.touch()
+    for name in ('test.ips', 'test.bps', 'test.ips1'):
+        (tmp_path / name).touch()
+
+    assert autopatch_candidates(rom) == (((tmp_path / 'test.bps', BPSPatch),),)
+
+
+def test_load_patch_detection_only(tmp_path: Path) -> None:
+    '''Loading a patch in a format that can only be detected MUST raise UnreadablePatch without opening the file.'''
+    with pytest.raises(UnreadablePatch, match='Detection-only patch files can be detected but not read'):
+        load_patch(tmp_path / 'missing.det', detection_only_format())
+
+
+def test_open_file_detection_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Softpatching with a patch detected as a format that can only be detected MUST raise UnreadablePatch.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(detection_only_format())
+    monkeypatch.setattr(export_module, 'REGISTRY', registry)
+    rom = tmp_path / 'test.base'
+    rom.write_bytes(b'data')
+    patch = tmp_path / 'patch.det'
+    patch.write_bytes(b'patch')
+
+    with pytest.raises(UnreadablePatch):
+        open_file(rom, patches=(patch,))
 
 
 def test_plugin_module() -> None:

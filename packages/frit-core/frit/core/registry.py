@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
     from .file import FileObjectInfo
     from .file.node import Archive, Container
-    from .file.patch.base import CreatablePatch, Patch
+    from .file.patch.base import PatchFormat
     from .rom.base import ROM, _CompoundROMMeta
 
 if TYPE_CHECKING:
@@ -204,7 +204,7 @@ def _suffixes(name: str) -> frozenset[str]:
 
 CONTAINER_REGISTRY: Final[LiteAutodetectionRegistry[Container]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.CONTAINER)
 FORMAT_REGISTRY: Final = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM)
-PATCH_REGISTRY: Final[LiteAutodetectionRegistry[CreatablePatch | Patch]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.PATCH)
+PATCH_REGISTRY: Final[LiteAutodetectionRegistry[PatchFormat]] = LiteAutodetectionRegistry(plugin_kind=PluginKind.PATCH)
 
 __all__: Final = (
     'CONTAINER_REGISTRY',

@@ -77,9 +77,9 @@ There is no `--output-format` equivalent for MCP tools.
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
 | `rom_fs_cat` | `data`, `filename`, `path` | Exact file contents, or the range selected by `offset` and `length`, as a Base64 string. |
 | `patch_format_list` | None | Sorted patch format IDs. |
-| `patch_format_info` | `format_id` | Patch format metadata. |
+| `patch_format_info` | `format_id` | Patch format metadata, including whether the format can be read and created. |
 | `patch_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
-| `patch_info` | `data`, `filename` | Patch metadata. |
+| `patch_info` | `data`, `filename` | Patch metadata; fails for formats that can be detected but not read. |
 | `container_format_list` | None | Sorted container format IDs. |
 | `container_format_info` | `format_id` | Container format metadata. |
 | `container_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |

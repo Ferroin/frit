@@ -21,9 +21,11 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import ConcurrencyConfig, Config
 lazy from frit.core.threads import get_max_threads, set_max_threads
+lazy from frit.core.types.format import LiteAutodetectionRegistry
 lazy from frit.frontend.mcp import _worker as worker_module, tools as tools_module
 lazy from frit.frontend.mcp._worker import sanitize_paths
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
+lazy from tests.core.file.patch.helpers import detection_only_format
 
 from .helpers import IN_PROCESS
 
@@ -233,6 +235,19 @@ def test_patch_info() -> None:
 
     with pytest.raises(ToolError, match='Could not determine format'):
         tools['patch_info'](data=base64.b64encode(b'not a patch').decode('ascii'), filename='bad.ips')
+
+
+@pytest.mark.parametrize('fmt', (None, 'detect'))
+def test_patch_info_detection_only(fmt: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''patch_info MUST reject patches in formats that can only be detected.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(detection_only_format())
+    monkeypatch.setattr(worker_module, 'PATCH_REGISTRY', registry)
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    patch_data = base64.b64encode(b'patch').decode('ascii')
+
+    with pytest.raises(ToolError, match='Detection-only patch files can be detected but not read'):
+        tools['patch_info'](data=patch_data, filename='patch.det', format=fmt)
 
 
 def test_patch_info_limits() -> None:
