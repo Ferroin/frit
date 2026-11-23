@@ -1706,7 +1706,12 @@ the internal manifest, signature, and asset layout and freely licensed samples a
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue`, `.bin`
+
+Green Book Mode 2 Form 1/2 CD-i disc images identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
+16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
 
 #### Philips CD-i disc image in CHD format
 
@@ -1714,11 +1719,21 @@ the internal manifest, signature, and asset layout and freely licensed samples a
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
+Green Book CD-i disc images stored in CHD format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at
+sector 16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
+
 #### Philips CD-i disc image in cdrdao TOC format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
+
+Green Book CD-i disc images described by a cdrdao TOC file, identified by the `CD-I` / `CD-RTOS` volume descriptor
+header at sector 16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
 
 #### Philips CD-i disc image in CloneCD format
 
@@ -1726,17 +1741,32 @@ the internal manifest, signature, and asset layout and freely licensed samples a
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
+Green Book CD-i disc images in CloneCD format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
+16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
+
 #### Philips CD-i disc image in MDS/MDF format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
+Green Book CD-i disc images in MDS/MDF format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
+16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
+
 #### Philips CD-i disc image in Nero NRG format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
+
+Green Book CD-i disc images in Nero NRG format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
+16.
+
+[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
 
 ### Pioneer LaserActive
 
@@ -1759,7 +1789,9 @@ verify the stream and side layouts.
 - **Support Planned**: Yes
 - **File Extensions**: `.easyrpg`
 
-EasyRPG Player uses this marker to launch an RPG Maker 2000 or 2003 project from its directory.
+EasyRPG Player marker file used to launch an RPG Maker 2000 or 2003 project from its directory.
+
+[Libretro EasyRPG documentation](https://docs.libretro.com/library/easyrpg/)
 
 #### RPG Maker 2000 / 2003 game database in LDB format
 
@@ -1767,7 +1799,10 @@ EasyRPG Player uses this marker to launch an RPG Maker 2000 or 2003 project from
 - **Support Planned**: Yes
 - **File Extensions**: `.ldb`
 
-The LCF database carries the project's game data and identifies itself with the LcfDataBase header.
+LCF binary database starting with a length-prefixed `LcfDataBase` header string followed by chunked project database
+records.
+
+[EasyRPG liblcf LDB reader](https://github.com/EasyRPG/liblcf/blob/6854310c3432e553fd4ae672ce861899c80c3bd0/src/ldb_reader.cpp)
 
 ### ScummVM
 
@@ -1777,7 +1812,9 @@ The LCF database carries the project's game data and identifies itself with the 
 - **Support Planned**: Yes
 - **File Extensions**: `.scummvm`
 
-A text launcher points ScummVM to a target and its game data.
+Plain-text launcher file containing a ScummVM game target identifier used to launch a game directory.
+
+[Libretro ScummVM documentation](https://docs.libretro.com/library/scummvm/)
 
 ### Sega Dreamcast VMU
 
@@ -1787,12 +1824,11 @@ A text launcher points ScummVM to a target and its game data.
 - **Support Planned**: Yes
 - **File Extensions**: `.vms`
 
-A file extracted from the VMU, with a header giving its description, the Dreamcast file manager description, the
-creating application, and its icons. Game files carry the header at offset `0x200`, after the interrupt vectors; whether
-a file is a game is recorded only in a VMI descriptor or directory entry.
+A file extracted from the VMU, with a header giving its VMS and Dreamcast file manager descriptions, creating
+application, icon count/palette/bitmaps, CRC, and data length. Game files place the header at offset `0x200` after the
+interrupt vectors; whether a file is a game is recorded only in a VMI descriptor or directory entry.
 
-[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
-types](https://dreamcast.wiki/File_Types)
+[Dreamcast Programming VMS File Header](https://mc.pp.se/dc/vms/fileheader.html)
 
 #### Sega Dreamcast VMU file descriptor in VMI format
 
@@ -1800,10 +1836,11 @@ types](https://dreamcast.wiki/File_Types)
 - **Support Planned**: Yes
 - **File Extensions**: `.vmi`
 
-A 108-byte descriptor for a companion VMS file, giving its file name, type, copy protection, size, and creation time.
+A 108-byte little-endian descriptor for a companion VMS file, starting with a 4-byte checksum (resource name bitwise
+AND with `SEGA`) and giving description, copyright, creation timestamp, resource name, VMS filename, game/protect flags,
+and size.
 
-[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
-types](https://dreamcast.wiki/File_Types)
+[Dreamcast Programming VMI File Format](https://mc.pp.se/dc/vms/vmi.html)
 
 #### Sega Dreamcast VMU file in Nexus DCI format
 
@@ -1813,8 +1850,7 @@ types](https://dreamcast.wiki/File_Types)
 
 A 32-byte VMU directory entry followed by the file data, stored with each 32-bit word byte-reversed.
 
-[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
-types](https://dreamcast.wiki/File_Types)
+[Dreamcast Programming VMS Flashrom](https://mc.pp.se/dc/vms/flashmem.html)
 
 #### Sega Dreamcast VMU flash image
 
@@ -1822,11 +1858,10 @@ types](https://dreamcast.wiki/File_Types)
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.vmu`
 
-A raw 128 KiB image of the VMU flash memory, whose root block (block 255) gives the format date and the locations of the
-FAT and directory.
+A raw 128 KiB (256 × 512-byte blocks) image of the VMU flash memory, whose root block (block 255) gives the format date
+and the locations of the FAT (block 254) and directory (blocks 241–253).
 
-[Dreamcast VMU file formats](https://vmu-falcogirgis-net.elysianshadows.com/formats.html), [Dreamcast file
-types](https://dreamcast.wiki/File_Types)
+[Dreamcast Programming VMS Flashrom](https://mc.pp.se/dc/vms/flashmem.html)
 
 #### Sega Dreamcast VMU BIOS ROM dump
 
@@ -1856,9 +1891,11 @@ Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are need
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tap`
 
-The legacy header stores only a sample rate. The newer `TAPE` header also stores the bit count and sampling mode.
-The speed-limited sampling mode needs further documentation.
-[MAME Sharp X1 TAP reader](https://github.com/mamedev/mame/blob/master/src/lib/formats/x1_tap.cpp)
+The legacy header stores only a 4-byte little-endian sample rate, while the newer `TAPE` header stores a 17-byte title,
+write-protect flag, format flags, sample rate, bit count, and position. The speed-limited sampling mode (bit 0 of offset
+`0x1B`) still needs documentation, and no freely licensed samples are available.
+
+[MAME Sharp X1 TAP reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/x1_tap.cpp)
 
 #### Sharp X1 floppy disk image in D88 format
 
@@ -1866,7 +1903,10 @@ The speed-limited sampling mode needs further documentation.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.d88`
 
-The disk structure is shared with other platforms. Actual X1 disks are needed to validate platform identification.
+Uses the shared D88 container header and track offset table. Actual Sharp X1 disks are needed to validate platform
+identification.
+
+[PC-98 D88 format documentation](https://www.pc98.org/project/doc/d88.html)
 
 #### Sharp X1 raw floppy disk image
 
@@ -1876,7 +1916,8 @@ The disk structure is shared with other platforms. Actual X1 disks are needed to
 
 X Millennium uses the same raw-sector reader for these extensions. Representative disks are needed to validate
 geometry and distinguish X1 images from similarly named formats on other systems.
-[X Millennium floppy loader](https://github.com/r-type/xmil-libretro/blob/master/fdd/fddfile.c)
+
+[X Millennium floppy loader](https://github.com/r-type/xmil-libretro/blob/b07506c0cae31d260db28cb079148857d6ca2e93/fdd/fddfile.c)
 
 ### Sharp X68000
 
@@ -1886,7 +1927,10 @@ geometry and distinguish X1 images from similarly named formats on other systems
 - **Support Planned**: Yes
 - **File Extensions**: `.xdf`, `.hdm`, `.2hd`
 
-Headerless 1232 KiB images of 1024-byte sectors holding a Human68k FAT12 volume.
+Headerless 1,232 KiB (1,261,568 bytes; 77 tracks × 2 sides × 8 sectors × 1,024 bytes) images holding a Human68k FAT12
+volume.
+
+[PC-98 / X68000 DIM and XDF notes](https://www.pc98.org/project/doc/dim.html)
 
 #### Sharp X68000 disk image in DIM format
 
@@ -1894,7 +1938,10 @@ Headerless 1232 KiB images of 1024-byte sectors holding a Human68k FAT12 volume.
 - **Support Planned**: Yes
 - **File Extensions**: `.dim`
 
-Images carry a 256-byte header with the `DIFC HEADER` signature at offset 0xAB.
+Images carry a 256-byte header starting with a media type byte, 160 sector-present bytes, and the `DIFC HEADER`
+signature (space-padded to 13 bytes) at offset `0xAB`, followed by CHS sector data at offset `0x100`.
+
+[PC-98 / X68000 DIM format documentation](https://www.pc98.org/project/doc/dim.html)
 
 #### Sharp X68000 disk image in D88 format
 
@@ -1902,7 +1949,9 @@ Images carry a 256-byte header with the `DIFC HEADER` signature at offset 0xAB.
 - **Support Planned**: Yes
 - **File Extensions**: `.d88`, `.88d`
 
-Images carry the D88 header with the media type and a track offset table.
+Images carry the D88 32-byte header (disk name, media type, disk size) and track offset table.
+
+[PC-98 D88 format documentation](https://www.pc98.org/project/doc/d88.html)
 
 #### Sharp X68000 SASI hard disk image in HDF format
 
@@ -1910,7 +1959,8 @@ Images carry the D88 header with the media type and a track offset table.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.hdf`
 
-Headerless images whose partition layout can only be confirmed against real images.
+Headerless SASI hard disk images holding a Human68k partition table; real images are needed to confirm partition layout
+and detection heuristics.
 
 #### Sharp X68000 SCSI hard disk image in HDS format
 
