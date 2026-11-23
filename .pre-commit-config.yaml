@@ -8,6 +8,125 @@ default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
+      # The JSON and format-document hooks use jq from PATH.
+      - id: json-order
+        name: JSON key and scalar array order
+        language: system
+        entry: jq
+        args:
+          - --null-input
+          - --exit-status
+          - --
+          - |
+            all(inputs;
+              input_filename as $file | . as $document |
+              ([[], paths(objects)] | all(. as $path |
+                $document | getpath($path) |
+                if type != "object" or keys_unsorted == keys then true
+                else error("\($file): unsorted object keys at \($path | tojson)") end)) and
+              (if $file | test("^tests/(data/builtin-formats|core/file/patch/(bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors)\\.json$")
+              then true else
+                [[], paths(arrays)] | all(. as $path |
+                  $document | getpath($path) |
+                  if type != "array" or any(.[]; type == "array" or type == "object" or type == "null") then true
+                  elif map(tostring) == (map(tostring) | sort) then true
+                  else error("\($file): unsorted scalar array at \($path | tojson)") end)
+              end))
+        types: [json]
+        exclude: '(^|/)vendor/'
+      - id: json-record-order
+        name: JSON record order
+        language: system
+        entry: jq
+        args:
+          - --null-input
+          - --exit-status
+          - --
+          - |
+            all(inputs;
+              input_filename as $file |
+              (if type == "array" then map(.path) else .vectors | map(.name) end) |
+              if all(.[]; type == "string") and . == sort then true
+              else error("\($file): records must be sorted by path or name") end)
+        files: '^tests/(data/roms|core/file/patch/(bsdiff|rup)_vectors)\.json$'
+      - id: format-doc-booleans
+        name: Format documentation uses Yes and No
+        language: system
+        entry: jq
+        args:
+          - --raw-input
+          - --null-input
+          - --exit-status
+          - --
+          - |
+            "^[[:blank:]]*- +\\*\\*(Supported|Verified Against Real Dumps|Read Support|Write Support)\\*\\*:" as $field |
+            all(inputs;
+              if test($field) and (test($field + " (Yes|No)[[:blank:]\\r]*$") | not) then
+                error("\(input_filename):\(input_line_number): expected Yes or No")
+              else true end)
+        files: '^doc/formats/(rom|patch|container|dat)/[^/]+\.md$'
+      - <<: &ruff-boundary
+          language: system
+          entry: >-
+            uv run --locked --no-sync ruff check --force-exclude --select TID251
+            --config 'namespace-packages = ["packages/*/frit"]'
+            --config 'lint.flake8-tidy-imports.banned-api = {"frit.frontend" = {msg = "Frontend imports belong in frontend distributions"}}'
+        id: ruff-no-frontend-imports
+        name: Ruff non-frontend import boundary
+        files: '^packages/[^/]+/frit/.+\.pyi?$'
+        exclude: '^packages/frit-(?:config/|core/|frontend-[^/]+/|native-[^/]+/)'
+      - <<: *ruff-boundary
+        id: ruff-core-imports
+        name: Ruff core import boundary
+        args:
+          - --config
+          - 'lint.flake8-tidy-imports.extend-banned-api = {"frit.config" = {msg = "Core must not import configuration"}}'
+        files: '^packages/frit-core/frit/.+\.pyi?$'
+      - <<: *ruff-boundary
+        id: ruff-native-imports
+        name: Ruff native import boundary
+        args:
+          - --config
+          - >-
+            lint.flake8-tidy-imports.extend-banned-api = {
+            "frit.config" = {msg = "Native distributions must not import configuration"},
+            "frit.core" = {msg = "Native distributions must not import core"}}
+        files: '^packages/frit-native-[^/]+/frit/.+\.pyi?$'
+      - <<: *ruff-boundary
+        id: ruff-config-imports
+        name: Ruff configuration import boundary
+        args:
+          - --config
+          - 'lint.flake8-tidy-imports.extend-banned-api = {"frit.native" = {msg = "Configuration may only import core and optionally DAT"}}'
+        files: '^packages/frit-config/frit/config/.+\.pyi?$'
+      - id: annotate-method-receivers
+        name: Annotate self and cls
+        language: python
+        language_version: python3.15
+        entry: flake8 --isolated --select ANN101,ANN102
+        additional_dependencies: [flake8==7.5.0, flake8-annotations==3.2.0]
+        files: '\.pyi?$'
+        exclude: '(^|/)vendor/|^packages/[^/]+/native/'
+      # The handwritten C checks use clang-format and clang-tidy from PATH.
+      - id: native-c-format
+        name: Handwritten C formatting
+        language: system
+        entry: clang-format --dry-run --Werror
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+      - id: native-c-identifiers
+        name: Handwritten C identifiers
+        language: system
+        entry: clang-tidy --quiet
+        args:
+          - --extra-arg-before=-x
+          - --extra-arg-before=c
+          - --extra-arg=-std=c11
+          - --extra-arg=-Inative/include
+          - --extra-arg=-isystempackages/frit-native-chd/vendor/libchdr/include
+          - --extra-arg=-isystemnative/vendor/wolfssl
+          - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+
       # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
       # configuration, its locked version in uv.lock, and its definition in this file. Required checks that a hook
       # cannot select by file, such as those triggered by removed files, are run by hand.
@@ -134,6 +253,50 @@ repos:
 
   - repo: builtin
     hooks:
+      - id: check-json
+        exclude: '(^|/)vendor/'
+      - id: deny-filename-pattern
+        name: Namespace directories contain no files
+        types: []
+        files: '^packages/[^/]+/frit/(?:(?:frontend|native)/)?[^/]+$'
+        args: ['.']
+      - id: require-filename-pattern
+        name: Native Cython extension modules are private
+        files: '^packages/frit-native-[^/]+/frit/native/[^/]+/.*\.pyx$'
+        args: ['^_.+\.pyx$']
+      - id: check-symlinks
+        name: Project instruction, license, build, and skill links resolve
+        files: '^\.claude/skills/|^packages/(?:.+/(?:AGENTS|LICENSE)\.md|frit-native-[^/]+/native)$'
+      - id: deny-filename-pattern
+        name: Shared instructions, licenses, build support, and skills must be symlinks
+        types: []
+        exclude_types: [symlink]
+        files: |
+          (?x)^(?:
+            \.claude/skills/[^/]+(?:/.*)? |
+            packages/(?:frit-native-[^/]+/(?:AGENTS\.md|native(?:/.*)?)|frit-native-dolphin/LICENSE\.md) |
+            packages/(?:frit-core|frit-config|frit-dat|frit-frontend-[^/]+)/LICENSE\.md |
+            packages/frit-core/frit/core/file/(?:container|naming|patch)/AGENTS\.md |
+            packages/frit-dat/frit/dat/formats/AGENTS\.md
+          )$
+        args: ['.']
+      - id: require-pattern
+        name: Source files start with a copyright and SPDX header
+        files: '(\.(?:pyi?|pyx|pxd|sh|cmake)|(^|/)CMakeLists\.txt)$'
+        exclude: '(^|/)vendor/|^packages/[^/]+/native/'
+        args:
+          - --multiline
+          - '\A(?:\z|(?:\#![^\r\n]+\r?\n(?:\r?\n)?)?\# Copyright \(c\) [^\r\n]+\r?\n\# SPDX-License-Identifier: \S[^\r\n]*)'
+      - id: require-pattern
+        name: Handwritten C files start with a copyright and SPDX block comment
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        args:
+          - --multiline
+          - '\A/\*\r?\n \* Copyright \(c\) [^\r\n]+\r?\n \* SPDX-License-Identifier: \S[^\r\n]*\r?\n \*/'
+      - id: deny-pattern
+        name: Handwritten C lines are at most 149 characters
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        args: ['^[^\r\n]{150}']
       - id: require-pattern
         name: "Conventional Commits v1.0.0 (type(scope)!: description)"
         stages: [commit-msg]

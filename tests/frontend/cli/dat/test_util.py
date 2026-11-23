@@ -3,7 +3,7 @@
 
 '''Tests for DAT CLI utility functions.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy import gzip
 
 lazy import click
@@ -102,7 +102,7 @@ def test_get_dat_autodetect_bad_dat(dat_file: Path, monkeypatch: pytest.MonkeyPa
     class _BrokenDAT:
         META = LogiqxDAT.META
 
-        def __init__(self, *a: object, **kw: object) -> None:
+        def __init__(self: Self, *a: object, **kw: object) -> None:
             raise FRITException('broken')
 
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', lambda *a, **kw: [(_BrokenDAT, 1)])

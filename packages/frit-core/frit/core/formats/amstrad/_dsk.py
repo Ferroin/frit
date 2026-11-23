@@ -18,7 +18,7 @@
    DSK, every sector holds 128 × 2^N bytes for the size code N of the track.'''
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 lazy from ...rom.fs._filesystem import _Extent, _Stream
 
@@ -55,7 +55,7 @@ class DSKImage:
     sides: int
     track_map: frozendict[tuple[int, int], tuple[DSKSector, ...]]
 
-    def stream(self, source: ROBinary, *, sidedness: int, first: int, sectors: int, sector_size: int) -> _Stream:
+    def stream(self: Self, source: ROBinary, *, sidedness: int, first: int, sectors: int, sector_size: int) -> _Stream:
         '''Present the sectors with records `first` to `first + sectors - 1` of each track as a stream in logical track order.
 
            `sidedness` gives the order of the tracks: 0 for side 0 only, 1 for alternating sides

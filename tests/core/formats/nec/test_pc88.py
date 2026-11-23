@@ -16,7 +16,7 @@
    clusters is illegible; numbering clusters as half tracks in logical track order is
    tested against the implementation.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy from io import BytesIO
 
 import pytest
@@ -41,7 +41,7 @@ class Disk:
     '''A blank N88-BASIC disk under construction, in the 5.25-inch 2D or 1D layout or the 8-inch 2HD layout.'''
     __slots__ = ('image', 'sectors', 'cluster', 'track', 'directory', 'fat_sectors', 'fat', 'entries')
 
-    def __init__(self, sides: int = 2, *, eight_inch: bool = False) -> None:
+    def __init__(self: Self, sides: int = 2, *, eight_inch: bool = False) -> None:
         cylinders = 77 if eight_inch else 40
         self.sectors = 26 if eight_inch else 16
         self.cluster = (26 if eight_inch else 8) * SECTOR
@@ -56,7 +56,7 @@ class Disk:
         self.fat[:2] = b'\xfe\xfe'
         self.entries = bytearray(b'\xff' * self.directory * SECTOR)
 
-    def add(self, name: bytes, ext: bytes, attributes: int, clusters: list[int], last_sectors: int, data: bytes) -> None:
+    def add(self: Self, name: bytes, ext: bytes, attributes: int, clusters: list[int], last_sectors: int, data: bytes) -> None:
         for index, cluster in enumerate(clusters):
             self.fat[cluster] = clusters[index + 1] if index + 1 < len(clusters) else 0xc0 + last_sectors
             chunk = data[index * self.cluster:(index + 1) * self.cluster]
@@ -64,7 +64,7 @@ class Disk:
         position = self.entries.index(b'\xff' * 16)
         self.entries[position:position + 16] = name.ljust(6) + ext.ljust(3) + bytes((attributes, clusters[0])) + bytes(5)
 
-    def build(self, *, copies: tuple[bytes, ...] | None = None) -> bytes:
+    def build(self: Self, *, copies: tuple[bytes, ...] | None = None) -> bytes:
         base = self.track * self.sectors * SECTOR
         self.image[base:base + len(self.entries)] = self.entries
         for number, copy in zip(self.fat_sectors, copies or (bytes(self.fat),) * 3):

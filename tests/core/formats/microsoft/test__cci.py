@@ -11,7 +11,7 @@
 
 import struct
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy import hashlib
 
 lazy from io import BytesIO
@@ -155,7 +155,7 @@ def test_write_bad_size(data: bytes) -> None:
 
 def test_write_truncated_source() -> None:
     class Short(BytesIO):
-        def read(self, size: int | None = -1, /) -> bytes:
+        def read(self: Self, size: int | None = -1, /) -> bytes:
             return super().read(size)[:-1]
 
     with pytest.raises(ValueError, match='Truncated CCI source data'):

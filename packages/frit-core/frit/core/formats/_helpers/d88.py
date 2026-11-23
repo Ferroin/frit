@@ -73,16 +73,16 @@ class D88Disk:
     tracks: tuple[tuple[D88Sector, ...], ...]
 
     @property
-    def media_name(self) -> str:
+    def media_name(self: Self) -> str:
         '''The name of the media type, such as ‘2D’.'''
         return MEDIA_NAMES[self.media]
 
     @property
-    def sides(self) -> int:
+    def sides(self: Self) -> int:
         '''The number of sides of the media type.'''
         return 1 if self.media in (MEDIA_1D, MEDIA_1DD) else 2
 
-    def stream(self, source: ROBinary, sectors: int, sector_size: int, *, first: int = 1) -> _Stream:
+    def stream(self: Self, source: ROBinary, sectors: int, sector_size: int, *, first: int = 1) -> _Stream:
         '''Present the sectors of the disk as a stream in logical order.
 
            The stream holds, for each track in table order, the sectors with records `first` to

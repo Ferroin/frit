@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+---
+Checks: '-*,readability-identifier-naming'
+WarningsAsErrors: 'readability-identifier-naming'
+# Headers are checked when passed as primary inputs, independently of their includers.
+HeaderFilterRegex: '^$'
+CheckOptions:
+  readability-identifier-naming.DefaultCase: lower_case
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.EnumConstantPrefix: FRIT_NATIVE_
+  readability-identifier-naming.GlobalFunctionCase: lower_case
+  readability-identifier-naming.GlobalFunctionPrefix: frit_native_
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionPrefix: FRIT_NATIVE_
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^(WIN32_LEAN_AND_MEAN|_POSIX_C_SOURCE)$'

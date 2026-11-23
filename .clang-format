@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+---
+BasedOnStyle: LLVM
+AlignAfterOpenBracket: DontAlign
+AllowShortFunctionsOnASingleLine: None
+BreakBeforeBraces: Linux
+ColumnLimit: 149
+IndentPPDirectives: AfterHash
+IndentWidth: 4
+InsertBraces: true
+PointerAlignment: Right
+PPIndentWidth: 2
+ReflowComments: Never
+SortIncludes: Never
+UseTab: Never

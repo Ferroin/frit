@@ -15,7 +15,7 @@
    - CAS block header and file headers: "CAS format" on the MSX Assembly Page
      (http://map.grauw.nl/) and the MSX BIOS cassette routines (TAPION/TAPIN).'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -39,7 +39,7 @@ class Volume:
     '''A FAT volume under construction, with clusters allocated sequentially from 2.'''
     __slots__ = ('image', 'fat_bits', 'fat_offset', 'fat_size', 'fats', 'root_offset', 'data_offset', 'cluster_size', 'next')
 
-    def __init__(self, *, total: int = 1440, per_cluster: int = 2, per_fat: int = 3, root: int = 112, media: int = 0xf9,
+    def __init__(self: Self, *, total: int = 1440, per_cluster: int = 2, per_fat: int = 3, root: int = 112, media: int = 0xf9,
                  fat_bits: int = 12, bpb: bool = True, label: str | None = None, oem: bytes = b'MSX_04  ', sector: int = SECTOR) -> None:
         self.image = bytearray(total * sector)
         self.fat_bits = fat_bits
@@ -72,7 +72,7 @@ class Volume:
         self.set_fat(0, 0xf00 | media if fat_bits == 12 else 0xff00 | media)
         self.set_fat(1, 0xfff if fat_bits == 12 else 0xffff)
 
-    def set_fat(self, cluster: int, value: int) -> None:
+    def set_fat(self: Self, cluster: int, value: int) -> None:
         for copy in range(self.fats):
             base = self.fat_offset + copy * self.fat_size
             if self.fat_bits == 16:
@@ -83,7 +83,7 @@ class Volume:
             word = (word & 0x000f) | (value << 4) if cluster & 1 else (word & 0xf000) | value
             self.image[offset:offset + 2] = word.to_bytes(2, 'little')
 
-    def allocate(self, data: bytes, *, minimum: int = 1) -> int:
+    def allocate(self: Self, data: bytes, *, minimum: int = 1) -> int:
         '''Store data in a new chain of consecutive clusters, returning its first cluster (0 for no data).'''
         count = max(-(-len(data) // self.cluster_size), minimum if data or minimum > 1 else 0)
         if not count:
@@ -97,7 +97,7 @@ class Volume:
         self.next += count
         return first
 
-    def add_root(self, index: int, entry: bytes) -> None:
+    def add_root(self: Self, index: int, entry: bytes) -> None:
         self.image[self.root_offset + index * 0x20:self.root_offset + (index + 1) * 0x20] = entry
 
 

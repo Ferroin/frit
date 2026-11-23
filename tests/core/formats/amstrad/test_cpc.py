@@ -13,7 +13,7 @@
    "Amstrad disc formats" (https://www.seasip.info/Cpm/amsform.html), and 16-bit block
    numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy from io import BytesIO
 
 import pytest
@@ -205,13 +205,13 @@ class _Huge:
     '''A stream reporting a size large enough for more than 65536 blocks.'''
     __slots__ = ()
 
-    def seek(self, offset: int, whence: int = 0) -> int:
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
         return 0x80 * 0x10001 if whence == 2 else offset
 
-    def read(self, size: int = -1) -> bytes:
+    def read(self: Self, size: int = -1) -> bytes:
         return bytes(max(size, 0))
 
-    def tell(self) -> int:
+    def tell(self: Self) -> int:
         return 0
 
 

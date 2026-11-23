@@ -62,7 +62,7 @@ class N88Layout:
     max_clusters: int
 
     @property
-    def cluster_size(self) -> int:
+    def cluster_size(self: Self) -> int:
         '''The size of a cluster in bytes.'''
         return self.cluster_sectors * SECTOR_SIZE
 
