@@ -6,6 +6,8 @@
 import logging
 
 from annotationlib import Format
+from contextlib import contextmanager
+from contextvars import ContextVar
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
 from weakref import WeakKeyDictionary
@@ -17,14 +19,19 @@ lazy import warnings
 lazy import weakref
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
+    from types import EllipsisType
 
     from .types.file import ROBinary, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 type PathFingerprint = tuple[Path, int, int, int, int, int] | None
+type PathDependency = tuple[Path, PathFingerprint]
+
+# The dependencies being recorded by the innermost track_path_dependencies() block of the current context, if any.
+_PATH_DEPENDENCIES: Final[ContextVar[set[PathDependency] | None]] = ContextVar('frit_path_dependencies', default=None)
 
 
 def is_power_of_two(v: int) -> bool:
@@ -329,6 +336,50 @@ def path_fingerprint(path: Path) -> PathFingerprint:
     return None
 
 
+@contextmanager
+def track_path_dependencies() -> Iterator[set[PathDependency]]:
+    '''Record the paths whose on-disk state the code run within the block depends on.
+
+       Yields the set of paths recorded by record_path_dependency() in the
+       current context while the block runs, each with its fingerprint as
+       given by path_fingerprint() when it was recorded. A path may appear
+       more than once if it was recorded with different fingerprints. When
+       blocks are nested, the paths recorded in an inner block are also
+       recorded in the enclosing one when the inner block exits.
+
+       Recording is per context, so paths looked up by other threads are not
+       recorded, unless they run in a copy of this context.'''
+    dependencies: set[PathDependency] = set()
+    token = _PATH_DEPENDENCIES.set(dependencies)
+
+    try:
+        yield dependencies
+    finally:
+        _PATH_DEPENDENCIES.reset(token)
+        enclosing = _PATH_DEPENDENCIES.get()
+
+        if enclosing is not None:
+            enclosing.update(dependencies)
+
+
+def record_path_dependency(path: Path, fingerprint: PathFingerprint | EllipsisType = ...) -> None:
+    '''Record that the code running depends on the on-disk state of a path, for track_path_dependencies().
+
+       `fingerprint` is the fingerprint the state was read under, as given
+       by path_fingerprint(), which is called to obtain it if it is not
+       given. Nothing is recorded outside of a track_path_dependencies()
+       block.'''
+    dependencies = _PATH_DEPENDENCIES.get()
+
+    if dependencies is not None:
+        dependencies.add((path, path_fingerprint(path) if fingerprint is ... else fingerprint))
+
+
+def path_dependencies_unchanged(dependencies: Iterable[PathDependency]) -> bool:
+    '''Whether every path among dependencies recorded by track_path_dependencies() still has its recorded fingerprint.'''
+    return all(path_fingerprint(path) == fingerprint for path, fingerprint in dependencies)
+
+
 __all__: Final = (
     'bytes_to_iec',
     'copy_file_data',
@@ -340,9 +391,13 @@ __all__: Final = (
     'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
+    'path_dependencies_unchanged',
     'path_fingerprint',
+    'PathDependency',
     'PathFingerprint',
     'read_exact',
+    'record_path_dependency',
     'stream_lock',
+    'track_path_dependencies',
     'write_all',
 )

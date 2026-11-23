@@ -28,6 +28,7 @@ from frit.core.types.format import (
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
+lazy from frit.core.types.exceptions import InvalidPath
 
 if TYPE_CHECKING:
     from collections.abc import Sequence, Set
@@ -500,6 +501,90 @@ def test_match_cache_nested_argument_paths(tmp_path: Path) -> None:
     assert _calls(path, options) == 0
     other.write_bytes(b'ab')
     assert _calls(path, options) == 1
+
+
+class _SiblingFormat(
+    FormatBase, meta=_FormatMeta, name='Sibling', id='cache-test-sibling', file_extensions=frozenset({'.test'}),
+):
+    '''Matches when a `.dat` file next to the file holds `ok`, as multi-file formats depend on other files.'''
+    __slots__ = ()
+    calls: ClassVar[int] = 0
+
+    def __init__(self: Self, path: Path) -> None: ...
+
+    @classmethod
+    def _match_format(cls: type[_SiblingFormat], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        _SiblingFormat.calls += 1
+        assert not isinstance(file, FileObjectInfo)
+
+        try:
+            with open_file(file.with_suffix('.dat')) as sibling:
+                return FormatMatch.FULL_MATCH if sibling.file.read() == b'ok' else FormatMatch.BAD_STRUCTURE
+        except InvalidPath:
+            return FormatMatch.BAD_STRUCTURE
+
+
+class _OuterFormat(
+    FormatBase, meta=_FormatMeta, name='Outer', id='cache-test-outer', file_extensions=frozenset({'.test'}),
+):
+    '''Matches as _SiblingFormat does, by checking the file against it.'''
+    __slots__ = ()
+    calls: ClassVar[int] = 0
+
+    def __init__(self: Self, path: Path) -> None: ...
+
+    @classmethod
+    def _match_format(cls: type[_OuterFormat], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        _OuterFormat.calls += 1
+        return _SiblingFormat.file_match(file)
+
+
+def test_match_cache_other_file_changes(tmp_path: Path) -> None:
+    '''Cached results MUST be invalidated when other files looked up during the check are created, changed, or removed.'''
+    path = tmp_path / 'game.test'
+    path.write_bytes(b'a')
+    sibling = tmp_path / 'game.dat'
+    results = []
+
+    def check() -> int:
+        before = _SiblingFormat.calls
+        results.append(_SiblingFormat.file_match(path))
+        return _SiblingFormat.calls - before
+
+    assert check() == 1
+    assert check() == 0
+    sibling.write_bytes(b'ok')
+    assert check() == 1
+    assert check() == 0
+    sibling.write_bytes(b'no')
+    os.utime(sibling, ns=(0, 0))
+    assert check() == 1
+    sibling.unlink()
+    assert check() == 1
+    assert check() == 0
+    assert results == [
+        FormatMatch.BAD_STRUCTURE, FormatMatch.BAD_STRUCTURE, FormatMatch.FULL_MATCH, FormatMatch.FULL_MATCH,
+        FormatMatch.BAD_STRUCTURE, FormatMatch.BAD_STRUCTURE, FormatMatch.BAD_STRUCTURE,
+    ]
+
+
+def test_match_cache_nested_dependencies(tmp_path: Path) -> None:
+    '''Paths a nested check depends on MUST be part of the cached state of the enclosing check, even when cached.'''
+    path = tmp_path / 'game.test'
+    path.write_bytes(b'a')
+    sibling = tmp_path / 'game.dat'
+    sibling.write_bytes(b'ok')
+    # The nested check is cached before the enclosing check first runs, so its dependencies come from the cache.
+    assert _SiblingFormat.file_match(path) is FormatMatch.FULL_MATCH
+    before = (_OuterFormat.calls, _SiblingFormat.calls)
+    assert _OuterFormat.file_match(path) is FormatMatch.FULL_MATCH
+    assert (_OuterFormat.calls, _SiblingFormat.calls) == (before[0] + 1, before[1])
+    assert _OuterFormat.file_match(path) is FormatMatch.FULL_MATCH
+    assert _OuterFormat.calls == before[0] + 1
+
+    sibling.write_bytes(b'no')
+    assert _OuterFormat.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert (_OuterFormat.calls, _SiblingFormat.calls) == (before[0] + 2, before[1] + 1)
 
 
 @pytest.mark.parametrize('lite', (False, True))

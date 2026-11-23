@@ -27,9 +27,12 @@ lazy from frit.core.util import (
     is_3_adic,
     is_n_adic,
     is_power_of_two,
+    path_dependencies_unchanged,
     path_fingerprint,
     read_exact,
+    record_path_dependency,
     stream_lock,
+    track_path_dependencies,
     write_all,
 )
 
@@ -463,3 +466,51 @@ def test_stream_lock_unreferenceable() -> None:
 
     assert stream_lock(Unreferenceable()) is stream_lock(Unreferenceable())
     assert stream_lock(Unreferenceable()) is not stream_lock(BytesIO())
+
+
+def test_path_dependencies(tmp_path: Path) -> None:
+    '''Recorded paths MUST be collected by the innermost block, and passed on to enclosing blocks when it exits.'''
+    present = tmp_path / 'present'
+    present.write_bytes(b'a')
+    missing = tmp_path / 'missing'
+
+    # Nothing is recorded outside of a block.
+    record_path_dependency(present)
+
+    with track_path_dependencies() as outer:
+        record_path_dependency(present)
+
+        with track_path_dependencies() as inner:
+            record_path_dependency(missing)
+            record_path_dependency(present, None)
+
+        assert inner == {(missing, path_fingerprint(missing)), (present, None)}
+
+    assert outer == {(present, path_fingerprint(present)), (missing, path_fingerprint(missing)), (present, None)}
+    assert path_dependencies_unchanged(outer - {(present, None)})
+    assert not path_dependencies_unchanged(outer)
+
+    # Creating a missing path changes the fingerprint recorded for it.
+    missing.write_bytes(b'b')
+    assert not path_dependencies_unchanged(inner - {(present, None)})
+
+
+def test_path_dependencies_per_thread(tmp_path: Path) -> None:
+    '''Paths recorded by other threads MUST NOT be recorded in a block of the current thread.'''
+    from threading import Thread
+
+    with track_path_dependencies() as dependencies:
+        thread = Thread(target=record_path_dependency, args=(tmp_path,))
+        thread.start()
+        thread.join()
+
+    assert dependencies == set()
+
+
+def test_get_node_records_dependency(tmp_path: Path) -> None:
+    from frit.core.file.node import get_node
+
+    with track_path_dependencies() as dependencies:
+        get_node(tmp_path)
+
+    assert dependencies == {(tmp_path, path_fingerprint(tmp_path))}

@@ -22,6 +22,7 @@ lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
+lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -111,6 +112,12 @@ def _is_same_file(candidate: Path, node: Node) -> bool:
         return False
 
 
+def _is_candidate_file(path: Path) -> bool:
+    '''Whether a softpatch candidate exists, recording the dependency on it for frit.core.util.track_path_dependencies().'''
+    record_path_dependency(path)
+    return path.is_file()
+
+
 def autopatch_candidates(
     path: Path | Node,
     skip_formats: Collection[str] = (),
@@ -150,7 +157,7 @@ def autopatch_candidates(
     for slot in range(_AUTOPATCH_SLOTS):
         suffix = str(slot) if slot else ''
         candidates = tuple(filter(
-            lambda x: not _is_skipped(x[1], skip_formats) and x[0].is_file() and not _is_same_file(x[0], node),
+            lambda x: not _is_skipped(x[1], skip_formats) and _is_candidate_file(x[0]) and not _is_same_file(x[0], node),
             ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in patch_types),
         ))
 

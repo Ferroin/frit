@@ -86,6 +86,17 @@ def test_wrapper_and_collection(tmp_path: Path) -> None:
         assert ArcadeROM.file_match(tmp_path) == expected
 
 
+def test_wrapped_set_changes(tmp_path: Path) -> None:
+    '''Matches of a wrapper MUST follow changes to the set it wraps, which do not change the wrapper itself.'''
+    root = tmp_path / 'board'
+    root.mkdir()
+    for name in ('x.ic1', 'y.ic2'):
+        (root / name).touch()
+    assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
+    (root / 'z.ic3').touch()
+    assert ArcadeROM.file_match(tmp_path) == FormatMatch.HEURISTIC_MATCH
+
+
 @pytest.mark.parametrize('extra', ('games.zip', 'readme.txt'))
 def test_wrapper_with_other_files(tmp_path: Path, extra: str) -> None:
     '''A directory holding a set alongside other files MUST NOT be treated as a wrapper around the set.'''

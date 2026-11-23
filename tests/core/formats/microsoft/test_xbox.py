@@ -218,10 +218,11 @@ def test_split_cci(tmp_path: Path) -> None:
     with pytest.raises(InvalidFormat, match='first part'):
         XboxCCI(second)
 
-    # Without its second part, the first part alone is truncated.
-    alone = tmp_path / 'alone'
-    alone.mkdir()
-    assert XboxCCI.file_match(_write(alone / first.name, first.read_bytes())) is FormatMatch.BAD_STRUCTURE
+    # Without its second part, the first part alone is truncated, which MUST be noticed despite the cached match.
+    second.unlink()
+    assert XboxCCI.file_match(first) is FormatMatch.BAD_STRUCTURE
+    _write(second, build_cci(data[middle:]))
+    assert XboxCCI.file_match(first) is FormatMatch.FULL_MATCH
 
 
 def test_cci_in_archive(tmp_path: Path) -> None:

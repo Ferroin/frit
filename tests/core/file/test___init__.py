@@ -262,6 +262,49 @@ def test_closed_cache_entry_replaced(data_file: Path) -> None:
     assert info.file.read() == DATA
 
 
+def test_changed_file_reopened(data_file: Path) -> None:
+    '''Cached data MUST NOT be reused once the file has changed on disk, while open views keep the old data.'''
+    old = open_file(data_file)
+    state = cached_state(data_file)
+    replacement = data_file.with_name('replacement.bin')
+    replacement.write_bytes(b'new data')
+    os.replace(replacement, data_file)
+
+    with open_file(data_file) as info:
+        assert info.file.read() == b'new data'
+        assert cached_state(data_file) is not state
+
+    assert old.file.read() == DATA
+    old.close()
+    assert state.closed
+
+
+def test_new_softpatch_reapplied(data_file: Path) -> None:
+    '''Cached autopatched data MUST NOT be reused once a softpatch file is created next to the file.'''
+    with open_file(data_file, autopatch=True) as info:
+        assert info.file.read() == DATA
+        assert info.patches == ()
+
+    # An IPS patch replacing the first byte with 0xAA.
+    data_file.with_suffix('.ips').write_bytes(b'PATCH\x00\x00\x00\x00\x01\xaaEOF')
+
+    with open_file(data_file, autopatch=True) as info:
+        assert info.file.read(2) == b'\xaa' + DATA[1:2]
+        assert len(info.patches) == 1
+
+
+def test_reuse_records_dependencies(data_file: Path) -> None:
+    '''Reusing cached data MUST record the paths it depends on for an enclosing track_path_dependencies() block.'''
+    from frit.core.util import path_fingerprint, track_path_dependencies
+
+    open_file(data_file).close()
+
+    with track_path_dependencies() as dependencies, open_file(data_file):
+        pass
+
+    assert (data_file, path_fingerprint(data_file)) in dependencies
+
+
 def test_concurrent_views(data_file: Path) -> None:
     '''Concurrent reads through different views of one stream MUST each return the bytes at their own position.'''
     def worker(offset: int) -> bool:

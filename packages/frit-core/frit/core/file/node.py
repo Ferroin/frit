@@ -25,7 +25,7 @@ from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 lazy from ..registry import CONTAINER_REGISTRY
-lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint
+lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Mapping, Sequence
@@ -1054,12 +1054,14 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
        Nodes are cached separately for each set of excluded formats, and
        a cached Node is reused only while the on-disk state it was
        created from appears unchanged, as described for
-       frit.core.util.path_fingerprint().'''
+       frit.core.util.path_fingerprint(). The path is recorded with that
+       fingerprint for frit.core.util.track_path_dependencies().'''
     skip = frozenset(skip_container_formats)
     key = (path, skip)
 
     with _node_lock(path):
         fingerprint = path_fingerprint(path)
+        record_path_dependency(path, fingerprint)
         cached = _NODE_CACHE.get(key, None)
         ret = cached[0] if cached is not None and cached[1] == fingerprint else None
 

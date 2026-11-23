@@ -22,7 +22,7 @@ lazy import frit.core.file.tempfile as tempfile
 from . import patch
 from ..types.cache import Cache, KeyedLock
 from ..types.file import ROBinaryFile, ROFileBase
-from ..util import PathFingerprint, path_fingerprint
+from ..util import PathDependency, PathFingerprint, path_dependencies_unchanged, path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from . import container
 lazy from .node import FileBase, Node, get_node
 lazy from ..types.exceptions import InvalidPath, SoftPatchFailed
@@ -299,7 +299,7 @@ def file_source(file: object) -> FileSource | None:
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits]
 _OPEN_FILE_CACHE: Final[Cache[
     _OpenFileKey,
-    tuple[_OpenFileState, Node],
+    tuple[_OpenFileState, Node, frozenset[PathDependency]],
 ]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
 _OPEN_FILE_KEYS: Final[KeyedLock[_OpenFileKey]] = KeyedLock()
 
@@ -324,7 +324,11 @@ def open_file(
 
        This uses a small internal LRU cache of the opened and patched
        data to avoid having to handle the processing overhead for
-       frequently opened files. Each call returns a new FileObjectInfo
+       frequently opened files. Cached data is reused only while every
+       path looked up when opening it, including patch files and the
+       softpatch files looked for, appears unchanged, as recorded by
+       frit.core.util.track_path_dependencies(), and those paths are
+       recorded again for any enclosing tracking when it is reused. Each call returns a new FileObjectInfo
        with its own SharedFileView objects, so callers can read, seek,
        and close each view independently, including from
        different threads.
@@ -356,95 +360,116 @@ def open_file(
     with __of_lock(key):
         cached = _OPEN_FILE_CACHE.get(key)
 
-        if cached is not None:
+        if cached is not None and path_dependencies_unchanged(cached[2]):
             try:
-                return _new_info(cached[0], filename, cached[1])
+                ret = _new_info(cached[0], filename, cached[1])
             except ValueError:
                 # Another thread may have evicted the entry, closing its
                 # streams, after it was looked up.
-                with contextlib.suppress(KeyError):
-                    del _OPEN_FILE_CACHE[key]
+                pass
+            else:
+                for path, recorded in cached[2]:
+                    record_path_dependency(path, recorded)
 
-        node = get_node(filename, skip_container_formats=skip_containers)
-        fingerprint = path_fingerprint(filename)
+                return ret
 
-        if isinstance(node, FileBase):
-            file = node.open('r')
-        else:
-            raise InvalidPath
+        if cached is not None:
+            with contextlib.suppress(KeyError):
+                del _OPEN_FILE_CACHE[key]
 
-        applied_patches: list[patch.Patch] = []
-        owned_patches: list[patch.Patch] = []
-        patched = file
+        with track_path_dependencies() as dependencies:
+            opened, state = _open_file(filename, patches, autopatch, skip, skip_containers, patch_limits)
 
-        # Nothing owns the streams and patches opened so far until the state is created, so they MUST be closed here if
-        # anything fails before that. Patches given as objects belong to the caller, and are left open.
-        try:
-            if autopatch:
-                autopatches, patched = patch.apply_autopatches(
-                    node,
-                    file,
-                    tempfile.SpooledCompressedTempFile,
-                    skip,
-                    limits=patch_limits,
-                )
-                applied_patches.extend(autopatches)
-                owned_patches.extend(autopatches)
+        _OPEN_FILE_CACHE[key] = (state, opened.node, frozenset(dependencies))
+        return opened
 
-            if patches:
-                for p in patches:
-                    match p:
-                        case str() | Path():
-                            if isinstance(p, str):
-                                p = Path(p)
 
-                            # Patches copy their data, so the patch file is only needed while loading.
-                            with open_file(p, autopatch=False, skip_container_formats=skip_containers) as foi:
-                                match patch.REGISTRY.detect_format(foi, skip_formats=skip):
-                                    case []:
-                                        raise SoftPatchFailed(f'Could not determine format of {p} patch file')
-                                    case [(fmt, _)]:
-                                        loaded = patch.load_patch(foi, fmt, limits=patch_limits)
-                                        applied_patches.append(loaded)
-                                        owned_patches.append(loaded)
-                                    case _:
-                                        raise SoftPatchFailed(f'Multiple patch formats match {p}')
-                        case patch.Patch():
-                            applied_patches.append(p)
-                        case _:
-                            raise SoftPatchFailed(f'Invalid patch specification: {p!r}')
+def _open_file(
+    filename: Path,
+    patches: Sequence[str | Path | patch.Patch],
+    autopatch: bool,
+    skip: frozenset[str],
+    skip_containers: frozenset[str],
+    patch_limits: patch.PatchLimits,
+) -> tuple[FileObjectInfo, _OpenFileState]:
+    '''Open a file as described for open_file(), without using its cache.'''
+    node = get_node(filename, skip_container_formats=skip_containers)
+    fingerprint = path_fingerprint(filename)
 
-                    new_data = tempfile.SpooledCompressedTempFile()
-                    _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
+    if isinstance(node, FileBase):
+        file = node.open('r')
+    else:
+        raise InvalidPath
 
-                    try:
-                        applied_patches[-1].apply(patched, new_data)
-                    except BaseException:
-                        new_data.close()
-                        raise
+    applied_patches: list[patch.Patch] = []
+    owned_patches: list[patch.Patch] = []
+    patched = file
 
-                    # The patched data has been copied, so an intermediate result is no longer needed.
-                    if patched is not file:
-                        patched.close()
+    # Nothing owns the streams and patches opened so far until the state is created, so they MUST be closed here if
+    # anything fails before that. Patches given as objects belong to the caller, and are left open.
+    try:
+        if autopatch:
+            autopatches, patched = patch.apply_autopatches(
+                node,
+                file,
+                tempfile.SpooledCompressedTempFile,
+                skip,
+                limits=patch_limits,
+            )
+            applied_patches.extend(autopatches)
+            owned_patches.extend(autopatches)
 
-                    patched = new_data
-                    patched.seek(0)
-        except BaseException:
-            _close_streams(patched, file, owned_patches)
-            raise
+        if patches:
+            for p in patches:
+                match p:
+                    case str() | Path():
+                        if isinstance(p, str):
+                            p = Path(p)
 
-        state = _OpenFileState(
-            file=patched,
-            unpatched_file=file,
-            patches=applied_patches,
-            owned_patches=owned_patches,
-            source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
-            unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),
-        )
-        ret = _new_info(state, filename, node)
-        _OPEN_FILE_CACHE[key] = (state, node)
+                        # Patches copy their data, so the patch file is only needed while loading.
+                        with open_file(p, autopatch=False, skip_container_formats=skip_containers) as foi:
+                            match patch.REGISTRY.detect_format(foi, skip_formats=skip):
+                                case []:
+                                    raise SoftPatchFailed(f'Could not determine format of {p} patch file')
+                                case [(fmt, _)]:
+                                    loaded = patch.load_patch(foi, fmt, limits=patch_limits)
+                                    applied_patches.append(loaded)
+                                    owned_patches.append(loaded)
+                                case _:
+                                    raise SoftPatchFailed(f'Multiple patch formats match {p}')
+                    case patch.Patch():
+                        applied_patches.append(p)
+                    case _:
+                        raise SoftPatchFailed(f'Invalid patch specification: {p!r}')
 
-        return ret
+                new_data = tempfile.SpooledCompressedTempFile()
+                _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
+
+                try:
+                    applied_patches[-1].apply(patched, new_data)
+                except BaseException:
+                    new_data.close()
+                    raise
+
+                # The patched data has been copied, so an intermediate result is no longer needed.
+                if patched is not file:
+                    patched.close()
+
+                patched = new_data
+                patched.seek(0)
+    except BaseException:
+        _close_streams(patched, file, owned_patches)
+        raise
+
+    state = _OpenFileState(
+        file=patched,
+        unpatched_file=file,
+        patches=applied_patches,
+        owned_patches=owned_patches,
+        source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
+        unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),
+    )
+    return _new_info(state, filename, node), state
 
 
 __all__: Final = (

@@ -19,10 +19,18 @@ from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
 from ..plugin import PLUGIN_MANAGER, PluginKind, PluginManager
 lazy from .cache import Cache
-lazy from ..util import PathFingerprint, has_extension, path_fingerprint
+lazy from ..util import (
+    PathFingerprint,
+    has_extension,
+    path_dependencies_unchanged,
+    path_fingerprint,
+    record_path_dependency,
+    track_path_dependencies,
+)
 
 if TYPE_CHECKING:
     from ..file import FileObjectInfo
+    from ..util import PathDependency
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -157,7 +165,10 @@ class FormatBase(
        same restrictions as IDs.'''
     __slots__ = ()
     META: ClassVar[_FormatMeta]
-    _MATCH_CACHE: ClassVar[Cache[tuple[Path, tuple[Any, ...], dict[str, Any], tuple[PathFingerprint, ...]], FormatMatch]]
+    _MATCH_CACHE: ClassVar[Cache[
+        tuple[Path, tuple[Any, ...], dict[str, Any], tuple[PathFingerprint, ...]],
+        tuple[FormatMatch, frozenset[PathDependency]],
+    ]]
 
     @abstractmethod
     def __init__(self: Self, path: Path, *args: Any, **kwargs: Any) -> None: ...
@@ -198,7 +209,12 @@ class FormatBase(
            frit.core.util.path_fingerprint(). That state covers the file, any
            paths among the arguments, such as patch files, and, when
            softpatching is requested with `autopatch`, the directory
-           softpatch files are found in and every softpatch file found.
+           softpatch files are found in and every softpatch file found. It
+           also covers every path looked up while checking the file, as
+           recorded by frit.core.util.track_path_dependencies(), such as the
+           other files of multi-file formats, including those that were
+           looked for but did not exist. Those paths are also recorded for
+           any enclosing check, including when the result is cached.
 
            Results for FileObjectInfo instances are not cached, because
            their contents need not match the file at their path.'''
@@ -214,13 +230,18 @@ class FormatBase(
             _match_state(file, args, kwargs),
         )
 
-        try:
-            return cls._MATCH_CACHE[key]
-        except KeyError:
-            pass
+        cached = cls._MATCH_CACHE.get(key, None)
 
-        ret = cls._match_format(file, *args, **kwargs)
-        cls._MATCH_CACHE[key] = ret
+        if cached is not None and path_dependencies_unchanged(cached[1]):
+            for path, fingerprint in cached[1]:
+                record_path_dependency(path, fingerprint)
+
+            return cached[0]
+
+        with track_path_dependencies() as dependencies:
+            ret = cls._match_format(file, *args, **kwargs)
+
+        cls._MATCH_CACHE[key] = (ret, frozenset(dependencies))
         return ret
 
     @classmethod
