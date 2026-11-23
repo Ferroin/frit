@@ -16,8 +16,10 @@ Formats are grouped by kind and platform.
 - **Support Planned**: Yes
 - **File Extensions**: `.rom`, `.bin`
 
-Language and service ROMs carry a type byte at offset 6 and a copyright offset at offset 7 that must point to a `\0(C)`
-string.
+Language and service ROMs (up to 16 KiB) carry a type byte at offset `0x06`, a copyright offset at offset `0x07` pointing
+to a `\0(C)` string, a binary version byte at offset `0x08`, and a null-terminated title starting at offset `0x09`.
+
+[BeebWiki Paged ROM documentation](https://beebwiki.mdfs.net/Sideways_ROM)
 
 #### Acorn BBC Micro / Master single-sided DFS disk image in SSD format
 
@@ -25,8 +27,14 @@ string.
 - **Support Planned**: Yes
 - **File Extensions**: `.ssd`
 
-Headerless; the DFS catalogue in sectors 0 and 1 provides the title, file count, and sector count used for heuristic
-detection.
+Headerless 256-byte sector images (10 sectors per track); the DFS catalogue in sectors 0 and 1 provides the 12-character
+disc title, cycle number, file count, boot option, and total sector count used for heuristic detection.
+
+[BeebWiki Acorn DFS disc format](https://beebwiki.mdfs.net/Acorn_DFS_disc_format), [MDFS DFS filesystem
+structure](https://mdfs.net/Docs/Comp/Disk/Format/DFS)
+
+Freely licensed samples: [beeb_memory_tester.ssd](https://raw.githubusercontent.com/tom-seddon/beeb_memory_tester/master/beeb_memory_tester.ssd)
+(`GPL-3.0-only`, [license](https://github.com/tom-seddon/beeb_memory_tester/blob/master/COPYING))
 
 #### Acorn BBC Micro / Master double-sided DFS disk image in DSD format
 
@@ -34,15 +42,22 @@ detection.
 - **Support Planned**: Yes
 - **File Extensions**: `.dsd`
 
-Headerless interleaved sides; each side carries a DFS catalogue in sectors 0 and 1.
+Headerless track-interleaved double-sided DFS images (alternating 10-sector tracks for sides 0 and 1); each side carries
+a DFS catalogue in its sectors 0 and 1 (side 1 catalogue starts at offset `0x0A00`).
+
+[BeebWiki Acorn DFS disc format](https://beebwiki.mdfs.net/Acorn_DFS_disc_format), [MDFS DFS filesystem
+structure](https://mdfs.net/Docs/Comp/Disk/Format/DFS)
 
 #### Acorn BBC Micro / Master ADFS disk image in ADF / ADL / ADM format
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.adf`, `.adl`, `.adm`
+- **File Extensions**: `.adf`, `.adl`, `.adm`, `.ads`
 
-Old map ADFS images carry the `Hugo` directory signature at offset 0x201 and offset 0x5FA.
+Raw ADFS floppy images (160 KiB S, 320 KiB M, 640 KiB L) with a free space map in sectors 0 and 1 and an old-map root
+directory carrying the `Hugo` signature at offset `0x201` and `0x5FA` (or `0x401` on 1024-byte sector large formats).
+
+[MDFS Acorn 8-bit ADFS filesystem structure](https://mdfs.net/Docs/Comp/Disk/Format/ADFS)
 
 #### Acorn BBC Micro / Master double-density disk image in SDD / DDD format
 
@@ -50,8 +65,12 @@ Old map ADFS images carry the `Hugo` directory signature at offset 0x201 and off
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.sdd`, `.ddd`
 
-Catalogue layouts differ between the Watford, Opus, and Solidisk double-density DFS variants, and no consolidated
-description of them is available.
+Double-density DFS images (16 or 18 sectors per track) whose catalogue and partition extensions differ across Watford
+DDFS, Opus DDOS, and Solidisk DDFS. Complete documentation of the Solidisk chained catalogue layout and representative
+freely licensed dumps for all variants are still needed to distinguish and parse them reliably.
+
+[BeebWiki Acorn DFS disc format](https://beebwiki.mdfs.net/Acorn_DFS_disc_format), [MDFS DFS filesystem
+structure](https://mdfs.net/Docs/Comp/Disk/Format/DFS)
 
 #### Acorn BBC Micro / Electron cassette image in UEF format
 
@@ -59,7 +78,10 @@ description of them is available.
 - **Support Planned**: Yes
 - **File Extensions**: `.uef`
 
-Images start with the `UEF File!` signature and may be GZip-compressed.
+Chunk-based tape container starting with the 10-byte `UEF File!\0` signature and 2-byte version number, optionally
+wrapped in GZip compression (`0x1F 0x8B`), with 2-byte chunk IDs and 4-byte lengths.
+
+[MAME UEF cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/uef_cas.cpp)
 
 ### Amstrad CPC
 
@@ -69,7 +91,10 @@ Images start with the `UEF File!` signature and may be GZip-compressed.
 - **Support Planned**: Yes
 - **File Extensions**: `.cdt`
 
-Uses the TZX block structure for CPC cassette recordings.
+Uses the TZX v1.20 block structure starting with the `ZXTape!\x1A` signature and 2-byte version number, distinguished
+from ZX Spectrum TZX files by extension and CPC firmware tape block timings.
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
 #### Amstrad CPC snapshot in SNA format
 
@@ -77,7 +102,10 @@ Uses the TZX block structure for CPC cassette recordings.
 - **Support Planned**: Yes
 - **File Extensions**: `.sna`
 
-Stores CPU and machine state with a CPC-specific header and RAM data.
+Starts with the 8-byte `MV - SNA` signature followed by a 256-byte header holding snapshot version, Z80 registers, Gate
+Array, CRTC, PPI, PSG state, and RAM size (64 or 128 KiB), followed by RAM data.
+
+[MAME Amstrad snapshot reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
 
 ### Amstrad GX4000 / Plus
 
@@ -87,7 +115,10 @@ Stores CPU and machine state with a CPC-specific header and RAM data.
 - **Support Planned**: Yes
 - **File Extensions**: `.cpr`
 
-A RIFF container with an AMS! form type and chunks for cartridge banks.
+A RIFF container starting with `RIFF`, 4-byte size, and `AMS!` form type, followed by 16 KiB cartridge bank chunks
+labeled `cb00`, `cb01`, and so on.
+
+[MAME Amstrad Plus cartridge reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
 
 ### Apple II
 
@@ -97,8 +128,10 @@ A RIFF container with an AMS! form type and chunks for cartridge banks.
 - **Support Planned**: Yes
 - **File Extensions**: `.d13`
 
-A raw Apple DOS 3.2 image has 35 tracks of thirteen 256-byte sectors. Its 116,480-byte size distinguishes it from
-standard 16-sector images.
+A headerless Apple DOS 3.1/3.2 image with 35 tracks of thirteen 256-byte sectors (116,480 bytes) and a VTOC on track
+17, sector 0, distinguishing it from standard 16-sector images.
+
+[CiderPress II Apple DOS notes](https://ciderpress2.com/formatdoc/DOS-notes.html)
 
 #### Apple II ProDOS hard disk image in HDV format
 
@@ -106,7 +139,10 @@ standard 16-sector images.
 - **Support Planned**: Yes
 - **File Extensions**: `.hdv`
 
-A headerless hard disk volume stored as 512-byte blocks in ProDOS order.
+A headerless hard disk volume stored as 512-byte blocks in ProDOS order, with the ProDOS volume directory header in
+block 2.
+
+[CiderPress II ProDOS notes](https://ciderpress2.com/formatdoc/ProDOS-notes.html)
 
 #### Apple II universal disk image in 2IMG format
 
@@ -114,7 +150,10 @@ A headerless hard disk volume stored as 512-byte blocks in ProDOS order.
 - **Support Planned**: Yes
 - **File Extensions**: `.2mg`, `.2img`
 
-The 2IMG header records the payload offset, size, and sector or nibble encoding.
+Starts with the 64-byte `2IMG` header recording creator ID, format (DOS 3.3, ProDOS, or nibble), flags, DOS volume
+number, block count, payload offset and size, and optional comment and creator data chunks.
+
+[CiderPress II 2IMG notes](https://ciderpress2.com/formatdoc/TwoIMG-notes.html)
 
 #### Mednafen Apple II configuration in MAI format
 
@@ -122,7 +161,8 @@ The 2IMG header records the payload offset, size, and sector or nibble encoding.
 - **Support Planned**: Yes
 - **File Extensions**: `.mai`
 
-A text descriptor for the emulated machine, firmware, and floppy image sets. Mednafen documents the directives.
+A plain-text descriptor starting with the `MEDNAFEN_SYSTEM_APPLE2` line that specifies the emulated model, RAM,
+firmware, and floppy disk image sets.
 
 [Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
 
@@ -197,8 +237,8 @@ an Apple Partition Map.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.img`
 
-Known dumps do not match the size of any raw Macintosh floppy disk image, so they are presumed to be in a disk image
-container such as Disk Copy. Real dumps are needed to establish which.
+Known dumps do not match the size of any raw Macintosh floppy disk image, so they are presumed to use a container such
+as Disk Copy 4.2. Real dumps are needed to confirm the container format and establish Pippin-specific detection.
 
 ### Atari 5200
 
@@ -208,7 +248,10 @@ container such as Disk Copy. Real dumps are needed to establish which.
 - **Support Planned**: Yes
 - **File Extensions**: `.car`
 
-Images start with the `CART` signature and use the 5200-specific cartridge types.
+Images start with a 16-byte header (`CART` signature, big-endian cartridge type using 5200-specific type IDs, and ROM
+checksum) followed by the raw ROM data.
+
+[Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
 
 ### Atari 8-bit computers
 
@@ -218,7 +261,10 @@ Images start with the `CART` signature and use the 5200-specific cartridge types
 - **Support Planned**: Yes
 - **File Extensions**: `.car`
 
-Images start with the `CART` signature followed by a cartridge type and checksum.
+Images start with a 16-byte header (`CART` signature, big-endian cartridge type ID, and ROM checksum) followed by the
+raw ROM data.
+
+[Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
 
 #### Atari 8-bit computer raw cartridge dump
 
@@ -226,7 +272,10 @@ Images start with the `CART` signature followed by a cartridge type and checksum
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`, `.bin`
 
-Headerless dumps whose bank switching scheme can only be inferred from size and contents.
+Headerless cartridge dumps whose bank-switching scheme can only be inferred from size and contents. Real dumps across
+cartridge types are needed to establish and validate detection heuristics.
+
+[Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
 
 #### Atari 8-bit computer disk image in ATR format
 
@@ -234,7 +283,10 @@ Headerless dumps whose bank switching scheme can only be inferred from size and 
 - **Support Planned**: Yes
 - **File Extensions**: `.atr`
 
-Images start with the 0x0296 signature followed by the image size and sector size.
+Images start with a 16-byte header beginning with the little-endian `0x0296` signature, followed by image size in
+paragraphs, sector size (128 or 256 bytes), and flags.
+
+[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
 #### Atari 8-bit computer disk image in XFD format
 
@@ -242,7 +294,10 @@ Images start with the 0x0296 signature followed by the image size and sector siz
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.xfd`
 
-Headerless images that can only be distinguished by size and boot sector contents.
+Headerless raw sector images that can only be distinguished from other raw dumps by size and boot sector contents. Real
+dumps are needed to validate detection heuristics.
+
+[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
 #### Atari 8-bit computer disk image in ATX format
 
@@ -250,7 +305,10 @@ Headerless images that can only be distinguished by size and boot sector content
 - **Support Planned**: Yes
 - **File Extensions**: `.atx`
 
-Images start with the `AT8X` signature and record per-sector timing and copy protection data.
+VAPI disk images start with the `AT8X` signature and record per-track and per-sector timing, weak bits, and
+copy-protection metadata.
+
+[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
 #### Atari 8-bit computer disk image in DCM format
 
@@ -258,15 +316,21 @@ Images start with the `AT8X` signature and record per-sector timing and copy pro
 - **Support Planned**: Yes
 - **File Extensions**: `.dcm`
 
-DiskComm archives start with a 0xF9 or 0xFA pass type byte.
+DiskComm compressed disk archives start with a `0xF9` or `0xFA` pass type byte followed by density flags and compressed
+sector records.
+
+[Atari800 DCM decompressor](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/compfile.c)
 
 #### Atari 8-bit computer disk image in PRO format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pro`
 
-No authoritative description of the APE ProSystem layout or its phantom sector records is available.
+APE ProSystem images carry a 16-byte header followed by 12-byte sector headers and 128-byte sectors, including phantom
+and duplicate sector records. Real `.pro` dumps are needed to verify detection and variant handling across APE versions.
+
+[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
 #### Atari 8-bit computer cassette image in CAS format
 
@@ -274,7 +338,10 @@ No authoritative description of the APE ProSystem layout or its phantom sector r
 - **Support Planned**: Yes
 - **File Extensions**: `.cas`
 
-Images start with a `FUJI` chunk followed by `baud` and `data` chunks.
+Chunk-based tape images starting with a `FUJI` header chunk (containing an optional UTF-8 description) followed by
+`baud`, `data`, and A8CAS signal chunks.
+
+[A8CAS CAS format specification](https://a8cas.sourceforge.net/format-cas.html)
 
 #### Atari 8-bit computer executable in XEX format
 
@@ -282,7 +349,15 @@ Images start with a `FUJI` chunk followed by `baud` and `data` chunks.
 - **Support Planned**: Yes
 - **File Extensions**: `.xex`, `.com`, `.exe`
 
-Executables start with the 0xFFFF binary load signature followed by segment address ranges.
+Binary load executables start with the `0xFFFF` header word followed by one or more load segments with 16-bit start and
+end addresses and optional run/init vectors (`0x02E0` / `0x02E2`).
+
+[Atari800 binary loader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/binload.c)
+
+Freely licensed samples: [colors.xex](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/colors.xex)
+(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING)),
+[colormix.xex](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/colormix.xex)
+(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING))
 
 #### Atari 8-bit computer tokenized BASIC program
 
@@ -290,7 +365,8 @@ Executables start with the 0xFFFF binary load signature followed by segment addr
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bas`
 
-Headerless programs that can only be identified heuristically from their table pointers.
+Headerless Atari BASIC tokenized programs whose internal table pointers (LOMEM, VNTP, VVTP, STMTAB, STARP) are used for
+heuristic identification. Representative `.bas` files are needed to validate detection heuristics.
 
 ### Atari Jaguar
 
@@ -299,6 +375,9 @@ Headerless programs that can only be identified heuristically from their table p
 - **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
+
+Headerless big-endian development ROM images mapped to `$802000` (rather than `$800000` for retail cartridges). Real
+Alpine Board dumps are needed to establish detection heuristics distinguishing them from retail cartridge dumps.
 
 #### Atari Jaguar executable in raw format
 
@@ -317,9 +396,12 @@ currently has no plans to support this format.
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.img`, `.stc`
+- **File Extensions**: `.img`, `.rom`, `.stc`
 
-Application and diagnostic cartridges start with the 0xABCDEF42 or 0xFA52235F signature.
+Application and diagnostic cartridges up to 128 KiB start with the `0xABCDEF42` or `0xFA52235F` signature (`.stc` files
+of size `0x20004` prepend a 4-byte dummy header).
+
+[Hatari cartridge loader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/cart.c)
 
 #### Atari ST disk image in ST format
 
@@ -327,7 +409,11 @@ Application and diagnostic cartridges start with the 0xABCDEF42 or 0xFA52235F si
 - **Support Planned**: Yes
 - **File Extensions**: `.st`
 
-Headerless images hold a FAT12 volume described by the boot sector BIOS parameter block.
+Headerless raw sector images stored in track-interleaved side order holding a FAT12 volume described by the boot sector
+BIOS parameter block.
+
+[Atari ST FD Software](https://info-coach.fr/atari/software/FD-Soft.php), [Hatari ST floppy
+reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/st.c)
 
 #### Atari ST disk image in MSA format
 
@@ -335,7 +421,10 @@ Headerless images hold a FAT12 volume described by the boot sector BIOS paramete
 - **Support Planned**: Yes
 - **File Extensions**: `.msa`
 
-Images start with the 0x0E0F signature followed by the geometry, and tracks may be run-length encoded.
+Magic Shadow Archiver images start with a 10-byte big-endian header (`0x0E0F` signature, sectors per track, sides, start
+and end track), followed by tracks optionally compressed with `0xE5` run-length encoding.
+
+[Hatari MSA floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/msa.c)
 
 #### Atari ST disk image in DIM format
 
@@ -343,7 +432,10 @@ Images start with the 0x0E0F signature followed by the geometry, and tracks may 
 - **Support Planned**: Yes
 - **File Extensions**: `.dim`
 
-FastCopy Pro images start with the 0x4242 signature followed by a 32-byte header.
+FastCopy Pro images start with a 32-byte header beginning with the `0x4242` signature and recording disk geometry and
+used sectors.
+
+[Hatari DIM floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/dim.c)
 
 #### Atari ST disk image in Pasti STX format
 
@@ -351,7 +443,10 @@ FastCopy Pro images start with the 0x4242 signature followed by a 32-byte header
 - **Support Planned**: Yes
 - **File Extensions**: `.stx`
 
-Images start with the `RSY\0` signature followed by per-track sector and timing records.
+Images start with the `RSY\0` signature followed by per-track headers, sector records, timing tables, and fuzzy-bit
+masks for copy-protected disks.
+
+[Hatari STX floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/stx.c)
 
 #### Atari ST disk image in IPF format
 
@@ -359,7 +454,8 @@ Images start with the `RSY\0` signature followed by per-track sector and timing 
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.ipf`, `.ctr`
 
-The Software Preservation Society has not published a complete specification of the IPF and CTRaw formats.
+The Software Preservation Society has not published a complete specification of the IPF and CTRaw formats, and no freely
+licensed Atari ST IPF samples are available.
 
 #### Atari ST / TT / Falcon hard disk image
 
@@ -367,15 +463,20 @@ The Software Preservation Society has not published a complete specification of 
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.hd`
 
-Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root sector, or an MBR.
+Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root sector, or a standard MBR.
+
+[Hatari hard disk emulation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/hdc.c)
 
 #### Atari ST TOS firmware image
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.img`, `.rom`
+- **File Extensions**: `.img`, `.rom`, `.tos`
 
-Images start with a branch instruction followed by the TOS version, and are 192, 256, or 512 KiB in size.
+Images start with a 68000 branch instruction (`0x60xx`) followed by the 16-bit TOS version, base address, date, and
+country code, and are typically 192, 256, or 512 KiB in size.
+
+[Hatari TOS loader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/tos.c)
 
 #### Atari ST executable in GEMDOS format
 
@@ -383,7 +484,15 @@ Images start with a branch instruction followed by the TOS version, and are 192,
 - **Support Planned**: Yes
 - **File Extensions**: `.prg`, `.tos`, `.ttp`, `.app`
 
-Executables start with the 0x601A signature followed by the text, data, BSS, and symbol table sizes.
+Executables start with a 28-byte header beginning with the `0x601A` signature followed by big-endian text, data, BSS, and
+symbol table sizes and relocation flags.
+
+[Hatari GEMDOS implementation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/gemdos.c)
+
+Freely licensed samples: [xbiostst.prg](https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/xbios/xbiostst.prg)
+(`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt)),
+[gmdostst.tos](https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/gemdos/gmdostst.tos)
+(`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt))
 
 ### Bandai / Benesse Pocket Challenge V2
 
