@@ -1990,11 +1990,19 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.scl`
 
+TR-DOS file container starting with the 8-byte `SINCLAIR` signature, 1-byte file count, 14-byte TR-DOS file headers,
+sector data, and a trailing 32-bit additive checksum.
+
 #### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.trd`
+
+Headerless raw sector dump of a TR-DOS disk (16 × 256-byte sectors per track); sector 8 of track 0 holds the TR-DOS
+volume descriptor with the `0x10` ID byte at offset `0xE7` and disk type at `0xE3`.
+
+[MAME TR-DOS disk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/trd_dsk.cpp)
 
 #### Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT / IMG format
 
@@ -2002,11 +2010,19 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.mgt`, `.img`
 
+Headerless 800 KiB raw disk image (80 tracks, 2 sides, 10 × 512-byte sectors per track) for Miles Gordon Technology
++D and DISCiPLE interfaces, storing interleaved tracks (`.mgt`) or sequential sides (`.img`).
+
 #### Sinclair ZX Spectrum Opus Discovery disk image in OPD format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.opd`, `.opu`
+
+Headerless raw disk image (40 tracks, 18 × 256-byte sectors per track; 184,320 or 368,640 bytes) for the Opus Discovery
+interface.
+
+[MAME Opus Discovery disk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/opd_dsk.cpp)
 
 #### Sinclair ZX Spectrum Didaktik disk image in D40 / D80 format
 
@@ -2014,11 +2030,16 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.d40`, `.d80`
 
+Headerless 360 KiB (40-track) or 720 KiB (80-track) sector images for the Didaktik D40/D80 MDOS floppy system.
+
 #### Sinclair ZX Spectrum disk image in FDI format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
+
+Formatted Disk Image starting with the 3-byte `FDI` signature, write-protect flag, cylinder/head counts, text
+description offset, data offset, and per-track sector headers.
 
 #### Sinclair ZX Spectrum disk image in UDI format
 
@@ -2026,11 +2047,17 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.udi`
 
+Ultra Disk Image starting with the 4-byte `UDI!` signature, file size, version, cylinder/head counts, raw track
+bitstreams, and a trailing CRC32.
+
 #### Sinclair ZX Spectrum disk image in SAD format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sad`
+
+SAM Coupé / Spectrum Disk image starting with the 8-byte `Aley's disk backup` signature (truncated to `Aley's d`),
+followed by sides, tracks, sectors per track, and sector size divided by 64.
 
 #### Sinclair ZX Spectrum disk image in TeleDisk (TD0) format
 
@@ -2038,11 +2065,24 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.td0`
 
+Sydex TeleDisk archive starting with `TD` (normal) or `td` (LZSS-compressed), followed by a 12-byte header with version,
+density, drive type, CRC16, optional comment block, and track/sector records.
+
+[MAME TeleDisk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 #### Sinclair ZX Spectrum IDE hard disk image in HDF format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdf`
+
+Ramsoft IDE hard disk container starting with the `RS-IDE\x1A` signature, version (`0x10` or `0x11`), halved-sector
+flag, data offset, and ATA IDENTIFY DEVICE block.
+
+[libspectrum IDE HDF reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/ide.c)
+
+Freely licensed samples: [file.hdf](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/file.hdf)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum Microdrive cartridge image in MDR format
 
@@ -2050,11 +2090,25 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.mdr`
 
+Raw Microdrive cartridge image (typically 137,923 bytes: 254 × 543-byte sector records with header, record descriptor,
+512-byte payload, and checksums, plus 1 trailing write-protect byte).
+
+[libspectrum Microdrive reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/microdrive.c)
+
 #### Sinclair ZX Spectrum cassette image in TAP format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
+
+Sequence of 16-bit little-endian length-prefixed tape blocks, each containing a flag byte (`0x00` header or `0xFF`
+data), payload, and XOR checksum byte.
+
+[World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm), [libspectrum TAP
+reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tap.c)
+
+Freely licensed samples: [fuse-rom-recording.tap](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.tap)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in Warajevo TAP format
 
@@ -2062,11 +2116,24 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
+Warajevo linked-list tape container with a 12-byte header (first/last block offsets and EOF marker) and doubly-linked
+block records.
+
+[libspectrum Warajevo TAP reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/warajevo_read.c)
+
 #### Sinclair ZX Spectrum cassette image in TZX format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
+
+Starts with the `ZXTape!\x1A` signature and 2-byte version number, followed by typed timing, tone, pulse, data, and
+archive metadata blocks.
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
+
+Freely licensed samples: [jump.tzx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/jump.tzx)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in PZX format
 
@@ -2074,35 +2141,70 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.pzx`
 
+Chunked pulse-level tape container starting with the `PZXT` header block followed by pulse, data, pause, browse, and
+stop blocks.
+
+[libspectrum PZX reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/pzx_read.c)
+
+Freely licensed samples: [fuse-rom-recording.pzx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.pzx)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
+
 #### Sinclair ZX Spectrum cassette image in CSW format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.csw`
 
+Compressed Square Wave tape image starting with the 23-byte `Compressed Square Wave\x1A` signature, version (`1.x` or
+`2.x`), sample rate, compression type (RLE or Z-RLE), and pulse-length stream.
+
+[MAME CSW reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
+
+Freely licensed samples: [empty.csw](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.csw)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
+
 #### Sinclair ZX Spectrum cassette image in SPC format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.spc`
+
+TAP-derived tape format where each 16-bit block length excludes the flag and parity bytes (so actual block length is
+stored length plus 2).
+
+[libspectrum TAP/SPC/STA/LTP reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tap.c)
 
 #### Sinclair ZX Spectrum cassette image in STA format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.sta`
+
+TAP-derived tape format where each 16-bit block length excludes the flag and parity bytes and the trailing parity byte
+is omitted from the file.
+
+[libspectrum TAP/SPC/STA/LTP reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tap.c)
 
 #### Sinclair ZX Spectrum cassette image in LTP format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.ltp`
+
+TAP-derived tape format where each 16-bit block length excludes the flag and parity bytes while retaining the parity
+byte on disk.
+
+[libspectrum TAP/SPC/STA/LTP reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tap.c)
 
 #### Sinclair ZX Spectrum cassette image in Z80Em format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.tap`
+
+Z80Em tape format carrying a 64-byte header with the `Z80Em` identifier followed by tape block records.
+
+[libspectrum tape reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tape.c)
 
 #### Sinclair ZX Spectrum snapshot in SNA format
 
@@ -2110,11 +2212,24 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.sna`
 
+Fixed-size snapshot (49,179 bytes for 48K, or 131,103 / 147,487 bytes for 128K) starting with a 27-byte Z80 register
+header followed by 48 KiB of RAM (and optional 128K PC, paging port, and extra RAM banks).
+
+[World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm)
+
 #### Sinclair ZX Spectrum snapshot in Z80 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.z80`
+
+Versions 1, 2, and 3 snapshots starting with a 30-byte Z80 register header (version 2/3 set PC to `0x0000` followed by
+an extended header length of 23, 54, or 55 bytes) and optionally `0xED 0xED` RLE-compressed RAM pages.
+
+[World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm)
+
+Freely licensed samples: [empty.z80](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.z80)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum snapshot in SZX format
 
@@ -2122,11 +2237,24 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.szx`
 
+Chunk-based ZX-State snapshot starting with the `ZXST` signature, major/minor version, machine ID, and flags, followed
+by 4-character chunk blocks (`CRTR`, `Z80R`, `SPCR`, `RAMP`, and peripheral state).
+
+[libspectrum SZX reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/szx.c)
+
+Freely licensed samples: [empty.szx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.szx)
+(`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
+
 #### Sinclair ZX Spectrum multi-load snapshot in SLT format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.slt`
+
+Version 2+ Z80 snapshot followed by three null bytes, the `SLT` signature, a level directory table, and appended level
+data blocks.
+
+[World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm)
 
 #### Sinclair ZX Spectrum snapshot in SP format
 
@@ -2134,17 +2262,32 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.sp`
 
+Starts with a 38-byte header beginning with the `SP` signature, program length, start address, and Z80 registers,
+followed by uncompressed RAM (typically 48 KiB).
+
+[World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm)
+
 #### Sinclair ZX Spectrum snapshot in SNP format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.snp`
+
+48K snapshot consisting of 48 KiB (`0xC000` bytes) of raw RAM followed by a 31-byte trailer storing Z80 registers and
+ULA border state (49,183 bytes total).
+
+[libspectrum SNP reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/snp.c)
 
 #### Sinclair ZX Spectrum snapshot in ZXS format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.zxs`
+
+RIFF-based zx32 snapshot container with `SNAP` form type and typed chunks (`fmt `, `rZ80`, `ram0`–`ram7`, and hardware
+state).
+
+[libspectrum ZXS reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/zxs.c)
 
 ### Sinclair ZX80 / ZX81
 
@@ -2154,7 +2297,9 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 - **Support Planned**: Yes
 - **File Extensions**: `.o`, `.80`
 
-Headerless dumps of memory from 0x4000; the system variables provide pointers that are used for heuristic detection.
+Headerless dumps of memory from `0x4000`; the system variables provide pointers that are used for heuristic detection.
+
+[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
 
 #### Sinclair ZX81 program in P format
 
@@ -2162,8 +2307,10 @@ Headerless dumps of memory from 0x4000; the system variables provide pointers th
 - **Support Planned**: Yes
 - **File Extensions**: `.p`, `.81`
 
-Headerless dumps of memory from 0x4009; the system variables provide pointers that are used for heuristic detection.
+Headerless dumps of memory from `0x4009`; the system variables provide pointers that are used for heuristic detection.
 Also used by the TS1000, TS1500, Lambda 8300, and Ringo R470.
+
+[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
 
 #### Sinclair ZX81 program in P81 format
 
@@ -2173,13 +2320,17 @@ Also used by the TS1000, TS1500, Lambda 8300, and Ringo R470.
 
 P format programs prefixed by the program name in the ZX81 character set, terminated by a byte with bit 7 set.
 
+[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
+
 #### Sinclair ZX80 / ZX81 cassette image in TZX format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
 
-Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x19 or 0x35).
+Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (block `0x19` or `0x35`).
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
 ### Sony PlayStation
 
@@ -2189,7 +2340,10 @@ Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`, `.ps-exe`, `.psexe`
 
-The PS-X EXE signature and header identify the executable and describe its load address and entry point.
+Starts with the `PS-X EXE` signature in a 2,048-byte header specifying initial PC, GP, destination load address, file
+size, stack pointer, and ASCII region marker.
+
+[psx-spx](https://problemkaputt.de/psx-spx.htm)
 
 ### Sony PlayStation 2
 
@@ -2199,7 +2353,8 @@ The PS-X EXE signature and header identify the executable and describe its load 
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
-Representative executables are needed to validate platform checks beyond the shared MIPS ELF header.
+Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to validate PS2-specific checks
+beyond the shared MIPS ELF header.
 
 ### Sony PlayStation 3
 
@@ -2209,19 +2364,27 @@ Representative executables are needed to validate platform checks beyond the sha
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
+Blu-ray ISO 9660/UDF disc image carrying `PS3_DISC.SFB` and `PS3_GAME/PARAM.SFO` in its root directory (with an
+encryption region table in sector 0 on Redump encrypted dumps).
+
 #### Sony PlayStation 3 disc dump in JB folder format
 
 - **Supported**: No
 - **Support Planned**: Yes
 
-JB folder dumps are a directory tree containing `PS3_GAME/USRDIR/EBOOT.BIN` rather than a single file, and are usually
-distributed inside an archive.
+JB folder dumps are a decrypted directory tree containing `PS3_DISC.SFB` and `PS3_GAME/USRDIR/EBOOT.BIN` rather than a
+single file, and are usually distributed inside an archive.
 
 #### Sony PlayStation 3 package in PKG format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.pkg`
+
+Digital distribution container starting with the `\x7FPKG` magic, revision/type fields, metadata table offset, 48-byte
+Content ID, and AES-CTR-encrypted content.
+
+[PSDevWiki PKG files documentation](https://www.psdevwiki.com/ps3/PKG_files)
 
 ### Sony PlayStation Portable
 
@@ -2231,7 +2394,8 @@ distributed inside an archive.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
-Representative builds are needed to distinguish PSP executables from other MIPS ELF files.
+Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to distinguish PSP executables from
+other MIPS ELF files.
 
 #### Sony PlayStation Portable relocatable module in PRX format
 
@@ -2239,7 +2403,10 @@ Representative builds are needed to distinguish PSP executables from other MIPS 
 - **Support Planned**: Yes
 - **File Extensions**: `.prx`
 
-PRX modules use PSP-specific ELF types and relocation data. Packaged modules may carry a PSP header.
+Relocatable ELF modules using PSP-specific ELF types (`0xFFA0`) and relocation data; encrypted/packaged modules carry a
+`~PSP` header.
+
+[PPSSPP PRX decrypter](https://github.com/hrydgard/ppsspp/blob/cdf563b85c42c275ec2835a0883f48d63a9c9406/Core/ELF/PrxDecrypter.cpp)
 
 ### Sony PlayStation Vita
 
@@ -2249,19 +2416,24 @@ PRX modules use PSP-specific ELF types and relocation data. Packaged modules may
 - **Support Planned**: Yes
 - **File Extensions**: `.psv`
 
+Game card dump container starting with the `PSV\0` signature, version, flags, SHA-256 hash, image offset, and embedded
+exFAT/FAT game card data.
+
 #### Sony PlayStation Vita game dump in NoNpDrm format
 
 - **Supported**: No
 - **Support Planned**: Yes
 
-NoNpDrm dumps are a directory tree named after the title ID rather than a single file, and are usually distributed
-inside an archive.
+NoNpDrm dumps are a directory tree named after the title ID (holding `eboot.bin`, `sce_sys/param.sfo`, and
+`sce_sys/package/work.bin`) rather than a single file, and are usually distributed inside an archive.
 
 #### Sony PlayStation Vita package in VPK format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.vpk`
+
+Standard ZIP archive packaging a PlayStation Vita homebrew `eboot.bin`, `sce_sys/param.sfo`, and application assets.
 
 ### Sony PocketStation
 
@@ -2312,18 +2484,19 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **File Extensions**: `.dsk`
 
 Headerless images are 172,032 bytes for single-sided 40-track disks or 346,112 bytes for double-sided 40-track or
-single-sided 80-track disks. Side 0 of track 0 holds 18 single density 128-byte sectors, and every other track side
-holds 17 double density 256-byte sectors. This layout is taken from the disk image handling in blueMSX
-(`Src/IoDevice/Disk.c`). The Disk BASIC and CP/M directory layouts are not described there, and other documentation for
-them is still required.
+single-sided 80-track disks. Side 0 of track 0 holds 18 single-density 128-byte sectors, and every other track side
+holds 17 double-density 256-byte sectors. The Disk BASIC and CP/M directory layouts and freely licensed sample images
+are still required.
 
 #### Spectravideo SVI-318 / SVI-328 cassette image in CAS format
 
 - **Supported**: No
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.cas`
 
-Blocks are separated by synchronization headers whose exact layout is only described by emulator source code.
+Blocks are delimited by a 17-byte synchronization header consisting of sixteen `0x55` bytes followed by `0x7F`.
+
+[MAME Spectravideo CAS reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/svi_cas.cpp)
 
 ### Texas Instruments TI-83 / TI-83 Plus
 
@@ -2333,7 +2506,10 @@ Blocks are separated by synchronization headers whose exact layout is only descr
 - **Support Planned**: Yes
 - **File Extensions**: `.83p`, `.8xp`
 
-Calculator-model signatures and typed variable records identify program transfers.
+Starts with a 55-byte header (`**TI83**` or `**TI83F*` signature, `0x1A 0x0A 0x00`, 42-byte comment, and 2-byte data
+length), typed variable entries with 8-character names, and a trailing 16-bit checksum.
+
+[TI-83+ Link Protocol Guide](https://merthsoft.com/linkguide/ti83+/fformat.html)
 
 #### TI-83 / TI-83 Plus system ROM dump
 
@@ -2349,7 +2525,9 @@ Representative raw dumps are needed to distinguish calculator models and revisio
 - **Support Planned**: Yes
 - **File Extensions**: `.83b`
 
-The link backup record holds blocks of calculator memory.
+Uses the 55-byte `**TI83**` link header followed by calculator memory backup blocks and a trailing 16-bit checksum.
+
+[TI-83+ Link Protocol Guide](https://merthsoft.com/linkguide/ti83+/fformat.html)
 
 #### TI-83 calculator variable group transfer file
 
@@ -2357,7 +2535,9 @@ The link backup record holds blocks of calculator memory.
 - **Support Planned**: Yes
 - **File Extensions**: `.83g`
 
-A link transfer file with multiple variable records.
+Uses the 55-byte `**TI83**` link header followed by multiple typed variable entries and a trailing 16-bit checksum.
+
+[TI-83+ Link Protocol Guide](https://merthsoft.com/linkguide/ti83+/fformat.html)
 
 ### Thomson MO/TO
 
@@ -2369,13 +2549,18 @@ A link transfer file with multiple variable records.
 
 Representative MO and TO tapes are needed to check their different block layouts and validate detection.
 
+[Theodore supported formats](https://github.com/Zlika/theodore)
+
 #### Thomson MO/TO floppy disk archive in SAP format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sap`
 
-The archive signature and sector records identify this Thomson disk format.
+Starts with a 66-byte header (`\x01SYSTEME D'ARCHIVAGE PUKALL S.A.P. (c) Alexandre PUKALL Avril 1998`) followed by
+XOR-encoded sector records with CRC16 checksums.
+
+[Theodore SAP disk reader](https://github.com/Zlika/theodore/blob/4d469ce0f71ee046ceb78cdbf8e9f18364aaa918/src/sap.c)
 
 #### Thomson MO/TO floppy disk image in FD format
 
@@ -2383,7 +2568,10 @@ The archive signature and sector records identify this Thomson disk format.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.fd`
 
-Raw sector dumps need representative images to verify geometry and distinguish Thomson media from other raw disks.
+Raw sector dumps (typically 320 or 640 KiB) need representative images to verify geometry and distinguish Thomson media
+from other raw disks.
+
+[Theodore supported formats](https://github.com/Zlika/theodore)
 
 #### Thomson MO/TO MEMO5 / MEMO7 cartridge dump
 
@@ -2425,6 +2613,11 @@ Headerless dumps require real ROMs to establish detection heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.dck`
 
+Starts with a 9-byte Warajevo DCK header (1-byte bank type `0x00` DOCK, `0xFE` EXROM, or `0xFF` HOME followed by eight
+page-presence bytes for the 8 KiB banks) followed by the present 8 KiB ROM/RAM pages.
+
+[libspectrum DCK reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/dck.c)
+
 ## Patch formats
 
 ### Sega Saturn
@@ -2437,4 +2630,4 @@ Headerless dumps require real ROMs to establish detection heuristics.
 
 SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
 Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file
-replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how frit handles patches.
+replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how FRIT handles patches.
