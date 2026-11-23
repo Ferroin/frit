@@ -169,9 +169,12 @@ package.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
 - Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
-- Agent skills MUST be stored in `.agents/skills/<name>/SKILL.md`, where `<name>` matches the `name` field of the skill,
-  and MUST have a relative symbolic link to their directory at `.claude/skills/<name>`. Paths in a skill MUST be given
-  relative to the repository root or to the skill directory, never through `.claude/skills/`.
+- Project skills MUST be discoverable from the repository root by Claude Code, Codex, Antigravity, and GitHub Copilot.
+  Each skill MUST be stored in `.agents/skills/<name>/SKILL.md` for Codex, Antigravity, and GitHub Copilot, with `<name>`
+  matching the skill's `name` field. For Claude Code, each skill MUST have a tracked relative symbolic link at
+  `.claude/skills/<name>` pointing to `../../.agents/skills/<name>`.
+  Paths in a skill MUST be relative to the repository root or the skill directory,
+  never through `.claude/skills/`.
 
 ## User documentation
 
