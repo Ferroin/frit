@@ -516,6 +516,10 @@
     "sega-dreamcast"
    ],
    [
+    "dc-cdi",
+    "sega-dreamcast-cdi"
+   ],
+   [
     "dc-chd",
     "sega-dreamcast-chd"
    ],
@@ -534,6 +538,10 @@
    [
     "dreamcast",
     "sega-dreamcast"
+   ],
+   [
+    "dreamcast-cdi",
+    "sega-dreamcast-cdi"
    ],
    [
     "dreamcast-chd",
@@ -774,6 +782,10 @@
    [
     "jaguar-cd-ccd",
     "atari-jaguar-cd-ccd"
+   ],
+   [
+    "jaguar-cd-cdi",
+    "atari-jaguar-cd-cdi"
    ],
    [
     "jaguar-cd-chd",
@@ -2092,7 +2104,8 @@
     "atari-jaguar-cd-toc",
     "atari-jaguar-cd-ccd",
     "atari-jaguar-cd-mds",
-    "atari-jaguar-cd-chd"
+    "atari-jaguar-cd-chd",
+    "atari-jaguar-cd-cdi"
    ],
    "atari-lynx": [
     "atari-lynx-lnx",
@@ -2155,7 +2168,8 @@
     "media-mil-cd-ccd",
     "media-mil-cd-mds",
     "media-mil-cd-chd",
-    "media-mil-cd-iso"
+    "media-mil-cd-iso",
+    "media-mil-cd-cdi"
    ],
    "media-pcd": [
     "media-pcd-cue",
@@ -2259,7 +2273,8 @@
     "sega-dreamcast-gdi",
     "sega-dreamcast-cue",
     "sega-dreamcast-toc",
-    "sega-dreamcast-chd"
+    "sega-dreamcast-chd",
+    "sega-dreamcast-cdi"
    ],
    "sega-master-system": [
     "sega-master-system-modern",
@@ -2434,6 +2449,7 @@
    "atari-7800-raw",
    "atari-jaguar-dri",
    "atari-jaguar-j64",
+   "atari-jaguar-cd-cdi",
    "atari-jaguar-cd-chd",
    "atari-lynx-lnx",
    "atari-lynx-raw",
@@ -2525,6 +2541,7 @@
    "pico8-pico8-p8",
    "pico8-pico8-png",
    "pico8-pico8-rom",
+   "sega-dreamcast-cdi",
    "sega-dreamcast-chd",
    "sega-32x",
    "sega-mcd-boot",
@@ -2553,6 +2570,7 @@
    "watara-supervision",
    "welback-megaduck",
    "atari-jaguar-server",
+   "media-mil-cd-cdi",
    "media-mil-cd-chd",
    "media-mil-cd-iso",
    "media-bd-video-chd",
@@ -2666,6 +2684,11 @@
     "sega-saturn-ccd",
     "snk-neo-geo-cd-ccd",
     "3do-3do-ccd"
+   ],
+   ".cdi": [
+    "atari-jaguar-cd-cdi",
+    "media-mil-cd-cdi",
+    "sega-dreamcast-cdi"
    ],
    ".chd": [
     "atari-jaguar-cd-chd",
@@ -3139,6 +3162,7 @@
    "atari-jaguar-j64",
    "atari-jaguar-server",
    "atari-jaguar-cd-ccd",
+   "atari-jaguar-cd-cdi",
    "atari-jaguar-cd-chd",
    "atari-jaguar-cd-cue",
    "atari-jaguar-cd-mds",
@@ -3315,11 +3339,13 @@
    "pico8-pico8-png",
    "pico8-pico8-rom",
    "media-mil-cd-ccd",
+   "media-mil-cd-cdi",
    "media-mil-cd-chd",
    "media-mil-cd-cue",
    "media-mil-cd-iso",
    "media-mil-cd-mds",
    "media-mil-cd-toc",
+   "sega-dreamcast-cdi",
    "sega-dreamcast-chd",
    "sega-dreamcast-cue",
    "sega-dreamcast-gdi",

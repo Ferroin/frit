@@ -62,6 +62,7 @@ lazy from frit.core.formats.sega import (
     MILCDCUE,
     MILCDISO,
     SATURN,
+    DreamcastCDI,
     DreamcastCHD,
     DreamcastCUE,
     DreamcastDisc,
@@ -221,14 +222,14 @@ def test_cue(write_gd_cue: GDWriter) -> None:
 
 
 def test_registry_ids() -> None:
-    for kind, rom_format in (('gdi', DreamcastGDI), ('cue', DreamcastCUE), ('chd', DreamcastCHD)):
+    for kind, rom_format in (('gdi', DreamcastGDI), ('cue', DreamcastCUE), ('chd', DreamcastCHD), ('cdi', DreamcastCDI)):
         for alias in (f'sega-dreamcast-{kind}', f'dreamcast-{kind}', f'dc-{kind}'):
             assert FORMAT_REGISTRY[alias] is rom_format
 
     for alias in ('sega-dreamcast', 'dreamcast', 'dc'):
         assert FORMAT_REGISTRY[alias] is DREAMCAST
 
-    assert DREAMCAST.META.file_extensions == frozenset({'.gdi', '.cue', '.chd', '.toc'})
+    assert DREAMCAST.META.file_extensions == frozenset({'.gdi', '.cue', '.chd', '.toc', '.cdi'})
 
 
 def test_pregaps(write_gdi: GDWriter, write_gd_cue: GDWriter) -> None:

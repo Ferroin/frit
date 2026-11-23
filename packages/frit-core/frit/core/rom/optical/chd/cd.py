@@ -50,7 +50,16 @@ lazy import sys
 
 lazy from io import BytesIO
 
-from .file import METADATA_CD_LEGACY, METADATA_CD_TRACK_V1, METADATA_CD_TRACK_V2, METADATA_GD_LEGACY, METADATA_GD_TRACK, MetadataEntry, write_chd
+from .file import (
+    METADATA_CD_LEGACY,
+    METADATA_CD_SESSION,
+    METADATA_CD_TRACK_V1,
+    METADATA_CD_TRACK_V2,
+    METADATA_GD_LEGACY,
+    METADATA_GD_TRACK,
+    MetadataEntry,
+    write_chd,
+)
 from ..cue import HIGH_DENSITY_LBA, CUESheet, CUETrackType
 from ...base import ROMFile
 from ....types.file import ROFileBase
@@ -529,6 +538,7 @@ def write_cd_chd(
     gd_rom: bool = False,
     hunk_bytes: int = DEFAULT_CD_HUNK_SIZE,
     codecs: Sequence[str] = DEFAULT_CD_CODECS,
+    session_starts: Sequence[int] = (),
 ) -> None:
     '''Write a version 5 CD-style or GD-ROM CHD image from `tracks` and `lbas`.'''
     if hunk_bytes <= 0 or hunk_bytes % CD_FRAME_SIZE:
@@ -560,8 +570,13 @@ def write_cd_chd(
             specs[-1].gd_pad += prev_pad
             crossed_hd = True
             gap = lba - HIGH_DENSITY_LBA - stored
-        if gap < 0 or (gap > 0 and stored > 0):
+        if gap < 0 or (gap and stored and not specs):
             raise ValueError('Track layout cannot be represented in CHD metadata')
+
+        if gap and stored:
+            # CHD can describe only one kind of pregap. Keep the unstored
+            # interval before the stored INDEX 00 as the previous postgap.
+            specs[-1].postgap += gap
 
         data_frames = stored + track.size // track.sector_size
         sector_size = track.sector_size
@@ -588,7 +603,11 @@ def write_cd_chd(
     metadata: list[MetadataEntry] = []
     segments: list[tuple[ROBinary, int, int, bool, bool, int]] = []
     total_frames = 0
+    sessions = dict(zip(session_starts, range(1, len(session_starts) + 1))) if not gd_rom and len(session_starts) > 1 else {}
     for spec in specs:
+        if spec.number in sessions:
+            data = f'SESSION:{sessions[spec.number]}\0'.encode('ascii')
+            metadata.append(MetadataEntry(tag=METADATA_CD_SESSION, flags=1, data=data))
         pgtype = f'V{spec.chd_type}' if spec.pregap_stored else 'MODE1'
         pgsub = spec.subcode if spec.pregap_stored else 'NONE'
         if gd_rom:

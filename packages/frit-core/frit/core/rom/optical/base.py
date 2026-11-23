@@ -6,7 +6,7 @@
    An optical-media ROM is one that was dumped from or created to replicate
    physical media such as a CD-ROM, GD-ROM, DVD-ROM, or BD-ROM.
 
-   The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), GDI, ISO, and MDS/MDF images.
+   The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), CDI, GDI, ISO, and MDS/MDF images.
    Checking that the tracks have the structure a particular platform needs is left to the ROM format using them.'''
 
 import logging
@@ -24,6 +24,7 @@ from .cue import CUESheet, CUETrack, CUETrackType
 from ..base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from ..hash import DeferredHash, FullHash
 lazy from .ccd import CCDImage
+lazy from .cdi import read_cdi
 lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd
 lazy from .gdi import GDISheet
@@ -827,7 +828,8 @@ class DiscSource:
        separate from the one the image was loaded from. `libretro_source` is the name of the file RetroArch reads
        the serial number from. `lbas` holds the logical block address of each track, in the same order as
        `tracks`, as described for the module that read the image. `dvd` indicates whether the image records that
-       it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.'''
+       it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.
+       `session_starts` holds the number of the first track of each recorded CD session.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
@@ -836,6 +838,7 @@ class DiscSource:
     lbas: tuple[int, ...]
     dvd: bool = False
     gd_rom: bool = False
+    session_starts: tuple[int, ...] = ()
 
 
 class SiblingFiles(Mapping[str, 'ROBinary']):
@@ -999,6 +1002,21 @@ def load_mds(file: FileObjectInfo, *, dvd: bool | None = False) -> DiscSource:
         libretro_source=str(file.path),
         lbas=descriptor.lbas,
         dvd=descriptor.dvd,
+    )
+
+
+def load_cdi(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
+    '''Load the tracks of an embedded DiscJuggler disc image.'''
+    name = file.path.name
+    tracks, lbas, session_starts = read_cdi(file.file, name=name, gd_rom=gd_rom)
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=name),
+        files=frozendict({name: file.file}),
+        separate_files=False,
+        tracks=tracks,
+        libretro_source=str(file.path),
+        lbas=lbas,
+        session_starts=session_starts,
     )
 
 

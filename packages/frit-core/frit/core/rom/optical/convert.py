@@ -158,7 +158,10 @@ def _convert_chd(rom: OpticalROM, target: Path, *, destination: str, plugin_id: 
     codecs, hunk_size = get_cd_options(plugin_id)
     with open_output(target) as output:
         try:
-            write_cd_chd(output, tracks, lbas, gd_rom=rom.media == OpticalMedia.GD_ROM, hunk_bytes=hunk_size, codecs=codecs)
+            write_cd_chd(
+                output, tracks, lbas, gd_rom=rom.media == OpticalMedia.GD_ROM, hunk_bytes=hunk_size, codecs=codecs,
+                session_starts=source.session_starts if source is not None else (),
+            )
         except ValueError as exc:
             raise InvalidFormat(str(exc)) from exc
 
@@ -267,7 +270,10 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
                     raise InvalidFormat(f'Disc does not contain a {destination} filesystem') from exc
         return
 
-    _write_cue(tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM)
+    _write_cue(
+        tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM,
+        session_starts=source.session_starts if source is not None else (),
+    )
 
 
 def track_stream(track: CUETrack) -> ROBinary:
@@ -303,9 +309,12 @@ def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
         cleanup.pop_all()
 
 
-def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool) -> None:
+def _write_cue(
+    tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool, session_starts: tuple[int, ...] = (),
+) -> None:
     lines: list[str] = []
     end = 0
+    sessions = dict(zip(session_starts, range(1, len(session_starts) + 1))) if not gd_rom and len(session_starts) > 1 else {}
     with ExitStack() as cleanup:
         with open_output(target) as sheet:
             for track, lba in zip(tracks, lbas, strict=True):
@@ -320,6 +329,8 @@ def _write_cue(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
                     gap = lba - HIGH_DENSITY_LBA - stored
                 if gap < 0 or track.size % track.sector_size:
                     raise InvalidFormat('Track layout cannot be represented in a CUE sheet')
+                if track.number in sessions:
+                    lines.append(f'REM SESSION {sessions[track.number]:02}')
                 lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {track.track_type}'))
                 if gap:
                     lines.append(f'    PREGAP {_msf(gap)}')

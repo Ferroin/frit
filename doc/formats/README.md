@@ -164,6 +164,7 @@ verification status.
 | [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ❌ |
 | [Atari Jaguar CD disc image in CloneCD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-clonecd-format) | ✔ | ✔ | ❌ | ❌ |
+| [Atari Jaguar CD disc image in DiscJuggler CDI format](./rom/atari.md#atari-jaguar-cd-disc-image-in-discjuggler-cdi-format) | ✔ | ✔ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in MDS/MDF format](./rom/atari.md#atari-jaguar-cd-disc-image-in-mdsmdf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Audio CD Disc Image (BIN/CUE)](./rom/media.md#audio-cd-disc-image-bincue) | ✔ | ✔ | ✔ | ❌ |
 | [Audio CD Disc Image (cdrdao TOC)](./rom/media.md#audio-cd-disc-image-cdrdao-toc) | ✔ | ✔ | ❌ | ❌ |
@@ -257,11 +258,13 @@ verification status.
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega Dreamcast disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ✔ |
+| [Sega Dreamcast disc image in DiscJuggler CDI format](./rom/sega.md#sega-dreamcast-disc-image-in-discjuggler-cdi-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-bincue-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in CHD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in CloneCD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-clonecd-format) | ✔ | ✔ | ❌ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-discjuggler-cdi-format) | ✔ | ✔ | ❌ | ✔ |
 | [Sega Dreamcast MIL-CD disc image in ISO format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-iso-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in MDS/MDF format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-mdsmdf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✔ | ✔ | ✔ | ❌ |

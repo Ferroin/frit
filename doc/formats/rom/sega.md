@@ -16,7 +16,7 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 - **Detection**: Disc Structure
 - **File Extensions**: `.gdi`
 - **Format ID**: `sega-dreamcast-gdi`
-- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-toc`
+- **Converts From**: `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. Filename structure and the fields in
@@ -29,7 +29,7 @@ the system ID are parsed. MIL-CD images are not GD-ROM images, and are not suppo
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-dreamcast-cue`
-- **Converts From**: `sega-dreamcast-chd`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
+- **Converts From**: `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CUE sheet must mark the start of
@@ -56,12 +56,26 @@ for descriptor support.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-dreamcast-chd`
-- **Converts From**: `sega-dreamcast-cue`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
+- **Converts From**: `sega-dreamcast-cdi`, `sega-dreamcast-cue`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
 
 Disc structure detection requires that track 3 is a Mode 1 data track at the start of the high-density area (LBA 45000),
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as
 created by `chdman createcd` from a GDI or Redump CUE image. Filename structure and the fields in the system ID are
 parsed. MIL-CD images are not GD-ROM images, and are not supported.
+
+### Sega Dreamcast disc image in DiscJuggler CDI format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.cdi`
+- **Format ID**: `sega-dreamcast-cdi`
+- **Converts From**: None
+
+Detection requires a DiscJuggler descriptor and a Mode 1 track 3 starting at LBA 45000 with the Dreamcast system ID.
+The descriptor gives the sector mode, address, and indexes of each track. Filename structure, system ID fields, and
+readable ISO 9660 filesystems are parsed. Sectors before the addressable start of either density area remain available
+in the original image.
 
 ### Sega Dreamcast MIL-CD disc image in BIN/CUE format
 
@@ -70,11 +84,12 @@ parsed. MIL-CD images are not GD-ROM images, and are not supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-mil-cd-cue`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`,
+  `media-mil-cd-toc`
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
-data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
-and any readable ISO 9660 filesystem in the last track are parsed.
+Detection requires a final data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Earlier data tracks
+require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
+ISO 9660 filesystem in the last track are parsed.
 
 ### Sega Dreamcast MIL-CD disc image in cdrdao TOC format
 
@@ -97,9 +112,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-mil-cd-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
-data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
-and any readable ISO 9660 filesystem in the last track are parsed.
+Detection requires a final data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Earlier data tracks
+require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
+ISO 9660 filesystem in the last track are parsed.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -112,9 +127,9 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Format ID**: `media-mil-cd-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks before the last track (if any) are `AUDIO` tracks, and whose last track is a
-data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename structure, the fields in the system ID,
-and any readable ISO 9660 filesystem in the last track are parsed.
+Detection requires a final data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Earlier data tracks
+require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
+ISO 9660 filesystem in the last track are parsed.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
@@ -126,10 +141,26 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`,
+  `media-mil-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
 BIN/CUE images.
+
+### Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.cdi`
+- **Format ID**: `media-mil-cd-cdi`
+- **Converts From**: None
+
+Detection requires a DiscJuggler descriptor and a final data track starting with the Dreamcast system ID. Earlier
+data tracks require a session gap before the final track. The descriptor gives the session, sector mode, address,
+and indexes of each track. Filename structure, system ID fields, and any readable ISO 9660 filesystem in the final
+track are parsed. The initial lead-in remains available in the original image. Verified with a distributed Dreamcast
+homebrew image.
 
 ### Sega Dreamcast MIL-CD disc image in ISO format
 
@@ -138,7 +169,8 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`,
+  `media-mil-cd-toc`
 
 Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename
 structure, the fields in the system ID, and any readable ISO 9660 filesystem are parsed.

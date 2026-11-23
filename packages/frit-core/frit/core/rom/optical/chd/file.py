@@ -55,6 +55,7 @@ if TYPE_CHECKING:
 MAGIC: Final = b'MComprHD'
 
 # Metadata tags relevant to the content types currently understood.
+METADATA_CD_SESSION: Final = b'CHSE'
 METADATA_CD_TRACK_V1: Final = b'CHTR'
 METADATA_CD_TRACK_V2: Final = b'CHT2'
 METADATA_CD_LEGACY: Final = b'CHCD'

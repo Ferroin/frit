@@ -101,12 +101,13 @@ rejected.
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cue`
 - **Format ID**: `atari-jaguar-cd-cue`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+The signature can be stored in either 16-bit byte order.
 
 ### Atari Jaguar CD disc image in cdrdao TOC format
 
@@ -124,12 +125,13 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.ccd`
 - **Format ID**: `atari-jaguar-cd-ccd`
 - **Converts From**: None
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+The signature can be stored in either 16-bit byte order.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
 
@@ -137,12 +139,13 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.mds`
 - **Format ID**: `atari-jaguar-cd-mds`
 - **Converts From**: None
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` at the start of a track after track 1.
+Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+The signature can be stored in either 16-bit byte order.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
@@ -151,13 +154,26 @@ file are supported.
 
 - **Supported**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Audio-only tracks with `ATARI APPROVED DATA HEADER` after track 1
+- **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.chd`
 - **Format ID**: `atari-jaguar-cd-chd`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
 
-Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` at the start of a track
-after track 1.
+Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` in the first sector of
+a track after track 1. The signature can be stored in either 16-bit byte order.
+
+### Atari Jaguar CD disc image in DiscJuggler CDI format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Audio-only tracks with the Atari boot signature after track 1
+- **File Extensions**: `.cdi`
+- **Format ID**: `atari-jaguar-cd-cdi`
+- **Converts From**: None
+
+Requires a DiscJuggler descriptor and at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector
+of a track after track 1. The signature can be stored in either 16-bit byte order. The descriptor gives the session,
+address, and indexes of each track. The initial lead-in remains available in the original image.
 
 ## `atari_lynx` plugin
 

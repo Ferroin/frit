@@ -17,6 +17,7 @@ from ...rom.optical.base import (
     OpticalROM,
     _OpticalROMMeta,
     load_ccd,
+    load_cdi,
     load_cue,
     load_mds,
     load_toc,
@@ -37,7 +38,8 @@ if TYPE_CHECKING:
 
 PLATFORM: Final = Platform.ATARI_JAGUAR_CD
 
-_ATARI_HEADER_MAGIC: Final = b'ATARI APPROVED DATA HEADER'
+# The boot signature can be stored in either 16-bit byte order.
+_ATARI_HEADER_MAGIC: Final = (b'ATARI APPROVED DATA HEADER', b'TARA IPARPVODED TA AEHDARE')
 _RAW_SECTOR_SIZE: Final = 2352
 
 
@@ -56,8 +58,9 @@ def _analyze_jaguar_cd(source: DiscSource | CHDCD) -> int:
         raise InvalidFormat('Jaguar CD disc images must only contain audio-type tracks')
 
     for idx, track in enumerate(tracks[1:], start=1):
-        track.seek(0, 0)
-        if _ATARI_HEADER_MAGIC in track.read(_RAW_SECTOR_SIZE):
+        track.seek(0)
+        sector = track.read(_RAW_SECTOR_SIZE)
+        if any(magic in sector for magic in _ATARI_HEADER_MAGIC):
             return idx
 
     raise InvalidFormat('No track after track 1 starts with ATARI APPROVED DATA HEADER')
@@ -225,7 +228,7 @@ class AtariJaguarCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'atari-jaguar-cd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'atari-jaguar-cd', 'toc', 'ccd', 'cdi', 'chd', 'mds'),
 ):
     '''Class for Atari Jaguar CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -304,7 +307,7 @@ class AtariJaguarCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
+    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'ccd', 'cdi', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
 ):
     '''Class for Atari Jaguar CD disc images in CHD format.'''
     __slots__ = ()
@@ -317,6 +320,26 @@ class AtariJaguarCDCHD(
             raise InvalidFormat('Jaguar CD CHD images must be CD-ROM CHD images')
 
         return chd
+
+
+class AtariJaguarCDCDI(
+    AtariJaguarCDDisc,
+    meta=_OpticalROMMeta,
+    name='Atari Jaguar CD Disc Image (DiscJuggler CDI)',
+    id='atari-jaguar-cd-cdi',
+    aliases=frozenset({'jaguar-cd-cdi'}),
+    file_extensions=frozenset({'.cdi'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''Atari Jaguar CD disc images in DiscJuggler CDI format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[AtariJaguarCDCDI], file: FileObjectInfo) -> DiscSource:
+        return load_cdi(file)
 
 
 ATARI_JAGUAR_CD: Final = CompoundROMFormat(
@@ -332,6 +355,7 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
         AtariJaguarCDCCD,
         AtariJaguarCDMDS,
         AtariJaguarCDCHD,
+        AtariJaguarCDCDI,
     ),
 )
 
@@ -340,6 +364,7 @@ ATARI_JAGUAR_CD: Final = CompoundROMFormat(
 FORMATS: Final = (
     ATARI_JAGUAR_CD,
     AtariJaguarCDCCD,
+    AtariJaguarCDCDI,
     AtariJaguarCDCHD,
     AtariJaguarCDCUE,
     AtariJaguarCDMDS,
