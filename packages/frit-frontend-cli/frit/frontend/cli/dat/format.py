@@ -15,7 +15,7 @@ from frit.dat.registry import DATABASE_REGISTRY
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-lazy from ..util import ExitStatus, dump_yaml, emit_output, log_message
+lazy from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,7 +40,7 @@ def format_list(
         formats |= set(DATABASE_REGISTRY.aliases.keys())
 
     output = sorted(tuple(formats))
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)
 
 
 @click.command('info')
@@ -56,7 +56,7 @@ def format_info(
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     meta = DATABASE_REGISTRY[format_id].META
-    emit_output(meta.serializable_info, meta.yaml)
+    emit_output(meta.serializable_info)
 
 
 @click.command()
@@ -119,7 +119,7 @@ def detect(
     if not quiet:
         if detected:
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
-            emit_output(output, lambda: dump_yaml(output))
+            emit_output(output)
         else:
             log_message(_LOGGER, logging.ERROR, f'No known DAT formats detected for {datfile}')
 

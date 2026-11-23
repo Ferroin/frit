@@ -24,17 +24,17 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize('fmt', ((), ('--format', 'zip')))
 def test_info_zip(fmt: tuple[str, ...], zip_file: Path) -> None:
     '''The info command MUST print the YAML information for the container.'''
-    result = CliRunner().invoke(info, (*fmt, str(zip_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'info', *fmt, str(zip_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert yaml.safe_load(result.output) == yaml.safe_load(Zip(zip_file).yaml)
+    assert yaml.safe_load(result.output) == Zip(zip_file).serializable_info
 
 
 @pytest.mark.parametrize('fmt', ((), ('--format', 'gz')))
 def test_info_gzip(fmt: tuple[str, ...], gzip_file: Path) -> None:
     '''The info command MUST support compressed files, including by format alias.'''
-    result = CliRunner().invoke(info, (*fmt, str(gzip_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'info', *fmt, str(gzip_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert yaml.safe_load(result.output) == yaml.safe_load(GZip(gzip_file).yaml)
+    assert yaml.safe_load(result.output) == GZip(gzip_file).serializable_info
 
 
 def test_info_json(zip_file: Path) -> None:

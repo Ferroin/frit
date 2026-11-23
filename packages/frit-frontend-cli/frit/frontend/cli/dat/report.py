@@ -28,7 +28,7 @@ from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import ExitStatus, autopatch_option, dump_yaml, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -299,4 +299,4 @@ def report(
     rows.sort(key=lambda x: (str(x[0]), str(x[1]), str(x[3])))
     write_report(output, report_format, COLUMNS, rows)
     summary = {'matched': matched, 'ignored': result.ignored, 'missing': len(missing), 'errors': result.errors}
-    emit_output(summary, lambda: dump_yaml(summary))
+    emit_output(summary)

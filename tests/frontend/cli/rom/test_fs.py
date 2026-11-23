@@ -46,7 +46,7 @@ def rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str
     return path, parts
 
 
-@pytest.mark.parametrize('fmt', tuple(OutputFormat))
+@pytest.mark.parametrize('fmt', (OutputFormat.YAML, OutputFormat.JSON, OutputFormat.JSON_TERSE))
 @pytest.mark.parametrize('path, expected', (
     ('/', [{'name': 'fs0', 'type': 'directory'}, {'name': 'fs1', 'type': 'directory'}]),
     ('fs0/SUB', [{'name': 'INNER', 'type': 'file'}]),
@@ -54,7 +54,7 @@ def rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str
     ('fs0/EMPTY', []),
 ))
 def test_ls(rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat, path: str, expected: object) -> None:
-    '''Listings MUST use structured name/type entries in every output format.'''
+    '''Serialized listings MUST use structured name/type entries in every format.'''
     result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', 'fs', 'ls', str(rom[0]), path))
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output) == expected
@@ -65,7 +65,7 @@ def test_ls(rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat, path: st
 ))
 def test_stat(rom: tuple[Path, dict[str, ROMFSImage]], path: str, name: str, kind: str, size: int | None) -> None:
     '''Stat MUST include names, types, sizes, and filesystem-specific metadata.'''
-    result = CliRunner().invoke(fs_module.FS, ('stat', str(rom[0]), path))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'stat', str(rom[0]), path))
     assert result.exit_code == 0, result.output
     data = yaml.safe_load(result.output)
     assert (data['name'], data['type'], data['size']) == (name, kind, size)
@@ -159,7 +159,7 @@ def test_registration() -> None:
 def test_empty_root_and_dot(rom: tuple[Path, dict[str, ROMFSImage]]) -> None:
     '''The virtual root MUST accept dot paths and remain listable when no filesystem exists.'''
     rom[1].clear()
-    result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), './'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'ls', str(rom[0]), './'))
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output) == []
 
@@ -219,11 +219,11 @@ def linked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_ls_and_stat_symlinks(linked: Path) -> None:
     '''ls and stat MUST report a final symbolic link itself, and follow intermediate ones.'''
-    result = CliRunner().invoke(fs_module.FS, ('ls', str(linked), 'fs0/dirlink'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'ls', str(linked), 'fs0/dirlink'))
     assert yaml.safe_load(result.output) == [{'name': 'dirlink', 'type': 'symlink', 'target': 'dir'}]
-    result = CliRunner().invoke(fs_module.FS, ('ls', str(linked), 'fs0/dirlink/'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'ls', str(linked), 'fs0/dirlink/'))
     assert {'name': 'f', 'type': 'file'} in yaml.safe_load(result.output)
-    result = CliRunner().invoke(fs_module.FS, ('stat', str(linked), 'fs0/dirlink/abs'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'stat', str(linked), 'fs0/dirlink/abs'))
     assert yaml.safe_load(result.output) == {'name': 'abs', 'type': 'symlink', 'target': '/dir/f', 'size': 0}
 
 

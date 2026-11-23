@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 def test_match_file(dat_file: Path, sample_rom: Path) -> None:
     '''Matching against a DAT file MUST report the matched entry.'''
-    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = yaml.safe_load(result.stdout)
     assert data['matched'] is True
@@ -56,7 +56,7 @@ def test_match_no_match(dat_file: Path, tmp_path: Path) -> None:
     '''Matching a non-matching ROM MUST exit 0 with matched: false when not quiet.'''
     other = tmp_path / 'other.bin'
     other.write_bytes(b'DIFFERENT-ROM-DATA')
-    result = CliRunner().invoke(match, ('--format', 'a2600', str(dat_file), str(other)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(other)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = yaml.safe_load(result.stdout)
     assert data == {'matched': False, 'matches': [], 'errors': []}
@@ -82,11 +82,14 @@ def test_match_directory_and_recursive(dat_file: Path, sample_rom: Path, tmp_pat
     nested_dat = sub_dir / 'nested.dat'
     nested_dat.write_text(dat_file.read_text(encoding='utf-8'), encoding='utf-8')
 
-    rec = CliRunner().invoke(match, ('--format', 'a2600', '--recursive', str(dat_dir), str(sample_rom)))
+    rec = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--recursive', str(dat_dir), str(sample_rom)))
     assert rec.exit_code == ExitStatus.SUCCESS, rec.output
     assert yaml.safe_load(rec.stdout)['matched'] is True
 
-    non_rec = CliRunner().invoke(match, ('--format', 'a2600', '--no-recursive', str(dat_dir), str(sample_rom)))
+    non_rec = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--no-recursive', str(dat_dir), str(sample_rom)),
+    )
     assert non_rec.exit_code == ExitStatus.SUCCESS, non_rec.output
     assert yaml.safe_load(non_rec.stdout)['matched'] is False
 
@@ -96,11 +99,14 @@ def test_match_min_match(dat_file: Path, tmp_path: Path) -> None:
     named_only = tmp_path / 'sample.bin'
     named_only.write_bytes(b'WRONG-CONTENT')
 
-    default_res = CliRunner().invoke(match, ('--format', 'a2600', str(dat_file), str(named_only)))
+    default_res = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(named_only)))
     assert default_res.exit_code == ExitStatus.SUCCESS, default_res.output
     assert yaml.safe_load(default_res.stdout)['matched'] is False
 
-    name_res = CliRunner().invoke(match, ('--format', 'a2600', '--min-match', 'NAME', str(dat_file), str(named_only)))
+    name_res = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--min-match', 'NAME', str(dat_file), str(named_only)),
+    )
     assert name_res.exit_code == ExitStatus.SUCCESS, name_res.output
     data = yaml.safe_load(name_res.stdout)
     assert data['matched'] is True
@@ -109,11 +115,17 @@ def test_match_min_match(dat_file: Path, tmp_path: Path) -> None:
 
 def test_match_dat_format_and_exclude(dat_file: Path, sample_rom: Path) -> None:
     '''Matching MUST respect --dat-format and --exclude-dat-formats.'''
-    matched = CliRunner().invoke(match, ('--format', 'a2600', '--dat-format', 'logiqx', str(dat_file), str(sample_rom)))
+    matched = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--dat-format', 'logiqx', str(dat_file), str(sample_rom)),
+    )
     assert matched.exit_code == ExitStatus.SUCCESS, matched.output
     assert yaml.safe_load(matched.stdout)['matched'] is True
 
-    excluded = CliRunner().invoke(match, ('--format', 'a2600', '--exclude-dat-formats', 'logiqx', str(dat_file), str(sample_rom)))
+    excluded = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--exclude-dat-formats', 'logiqx', str(dat_file), str(sample_rom)),
+    )
     assert excluded.exit_code == ExitStatus.SUCCESS, excluded.output
     assert yaml.safe_load(excluded.stdout)['matched'] is False
 
@@ -123,13 +135,13 @@ def test_match_strict_and_errors(sample_rom: Path, tmp_path: Path) -> None:
     bad_dat = tmp_path / 'broken.dat'
     bad_dat.write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
 
-    non_strict = CliRunner().invoke(match, ('--format', 'a2600', str(bad_dat), str(sample_rom)))
+    non_strict = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(bad_dat), str(sample_rom)))
     assert non_strict.exit_code == ExitStatus.SUCCESS, non_strict.output
     data = yaml.safe_load(non_strict.stdout)
     assert data['matched'] is False
     assert len(data['errors']) == 1
 
-    strict = CliRunner().invoke(match, ('--format', 'a2600', '--strict', str(bad_dat), str(sample_rom)))
+    strict = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--strict', str(bad_dat), str(sample_rom)))
     assert strict.exit_code == ExitStatus.BAD_DAT
 
 
@@ -141,13 +153,17 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
     with base_rom.open('rb') as src, sample_rom.open('rb') as dst:
         patch_file.write_bytes(IPSPatch.generate(src, dst))
 
-    unpatched = CliRunner().invoke(match, ('--format', 'a2600', '--no-autopatch', str(dat_file), str(base_rom)))
+    unpatched = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--no-autopatch', str(dat_file), str(base_rom)),
+    )
     assert unpatched.exit_code == ExitStatus.SUCCESS, unpatched.output
     assert yaml.safe_load(unpatched.stdout)['matched'] is False
 
     patched = CliRunner().invoke(
-        match,
-        ('--format', 'a2600', '--no-autopatch', '--patch', str(patch_file), '--patch-format', 'ips', str(dat_file), str(base_rom)),
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--no-autopatch', '--patch', str(patch_file),
+         '--patch-format', 'ips', str(dat_file), str(base_rom)),
     )
     assert patched.exit_code == ExitStatus.SUCCESS, patched.output
     data = yaml.safe_load(patched.stdout)
@@ -157,7 +173,10 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
     archive = tmp_path / 'dats.zip'
     with zipfile.ZipFile(archive, 'w') as zf:
         zf.write(dat_file, 'test.dat')
-    excluded = CliRunner().invoke(match, ('--format', 'a2600', '--exclude-container-formats', 'zip', str(archive), str(sample_rom)))
+    excluded = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', '--exclude-container-formats', 'zip', str(archive), str(sample_rom)),
+    )
     assert excluded.exit_code == ExitStatus.SUCCESS, excluded.output
     assert yaml.safe_load(excluded.stdout)['matched'] is False
 
@@ -165,7 +184,7 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
 def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Path) -> None:
     '''With one argument, match MUST use the `dats` path from configuration.'''
     (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dat_file}\n', encoding='utf-8')
-    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(sample_rom)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = yaml.safe_load(result.stdout)
     assert data['matched'] is True
@@ -175,7 +194,7 @@ def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Pa
 def test_match_explicit_datpath_overrides_config(dat_file: Path, sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
     '''An explicit DATPATH argument MUST override the configured `dats` path.'''
     (config_home / 'config.yaml').write_text(f'version: 0\ndats: {tmp_path / "nonexistent"}\n', encoding='utf-8')
-    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.stdout)['matched'] is True
 

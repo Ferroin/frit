@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import click
 
 from ..dat.util import dat_disk_cache
-from ..util import ExitStatus, dump_yaml, emit_output, log_message
+from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
     from typing import Final
@@ -33,7 +33,7 @@ def stat(ctx: click.Context) -> None:
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     output = {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}}
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)
 
 
 @click.command()
@@ -55,4 +55,4 @@ def prune(ctx: click.Context) -> None:
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     output = {'removed': result.removed, 'freed': result.freed}
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)

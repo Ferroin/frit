@@ -37,4 +37,4 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
-    emit_output(patch.serializable_info, patch.yaml)
+    emit_output(patch.serializable_info)

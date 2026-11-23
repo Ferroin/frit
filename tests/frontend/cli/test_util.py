@@ -190,12 +190,12 @@ def test_log_message_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     assert capsys.readouterr().err == 'message\n'
 
 
-def _emit(output_format: OutputFormat | None, data: object, human: str, capsys: pytest.CaptureFixture[str]) -> str:
+def _emit(output_format: OutputFormat | None, data: object, capsys: pytest.CaptureFixture[str]) -> str:
     '''Run emit_output() in a context selecting the specified output format, and return what it printed.'''
     with click.Context(click.Command('test')) as ctx:
         if output_format is not None:
             ctx.meta[OUTPUT_FORMAT_KEY] = output_format
-        emit_output(data, human)
+        emit_output(data)
     return capsys.readouterr().out
 
 
@@ -209,7 +209,62 @@ def test_output_format_default() -> None:
 @pytest.mark.parametrize('output_format', (None, OutputFormat.HUMAN))
 def test_emit_human(output_format: OutputFormat | None, capsys: pytest.CaptureFixture[str]) -> None:
     '''The human output format MUST print the human-friendly text unchanged.'''
-    assert _emit(output_format, {'a': 1}, 'human text', capsys) == 'human text\n'
+    assert _emit(output_format, 'human text', capsys) == 'human text\n'
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    ({}, '{}\n'),
+    ([], '[]\n'),
+    (('one', 'two'), 'Results\n├── one\n└── two\n'),
+    (
+        {'items': [1, {'tag': '[red]literal[/red]'}, []], 'missing': None, 'empty': {}, 4: 'a\nb', 'blank': ''},
+        'Results\n'
+        '├── items\n'
+        '│   ├── 1\n'
+        '│   ├── [1]\n'
+        '│   │   └── tag: [red]literal[/red]\n'
+        '│   └── []\n'
+        '├── missing: None\n'
+        '├── empty: {}\n'
+        "├── 4: 'a\\nb'\n"
+        "└── blank: ''\n",
+    ),
+))
+def test_emit_human_tree(data: object, expected: str, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Human output MUST show nested data in order and display labels literally.'''
+    assert _emit(OutputFormat.HUMAN, data, capsys) == expected
+
+
+def test_emit_human_tree_without_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tree output MUST tolerate a missing stdout stream.'''
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, 'stdout', None)
+        emit_output({'name': 'example'})
+
+
+def test_emit_human_tree_color(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tree labels MUST only be colored in terminals when NO_COLOR is unset or empty.'''
+    from click.testing import _NamedTextIOWrapper
+
+    @click.command()
+    def command() -> None:
+        emit_output({'name': 'example'})
+
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('COLUMNS', '80')
+    monkeypatch.setenv('NO_COLOR', '')
+    runner = CliRunner()
+    plain = 'Results\n└── name: example\n'
+    assert runner.invoke(command).stdout == plain
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    terminal = runner.invoke(command)
+    assert '\x1b[' in terminal.stdout
+    assert click.unstyle(terminal.stdout) == plain
+
+    monkeypatch.setenv('NO_COLOR', '1')
+    assert runner.invoke(command).stdout == plain
 
 
 @pytest.mark.parametrize(('data', 'expected'), (
@@ -221,7 +276,7 @@ def test_emit_human(output_format: OutputFormat | None, capsys: pytest.CaptureFi
 ))
 def test_emit_yaml(data: object, expected: str, capsys: pytest.CaptureFixture[str]) -> None:
     '''Strict YAML output MUST have document markers, quote top-level strings, keep key order, and not wrap lines.'''
-    output = _emit(OutputFormat.YAML, data, 'unused', capsys)
+    output = _emit(OutputFormat.YAML, data, capsys)
     assert output == expected
     assert yaml.safe_load(output) == data
 
@@ -229,8 +284,8 @@ def test_emit_yaml(data: object, expected: str, capsys: pytest.CaptureFixture[st
 @pytest.mark.parametrize('data', ('00001234', ['b', 'a'], {'z': 1, 'a': {'b': [1, 2]}}, {'missing': None, 'list': [None]}))
 def test_emit_json(data: object, capsys: pytest.CaptureFixture[str]) -> None:
     '''JSON output MUST be pretty-printed, and terse JSON output MUST be minified, both on a single document.'''
-    pretty = _emit(OutputFormat.JSON, data, 'unused', capsys)
-    terse = _emit(OutputFormat.JSON_TERSE, data, 'unused', capsys)
+    pretty = _emit(OutputFormat.JSON, data, capsys)
+    terse = _emit(OutputFormat.JSON_TERSE, data, capsys)
     assert pretty == json.dumps(data, indent=2) + '\n'
     assert terse == json.dumps(data, separators=(',', ':')) + '\n'
     assert json.loads(pretty) == json.loads(terse) == data

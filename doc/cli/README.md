@@ -140,7 +140,8 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
-Human output may include progress bars or other interactive displays when stdout is connected to a terminal.
+Human output displays structured data as trees and single values such as hashes as plain text.
+It may include progress bars or other interactive displays when stdout is connected to a terminal.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.

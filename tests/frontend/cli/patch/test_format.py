@@ -17,7 +17,7 @@ lazy import frit.frontend.cli.patch.format as format_module
 
 lazy from frit.core.file.patch import REGISTRY
 lazy from frit.frontend.cli.core import CLI
-lazy from frit.frontend.cli.patch.format import FORMAT_CMD, detect, format_info
+lazy from frit.frontend.cli.patch.format import detect, format_info
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 ))
 def test_format_info_flags(fmt: str, flags: dict[str, dict[str, object]]) -> None:
     '''Format information MUST list the generation flags each format supports.'''
-    result = CliRunner().invoke(format_info, (fmt,))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'patch', 'format', 'info', fmt,))
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output)['generate_flags'] == flags
 
@@ -40,7 +40,7 @@ def test_format_info_flags(fmt: str, flags: dict[str, dict[str, object]]) -> Non
 def test_format_list(aliases: bool) -> None:
     '''Listing MUST print the sorted format IDs, including aliases only when requested.'''
     expected = {*REGISTRY.keys(), *(REGISTRY.aliases.keys() if aliases else ())}
-    result = CliRunner().invoke(FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'patch', 'format', 'list', '--aliases' if aliases else '--no-aliases'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == sorted(expected)
 
@@ -57,14 +57,17 @@ def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize('quiet', (False, True))
 def test_detect(quiet: bool, ips_file: Path) -> None:
     '''Detection MUST report the detected patch formats unless quiet.'''
-    result = CliRunner().invoke(FORMAT_CMD, ('detect', *(('--quiet',) if quiet else ()), str(ips_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'patch', 'format', 'detect', *(('--quiet',) if quiet else ()), str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == (None if quiet else {'ips': {'match': 'FULL_MATCH', 'name': REGISTRY['ips'].META.name}})
 
 
 def test_detect_all(ips_file: Path) -> None:
     '''Detection with --all MUST report the detection status of every requested format.'''
-    result = CliRunner().invoke(detect, ('--all', '--format', 'ips', '--format', 'ups', str(ips_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'patch', 'format', 'detect', '--all', '--format', 'ips', '--format', 'ups', str(ips_file)),
+    )
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert set(yaml.safe_load(result.output)) == {'ips', 'ups'}
 
@@ -73,7 +76,7 @@ def test_detect_ignore_extensions(ips_file: Path, tmp_path: Path) -> None:
     '''Detection with --ignore-extensions MUST detect patch formats by structure regardless of extension.'''
     renamed = tmp_path / 'patch.dat'
     renamed.write_bytes(ips_file.read_bytes())
-    result = CliRunner().invoke(detect, ('--ignore-extensions', str(renamed)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'patch', 'format', 'detect', '--ignore-extensions', str(renamed)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == {'ips': {'match': 'STRUCTURE_MATCH', 'name': REGISTRY['ips'].META.name}}
 
@@ -104,7 +107,10 @@ def test_detect_open_failure(ips_file: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 def test_detect_exclude_formats(ips_file: Path) -> None:
     '''Formats listed in --exclude-patch-formats MUST NOT be checked during detection.'''
-    result = CliRunner().invoke(detect, ('--all', '--exclude-patch-formats', 'ips', str(ips_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'patch', 'format', 'detect', '--all', '--exclude-patch-formats', 'ips', str(ips_file)),
+    )
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'ips' not in yaml.safe_load(result.output)
 
@@ -119,7 +125,7 @@ def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: boo
     '''The `exclude-formats.patch` configuration key MUST be used unless --exclude-patch-formats is given.'''
     config = tmp_path / 'config.yaml'
     config.write_text('version: 0\nexclude-formats:\n  patch: [IPS]\n')
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'patch', 'format', 'detect', '--all', *arguments, str(ips_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', '-c', str(config), 'patch', 'format', 'detect', '--all', *arguments, str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert ('ips' not in yaml.safe_load(result.output)) == excluded
 
@@ -129,7 +135,7 @@ def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, caplog: 
     caplog.set_level(logging.WARNING)
     config = tmp_path / 'config.yaml'
     config.write_text('version: 0\nexclude-formats:\n  patch: [bogus, IPS]\n')
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', '-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'ips' not in yaml.safe_load(result.stdout)
     assert 'Ignoring unknown excluded patch format IDs: bogus' in [r.getMessage() for r in caplog.records]

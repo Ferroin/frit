@@ -21,7 +21,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import autopatch_option, dump_yaml, emit_output, get_config, get_executor
+from ..util import autopatch_option, emit_output, get_config, get_executor
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -156,4 +156,4 @@ def report(
     matched = {row[0] for row in rows if row[2] is not None}
     write_report(output, report_format, COLUMNS, rows)
     summary = {'reported': len(paths), 'matched': len(matched), 'ignored': result.ignored, 'errors': result.errors + len(collection.errors)}
-    emit_output(summary, lambda: dump_yaml(summary))
+    emit_output(summary)

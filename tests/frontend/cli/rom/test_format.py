@@ -14,6 +14,7 @@ lazy from click.testing import CliRunner
 lazy import frit.frontend.cli.rom.format as format_module
 
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 lazy from ....helpers import undetectable_archive
@@ -56,16 +57,16 @@ def test_detect_known_format(get_test_data: Callable[[str], Path]) -> None:
 def test_format_list(aliases: bool) -> None:
     '''Listing MUST print the sorted ROM format IDs, including aliases only when requested.'''
     expected = {*FORMAT_REGISTRY.keys(), *(FORMAT_REGISTRY.aliases.keys() if aliases else ())}
-    result = CliRunner().invoke(format_module.FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'format', 'list', '--aliases' if aliases else '--no-aliases'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == sorted(expected)
 
 
 def test_format_info() -> None:
     '''Information requests MUST print the format metadata.'''
-    result = CliRunner().invoke(format_module.format_info, ('nintendo-entertainment-system-ines',))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'format', 'info', 'nintendo-entertainment-system-ines'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output == f'{FORMAT_REGISTRY["nintendo-entertainment-system-ines"].META.yaml}\n'
+    assert yaml.safe_load(result.output) == FORMAT_REGISTRY['nintendo-entertainment-system-ines'].META.serializable_info
 
 
 def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -108,7 +109,7 @@ def test_detect_exclude_formats(get_test_data: Callable[[str], Path]) -> None:
     '''Formats listed in --exclude-rom-formats MUST NOT be checked during detection.'''
     nes2 = 'nintendo-entertainment-system-nes2.0'
     path = str(get_test_data('240pee.nes'))
-    result = CliRunner().invoke(format_module.detect, ('--all', '--exclude-rom-formats', nes2, path))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'format', 'detect', '--all', '--exclude-rom-formats', nes2, path))
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     detected = yaml.safe_load(result.output)
@@ -120,7 +121,7 @@ def test_detect_ignore_extensions(get_test_data: Callable[[str], Path], tmp_path
     '''Detection with --ignore-extensions MUST detect formats by structure regardless of extension.'''
     renamed = tmp_path / '240pee.dat'
     renamed.write_bytes(get_test_data('240pee.nes').read_bytes())
-    result = CliRunner().invoke(format_module.detect, ('--ignore-extensions', str(renamed)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'format', 'detect', '--ignore-extensions', str(renamed)))
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     detected = yaml.safe_load(result.output)

@@ -17,7 +17,7 @@ lazy from frit.core.util import copy_file_data
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-lazy from ..util import ExitStatus, dump_yaml, emit_output, get_config, log_message, new_output
+lazy from ..util import ExitStatus, emit_output, get_config, log_message, new_output
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
@@ -50,7 +50,7 @@ def auto_list(
        the order they would be applied.'''
     autopatches = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     output = [str(x) for x in autopatches]
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)
 
 
 @click.command('apply')

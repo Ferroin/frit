@@ -208,8 +208,14 @@ def test_output_format(arguments: tuple[str, ...], expected: str) -> None:
 
 
 def test_output_format_structured() -> None:
-    '''Structured output in every format MUST describe the same data as the human-friendly YAML output.'''
-    human = yaml.safe_load(CliRunner().invoke(CLI, ('rom', 'format', 'list')).stdout)
+    '''All output formats MUST list the same ROM formats.'''
+    result = CliRunner().invoke(CLI, ('rom', 'format', 'list'))
+    assert result.exit_code == 0, result.output
+    root, *branches = result.stdout.splitlines()
+    assert root == 'Results'
+    assert all(branch.startswith('├── ') for branch in branches[:-1])
+    assert branches[-1].startswith('└── ')
+    human = [branch[4:] for branch in branches]
     for output_format, load in (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)):
         result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'format', 'list'))
         assert result.exit_code == 0, result.output

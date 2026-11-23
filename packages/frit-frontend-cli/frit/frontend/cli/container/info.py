@@ -37,4 +37,4 @@ def info(
 
        For a list of supported container formats, run `frit container format list`.'''
     container = get_container(ctx, containerfile, fmt, exclude_container_formats)
-    emit_output(container.serializable_info, container.yaml)
+    emit_output(container.serializable_info)

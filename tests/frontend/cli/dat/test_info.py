@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize('fmt', ((), ('--format', 'logiqx')))
 def test_info(fmt: tuple[str, ...], dat_file: Path) -> None:
     '''The info command MUST print the YAML information for the DAT.'''
-    result = CliRunner().invoke(info, (*fmt, str(dat_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'info', *fmt, str(dat_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert yaml.safe_load(result.output) == yaml.safe_load(LogiqxDAT(dat_file).yaml)
+    assert yaml.safe_load(result.output) == LogiqxDAT(dat_file).serializable_info
 
 
 @pytest.mark.parametrize(('output_format', 'load'), (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)))

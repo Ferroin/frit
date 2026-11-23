@@ -60,7 +60,7 @@ def test_stat_empty(cache_home: Path) -> None:
 def test_stat(cache_home: Path, tmp_path: Path) -> None:
     '''`cache stat` MUST report the number of entries and total apparent size of the DAT cache.'''
     _fill(tmp_path)
-    result = CliRunner().invoke(CLI, ('cache', 'stat'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'cache', 'stat'))
     expected = DiskCache(cache_home / 'dats').stat()
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output

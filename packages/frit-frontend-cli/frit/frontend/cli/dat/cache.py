@@ -15,7 +15,7 @@ lazy from frit.dat.collection import populate_cache
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, dump_yaml, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, emit_output, get_config, get_executor, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -102,4 +102,4 @@ def cache(
         'missing': result.missing,
         'errors': [e.serializable_info for e in result.errors],
     }
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)

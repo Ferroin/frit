@@ -23,8 +23,11 @@ lazy import click
 lazy import yaml
 
 lazy from rich.console import Console
+lazy from rich.measure import Measurement
 lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn
 lazy from rich.syntax import Syntax
+lazy from rich.text import Text
+lazy from rich.tree import Tree
 
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
@@ -265,18 +268,68 @@ def _emit_structured_output(output: str, lexer: str) -> None:
     click.echo(output, nl=False)
 
 
-def emit_output(data: Any, human: str | Callable[[], str] | None) -> None:
+def _tree_text(value: object) -> str:
+    '''Display a value literally, escaping control characters and empty strings.'''
+    text = str(value)
+    return text if text and text.isprintable() else repr(text)
+
+
+def _add_tree_node(tree: Tree, value: object, label: Text) -> None:
+    '''Add a value as a leaf or a branch of the output tree.'''
+    match value:
+        case dict() | list() | tuple() if value:
+            _fill_tree(tree.add(label), value)
+        case _:
+            if label:
+                label.append(': ')
+            label.append(_tree_text(value))
+            tree.add(label)
+
+
+def _fill_tree(tree: Tree, data: dict[object, object] | list[object] | tuple[object, ...]) -> None:
+    '''Populate a tree with mapping entries or sequence items in order.'''
+    if isinstance(data, dict):
+        for key, value in data.items():
+            _add_tree_node(tree, value, Text.assemble((_tree_text(key), 'cyan')))
+    else:
+        for index, value in enumerate(data):
+            label = Text(f'[{index}]', style='cyan') if value and isinstance(value, (dict, list, tuple)) else Text()
+            _add_tree_node(tree, value, label)
+
+
+def _emit_human_output(data: object) -> None:
+    '''Print scalars directly and render collections as a tree.'''
+    if not isinstance(data, (dict, list, tuple)):
+        click.echo(data)
+        return
+
+    stdout = sys.stdout
+    if stdout is None:
+        return
+    if data:
+        root = Tree('Results')
+    else:
+        root = Tree('{}' if isinstance(data, dict) else '[]')
+    _fill_tree(root, data)
+    terminal = stdout.isatty()
+    console = Console(file=stdout, color_system='auto' if terminal and not os.environ.get('NO_COLOR') else None)
+    if not terminal:
+        # Preserve long values such as paths when the output is redirected.
+        console.width = Measurement.get(console, console.options.update_width(sys.maxsize), root).maximum
+    console.print(root)
+
+
+def emit_output(data: object) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as
        YAML and JSON, with missing values as None so that they are
-       written as null. `human` is the text printed in the human-friendly
-       format, or a callable returning it. Structured output is syntax
-       highlighted on color terminals. In the strict YAML format, a
-       top-level string is always quoted.'''
+       written as null. Human output presents collections as a tree.
+       Serialized output is syntax highlighted on color terminals.
+       In the strict YAML format, a top-level string is always quoted.'''
     match get_output_format():
         case OutputFormat.HUMAN:
-            click.echo(human() if callable(human) else human)
+            _emit_human_output(data)
         case OutputFormat.YAML:
             _emit_structured_output(yaml.dump(
                 data,

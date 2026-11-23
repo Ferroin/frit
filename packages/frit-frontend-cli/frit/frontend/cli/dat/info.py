@@ -44,4 +44,4 @@ def info(
 
        For a list of supported DAT formats, run `frit dat format list`.'''
     dat = get_dat(ctx, datfile, fmt, exclude_dat_formats, exclude_container_formats)
-    emit_output(dat.serializable_info, dat.yaml)
+    emit_output(dat.serializable_info)

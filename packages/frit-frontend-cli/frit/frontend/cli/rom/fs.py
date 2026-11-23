@@ -21,7 +21,7 @@ lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-lazy from ..util import autopatch_option, dump_yaml, emit_output, log_message, new_output
+lazy from ..util import autopatch_option, emit_output, log_message, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -144,10 +144,10 @@ def _command(name: str, help_text: str) -> click.Command:
                     click.echo(data, nl=False)
             elif name == 'ls':
                 listing = list_entries(entry_name, entry)
-                emit_output(listing, lambda: dump_yaml(listing))
+                emit_output(listing)
             else:
                 metadata = stat_entry(entry_name, entry)
-                emit_output(metadata, lambda: dump_yaml(metadata))
+                emit_output(metadata)
         except (OSError, ValueError, FRITException, NotImplementedError) as error:
             raise click.ClickException(str(error)) from error
 

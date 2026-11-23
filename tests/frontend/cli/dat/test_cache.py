@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 def test_cache_file_and_skip_and_force(dat_file: Path, cache_home: Path) -> None:
     '''`dat cache` MUST add new entries, skip up-to-date entries, and update on --force or modification.'''
-    first = CliRunner().invoke(CLI, ('dat', 'cache', str(dat_file)))
+    first = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'cache', str(dat_file)))
     assert first.exit_code == ExitStatus.SUCCESS, first.output
     assert yaml.safe_load(first.stdout) == {
         'added': 1,
@@ -38,7 +38,7 @@ def test_cache_file_and_skip_and_force(dat_file: Path, cache_home: Path) -> None
     }
     assert DiskCache(cache_home / 'dats').stat().entries == 1
 
-    second = CliRunner().invoke(CLI, ('dat', 'cache', str(dat_file)))
+    second = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'cache', str(dat_file)))
     assert second.exit_code == ExitStatus.SUCCESS, second.output
     assert yaml.safe_load(second.stdout) == {
         'added': 0,
@@ -49,12 +49,12 @@ def test_cache_file_and_skip_and_force(dat_file: Path, cache_home: Path) -> None
         'errors': [],
     }
 
-    forced = CliRunner().invoke(CLI, ('dat', 'cache', '--force', str(dat_file)))
+    forced = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'cache', '--force', str(dat_file)))
     assert forced.exit_code == ExitStatus.SUCCESS, forced.output
     assert yaml.safe_load(forced.stdout)['updated'] == 1
 
     os.utime(dat_file, (time.time() + 10, time.time() + 10))
-    modified = CliRunner().invoke(CLI, ('dat', 'cache', str(dat_file)))
+    modified = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'cache', str(dat_file)))
     assert modified.exit_code == ExitStatus.SUCCESS, modified.output
     assert yaml.safe_load(modified.stdout)['updated'] == 1
 

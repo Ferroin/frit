@@ -16,7 +16,8 @@ lazy from click.testing import CliRunner
 lazy import frit.frontend.cli.container.format as format_module
 
 lazy from frit.core.file.container import REGISTRY
-lazy from frit.frontend.cli.container.format import FORMAT_CMD, detect, format_info
+lazy from frit.frontend.cli.container.format import detect, format_info
+lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
@@ -27,16 +28,16 @@ if TYPE_CHECKING:
 def test_format_list(aliases: bool) -> None:
     '''Listing MUST print the sorted container format IDs, including aliases only when requested.'''
     expected = {*REGISTRY.keys(), *(REGISTRY.aliases.keys() if aliases else ())}
-    result = CliRunner().invoke(FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'format', 'list', '--aliases' if aliases else '--no-aliases'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == sorted(expected)
 
 
 def test_format_info() -> None:
     '''Information requests MUST print the format metadata.'''
-    result = CliRunner().invoke(format_info, ('zip',))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'format', 'info', 'zip'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output == f'{REGISTRY["zip"].META.yaml}\n'
+    assert yaml.safe_load(result.output) == REGISTRY['zip'].META.serializable_info
 
 
 def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -51,14 +52,17 @@ def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize('quiet', (False, True))
 def test_detect(quiet: bool, zip_file: Path) -> None:
     '''Detection MUST report the detected container formats unless quiet.'''
-    result = CliRunner().invoke(FORMAT_CMD, ('detect', *(('--quiet',) if quiet else ()), str(zip_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'format', 'detect', *(('--quiet',) if quiet else ()), str(zip_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == (None if quiet else {'zip': {'match': 'FULL_MATCH', 'name': REGISTRY['zip'].META.name}})
 
 
 def test_detect_all(gzip_file: Path) -> None:
     '''Detection with --all MUST report the detection status of every requested format.'''
-    result = CliRunner().invoke(detect, ('--all', '--format', 'gzip', '--format', 'zip', str(gzip_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'container', 'format', 'detect', '--all', '--format', 'gzip', '--format', 'zip', str(gzip_file)),
+    )
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == {
         'gzip': {'match': 'FULL_MATCH', 'name': REGISTRY['gzip'].META.name},
@@ -93,10 +97,16 @@ def test_detect_open_failure(zip_file: Path, monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.parametrize('excluded', ('zip', 'ZIP'))
 def test_detect_exclude_formats(excluded: str, zip_file: Path) -> None:
     '''Formats listed in --exclude-container-formats MUST NOT be checked during detection.'''
-    result = CliRunner().invoke(detect, ('--exclude-container-formats', excluded, str(zip_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'container', 'format', 'detect', '--exclude-container-formats', excluded, str(zip_file)),
+    )
     assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
 
-    result = CliRunner().invoke(detect, ('--all', '--exclude-container-formats', f'{excluded},gz', str(zip_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'container', 'format', 'detect', '--all', '--exclude-container-formats', f'{excluded},gz', str(zip_file)),
+    )
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert not {'zip', 'gzip'} & set(yaml.safe_load(result.output))
 
@@ -113,6 +123,6 @@ def test_detect_ignore_extensions(zip_file: Path, tmp_path: Path) -> None:
     '''Detection with --ignore-extensions MUST detect container formats by structure regardless of extension.'''
     renamed = tmp_path / 'archive.dat'
     renamed.write_bytes(zip_file.read_bytes())
-    result = CliRunner().invoke(detect, ('--ignore-extensions', str(renamed)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'container', 'format', 'detect', '--ignore-extensions', str(renamed)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == {'zip': {'match': 'STRUCTURE_MATCH', 'name': REGISTRY['zip'].META.name}}

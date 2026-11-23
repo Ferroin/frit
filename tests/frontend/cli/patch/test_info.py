@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize('fmt', ((), ('--format', 'ips')))
 def test_info(fmt: tuple[str, ...], ips_file: Path) -> None:
     '''The info command MUST print the YAML information for the patch.'''
-    result = CliRunner().invoke(info, (*fmt, str(ips_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'patch', 'info', *fmt, str(ips_file)))
     assert result.exit_code == 0, result.output
-    assert yaml.safe_load(result.output) == yaml.safe_load(load_patch(ips_file, IPSPatch).yaml)
+    assert yaml.safe_load(result.output) == load_patch(ips_file, IPSPatch).serializable_info
 
 
 @pytest.mark.parametrize(('output_format', 'load'), (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)))

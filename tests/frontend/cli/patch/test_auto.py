@@ -36,7 +36,7 @@ def test_auto_list_paths(source_file: Path, ips_file: Path) -> None:
     '''Listing MUST print patch paths rather than internal objects.'''
     result = CliRunner().invoke(auto_list, (str(source_file),))
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == f'- {ips_file}'
+    assert result.output.strip() == f'Results\n└── {ips_file}'
 
 
 def test_auto_list_long_paths(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
@@ -49,7 +49,7 @@ def test_auto_list_long_paths(source_file: Path, ips_file: Path, tmp_path: Path)
     patch.write_bytes(ips_file.read_bytes())
     result = CliRunner().invoke(auto_list, (str(source),))
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == f'- {patch}'
+    assert result.output.strip() == f'Results\n└── {patch}'
 
 
 def test_auto_no_patches(tmp_path: Path) -> None:
@@ -73,7 +73,7 @@ def test_auto_group(source_file: Path, ips_file: Path) -> None:
     '''The auto command group MUST dispatch to its subcommands.'''
     result = CliRunner().invoke(AUTO_CMD, ('list', str(source_file)))
     assert result.exit_code == 0, result.output
-    assert result.output == f'- {ips_file}\n\n'
+    assert result.output == f'Results\n└── {ips_file}\n'
 
 
 def test_auto_list_exclude(source_file: Path, ips_file: Path) -> None:
@@ -98,11 +98,11 @@ def test_auto_exclude_container_formats(tmp_path: Path) -> None:
 
     result = CliRunner().invoke(auto_list, (str(source),))
     assert result.exit_code == 0, result.output
-    assert result.output == f'- {tmp_path / "game.ips"}\n\n'
+    assert result.output == f'Results\n└── {tmp_path / "game.ips"}\n'
 
     result = CliRunner().invoke(auto_list, ('--exclude-container-formats', 'gz', str(source)))
     assert result.exit_code == 0, result.output
-    assert result.output == f'- {tmp_path / "game.bin.ips"}\n\n'
+    assert result.output == f'Results\n└── {tmp_path / "game.bin.ips"}\n'
 
     output = tmp_path / 'output'
     result = CliRunner().invoke(auto_apply, ('--exclude-container-formats', 'gzip', str(source), str(output)))

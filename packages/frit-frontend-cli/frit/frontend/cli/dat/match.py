@@ -18,7 +18,7 @@ from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, dump_yaml, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -166,4 +166,4 @@ def match(
         'matches': [m.serializable_info for m in matches],
         'errors': [e.serializable_info for e in collection.errors],
     }
-    emit_output(output, lambda: dump_yaml(output))
+    emit_output(output)

@@ -14,6 +14,7 @@ lazy from click.testing import CliRunner
 lazy import frit.frontend.cli.rom.info as info_module
 
 lazy from frit.core.formats.nintendo.nes import iNES
+lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
@@ -43,9 +44,9 @@ def test_rahash(get_test_data: Callable[[str], Path]) -> None:
 def test_info(get_test_data: Callable[[str], Path]) -> None:
     '''The info command MUST print the YAML information for the ROM.'''
     path = get_test_data('240pee.nes')
-    result = CliRunner().invoke(info_module.info, ('--format', INES, '--no-autopatch', str(path)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'info', '--format', INES, '--no-autopatch', str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert yaml.safe_load(result.output) == yaml.safe_load(iNES(path, autopatch=False).yaml)
+    assert yaml.safe_load(result.output) == iNES(path, autopatch=False).serializable_info
 
 
 def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

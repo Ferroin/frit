@@ -16,7 +16,7 @@ from frit.dat.registry import DATABASE_REGISTRY
 lazy import frit.frontend.cli.dat.format as format_module
 
 lazy from frit.frontend.cli.core import CLI
-lazy from frit.frontend.cli.dat.format import FORMAT_CMD, detect, format_info
+lazy from frit.frontend.cli.dat.format import detect, format_info
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 def test_format_info() -> None:
     '''Format information MUST print metadata for a known DAT format.'''
-    result = CliRunner().invoke(format_info, ('logiqx',))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'format', 'info', 'logiqx'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output)['id'] == 'logiqx-xml'
 
@@ -34,7 +34,7 @@ def test_format_info() -> None:
 def test_format_list(aliases: bool) -> None:
     '''Listing MUST print the sorted DAT format IDs, including aliases only when requested.'''
     expected = {*DATABASE_REGISTRY.keys(), *(DATABASE_REGISTRY.aliases.keys() if aliases else ())}
-    result = CliRunner().invoke(FORMAT_CMD, ('list', '--aliases' if aliases else '--no-aliases'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'format', 'list', '--aliases' if aliases else '--no-aliases'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == sorted(expected)
 
@@ -51,7 +51,7 @@ def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize('quiet', (False, True))
 def test_detect(quiet: bool, dat_file: Path) -> None:
     '''Detection MUST report the detected DAT formats unless quiet.'''
-    result = CliRunner().invoke(FORMAT_CMD, ('detect', *(('--quiet',) if quiet else ()), str(dat_file)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'format', 'detect', *(('--quiet',) if quiet else ()), str(dat_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == (
         None if quiet else {'logiqx-xml': {'match': 'FULL_MATCH', 'name': DATABASE_REGISTRY['logiqx-xml'].META.name}}
@@ -60,7 +60,10 @@ def test_detect(quiet: bool, dat_file: Path) -> None:
 
 def test_detect_all(dat_file: Path) -> None:
     '''Detection with --all MUST report the detection status of every requested format.'''
-    result = CliRunner().invoke(detect, ('--all', '--format', 'logiqx', '--format', 'clrmamepro', str(dat_file)))
+    result = CliRunner().invoke(
+        CLI,
+        ('--output-format', 'yaml', 'dat', 'format', 'detect', '--all', '--format', 'logiqx', '--format', 'clrmamepro', str(dat_file)),
+    )
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert set(yaml.safe_load(result.output)) == {'logiqx-xml', 'clrmamepro-txt'}
 
@@ -69,7 +72,7 @@ def test_detect_ignore_extensions(dat_file: Path, tmp_path: Path) -> None:
     '''Detection with --ignore-extensions MUST detect DAT formats by structure regardless of extension.'''
     renamed = tmp_path / 'sample.bin'
     renamed.write_bytes(dat_file.read_bytes())
-    result = CliRunner().invoke(detect, ('--ignore-extensions', str(renamed)))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'format', 'detect', '--ignore-extensions', str(renamed)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.output) == {'logiqx-xml': {'match': 'STRUCTURE_MATCH', 'name': DATABASE_REGISTRY['logiqx-xml'].META.name}}
 
