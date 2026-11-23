@@ -2649,6 +2649,7 @@
    "mattel-intellivision-cuttle-cart-3",
    "mattel-intellivision-intellicart",
    "mattel-intellivision-raw",
+   "bizhawk-multidisk",
    "m3u",
    "sony-playstation-1-chd",
    "sony-playstation-1-ecm",
@@ -3314,6 +3315,9 @@
    ".wsc": [
     "bandai-wonderswan-color"
    ],
+   ".xml": [
+    "bizhawk-multidisk"
+   ],
    ".z64": [
     "nintendo-64-native"
    ],
@@ -3475,6 +3479,7 @@
    "media-dvd-video-mds",
    "media-dvd-video-nrg",
    "media-dvd-video-toc",
+   "bizhawk-multidisk",
    "m3u",
    "media-sacd-chd",
    "media-sacd-chd-cd",

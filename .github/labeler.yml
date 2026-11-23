@@ -194,6 +194,13 @@ component/formats/bandai:
               - packages/frit-core/frit/core/formats/bandai/**
               - tests/core/formats/bandai/**
 
+component/formats/bizhawk:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/bizhawk/**
+              - tests/core/formats/bizhawk/**
+
 component/formats/coleco:
   - any:
       - changed-files:

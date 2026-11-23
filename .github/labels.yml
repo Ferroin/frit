@@ -133,6 +133,9 @@
 - name: component/formats/bandai
   description: Issues and PRs involving support for Bandai ROM formats.
   color: *component
+- name: component/formats/bizhawk
+  description: Issues and PRs involving support for BizHawk ROM formats.
+  color: *component
 - name: component/formats/coleco
   description: Issues and PRs involving support for Coleco ROM formats.
   color: *component

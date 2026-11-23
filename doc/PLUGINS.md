@@ -70,6 +70,7 @@ The plugins of `frit.core.formats` are:
 | Arduboy | `arduboy_arduboy` |
 | Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
+| BizHawk | `bizhawk_multidisk` |
 | Coleco | `coleco_colecovision` |
 | Elektor | `elektor_tvgc` |
 | Emerson | `emerson_arcadia2001` |
